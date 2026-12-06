@@ -27,8 +27,12 @@ export interface SelectionBarProps {
   onFindDuplicates?: (entryIds: string[]) => void;
 }
 
+function activeElement(): HTMLElement | null {
+  return document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
+
 export function createSelectionActionGroups({
-  allSelectedPinned, onTogglePin, onAddToCollections, drivePort, selectedIds, selectedEntries, items,
+  allSelectedPinned, onTogglePin, onAddToCollections, drivePort, selectedIds, selectedEntries,
   allSelectedStarred, hasMoveToTrash, hasCreateTarPack, onShare, onRunStar, onRequestDetails,
   onDownload, onOpenTarDialog, onOpenPicker, onOpenRename, onBatchRename, onOpenTrashConfirm,
   onFindDuplicates,
@@ -36,16 +40,16 @@ export function createSelectionActionGroups({
   const group1: SelectionAction[] = [];
   if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集", onSelect: onAddToCollections });
   if (onTogglePin) group1.push({ id: "pin", icon: <Icon name="pin" />, label: allSelectedPinned ? "取消固定" : "固定", onSelect: onTogglePin });
-  if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, document.activeElement as HTMLElement) });
+  if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, activeElement()) });
   if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });
-  if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="info" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, document.activeElement as HTMLElement) });
+  if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="info" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, activeElement() ?? document.body) });
   const group2: SelectionAction[] = [];
   if (onFindDuplicates) group2.push({ id: "duplicates", icon: <Icon name="search" />, label: "查找重复", onSelect: () => onFindDuplicates(selectedIds) });
-  if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(items.filter((item) => selectedIds.includes(item.id))) });
-  if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(document.activeElement as HTMLElement) });
-  if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", document.activeElement as HTMLElement) });
-  if (drivePort.listFolders && drivePort.copyEntries) group2.push({ id: "copy", icon: <Icon name="copy" />, label: zhCN.files.copyTo, onSelect: () => onOpenPicker("copy", document.activeElement as HTMLElement) });
-  if (drivePort.renameEntry && selectedIds.length === 1) group2.push({ id: "rename", icon: <Icon name="pencil" />, label: zhCN.files.rename, onSelect: () => onOpenRename(selectedEntries[0], document.activeElement as HTMLElement) });
+  if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(selectedEntries) });
+  if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(activeElement()) });
+  if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", activeElement()) });
+  if (drivePort.listFolders && drivePort.copyEntries) group2.push({ id: "copy", icon: <Icon name="copy" />, label: zhCN.files.copyTo, onSelect: () => onOpenPicker("copy", activeElement()) });
+  if (drivePort.renameEntry && selectedIds.length === 1) group2.push({ id: "rename", icon: <Icon name="pencil" />, label: zhCN.files.rename, onSelect: () => onOpenRename(selectedEntries[0], activeElement()) });
   if (onBatchRename && selectedIds.length >= 2) group2.push({ id: "batch-rename", icon: <Icon name="pencil" />, label: zhCN.files.batchRename, onSelect: onBatchRename });
   const group3: SelectionAction[] = hasMoveToTrash ? [{ id: "trash", icon: <Icon name="trash" />, label: zhCN.files.moveToTrash, tone: "danger", onSelect: onOpenTrashConfirm }] : [];
   return [group1, group2, group3];

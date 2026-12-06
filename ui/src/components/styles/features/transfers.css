@@ -177,6 +177,11 @@
   }
 }
 
+:root[data-reduced-motion="true"] .mp-task-check {
+  animation: none;
+  transition: none;
+}
+
 .mp-upload-source-name small,
 .mp-upload-target small,
 .mp-upload-hint {

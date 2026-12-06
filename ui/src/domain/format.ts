@@ -42,6 +42,23 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+/**
+ * Shared media clock formatting. `hours: true` pins H:MM:SS; `hours: false` keeps
+ * total minutes (M:SS); omitted auto-switches at one hour.
+ */
+export function formatMediaDuration(ms: number, options?: { hours?: boolean }): string {
+  const safeMs = Number.isFinite(ms) && ms > 0 ? ms : 0;
+  const totalSeconds = Math.floor(safeMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const useHours = options?.hours ?? hours > 0;
+  if (useHours) {
+    return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  }
+  return `${Math.floor(totalSeconds / 60)}:${pad(seconds)}`;
+}
+
 function absoluteDate(date: Date): string {
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
 }

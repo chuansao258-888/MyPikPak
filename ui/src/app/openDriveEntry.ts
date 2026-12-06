@@ -16,6 +16,8 @@ export interface OpenDriveEntryDeps {
   setFilesNavigate: (request: { token: number; path: BreadcrumbItem[]; selectEntryId?: string }) => void;
   clearFilesSearchOrigin: () => void;
   openFilesPage: () => void;
+  /** FE-NAV-07: latest open wins; stale `getEntry` answers are ignored. */
+  navSeqRef: { current: number };
 }
 
 /** COL-R10-02: one open path for pinned and collection entries — media plays,
@@ -28,10 +30,12 @@ export function openDriveEntry(
    * A callback also keeps the search origin (search results reveal). */
   reveal: boolean | ((folderId: string | null) => void) = false,
 ): void {
-  const { sessionId, getEntry, activeSessionIdRef } = deps;
+  const { sessionId, getEntry, activeSessionIdRef, navSeqRef } = deps;
   if (!sessionId || !getEntry) return;
+  const requestSeq = ++navSeqRef.current;
+  const stale = () => activeSessionIdRef.current !== sessionId || navSeqRef.current !== requestSeq;
   void getEntry({ entryId: target.id, expectedSessionId: sessionId }).then((detail) => {
-    if (activeSessionIdRef.current !== sessionId) return;
+    if (stale()) return;
     const revealing = reveal !== false;
     if (!revealing && canOpenMediaEntry({ kind: target.kind, category: target.category, name: detail.name }, deps.canPlayMedia)) {
       deps.openMediaEntry(target.id, false, target.category);
@@ -45,7 +49,7 @@ export function openDriveEntry(
     else deps.clearFilesSearchOrigin();
     deps.openFilesPage();
   }, (error: { code?: string }) => {
-    if (activeSessionIdRef.current !== sessionId) return;
+    if (stale()) return;
     onFailed?.(error?.code);
   });
 }

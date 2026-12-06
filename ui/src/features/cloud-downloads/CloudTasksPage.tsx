@@ -89,16 +89,27 @@ export function CloudTasksPage({
     }
   };
 
-  const liveTasks = useMemo(() => tasks.map((task) => {
-    const live = snapshot?.active.find((item) => item.taskId === task.taskId) ??
-      snapshot?.unresolved.find((item) => item.taskId === task.taskId);
-    return live ?? task;
-  }), [tasks, snapshot]);
+  const snapshotActive = useMemo(
+    () => new Map((snapshot?.active ?? []).map((task) => [task.taskId, task] as const)),
+    [snapshot],
+  );
+  const snapshotUnresolved = useMemo(
+    () => new Map((snapshot?.unresolved ?? []).map((task) => [task.taskId, task] as const)),
+    [snapshot],
+  );
+  const liveTasks = useMemo(
+    () => tasks.map((task) =>
+      snapshotActive.get(task.taskId) ?? snapshotUnresolved.get(task.taskId) ?? task),
+    [tasks, snapshotActive, snapshotUnresolved],
+  );
 
-  const visible = liveTasks.filter((task) =>
-    filter === "active" ? isCloudTaskActive(task.state)
-      : filter === "completed" ? task.state === "completed"
-        : task.state === "failed");
+  const visible = useMemo(
+    () => liveTasks.filter((task) =>
+      filter === "active" ? isCloudTaskActive(task.state)
+        : filter === "completed" ? task.state === "completed"
+          : task.state === "failed"),
+    [liveTasks, filter],
+  );
   const windowed = useWindowedList(visible.length, 80);
   const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
 

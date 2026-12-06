@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { DriveEntry } from "../../../domain/drive";
+import { newRequestId } from "../../../domain/id";
 
 export type TrailDetail = DriveEntry & { locationPath?: readonly { id: string | null }[] };
 type ReadTrailEntry = (id: string) => Promise<TrailDetail>;
@@ -12,7 +13,7 @@ export function useCollectionTrail(scope: string, collectionId: string | null, r
   const [notice, setNotice] = useState("");
   const current = useRef(route);
   const pending = useRef(0);
-  const marker = useRef(crypto.randomUUID());
+  const marker = useRef(newRequestId());
   const restoring = useRef(false);
   const items = route.scope === scope ? route.items : [];
   const historyState = (length: number) => ({

@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
 import type { ClipboardMagnetHit } from "../../../domain/clipboard";
+import { useClipboardFocusDetect } from "./useClipboardFocusDetect";
 
 /** CLIP-2c: window-focus magnet reads are spaced by at least this interval. */
 export const CLIPBOARD_MAGNET_INTERVAL_MS = 2_000;
@@ -28,46 +28,13 @@ export function useClipboardMagnetDetect({
   now = () => Date.now(),
   intervalMs = CLIPBOARD_MAGNET_INTERVAL_MS,
 }: UseClipboardMagnetDetectOptions) {
-  const lastReadRef = useRef(0);
-  const handledRef = useRef<string | null>(null);
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
-  const detectRef = useRef(detectMagnet);
-  detectRef.current = detectMagnet;
-  const foundRef = useRef(onFound);
-  foundRef.current = onFound;
-  const nowRef = useRef(now);
-  nowRef.current = now;
-
-  useEffect(() => {
-    handledRef.current = null;
-    lastReadRef.current = 0;
-  }, [sessionId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const detect = () => {
-      if (!enabledRef.current || !sessionId || !detectRef.current) return;
-      const stamp = nowRef.current();
-      if (stamp - lastReadRef.current < intervalMs) return;
-      lastReadRef.current = stamp;
-      void detectRef.current({ expectedSessionId: sessionId }).then((hit) => {
-        if (cancelled || !enabledRef.current || !hit) return;
-        if (hit.fingerprint === handledRef.current) return;
-        handledRef.current = hit.fingerprint;
-        foundRef.current(hit);
-      }, () => undefined);
-    };
-    const onFocus = () => detect();
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") detect();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [sessionId, intervalMs]);
+  useClipboardFocusDetect({
+    enabled,
+    sessionId,
+    read: detectMagnet,
+    onFound,
+    fingerprint: (hit) => hit.fingerprint,
+    now,
+    intervalMs,
+  });
 }

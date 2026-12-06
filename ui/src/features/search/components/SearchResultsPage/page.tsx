@@ -322,11 +322,9 @@ export function SearchResultsPage({
         details={details} thumbnailUrls={thumbnailUrls} now={now}
         closeDetails={() => { detailRequest.current += 1; setDetails(null); }}
         retryDetails={() => openDetails(details!.entryId, details!.anchor)}
-        navigateDetails={() => {
-          if (!details) return;
-          const hit = state.items.find((item) => item.id === details.entryId);
+        navigateDetails={(path) => {
           setDetails(null);
-          if (hit) onOpenFolder(hit);
+          onOpenFolderById?.(path.at(-1)?.id ?? null);
         }}
       />
     </div>

@@ -18,6 +18,7 @@ export function useAppNavigationActions({
   clearTrashRestoreNotice,
   archivePort,
   setArchiveRequest,
+  archiveRequest,
   setContentRevision,
   activeSessionIdRef,
   setShareRequest,
@@ -36,6 +37,7 @@ export function useAppNavigationActions({
   clearTrashRestoreNotice: () => void;
   archivePort?: ArchivePort;
   setArchiveRequest: Dispatch<SetStateAction<{ fileId: string; name: string; returnPage: AppRoute } | null>>;
+  archiveRequest: { fileId: string; name: string; returnPage: AppRoute } | null;
   setContentRevision: Dispatch<SetStateAction<number>>;
   activeSessionIdRef: { current: string | null };
   setShareRequest: Dispatch<SetStateAction<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>>;
@@ -76,11 +78,9 @@ export function useAppNavigationActions({
     setActivePage("archive");
   }, [archivePort, activePage, setActivePage, setArchiveRequest]);
   const handleCloseArchive = useCallback(() => {
-    setArchiveRequest((current) => {
-      setActivePage(current?.returnPage ?? "files");
-      return null;
-    });
-  }, [setActivePage, setArchiveRequest]);
+    setActivePage(archiveRequest?.returnPage ?? "files");
+    setArchiveRequest(null);
+  }, [archiveRequest, setActivePage, setArchiveRequest]);
   const handleContentRevision = useCallback(() => setContentRevision((n) => n + 1), [setContentRevision]);
   const handleShareEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null) => {
     const currentSessionId = activeSessionIdRef.current;

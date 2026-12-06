@@ -13,9 +13,14 @@ export interface SearchWorkspaceQuery {
   token: number;
 }
 
+/** FE-NAV-08: a share opened from search returns to whichever page launched it. */
+export type SearchNavigationTarget =
+  | "files" | "search" | "external" | "recent" | "starred" | "pinned" | "collections"
+  | "duplicates" | "history" | "shares" | "transfers" | "trash" | "cloud" | "archive";
+
 interface UseSearchWorkspaceOptions {
   activePage: string;
-  onNavigate: (page: "files" | "search" | "external") => void;
+  onNavigate: (page: SearchNavigationTarget) => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   searchPort?: SearchPort;
   sessionId?: string;
@@ -43,6 +48,7 @@ export function useSearchWorkspace({
     prefill?: { code: string; passcode: string | null } | null;
   } | null>(null);
   const [externalShare, setExternalShare] = useState<{ code: string; passcode: string | null; token: number } | null>(null);
+  const [externalReturnPage, setExternalReturnPage] = useState<SearchNavigationTarget>("files");
   const [searchViewMode, setSearchViewModeState] = useState<"grid" | "list">(() =>
     displayModes ? displayModes.resolve(SEARCH_DISPLAY_KEY).viewMode : "grid",
   );
@@ -90,6 +96,7 @@ export function useSearchWorkspace({
     setSearchQuery(null);
     setShareCodeDialog(null);
     setExternalShare(null);
+    setExternalReturnPage("files");
   }, [sessionId]);
 
   useEffect(() => {
@@ -107,6 +114,8 @@ export function useSearchWorkspace({
     if (!searchPort) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        // FE-NAV-08: a portaled modal owns focus; do not steal it to the search field.
+        if (document.querySelector('[aria-modal="true"]')) return;
         event.preventDefault();
         searchFieldRef.current?.focus();
         setOverlayOpen(true);
@@ -243,8 +252,8 @@ export function useSearchWorkspace({
 
   const closeExternalShare = useCallback(() => {
     setExternalShare(null);
-    onNavigate("files");
-  }, [onNavigate]);
+    onNavigate(externalReturnPage);
+  }, [externalReturnPage, onNavigate]);
 
   const openShareCode = useCallback((origin: HTMLElement) => {
     setOverlayOpen(false);
@@ -254,9 +263,10 @@ export function useSearchWorkspace({
   const acceptShareCode = useCallback((code: string, passcode: string | null) => {
     setShareCodeDialog(null);
     searchQueryToken.current += 1;
+    setExternalReturnPage(activePage === "external" ? "files" : activePage as SearchNavigationTarget);
     setExternalShare({ code, passcode, token: searchQueryToken.current });
     onNavigate("external");
-  }, [onNavigate]);
+  }, [activePage, onNavigate]);
 
   return {
     acceptShareCode, changeSearchFilter, changeSearchSort, clearSearchDraft, clearSearchForSidebarNavigation, closeExternalShare,

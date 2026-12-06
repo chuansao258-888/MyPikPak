@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCursorPagination, type CursorAppendStatus } from "../../../components";
+import { parsePortError } from "../../../domain/portError";
 import type {
   CloudPage,
   CloudPort,
@@ -9,7 +11,7 @@ import type {
 } from "../state/types";
 
 export type LoadStatus = "hydrating" | "loading" | "ready" | "error";
-export type AppendStatus = "idle" | "loading" | "error" | "exhausted" | "stopped";
+export type AppendStatus = CursorAppendStatus;
 
 export interface UseCloudTasksArgs {
   sessionId: string;
@@ -28,51 +30,54 @@ export function useCloudTasks({
 }: UseCloudTasksArgs) {
   const [tasks, setTasks] = useState<CloudTask[]>([]);
   const [pending, setPending] = useState<PendingSubmission[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [status, setStatus] = useState<LoadStatus>("hydrating");
-  const [append, setAppend] = useState<AppendStatus>("idle");
   const [error, setError] = useState<CloudPortError | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "warning" | "error"; message: string } | null>(null);
-  const epoch = useRef(0);
-  const inFlight = useRef(false);
   const hydratedSession = useRef<string | null>(null);
-  const seenCursors = useRef(new Set<string>());
   const tasksRef = useRef<CloudTask[]>([]);
   tasksRef.current = tasks;
   const prevActive = useRef<string[]>([]);
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
+  const scopeKey = JSON.stringify([sessionId, refreshToken]);
+  const {
+    nextCursor,
+    appendStatus,
+    runFirst,
+    loadMore: loadMorePage,
+    hydrate,
+    invalidate,
+  } = useCursorPagination({ scopeKey });
 
   const handleFailure = useCallback((raw: unknown): CloudPortError => {
-    const failure = raw as CloudPortError;
+    const failure = parsePortError(raw, { code: "ipc_failed", messageKey: "ipc.failed" });
     if (failure.code === "session_changed") onSessionChangedRef.current(failure, sessionId);
     return failure;
   }, [sessionId]);
 
   const loadFirst = useCallback(async (silent = false) => {
-    const scope = ++epoch.current;
     if (!silent) {
       setStatus("loading");
       setError(null);
     }
-    try {
-      const page = await port.listTasks({ expectedSessionId: sessionId, cursor: null });
-      if (epoch.current !== scope) return;
-      setTasks(page.tasks);
-      setPending(page.pending);
-      setNextCursor(page.nextCursor);
-      seenCursors.current = new Set();
-      setAppend(page.nextCursor === null ? "exhausted" : "idle");
-      setStatus("ready");
-      if (!silent) setNotice(null);
-    } catch (raw) {
-      if (epoch.current !== scope) return;
-      const failure = handleFailure(raw);
-      if (silent) return;
-      setError(failure);
-      setStatus("error");
-    }
-  }, [port, sessionId, handleFailure]);
+    await runFirst(
+      () => port.listTasks({ expectedSessionId: sessionId, cursor: null }),
+      {
+        onPage: (page: CloudPage) => {
+          setTasks(page.tasks);
+          setPending(page.pending);
+          setStatus("ready");
+          if (!silent) setNotice(null);
+        },
+        onError: (raw) => {
+          const failure = handleFailure(raw);
+          if (silent) return;
+          setError(failure);
+          setStatus("error");
+        },
+      },
+    );
+  }, [port, sessionId, handleFailure, runFirst]);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,9 +95,7 @@ export function useCloudTasks({
           // STU-B04: paint the persisted first page, then revalidate silently.
           setTasks(snapshot.tasks);
           setPending(snapshot.pending);
-          setNextCursor(snapshot.nextCursor);
-          seenCursors.current = new Set();
-          setAppend(snapshot.nextCursor === null ? "exhausted" : "idle");
+          hydrate(snapshot.nextCursor);
           setStatus("ready");
           await loadFirst(true);
           return;
@@ -105,49 +108,30 @@ export function useCloudTasks({
     void boot();
     return () => {
       cancelled = true;
-      epoch.current += 1;
-      inFlight.current = false;
+      invalidate();
     };
-  }, [loadFirst, refreshToken, sessionId, port]);
+  }, [loadFirst, refreshToken, sessionId, port, hydrate, invalidate]);
 
   const loadMore = useCallback(async () => {
-    if (inFlight.current || nextCursor === null) return;
-    const cursor = nextCursor;
-    if (seenCursors.current.has(cursor)) {
-      setNextCursor(null);
-      setAppend("stopped");
-      return;
-    }
-    inFlight.current = true;
-    setAppend("loading");
-    const scope = epoch.current;
-    try {
-      const page = await port.listTasks({ expectedSessionId: sessionId, cursor });
-      if (epoch.current !== scope) return;
-      seenCursors.current.add(cursor);
-      setTasks((prev) => {
-        const known = new Set(prev.map((task) => task.taskId));
-        return [...prev, ...page.tasks.filter((task) => !known.has(task.taskId))];
-      });
-      setPending((prev) => {
-        const known = new Set(prev.map((item) => item.operationId));
-        return [...prev, ...page.pending.filter((item) => !known.has(item.operationId))];
-      });
-      if (page.nextCursor !== null && seenCursors.current.has(page.nextCursor)) {
-        setNextCursor(null);
-        setAppend("stopped");
-      } else {
-        setNextCursor(page.nextCursor);
-        setAppend(page.nextCursor === null ? "exhausted" : "idle");
-      }
-    } catch (raw) {
-      if (epoch.current !== scope) return;
-      handleFailure(raw);
-      setAppend("error");
-    } finally {
-      if (epoch.current === scope) inFlight.current = false;
-    }
-  }, [port, sessionId, nextCursor, handleFailure]);
+    await loadMorePage(
+      (cursor) => port.listTasks({ expectedSessionId: sessionId, cursor }),
+      {
+        onPage: (page: CloudPage) => {
+          setTasks((prev) => {
+            const known = new Set(prev.map((task) => task.taskId));
+            return [...prev, ...page.tasks.filter((task) => !known.has(task.taskId))];
+          });
+          setPending((prev) => {
+            const known = new Set(prev.map((item) => item.operationId));
+            return [...prev, ...page.pending.filter((item) => !known.has(item.operationId))];
+          });
+        },
+        onError: (raw) => {
+          handleFailure(raw);
+        },
+      },
+    );
+  }, [port, sessionId, handleFailure, loadMorePage]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -161,5 +145,5 @@ export function useCloudTasks({
     }
   }, [snapshot?.revision, snapshot, status, loadFirst]);
 
-  return { tasks, setTasks, pending, setPending, nextCursor, status, append, error, notice, setNotice, handleFailure, loadFirst, loadMore };
+  return { tasks, setTasks, pending, setPending, nextCursor, status, append: appendStatus, error, notice, setNotice, handleFailure, loadFirst, loadMore };
 }

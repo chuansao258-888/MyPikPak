@@ -34,8 +34,8 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: var(--glass-surface-subtle, rgba(15, 23, 42, 0.05));
-  border: 1px solid var(--glass-border-subtle, rgba(15, 23, 42, 0.08));
+  background: var(--glass-surface-subtle);
+  border: 1px solid var(--glass-border-subtle);
 }
 
 .mp-detail-thumb-img {

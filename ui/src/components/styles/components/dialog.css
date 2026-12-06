@@ -486,6 +486,15 @@
   border-color: #c9d1db;
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .mp-dialog-mask,
+  .mp-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.24);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 :root[data-reduced-transparency="true"] .mp-dialog-mask,
 :root[data-reduced-transparency="true"] .mp-dialog::backdrop {
   background: rgba(15, 23, 42, 0.24);

@@ -25,6 +25,16 @@ export function normalizeIpcError(value: unknown): IpcError_Serialize {
 
 export const newRequestId = domainNewRequestId;
 
+/** True only when the capability exists in the snapshot and is enabled. */
+export function hasCapability(
+  capabilities: { operations: ReadonlyArray<{ operationId: string; enabled: boolean }> },
+  operationId: string,
+): boolean {
+  return capabilities.operations.some(
+    (operation) => operation.operationId === operationId && operation.enabled,
+  );
+}
+
 export function ipcError(
   code: string,
   messageKey: string,

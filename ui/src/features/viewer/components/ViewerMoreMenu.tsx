@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { Icon, type IconName } from "../../../components";
+import { Icon, useDismissOnOutsideClick, type IconName } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ViewerHostAction } from "../state/types";
 
@@ -35,32 +35,20 @@ export function ViewerMoreMenu({
     if (!open) return;
     const firstBtn = menuRef.current?.querySelector<HTMLButtonElement>("button");
     firstBtn?.focus();
+  }, [open]);
 
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) {
-        return;
-      }
+  useDismissOnOutsideClick({
+    open,
+    refs: [menuRef, triggerRef],
+    onDismiss: onClose,
+    capture: true,
+    onEscape: (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       onClose();
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        triggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-      document.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [open, onClose, triggerRef]);
+      triggerRef.current?.focus();
+    },
+  });
 
   if (!open) return null;
 

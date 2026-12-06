@@ -8,7 +8,7 @@
 .mp-icon-button--overlay:hover:not(:disabled) { color: #fff; background: rgb(0 0 0 / 55%); }
 .mp-page-filters { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mp-btn--danger-tone { color: var(--color-danger); }
-.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger-hover, var(--color-danger)); }
+.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
 
 @media (prefers-reduced-motion: reduce) {
   .mp-icon-button { transition: none; }

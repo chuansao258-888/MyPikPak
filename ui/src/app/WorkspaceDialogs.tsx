@@ -1,10 +1,10 @@
+import { lazy, Suspense } from "react";
 import { Button, Dialog, FolderPickerDialog } from "../components";
-import { CloudCreateDialog, type CloudPort } from "../features/cloud-downloads";
+import type { CloudPort } from "../features/cloud-downloads";
 import { GLOBAL_DISPLAY_KEY, type DriveDisplayModesController, type DriveEntry, type DrivePort, type DrivePortError } from "../features/files";
 import { ShareCreateDialog, type SharePort } from "../features/shares";
-import { SettingsModal, type SettingsPort } from "../features/settings";
-import { AccountDialog, type AccountPort, type AccountSummaryState } from "../features/account";
-import { UploadConfirmDialog } from "../features/uploads";
+import type { SettingsPort } from "../features/settings";
+import type { AccountPort, AccountSummaryState } from "../features/account";
 import { zhCN } from "../locales/zh-CN";
 import type { useCloudFeed } from "./hooks/useCloudFeed";
 import type { useLogoutGuard } from "./hooks/useLogoutGuard";
@@ -12,6 +12,14 @@ import type { useCloseGuard } from "./hooks/useCloseGuard";
 import type { usePreferences } from "./hooks/usePreferences";
 import type { useUploadFlow } from "./hooks/useUploadFlow";
 import type { AppRoute } from "./routes";
+
+// FE-P2-04: dialogs that are not needed for first paint load on demand.
+// ShareCreateDialog stays eager because a synchronous unit test asserts its
+// initial render (fe-audit-nav-bugs FE-NAV-01); the rest are lazy.
+const CloudCreateDialog = lazy(() => import("../features/cloud-downloads").then((m) => ({ default: m.CloudCreateDialog })));
+const SettingsModal = lazy(() => import("../features/settings").then((m) => ({ default: m.SettingsModal })));
+const AccountDialog = lazy(() => import("../features/account").then((m) => ({ default: m.AccountDialog })));
+const UploadConfirmDialog = lazy(() => import("../features/uploads").then((m) => ({ default: m.UploadConfirmDialog })));
 
 const uploadLabels = zhCN.uploads;
 const uploadPickerLabels = {
@@ -53,7 +61,6 @@ export interface WorkspaceDialogsProps {
 }
 
 export function WorkspaceDialogs({
-  activePage,
   sessionId,
   accountLabel,
   now,
@@ -82,7 +89,7 @@ export function WorkspaceDialogs({
 
   return (
     <>
-      {(activePage === "files" || activePage === "search") && sharePort?.create && shareRequest?.sessionId === sessionId ? (
+      {sharePort?.create && shareRequest?.sessionId === sessionId ? (
         <ShareCreateDialog
           key={`${sessionId}:share-create`}
           entries={shareRequest.entries}
@@ -96,7 +103,7 @@ export function WorkspaceDialogs({
         />
       ) : null}
       {draft ? (
-        <UploadConfirmDialog
+        <Suspense fallback={null}><UploadConfirmDialog
           candidates={draft.candidates}
           target={draft.target}
           busy={upload.uploadBusy}
@@ -115,7 +122,7 @@ export function WorkspaceDialogs({
           originElement={null}
           onClose={() => { upload.setUploadDraft(null); upload.setUploadError(null); upload.setUploadAdmission(null); }}
           onConfirm={() => void upload.confirmUpload()}
-        />
+        /></Suspense>
       ) : null}
       {draft && drivePort.listFolders && upload.choosingUploadTarget ? (
         <FolderPickerDialog
@@ -136,7 +143,7 @@ export function WorkspaceDialogs({
         />
       ) : null}
       {cloud.cloudCreateOpen && cloudPort && canCreateCloud ? (
-        <CloudCreateDialog
+        <Suspense fallback={null}><CloudCreateDialog
           key={`${sessionId}:cloud-create`}
           sessionId={sessionId}
           port={cloudPort}
@@ -153,7 +160,7 @@ export function WorkspaceDialogs({
           }}
           onTargetChange={cloud.setCloudTarget}
           onSessionChanged={onSessionChanged}
-        />
+        /></Suspense>
       ) : null}
       {logoutConfirm ? (
         <Dialog
@@ -210,7 +217,7 @@ export function WorkspaceDialogs({
         </Dialog>
       ) : null}
       {settingsPort && preferences.settingsOpen ? (
-        <SettingsModal
+        <Suspense fallback={null}><SettingsModal
           open
           port={settingsPort}
           settings={preferences.settings}
@@ -220,10 +227,10 @@ export function WorkspaceDialogs({
           onToggleViewGlobal={displayModes ? () => displayModes.toggleViewGlobal() : undefined}
           originElement={preferences.settingsOrigin}
           onClose={() => preferences.setSettingsOpen(false)}
-        />
+        /></Suspense>
       ) : null}
       {accountPort && preferences.accountOpen ? (
-        <AccountDialog
+        <Suspense fallback={null}><AccountDialog
           open
           sessionId={sessionId}
           accountLabel={accountLabel}
@@ -236,7 +243,7 @@ export function WorkspaceDialogs({
             preferences.setAccountOpen(false);
             logoutGuard.requestLogout(origin);
           }}
-        />
+        /></Suspense>
       ) : null}
     </>
   );

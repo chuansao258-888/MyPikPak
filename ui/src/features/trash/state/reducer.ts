@@ -1,4 +1,5 @@
 import type { CollectionViewMode } from "../../../components";
+import { parsePortError } from "../../../domain/portError";
 import type {
   BatchItemResult,
   TrashEntry,
@@ -23,24 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseTrashPortError(raw: unknown): DrivePortError {
-  if (!isRecord(raw)) {
-    return {
-      code: "trash_error",
-      messageKey: "trash.load_failed",
-      retry: "manual",
-    };
-  }
-  const code = typeof raw.code === "string" && raw.code.length > 0 ? raw.code : "trash_error";
-  const messageKey =
-    typeof raw.messageKey === "string" && raw.messageKey.length > 0
-      ? raw.messageKey
-      : "trash.load_failed";
-  const retry =
-    raw.retry === "none" || raw.retry === "manual" || raw.retry === "reconcile"
-      ? raw.retry
-      : "manual";
-  const operationId = typeof raw.operationId === "string" ? raw.operationId : undefined;
-  return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
+  return parsePortError(raw, { code: "trash_error", messageKey: "trash.load_failed" });
 }
 
 function parseTrashEntry(raw: unknown): TrashEntry | null {

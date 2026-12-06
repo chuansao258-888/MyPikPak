@@ -4,10 +4,12 @@
 .mp-list-panel {
   --list-columns: minmax(0, 1fr) 159px 276px 32px;
   --list-row-height: 56px;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--surface-border-color);
   border-radius: var(--radius-panel, 14px);
   overflow: hidden;
   box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .mp-list-panel--with-added-at { --list-columns: minmax(0, 1fr) 130px 200px 170px 32px; }
 

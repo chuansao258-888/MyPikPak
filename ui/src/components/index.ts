@@ -57,6 +57,20 @@ export { Slider, type SliderProps } from "./Slider";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
 export { Toast, type ToastProps } from "./Toast";
 export { Toggle, type ToggleProps } from "./Toggle";
+export {
+  useCursorPagination,
+  type CursorAppendStatus,
+  type CursorErrorMeta,
+  type CursorHandlers,
+  type CursorPage,
+  type CursorPageMeta,
+  type CursorPagination,
+} from "./useCursorPagination";
+export {
+  useDismissOnOutsideClick,
+  type DismissOnOutsideClickOptions,
+  type DismissRef,
+} from "./useDismissOnOutsideClick";
 export { Toolbar, type ToolbarProps } from "./Toolbar";
 export { TrashHeaderTools, type TrashHeaderToolsProps } from "./TrashHeaderTools";
 export { WallpaperTile, type WallpaperTileProps } from "./WallpaperTile";

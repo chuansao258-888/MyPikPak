@@ -340,6 +340,7 @@ function opener(detail: DriveEntryDetail) {
     sessionId: "s", getEntry: vi.fn().mockResolvedValue(detail), activeSessionIdRef: { current: "s" },
     canPlayMedia: true, openMediaEntry: vi.fn(), setFilesNavigate: vi.fn(),
     clearFilesSearchOrigin: vi.fn(), openFilesPage: vi.fn(),
+    navSeqRef: { current: 0 },
   } satisfies OpenDriveEntryDeps;
 }
 const rootCrumb = { id: null, name: "我的云盘" };

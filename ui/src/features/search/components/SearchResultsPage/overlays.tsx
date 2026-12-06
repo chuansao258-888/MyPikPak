@@ -1,4 +1,5 @@
 import { SelectionBar, BatchDialogs, DriveDetails, NameDialog, createSelectionActionGroups, type DetailResult, type DriveEntry } from "../../../files";
+import type { BreadcrumbItem } from "../../../../components";
 import type { SearchHit, SearchPageState } from "../../state/types";
 import type { useSearchContextMenu } from "../../hooks/useSearchContextMenu";
 import type { useSearchSelectionActions } from "../../hooks/useSearchSelectionActions";
@@ -29,7 +30,7 @@ interface SearchResultsOverlaysProps extends Pick<SearchResultsPageProps,
   now: () => Date;
   closeDetails(): void;
   retryDetails(): void;
-  navigateDetails(): void;
+  navigateDetails(path: BreadcrumbItem[]): void;
 }
 
 export function SearchResultsOverlays({

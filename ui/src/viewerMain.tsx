@@ -64,13 +64,15 @@ export function ViewerBootstrapShell({
   >({ status: "loading" });
   const [attempt, setAttempt] = useState(initialAttempt);
   const announcedAttemptRef = useRef<number | null>(null);
+  const bootstrapSeq = useRef(0);
 
   const runBootstrap = useCallback(
     (isCancelled: () => boolean) => {
+      const seq = ++bootstrapSeq.current;
       setState({ status: "loading" });
       void bootstrap().then(
         (res) => {
-          if (!isCancelled()) {
+          if (!isCancelled() && seq === bootstrapSeq.current) {
             setState({
               status: "ready",
               opened: res.opened,
@@ -80,7 +82,7 @@ export function ViewerBootstrapShell({
           }
         },
         (err: unknown) => {
-          if (isCancelled()) return;
+          if (isCancelled() || seq !== bootstrapSeq.current) return;
           const code = (err as { code?: string })?.code ?? "ipc_failed";
           setState({ status: "closed", code });
         },
@@ -221,6 +223,10 @@ export function ViewerBootstrapShell({
         opened={state.opened}
         sessionId={state.expectedSessionId}
         onClose={onCloseWindow}
+        onSessionChanged={(err) => {
+          const code = (err as { code?: string })?.code ?? "session_changed";
+          setState({ status: "closed", code });
+        }}
       />
     );
   }

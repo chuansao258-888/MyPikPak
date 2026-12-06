@@ -172,6 +172,7 @@ describe("search open location", () => {
           modifiedAt: "2026-01-01", createdAt: null, starred: false, locationPath: path, folderStats: null })),
         canPlayMedia: true, openMediaEntry: vi.fn(), setFilesNavigate: vi.fn(),
         clearFilesSearchOrigin: vi.fn(), openFilesPage: vi.fn(),
+        navSeqRef: { current: 0 },
       };
       const origin = vi.fn();
       openDriveEntry(deps, { id: "item", kind, category: "video" }, undefined, origin);

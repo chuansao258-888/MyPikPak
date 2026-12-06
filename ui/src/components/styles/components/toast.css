@@ -1,52 +1,47 @@
 /* Toasts and notices: capsule toast, elevated restyle, icon chips, close button (REF-1c). */
 
-/* M4: toast (DESIGN-PREF-33 ✓ capsule) */
+/* M4: toast (DESIGN-PREF-33 ✓ capsule) — elevated glass capsule */
 .mp-toast {
   position: fixed;
   left: var(--main-col-center);
   bottom: 48px;
   translate: -50% 0;
-  z-index: 40;
+  z-index: var(--z-toast);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.94);
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px 0 14px;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
   color: var(--color-ink-primary);
   font-size: 14px;
   line-height: 20px;
   white-space: nowrap;
 }
 
-.mp-toast svg {
-  color: var(--color-accent);
+.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast {
+  bottom: 118px;
+}
+
+/* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
+.mp-toast svg,
+.mp-login-toast svg {
+  color: #1f8a5b;
 }
 
 .mp-toast--error svg {
   color: var(--color-danger);
 }
 
-.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast {
-  bottom: 118px;
-}
-
-/* Toasts sit on elevated glass */
-.mp-toast {
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: var(--surface-elevated-shadow);
-  border-radius: 14px;
-}
-
-/* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
-.mp-toast,
 .mp-login-toast {
+  width: auto;
   height: 44px;
-  padding: 0 10px 0 14px;
+  padding: 0 18px 0 14px;
   gap: 10px;
   border-radius: 14px;
   background: var(--surface-elevated-bg);
@@ -56,20 +51,6 @@
   box-shadow: var(--surface-elevated-shadow);
   font-size: 14px;
   color: var(--color-ink-primary);
-}
-
-.mp-login-toast {
-  width: auto;
-  padding: 0 18px 0 14px;
-}
-
-.mp-toast svg,
-.mp-login-toast svg {
-  color: #1f8a5b;
-}
-
-.mp-toast--error svg {
-  color: var(--color-danger);
 }
 
 .mp-notice-icon {

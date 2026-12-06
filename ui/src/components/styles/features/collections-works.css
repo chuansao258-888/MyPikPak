@@ -98,6 +98,7 @@
 .mp-cover-image[data-cover-fit="pending"] { background: var(--surface-card-bg); }
 :root[data-reduced-transparency="true"] .mp-cover-backdrop,
 :root[data-high-contrast="true"] .mp-cover-backdrop { display: none; }
+@media (prefers-contrast: more) { .mp-cover-backdrop { display: none; } }
 @media (forced-colors: active) { .mp-cover-backdrop { display: none; } }
 .mp-work-stills img, .mp-work-reel-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .mp-work-poster .mp-cover-image, .mp-work-cover .mp-cover-image, .mp-cinema-fan .mp-cover-image { position: absolute; inset: 0; }

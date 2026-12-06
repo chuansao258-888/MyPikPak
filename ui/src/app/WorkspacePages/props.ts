@@ -16,9 +16,14 @@ import type { CollectionsPort } from "../../domain/collections";
 import type { CollectionWorksPort } from "../../domain/collectionWorks";
 import type { BatchRenameController, BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
+import type { useCollectionMemberships } from "../hooks/useCollectionMemberships";
+import type { useCollectionQuickAdd } from "../hooks/useCollectionQuickAdd";
 
 export interface WorkspacePagesProps {
   collectionsPort?: CollectionsPort;
+  /** FE-P2-03: the single App-owned membership/quick-add state shared with search. */
+  collectionMemberships: ReturnType<typeof useCollectionMemberships>;
+  collectionQuickAdd: ReturnType<typeof useCollectionQuickAdd>;
   collectionWorksPort?: CollectionWorksPort;
   duplicatesPort?: DuplicatesPort;
   duplicatesScope: DuplicateScope | null;
@@ -74,6 +79,8 @@ export interface WorkspacePagesProps {
   /** R59-E N2 / BRW-B17: set while the folder view was opened from the cached search results. */
   backToSearch?: { originFolderId: string | null; onBack: () => void; onClear: () => void };
   onActivePageChange: (page: AppRoute) => void;
+  /** FE-NAV-03: reports the folder the Files view is showing so uploads target it. */
+  onCurrentFolderChange?: (folderId: string | null) => void;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision: () => void;
   onPublishFeedback: (

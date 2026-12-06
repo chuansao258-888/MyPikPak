@@ -101,6 +101,15 @@
 .mp-select-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 500; }
 .mp-select-option svg { color: var(--color-accent-text); }
 
+@media (prefers-reduced-transparency: reduce) {
+  .mp-select-list {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: #c9d1db;
+  }
+}
+
 :root[data-reduced-transparency="true"] .mp-select-list {
   background: #ffffff;
   -webkit-backdrop-filter: none;

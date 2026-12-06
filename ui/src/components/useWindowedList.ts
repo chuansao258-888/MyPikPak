@@ -25,11 +25,27 @@ export function useWindowedList(count: number, rowHeight: number) {
       });
     };
     update();
-    scroll.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    // FE-PERF-03: coalesce raw scroll/resize notifications into one frame.
+    let frame: number | null = null;
+    // Leading edge answers the first event; the rest of the burst coalesces.
+    const schedule = () => {
+      if (frame !== null) return;
+      update();
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        update();
+      });
+    };
+    scroll.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     observer?.observe(scroll);
-    return () => { scroll.removeEventListener("scroll", update); window.removeEventListener("resize", update); observer?.disconnect(); };
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      scroll.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      observer?.disconnect();
+    };
   }, [active, list, rowHeight]);
   const start = count <= 60 ? 0 : Math.min(count - 1, Math.max(0, Math.floor(bounds.top / rowHeight) - 5));
   const end = count <= 60 ? count : Math.min(count, Math.max(start + 1, Math.ceil((bounds.top + bounds.height) / rowHeight) + 5));

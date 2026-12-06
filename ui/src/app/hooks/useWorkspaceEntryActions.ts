@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { openDriveEntry, type OpenDriveEntryDeps } from "../openDriveEntry";
 import type { DriveEntry, DrivePort, LocalPin } from "../../features/files";
 import type { WorkspacePlaybackPort } from "../../ipc/playbackAdapter";
@@ -27,6 +27,7 @@ export function useWorkspaceEntryActions({
   unpinEntries: (entryIds: string[]) => Promise<void>;
   publishFeedback: (message: string, tone?: "check" | "alert") => void;
 }) {
+  const navSeqRef = useRef(0);
   const entryOpenDeps = useMemo<OpenDriveEntryDeps>(() => ({
     sessionId,
     getEntry: drivePort.getEntry,
@@ -36,6 +37,7 @@ export function useWorkspaceEntryActions({
     setFilesNavigate,
     clearFilesSearchOrigin: () => setFilesSearchOrigin(null),
     openFilesPage: () => setActivePage("files"),
+    navSeqRef,
   }), [sessionId, drivePort, activeSessionIdRef, workspacePlayback, openMediaEntry, setFilesNavigate, setFilesSearchOrigin, setActivePage]);
 
   const handleOpenPinnedEntry = useCallback((pin: LocalPin) => {

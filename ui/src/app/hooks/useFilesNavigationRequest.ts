@@ -26,6 +26,7 @@ export function useFilesNavigationRequest({
   const [rootResetSignal, setRootResetSignal] = useState<number>(0);
   const [filesNavigate, setFilesNavigate] = useState<{ token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null>(null);
   const filesNavToken = useRef(0);
+  const navSeqRef = useRef(0);
 
   useEffect(() => {
     setFilesNavigate(null);
@@ -64,24 +65,31 @@ export function useFilesNavigationRequest({
       setActivePage("files");
       return;
     }
+    const requestSeq = ++navSeqRef.current;
+    const stale = () => activeSessionIdRef.current !== expected || navSeqRef.current !== requestSeq;
     const navigateTo = (path: BreadcrumbItem[]) => {
       filesNavToken.current += 1;
       setFilesNavigate({ token: filesNavToken.current, path });
       setActivePage("files");
     };
     const fillFromNetwork = () => void drivePort.getEntry!({ entryId: folderId, expectedSessionId: expected }).then((detail) => {
-      if (activeSessionIdRef.current !== expected) return;
+      if (stale()) return;
       navigateTo([...detail.locationPath, { id: folderId, name: detail.name }]);
-    }, () => {
-      if (activeSessionIdRef.current !== expected) return;
+    }, (raw: unknown) => {
+      if (stale()) return;
+      const parsed = raw as DrivePortError;
+      if (parsed.code === "session_changed") {
+        handleSessionChanged(parsed, expected);
+        return;
+      }
       setRootResetSignal((n) => n + 1);
       setActivePage("files");
     });
     void drivePort.getEntry({ entryId: folderId, expectedSessionId: expected, localOnly: true }).then((detail) => {
-      if (activeSessionIdRef.current !== expected) return;
+      if (stale()) return;
       navigateTo([...detail.locationPath, { id: folderId, name: detail.name }]);
     }, (raw: unknown) => {
-      if (activeSessionIdRef.current !== expected) return;
+      if (stale()) return;
       const parsed = raw as DrivePortError;
       if (parsed.code === "session_changed") {
         handleSessionChanged(parsed, expected);

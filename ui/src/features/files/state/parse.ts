@@ -1,5 +1,6 @@
 // Wire parsers for drive IPC payloads (split from reducer.ts to keep it under the 600-line cap).
 import type { BreadcrumbItem } from "../../../components";
+import { parsePortError } from "../../../domain/portError";
 import type {
   DriveCategory,
   DriveEntryDetail,
@@ -24,24 +25,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseDrivePortError(raw: unknown): DrivePortError {
-  if (!isRecord(raw)) {
-    return {
-      code: "drive_error",
-      messageKey: "drive.load_failed",
-      retry: "manual",
-    };
-  }
-  const code = typeof raw.code === "string" && raw.code.length > 0 ? raw.code : "drive_error";
-  const messageKey =
-    typeof raw.messageKey === "string" && raw.messageKey.length > 0
-      ? raw.messageKey
-      : "drive.load_failed";
-  const retry =
-    raw.retry === "none" || raw.retry === "manual" || raw.retry === "reconcile"
-      ? raw.retry
-      : "manual";
-  const operationId = typeof raw.operationId === "string" ? raw.operationId : undefined;
-  return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
+  return parsePortError(raw, { code: "drive_error", messageKey: "drive.load_failed" });
 }
 
 function parsePreviewChildren(raw: unknown): DrivePreviewChild[] | undefined {

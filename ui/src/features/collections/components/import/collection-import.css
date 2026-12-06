@@ -74,3 +74,9 @@
 :root[data-high-contrast="true"] .mp-import-list [role="option"][data-selected="true"]:not([data-member="true"]) { outline: 1px solid var(--color-accent); }
 :root[data-reduced-transparency="true"] .mp-dialog-panel.mp-collection-import,
 :root[data-high-contrast="true"] .mp-dialog-panel.mp-collection-import { background: var(--surface-glass-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-contrast: more) {
+  .mp-import-list [role="option"][data-selected="true"]:not([data-member="true"]) { outline: 1px solid var(--color-accent); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mp-dialog-panel.mp-collection-import { background: var(--surface-glass-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

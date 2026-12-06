@@ -10,7 +10,7 @@ import type {
   UserPreferenceValue,
   WallpaperPreference,
 } from "../features/settings";
-import { callIpc, ipcError } from "./client";
+import { callIpc, hasCapability, ipcError } from "./client";
 import {
   commands,
   type CapabilitySnapshotDto,
@@ -301,8 +301,7 @@ export function createSettingsAdapter(
   capabilities: CapabilitySnapshotDto,
   options?: SettingsAdapterOptions,
 ): { settingsPort: SettingsPort } {
-  const hasCap = (id: string) =>
-    capabilities.operations.some((op) => op.operationId === id && op.enabled);
+  const hasCap = (id: string) => hasCapability(capabilities, id);
   const capKnown = (id: string) =>
     capabilities.operations.some((op) => op.operationId === id);
 

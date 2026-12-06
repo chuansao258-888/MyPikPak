@@ -202,10 +202,28 @@
   text-overflow: ellipsis;
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .mp-clipboard-preview-glyph {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+:root[data-reduced-transparency="true"] .mp-clipboard-preview-glyph {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mp-clipboard-preview-glyph,
   .mp-clipboard-preview[data-phase="result"] .mp-clipboard-preview-glyph {
     transition: none;
     transform: none;
   }
+}
+
+:root[data-reduced-motion="true"] .mp-clipboard-preview-glyph,
+:root[data-reduced-motion="true"] .mp-clipboard-preview[data-phase="result"] .mp-clipboard-preview-glyph {
+  transition: none;
+  transform: none;
 }

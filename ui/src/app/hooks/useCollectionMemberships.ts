@@ -3,6 +3,18 @@ import { COLLECTION_MEMBERSHIP_CHANGED_EVENT } from "../../components/collection
 import type { CollectionNode, CollectionsPort } from "../../domain/collections";
 import type { CollectionEntry, CollectionMembershipBadge } from "../../components";
 
+const MEMBERSHIP_DEBOUNCE_MS = 80;
+const MAX_VISIBLE_ENTRIES = 500;
+
+type CachedMembership = CollectionMembershipBadge | null;
+
+interface SessionMembershipCache {
+  sessionId: string;
+  badges: Map<string, CachedMembership>;
+}
+
+const emptyCache = (sessionId = ""): SessionMembershipCache => ({ sessionId, badges: new Map() });
+
 function paths(tree: CollectionNode[]) {
   const byId = new Map(tree.map((node) => [node.collectionId, node]));
   const result = new Map<string, string>();
@@ -14,45 +26,181 @@ function paths(tree: CollectionNode[]) {
   return result;
 }
 
+/** FE-PERF-06: re-render only when a badge key or its label actually changed. */
+function sameBadges(
+  previous: ReadonlyMap<string, CollectionMembershipBadge>,
+  next: ReadonlyMap<string, CollectionMembershipBadge>,
+): boolean {
+  if (previous === next) return true;
+  if (previous.size !== next.size) return false;
+  for (const [id, badge] of previous) {
+    const other = next.get(id);
+    if (!other || other.count !== badge.count || other.tooltip !== badge.tooltip) return false;
+  }
+  return true;
+}
+
 export function useCollectionMemberships(port: CollectionsPort | undefined, sessionId: string) {
   const sequence = useRef(0);
   const activeSession = useRef(sessionId);
   activeSession.current = sessionId;
   const treeRequest = useRef<{ sessionId: string; promise: Promise<Map<string, string>> } | null>(null);
   const visibleEntries = useRef<readonly CollectionEntry[]>([]);
-  useEffect(() => {
-    treeRequest.current = port ? { sessionId, promise: port.listTree({ expectedSessionId: sessionId }).then(paths) } : null;
-    return () => { treeRequest.current = null; sequence.current++; };
-  }, [port, sessionId]);
+  const cacheRef = useRef<SessionMembershipCache>(emptyCache());
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Leading edge: the first visible batch after mount/session change is queried
+  // immediately; the following scroll burst is coalesced into one trailing query.
+  const sentRef = useRef(false);
+  const portRef = useRef<CollectionsPort | undefined>(port);
+  portRef.current = port;
+  const sessionRef = useRef(sessionId);
+  sessionRef.current = sessionId;
   const [badges, setBadges] = useState<ReadonlyMap<string, CollectionMembershipBadge>>(new Map());
-  const onVisibleEntriesChange = useCallback((entries: readonly CollectionEntry[]) => {
-    visibleEntries.current = entries;
+  const badgesRef = useRef<ReadonlyMap<string, CollectionMembershipBadge>>(badges);
+
+  const runQuery = useCallback(() => {
+    const entries = visibleEntries.current;
+    const session = sessionRef.current;
+    const currentPort = portRef.current;
     const request = ++sequence.current;
-    const requestSession = sessionId;
-    const ids = [...new Set(entries.map((entry) => entry.id))].slice(0, 500);
-    if (!port || !ids.length) { setBadges(new Map()); return; }
-    const tree = treeRequest.current?.sessionId === requestSession ? treeRequest.current.promise : Promise.resolve(new Map<string, string>());
-    void Promise.all([tree, port.entryMemberships({ expectedSessionId: requestSession, entryIds: ids })])
-      .then(([names, memberships]) => {
-        if (request !== sequence.current || activeSession.current !== requestSession) return;
+    const ids = [...new Set(entries.map((entry) => entry.id))].slice(0, MAX_VISIBLE_ENTRIES);
+    if (!currentPort || !ids.length) {
+      if (badgesRef.current.size) {
         const next = new Map<string, CollectionMembershipBadge>();
+        badgesRef.current = next;
+        setBadges(next);
+      }
+      return;
+    }
+    if (cacheRef.current.sessionId !== session) {
+      cacheRef.current = emptyCache(session);
+    }
+    const cache = cacheRef.current.badges;
+    const missing = ids.filter((id) => !cache.has(id));
+    const publish = () => {
+      const next = new Map<string, CollectionMembershipBadge>();
+      for (const id of ids) {
+        const badge = cache.get(id);
+        if (badge) next.set(id, badge);
+      }
+      if (!sameBadges(badgesRef.current, next)) {
+        badgesRef.current = next;
+        setBadges(next);
+      }
+    };
+    if (!missing.length) {
+      publish();
+      return;
+    }
+    const tree = treeRequest.current?.sessionId === session
+      ? treeRequest.current.promise
+      : Promise.resolve(new Map<string, string>());
+    void Promise.all([
+      tree,
+      currentPort.entryMemberships({ expectedSessionId: session, entryIds: missing }),
+    ])
+      .then(([names, memberships]) => {
+        if (request !== sequence.current || activeSession.current !== session) return;
+        const returned = new Set<string>();
         for (const membership of memberships) {
-          const labels = membership.collectionIds.map((id) => names.get(id)).filter((name): name is string => Boolean(name));
-          if (!labels.length) continue;
+          returned.add(membership.entryId);
+          const labels = membership.collectionIds
+            .map((id) => names.get(id))
+            .filter((name): name is string => Boolean(name));
+          if (!labels.length) {
+            cache.set(membership.entryId, null);
+            continue;
+          }
           const shown = labels.slice(0, 3);
           const other = labels.length - shown.length;
-          next.set(membership.entryId, { count: labels.length, tooltip: `已在 ${labels.length} 个合集：${shown.join("、")}${other > 0 ? `，另 ${other} 个` : ""}` });
+          cache.set(membership.entryId, {
+            count: labels.length,
+            tooltip: `已在 ${labels.length} 个合集：${shown.join("、")}${other > 0 ? `，另 ${other} 个` : ""}`,
+          });
         }
+        for (const id of missing) {
+          if (!returned.has(id)) cache.set(id, null);
+        }
+        publish();
+      })
+      .catch(() => {
+        if (request !== sequence.current || activeSession.current !== session) return;
+        if (badgesRef.current.size) {
+          const next = new Map<string, CollectionMembershipBadge>();
+          badgesRef.current = next;
+          setBadges(next);
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    const hadSession = cacheRef.current.sessionId !== "";
+    const sessionChanged = cacheRef.current.sessionId !== sessionId;
+    treeRequest.current = port
+      ? { sessionId, promise: port.listTree({ expectedSessionId: sessionId }).then(paths) }
+      : null;
+    if (sessionChanged) {
+      cacheRef.current = emptyCache(sessionId);
+      sentRef.current = false;
+      if (hadSession) {
+        const next = new Map<string, CollectionMembershipBadge>();
+        badgesRef.current = next;
         setBadges(next);
-      }).catch(() => { if (request === sequence.current && activeSession.current === requestSession) setBadges(new Map()); });
+      }
+    }
+    return () => {
+      treeRequest.current = null;
+      sequence.current++;
+      if (timerRef.current !== undefined) {
+        clearTimeout(timerRef.current);
+        timerRef.current = undefined;
+      }
+    };
   }, [port, sessionId]);
+
+  const onVisibleEntriesChange = useCallback((entries: readonly CollectionEntry[]) => {
+    visibleEntries.current = entries;
+    if (timerRef.current !== undefined) {
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+    if (!sentRef.current) {
+      sentRef.current = true;
+      runQuery();
+      return;
+    }
+    const scheduledSession = sessionRef.current;
+    // FE-PERF-06: scrolling calls this on every window update; coalesce the
+    // rest of the burst so a fast scroll does not fire one IPC request per row.
+    timerRef.current = setTimeout(() => {
+      timerRef.current = undefined;
+      if (sessionRef.current !== scheduledSession) return;
+      runQuery();
+    }, MEMBERSHIP_DEBOUNCE_MS);
+  }, [runQuery]);
+
   useEffect(() => {
     const refresh = () => {
-      if (port) treeRequest.current = { sessionId, promise: port.listTree({ expectedSessionId: sessionId }).then(paths) };
-      onVisibleEntriesChange(visibleEntries.current);
+      const session = sessionRef.current;
+      const currentPort = portRef.current;
+      if (currentPort) {
+        treeRequest.current = {
+          sessionId: session,
+          promise: currentPort.listTree({ expectedSessionId: session }).then(paths),
+        };
+      }
+      // A membership change invalidates every cached answer for the session.
+      cacheRef.current = emptyCache(session);
+      if (timerRef.current !== undefined) {
+        clearTimeout(timerRef.current);
+        timerRef.current = undefined;
+      }
+      sentRef.current = true;
+      runQuery();
     };
     window.addEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
-  }, [onVisibleEntriesChange, port, sessionId]);
+  }, [runQuery]);
+
   return { badges, onVisibleEntriesChange };
 }

@@ -62,7 +62,7 @@
 }
 
 .mp-history-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
+  outline: 2px solid var(--color-accent-ring);
   outline-offset: -2px;
 }
 
@@ -164,7 +164,7 @@
 }
 
 .mp-history-thumb--unavailable {
-  background: repeating-linear-gradient(135deg, var(--surface-border-color) 0 6px, var(--surface-solid) 6px 12px);
+  background: repeating-linear-gradient(135deg, var(--surface-border-color) 0 6px, var(--surface-card-bg) 6px 12px);
   color: transparent;
 }
 

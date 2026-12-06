@@ -98,13 +98,15 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
         .then((handles) => {
           const current = s.generation === generation && s.session === session && sessionRef.current === session;
           if (current) {
+            const writes: { id: string; modifiedAt: string | null; url: string }[] = [];
             for (const handle of handles) {
               if (s.pending.get(handle.entryId) !== request || !handle.url) continue;
               if (!s.targets.has(handle.entryId)) continue;
               const modifiedAt = requested.get(handle.entryId);
               if (modifiedAt === undefined || normalized(s.targets.get(handle.entryId)) !== modifiedAt) continue;
-              thumbnailUrlCache.setUrl(session, handle.entryId, modifiedAt, handle.url);
+              writes.push({ id: handle.entryId, modifiedAt, url: handle.url });
             }
+            thumbnailUrlCache.setUrls(session, writes);
           }
           settle();
         })
@@ -163,10 +165,13 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
           .folderPreviews({ expectedSessionId: session, folderIds: ids })
           .then((result) => {
             if (s.generation !== generation || s.session !== session) return;
-            for (const id of ids) {
-              const folder = visibleItems.find((item) => item.id === id);
-              thumbnailUrlCache.setPreview(session, id, folder?.modifiedAt, result[id] ?? []);
-            }
+            thumbnailUrlCache.setPreviews(
+              session,
+              ids.map((id) => {
+                const folder = visibleItems.find((item) => item.id === id);
+                return { id, modifiedAt: folder?.modifiedAt ?? null, children: result[id] ?? [] };
+              }),
+            );
             rerunRef.current(s.visible);
           })
           .catch(() => {});

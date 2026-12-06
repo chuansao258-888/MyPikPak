@@ -10,6 +10,18 @@ export const THUMBNAIL_URL_CACHE_CAPACITY = 2_048;
 
 type ModifiedAt = string | null | undefined;
 
+export interface UrlCacheEntry {
+  id: string;
+  modifiedAt: ModifiedAt;
+  url: string;
+}
+
+export interface PreviewCacheEntry {
+  id: string;
+  modifiedAt: ModifiedAt;
+  children: CollectionPreviewChild[];
+}
+
 interface UrlRecord {
   kind: "url";
   id: string;
@@ -36,7 +48,11 @@ class ThumbnailUrlCache {
   private session = "";
   private records = new Map<string, CacheRecord>();
   private version = 0;
-  private snapshotVersion = -1;
+  // FE-PERF-02: urls and previews are rebuilt independently. A thumbnail URL
+  // arriving must not allocate a new previews Map (and vice versa), otherwise
+  // every URL batch would invalidate FilesPage's collectionItems memo.
+  private urlsDirty = true;
+  private previewsDirty = true;
   private urls: ReadonlyMap<string, string> = EMPTY_URLS;
   private previews: ReadonlyMap<string, CollectionPreviewChild[]> = EMPTY_PREVIEWS;
   private listeners = new Set<() => void>();
@@ -53,7 +69,8 @@ class ThumbnailUrlCache {
     if (this.session === sessionId) return;
     this.session = sessionId;
     this.records.clear();
-    this.snapshotVersion = -1;
+    this.urlsDirty = true;
+    this.previewsDirty = true;
     this.version++;
   }
 
@@ -68,8 +85,29 @@ class ThumbnailUrlCache {
   }
 
   setUrl(sessionId: string, id: string, modifiedAt: ModifiedAt, url: string) {
+    this.setUrls(sessionId, [{ id, modifiedAt, url }]);
+  }
+
+  /** FE-PERF-02: one IPC response = one version bump + one listener notification. */
+  setUrls(sessionId: string, entries: readonly UrlCacheEntry[]) {
     if (sessionId !== this.session) return;
-    this.write(urlKey(id, modifiedAt), { kind: "url", id, modifiedAt: modifiedAt ?? null, url });
+    let changed = false;
+    for (const entry of entries) {
+      const key = urlKey(entry.id, entry.modifiedAt);
+      const current = this.records.get(key);
+      if (current?.kind === "url" && current.url === entry.url) continue;
+      this.commit(key, {
+        kind: "url",
+        id: entry.id,
+        modifiedAt: entry.modifiedAt ?? null,
+        url: entry.url,
+      });
+      changed = true;
+    }
+    if (changed) {
+      this.urlsDirty = true;
+      this.publish();
+    }
   }
 
   getPreview(sessionId: string, id: string, modifiedAt: ModifiedAt): CollectionPreviewChild[] | undefined {
@@ -84,8 +122,26 @@ class ThumbnailUrlCache {
   }
 
   setPreview(sessionId: string, id: string, modifiedAt: ModifiedAt, children: CollectionPreviewChild[]) {
+    this.setPreviews(sessionId, [{ id, modifiedAt, children }]);
+  }
+
+  /** FE-PERF-02: one folderPreviews response = one version bump + one listener notification. */
+  setPreviews(sessionId: string, entries: readonly PreviewCacheEntry[]) {
     if (sessionId !== this.session) return;
-    this.write(previewKey(id, modifiedAt), { kind: "preview", id, modifiedAt: modifiedAt ?? null, children });
+    let changed = false;
+    for (const entry of entries) {
+      this.commit(previewKey(entry.id, entry.modifiedAt), {
+        kind: "preview",
+        id: entry.id,
+        modifiedAt: entry.modifiedAt ?? null,
+        children: entry.children,
+      });
+      changed = true;
+    }
+    if (changed) {
+      this.previewsDirty = true;
+      this.publish();
+    }
   }
 
   /** An <img> error drops every version of the entry; the caller re-requests once. */
@@ -98,19 +154,44 @@ class ThumbnailUrlCache {
         changed = true;
       }
     }
-    if (changed) this.publish();
+    if (changed) {
+      this.urlsDirty = true;
+      this.publish();
+    }
   }
 
-  urlsSnapshot = (sessionId: string): ReadonlyMap<string, string> => this.snapshot(sessionId).urls;
+  urlsSnapshot = (sessionId: string): ReadonlyMap<string, string> => {
+    if (sessionId !== this.session) return EMPTY_URLS;
+    if (this.urlsDirty) {
+      const urls = new Map<string, string>();
+      for (const record of this.records.values()) {
+        if (record.kind === "url") urls.set(record.id, record.url);
+      }
+      this.urls = urls;
+      this.urlsDirty = false;
+    }
+    return this.urls;
+  };
 
-  previewsSnapshot = (sessionId: string): ReadonlyMap<string, CollectionPreviewChild[]> =>
-    this.snapshot(sessionId).previews;
+  previewsSnapshot = (sessionId: string): ReadonlyMap<string, CollectionPreviewChild[]> => {
+    if (sessionId !== this.session) return EMPTY_PREVIEWS;
+    if (this.previewsDirty) {
+      const previews = new Map<string, CollectionPreviewChild[]>();
+      for (const record of this.records.values()) {
+        if (record.kind === "preview") previews.set(record.id, record.children);
+      }
+      this.previews = previews;
+      this.previewsDirty = false;
+    }
+    return this.previews;
+  };
 
   /** Test isolation: forget the current session without touching anything else. */
   reset() {
     this.session = "";
     this.records.clear();
-    this.snapshotVersion = -1;
+    this.urlsDirty = true;
+    this.previewsDirty = true;
     this.version++;
   }
 
@@ -122,37 +203,22 @@ class ThumbnailUrlCache {
     return record;
   }
 
-  private write(key: string, record: CacheRecord) {
+  private commit(key: string, record: CacheRecord) {
     this.records.delete(key);
     this.records.set(key, record);
     while (this.records.size > THUMBNAIL_URL_CACHE_CAPACITY) {
       const oldest = this.records.keys().next();
       if (oldest.done) break;
+      const evicted = this.records.get(oldest.value);
       this.records.delete(oldest.value);
+      if (evicted?.kind === "url") this.urlsDirty = true;
+      else if (evicted?.kind === "preview") this.previewsDirty = true;
     }
-    this.publish();
   }
 
   private publish() {
-    this.snapshotVersion = -1;
     this.version++;
     for (const listener of this.listeners) listener();
-  }
-
-  private snapshot(sessionId: string) {
-    if (sessionId !== this.session) return { urls: EMPTY_URLS, previews: EMPTY_PREVIEWS };
-    if (this.snapshotVersion !== this.version) {
-      const urls = new Map<string, string>();
-      const previews = new Map<string, CollectionPreviewChild[]>();
-      for (const record of this.records.values()) {
-        if (record.kind === "url") urls.set(record.id, record.url);
-        else previews.set(record.id, record.children);
-      }
-      this.urls = urls;
-      this.previews = previews;
-      this.snapshotVersion = this.version;
-    }
-    return { urls: this.urls, previews: this.previews };
   }
 }
 

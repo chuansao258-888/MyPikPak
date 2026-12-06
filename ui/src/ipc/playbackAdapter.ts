@@ -15,7 +15,7 @@ import {
   createPlayerPort,
   createPlayerStateCache,
 } from "./playerAdapter";
-import { callIpc, ipcError } from "./client";
+import { callIpc, hasCapability, ipcError } from "./client";
 import {
   commands,
   type CapabilitySnapshotDto,
@@ -404,9 +404,7 @@ export function createWorkspacePlaybackAdapter(capabilities: CapabilitySnapshotD
   canOpenMedia: boolean;
   workspacePlayback?: WorkspacePlaybackPort;
 } {
-  const canOpenMedia = capabilities.operations.some(
-    (op) => op.operationId === "media.stream.resolve" && op.enabled,
-  );
+  const canOpenMedia = hasCapability(capabilities, "media.stream.resolve");
 
   if (!canOpenMedia) {
     return { canOpenMedia: false };

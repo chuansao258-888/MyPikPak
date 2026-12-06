@@ -11,19 +11,21 @@ export interface PageHeaderProps {
   controls?: ReactNode;
   rightSlot?: ReactNode;
   className?: string;
+  /** Accessible name for the title when the visible title is not a plain string. */
+  ariaLabel?: string;
   /** UI-R62 A8: the row renders in the shell's fixed slot above the scroller instead of in the page flow. */
   pinned?: boolean;
   children?: ReactNode;
 }
 
 /** Shared title row for workspace pages. Page-specific controls stay in their owning feature. */
-export function PageHeader({ title, leading, meta, metaState = "ready", tools, filters, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
-  const titleText = typeof title === "string" ? title : "合集路径";
+export function PageHeader({ title, ariaLabel, leading, meta, metaState = "ready", tools, filters, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
+  const titleText = ariaLabel ?? (typeof title === "string" ? title : undefined);
   const titleGroup = (
     <>
       <div className="mp-content-title-group">
         {leading}
-        <h1 className="mp-page-title" tabIndex={-1} title={titleText}>{title}</h1>
+        <h1 className="mp-page-title" tabIndex={-1} aria-label={titleText} title={titleText}>{title}</h1>
         {controls}{tools}
       </div>
       {rightSlot}

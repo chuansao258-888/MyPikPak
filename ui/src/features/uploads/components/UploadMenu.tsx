@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon } from "../../../components";
+import { Button, Icon, useDismissOnOutsideClick } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { UploadMode } from "../state/types";
 
@@ -16,19 +16,19 @@ export function UploadMenu({ disabled, title, onPick }: {
   useEffect(() => {
     if (!anchor) return;
     menu.current?.querySelector("button")?.focus();
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target) && !anchor.contains(event.target)) {
-        setAnchor(null);
-      }
-    };
     const dismiss = () => setAnchor(null);
-    document.addEventListener("pointerdown", outside);
     window.addEventListener("resize", dismiss);
     return () => {
-      document.removeEventListener("pointerdown", outside);
       window.removeEventListener("resize", dismiss);
     };
   }, [anchor]);
+
+  useDismissOnOutsideClick({
+    open: Boolean(anchor),
+    refs: [menu, { current: anchor }],
+    onDismiss: () => setAnchor(null),
+    closeOnEscape: false,
+  });
   const rect = anchor?.getBoundingClientRect();
   const close = () => { anchor?.focus({ preventScroll: true }); setAnchor(null); };
   return <>

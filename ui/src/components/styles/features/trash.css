@@ -11,7 +11,7 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  color: var(--color-accent-deep);
+  color: var(--color-accent-text);
   background: var(--color-accent-tint);
 }
 

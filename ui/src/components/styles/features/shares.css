@@ -51,17 +51,9 @@
   border-radius: 8px;
   background: transparent;
   box-shadow: none;
-  color: var(--color-accent-text);
+  color: var(--color-danger);
   font-size: 12.5px;
   font-weight: 500;
-}
-
-.mp-share-danger:hover {
-  background: rgba(0, 122, 255, 0.08);
-}
-
-.mp-share-danger {
-  color: var(--color-danger);
 }
 
 .mp-share-danger:hover {

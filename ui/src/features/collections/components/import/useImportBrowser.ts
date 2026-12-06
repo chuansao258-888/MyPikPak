@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCursorPagination } from "../../../../components";
 import type { CollectionsPort } from "../../../../domain/collections";
 import type { DriveEntry } from "../../../../domain/drive";
 
@@ -22,20 +23,15 @@ export interface ImportBrowserOptions {
 }
 
 type LoadStatus = "loading" | "ready" | "error";
-type AppendStatus = "idle" | "loading" | "error" | "exhausted" | "stopped";
 
 export function useImportBrowser({ open, port, listDirectory, sessionId, accountKey, collectionId, rootLabel = "全部文件" }: ImportBrowserOptions) {
   const [path, setPath] = useState<ImportFolder[]>([{ id: null, name: rootLabel }]);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [selected, setSelected] = useState<Map<string, DriveEntry>>(() => new Map());
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [seenCursors, setSeenCursors] = useState<string[]>([]);
   const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
-  const [appendStatus, setAppendStatus] = useState<AppendStatus>("idle");
   const [notice, setNotice] = useState("");
   const [epoch, setEpoch] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const inFlightRef = useRef<string | null>(null);
   const activeScopeRef = useRef("");
   const executedRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
@@ -43,16 +39,29 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
   pathRef.current = path;
   const selectedOriginRef = useRef(new Map<string, string | null>());
   const networkIdsRef = useRef(new Map<string, Set<string>>());
-  const cursorByScopeRef = useRef(new Map<string, string>());
   const current = path.at(-1) ?? { id: null, name: rootLabel };
   const scopeKey = JSON.stringify([open, sessionId, accountKey, collectionId, current.id, epoch]);
   activeScopeRef.current = scopeKey;
+  const {
+    nextCursor,
+    appendStatus,
+    runFirst,
+    loadMore: loadMorePage,
+    reset: resetPagination,
+    invalidate,
+  } = useCursorPagination({ scopeKey });
 
-  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      invalidate();
+    };
+  }, [invalidate]);
 
   const clearFolderState = useCallback(() => {
-    setRows([]); setNextCursor(null); setSeenCursors([]); setLoadStatus("loading"); setAppendStatus("idle"); setNotice("");
-  }, []);
+    setRows([]); resetPagination(); setLoadStatus("loading"); setNotice("");
+  }, [resetPagination]);
 
   const readPage = useCallback(async (parentId: string | null, cursor?: string | null, localOnly?: boolean) => {
     const page = await listDirectory({ parentId, cursor, expectedSessionId: sessionId, localOnly, sortField: "name", sortDirection: "asc", foldersFirst: true });
@@ -90,11 +99,7 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
         networkIdsRef.current.delete(scope);
       }
     }
-    setNextCursor(page.nextCursor);
-    const usedCursor = cursorByScopeRef.current.get(scope);
-    setSeenCursors((old) => append && usedCursor ? [...old, usedCursor] : []);
     setLoadStatus("ready");
-    setAppendStatus(page.nextCursor === null ? "exhausted" : "idle");
   }, [collectionId, port, sessionId]);
 
   useEffect(() => {
@@ -102,32 +107,41 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
     executedRef.current = scopeKey;
     const scope = scopeKey;
     const parentId = current.id;
-    inFlightRef.current = scope;
-    void (async () => {
-      try {
+    void runFirst(
+      async () => {
         const local = await readPage(parentId, undefined, true);
         await mergeRows(local, scope, false, false);
-        if (activeScopeRef.current !== scope) return;
+        if (!mountedRef.current || activeScopeRef.current !== scope) {
+          return { items: [], nextCursor: null };
+        }
         // Local rows paint synchronously before network revalidation begins. Existing rows stay visible.
         if (!local.items.length) setLoadStatus("loading");
         networkIdsRef.current.set(scope, new Set());
-        const network = await readPage(parentId, undefined, false);
-        await mergeRows(network, scope, false, true);
-      } catch {
-        if (activeScopeRef.current === scope) setLoadStatus((old) => old === "ready" && rows.length ? old : "error");
-      } finally { if (inFlightRef.current === scope) inFlightRef.current = null; }
-    })();
-  }, [open, scopeKey, current.id, readPage, mergeRows, rows.length]);
+        return readPage(parentId, undefined, false);
+      },
+      {
+        onPage: (page) => {
+          void mergeRows(page, scope, false, true);
+        },
+        onError: () => {
+          if (activeScopeRef.current === scope) setLoadStatus((old) => old === "ready" && rows.length ? old : "error");
+        },
+      },
+    );
+  }, [open, scopeKey, current.id, readPage, mergeRows, rows.length, runFirst]);
 
   const loadMore = useCallback(() => {
-    if (nextCursor === null || inFlightRef.current === scopeKey || appendStatus !== "idle") return;
-    const cursor = nextCursor;
-    if (seenCursors.includes(cursor)) { setNextCursor(null); setAppendStatus("stopped"); return; }
-    const scope = scopeKey; inFlightRef.current = scope; cursorByScopeRef.current.set(scope, cursor); setAppendStatus("loading");
-    void readPage(current.id, cursor, false).then((page) => mergeRows(page, scope, true, true), () => {
-      if (activeScopeRef.current === scope) setAppendStatus("error");
-    }).finally(() => { if (inFlightRef.current === scope) inFlightRef.current = null; });
-  }, [appendStatus, current.id, mergeRows, nextCursor, readPage, scopeKey, seenCursors]);
+    if (appendStatus !== "idle") return;
+    const scope = scopeKey;
+    void loadMorePage(
+      (cursor) => readPage(current.id, cursor, false),
+      {
+        onPage: (page) => {
+          void mergeRows(page, scope, true, true);
+        },
+      },
+    );
+  }, [appendStatus, current.id, mergeRows, readPage, loadMorePage, scopeKey]);
 
   const toggle = useCallback((entry: DriveEntry) => {
     setSelected((old) => {

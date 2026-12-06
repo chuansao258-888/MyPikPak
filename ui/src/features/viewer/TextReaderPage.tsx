@@ -21,9 +21,10 @@ export interface TextReaderPageProps {
   opened: OpenedPlayback;
   sessionId: string;
   onClose: () => void;
+  onSessionChanged?: (error: unknown, expectedSessionId: string) => void;
 }
 
-export function TextReaderPage({ port, opened, sessionId, onClose }: TextReaderPageProps) {
+export function TextReaderPage({ port, opened, sessionId, onClose, onSessionChanged }: TextReaderPageProps) {
   const [content, setContent] = useState<{ text: string; truncated: boolean; encoding: string }>();
   const [failed, setFailed] = useState(false);
   const [wrap, setWrap] = useState(true);
@@ -40,11 +41,17 @@ export function TextReaderPage({ port, opened, sessionId, onClose }: TextReaderP
       expectedSessionId: sessionId,
     }).then((result) => {
       if (!cancelled) setContent(result);
-    }, () => {
-      if (!cancelled) setFailed(true);
+    }, (error: unknown) => {
+      if (cancelled) return;
+      const code = (error as { code?: string })?.code;
+      if (code === "session_changed" || code === "stale_session") {
+        onSessionChanged?.(error, sessionId);
+        return;
+      }
+      setFailed(true);
     });
     return () => { cancelled = true; };
-  }, [opened.generation, opened.playbackId, opened.windowId, port, sessionId]);
+  }, [onSessionChanged, opened.generation, opened.playbackId, opened.windowId, port, sessionId]);
 
   const display = useMemo(() => {
     if (!content || !pretty || !isJson) return content?.text ?? "";

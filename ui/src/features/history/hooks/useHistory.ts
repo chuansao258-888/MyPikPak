@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { parsePortError } from "../../../domain/portError";
 import { zhCN } from "../../../locales/zh-CN";
 import type {
   HistoryClearScope,
@@ -511,13 +512,16 @@ export function useHistory({
 }
 
 function normalizeHistoryError(err: unknown): HistoryPortError {
-  if (err && typeof err === "object" && "code" in err) {
-    const obj = err as { code?: unknown; messageKey?: unknown; retry?: unknown };
-    return {
-      code: typeof obj.code === "string" ? obj.code : "storage_failed",
-      messageKey: typeof obj.messageKey === "string" ? obj.messageKey : "history.storage_failed",
-      retry: obj.retry === "none" || obj.retry === "manual" ? obj.retry : "manual",
-    };
+  if (!err || typeof err !== "object" || !("code" in err)) {
+    return { code: "storage_failed", messageKey: "history.storage_failed", retry: "manual" };
   }
-  return { code: "storage_failed", messageKey: "history.storage_failed", retry: "manual" };
+  const parsed = parsePortError(err, {
+    code: "storage_failed",
+    messageKey: "history.storage_failed",
+  });
+  return {
+    code: parsed.code,
+    messageKey: parsed.messageKey,
+    retry: parsed.retry === "reconcile" ? "manual" : parsed.retry,
+  };
 }

@@ -17,6 +17,8 @@ export function useAppFeedback({ onBeforePublish }: UseAppFeedbackOptions = {}) 
   const [toastSession, setToastSession] = useState<string | null>(null);
   const [appAnnouncement, setAppAnnouncement] = useState<{ key: number; text: string } | null>(null);
   const [appToast, setAppToast] = useState<AppToastState | null>(null);
+  const appToastRef = useRef<AppToastState | null>(null);
+  appToastRef.current = appToast;
   const appToastSeq = useRef(0);
   const appAnnounceSeq = useRef(0);
   const toasted = useRef<string | null>(null);
@@ -55,10 +57,8 @@ export function useAppFeedback({ onBeforePublish }: UseAppFeedbackOptions = {}) 
   }, []);
 
   const dismissAppToast = useCallback(() => {
-    setAppToast((current) => {
-      current?.onDone?.();
-      return null;
-    });
+    appToastRef.current?.onDone?.();
+    setAppToast(null);
   }, []);
 
   return {

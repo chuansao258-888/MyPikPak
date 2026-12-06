@@ -51,7 +51,10 @@ export interface FileCardProps {
   /** M8-R98b-2: this media entry's player open has not been revealed yet. */
   opening?: boolean;
   openingLabel?: string;
-  onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
+  /** FE-PERF-01: stable `(event, entryId)` callback; the card supplies its own id. */
+  onItemDragStart?: (event: React.DragEvent<HTMLDivElement>, entryId: string) => void;
+  /** FE-PERF-01: separate badge prop so FileList never has to clone the entry. */
+  collectionMembership?: CollectionMembershipBadge;
 }
 
 export const FileCard = memo(function FileCard({
@@ -70,9 +73,11 @@ export const FileCard = memo(function FileCard({
   itemRef,
   opening,
   openingLabel,
-  onDragStart,
+  onItemDragStart,
+  collectionMembership,
 }: FileCardProps) {
   const iconName: IconName = entry.category;
+  const membership = collectionMembership ?? entry.collectionMembership;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
   const thumb = useThumbImageState(resolvedThumbUrl);
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
@@ -115,8 +120,8 @@ export const FileCard = memo(function FileCard({
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
       className={`mp-file-card${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
-      draggable={onDragStart ? true : undefined}
-      onDragStart={onDragStart}
+      draggable={onItemDragStart ? true : undefined}
+      onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
       onClick={handleClick}
       onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
       onDoubleClick={() => onOpen(entry)}
@@ -183,7 +188,7 @@ export const FileCard = memo(function FileCard({
         ) : null}
       </div>
       <p className="mp-file-card-name" title={entry.name}>
-        {renderEntryName(entry)}{entry.collectionMembership && <span className="mp-collection-membership" title={entry.collectionMembership.tooltip} aria-label={entry.collectionMembership.tooltip}><Icon name="collection" size={12} />{entry.collectionMembership.count}</span>}
+        {renderEntryName(entry)}{membership && <span className="mp-collection-membership" title={membership.tooltip} aria-label={membership.tooltip}><Icon name="collection" size={12} />{membership.count}</span>}
       </p>
       <p className="mp-file-card-meta">{metaText}</p>
     </div>

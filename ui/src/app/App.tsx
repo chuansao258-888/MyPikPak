@@ -57,6 +57,7 @@ export function App({
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
   const [transitionKey, setTransitionKey] = useState<string>("root");
+  const [currentFilesFolderId, setCurrentFilesFolderId] = useState<string | null>(null);
   const transitionDirection = "forward" as const;
   const [compactToolbar, setCompactToolbar] = useState<HTMLDivElement | null>(null);
   const [toolbarActionsHost, setToolbarActionsHost] = useState<HTMLDivElement | null>(null);
@@ -91,7 +92,19 @@ export function App({
     },
     onBeforeLogout: () => onBeforeLogoutRef.current(),
   });
-  const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife; const searchCollectionMemberships = useCollectionMemberships(collectionsPort && sessionId ? collectionsPort : undefined, sessionId ?? ""); const searchCollectionQuickAdd = useCollectionQuickAdd(collectionsPort && !isRestoring ? collectionsPort : undefined, sessionId ?? "", session?.accountLabel ?? sessionId ?? "", feedback.publishFeedback);
+  const { session, sessionId, isRestoring, restoreRetrying, workspace, activeSessionIdRef } = sessionLife;
+  // FE-P2-03: one membership/quick-add state for search results and the Files page,
+  // so `collectionsPort.listTree` runs once per mount instead of once per consumer.
+  const collectionMemberships = useCollectionMemberships(
+    collectionsPort && sessionId ? collectionsPort : undefined,
+    sessionId ?? "",
+  );
+  const collectionQuickAdd = useCollectionQuickAdd(
+    collectionsPort && !isRestoring ? collectionsPort : undefined,
+    sessionId ?? "",
+    session?.accountLabel ?? sessionId ?? "",
+    feedback.publishFeedback,
+  );
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
   const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
   // ACC-Q02: one summary per session — the account dialog reads this same app-level state.
@@ -142,7 +155,7 @@ export function App({
     onEnqueuedNotice: feedback.publishFeedback,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
-  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); }, [sessionId]);
+  useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); feedback.clearAppToast(); }, [sessionId]);
 
   const { readLocalTransferCount } = useLocalTransferCount({ activeSessionIdRef, queue: transfers.queue, sessionId });
   const logoutGuard = useLogoutGuard({
@@ -155,7 +168,7 @@ export function App({
   onBeforeLogoutRef.current = () => { logoutGuard.resetLogoutGuard(); trash.clearTrashState(); };
 
   const upload = useUploadFlow({
-    sessionId, activeSessionIdRef, uploadPort, drivePort, activePage, transitionKey,
+    sessionId, activeSessionIdRef, uploadPort, drivePort, activePage, currentFilesFolderId,
     announceApp: feedback.announceApp, publishFeedback: feedback.publishFeedback, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
@@ -205,6 +218,7 @@ export function App({
     canCreateCloud,
     transferPort,
     cloudPort,
+    archiveRequest,
   });
   const batchRename = useBatchRename({ sessionId: sessionId ?? null, drivePort, siblingNames: searchPort?.siblingNames, onContentRevision: appActions.handleContentRevision });
   const handlePlayHistoryEntry = useMemo(
@@ -279,7 +293,7 @@ export function App({
           logoutPending={logoutGuard.logoutPending} accountLabel={session.accountLabel}
           onLogout={(origin) => logoutGuard.requestLogout(origin)} />
       </>}
-      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history", "collections", "duplicates"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
       transitionDirection={transitionDirection}
     >
@@ -295,7 +309,7 @@ export function App({
         onRegisterSidebarSearchClear={registerSidebarSearchClear}
         onOpenFolder={(folderId, folderName) => {
           setFilesSearchOrigin({ folderId });
-          if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }
+          if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); setActivePage("files"); return; }
           filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
         onOpenLocation={drivePort.getEntry ? (hit) => openDriveEntry(entryActions.entryOpenDeps, hit, () => {
@@ -312,16 +326,21 @@ export function App({
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
         openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
-        onAddToCollections={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined} collectionMemberships={searchCollectionMemberships.badges} onVisibleCollectionEntriesChange={searchCollectionMemberships.onVisibleEntriesChange} recentCollections={searchCollectionQuickAdd.recent} onQuickAddToCollection={(ids, collectionId) => { void searchCollectionQuickAdd.quickAdd(ids, collectionId); }}
+        onAddToCollections={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
+        collectionMemberships={collectionMemberships.badges}
+        onVisibleCollectionEntriesChange={collectionMemberships.onVisibleEntriesChange}
+        recentCollections={collectionQuickAdd.recent}
+        onQuickAddToCollection={(ids, collectionId) => { void collectionQuickAdd.quickAdd(ids, collectionId); }}
         onBatchRename={batchRename.open}
         onSessionChanged={sessionLife.handleSessionChanged}
         now={now}
         displayModes={displayModes}
-        renderExternalShare={({ code, token, onBack }) => (
+        renderExternalShare={({ code, passcode, token, onBack }) => (
           <ExternalSharePage
             key={`${session.sessionId}:external:${token}`}
             sessionId={session.sessionId}
             shareCode={code}
+            initialPasscode={passcode ?? undefined}
             port={sharePort!}
             listFolders={drivePort.listFolders}
             onBack={onBack}
@@ -354,6 +373,8 @@ export function App({
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
           collectionsPort={collectionsPort}
+          collectionMemberships={collectionMemberships}
+          collectionQuickAdd={collectionQuickAdd}
           collectionWorksPort={collectionWorksPort}
           duplicatesPort={duplicatesPort}
           duplicatesScope={duplicatesFlow.scope}
@@ -383,6 +404,7 @@ export function App({
           backToSearch={backToSearch}
           tarNameManagedByServer={tarNameManagedByServer}
           onActivePageChange={setActivePage}
+          onCurrentFolderChange={setCurrentFilesFolderId}
           onSessionChanged={sessionLife.handleSessionChanged}
           onContentRevision={appActions.handleContentRevision}
           onPublishFeedback={feedback.publishFeedback}

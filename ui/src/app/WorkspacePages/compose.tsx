@@ -3,14 +3,10 @@ import type { WorkspacePagesProps } from "./props";
 import { WorkspacePagesContent } from "./content";
 import { areWorkspacePagesPropsEqual } from "./compare";
 import { loadCollections, loadHistory, loadTrash } from "./pageLoads";
-import { useCollectionMemberships } from "../hooks/useCollectionMemberships";
-import { useCollectionQuickAdd } from "../hooks/useCollectionQuickAdd";
 import { useCollectionSidebarDrop } from "../hooks/useCollectionSidebarDrop";
 
 export const WorkspacePages = memo(function WorkspacePages(props: WorkspacePagesProps) {
-  const { collectionsPort, sessionId, accountLabel, onPublishFeedback, openCollectionPicker, activePage, sharePort, historyPort, canListTrash, trashPort, batchRename } = props;
-  const collectionMemberships = useCollectionMemberships(collectionsPort, sessionId);
-  const collectionQuickAdd = useCollectionQuickAdd(collectionsPort, sessionId, accountLabel ?? sessionId, onPublishFeedback);
+  const { openCollectionPicker, activePage, sessionId, sharePort, historyPort, canListTrash, trashPort, batchRename, collectionMemberships, collectionQuickAdd } = props;
   useCollectionSidebarDrop(openCollectionPicker);
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);

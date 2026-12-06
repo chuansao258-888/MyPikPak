@@ -5,7 +5,7 @@ import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";
 import { ShareCodeDialog } from "../dialogs/ShareCodeDialog";
-import { useSearchWorkspace } from "../hooks/useSearchWorkspace";
+import { useSearchWorkspace, type SearchNavigationTarget } from "../hooks/useSearchWorkspace";
 import type { SearchPort, ShareResolveOutcome } from "../state/types";
 import type { BatchRenameOpenRequest } from "../../../domain/batchRename";
 import type { CollectionEntry, CollectionMembershipBadge } from "../../../components";
@@ -17,7 +17,7 @@ interface SearchShellProps {
   drivePort: DrivePort;
   shareResolve?: (input: { shareCode: string; passcode?: string | null; expectedSessionId: string }) => Promise<ShareResolveOutcome>;
   canDownload: boolean;
-  onNavigate: (page: "files" | "search" | "external") => void;
+  onNavigate: (page: SearchNavigationTarget) => void;
   onRegisterSidebarSearchClear?: (clear: () => void) => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   onOpenLocation?: (hit: import("../state/types").SearchHit) => void;

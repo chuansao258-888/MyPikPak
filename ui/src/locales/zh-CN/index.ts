@@ -4,6 +4,8 @@ import { batchRename } from "./batchRename";
 import { bubble } from "./bubble";
 import { clipboard } from "./clipboard";
 import { cloud } from "./cloud";
+import { collections } from "./collections";
+import { duplicates } from "./duplicates";
 import {
   brandName,
   errors,
@@ -32,6 +34,8 @@ export const zhCN = {
   batchRename,
   bubble,
   clipboard,
+  collections,
+  duplicates,
   brandName,
   unknownMeta,
   folderKindLabel,

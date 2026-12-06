@@ -86,6 +86,9 @@ export function useDirectoryListing({
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
   const pendingScrollRestoreRef = useRef<{ top: number; rows: number } | null>(null);
   const pendingChangeScopeRef = useRef<string | null>(null);
+  // FE-PERF-04: raw scroll only captures the position; the snapshot clone runs
+  // at most once per frame (or on unmount).
+  const pendingFacetScrollRef = useRef<{ state: FilesState; top: number } | null>(null);
   const currentScopeKey = () => {
     const current = stateRef.current;
     return `${current.sessionId}|${current.facet ?? ""}|${current.parentId ?? ""}`;
@@ -198,10 +201,13 @@ export function useDirectoryListing({
       return;
     }
     let frames = 0;
+    let rafId: number | null = null;
+    let cancelled = false;
     // The virtualised list collapses for a frame while the snapshot rows re-measure,
     // which clamps the restored position back to 0; re-assert until it settles.
     const apply = () => {
-      if (!scroll.isConnected) return;
+      rafId = null;
+      if (cancelled || !scroll.isConnected) return;
       if (scroll.scrollTop !== request.top) scroll.scrollTop = request.top;
       frames += 1;
       const painted = scroll.querySelectorAll("[role=option]").length;
@@ -209,13 +215,26 @@ export function useDirectoryListing({
         pendingScrollRestoreRef.current = null;
         return;
       }
-      requestAnimationFrame(apply);
+      rafId = requestAnimationFrame(apply);
     };
     apply();
+    return () => {
+      cancelled = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, [pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
 
   useEffect(() => {
     if (!state.facet) return;
+    const pending = pendingFacetScrollRef.current;
+    if (pending) {
+      pendingFacetScrollRef.current = null;
+      const target = state.facet === pending.state.facet && state.parentId === pending.state.parentId
+        ? state
+        : pending.state;
+      saveFacetSnapshot(target, pending.top);
+      return;
+    }
     saveFacetSnapshot(state);
   }, [pageRef, state]);
 
@@ -224,14 +243,30 @@ export function useDirectoryListing({
   useEffect(() => {
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
-    const save = () => {
+    let rafId: number | null = null;
+    const flush = () => {
+      rafId = null;
+      const pending = pendingFacetScrollRef.current;
+      pendingFacetScrollRef.current = null;
+      if (!pending) return;
       const current = stateRef.current;
-      if (current.facet) saveFacetSnapshot(current, scroll.scrollTop);
+      // Prefer the newest state when the captured scroll belongs to the same scope.
+      const target = current.facet && current.facet === pending.state.facet
+        && current.parentId === pending.state.parentId
+        ? current
+        : pending.state;
+      saveFacetSnapshot(target, pending.top);
     };
-    scroll.addEventListener("scroll", save, { passive: true });
+    const schedule = () => {
+      const current = stateRef.current;
+      if (current.facet) pendingFacetScrollRef.current = { state: current, top: scroll.scrollTop };
+      if (rafId === null) rafId = requestAnimationFrame(flush);
+    };
+    scroll.addEventListener("scroll", schedule, { passive: true });
     return () => {
-      save();
-      scroll.removeEventListener("scroll", save);
+      scroll.removeEventListener("scroll", schedule);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      flush();
     };
   }, [facet, pageRef, sessionId, stateRef]);
 

@@ -80,6 +80,8 @@ export interface FilesPageProps {
   onHostActionConsumed?: () => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null;
   onNavigateConsumed?: () => void;
+  /** FE-NAV-03: lets App route uploads to the folder currently shown. */
+  onCurrentFolderChange?: (folderId: string | null) => void;
   tarTasks?: TarTaskSnapshot[];
   createTarPack?: (input: TarPackInput) => Promise<TarPackResult>;
   tarNameManagedByServer?: boolean;
@@ -106,7 +108,7 @@ export function FilesPage({
   rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
-  navigateRequest, onNavigateConsumed,
+  navigateRequest, onNavigateConsumed, onCurrentFolderChange,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
   facet = null, backToSearch, displayModes, onBatchRename, onFindDuplicates,
 }: FilesPageProps) {
@@ -138,6 +140,7 @@ export function FilesPage({
     displayModes,
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
+  useEffect(() => { onCurrentFolderChange?.(state.parentId); }, [onCurrentFolderChange, state.parentId]);
   const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: state.collectionEpoch });
   const onVisibleFileEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 

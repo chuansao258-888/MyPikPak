@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { PageHeader } from "./PageHeader";
+import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 import { ViewToggle, type ViewToggleMode } from "./ViewToggle";
 
 /** Sort and view controls retained as a PageHeader tools slot during page migration. */
@@ -132,35 +133,11 @@ export function ContentHeader({
     }
   }, [menuOpen]);
 
-  useEffect(() => {
-    if (!menuOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: globalThis.PointerEvent) => {
-      if (
-        overflowWrapRef.current &&
-        event.target instanceof Node &&
-        !overflowWrapRef.current.contains(event.target)
-      ) {
-        setMenuOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [menuOpen]);
+  useDismissOnOutsideClick({
+    open: menuOpen,
+    refs: [overflowWrapRef],
+    onDismiss: () => setMenuOpen(false),
+  });
 
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = menuItemsRef.current.filter((item): item is HTMLButtonElement => item !== null);

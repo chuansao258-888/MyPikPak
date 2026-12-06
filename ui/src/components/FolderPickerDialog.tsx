@@ -3,6 +3,7 @@ import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { ListItem } from "./ListItem";
+import { useCursorPagination } from "./useCursorPagination";
 
 export interface PickerFolder {
   id: string;
@@ -41,8 +42,6 @@ export interface FolderPickerDialogProps {
   onConfirm: (target: { id: string | null; name: string }) => void;
 }
 
-type AppendStatus = "idle" | "loading" | "error" | "exhausted" | "stopped";
-
 /**
  * Shared target picker (161/162). Reuses the drive_list_folders pagination with
  * FE-D10 single-flight load more, explicit retry, duplicate-cursor stop and silent last page.
@@ -65,114 +64,70 @@ export function FolderPickerDialog({
     { id: null, name: labels.rootLabel },
   ]);
   const [folders, setFolders] = useState<PickerFolder[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [seenCursors, setSeenCursors] = useState<string[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [appendStatus, setAppendStatus] = useState<AppendStatus>("idle");
   const [selected, setSelected] = useState<{ id: string | null; name: string } | null>(null);
   const [requestEpoch, setRequestEpoch] = useState(0);
-  const inFlightRef = useRef<string | null>(null);
-  const mountedRef = useRef(true);
   const listRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const lastExecutedRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const current = path.at(-1) ?? { id: null, name: labels.rootLabel };
+  const scopeKey = `${open ? 1 : 0}|${sessionId}|${current.id ?? ""}|${requestEpoch}`;
+  const {
+    nextCursor,
+    appendStatus,
+    runFirst,
+    loadMore: loadMorePage,
+    reset: resetPagination,
+    invalidate,
+  } = useCursorPagination({ scopeKey });
+
+  useEffect(() => () => invalidate(), [invalidate]);
 
   useEffect(() => {
     if (open) return;
     lastExecutedRef.current = null;
     setPath([{ id: null, name: labels.rootLabel }]);
     setFolders([]);
-    setNextCursor(null);
-    setSeenCursors([]);
     setSelected(null);
-    setAppendStatus("idle");
     setStatus("loading");
+    resetPagination();
     setRequestEpoch((n) => n + 1);
-  }, [open, labels.rootLabel]);
-
-  const current = path.at(-1) ?? { id: null, name: labels.rootLabel };
-  const scopeKey = `${open ? 1 : 0}|${sessionId}|${current.id ?? ""}|${requestEpoch}`;
-  const activeScope = useRef(scopeKey);
-  activeScope.current = scopeKey;
+  }, [open, labels.rootLabel, resetPagination]);
 
   useEffect(() => {
     if (!open || lastExecutedRef.current === scopeKey) {
       return;
     }
     lastExecutedRef.current = scopeKey;
-    inFlightRef.current = scopeKey;
-    listFolders({ parentId: current.id, expectedSessionId: sessionId })
-      .then(
-        (page) => {
-          if (!mountedRef.current || activeScope.current !== scopeKey) return;
+    void runFirst(
+      () => listFolders({ parentId: current.id, expectedSessionId: sessionId }),
+      {
+        onPage: (page) => {
           setFolders(page.items);
-          setNextCursor(page.nextCursor);
-          setSeenCursors([]);
           setStatus("ready");
-          setAppendStatus(page.nextCursor === null ? "exhausted" : "idle");
         },
-        () => {
-          if (!mountedRef.current || activeScope.current !== scopeKey) return;
+        onError: () => {
           setStatus("error");
-          setAppendStatus("idle");
         },
-      )
-      .finally(() => {
-        if (inFlightRef.current === scopeKey) inFlightRef.current = null;
-      });
-  }, [scopeKey, open, current.id, sessionId, listFolders]);
+      },
+    );
+  }, [scopeKey, open, current.id, sessionId, listFolders, runFirst]);
 
   const loadMore = useCallback(() => {
-    if (inFlightRef.current === scopeKey || nextCursor === null) {
-      return;
-    }
-    const cursor = nextCursor;
-    if (seenCursors.includes(cursor)) {
-      setNextCursor(null);
-      setAppendStatus("stopped");
-      return;
-    }
-    inFlightRef.current = scopeKey;
-    setAppendStatus("loading");
-    listFolders({ parentId: current.id, cursor, expectedSessionId: sessionId })
-      .then(
-        (page) => {
-          if (!mountedRef.current || activeScope.current !== scopeKey) return;
-          const seen = [...seenCursors, cursor];
-          const known = new Set(folders.map((folder) => folder.id));
-          const merged = [...folders, ...page.items.filter((folder) => !known.has(folder.id))];
-          setFolders(merged);
-          setSeenCursors(seen);
-          if (page.nextCursor !== null && seen.includes(page.nextCursor)) {
-            setNextCursor(null);
-            setAppendStatus("stopped");
-          } else {
-            setNextCursor(page.nextCursor);
-            setAppendStatus(page.nextCursor === null ? "exhausted" : "idle");
-          }
+    void loadMorePage(
+      (cursor) => listFolders({ parentId: current.id, cursor, expectedSessionId: sessionId }),
+      {
+        classifyError: (error) => (resolveError?.(error)?.retry === "none" ? "stop" : "error"),
+        onPage: (page) => {
+          setFolders((prev) => {
+            const known = new Set(prev.map((folder) => folder.id));
+            return [...prev, ...page.items.filter((folder) => !known.has(folder.id))];
+          });
         },
-        (error: unknown) => {
-          if (!mountedRef.current || activeScope.current !== scopeKey) return;
-          const parsed = resolveError?.(error);
-          if (parsed?.retry === "none") {
-            setNextCursor(null);
-            setAppendStatus("stopped");
-          } else {
-            setAppendStatus("error");
-          }
-        },
-      )
-      .finally(() => {
-        if (inFlightRef.current === scopeKey) inFlightRef.current = null;
-      });
-  }, [current.id, folders, listFolders, nextCursor, resolveError, scopeKey, seenCursors, sessionId]);
+      },
+    );
+  }, [current.id, listFolders, loadMorePage, resolveError, sessionId]);
 
   useEffect(() => {
     if (appendStatus !== "idle" || nextCursor === null) {
@@ -205,22 +160,24 @@ export function FolderPickerDialog({
   const drillInto = (folder: PickerFolder) => {
     setPath((prev) => [...prev, { id: folder.id, name: folder.name }]);
     setFolders([]);
-    setNextCursor(null);
-    setSeenCursors([]);
     setSelected(null);
-    setAppendStatus("idle");
     setStatus("loading");
+    resetPagination();
     setRequestEpoch((n) => n + 1);
   };
 
   const goBack = () => {
     setPath((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
     setFolders([]);
-    setNextCursor(null);
-    setSeenCursors([]);
     setSelected(null);
-    setAppendStatus("idle");
     setStatus("loading");
+    resetPagination();
+    setRequestEpoch((n) => n + 1);
+  };
+
+  const reload = () => {
+    setStatus("loading");
+    resetPagination();
     setRequestEpoch((n) => n + 1);
   };
 
@@ -319,17 +276,7 @@ export function FolderPickerDialog({
         ) : null}
         {appendStatus === "stopped" ? (
           <p className="mp-picker-status">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setNextCursor(null);
-                setSeenCursors([]);
-                setAppendStatus("idle");
-                setStatus("loading");
-                setRequestEpoch((n) => n + 1);
-              }}
-            >
+            <Button variant="secondary" size="sm" onClick={reload}>
               {labels.reloadLabel}
             </Button>
           </p>

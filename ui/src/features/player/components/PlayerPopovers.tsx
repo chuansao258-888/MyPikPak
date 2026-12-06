@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Button, Icon, Radio, Select, Slider, Toggle } from "../../../components";
+import { Button, Icon, Radio, Select, Slider, Toggle, useDismissOnOutsideClick } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
 import { ServerSubtitleSection } from "./ServerSubtitleSection";
@@ -100,42 +100,23 @@ export function PlayerPopovers({
       'button:not([disabled]), [role="menuitemradio"]:not([disabled]), input:not([disabled])',
     );
     firstFocusable?.focus();
+  }, [activeMenu, settingsTab]);
 
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (
-        popoverRef.current?.contains(target) ||
-        qualityBtnRef.current?.contains(target) ||
-        rateBtnRef.current?.contains(target) ||
-        subtitleBtnRef.current?.contains(target) ||
-        settingsBtnRef.current?.contains(target)
-      ) {
-        return;
-      }
-      if (target instanceof Element && target.closest('[role="listbox"]')) {
-        return;
-      }
+  useDismissOnOutsideClick({
+    open: Boolean(activeMenu),
+    refs: [popoverRef, qualityBtnRef, rateBtnRef, subtitleBtnRef, settingsBtnRef],
+    onDismiss: onCloseMenu,
+    capture: true,
+    isDismissIgnored: (target) =>
+      target instanceof Element && target.closest('[role="listbox"]') !== null,
+    onEscape: (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const trigger = getTriggerElement();
       onCloseMenu();
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        const trigger = getTriggerElement();
-        onCloseMenu();
-        trigger?.focus();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-      document.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [activeMenu, settingsTab, onCloseMenu, qualityBtnRef, rateBtnRef, subtitleBtnRef, settingsBtnRef]);
+      trigger?.focus();
+    },
+  });
 
   if (!activeMenu) return null;
 

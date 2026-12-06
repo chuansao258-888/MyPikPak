@@ -121,9 +121,13 @@ export function computeVirtualWindow(
   containerEl: HTMLElement | null,
   listEl: HTMLElement | null,
   scrollContainer: HTMLElement | null,
-  options?: { rowHeight?: number; overscanViewport?: boolean },
+  options?: { rowHeight?: number; overscanViewport?: boolean; metrics?: LayoutMetrics },
 ): MeasuredWindow {
-  const metrics = readLayoutMetrics(viewMode, containerEl, listEl);
+  // FE-PERF-03: callers that already measured the layout pass the cached metrics
+  // so a scroll frame never pays for window.getComputedStyle.
+  const metrics = options?.metrics
+    ? { ...options.metrics }
+    : readLayoutMetrics(viewMode, containerEl, listEl);
   if (options?.rowHeight) metrics.rowHeight = options.rowHeight;
   const totalRows = Math.ceil(itemCount / metrics.columns);
   if (totalRows === 0) {
@@ -183,6 +187,15 @@ export function useVirtualRows({
     return containerRef.current?.closest<HTMLElement>(scrollSelector) ?? null;
   }, [containerRef, scrollSelector]);
 
+  // FE-PERF-03: layout geometry is measured on mount/resize/view-mode/active
+  // changes, never on a scroll frame.
+  const metricsRef = useRef<LayoutMetrics | null>(null);
+  const measureMetrics = useCallback(() => {
+    const measured = readLayoutMetrics(viewMode, containerRef.current, getListElement());
+    metricsRef.current = measured;
+    return measured;
+  }, [containerRef, getListElement, viewMode]);
+
   const syncWindow = useCallback(() => {
     const listEl = getListElement();
     const scrollContainer = getScrollContainer();
@@ -192,7 +205,7 @@ export function useVirtualRows({
       containerRef.current,
       listEl,
       scrollContainer,
-      { rowHeight, overscanViewport },
+      { rowHeight, overscanViewport, metrics: metricsRef.current ?? undefined },
     );
     setWindowState((prev) =>
       prev.startRow === next.startRow
@@ -212,30 +225,46 @@ export function useVirtualRows({
     if (!active) return;
     const scrollContainer = reactivating && restoreScrollTop != null ? getScrollContainer() : null;
     if (scrollContainer && restoreScrollTop != null) scrollContainer.scrollTop = restoreScrollTop;
+    measureMetrics();
     syncWindow();
     if (scrollContainer && restoreScrollTop != null && restoreScrollTop > 0 && scrollContainer.scrollTop !== restoreScrollTop) {
       const raf = requestAnimationFrame(() => { scrollContainer.scrollTop = restoreScrollTop; syncWindow(); });
       return () => cancelAnimationFrame(raf);
     }
-  }, [active, itemCount, viewMode, restoreScrollTop, getScrollContainer, syncWindow]);
+  }, [active, itemCount, viewMode, restoreScrollTop, getScrollContainer, measureMetrics, syncWindow]);
 
   useEffect(() => {
     if (!active) return;
     const scrollContainer = getScrollContainer();
     const listEl = getListElement();
-    const onScrollOrResize = () => syncWindow();
-    scrollContainer?.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize);
+    let frame: number | null = null;
+    // FE-PERF-03: leading edge answers a scroll jump immediately; the rest of
+    // the burst is coalesced into the trailing frame.
+    const schedule = () => {
+      if (frame !== null) return;
+      syncWindow();
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        syncWindow();
+      });
+    };
+    const onResize = () => {
+      measureMetrics();
+      schedule();
+    };
+    scrollContainer?.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize);
     const resizeObserver =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onScrollOrResize);
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
     if (scrollContainer) resizeObserver?.observe(scrollContainer);
     if (listEl) resizeObserver?.observe(listEl);
     return () => {
-      scrollContainer?.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
+      if (frame !== null) cancelAnimationFrame(frame);
+      scrollContainer?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
       resizeObserver?.disconnect();
     };
-  }, [active, getListElement, getScrollContainer, syncWindow]);
+  }, [active, getListElement, getScrollContainer, measureMetrics, syncWindow]);
 
   const totalRows = Math.ceil(itemCount / windowState.columns);
   const stride = windowState.rowHeight + windowState.rowGap;

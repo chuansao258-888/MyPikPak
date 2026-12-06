@@ -8,11 +8,17 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort
+    || prev.collectionMemberships.badges !== next.collectionMemberships.badges
+    || prev.collectionMemberships.onVisibleEntriesChange !== next.collectionMemberships.onVisibleEntriesChange
+    || prev.collectionQuickAdd.recent !== next.collectionQuickAdd.recent
+    || prev.collectionQuickAdd.quickAdd !== next.collectionQuickAdd.quickAdd
+    || prev.collectionWorksPort !== next.collectionWorksPort
     || prev.duplicatesPort !== next.duplicatesPort
     || prev.duplicatesScope !== next.duplicatesScope
     || prev.onOpenDuplicates !== next.onOpenDuplicates
     || prev.onBackDuplicates !== next.onBackDuplicates
     || prev.onRevealCollectionEntry !== next.onRevealCollectionEntry
+    || prev.onOpenCollectionEntry !== next.onOpenCollectionEntry
     || prev.openCollectionPicker !== next.openCollectionPicker
     || prev.drivePort !== next.drivePort
     || prev.canListDrive !== next.canListDrive
@@ -46,6 +52,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.archiveRequest !== next.archiveRequest
     || prev.backToSearch !== next.backToSearch
     || prev.onActivePageChange !== next.onActivePageChange
+    || prev.onCurrentFolderChange !== next.onCurrentFolderChange
     || prev.onSessionChanged !== next.onSessionChanged
     || prev.onContentRevision !== next.onContentRevision
     || prev.onPublishFeedback !== next.onPublishFeedback

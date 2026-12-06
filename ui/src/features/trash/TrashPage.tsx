@@ -109,6 +109,10 @@ export function TrashPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.items],
   );
+  const itemById = useMemo(
+    () => new Map(state.items.map((item) => [item.id, item] as const)),
+    [state.items],
+  );
 
   const selectionBarOpen = state.selectedIds.length > 0 && (canRestore || canDelete);
   const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
@@ -218,7 +222,7 @@ export function TrashPage({
                 }}
                 onTailFocus={handleLoadMore}
                 rowActions={(entry) => {
-                  const item = state.items.find((candidate) => candidate.id === entry.id);
+                  const item = itemById.get(entry.id);
                   if (!item || state.viewMode !== "list") return null;
                   return (
                     <>

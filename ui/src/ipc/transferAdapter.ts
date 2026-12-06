@@ -7,7 +7,7 @@ import type {
   TransferStateName,
   TransferTask,
 } from "../features/transfers";
-import { callIpc, ipcError, normalizeIpcError } from "./client";
+import { callIpc, hasCapability, ipcError, normalizeIpcError } from "./client";
 import {
   commands,
   type CapabilitySnapshotDto,
@@ -64,8 +64,6 @@ function toEvent(dto: TransferEventDto): TransferEvent {
 }
 
 export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
-  const enabled = (id: string) => capabilities.operations.some((operation) =>
-    operation.operationId === id && operation.enabled);
 
   const transferPort: TransferPort = {
     getSnapshot: (input) => callIpc(() => commands.transferGetSnapshot(input)).then(toSnapshot),
@@ -187,5 +185,5 @@ export function createTransferAdapter(capabilities: CapabilitySnapshotDto) {
     reveal: (input) => callIpc(() => commands.transferReveal(input)),
   };
 
-  return { transferPort, canDownload: enabled("transfer.download.enqueue") };
+  return { transferPort, canDownload: hasCapability(capabilities, "transfer.download.enqueue") };
 }

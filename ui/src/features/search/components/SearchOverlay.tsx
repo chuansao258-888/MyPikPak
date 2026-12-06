@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, FilterChips, Icon, IconButton } from "../../../components";
+import { Button, FilterChips, Icon, IconButton, useDismissOnOutsideClick } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { SearchFilter } from "../state/types";
 
@@ -51,25 +51,16 @@ export function SearchOverlay({
     setConfirmClear(false);
   }, [history.length]);
 
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as HTMLElement;
-      if (panel.current?.contains(target) || anchor?.contains(target)) return;
+  useDismissOnOutsideClick({
+    open: true,
+    refs: [panel, { current: anchor }],
+    onDismiss: onClose,
+    capture: true,
+    onEscape: (event) => {
+      event.stopPropagation();
       onClose();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [anchor, onClose]);
+    },
+  });
 
   if (!anchor || !position) return null;
   const chips = CHIP_ORDER.filter((chip) => supportedFilters.includes(chip));

@@ -113,7 +113,7 @@ export function Dialog({
   dirtyRef.current = dirty;
 
   const requestClose = useCallback(() => {
-    if (closeDisabledRef.current || closedRef.current) {
+    if (closeDisabledRef.current || closedRef.current || pendingRef.current) {
       return;
     }
     closedRef.current = true;
@@ -216,6 +216,12 @@ export function Dialog({
       requestClose();
       return;
     }
+    if (event.key === "Delete" || event.key === "Backspace") {
+      // Portaled modals still bubble through the React tree; keep destructive
+      // file shortcuts on the page from firing while a dialog is open.
+      event.stopPropagation();
+      return;
+    }
     if (event.key !== "Tab") {
       return;
     }
@@ -231,7 +237,7 @@ export function Dialog({
     }
     const first = focusables[0]!;
     const last = focusables.at(-1)!;
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {

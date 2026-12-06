@@ -6,7 +6,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { FileCard, type CollectionEntry } from "./FileCard";
+import { FileCard, type CollectionEntry, type CollectionPreviewChild } from "./FileCard";
 import { FileRow } from "./FileRow";
 import type { CollectionViewMode } from "./ContentHeader";
 import { isReducedMotionActive, runInterruptibleAnimation, SPRING_BOUNCY_EASING } from "./motion";
@@ -104,6 +104,16 @@ export function FileList({
   const mountedSnapshotsRef = useRef<Map<string, { node: HTMLElement; rect: DOMRect }>>(new Map());
   const exitTimersRef = useRef<Set<number>>(new Set());
   const firstContentPaintedRef = useRef(false);
+  // FE-PERF-01: folder preview thumbs are resolved per folder and reused while
+  // the preview children + URLs are unchanged, so FileCard's memo survives
+  // unrelated FileList renders and URL batches for other entries.
+  const previewThumbCacheRef = useRef(
+    new Map<string, {
+      source: readonly CollectionPreviewChild[];
+      urls: (string | undefined)[];
+      thumbs: { id: string; url: string }[];
+    }>(),
+  );
 
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -176,7 +186,7 @@ export function FileList({
     ) {
       getListElement()?.focus({ preventScroll: true });
     }
-  });
+  }, [endIndex, getListElement, items, selectedIds, startIndex]);
 
   useLayoutEffect(() => {
     if (!isReducedMotionActive()) {
@@ -310,6 +320,14 @@ export function FileList({
     onOpenRef.current(entry);
   }, []);
 
+  // FE-PERF-01: one ref-stable wrapper (not a closure per row) so a page that
+  // recreates its drag handler on every render still leaves row memos intact.
+  const onItemDragStartRef = useRef(onItemDragStart);
+  onItemDragStartRef.current = onItemDragStart;
+  const stableOnItemDragStart = useCallback((event: React.DragEvent, entryId: string) => {
+    onItemDragStartRef.current?.(event, entryId);
+  }, []);
+
   const handleArrowNav = useCallback(
     (currentId: string, direction: "next" | "prev", extendRange = false) => {
       const found = entryLookupRef.current.get(currentId);
@@ -375,6 +393,35 @@ export function FileList({
     [endIndex, items, startIndex],
   );
 
+  const getPreviewThumbs = (entry: CollectionEntry): { id: string; url: string }[] | undefined => {
+    if (entry.kind !== "folder" || !entry.previewChildren) return undefined;
+    const children = entry.previewChildren.slice(0, 3);
+    const urls = children.map((child) => thumbnailUrls?.get(child.id));
+    const cached = previewThumbCacheRef.current.get(entry.id);
+    if (
+      cached
+      && cached.source === entry.previewChildren
+      && cached.urls.length === urls.length
+      && cached.urls.every((url, index) => url === urls[index])
+    ) {
+      return cached.thumbs;
+    }
+    const thumbs: { id: string; url: string }[] = [];
+    for (let index = 0; index < children.length; index += 1) {
+      const url = urls[index];
+      if (url) thumbs.push({ id: children[index]!.id, url });
+    }
+    previewThumbCacheRef.current.set(entry.id, { source: entry.previewChildren, urls, thumbs });
+    return thumbs;
+  };
+
+  useEffect(() => {
+    const liveIds = new Set(items.map((item) => item.id));
+    for (const id of previewThumbCacheRef.current.keys()) {
+      if (!liveIds.has(id)) previewThumbCacheRef.current.delete(id);
+    }
+  }, [items]);
+
   useEffect(() => {
     if (!active) return;
     onVisibleEntriesChange?.(visibleItems);
@@ -393,27 +440,20 @@ export function FileList({
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
       >
-        {visibleItems.map((sourceEntry, offset) => {
-          const entry = collectionMemberships?.has(sourceEntry.id) ? { ...sourceEntry, collectionMembership: collectionMemberships.get(sourceEntry.id) } : sourceEntry;
+        {visibleItems.map((entry, offset) => {
           const primaryMeta = entry.kind === "folder" ? labels.folderKindLabel : entry.sizeLabel;
-          const previewThumbs =
-            entry.kind === "folder" && entry.previewChildren
-              ? entry.previewChildren
-                  .slice(0, 3)
-                  .map((child) => ({ id: child.id, url: thumbnailUrls?.get(child.id) }))
-                  .filter((tile): tile is { id: string; url: string } => Boolean(tile.url))
-              : undefined;
           return (
             <FileCard
               key={entry.id}
               entry={entry}
+              collectionMembership={collectionMemberships?.get(entry.id)}
               selected={selectedSet.has(entry.id)}
               metaText={[primaryMeta, entry.modifiedLabel, entry.secondaryLabel]
                 .filter(Boolean)
                 .join("  ·  ")}
               starredLabel={labels.starredLabel}
               thumbnailUrl={thumbnailUrls?.get(entry.id)}
-              previewThumbs={previewThumbs}
+              previewThumbs={getPreviewThumbs(entry)}
               onThumbnailError={onThumbnailError}
               ariaPosInSet={startIndex + offset + 1}
               ariaSetSize={items.length}
@@ -423,7 +463,7 @@ export function FileList({
               itemRef={getItemRef(entry.id)}
               opening={openingIds?.has(entry.id)}
               openingLabel={labels.openingLabel}
-              onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
+              onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
             />
           );
         })}
@@ -453,12 +493,12 @@ export function FileList({
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
       >
-        {visibleItems.map((sourceEntry, offset) => {
-          const entry = collectionMemberships?.has(sourceEntry.id) ? { ...sourceEntry, collectionMembership: collectionMemberships.get(sourceEntry.id) } : sourceEntry;
+        {visibleItems.map((entry, offset) => {
           return (
           <FileRow
             key={entry.id}
             entry={entry}
+            collectionMembership={collectionMemberships?.get(entry.id)}
             selected={selectedSet.has(entry.id)}
             starredLabel={labels.starredLabel}
             thumbnailUrl={thumbnailUrls?.get(entry.id)}
@@ -472,7 +512,7 @@ export function FileList({
             actions={rowActions?.(entry)}
             opening={openingIds?.has(entry.id)}
             openingLabel={labels.openingLabel}
-            onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
+            onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
           />
           );
         })}

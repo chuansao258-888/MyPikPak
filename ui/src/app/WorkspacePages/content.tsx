@@ -1,26 +1,34 @@
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspacePagesContentState } from "./props";
-import { CollectionsPage, HistoryPage, TrashPage } from "./pageLoads";
+import {
+  ArchivePreviewPage,
+  BatchRenameDialog,
+  CloudTasksPage,
+  CollectionsPage,
+  DownloadConfirmDialog,
+  HistoryPage,
+  ProgressView,
+  SharesPage,
+  TransfersPage,
+  TrashPage,
+} from "./pageLoads";
 import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } from "../../components";
-import { ArchivePreviewPage } from "../../features/archive";
-import { CloudTasksPage } from "../../features/cloud-downloads";
 import { FilesPage } from "../../features/files";
 import { beginDirectoryNavigation, useDirectoryListing } from "../../features/files";
-import { SharesPage } from "../../features/shares";
-import { DownloadConfirmDialog, TransfersPage, type TransferTask } from "../../features/transfers";
+import type { TransferTask } from "../../features/transfers";
 import { UploadAdmissionNotice, type UploadMode } from "../../features/uploads";
 import type { DrivePortError } from "../../features/files";
 import { DuplicatesView } from "../../features/duplicates";
-import { BatchRenameDialog, ProgressView } from "../../features/batch-rename";
 import { zhCN } from "../../locales/zh-CN";
 
 export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename } = props;
+  const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
-  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision: 0, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  useEffect(() => { setCollectionFolderTarget(null); }, [sessionId]);
   const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
     if (!folderId) { setCollectionFolderTarget(null); return; }
     setCollectionFolderTarget({ id: folderId, breadcrumbs });
@@ -119,20 +127,30 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             onRemoveTarTask={(operationId) => cloud.setDismissedTarIds((previous) => new Set(previous).add(operationId))}
             onBatchRename={onBatchRename}
             onFindDuplicates={duplicatesPort && !isRestoring ? onOpenDuplicates : undefined}
+            onCurrentFolderChange={onCurrentFolderChange}
           />
       </div>
       {duplicatesPort && duplicatesScope ? <div className="mp-duplicates-keepalive" style={{ display: activePage === "duplicates" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "duplicates" || undefined} inert={activePage !== "duplicates"}>
-        <DuplicatesView key={`${sessionId}:${duplicatesScope.kind}:${duplicatesScope.kind === "folder" ? duplicatesScope.id : duplicatesScope.kind === "entries" ? duplicatesScope.ids.join(",") : "all"}`} port={duplicatesPort} drivePort={drivePort} sessionId={sessionId} scope={duplicatesScope} active={activePage === "duplicates"} onBack={onBackDuplicates} onContentRevision={onContentRevision} onOpenFolder={(entry) => { if (entry.parentId) filesNav.handleOpenExtractFolder(entry.parentId, entry.parentPath.split(" / ").at(-1)); }} />
+        <DuplicatesView key={`${sessionId}:${duplicatesScope.kind}:${duplicatesScope.kind === "folder" ? duplicatesScope.id : duplicatesScope.kind === "entries" ? duplicatesScope.ids.join(",") : "all"}`} port={duplicatesPort} drivePort={drivePort} sessionId={sessionId} scope={duplicatesScope} active={activePage === "duplicates"} onBack={onBackDuplicates} onContentRevision={onContentRevision} onOpenFolder={(entry) => {
+          if (!entry.parentId) {
+            filesNav.setRootResetSignal((n) => n + 1);
+            onActivePageChange("files");
+            return;
+          }
+          filesNav.handleOpenExtractFolder(entry.parentId, entry.parentPath.split(" / ").at(-1));
+        }} />
       </div> : null}
-      {(inFilesGroup || activePage === "collections") && downloadRequest && transferPort ? (
-            <DownloadConfirmDialog
-              entries={downloadRequest.entries}
-              sessionId={sessionId}
-              transferPort={transferPort}
-              onClose={() => transfers.setDownloadRequest(null)}
-              onEnqueued={(result) => transfers.handleEnqueued(result, downloadRequest.onEnqueued)}
-              onSessionChanged={onSessionChanged}
-            />
+      {downloadRequest && transferPort ? (
+            <Suspense fallback={null}>
+              <DownloadConfirmDialog
+                entries={downloadRequest.entries}
+                sessionId={sessionId}
+                transferPort={transferPort}
+                onClose={() => transfers.setDownloadRequest(null)}
+                onEnqueued={(result) => transfers.handleEnqueued(result, downloadRequest.onEnqueued)}
+                onSessionChanged={onSessionChanged}
+              />
+            </Suspense>
           ) : null}
       {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
@@ -262,10 +280,16 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           />
         </div>
       ) : null}
-      <BatchRenameDialog controller={batchRename} port={batchRename.port} sessionId={sessionId} />
+      {batchRename.request ? (
+        <Suspense fallback={null}>
+          <BatchRenameDialog controller={batchRename} port={batchRename.port} sessionId={sessionId} />
+        </Suspense>
+      ) : null}
       {batchRename.progress?.running && !batchRename.dialogOpen ? (
         <div className="mp-batch-rename-status mp-glass">
-          <ProgressView progress={batchRename.progress} onStop={batchRename.stop} />
+          <Suspense fallback={null}>
+            <ProgressView progress={batchRename.progress} onStop={batchRename.stop} />
+          </Suspense>
         </div>
       ) : null}
       {batchRename.summary ? (

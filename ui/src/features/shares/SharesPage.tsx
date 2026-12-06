@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
@@ -88,12 +88,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     else setNotice("已撤销分享");
   };
 
-  const selectRow = (record: ShareRecord, origin: HTMLElement | null = null) => {
+  const selectRow = useCallback((record: ShareRecord, origin: HTMLElement | null = null) => {
     if (selected === record.id && port.get) setDetail({ id: record.id, origin });
     else setSelected(record.id);
-  };
+  }, [selected, port]);
 
-  const issue = async (record: ShareRecord, reconfirm = false, origin: HTMLElement | null = null) => {
+  const issue = useCallback(async (record: ShareRecord, reconfirm = false, origin: HTMLElement | null = null) => {
     if (!port.issueConfirmation || busy.current) return;
     busy.current = true;
     setPending(true);
@@ -106,7 +106,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     } catch (failure) {
       setError(shareError(failure, sessionId, onSessionChanged));
     } finally { busy.current = false; setPending(false); }
-  };
+  }, [port, sessionId, onSessionChanged]);
 
   const revoke = async () => {
     if (!confirmation || !port.revoke || busy.current) return;
@@ -147,9 +147,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     } finally { busy.current = false; setPending(false); }
   };
 
-  const visible = load.page?.items.filter((record) => !removed.has(record.id)) ?? [];
+  const visible = useMemo(
+    () => load.page?.items.filter((record) => !removed.has(record.id)) ?? [],
+    [load.page, removed],
+  );
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
-  const rows = visible.map((record) => ({
+  const rows = useMemo(() => visible.map((record) => ({
     id: record.id, selected: selected === record.id, onSelect: (origin: HTMLElement) => selectRow(record, origin),
     cells: [
       <button type="button" className="mp-share-row-name" title={record.name}
@@ -173,7 +176,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         <Icon name="ellipsis" size={16} />
       </IconButton> : null,
     ],
-  }));
+  })), [visible, selected, canRevoke, now, selectRow, issue]);
 
   return <div className="mp-shares-page mp-page" ref={page}>
     <PageHeader className="mp-share-page-header" title="我的分享" />

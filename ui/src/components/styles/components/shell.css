@@ -369,7 +369,6 @@ a:focus-visible,
   --surface-secondary-btn-press: #edf0f4;
 
   /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
-  --tint-folder: #e3f0fa;   --hue-folder: #007aff;
   --tint-video: #eceafb;    --hue-video: #6b5bd6;
   --tint-image: #e4f2ea;    --hue-image: #2e7d55;
   --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
@@ -416,13 +415,32 @@ a:focus-visible,
   --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
   --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
 }
+/* OS high-contrast / forced-colors: elevated surfaces drop glass blur (matches the
+   token overrides; declared after the default elevation so source order wins). */
+@media (prefers-contrast: more) {
+  :root {
+    --surface-elevated-bg: #ffffff;
+    --surface-elevated-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --surface-elevated-bg: Canvas;
+    --surface-elevated-filter: none;
+  }
+}
+
 /* UI-R45 (§8, §13.2): thin glass ink switch applies to the `glass` tier only.
    glass-el consumers keep their ink; floor-0.5 contrast is asserted via e2e. */
 :root[data-glass-thin="true"] .mp-sidebar,
 :root[data-glass-thin="true"] .mp-toolbar,
 :root[data-glass-thin="true"] .mp-selection-bar,
 :root[data-glass-thin="true"] .mp-bubble-ball,
-:root[data-glass-thin="true"] .mp-bubble-panel {
+:root[data-glass-thin="true"] .mp-bubble-panel,
+:root[data-glass-thin="true"] .mp-collections-sidebar,
+:root[data-glass-thin="true"] .mp-empty-icon.mp-glass,
+:root[data-glass-thin="true"] .mp-files-back-btn {
   --color-ink-secondary: var(--color-ink-primary);
   --color-ink-muted: var(--color-ink-primary);
   --color-ink-subtle: var(--color-ink-primary);

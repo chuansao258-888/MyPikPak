@@ -9,7 +9,7 @@ import type {
   LineStatus,
   TorrentPick,
 } from "../features/cloud-downloads";
-import { callIpc, normalizeIpcError } from "./client";
+import { callIpc, hasCapability, normalizeIpcError } from "./client";
 import {
   commands,
   type CapabilitySnapshotDto,
@@ -84,14 +84,12 @@ export interface CloudAdapter {
 }
 
 export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAdapter {
-  const enabled = (id: string) => capabilities.operations.some((operation) =>
-    operation.operationId === id && operation.enabled);
-  const canCreateCloud = enabled("cloud.task.create");
-  const canListCloud = enabled("cloud.task.list");
-  const canReconcileCloud = enabled("cloud.task.status");
-  const canRemoveCloud = enabled("cloud.task.remove");
-  const canCreateTar = enabled("cloud.tar.create");
-  const canReadTar = enabled("cloud.tar.status");
+  const canCreateCloud = hasCapability(capabilities, "cloud.task.create");
+  const canListCloud = hasCapability(capabilities, "cloud.task.list");
+  const canReconcileCloud = hasCapability(capabilities, "cloud.task.status");
+  const canRemoveCloud = hasCapability(capabilities, "cloud.task.remove");
+  const canCreateTar = hasCapability(capabilities, "cloud.tar.create");
+  const canReadTar = hasCapability(capabilities, "cloud.tar.status");
   if (!canCreateCloud && !canListCloud) {
     return { canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar, tarNameManagedByServer: canCreateTar };
   }

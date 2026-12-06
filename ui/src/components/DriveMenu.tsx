@@ -1,6 +1,7 @@
 import { Children, isValidElement, useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 
 interface DriveMenuProps {
   className: string;
@@ -69,21 +70,21 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
       [{ opacity: 0 }, { opacity: 1 }],
       { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
     menu.current?.querySelector("button")?.focus({ preventScroll: true });
-    const pointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target) && !anchor.contains(event.target)) {
-        dismiss.current();
-      }
-    };
     const resize = () => close.current(true);
-    document.addEventListener("pointerdown", pointerDown);
     window.addEventListener("resize", resize);
     return () => {
-      document.removeEventListener("pointerdown", pointerDown);
       window.removeEventListener("resize", resize);
       exitMotion.current?.cancel();
       exitMotion.current = null;
     };
   }, [anchor, className, label, reopenToken]);
+
+  useDismissOnOutsideClick({
+    open: true,
+    refs: [menu, { current: anchor }],
+    onDismiss: () => dismiss.current(),
+    closeOnEscape: false,
+  });
 
   return createPortal(<>
     <div ref={menu} role="menu" aria-label={label} className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}

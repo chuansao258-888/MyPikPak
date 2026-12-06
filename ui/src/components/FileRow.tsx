@@ -1,6 +1,6 @@
 import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import { renderEntryName, type CollectionEntry } from "./FileCard";
+import { renderEntryName, type CollectionEntry, type CollectionMembershipBadge } from "./FileCard";
 import { useThumbImageState } from "./useThumbImageState";
 import { entryVisual } from "../domain/entryVisual";
 
@@ -22,7 +22,10 @@ export interface FileRowProps {
   /** M8-R98b-2: this media entry's player open has not been revealed yet. */
   opening?: boolean;
   openingLabel?: string;
-  onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
+  /** FE-PERF-01: stable `(event, entryId)` callback; the row supplies its own id. */
+  onItemDragStart?: (event: React.DragEvent<HTMLDivElement>, entryId: string) => void;
+  /** FE-PERF-01: separate badge prop so FileList never has to clone the entry. */
+  collectionMembership?: CollectionMembershipBadge;
 }
 
 /**
@@ -44,9 +47,11 @@ export const FileRow = memo(function FileRow({
   actions,
   opening,
   openingLabel,
-  onDragStart,
+  onItemDragStart,
+  collectionMembership,
 }: FileRowProps) {
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
+  const membership = collectionMembership ?? entry.collectionMembership;
   const visual = entryVisual(entry.kind, entry.category);
   const thumb = useThumbImageState(resolvedThumbUrl);
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
@@ -80,8 +85,8 @@ export const FileRow = memo(function FileRow({
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
       className={`${actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
-      draggable={onDragStart ? true : undefined}
-      onDragStart={onDragStart}
+      draggable={onItemDragStart ? true : undefined}
+      onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
       onClick={handleClick}
       onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
       onDoubleClick={() => onOpen(entry)}
@@ -125,7 +130,7 @@ export const FileRow = memo(function FileRow({
           <span className="mp-file-row-name-line"><span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
             {entry.pinned ? <span className="mp-pin-mark mp-pin-mark--inline" role="img" aria-label="已固定"><Icon name="pin" size={14} /></span> : null}
             {entry.starred ? <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span> : null}
-            {entry.collectionMembership ? <span className="mp-collection-membership" title={entry.collectionMembership.tooltip} aria-label={entry.collectionMembership.tooltip}><Icon name="collection" size={12} />{entry.collectionMembership.count}</span> : null}
+            {membership ? <span className="mp-collection-membership" title={membership.tooltip} aria-label={membership.tooltip}><Icon name="collection" size={12} />{membership.count}</span> : null}
           </span>
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>

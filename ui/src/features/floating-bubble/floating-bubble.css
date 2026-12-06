@@ -286,6 +286,18 @@
   }
 }
 
+:root[data-reduced-motion="true"] .mp-bubble-panel {
+  animation: none;
+}
+
+:root[data-reduced-motion="true"] .mp-bubble-ball {
+  transition: none;
+}
+
+:root[data-reduced-motion="true"] .mp-bubble-ball:hover {
+  transform: none;
+}
+
 /* BUB-2a: the full task list scrolls inside the panel. `overscroll-behavior`
    keeps the wheel from dragging the page behind it, and `min-height: 0` is what
    lets a flex child scroll instead of growing the panel. */

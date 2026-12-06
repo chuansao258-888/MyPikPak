@@ -2,6 +2,7 @@ import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffec
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 
 interface OptionData {
   value: string;
@@ -119,18 +120,20 @@ export function Select({ id, value, onChange, children }: {
     return () => exit.cancel();
   }, [mounted, open, rect]);
 
+  useDismissOnOutsideClick({
+    open,
+    refs: [list, trigger],
+    onDismiss: () => close(false),
+    capture: true,
+    closeOnEscape: false,
+  });
+
   useEffect(() => {
     if (!open) return undefined;
-    const onPointer = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!list.current?.contains(target) && !trigger.current?.contains(target)) close(false);
-    };
     const onScrollOrResize = () => close(true);
-    document.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("resize", onScrollOrResize);
     window.addEventListener("scroll", onScrollOrResize, true);
     return () => {
-      document.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("resize", onScrollOrResize);
       window.removeEventListener("scroll", onScrollOrResize, true);
     };

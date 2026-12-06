@@ -6,7 +6,7 @@ import type {
   HistoryViewMode,
   HistoryViewPreference,
 } from "../features/history";
-import { callIpc } from "./client";
+import { callIpc, hasCapability } from "./client";
 import {
   commands,
   type CapabilitySnapshotDto,
@@ -54,9 +54,7 @@ function parseFilter(raw: unknown): HistoryFilter {
 export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
   historyPort?: HistoryPort;
 } {
-  const canOpenMedia = capabilities.operations.some(
-    (op) => op.operationId === "media.stream.resolve" && op.enabled,
-  );
+  const canOpenMedia = hasCapability(capabilities, "media.stream.resolve");
   if (!canOpenMedia) {
     return {};
   }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCursorPagination } from "../../../components";
 import type { DrivePortError } from "../../files";
 import { shareError } from "../components/ShareFeedback";
 import type { SessionChanged, ShareFilter, SharePage, SharePort } from "../state/types";
@@ -26,9 +27,6 @@ export function useSharePages(
   loadRef.current = load;
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
-  const epoch = useRef(0);
-  const inFlight = useRef(false);
-  const used = useRef(new Set<string>());
   const page1Ids = useRef(new Set<string>());
   const prevKey = useRef<{
     sessionId: string;
@@ -40,89 +38,109 @@ export function useSharePages(
   const prevRevision = useRef(revision);
   const prevActive = useRef(active);
   const pendingFullLoad = useRef(false);
+  const scopeKey = JSON.stringify([sessionId, filter]);
+  const {
+    nextCursor,
+    runFirst,
+    loadMore: loadMorePage,
+    reset: resetPagination,
+    invalidate,
+    hydrate: hydrateCursor,
+    currentEpoch,
+    getCursor,
+    isInFlight,
+    hasSeenCursor,
+  } = useCursorPagination({ scopeKey });
 
   const fetch = useCallback(async (cursor: string | null, options?: { silent?: boolean; forceSilent?: boolean }) => {
     if (!list) return;
     const silent = Boolean(options?.silent) && !cursor
       && (options?.forceSilent === true || loadRef.current.page !== null);
-    if (!silent && inFlight.current) return;
-    if (silent && inFlight.current) {
-      epoch.current += 1;
-      inFlight.current = false;
-    }
-    inFlight.current = true;
-    const requested = epoch.current;
-    if (!silent) {
-      setLoad((previous) => cursor ? { ...previous, status: "appending", error: null } : loading);
-    }
-    try {
-      const result = await list({ expectedSessionId: sessionId, statusFilter: filter, cursor });
-      if (epoch.current !== requested) return;
-      if (cursor) {
-        used.current.add(cursor);
-        const duplicate = result.nextCursor !== null && used.current.has(result.nextCursor);
-        setLoad((previous) => {
-          const items = new Map(previous.page?.items.map((item) => [item.id, item]));
-          for (const item of result.items) items.set(item.id, item);
-          return {
-            page: { ...result, items: [...items.values()], nextCursor: duplicate ? null : result.nextCursor },
-            status: duplicate ? "duplicate" : "ready",
-            error: null,
-          };
-        });
-      } else {
-        const newPage1Ids = new Set(result.items.map((item) => item.id));
-        const prevPage1Ids = page1Ids.current;
-        page1Ids.current = newPage1Ids;
-        setLoad((previous) => {
-          if (silent && previous.page) {
-            const hasLaterPages = used.current.size > 0;
-            if (hasLaterPages && result.nextCursor !== null) {
-              const laterItems = previous.page.items.filter(
-                (item) => !prevPage1Ids.has(item.id) && !newPage1Ids.has(item.id),
-              );
-              return {
-                page: {
-                  ...result,
-                  items: [...result.items, ...laterItems],
-                  nextCursor: previous.page.nextCursor,
-                },
-                status: "ready",
-                error: null,
-              };
+    if (!silent && isInFlight()) return;
+    const hadLaterPages = hasSeenCursor();
+    const previousCursor = getCursor();
+    if (cursor === null) {
+      if (!silent) setLoad(loading);
+      await runFirst(
+        () => list({ expectedSessionId: sessionId, statusFilter: filter, cursor: null }),
+        {
+          // A silent refresh that keeps later pages must keep their cursors marked as seen.
+          resetSeen: !(silent && hadLaterPages),
+          onPage: (result, meta) => {
+            const newPage1Ids = new Set(result.items.map((item) => item.id));
+            const prevPage1Ids = page1Ids.current;
+            page1Ids.current = newPage1Ids;
+            const keepLater = silent && hadLaterPages && meta.nextCursor !== null && loadRef.current.page !== null;
+            setLoad((previous) => {
+              if (silent && previous.page && hadLaterPages && meta.nextCursor !== null) {
+                const laterItems = previous.page.items.filter(
+                  (item) => !prevPage1Ids.has(item.id) && !newPage1Ids.has(item.id),
+                );
+                return {
+                  page: {
+                    ...result,
+                    items: [...result.items, ...laterItems],
+                    nextCursor: previous.page.nextCursor,
+                  },
+                  status: "ready",
+                  error: null,
+                };
+              }
+              return { page: { ...result, nextCursor: meta.nextCursor }, status: "ready", error: null };
+            });
+            return keepLater ? { nextCursor: previousCursor } : undefined;
+          },
+          onError: (failure) => {
+            const error = shareError(failure, sessionId, onSessionChangedRef.current);
+            if (silent) {
+              // STU-B04: a failed silent refresh keeps the snapshot and shows no
+              // error, unless there was no snapshot to paint.
+              setLoad((previous) => previous.page
+                ? { ...previous, error: null, status: "ready" }
+                : { ...previous, error, status: "refresh_error" });
+            } else {
+              setLoad({ ...loading, error, status: "initial_error" });
             }
-            used.current.clear();
-          }
-          return { page: result, status: "ready", error: null };
-        });
-      }
-    } catch (failure) {
-      if (epoch.current !== requested) return;
-      const error = shareError(failure, sessionId, onSessionChangedRef.current);
-      if (silent) {
-        // STU-B04: a failed silent refresh keeps the snapshot and shows no
-        // error, unless there was no snapshot to paint.
-        setLoad((previous) => previous.page
-          ? { ...previous, error: null, status: "ready" }
-          : { ...previous, error, status: "refresh_error" });
-      } else {
-        const invalidCursor = cursor && ["invalid_input", "pagination_limit"].includes(error.code);
-        setLoad((previous) => ({ ...previous, error, status: invalidCursor ? "reload" : cursor ? "append_error" : "initial_error" }));
-      }
-    } finally { if (epoch.current === requested) inFlight.current = false; }
-  }, [filter, sessionId, list]);
+          },
+        },
+      );
+      return;
+    }
+    setLoad((previous) => ({ ...previous, status: "appending", error: null }));
+    await loadMorePage(
+      (next) => list({ expectedSessionId: sessionId, statusFilter: filter, cursor: next }),
+      {
+        onPage: (result, meta) => {
+          setLoad((previous) => {
+            const items = new Map(previous.page?.items.map((item) => [item.id, item]));
+            for (const item of result.items) items.set(item.id, item);
+            return {
+              page: { ...result, items: [...items.values()], nextCursor: meta.nextCursor },
+              status: meta.stopped ? "duplicate" : "ready",
+              error: null,
+            };
+          });
+        },
+        onError: (failure) => {
+          const error = shareError(failure, sessionId, onSessionChangedRef.current);
+          const invalidCursor = Boolean(cursor) && ["invalid_input", "pagination_limit"].includes(error.code);
+          setLoad((previous) => ({ ...previous, error, status: invalidCursor ? "reload" : "append_error" }));
+        },
+      },
+    );
+  }, [filter, list, sessionId, runFirst, loadMorePage, isInFlight, hasSeenCursor, getCursor]);
 
   // STU-B04: paint the persisted first page, then reconcile from the server
   // silently. No snapshot (or a failed snapshot read) keeps the old loading read.
   const hydrate = useCallback(async () => {
-    const requested = epoch.current;
+    const requested = currentEpoch();
     if (loadSnapshot) {
       try {
         const snapshot = await loadSnapshot({ expectedSessionId: sessionId, statusFilter: filter });
-        if (epoch.current !== requested) return;
+        if (currentEpoch() !== requested) return;
         if (snapshot) {
           page1Ids.current = new Set(snapshot.items.map((item) => item.id));
-          used.current.clear();
+          hydrateCursor(snapshot.nextCursor);
           setLoad({ page: snapshot, status: "ready", error: null });
           await fetch(null, { silent: true, forceSilent: true });
           return;
@@ -131,9 +149,9 @@ export function useSharePages(
         // Best-effort snapshot; fall through to the regular server read.
       }
     }
-    if (epoch.current !== requested) return;
+    if (currentEpoch() !== requested) return;
     await fetch(null, { silent: false });
-  }, [fetch, filter, sessionId, loadSnapshot]);
+  }, [fetch, filter, sessionId, loadSnapshot, currentEpoch, hydrateCursor]);
 
   useLayoutEffect(() => {
     const keyChanged =
@@ -149,10 +167,8 @@ export function useSharePages(
     prevActive.current = active;
 
     if (keyChanged) {
-      epoch.current += 1;
-      used.current.clear();
+      resetPagination();
       page1Ids.current.clear();
-      inFlight.current = false;
       if (active) {
         pendingFullLoad.current = false;
         void hydrate();
@@ -169,13 +185,12 @@ export function useSharePages(
     } else if (revisionChanged && active) {
       void fetch(null, { silent: loadRef.current.page !== null });
     }
-  }, [fetch, hydrate, revision, active, sessionId, filter, list]);
+  }, [fetch, hydrate, revision, active, sessionId, filter, list, resetPagination]);
 
   useEffect(() => () => {
-    epoch.current += 1;
+    invalidate();
     prevKey.current = null;
-    inFlight.current = false;
-  }, []);
+  }, [invalidate]);
 
   useEffect(() => {
     const cursor = load.page?.nextCursor;
@@ -194,5 +209,9 @@ export function useSharePages(
     return () => { scroll.removeEventListener("scroll", check); resize?.disconnect(); };
   }, [load, fetch, active]);
 
-  return { load, page, tail, fetch };
+  // The chain owns the cursor; keep the page projection in sync for the table/tail.
+  const visibleLoad = load.page && load.page.nextCursor !== nextCursor
+    ? { ...load, page: { ...load.page, nextCursor } }
+    : load;
+  return { load: visibleLoad, page, tail, fetch };
 }

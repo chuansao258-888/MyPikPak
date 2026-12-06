@@ -1,4 +1,5 @@
 import type { DriveCategory } from "../../../domain/drive";
+import { parsePortError } from "../../../domain/portError";
 import type {
   TransferEvent,
   TransferFilter,
@@ -26,16 +27,7 @@ function isSafeCount(value: unknown): value is number {
 }
 
 export function parseTransferPortError(raw: unknown): TransferPortError {
-  if (!isRecord(raw)) {
-    return { code: "ipc_failed", messageKey: "ipc.failed", retry: "manual" };
-  }
-  const code = typeof raw.code === "string" && raw.code.length > 0 ? raw.code : "ipc_failed";
-  const messageKey =
-    typeof raw.messageKey === "string" && raw.messageKey.length > 0 ? raw.messageKey : "ipc.failed";
-  const retry =
-    raw.retry === "none" || raw.retry === "manual" || raw.retry === "reconcile" ? raw.retry : "manual";
-  const operationId = typeof raw.operationId === "string" ? raw.operationId : undefined;
-  return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
+  return parsePortError(raw, { code: "ipc_failed", messageKey: "ipc.failed" });
 }
 
 function parseTransferTask(raw: unknown): TransferTask | null {

@@ -1,14 +1,12 @@
 import type { ArchivePort } from "../features/archive";
-import { callIpc } from "./client";
+import { callIpc, hasCapability } from "./client";
 import { commands, type CapabilitySnapshotDto } from "./generated/bindings";
 
 export function createArchiveAdapter(
   capabilities: CapabilitySnapshotDto,
 ): { archivePort?: ArchivePort; canArchive: boolean; canExtractArchive: boolean } {
-  const enabled = (id: string) => capabilities.operations.some((operation) =>
-    operation.operationId === id && operation.enabled);
-  const canArchive = enabled("archive.list");
-  const canExtractArchive = enabled("archive.extract");
+  const canArchive = hasCapability(capabilities, "archive.list");
+  const canExtractArchive = hasCapability(capabilities, "archive.extract");
   if (!canArchive) return { canArchive, canExtractArchive };
 
   const archivePort: ArchivePort = {

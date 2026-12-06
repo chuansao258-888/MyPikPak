@@ -1,3 +1,4 @@
+import { parsePortError } from "../../../domain/portError";
 import {
   CODE_RESEND_DEFAULT_SECS,
   type AuthAttemptOutcome,
@@ -46,24 +47,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseAuthPortError(raw: unknown): AuthPortError {
-  if (!isRecord(raw)) {
-    return {
-      code: "invalid_error",
-      messageKey: "auth.network_failed",
-      retry: "manual",
-    };
-  }
-  const code = typeof raw.code === "string" && raw.code.length > 0 ? raw.code : "unknown_error";
-  const messageKey =
-    typeof raw.messageKey === "string" && raw.messageKey.length > 0
-      ? raw.messageKey
-      : "auth.network_failed";
-  const retry =
-    raw.retry === "none" || raw.retry === "manual" || raw.retry === "reconcile"
-      ? raw.retry
-      : "manual";
-  const operationId = typeof raw.operationId === "string" ? raw.operationId : undefined;
-  return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
+  return parsePortError(raw, {
+    code: isRecord(raw) ? "unknown_error" : "invalid_error",
+    messageKey: "auth.network_failed",
+  });
 }
 
 function parseSessionSnapshot(raw: unknown): SessionSnapshot | null {

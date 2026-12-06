@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Icon, IconButton, type BreadcrumbItem } from "../../../components";
+import { Icon, IconButton, useDismissOnOutsideClick, type BreadcrumbItem } from "../../../components";
 
 export function FilesBreadcrumbs({ segments, label, onNavigate }: {
   segments: readonly BreadcrumbItem[];
@@ -24,21 +24,12 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const pointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.current?.contains(event.target) && !trigger.current?.contains(event.target)) setOpen(false);
-    };
-    const keyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setOpen(false); }
-    };
-    document.addEventListener("pointerdown", pointerDown, true);
-    document.addEventListener("keydown", keyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", pointerDown, true);
-      document.removeEventListener("keydown", keyDown, true);
-    };
-  }, [open]);
+  useDismissOnOutsideClick({
+    open,
+    refs: [menu, trigger],
+    onDismiss: () => setOpen(false),
+    capture: true,
+  });
 
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];

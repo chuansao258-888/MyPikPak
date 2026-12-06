@@ -18,6 +18,8 @@ const pickerLabels = {
 interface ExternalShareProps {
   shareCode: string;
   sessionId: string;
+  /** FE-NAV-04: a passcode carried from ShareCodeDialog / clipboard. */
+  initialPasscode?: string;
   port: SharePort;
   listFolders?: ShareFolderList;
   onBack: () => void;
@@ -33,9 +35,9 @@ interface Batch {
   receipt: string | null;
 }
 
-export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onBack, onContentRevision, onSessionChanged, onPublishFeedback }: ExternalShareProps) {
+export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port, listFolders, onBack, onContentRevision, onSessionChanged, onPublishFeedback }: ExternalShareProps) {
   const [resolved, setResolved] = useState<ResolveShare | null>(null);
-  const [passcode, setPasscode] = useState("");
+  const [passcode, setPasscode] = useState(initialPasscode ?? "");
   const [acceptedPasscode, setAcceptedPasscode] = useState<string | null>(null);
   const [passcodeError, setPasscodeError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -51,20 +53,23 @@ export function ExternalSharePage({ shareCode, sessionId, port, listFolders, onB
     const expected = ++scope.current;
     setResolved(null);
     setAcceptedPasscode(null);
-    setPasscode("");
+    setPasscode(initialPasscode ?? "");
     setSelected([]);
     setError(null);
     setBatch(null);
     setPicker(null);
     setPending(false);
     running.current = false;
-    void port.resolve?.({ shareCode, expectedSessionId: sessionId }).then((value) => {
-      if (scope.current === expected) setResolved(value);
+    void port.resolve?.({ shareCode, passcode: initialPasscode, expectedSessionId: sessionId }).then((value) => {
+      if (scope.current === expected) {
+        setResolved(value);
+        if (value.status === "ok" && initialPasscode) setAcceptedPasscode(initialPasscode);
+      }
     }, (failure) => {
       if (scope.current === expected) setError(shareError(failure, sessionId, onSessionChanged));
     });
     return () => { scope.current += 1; };
-  }, [shareCode, sessionId, port, resolveVersion, onSessionChanged]);
+  }, [shareCode, sessionId, initialPasscode, port, resolveVersion, onSessionChanged]);
 
   const unlock = async () => {
     if (!passcode || !port.resolve || running.current) return;

@@ -64,6 +64,8 @@ export function useFilesNavigation({
   // COL-R10-02: an entry opened from elsewhere navigates first, then gets
   // selected once the target folder's list actually carries it.
   const [pendingSelect, setPendingSelect] = useState<string | null>(null);
+  const pendingScrollEntryId = useRef<string | null>(null);
+  const restoreScrollFrame = useRef<number | null>(null);
   const detailRequest = useRef(0);
   const restoredEpoch = useRef(0);
   const scrollMemory = useRef(new FolderScrollMemory(sessionId));
@@ -110,6 +112,8 @@ export function useFilesNavigation({
   }, [displayModes]);
 
   const navigateToFolder = useCallback((targetId: string | null) => {
+    setPendingSelect(null);
+    pendingScrollEntryId.current = null;
     if (targetId === null) {
       focusAfterNavigation.current = true;
       transitionFolder("back", () => updateFiles((prev) => beginDirectoryNavigation(prev, {
@@ -137,6 +141,8 @@ export function useFilesNavigation({
   const returnToFacetList = useCallback(() => {
     const facet = stateRef.current.facet;
     if (!facet) return;
+    setPendingSelect(null);
+    pendingScrollEntryId.current = null;
     const snapshot = readFacetSnapshot(sessionId, facet);
     if (snapshot) restoreFacetScroll?.(snapshot.scrollTop, snapshot.state.items.length);
     transitionFolder("back", () => updateFiles((prev) => restoreFacetList(prev, snapshot?.state ?? null, navTargetDisplay(null, facet))));
@@ -149,6 +155,8 @@ export function useFilesNavigation({
     }
     const idx = stateRef.current.breadcrumbs.findIndex((b) => b.id === segment.id);
     if (idx === -1 || idx === stateRef.current.breadcrumbs.length - 1) return;
+    setPendingSelect(null);
+    pendingScrollEntryId.current = null;
     if (searchOrigin) {
       const originIdx = stateRef.current.breadcrumbs.findIndex((b) => b.id === searchOrigin.folderId);
       if (originIdx === -1 || idx < originIdx) searchOrigin.onClear();
@@ -190,7 +198,12 @@ export function useFilesNavigation({
 
   useEffect(() => {
     if (!pendingSelect) return;
+    if (state.loadStatus === "error") {
+      setPendingSelect(null);
+      return;
+    }
     if (state.items.some((item) => item.id === pendingSelect)) {
+      pendingScrollEntryId.current = pendingSelect;
       setPendingSelect(null);
       updateFiles((prev) => selectFilesEntry(prev, pendingSelect, false));
     } else if ((state.loadStatus === "ready" || state.loadStatus === "empty") && state.nextCursor === null) {
@@ -203,6 +216,8 @@ export function useFilesNavigation({
     // its children through the normal folder path (the facet tab only steers the
     // sidebar highlight and the crumb root; the request goes to listDirectory).
     if (entry.kind === "folder") {
+      setPendingSelect(null);
+      pendingScrollEntryId.current = null;
       transitionFolder("forward", () => updateFiles((prev) =>
         beginDirectoryNavigation(prev, {
           parentId: entry.id,
@@ -246,12 +261,19 @@ export function useFilesNavigation({
       return;
     }
 
+    if (pendingScrollEntryId.current) {
+      // A restored scroll must not clobber the deep-link scroll-into-view.
+      restoredEpoch.current = state.collectionEpoch;
+      return;
+    }
     restoredEpoch.current = state.collectionEpoch;
     const memory = scrollMemory.current.read(state.parentId);
     const restoredTop = memory?.scrollTop ?? 0;
     scroll.scrollTop = restoredTop;
     const epoch = state.collectionEpoch;
-    requestAnimationFrame(() => {
+    if (restoreScrollFrame.current !== null) cancelAnimationFrame(restoreScrollFrame.current);
+    restoreScrollFrame.current = requestAnimationFrame(() => {
+      restoreScrollFrame.current = null;
       if (stateRef.current.collectionEpoch !== epoch || !scroll.isConnected) return;
       scroll.scrollTop = restoredTop;
       scroll.dispatchEvent(new Event("scroll"));
@@ -262,6 +284,19 @@ export function useFilesNavigation({
         : prev);
     }
   }, [pageRef, state.collectionEpoch, state.items, state.loadStatus, state.parentId, stateRef, updateFiles]);
+
+  useLayoutEffect(() => {
+    const entryId = pendingScrollEntryId.current;
+    if (!entryId) return;
+    pendingScrollEntryId.current = null;
+    if (restoreScrollFrame.current !== null) {
+      cancelAnimationFrame(restoreScrollFrame.current);
+      restoreScrollFrame.current = null;
+    }
+    const nodes = pageRef.current?.querySelectorAll<HTMLElement>("[data-entry-id]");
+    const target = nodes ? Array.from(nodes).find((node) => node.dataset.entryId === entryId) : undefined;
+    target?.scrollIntoView?.({ block: "nearest" });
+  }, [pageRef, state.collectionEpoch, state.items, state.selectedIds]);
 
   const detail = details?.sessionId === sessionId && details.epoch === state.collectionEpoch ? details : null;
   const openContext = context?.sessionId === sessionId && context.epoch === state.collectionEpoch ? context : null;

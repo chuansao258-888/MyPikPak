@@ -1,13 +1,9 @@
 import type { WorkDetail } from "../../../../domain/collectionWorks";
 import { Icon } from "../../../../components/Icon";
-import { formatByteSize } from "../../../../domain/format";
+import { formatByteSize, formatMediaDuration } from "../../../../domain/format";
 
 export function formatWorkTime(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const seconds = String(total % 60).padStart(2, "0");
-  const minutes = Math.floor(total / 60);
-  if (minutes >= 60) return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${seconds}`;
-  return `${minutes}:${seconds}`;
+  return formatMediaDuration(ms);
 }
 
 interface Props { detail: WorkDetail; thumbnails: ReadonlyMap<string, string>; onPlay: (id: string) => void }

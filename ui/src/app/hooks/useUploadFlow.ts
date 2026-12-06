@@ -29,7 +29,7 @@ interface UseUploadFlowOptions {
   uploadPort?: UploadPort;
   drivePort: DrivePort;
   activePage: AppRoute;
-  transitionKey: string;
+  currentFilesFolderId: string | null;
   announceApp: (text: string) => void;
   publishFeedback?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
@@ -46,7 +46,7 @@ export function useUploadFlow({
   uploadPort,
   drivePort,
   activePage,
-  transitionKey,
+  currentFilesFolderId,
   announceApp,
   publishFeedback,
   setActivePage,
@@ -105,10 +105,8 @@ export function useUploadFlow({
     try {
       const picked = await uploadPort.pickUploadSources({ mode, expectedSessionId: sessionId });
       if (activeSessionIdRef.current !== sessionId || picked.cancelled || picked.candidates.length === 0) return;
-      const currentDir = transitionKey.slice(sessionId.length + 1);
       const folderId = reselect ? reselect.targetFolderId ?? null
-        : activePage === "files" && transitionKey.startsWith(`${sessionId}:`) && currentDir !== "__root__"
-          ? currentDir : null;
+        : activePage === "files" ? currentFilesFolderId : null;
       let target = draft?.target ?? rootTarget;
       if (!draft && folderId && drivePort.getEntry) {
         const folder = await drivePort.getEntry({ expectedSessionId: sessionId, entryId: folderId });
@@ -125,13 +123,13 @@ export function useUploadFlow({
   }, [
     activePage,
     activeSessionIdRef,
+    currentFilesFolderId,
     draft,
     drivePort,
     finishUploadAction,
     reportUploadError,
     sessionId,
     startUploadAction,
-    transitionKey,
     uploadPort,
   ]);
 
