@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionItem, CollectionNode, CollectionsPort } from "../../../domain/collections";
 
 export function useCollections(port: CollectionsPort, sessionId: string, accountLabel?: string) {
@@ -79,9 +80,11 @@ export function useCollections(port: CollectionsPort, sessionId: string, account
   };
   const removeItems = async (collectionId: string, entryIds: string[]) => {
     await port.removeItems({ expectedSessionId: sessionId, collectionId, entryIds });
+    dispatchCollectionMembershipChanged("collections-page");
     await Promise.all([refreshTree(), refreshItems()]);
     return async () => {
       await port.setMemberships({ expectedSessionId: sessionId, entryIds, addCollectionIds: [collectionId], removeCollectionIds: [] });
+      dispatchCollectionMembershipChanged("collections-page");
       await Promise.all([refreshTree(), refreshItems()]);
     };
   };

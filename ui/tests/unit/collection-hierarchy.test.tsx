@@ -76,13 +76,10 @@ describe("COL-2.2 collection hierarchy", () => {
     render(<><CollectionTree tree={[root, child]} activeId="root" expanded={["root"]} createRootRequest={0} onSelect={() => {}} onExpanded={() => {}} onCreate={async () => root} onRename={async () => undefined} onDelete={async () => undefined} onMove={async () => {}} onMembershipDrop={async () => {}} /><CollectionBreadcrumb tree={[root, child]} activeId="child" onSelect={() => {}} /><CollectionOverview roots={[root]} allNodes={[root, child]} onOpen={() => {}} /><ChildCollectionStrip children={[child]} onOpen={() => {}} /><CollectionPickerDialog port={port} sessionId="icon" entryIds={[]} onClose={() => {}} /></>);
     expect(document.querySelectorAll('[data-icon="collection"]').length).toBeGreaterThanOrEqual(5);
     const icon = document.querySelector<SVGElement>('[data-icon="collection"]')!;
-    expect(icon).toHaveAttribute("viewBox", "0 0 20 20");
-    const cards = icon.querySelectorAll("rect");
-    expect(cards).toHaveLength(3);
-    expect(cards[0]).toHaveAttribute("opacity", "0.45");
-    expect(cards[1]).toHaveAttribute("opacity", "0.7");
-    expect(cards[2]).toHaveAttribute("fill", "currentColor");
-    expect(cards[2]).toHaveAttribute("fill-opacity", "0.12");
+    expect(icon).toHaveAttribute("viewBox", "0 0 24 24");
+    expect(icon.querySelectorAll("path")).toHaveLength(2);
+    expect(icon.querySelectorAll("rect")).toHaveLength(1);
+    expect(icon.querySelectorAll("[opacity], [fill]")).toHaveLength(0);
     expect(icon).toHaveAttribute("stroke-width", "1.8");
     const navigation = createSidebarNavItems({ activePage: "collections", canListFacet: false, hasTransfers: false, transferBadge: 0, showTrash: false, canListShares: false, hasCollections: true, onFiles: vi.fn(), onTransfers: vi.fn(), onTrash: vi.fn(), onNavigate: vi.fn() });
     expect(navigation.find((item) => item.id === "collections")?.icon).toBe("collection");

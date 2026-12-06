@@ -79,8 +79,6 @@ export function HistoryPage({
     changeFilter,
     retryLoad,
     loadMore,
-    hasMore,
-    loadingMore,
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,
@@ -300,10 +298,6 @@ export function HistoryPage({
             </section>
           ))}
         </div>
-      ) : null}
-
-      {hasMore ? (
-        <p className="mp-loading-tail" role="status">{loadingMore ? zhCN.files.loadingMore : ""}</p>
       ) : null}
 
       <HistoryClearDialog

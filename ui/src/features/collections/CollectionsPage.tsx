@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, type SelectionAction } from "../../components";
+import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapshot } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
@@ -112,6 +113,22 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     try { setIncludeDescendants(localStorage.getItem(key) === "true"); } catch { setIncludeDescendants(false); }
   }, [accountLabel, sessionId, collections.activeId]);
   useEffect(() => { if (collections.activeId) void collections.refreshItems(includeDescendants); }, [includeDescendants, collections.activeId, collections.refreshItems]);
+  const membershipRefreshFrame = useRef<number | null>(null);
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      if ((event as CustomEvent<{ source?: string }>).detail?.source === "collections-page") return;
+      if (membershipRefreshFrame.current !== null) return;
+      membershipRefreshFrame.current = window.requestAnimationFrame(() => {
+        membershipRefreshFrame.current = null;
+        void Promise.all([collections.refreshTree(), collections.refreshItems(includeDescendants)]);
+      });
+    };
+    window.addEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
+      if (membershipRefreshFrame.current !== null) window.cancelAnimationFrame(membershipRefreshFrame.current);
+    };
+  }, [collections.refreshItems, collections.refreshTree, includeDescendants]);
   useEffect(() => { setSelected([]); setContext(null); setPicker(null); setConfirm(false); setError(""); setDeletePrompt(null); setBatchNames({}); }, [collections.activeId, sessionId, accountLabel]);
   useEffect(() => {
     setSelected([]);
@@ -301,7 +318,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     {!sidebar.collapsed && <CollectionTree tree={collections.tree} activeId={collections.activeId} expanded={collections.expanded} createRootRequest={createRootRequest} width={sidebar.width} onCollapse={sidebar.toggle} countPulseId={countPulseId}
       onSelect={(id) => { collections.setActiveId(id); setSelected([]); if (sidebar.isNarrow) sidebar.close(true); }} onExpanded={collections.setExpanded}
       onCreate={collections.create} onRename={collections.rename} onDelete={deleteCollection} onMove={async (id, parentId, beforeId) => { await collections.move(id, parentId, beforeId); collections.setActiveId(id); }}
-      onMembershipDrop={async (entryIds, targetId, move) => { await port.setMemberships({ expectedSessionId: sessionId, entryIds, addCollectionIds: [targetId], removeCollectionIds: move && collections.activeId ? [collections.activeId] : [] }); await Promise.all([collections.refreshTree(), collections.refreshItems()]); setCountPulseId(targetId); if (countPulseTimer.current !== null) window.clearTimeout(countPulseTimer.current); countPulseTimer.current = window.setTimeout(() => setCountPulseId(null), 600); onPublishFeedback(`已加入 ${collections.tree.find((node) => node.collectionId === targetId)?.name ?? "合集"} 等 ${entryIds.length} 个合集`); }} />
+      onMembershipDrop={async (entryIds, targetId, move) => { await port.setMemberships({ expectedSessionId: sessionId, entryIds, addCollectionIds: [targetId], removeCollectionIds: move && collections.activeId ? [collections.activeId] : [] }); dispatchCollectionMembershipChanged(); setCountPulseId(targetId); if (countPulseTimer.current !== null) window.clearTimeout(countPulseTimer.current); countPulseTimer.current = window.setTimeout(() => setCountPulseId(null), 600); onPublishFeedback(`已加入 ${collections.tree.find((node) => node.collectionId === targetId)?.name ?? "合集"} 等 ${entryIds.length} 个合集`); }} />
     }
     {!sidebar.collapsed && !sidebar.isNarrow && <div role="separator" tabIndex={0} aria-label="调整合集树宽度" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={400} aria-valuenow={sidebar.width} className="mp-collection-resize-hit" style={{ left: sidebar.width + 12 }} onPointerDown={startResize} onDoubleClick={sidebar.resetWidth} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); sidebar.resize(-16); } else if (event.key === "ArrowRight") { event.preventDefault(); sidebar.resize(16); } else if (event.key === "Home") { event.preventDefault(); sidebar.resize(200 - sidebar.width); } else if (event.key === "End") { event.preventDefault(); sidebar.resize(400 - sidebar.width); } }} />}
     <section className="mp-collections-content mp-cinema-stage" ref={contentRef} data-work-glow={workGlowUrl ? "true" : undefined}>
@@ -342,7 +359,6 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       onRemove={!routeFolder ? () => void remove() : undefined} onAdd={() => setPicker(selected)} onTrash={trashPort?.moveToTrash ? () => setConfirm(true) : undefined}
       onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} accountKey={accountLabel ?? sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={(changedIds) => {
-      void collections.refreshItems(); void collections.refreshTree();
       flashEntries(changedIds);
     }} />}
     {deletePrompt && <CollectionDeleteDialog name={deletePrompt.node.name} preview={deletePrompt.preview} onCancel={() => { deletePrompt.reject(new Error("cancelled")); setDeletePrompt(null); }} onConfirm={() => void confirmCollectionDelete()} />}

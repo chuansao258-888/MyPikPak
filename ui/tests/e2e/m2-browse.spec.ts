@@ -22,7 +22,7 @@ test("DRV-R1 streams continuation with one in-flight request even with simultane
   await expect(options.first()).toBeVisible();
   await expect(options).toHaveCount(8);
   await expect.poll(() => appended(page)).toBe(1);
-  await expect(page.getByText("正在加载下一页…")).toBeVisible();
+  await expect(page.getByText("正在加载下一页…")).toHaveCount(0);
   const scroll = page.getByTestId("content-scroll");
   expect(await scroll.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeGreaterThan(
     await scroll.evaluate((node) => node.clientHeight),
@@ -151,18 +151,18 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
   const folder = page.getByRole("option", { name: /旅行照片/ });
   await page.mouse.click(580, 280, { button: "right" });
-  const contextMenu = page.locator(".mp-context-menu");
+  const contextMenu = page.locator('.mp-context-menu[aria-label="条目操作"]');
   await expect(contextMenu).toBeVisible();
   const contextMenuBox = await contextMenu.boundingBox();
   expect(contextMenuBox).not.toBeNull();
   expect(Math.abs(contextMenuBox!.width - 222.4)).toBeLessThanOrEqual(1);
   // UX-05: action groups keep the adopted order and separators.
   await expect(page.getByRole("menuitem")).toHaveCount(5);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["打开", "详细信息", "固定", "加入合集…", "下载到 PC"]);
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["打开", "详细信息", "固定", "加入合集", "下载到 PC"]);
   await expect(contextMenu.locator(":scope > [role=separator]")).toHaveCount(2);
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await page.keyboard.press("Escape");
   await folder.click();
@@ -182,10 +182,10 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.locator(".mp-selection-bar").getByText("已选 2 项")).toBeVisible();
   await folder.click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(3);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["固定", "加入合集…", "下载到 PC"]);
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["固定", "加入合集", "下载到 PC"]);
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "下载到 PC" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "详细信息" })).toHaveCount(0);
@@ -216,12 +216,12 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await file.click({ button: "right", position: { x: 16, y: 18 } });
   // UX-05: the compact context menu retains the same action order.
   await expect(page.getByRole("menuitem")).toHaveCount(4);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["详细信息", "固定", "加入合集…", "下载到 PC"]);
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["详细信息", "固定", "加入合集", "下载到 PC"]);
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "固定" })).toBeVisible();
-  const menu = await page.locator(".mp-context-menu").boundingBox();
+  const menu = await page.locator('.mp-context-menu[aria-label="条目操作"]').boundingBox();
   // The two visible action groups are separated (download vs. destructive trash).
   expect(Math.abs(menu!.height - 170.4)).toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import path from "node:path";
 import { open, signIn } from "./fe01-geometry-helpers";
 
 const testViewportWidth = Number(process.env.MYPIKPAK_E2E_WIDTH ?? 1440);
@@ -8,6 +9,40 @@ async function showCollectionTreeIfNeeded(page: import("@playwright/test").Page,
   const show = page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" });
   await show.waitFor({ state: "visible" });
   await show.click();
+}
+
+for (const width of [1440, 980]) {
+  test(`COL-4-R1 quick add refreshes the already-open collections page at ${width}`, async ({ page }) => {
+    await open(page, width, 900, "m7b");
+    await signIn(page, 16);
+
+    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await showCollectionTreeIfNeeded(page, width);
+    const tree = page.getByRole("region", { name: "合集树" });
+    await tree.getByRole("button", { name: "新建合集", exact: true }).click();
+    await page.getByRole("textbox", { name: "合集名称" }).fill("即时刷新");
+    await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
+    await expect(page.getByRole("treeitem", { name: "即时刷新" })).toBeVisible();
+
+    await page.getByRole("button", { name: "全部文件", exact: true }).click();
+    const entry = page.getByRole("option").first();
+    const entryName = (await entry.innerText()).split("\n")[0]!.trim();
+    await entry.click({ button: "right" });
+    const addTrigger = page.getByRole("menuitem", { name: "加入合集", exact: true });
+    await addTrigger.hover();
+    await expect(page.getByRole("menu", { name: "最近使用的合集" })).toBeVisible();
+    await page.screenshot({ path: path.resolve(import.meta.dirname, `../../../.shots/col4-context-submenu-${width}.png`) });
+    await page.getByRole("menuitem", { name: "选择合集…", exact: true }).click();
+    await page.getByRole("checkbox", { name: "即时刷新" }).check();
+    await page.getByRole("button", { name: "完成" }).click();
+
+    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await showCollectionTreeIfNeeded(page, width);
+    await page.getByRole("treeitem", { name: "即时刷新" }).getByRole("button", { name: "即时刷新", exact: true }).click();
+    await expect(page.getByRole("option", { name: new RegExp(entryName) })).toBeVisible();
+    await showCollectionTreeIfNeeded(page, width);
+    await expect(page.locator(".mp-collection-count")).toHaveText("1");
+  });
 }
 
 test("COL-1 collections assign together, remove and undo without trash", async ({ page }) => {

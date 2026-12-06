@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import type { CollectionsPort } from "../../domain/collections";
 import { readRecentCollections, rememberRecentCollections, type RecentCollection } from "../../components";
 
@@ -23,10 +24,10 @@ export function useCollectionQuickAdd(port: CollectionsPort | undefined, session
       const addedIds = entryIds.filter((id) => !already.has(id));
       if (!addedIds.length) { rememberRecentCollections(accountKey, tree, [collectionId]); return; }
       await port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [collectionId], removeCollectionIds: [] });
-      window.dispatchEvent(new Event("mypikpak:collection-membership-changed"));
+      dispatchCollectionMembershipChanged();
       rememberRecentCollections(accountKey, tree, [collectionId]);
       publishFeedback(`已加入 ${node.name} 等 ${addedIds.length} 个合集`, "check", { label: "撤销", onClick: () => {
-        void port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [], removeCollectionIds: [collectionId] }).then(() => window.dispatchEvent(new Event("mypikpak:collection-membership-changed"))).catch(() => publishFeedback("撤销失败，请重试", "alert"));
+        void port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [], removeCollectionIds: [collectionId] }).then(() => dispatchCollectionMembershipChanged()).catch(() => publishFeedback("撤销失败，请重试", "alert"));
       } });
     } catch { publishFeedback("加入合集失败，请重试", "alert"); }
   }, [port, sessionId, accountKey, publishFeedback]);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Icon, InlineNotice } from "../../../components";
+import { dispatchCollectionMembershipChanged } from "../../../components/collectionMembershipEvents";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
 import { rememberRecentCollections } from "../../../components";
 
@@ -53,7 +54,7 @@ export function CollectionPickerDialog({ port, sessionId, accountKey = sessionId
         addCollectionIds: entries.filter(([, value]) => value).map(([id]) => id),
         removeCollectionIds: entries.filter(([, value]) => !value).map(([id]) => id) });
       rememberRecentCollections(accountKey, tree, entries.filter(([, value]) => value).map(([id]) => id));
-      window.dispatchEvent(new Event("mypikpak:collection-membership-changed"));
+      dispatchCollectionMembershipChanged();
       onSaved?.(entries.some(([, value]) => value) ? entryIds : []); onClose();
     } catch { setError("保存失败，请重试"); setPending(false); }
   };

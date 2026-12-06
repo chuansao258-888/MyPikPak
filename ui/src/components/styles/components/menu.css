@@ -85,8 +85,6 @@
   padding: calc(7.2px - var(--surface-border-width));
 }
 
-.mp-loading-tail { padding: 8px 0; color: var(--color-ink-secondary); }
-
 .mp-drive-menu.mp-context-menu {
   backdrop-filter: none;
   transform-origin: top left;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { COLLECTION_MEMBERSHIP_CHANGED_EVENT } from "../../components/collectionMembershipEvents";
 import type { CollectionNode, CollectionsPort } from "../../domain/collections";
 import type { CollectionEntry, CollectionMembershipBadge } from "../../components";
 
@@ -50,8 +51,8 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
       if (port) treeRequest.current = { sessionId, promise: port.listTree({ expectedSessionId: sessionId }).then(paths) };
       onVisibleEntriesChange(visibleEntries.current);
     };
-    window.addEventListener("mypikpak:collection-membership-changed", refresh);
-    return () => window.removeEventListener("mypikpak:collection-membership-changed", refresh);
+    window.addEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(COLLECTION_MEMBERSHIP_CHANGED_EVENT, refresh);
   }, [onVisibleEntriesChange, port, sessionId]);
   return { badges, onVisibleEntriesChange };
 }

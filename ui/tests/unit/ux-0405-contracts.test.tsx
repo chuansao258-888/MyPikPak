@@ -3,9 +3,9 @@ import { expect, it, vi } from "vitest";
 import { FilesPage, type DriveEntry } from "../../src/features/files";
 import { SearchContextMenu, type SearchContextMenuProps } from "../../src/features/search/components/SearchContextMenu";
 
-const fileOrder = ["打开", "详细信息", "加星标", "加入合集…", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
-const searchOrder = ["打开", "打开所在文件夹", "详细信息", "加星标", "加入合集…", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
-const multiOrder = ["加星标", "加入合集…", "批量重命名…", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
+const fileOrder = ["打开", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
+const searchOrder = ["打开", "打开所在文件夹", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
+const multiOrder = ["加星标", "加入合集", "批量重命名…", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
 
 function mountMenu(overrides: Partial<SearchContextMenuProps> = {}) {
   const anchor = document.createElement("button");
@@ -61,6 +61,6 @@ it("ux_05_context_menu_order preserves the grouped action order for files and fo
     moveToTrash={vi.fn(async () => [])} />);
   fireEvent.contextMenu(await screen.findByRole("option", { name: /旅行照片/ }), { clientX: 20, clientY: 20 });
   const folderMenu = await screen.findByRole("menu", { name: "条目操作" });
-  expectMenu(folderMenu, ["打开", "详细信息", "加星标", "加入合集…", "重命名", "移动到", "复制到",
+  expectMenu(folderMenu, ["打开", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到",
     "下载到 PC", "分享", "在此文件夹中查重", "移到回收站"], 3);
 });

@@ -144,9 +144,10 @@ test("LIST context menu opened over a selection bar remains the topmost hit targ
   const row = options.nth(targetIndex);
   const rowBox = (await row.boundingBox())!;
   await row.click({ button: "right", position: { x: selection!.x + selection!.width / 2 - 40 - rowBox.x, y: rowBox.height / 2 } });
-  const menu = page.locator(".mp-context-menu");
+  // COL-4-R2: the recent-collections submenu reuses the context-menu surface, so target the parent menu by label.
+  const menu = page.locator('.mp-context-menu[aria-label="条目操作"]');
   await expect(menu).toBeVisible();
-  await page.getByRole("menuitem", { name: "加入合集…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   const submenu = page.getByRole("menu", { name: "最近使用的合集" });
   await expect(submenu.getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
   const result = await menu.evaluate((node) => {

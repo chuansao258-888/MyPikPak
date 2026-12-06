@@ -246,9 +246,6 @@ export function TrashPage({
               />
 
               <div ref={tail} data-pagination-status={state.paginationStatus}>
-                {state.paginationStatus === "loading_more" ? (
-                  <p className="mp-loading-tail">{zhCN.files.loadingMore}</p>
-                ) : null}
                 {state.error &&
                 ["append_error", "reload_required", "stopped_duplicate_cursor"].includes(
                   state.paginationStatus,
