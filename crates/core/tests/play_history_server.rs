@@ -180,6 +180,31 @@ async fn hs_03_cache_miss_reads_first_page_once() {
 }
 
 #[tokio::test]
+async fn hs_03_miss_after_loaded_first_page_makes_no_request() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().push(event("v1", 7, 120));
+    let (harness, history, _) = service(remote.clone()).await;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        history.list_server_page(&harness.session_id, None),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            history.resume_position_ms(&harness.session_id, "missing"),
+        )
+        .await
+        .unwrap(),
+        None
+    );
+    assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
 async fn hs_03_finished_restarts_from_zero() {
     let remote = Remote::default();
     remote.0.events.lock().unwrap().push(event("v1", 119, 120));

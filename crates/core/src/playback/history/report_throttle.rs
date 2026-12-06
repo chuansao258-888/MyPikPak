@@ -31,15 +31,19 @@ impl ReportThrottle {
         Some(REPORT_INTERVAL_MS.saturating_sub(now_ms.saturating_sub(last)))
     }
     fn valid(category: MediaCategory, progress: PlayProgress) -> Option<PlayReport> {
-        if category != MediaCategory::Video
-            || progress.duration_ms == 0
-            || progress.position_ms == 0
-        {
+        if category != MediaCategory::Video {
+            return None;
+        }
+        let position_s =
+            progress.position_ms / 1_000 + u64::from(progress.position_ms % 1_000 >= 500);
+        let duration_s =
+            progress.duration_ms / 1_000 + u64::from(progress.duration_ms % 1_000 >= 500);
+        if position_s == 0 || duration_s == 0 {
             return None;
         }
         Some(PlayReport {
-            position_s: progress.position_ms / 1_000,
-            duration_s: progress.duration_ms / 1_000,
+            position_s,
+            duration_s,
         })
     }
 
@@ -52,6 +56,11 @@ impl ReportThrottle {
         progress: PlayProgress,
     ) -> Option<PlayReport> {
         let report = Self::valid(category, progress)?;
+        if self.last_sent_ms.is_none() {
+            self.pending = Some(report);
+            self.last_sent_ms = Some(now_ms);
+            return None;
+        }
         if self
             .last_sent_ms
             .is_some_and(|last| now_ms.saturating_sub(last) < REPORT_INTERVAL_MS)
@@ -109,10 +118,7 @@ mod tests {
                     duration_ms: 30_000
                 }
             ),
-            Some(PlayReport {
-                position_s: 1,
-                duration_s: 30
-            })
+            None
         );
         assert_eq!(
             throttle.tick(
@@ -147,6 +153,63 @@ mod tests {
     }
 
     #[test]
+    fn hs_02_sub_second_position_is_not_reported() {
+        let mut throttle = ReportThrottle::default();
+        let video = MediaCategory::Video;
+        assert_eq!(
+            throttle.tick(
+                0,
+                video,
+                PlayProgress {
+                    position_ms: 400,
+                    duration_ms: 30_000,
+                }
+            ),
+            None
+        );
+        assert!(!throttle.has_pending());
+        assert_eq!(
+            throttle.flush(
+                1_000,
+                video,
+                PlayProgress {
+                    position_ms: 600,
+                    duration_ms: 30_000,
+                }
+            ),
+            Some(PlayReport {
+                position_s: 1,
+                duration_s: 30,
+            })
+        );
+        assert_eq!(
+            throttle.flush(
+                2_000,
+                video,
+                PlayProgress {
+                    position_ms: 600,
+                    duration_ms: 400,
+                }
+            ),
+            None
+        );
+        assert_eq!(
+            throttle.flush(
+                3_000,
+                video,
+                PlayProgress {
+                    position_ms: 600,
+                    duration_ms: 600,
+                }
+            ),
+            Some(PlayReport {
+                position_s: 1,
+                duration_s: 1,
+            })
+        );
+    }
+
+    #[test]
     fn hs_02_flush_on_pause_step_close() {
         for now in [2_000, 3_000, 4_000] {
             let mut throttle = ReportThrottle::default();
@@ -168,7 +231,7 @@ mod tests {
                     }
                 ),
                 Some(PlayReport {
-                    position_s: 3,
+                    position_s: 4,
                     duration_s: 20
                 })
             );
