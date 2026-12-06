@@ -12,6 +12,47 @@ async function showCollectionTreeIfNeeded(page: import("@playwright/test").Page,
 }
 
 for (const width of [1440, 980]) {
+  test(`COL-4-R2a submenu stays outside the parent menu at ${width}`, async ({ page }) => {
+    await open(page, width, 900, "m7b");
+    await signIn(page, 16);
+    await page.getByRole("button", { name: "全部文件", exact: true }).click();
+    const entries = page.getByRole("option");
+    await expect(entries.first()).toBeVisible();
+
+    const checkSubmenu = async (flipped: boolean, screenshot: string) => {
+      const parent = page.locator('.mp-context-menu[aria-label="条目操作"]');
+      const trigger = page.getByRole("menuitem", { name: "加入合集", exact: true });
+      await expect(parent).toBeVisible();
+      await trigger.hover();
+      const submenu = page.getByRole("menu", { name: "最近使用的合集" });
+      await expect(submenu).toBeVisible();
+      const [parentBox, submenuBox] = await Promise.all([parent.boundingBox(), submenu.boundingBox()]);
+      expect(parentBox).not.toBeNull();
+      expect(submenuBox).not.toBeNull();
+      expect(submenuBox!.x >= parentBox!.x + parentBox!.width || submenuBox!.x + submenuBox!.width <= parentBox!.x).toBe(true);
+      expect(submenuBox!.x).toBeGreaterThanOrEqual(8);
+      expect(submenuBox!.y).toBeGreaterThanOrEqual(8);
+      expect(submenuBox!.x + submenuBox!.width).toBeLessThanOrEqual(width - 8);
+      expect(submenuBox!.y + submenuBox!.height).toBeLessThanOrEqual(892);
+      expect(submenuBox!.x < parentBox!.x).toBe(flipped);
+      await page.screenshot({ path: path.resolve(import.meta.dirname, `../../../.shots/${screenshot}`) });
+      await page.keyboard.press("Escape");
+    };
+
+    await entries.first().click({ button: "right" });
+    await checkSubmenu(false, `col4-submenu-${width}-right.png`);
+
+    const rightMostIndex = await entries.evaluateAll((nodes) => nodes.reduce((best, node, index) => {
+      const rect = node.getBoundingClientRect();
+      const visible = rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth;
+      return visible && rect.right > best.right ? { index, right: rect.right } : best;
+    }, { index: 0, right: -Infinity }).index);
+    const rightMost = entries.nth(rightMostIndex);
+    const rightMostBox = (await rightMost.boundingBox())!;
+    await rightMost.click({ button: "right", position: { x: rightMostBox.width - 24, y: rightMostBox.height / 2 } });
+    await checkSubmenu(true, `col4-submenu-${width}-flipped.png`);
+  });
+
   test(`COL-4-R1 quick add refreshes the already-open collections page at ${width}`, async ({ page }) => {
     await open(page, width, 900, "m7b");
     await signIn(page, 16);

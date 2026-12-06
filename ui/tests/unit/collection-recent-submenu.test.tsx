@@ -1,18 +1,87 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { CollectionRecentSubmenu } from "../../src/components/CollectionRecentSubmenu";
 
-it("COL-4-R2 shows the concise trigger, trailing chevron, hover submenu, and picker", () => {
-  render(<CollectionRecentSubmenu recent={[{ id: "recent", name: "最近合集" }]} onChoose={vi.fn()} onChoosePicker={vi.fn()} />);
+const recent = [{ id: "recent", name: "最近合集" }];
+
+function rect(left: number, top: number, width: number, height: number) {
+  return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) } as DOMRect;
+}
+
+function mockRect(element: Element, getRect: () => DOMRect) {
+  vi.spyOn(element, "getBoundingClientRect").mockImplementation(getRect);
+}
+
+function renderPositionedMenu(parent: DOMRect, viewportWidth: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: viewportWidth });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 700 });
+  render(<div role="menu" aria-label="条目操作" className="mp-context-menu"><CollectionRecentSubmenu recent={recent} onChoose={vi.fn()} onChoosePicker={vi.fn()} /></div>);
+  const wrapper = screen.getByRole("menuitem", { name: "加入合集" }).parentElement!;
+  const trigger = screen.getByRole("menuitem", { name: "加入合集" });
+  fireEvent.mouseEnter(wrapper);
+  const submenu = screen.getByRole("menu", { name: "最近使用的合集" });
+  const wrapperRect = rect(108, 120, 180, 32);
+  mockRect(wrapper, () => wrapperRect);
+  mockRect(trigger, () => rect(112, 140, 172, 32));
+  mockRect(wrapper.parentElement!, () => parent);
+  mockRect(submenu, () => rect(wrapperRect.left + Number(submenu.style.left.replace("px", "") || 0), wrapperRect.top + Number(submenu.style.top.replace("px", "") || 0), 220, 120));
+  act(() => window.dispatchEvent(new Event("resize")));
+  return { wrapper, submenu, parent };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it("COL-4-R2 keeps the trigger label, trailing chevron, hover, click, keyboard, surface, and picker", () => {
+  const onChoosePicker = vi.fn();
+  render(<CollectionRecentSubmenu recent={recent} onChoose={vi.fn()} onChoosePicker={onChoosePicker} />);
   const trigger = screen.getByRole("menuitem", { name: "加入合集" });
   expect(trigger.textContent).toBe("加入合集");
   expect(trigger.lastElementChild).toHaveAttribute("data-icon", "chevron-right");
 
   fireEvent.mouseEnter(trigger.parentElement!);
-
-  expect(screen.getByRole("menu", { name: "最近使用的合集" })).toBeInTheDocument();
-  expect(screen.getByRole("menu", { name: "最近使用的合集" })).toHaveClass("mp-drive-menu", "mp-glass", "mp-glass-menu", "mp-context-menu");
+  const submenu = screen.getByRole("menu", { name: "最近使用的合集" });
+  expect(submenu).toHaveClass("mp-drive-menu", "mp-glass", "mp-glass-menu", "mp-context-menu");
   fireEvent.click(trigger);
+  fireEvent.keyDown(trigger, { key: "ArrowRight" });
+  expect(submenu).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("menuitem", { name: "选择合集…" }));
+  expect(onChoosePicker).toHaveBeenCalledOnce();
+});
+
+it("COL-4-R2a places the submenu outside the parent menu on the right", () => {
+  const { submenu, parent } = renderPositionedMenu(rect(100, 100, 200, 220), 1440);
+  const box = submenu.getBoundingClientRect();
+  expect(box.left).toBe(parent.right + 4);
+  expect(box.left >= parent.right || box.right <= parent.left).toBe(true);
+  expect(box.top).toBe(140);
+});
+
+it("COL-4-R2a flips the submenu left without intersecting the parent menu", () => {
+  const { submenu, parent } = renderPositionedMenu(rect(1100, 100, 200, 220), 1440);
+  const box = submenu.getBoundingClientRect();
+  expect(box.right).toBe(parent.left - 4);
+  expect(box.left >= parent.right || box.right <= parent.left).toBe(true);
+});
+
+it("COL-4-R2a keeps the submenu open while the pointer crosses the gap", () => {
+  vi.useFakeTimers();
+  const { wrapper, submenu } = renderPositionedMenu(rect(100, 100, 200, 220), 1440);
+  fireEvent.mouseLeave(wrapper);
+  act(() => vi.advanceTimersByTime(149));
+  fireEvent.mouseEnter(submenu);
+  act(() => vi.advanceTimersByTime(1));
   expect(screen.getByRole("menu", { name: "最近使用的合集" })).toBeInTheDocument();
-  expect(screen.getByRole("menuitem", { name: "选择合集…" })).toBeInTheDocument();
+});
+
+it("COL-4-R2a closes 150ms after the pointer leaves the menu surfaces", () => {
+  vi.useFakeTimers();
+  const { wrapper } = renderPositionedMenu(rect(100, 100, 200, 220), 1440);
+  fireEvent.mouseLeave(wrapper);
+  act(() => vi.advanceTimersByTime(149));
+  expect(screen.getByRole("menu", { name: "最近使用的合集" })).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(1));
+  expect(screen.queryByRole("menu", { name: "最近使用的合集" })).not.toBeInTheDocument();
 });
