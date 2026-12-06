@@ -389,3 +389,34 @@ test("settings selection plate skips transform animation with reduced motion", a
   expect(indicatorAnimations).toHaveLength(0);
   await expect(dialog.locator(".mp-nav-indicator")).toHaveCSS("opacity", "1");
 });
+
+test("MO-FIX-1 keeps sidebar and settings selection plates running after 30 ms at wide and compact widths", async ({ page }) => {
+  for (const width of [1440, 980]) {
+    await signIn(page, "m7b");
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+
+    const sidebarIndicator = page.locator(".mp-sidebar .mp-nav-indicator");
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "我的分享", exact: true }).click();
+    await page.waitForTimeout(30);
+    const sidebarAnimation = await sidebarIndicator.evaluate((element) => element.getAnimations()
+      .map((animation) => ({ duration: animation.effect?.getTiming().duration, playState: animation.playState }))
+      .find((animation) => animation.duration === 300 && animation.playState === "running"));
+    expect(sidebarAnimation, `sidebar at ${width}px`).toEqual({ duration: 300, playState: "running" });
+
+    if (width === 980) await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "设置" }).click();
+    const dialog = page.getByRole("dialog", { name: "设置" });
+    await expect(dialog).toBeVisible();
+    if (width === 980) await page.setViewportSize({ width, height: 900 });
+    const settingsIndicator = dialog.locator(".mp-nav-indicator");
+    await dialog.getByRole("button", { name: "外观" }).click();
+    await page.waitForTimeout(30);
+    const settingsAnimation = await settingsIndicator.evaluate((element) => element.getAnimations()
+      .map((animation) => ({ duration: animation.effect?.getTiming().duration, playState: animation.playState }))
+      .find((animation) => animation.duration === 300 && animation.playState === "running"));
+    expect(settingsAnimation, `settings at ${width}px`).toEqual({ duration: 300, playState: "running" });
+
+    await dialog.getByRole("button", { name: "关闭" }).click();
+  }
+});

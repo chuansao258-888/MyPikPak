@@ -24,6 +24,8 @@ export function useNavIndicator({
   const lastActiveKey = useRef<string | null>(null);
   const animationRef = useRef<Animation | null>(null);
   const repositionRef = useRef<() => void>(() => {});
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+  const observedActiveRef = useRef<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -88,6 +90,7 @@ export function useNavIndicator({
       }
       animation.cancel();
       animationRef.current = null;
+      repositionRef.current();
     };
     animation.oncancel = () => {
       if (animationRef.current === animation) animationRef.current = null;
@@ -97,7 +100,6 @@ export function useNavIndicator({
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    const active = list.querySelector<HTMLElement>(activeSelector);
     let disposed = false;
     const reposition = () => {
       if (disposed) return;
@@ -109,19 +111,44 @@ export function useNavIndicator({
       lastTop.current = top;
       plate.style.opacity = "1";
       plate.style.height = `${currentActive.offsetHeight}px`;
+      const animation = animationRef.current;
+      if (animation && (animation.playState === "running" || animation.pending)) return;
       animationRef.current?.cancel();
       animationRef.current = null;
       plate.style.transform = `translateY(${top}px)`;
     };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reposition);
+    let ignoreInitialNotification = true;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (ignoreInitialNotification) {
+        ignoreInitialNotification = false;
+        return;
+      }
+      reposition();
+    });
     repositionRef.current = reposition;
+    resizeObserverRef.current = observer;
+    observedActiveRef.current = list.querySelector<HTMLElement>(activeSelector);
     observer?.observe(list);
-    if (active) observer?.observe(active);
+    if (observedActiveRef.current) observer?.observe(observedActiveRef.current);
     return () => {
       disposed = true;
       observer?.disconnect();
+      if (resizeObserverRef.current === observer) resizeObserverRef.current = null;
+      observedActiveRef.current = null;
       if (repositionRef.current === reposition) repositionRef.current = () => {};
     };
+  }, [activeSelector]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const observer = resizeObserverRef.current;
+    const previousActive = observedActiveRef.current;
+    const nextActive = list.querySelector<HTMLElement>(activeSelector);
+    if (previousActive === nextActive) return;
+    if (previousActive) observer?.unobserve(previousActive);
+    observedActiveRef.current = nextActive;
+    if (nextActive) observer?.observe(nextActive);
   }, [activeKey, activeSelector, itemCount]);
 
   useLayoutEffect(() => {
