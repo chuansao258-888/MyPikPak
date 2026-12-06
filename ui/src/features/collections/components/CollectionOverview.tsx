@@ -1,6 +1,7 @@
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionEntry } from "../../../components/FileCard";
 import { Icon } from "../../../components/Icon";
+import { CoverImage } from "./works/CoverImage";
 
 export interface CinemaShelf { count: number; posters: CollectionEntry[] }
 
@@ -29,7 +30,7 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, onOpe
           {[0, 1, 2].map((index) => {
             const poster = posters[index];
             const url = poster ? thumbnails?.get(poster.id) : undefined;
-            return <span key={poster?.id ?? index} className={url ? "mp-cinema-fan-frame" : "mp-cinema-fan-placeholder"}>{url ? <img src={url} alt="" /> : <Icon name="video" size={16} />}</span>;
+            return <span key={poster?.id ?? index} className={url ? "mp-cinema-fan-frame" : "mp-cinema-fan-placeholder"}>{url ? <CoverImage src={url} placeholder={<Icon name="video" size={16} />} /> : <Icon name="video" size={16} />}</span>;
           })}
         </span>
         <span className="mp-collection-card-copy">

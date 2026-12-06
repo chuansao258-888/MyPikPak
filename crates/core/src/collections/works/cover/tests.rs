@@ -25,9 +25,9 @@ fn video_named(id: &str, name: &str) -> DriveEntry {
     }
 }
 #[test]
-fn col_3b_cover_score_keyword_similarity_portrait() {
-    let e = image("1", "Ｆｉｌｍ-poster.jpg", 600.into(), 900.into());
-    assert_eq!(score_cover("Film", &e), 190);
+fn col_3b_cover_score_keyword_similarity_landscape() {
+    let e = image("1", "Ｆｉｌｍ-fanart.jpg", 1600.into(), 900.into());
+    assert_eq!(score_cover("Film", &e), 200);
 }
 #[test]
 fn col_3b_token_not_substring() {
@@ -41,21 +41,37 @@ fn col_3b_negative_tokens_and_kodi_conventions() {
     for name in ["poster.jpg", "folder.jpg"] {
         assert_eq!(score_cover("", &image("1", name, None, None)), 100);
     }
-    assert_eq!(score_cover("", &image("1", "fanart.jpg", None, None)), -80);
+    assert_eq!(score_cover("", &image("1", "fanart.jpg", None, None)), 110);
+    assert_eq!(score_cover("", &image("1", "poster.jpg", None, None)), 100);
+    for name in ["banner.jpg", "logo.jpg", "clearart.jpg", "disc.jpg"] {
+        assert_eq!(score_cover("", &image("1", name, None, None)), -80);
+    }
     assert_eq!(
         score_cover("", &image("1", "film-poster.jpg", None, None)),
         100
     );
     assert_eq!(
         score_cover("", &image("1", "film-fanart.jpg", None, None)),
-        -80
+        110
     );
     assert_eq!(
         score_cover(
             "movie",
             &image("1", "movie-poster-still-03.jpg", None, None)
         ),
-        80
+        170
+    );
+    let poster = image("poster", "poster.jpg", None, None);
+    let fanart = image("fanart", "fanart.jpg", None, None);
+    assert_eq!(
+        choose_cover("", &[poster, fanart], None)
+            .entry_id
+            .as_deref(),
+        Some("fanart")
+    );
+    assert_eq!(
+        score_cover("", &image("1", "movie-landscape.jpg", None, None)),
+        110
     );
 }
 #[test]
@@ -78,6 +94,23 @@ fn col_3b_unknown_dimensions() {
     assert_eq!(
         score_cover("other", &image("1", "poster.jpg", None, None)),
         100
+    );
+}
+#[test]
+fn col_3b_dimensions_prefer_landscape() {
+    assert_eq!(
+        score_cover(
+            "other",
+            &image("1", "unknown.jpg", 1200.into(), 1000.into())
+        ),
+        30
+    );
+    assert_eq!(
+        score_cover(
+            "other",
+            &image("1", "unknown.jpg", 1000.into(), 1200.into())
+        ),
+        -20
     );
 }
 #[test]

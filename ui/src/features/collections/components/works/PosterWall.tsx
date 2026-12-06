@@ -19,7 +19,7 @@ interface Props {
 export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onVisible, onOpen, onPlay, onSelect, onContext }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [rowHeight, setRowHeight] = useState(320);
+  const [rowHeight, setRowHeight] = useState(240);
   const { startIndex, endIndex, visibleStartIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
     itemCount: entries.length, viewMode: "grid", containerRef, listBodyRef: listRef,
     rowHeight, scrollSelector: ".mp-cinema-stage", overscanViewport: true,

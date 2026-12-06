@@ -1,6 +1,7 @@
 import type { DriveEntry } from "../../../../domain/drive";
 import type { WorkSummary } from "../../../../domain/collectionWorks";
 import { Icon } from "../../../../components/Icon";
+import { CoverImage } from "./CoverImage";
 
 interface Props { entry: DriveEntry; summary?: WorkSummary; thumbnailUrl?: string; selected: boolean; onOpen: () => void; onPlay: () => void; onSelect: (additive: boolean) => void; onContext: (anchor: HTMLElement, x: number, y: number) => void }
 export function PosterCard({ entry, summary, thumbnailUrl, selected, onOpen, onPlay, onSelect, onContext }: Props) {
@@ -31,7 +32,7 @@ export function PosterCard({ entry, summary, thumbnailUrl, selected, onOpen, onP
         onClick={(event) => { if (looseVideo) onPlay(); else onSelect(event.ctrlKey || event.metaKey || event.shiftKey); }}
         onDoubleClick={(event) => { event.stopPropagation(); open(); }}>
         {thumbnailUrl
-          ? <img src={thumbnailUrl} alt="" />
+          ? <CoverImage src={thumbnailUrl} placeholder={<Icon name={isFolder ? "folder" : entry.category} size={32} />} />
           : <span className="mp-work-poster-fallback"><Icon name={isFolder ? "folder" : entry.category} size={32} /></span>}
         {videoFrame && <small className="mp-work-frame-label">视频画面</small>}
         {progress !== null && <span className="mp-work-progress" style={{ "--work-progress": `${progress}%` } as React.CSSProperties} />}

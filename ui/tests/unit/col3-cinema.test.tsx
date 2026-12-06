@@ -5,6 +5,7 @@ import type { CollectionWorksPort, WorkSummary } from "../../src/ipc/collectionW
 import { useWorkSummaries } from "../../src/features/collections/hooks/useWorkSummaries";
 import { WorkPage } from "../../src/features/collections/components/works/WorkPage";
 import { PosterCard } from "../../src/features/collections/components/works/PosterCard";
+import { CoverImage } from "../../src/features/collections/components/works/CoverImage";
 import type { DriveEntry } from "../../src/domain/drive";
 import type { WorkDetail } from "../../src/domain/collectionWorks";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
@@ -19,6 +20,75 @@ const still: DriveEntry = { id: "still-1", name: "剧照.jpg", kind: "file", cat
 const detail: WorkDetail = { folderId: "film", coverage: "complete", cover: { entryId: "cover", modifiedAt: null, source: "manual" }, totalSizeBytes: 1000, videos: [{ entry: video, subtitleEntryIds: ["subtitle-1"], history: { positionMs: 300, durationMs: 1000, status: "playing" } }], stills: [still], subfolders: [], others: [{ ...video, id: "other-1", name: "说明.pdf", category: "doc" }], alsoIn: ["actors"] };
 
 describe("COL-3 cinema", () => {
+  it("col_4_cover_fit_threshold_and_src_change", () => {
+    const placeholder = <span>正在加载封面</span>;
+    const view = render(<CoverImage src="/wide.jpg" placeholder={placeholder} />);
+    expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "pending");
+    expect(view.getByText("正在加载封面")).toBeVisible();
+    const wide = view.container.querySelector<HTMLImageElement>(".mp-cover-foreground")!;
+    Object.defineProperties(wide, { naturalWidth: { value: 1600, configurable: true }, naturalHeight: { value: 900, configurable: true } });
+    fireEvent.load(wide);
+    expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "fill");
+    expect(view.container.querySelector(".mp-cover-backdrop")).toBeNull();
+
+    view.rerender(<CoverImage src="/panorama.jpg" placeholder={placeholder} />);
+    expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "pending");
+    expect(view.getByText("正在加载封面")).toBeVisible();
+    const panorama = view.container.querySelector<HTMLImageElement>(".mp-cover-foreground")!;
+    Object.defineProperties(panorama, { naturalWidth: { value: 2350, configurable: true }, naturalHeight: { value: 1000, configurable: true } });
+    fireEvent.load(panorama);
+    expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
+    expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/panorama.jpg");
+
+    view.rerender(<CoverImage src="/portrait.jpg" placeholder={placeholder} />);
+    expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "pending");
+    const portrait = view.container.querySelector<HTMLImageElement>(".mp-cover-foreground")!;
+    Object.defineProperties(portrait, { naturalWidth: { value: 600, configurable: true }, naturalHeight: { value: 900, configurable: true } });
+    fireEvent.load(portrait);
+    expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
+    expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/portrait.jpg");
+  });
+
+  it("col_4_cover_cached_image_resolves_on_mount", () => {
+    const prototype = HTMLImageElement.prototype;
+    const descriptors = ["complete", "naturalWidth", "naturalHeight"].map((key) => [key, Object.getOwnPropertyDescriptor(prototype, key)] as const);
+    Object.defineProperties(prototype, {
+      complete: { configurable: true, get(this: HTMLImageElement) { return this.getAttribute("src") === "/cached.jpg"; } },
+      naturalWidth: { configurable: true, get(this: HTMLImageElement) { return this.getAttribute("src") === "/cached.jpg" ? 600 : 0; } },
+      naturalHeight: { configurable: true, get(this: HTMLImageElement) { return this.getAttribute("src") === "/cached.jpg" ? 900 : 0; } },
+    });
+    try {
+      const view = render(<CoverImage src="/cached.jpg" placeholder={<span>正在加载封面</span>} />);
+      expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
+      expect(view.queryByText("正在加载封面")).toBeNull();
+      expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/cached.jpg");
+      view.unmount();
+    } finally {
+      for (const [key, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(prototype, key, descriptor);
+        else Reflect.deleteProperty(prototype, key);
+      }
+    }
+  });
+
+  it("col_4_cover_matted_backdrop_respects_appearance_css", () => {
+    const root = document.documentElement;
+    const previous = root.getAttribute("data-reduced-transparency");
+    root.setAttribute("data-reduced-transparency", "true");
+    try {
+      const view = render(<CoverImage src="/portrait.jpg" />);
+      const portrait = view.container.querySelector<HTMLImageElement>(".mp-cover-foreground")!;
+      Object.defineProperties(portrait, { naturalWidth: { value: 600, configurable: true }, naturalHeight: { value: 900, configurable: true } });
+      fireEvent.load(portrait);
+      expect(view.container.querySelector(".mp-cover-image")).toHaveAttribute("data-cover-fit", "matted");
+      expect(view.container.querySelector(".mp-cover-backdrop")).toHaveAttribute("src", "/portrait.jpg");
+      expect(root).toHaveAttribute("data-reduced-transparency", "true");
+    } finally {
+      if (previous === null) root.removeAttribute("data-reduced-transparency");
+      else root.setAttribute("data-reduced-transparency", previous);
+    }
+  });
+
   it("col_3e_overview_renders_root_cards_with_posters", () => {
     const root = { collectionId: "library", parentId: null, name: "电影", itemCount: 3, directItemCount: 1, createdAtMs: 1, updatedAtMs: 1 };
     const child = { ...root, collectionId: "child", parentId: root.collectionId, name: "系列" };
@@ -28,7 +98,7 @@ describe("COL-3 cinema", () => {
     render(<CollectionOverview roots={[root]} allNodes={[root, child]} shelves={new Map([[root.collectionId, { count: 3, posters }]])} thumbnails={thumbnails} onOpen={onOpen} />);
     const card = screen.getByRole("button", { name: /电影.*1 个子合集.*3 部作品/ });
     expect(card).toBeVisible();
-    expect([...card.querySelectorAll(".mp-cinema-fan img")].map((image) => image.getAttribute("src"))).toEqual([...thumbnails.values()]);
+    expect([...card.querySelectorAll(".mp-cinema-fan .mp-cover-foreground")].map((image) => image.getAttribute("src"))).toEqual([...thumbnails.values()]);
     expect(screen.getAllByRole("button")).toEqual([card]);
     fireEvent.click(card);
     expect(onOpen).toHaveBeenCalledWith("library");

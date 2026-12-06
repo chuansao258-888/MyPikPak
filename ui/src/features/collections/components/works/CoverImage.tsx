@@ -1,0 +1,29 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+type Fit = "pending" | "fill" | "matted";
+interface ResolvedImage { src: string; fit: Exclude<Fit, "pending"> }
+
+export function CoverImage({ src, className = "", placeholder }: { src?: string; className?: string; placeholder?: ReactNode }) {
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [resolvedImage, setResolvedImage] = useState<ResolvedImage | null>(null);
+  const fit: Fit = src !== undefined && resolvedImage?.src === src ? resolvedImage.fit : "pending";
+  const resolveImageFit = (image: HTMLImageElement) => {
+    if (!src || image.getAttribute("src") !== src || image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
+    const ratio = image.naturalWidth / image.naturalHeight;
+    setResolvedImage({ src, fit: ratio >= 1.5 && ratio <= 2 ? "fill" : "matted" });
+  };
+
+  useLayoutEffect(() => {
+    const image = imageRef.current;
+    if (image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0) resolveImageFit(image);
+  }, [src]);
+
+  return <span className={`mp-cover-image ${className}`} data-cover-fit={fit}>
+    {fit === "pending" && placeholder && <span className="mp-cover-placeholder">{placeholder}</span>}
+    {src && <>
+      {fit === "matted" && <img key={`backdrop:${src}`} className="mp-cover-backdrop" src={src} alt="" aria-hidden="true" />}
+      <img key={`foreground:${src}`} ref={imageRef} className="mp-cover-foreground" src={src} alt="" onLoad={(event) => resolveImageFit(event.currentTarget)} />
+    </>}
+  </span>;
+}

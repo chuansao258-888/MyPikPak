@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 
 const collection = "私人影库";
 const film = "电影作品 02";
@@ -58,7 +60,9 @@ async function screenshot(page: Page, view: string, width: number, variant = "")
       && [...document.querySelectorAll(".mp-cinema-stage .mp-work-stills button")].every(stillReady)
       && [...document.querySelectorAll(".mp-cinema-fan > span")].every(fanReady);
   }, undefined, { timeout: 8000 });
-  await page.screenshot({ path: `test-results/col3-${view}-${width}${variant ? "-" + variant : ""}.png`, animations: "disabled", timeout: 10_000 });
+  const shotDir = resolve(process.cwd(), process.cwd().endsWith("\\ui") ? "../.shots" : ".shots");
+  mkdirSync(shotDir, { recursive: true });
+  await page.screenshot({ path: resolve(shotDir, `col4-${view}-${width}${variant ? "-" + variant : ""}.png`), animations: "disabled", timeout: 10_000 });
 }
 
 for (const width of [1440, 980]) {
@@ -67,7 +71,9 @@ for (const width of [1440, 980]) {
     const card = shelf(page);
     await expect(card).toBeVisible();
     await expect(card).toContainText("18 部作品");
-    await expect(card.locator(".mp-cinema-fan img")).toHaveCount(3);
+    await expect(card.locator(".mp-cinema-fan .mp-cover-foreground")).toHaveCount(3);
+    const fanFrame = await card.locator(".mp-cinema-fan-frame").nth(1).boundingBox();
+    expect(Math.abs(fanFrame!.width - fanFrame!.height * 16 / 9)).toBeLessThanOrEqual(1);
     if (width === 1440) {
       await expect(page.getByRole("tree", { name: "合集树" })).toBeVisible();
       const placeholder = await stage(page).locator(".mp-cinema-fan-placeholder").first().evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -77,6 +83,8 @@ for (const width of [1440, 980]) {
     await card.click();
     await expect(page.locator(".mp-work-poster img").first()).toBeVisible();
     await screenshot(page, "wall", width);
+    const posterFrame = await page.locator(".mp-work-poster").first().boundingBox();
+    expect(Math.abs(posterFrame!.width - posterFrame!.height * 16 / 9)).toBeLessThanOrEqual(1);
     const toggleRight = await stage(page).locator(".mp-view-toggle").evaluate((element) => element.getBoundingClientRect().right);
     const contentRight = await stage(page).evaluate((element) => element.getBoundingClientRect().right - parseFloat(getComputedStyle(element).paddingRight));
     expect(toggleRight).toBeLessThanOrEqual(contentRight + 0.5);
@@ -86,7 +94,9 @@ for (const width of [1440, 980]) {
     await expect(stage(page).getByRole("navigation", { name: "合集路径" })).toContainText("私人影库");
     await expect(stage(page).getByLabel("在合集中筛选")).toHaveCount(0);
     await expect(stage(page).getByRole("button", { name: "列表视图" })).toHaveCount(0);
-    await expect(stage(page).locator(".mp-work-cover img")).toBeVisible();
+    await expect(stage(page).locator(".mp-work-cover .mp-cover-foreground")).toBeVisible();
+    const workCover = await stage(page).locator(".mp-work-cover").boundingBox();
+    expect(Math.abs(workCover!.width - workCover!.height * 16 / 9)).toBeLessThanOrEqual(1);
     const stageBox = await stage(page).boundingBox();
     const glowBox = await stage(page).locator(".mp-work-glow").boundingBox();
     expect(glowBox!.x).toBeCloseTo(stageBox!.x, 0);
@@ -100,6 +110,17 @@ for (const width of [1440, 980]) {
     await expect(page.getByRole("heading", { name: "电影作品 02" })).toBeVisible();
   });
 }
+
+test("col_4_reduced_transparency_wall_screenshot", async ({ page }) => {
+  await start(page, 1440);
+  await page.evaluate(() => document.documentElement.setAttribute("data-reduced-transparency", "true"));
+  await wall(page);
+  await expect(page.locator(".mp-work-poster .mp-cover-foreground").first()).toBeVisible();
+  const mattedBackdrop = page.locator(".mp-work-poster .mp-cover-backdrop").first();
+  await expect(mattedBackdrop).toBeAttached();
+  await expect(mattedBackdrop).toHaveCSS("display", "none");
+  await screenshot(page, "wall", 1440, "reduced-transparency");
+});
 
 for (const variant of ["t100", "t0", "l60b24", "washi", "rt"]) {
   test(`UI-R67d ${variant} appearance on wall and work`, async ({ page }) => {
@@ -131,7 +152,7 @@ for (const variant of ["t100", "t0", "l60b24", "washi", "rt"]) {
     await expect(stage(page).locator(".mp-work-poster img").first()).toBeVisible();
     await screenshot(page, "wall", 1440, variant);
     await openPoster(page);
-    await expect(stage(page).locator(".mp-work-cover img")).toBeVisible();
+    await expect(stage(page).locator(".mp-work-cover .mp-cover-foreground")).toBeVisible();
     if (variant === "rt") await expect(stage(page).locator(".mp-work-glow")).toBeHidden();
     else await expect(stage(page).locator(".mp-work-glow")).toHaveCSS("opacity", "0.34");
     await screenshot(page, "work", 1440, variant);

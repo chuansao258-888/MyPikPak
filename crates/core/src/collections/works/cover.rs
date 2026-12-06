@@ -18,20 +18,17 @@ pub struct Cover {
     pub source: CoverSource,
 }
 
-const POSITIVE: &[&str] = &["poster", "cover", "folder", "front", "封面", "海报"];
-const NEGATIVE: &[&str] = &[
+const LANDSCAPE: &[&str] = &[
     "fanart",
     "backdrop",
     "background",
-    "banner",
-    "logo",
-    "clearart",
-    "disc",
-    "thumb",
     "landscape",
+    "thumb",
     "still",
     "剧照",
 ];
+const POSTER: &[&str] = &["poster", "cover", "folder", "front", "封面", "海报"];
+const NEGATIVE: &[&str] = &["banner", "logo", "clearart", "disc"];
 
 fn stem(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
@@ -87,11 +84,17 @@ pub fn score_cover(folder_name: &str, candidate: &DriveEntry) -> i32 {
     let name = stem(&candidate.name);
     let parts = tokens(name);
     let mut score = 0;
-    if parts.iter().any(|part| POSITIVE.contains(&part.as_str()))
+    let landscape = parts.iter().any(|part| LANDSCAPE.contains(&part.as_str()))
+        || ["-fanart", "_fanart", "-landscape"]
+            .iter()
+            .any(|suffix| name.to_lowercase().ends_with(suffix));
+    let poster = parts.iter().any(|part| POSTER.contains(&part.as_str()))
         || ["-poster", "_poster", " poster"]
             .iter()
-            .any(|s| name.to_lowercase().ends_with(s))
-    {
+            .any(|suffix| name.to_lowercase().ends_with(suffix));
+    if landscape {
+        score += 110;
+    } else if poster {
         score += 100;
     }
     if parts.iter().any(|part| NEGATIVE.contains(&part.as_str())) {
@@ -111,8 +114,8 @@ pub fn score_cover(folder_name: &str, candidate: &DriveEntry) -> i32 {
         }
     }
     match (candidate.width, candidate.height) {
-        (Some(w), Some(h)) if w > 0 && h as f64 / w as f64 >= 1.2 => score += 30,
-        (Some(w), Some(h)) if h > 0 && w as f64 / h as f64 >= 1.2 => score -= 20,
+        (Some(w), Some(h)) if h > 0 && w as f64 / h as f64 >= 1.2 => score += 30,
+        (Some(w), Some(h)) if w > 0 && h as f64 / w as f64 >= 1.2 => score -= 20,
         _ => {}
     }
     score

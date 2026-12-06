@@ -9,6 +9,7 @@ import { toCollectionEntry } from "../../collectionItems";
 import { formatWorkTime, WorkReels } from "./WorkReels";
 import { WorkStills } from "./WorkStills";
 import { useWorkThumbnails } from "./useWorkThumbnails";
+import { CoverImage } from "./CoverImage";
 
 interface Props {
   folder: DriveEntry;
@@ -58,7 +59,7 @@ export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbna
   };
 
   return <div className="mp-work-page" ref={pageRef}>
-    <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <img src={cover} alt="" /> : <Icon name="video" size={44} />}</div>
+    <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}</div>
     <div className="mp-work-main">
     <header className="mp-work-hero">
       <div className="mp-work-heading">
