@@ -81,3 +81,8 @@ specs/providers/pikpak/probe-*.json
 # stray runtime logs
 ui/debug.log
 *.debug.log
+
+# e2e evidence screenshots written by specs (generated, never committed)
+/.shots/
+# Vite dependency cache created at the repo root by preview runs
+/.vite/
