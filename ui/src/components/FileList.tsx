@@ -180,8 +180,17 @@ export function FileList({
 
   useLayoutEffect(() => {
     if (!isReducedMotionActive()) {
-      for (const [id, snapshot] of mountedSnapshotsRef.current) {
+      // FX-BUG-1: a kept-alive list hidden by a page switch must not paint exit ghosts over the new page.
+      let listVisible = Boolean(containerRef.current?.isConnected);
+      for (let node = containerRef.current as HTMLElement | null; node && listVisible; node = node.parentElement) {
+        if (getComputedStyle(node).display === "none") listVisible = false;
+      }
+      for (const [id, snapshot] of listVisible ? mountedSnapshotsRef.current : new Map<string, never>()) {
         if (entryLookup.has(id)) continue;
+        // A hidden/zero-width virtual window can leave a stale 0x0 measurement.
+        // Cloning that card with fixed left/top 0 still adds its CSS padding and
+        // border, which paints the selection check at the viewport origin.
+        if (snapshot.rect.width <= 0 || snapshot.rect.height <= 0) continue;
         const ghost = snapshot.node.cloneNode(true) as HTMLElement;
         ghost.setAttribute("aria-hidden", "true");
         ghost.classList.add("mp-row-exit");

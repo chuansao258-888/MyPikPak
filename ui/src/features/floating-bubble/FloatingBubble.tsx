@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../../components";
 import type { QueueSummary, QueueSummaryItem } from "../../domain/queues";
 import { zhCN } from "../../locales/zh-CN";
@@ -330,7 +331,7 @@ export function FloatingBubble({
   const bridgeHeight = Math.max(0, panelBottom - (effectiveBottom + BALL));
   const ballX = viewport.width - insets.right - BALL;
 
-  return (
+  return createPortal((
     <div className="mp-bubble-layer" data-dragging={dragging ? "true" : "false"}>
       <div
         className="mp-bubble-anchor"
@@ -435,5 +436,5 @@ export function FloatingBubble({
         </button>
       </div>
     </div>
-  );
+  ), document.body);
 }

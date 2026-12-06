@@ -94,6 +94,9 @@ function parseInitialParams() {
   const delayParam = params.get("delayMs");
   const delayRaw = delayParam !== null && delayParam.trim() !== "" ? Number(delayParam) : Number.NaN;
   const delayMs = Number.isFinite(delayRaw) && delayRaw >= 0 ? delayRaw : undefined;
+  const facetListDelayRaw = Number(params.get("facetListDelayMs") ?? "0");
+  const facetListDelayMs = Number.isFinite(facetListDelayRaw) && facetListDelayRaw > 0 ? facetListDelayRaw : undefined;
+  const facetSnapshotImmediate = params.get("facetSnapshotImmediate") === "1";
   const chromeHidden = params.get("chrome") === "hidden";
   const rt = params.get("rt") === "1";
   const hc = params.get("hc") === "1";
@@ -125,7 +128,7 @@ function parseInitialParams() {
   const mediaFail: boolean | "timeout" = mediaFailParam === "timeout" ? "timeout" : mediaFailParam === "1";
   const netSnapshotDelayRaw = Number(params.get("netSnapshotDelayMs") ?? "0");
   const netSnapshotDelayMs = Number.isFinite(netSnapshotDelayRaw) && netSnapshotDelayRaw > 0 ? netSnapshotDelayRaw : 0;
-  return { scenario, delayMs, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
+  return { scenario, delayMs, facetListDelayMs, facetSnapshotImmediate, chromeHidden, rt, hc, rm, driveTest: params.get("driveTest") === "1",
     uploadMenu: params.get("uploadMenu") === "1",
     shareScenario: rawScenario as string | null, shareMode: params.get("shareMode") ?? "",
     searchPhase: params.get("searchState") ?? "",
@@ -253,6 +256,8 @@ export function PreviewHost() {
   const ports = useMemo(
     () => createSyntheticPorts({
       scenario, baseDelayMs: initial.delayMs, geometry, driveTest,
+      facetListDelayMs: initial.facetListDelayMs,
+      facetSnapshotImmediate: initial.facetSnapshotImmediate,
       searchPhase: ["active", "partial", "building", "failed", "notbuilt"].includes(initial.searchPhase)
         ? initial.searchPhase as "active" : undefined,
       settingsMode: initial.settingsMode,
@@ -275,7 +280,7 @@ export function PreviewHost() {
       netSnapshotFail: initial.netSnapshotFail,
       netSnapshotDelayMs: initial.netSnapshotDelayMs,
     }),
-    [scenario, resetTick, initial.delayMs, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
+    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;

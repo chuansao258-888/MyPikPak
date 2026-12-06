@@ -161,11 +161,15 @@ export const FileCard = memo(function FileCard({
             ) : null}
           </>
         )}
-        {entry.starred ? (
-          <span className="mp-star-mark" role="img" aria-label={starredLabel}><Icon name="star" size={14} /></span>
-        ) : null}
-        {entry.pinned ? (
-          <span className="mp-pin-mark" role="img" aria-label="已固定"><Icon name="pin" size={14} /></span>
+        {entry.starred || entry.pinned ? (
+          <span
+            className={`mp-file-card-status-badge${entry.starred && entry.pinned ? " mp-file-card-status-badge--combined" : ""}`}
+            role="img"
+            aria-label={entry.pinned && entry.starred ? "已固定，已加星标" : entry.pinned ? "已固定" : starredLabel}
+          >
+            {entry.pinned ? <Icon name="pin" size={14} className="mp-file-card-status-icon--pin" /> : null}
+            {entry.starred ? <Icon name="star" size={14} className="mp-file-card-status-icon--star" /> : null}
+          </span>
         ) : null}
         {opening ? (
           <span

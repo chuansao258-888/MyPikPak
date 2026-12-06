@@ -65,6 +65,9 @@ export type PreviewScenarioId =
 export interface PreviewPortsOptions {
   scenario: PreviewScenarioId;
   baseDelayMs?: number;
+  /** FX-BUG-1: separate cached facet paint from its network refresh. */
+  facetListDelayMs?: number;
+  facetSnapshotImmediate?: boolean;
   geometry?: boolean;
   searchPhase?: PreviewSearchPhase;
   settingsMode?: PreviewSettingsMode;

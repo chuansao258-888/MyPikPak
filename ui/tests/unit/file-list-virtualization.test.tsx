@@ -40,9 +40,20 @@ function makeItems(count: number): CollectionEntry[] {
 
 describe("PERF-R1 FileList virtualization & memoization", () => {
   it("fades first content as one block, only mounted inserts, and skips motion when reduced", () => {
+    document.querySelectorAll('.mp-row-exit[aria-hidden="true"]').forEach((ghost) => ghost.remove());
     const animate = vi.fn((_frames?: Keyframe[] | PropertyIndexedKeyframes, _options?: number | KeyframeAnimationOptions) =>
       ({ cancel: vi.fn() } as unknown as Animation));
     Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, writable: true, value: animate });
+    const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+      configurable: true,
+      writable: true,
+      value: function getBoundingClientRect(this: HTMLElement) {
+        return this.matches(".mp-file-card")
+          ? new DOMRect(100, 120, 200, 192)
+          : originalGetBoundingClientRect.call(this);
+      },
+    });
     const items = makeItems(3);
     const props = { selectedIds: [] as string[], viewMode: "grid" as const, labels,
       onSelect: vi.fn(), onOpen: vi.fn() };
@@ -54,12 +65,23 @@ describe("PERF-R1 FileList virtualization & memoization", () => {
     animate.mockClear();
     rerender(<FileList {...props} items={items.slice(0, 2)} />);
     expect(document.body.querySelector('[aria-hidden="true"]')).not.toBeNull();
-    expect(document.body.querySelector('.mp-row-exit[aria-hidden="true"]')).not.toBeNull();
+    expect(document.body.querySelector('.mp-row-exit[aria-hidden="true"][data-entry-id="item-2"]')).not.toBeNull();
     document.documentElement.dataset.reducedMotion = "true";
     animate.mockClear();
     rerender(<FileList {...props} items={[...items, ...makeItems(1).map((item) => ({ ...item, id: "reduced-new" }))]} />);
     expect(animate).not.toHaveBeenCalled();
     delete document.documentElement.dataset.reducedMotion;
+    Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", { configurable: true, writable: true, value: originalGetBoundingClientRect });
+  });
+
+  it("does not create an exit clone from a collapsed zero-size card measurement", () => {
+    document.querySelectorAll('.mp-row-exit[aria-hidden="true"]').forEach((ghost) => ghost.remove());
+    const items = makeItems(2);
+    const props = { selectedIds: [] as string[], viewMode: "grid" as const, labels,
+      onSelect: vi.fn(), onOpen: vi.fn() };
+    const { rerender } = render(<FileList {...props} items={items} />);
+    rerender(<FileList {...props} items={items.slice(0, 1)} />);
+    expect(document.body.querySelector('.mp-row-exit[aria-hidden="true"][data-entry-id="item-1"]')).toBeNull();
   });
 
   it("preserves scroll position across a diff update", () => {

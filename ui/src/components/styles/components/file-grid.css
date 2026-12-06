@@ -170,16 +170,32 @@
   fill: currentColor;
 }
 
-.mp-file-card-thumb .mp-star-mark {
+.mp-file-card-thumb .mp-file-card-status-badge {
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   width: 24px;
   height: 24px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
+
+.mp-file-card-thumb .mp-file-card-status-badge--combined {
+  width: auto;
+  min-width: 42px;
+  padding: 0 5px;
+  border-radius: 12px;
+}
+
+.mp-file-card-status-icon--star { color: #c27a00; }
+.mp-file-card-status-icon--star path { fill: currentColor; }
+.mp-file-card-status-icon--pin { color: #174c87; }
 
 .mp-star-mark--inline {
   margin-left: 6px;
@@ -192,18 +208,6 @@
   color: #174c87;
 }
 
-.mp-file-card-thumb .mp-pin-mark {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-  z-index: 2;
-}
-
 .mp-pin-mark--inline {
   flex: 0 0 14px;
   width: 14px;
@@ -213,12 +217,8 @@
 
 .mp-star-mark--inline { flex: 0 0 auto; }
 
-.mp-file-card-thumb:has(.mp-pin-mark) .mp-folder-preview {
-  bottom: 38px;
-}
-
 .mp-file-card-check,
-.mp-file-card-thumb .mp-star-mark {
+.mp-file-card-thumb .mp-file-card-status-badge {
   z-index: 2;
 }
 

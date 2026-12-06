@@ -137,8 +137,23 @@ export function createSyntheticDrivePort(
   };
   if (options.scenario === "m7a" || options.scenario === "m7b" || options.scenario === "brn" || options.facetFail || options.facetPaging === "contract") {
     // M7a only: facet nav must stay hidden in every other golden scenario.
+    if (options.facetSnapshotImmediate) {
+      drivePort.readFacetSnapshot = async (input) => {
+        const account = accountFor(input.expectedSessionId);
+        const entries = records
+          .filter((record) => record.account === account)
+          .filter((record) => input.facet !== "starred" || record.entry.starred)
+          .map((record) => record.entry)
+          .sort((a, b) => (b.modifiedAt ?? "").localeCompare(a.modifiedAt ?? ""));
+        const width = 8;
+        return {
+          items: entries.slice(0, width).map((entry) => ({ ...entry })),
+          nextCursor: entries.length > width ? String(width) : null,
+        };
+      };
+    }
     drivePort.listFacet = async (input) => {
-      await wait(baseDelay);
+      await wait(options.facetListDelayMs ?? baseDelay);
       const account = accountFor(input.expectedSessionId);
       const fault = facetFaultAnswer(options, faultState, input, records, account);
       if (fault) return fault;
