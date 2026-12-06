@@ -1,5 +1,6 @@
 use std::{
     collections::{HashSet, VecDeque},
+    sync::Arc,
     sync::atomic::Ordering::Relaxed,
 };
 
@@ -11,8 +12,11 @@ use mypikpak_domain::{
 };
 
 use crate::search::{
-    INDEX_DIRECTORY_LIMIT, LIST_ALL_PAGE_SIZE, SearchService, builder::BuildRun, fold::fold_name,
-    ports::IndexedEntry, query::error_code,
+    INDEX_DIRECTORY_LIMIT, LIST_ALL_PAGE_SIZE, SearchService,
+    builder::{BuildRun, store_call},
+    fold::fold_name,
+    ports::IndexedEntry,
+    query::error_code,
 };
 
 const INSERT_BATCH: usize = LIST_ALL_PAGE_SIZE;
@@ -141,20 +145,27 @@ impl SearchService {
             let scanned_now = (seen_parent_hashes.len() as u64)
                 .max(build.initial_scanned)
                 .max(1);
-            build
-                .store
-                .commit_build_page(
-                    &build.account,
-                    build.generation,
-                    &batch,
-                    resume_token,
-                    first_sync_time.as_deref(),
+            let store = Arc::clone(&build.store);
+            let account = build.account.clone();
+            let generation = build.generation;
+            let batch_to_commit = std::mem::take(&mut batch);
+            let resume_token = resume_token.map(str::to_owned);
+            let sync_time = first_sync_time.clone();
+            store_call(move || {
+                store.commit_build_page(
+                    &account,
+                    generation,
+                    &batch_to_commit,
+                    resume_token.as_deref(),
+                    sync_time.as_deref(),
                     scanned_now,
                     indexed,
                 )
-                .map_err(|error| ListAllOutcome::Failed(error_code(&error)))?;
+            })
+            .await
+            .map_err(|error| ListAllOutcome::Failed(error_code(&error)))?;
             self.invalidate_cache_bytes(&build.account);
-            batch.clear();
+            batch = Vec::with_capacity(INSERT_BATCH);
 
             if hit_limit {
                 partial = true;
@@ -248,13 +259,17 @@ impl SearchService {
                     });
                 }
                 if batch.len() >= INSERT_BATCH {
-                    build
-                        .store
-                        .insert_batch(&build.account, build.generation, &batch)
+                    let store = Arc::clone(&build.store);
+                    let account = build.account.clone();
+                    let generation = build.generation;
+                    let batch_to_insert = std::mem::take(&mut batch);
+                    let batch_len = batch_to_insert.len() as u64;
+                    store_call(move || store.insert_batch(&account, generation, &batch_to_insert))
+                        .await
                         .map_err(|error| error_code(&error))?;
                     self.invalidate_cache_bytes(&build.account);
-                    indexed += batch.len() as u64;
-                    batch.clear();
+                    indexed += batch_len;
+                    batch = Vec::new();
                 }
                 if indexed + batch.len() as u64 >= self.entry_limit() {
                     partial = true;
@@ -265,16 +280,22 @@ impl SearchService {
                 };
                 cursor = Some(next);
             }
-            build
-                .store
-                .mark_generation_folder_coverage(
-                    &build.account,
-                    build.generation,
-                    parent.as_ref().map(|id| id.0.as_str()),
+            let store = Arc::clone(&build.store);
+            let account = build.account.clone();
+            let generation = build.generation;
+            let parent_id = parent.as_ref().map(|id| id.0.clone());
+            let reconciled_at = self.now_ms();
+            store_call(move || {
+                store.mark_generation_folder_coverage(
+                    &account,
+                    generation,
+                    parent_id.as_deref(),
                     true,
-                    Some(self.now_ms()),
+                    Some(reconciled_at),
                 )
-                .map_err(|error| error_code(&error))?;
+            })
+            .await
+            .map_err(|error| error_code(&error))?;
             scanned += 1;
             if scanned >= INDEX_DIRECTORY_LIMIT {
                 partial = true;
@@ -285,12 +306,16 @@ impl SearchService {
             if self.is_fenced(build) {
                 return Err("cancelled");
             }
-            build
-                .store
-                .insert_batch(&build.account, build.generation, &batch)
+            let store = Arc::clone(&build.store);
+            let account = build.account.clone();
+            let generation = build.generation;
+            let batch_to_insert = std::mem::take(&mut batch);
+            let batch_len = batch_to_insert.len() as u64;
+            store_call(move || store.insert_batch(&account, generation, &batch_to_insert))
+                .await
                 .map_err(|error| error_code(&error))?;
             self.invalidate_cache_bytes(&build.account);
-            indexed += batch.len() as u64;
+            indexed += batch_len;
         }
         let coverage = SearchCoverage {
             source: CoverageSource::Local,

@@ -132,11 +132,8 @@ impl HttpPort for ReqwestHttpPort {
                 .get(reqwest::header::RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| retry_after_ms(value, SystemTime::now()));
-            let mut body = response
-                .bytes()
-                .await
-                .map(|bytes| serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
-                .unwrap_or(Value::Null);
+            let bytes = response.bytes().await.map_err(|_| TransportError)?;
+            let mut body = parse_response_body::<_, TransportError>(Ok(bytes))?;
             if let Some(retry_after) = retry_after
                 && let Some(object) = body.as_object_mut()
             {
@@ -148,5 +145,24 @@ impl HttpPort for ReqwestHttpPort {
                 content_type,
             })
         })
+    }
+}
+
+fn parse_response_body<B: AsRef<[u8]>, E>(bytes: Result<B, E>) -> Result<Value, TransportError> {
+    let bytes = bytes.map_err(|_| TransportError)?;
+    Ok(serde_json::from_slice(bytes.as_ref()).unwrap_or(Value::Null))
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::*;
+
+    #[test]
+    fn http_port_body_read_error_returns_transport_error() {
+        assert!(parse_response_body::<Vec<u8>, ()>(Err(())).is_err());
+        assert_eq!(
+            parse_response_body(Ok::<_, ()>(b"not json".to_vec())),
+            Ok(Value::Null)
+        );
     }
 }

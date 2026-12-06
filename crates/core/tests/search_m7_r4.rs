@@ -140,11 +140,13 @@ async fn resume_from_persisted_page_token_after_simulated_restart_keeps_counters
         h.clock.clone(),
     ));
     restarted.on_sign_in(&sid);
-    for _ in 0..30 {
-        if restarted.clone().status(&sid).unwrap().phase == SearchIndexPhase::Active {
-            break;
-        }
-        tokio::task::yield_now().await;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while restarted.clone().status(&sid).unwrap().phase != SearchIndexPhase::Active {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "resumed build did not settle"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
     }
 
     let status = restarted.clone().status(&sid).unwrap();
@@ -302,11 +304,13 @@ async fn resume_keeps_initial_sync_time_and_runs_l3_catchup_before_activation() 
         .unwrap();
 
     h.service.clone().on_sign_in(&sid);
-    for _ in 0..40 {
-        if h.service.clone().status(&sid).unwrap().phase == SearchIndexPhase::Active {
-            break;
-        }
-        tokio::task::yield_now().await;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h.service.clone().status(&sid).unwrap().phase != SearchIndexPhase::Active {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "resumed build did not settle"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
     }
 
     assert_eq!(

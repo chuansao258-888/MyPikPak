@@ -1,6 +1,10 @@
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, atomic::Ordering::Relaxed};
 
-use crate::search::{SearchService, builder::BuildRun, query::error_code};
+use crate::search::{
+    SearchService,
+    builder::{BuildRun, store_call},
+    query::error_code,
+};
 use mypikpak_domain::{error::DomainError, time::format_rfc3339_utc_ms};
 
 impl SearchService {
@@ -25,10 +29,7 @@ impl SearchService {
                         }
                         Err(reason) => {
                             if !build.cancel.load(Relaxed)
-                                && build
-                                    .store
-                                    .fail_generation(&build.account, build.generation, reason, now)
-                                    .is_ok()
+                                && fail_generation(&build, reason, now).await
                             {
                                 self.invalidate_cache_bytes(&build.account);
                             }
@@ -49,11 +50,7 @@ impl SearchService {
                     })
                     .is_ok();
                 if !fenced || self.is_fenced(&build) {
-                    if build
-                        .store
-                        .fail_generation(&build.account, build.generation, "cancelled", now)
-                        .is_ok()
-                    {
+                    if fail_generation(&build, "cancelled", now).await {
                         self.invalidate_cache_bytes(&build.account);
                     }
                     false
@@ -69,17 +66,24 @@ impl SearchService {
                             .reconcile_cooldowns
                             .retain(|(scope, _), _| scope != &build.account);
                     }
-                    let activation = build.store.activate_generation_with_sync(
-                        &build.account,
-                        build.generation,
-                        coverage,
-                        scanned,
-                        indexed,
-                        now,
-                        sync_time.as_deref(),
-                        now,
-                        &patches,
-                    );
+                    let store = Arc::clone(&build.store);
+                    let account = build.account.clone();
+                    let generation = build.generation;
+                    let sync_time_for_commit = sync_time.clone();
+                    let activation = store_call(move || {
+                        store.activate_generation_with_sync(
+                            &account,
+                            generation,
+                            coverage,
+                            scanned,
+                            indexed,
+                            now,
+                            sync_time_for_commit.as_deref(),
+                            now,
+                            &patches,
+                        )
+                    })
+                    .await;
                     {
                         let mut state = self.state.lock().unwrap();
                         state.activations_in_flight -= 1;
@@ -90,16 +94,7 @@ impl SearchService {
                             .retain(|(scope, _), _| scope != &build.account);
                     }
                     if let Err(error) = activation {
-                        if build
-                            .store
-                            .fail_generation(
-                                &build.account,
-                                build.generation,
-                                error_code(&error),
-                                now,
-                            )
-                            .is_ok()
-                        {
+                        if fail_generation(&build, error_code(&error), now).await {
                             self.invalidate_cache_bytes(&build.account);
                         }
                         false
@@ -112,16 +107,20 @@ impl SearchService {
             Err(reason) => {
                 // An explicit cancel already failed the generation with its
                 // own code; never overwrite it with a late error.
-                if !build.cancel.load(Relaxed)
-                    && build
-                        .store
-                        .fail_generation(&build.account, build.generation, reason, now)
-                        .is_ok()
-                {
+                if !build.cancel.load(Relaxed) && fail_generation(&build, reason, now).await {
                     self.invalidate_cache_bytes(&build.account);
                 }
                 false
             }
         }
     }
+}
+
+async fn fail_generation(build: &BuildRun, reason: &'static str, now: i64) -> bool {
+    let store = Arc::clone(&build.store);
+    let account = build.account.clone();
+    let generation = build.generation;
+    store_call(move || store.fail_generation(&account, generation, reason, now))
+        .await
+        .is_ok()
 }

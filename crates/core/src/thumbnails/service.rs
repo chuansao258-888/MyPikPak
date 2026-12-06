@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -77,12 +77,15 @@ struct CacheKey {
 }
 
 struct MemEntry {
-    key: CacheKey,
     bytes: Arc<[u8]>,
+    previous: Option<CacheKey>,
+    next: Option<CacheKey>,
 }
 
 struct MemLruCache {
-    entries: VecDeque<MemEntry>,
+    entries: HashMap<CacheKey, MemEntry>,
+    oldest: Option<CacheKey>,
+    newest: Option<CacheKey>,
     total_bytes: usize,
     cap_bytes: usize,
     cap_items: usize,
@@ -91,7 +94,9 @@ struct MemLruCache {
 impl MemLruCache {
     fn new(cap_bytes: usize, cap_items: usize) -> Self {
         Self {
-            entries: VecDeque::new(),
+            entries: HashMap::new(),
+            oldest: None,
+            newest: None,
             total_bytes: 0,
             cap_bytes,
             cap_items,
@@ -99,10 +104,9 @@ impl MemLruCache {
     }
 
     fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>> {
-        let pos = self.entries.iter().position(|item| &item.key == key)?;
-        let item = self.entries.remove(pos)?;
-        let bytes = Arc::clone(&item.bytes);
-        self.entries.push_back(item);
+        let bytes = Arc::clone(&self.entries.get(key)?.bytes);
+        self.detach(key);
+        self.attach_newest(key);
         Some(bytes)
     }
 
@@ -110,34 +114,87 @@ impl MemLruCache {
         if bytes.is_empty() || bytes.len() > self.cap_bytes || self.cap_items == 0 {
             return;
         }
-        if let Some(pos) = self.entries.iter().position(|item| item.key == key)
-            && let Some(old) = self.entries.remove(pos)
-        {
+        if let Some(old) = self.remove(&key) {
             self.total_bytes = self.total_bytes.saturating_sub(old.bytes.len());
         }
         while self.entries.len() >= self.cap_items
             || self.total_bytes.saturating_add(bytes.len()) > self.cap_bytes
         {
-            let Some(evicted) = self.entries.pop_front() else {
+            let Some(oldest) = self.oldest.clone() else {
+                break;
+            };
+            let Some(evicted) = self.remove(&oldest) else {
                 break;
             };
             self.total_bytes = self.total_bytes.saturating_sub(evicted.bytes.len());
         }
         self.total_bytes = self.total_bytes.saturating_add(bytes.len());
-        self.entries.push_back(MemEntry { key, bytes });
+        let previous = self.newest.clone();
+        if let Some(previous) = previous.as_ref() {
+            self.entries.get_mut(previous).unwrap().next = Some(key.clone());
+        } else {
+            self.oldest = Some(key.clone());
+        }
+        self.newest = Some(key.clone());
+        self.entries.insert(
+            key.clone(),
+            MemEntry {
+                bytes,
+                previous,
+                next: None,
+            },
+        );
     }
 
     fn clear_account(&mut self, account_id: &str) {
-        let mut kept = VecDeque::with_capacity(self.entries.len());
-        let mut total = 0usize;
-        while let Some(entry) = self.entries.pop_front() {
-            if entry.key.account_id != account_id {
-                total = total.saturating_add(entry.bytes.len());
-                kept.push_back(entry);
+        let keys: Vec<_> = self
+            .entries
+            .keys()
+            .filter(|key| key.account_id == account_id)
+            .cloned()
+            .collect();
+        for key in keys {
+            if let Some(entry) = self.remove(&key) {
+                self.total_bytes = self.total_bytes.saturating_sub(entry.bytes.len());
             }
         }
-        self.entries = kept;
-        self.total_bytes = total;
+    }
+
+    fn detach(&mut self, key: &CacheKey) {
+        let Some((previous, next)) = self
+            .entries
+            .get_mut(key)
+            .map(|entry| (entry.previous.take(), entry.next.take()))
+        else {
+            return;
+        };
+        if let Some(previous) = previous.as_ref() {
+            self.entries.get_mut(previous).unwrap().next = next.clone();
+        } else {
+            self.oldest = next.clone();
+        }
+        if let Some(next) = next.as_ref() {
+            self.entries.get_mut(next).unwrap().previous = previous.clone();
+        } else {
+            self.newest = previous;
+        }
+    }
+
+    fn attach_newest(&mut self, key: &CacheKey) {
+        if let Some(newest) = self.newest.as_ref() {
+            self.entries.get_mut(newest).unwrap().next = Some(key.clone());
+        } else {
+            self.oldest = Some(key.clone());
+        }
+        self.newest = Some(key.clone());
+    }
+
+    fn remove(&mut self, key: &CacheKey) -> Option<MemEntry> {
+        if !self.entries.contains_key(key) {
+            return None;
+        }
+        self.detach(key);
+        self.entries.remove(key)
     }
 }
 
@@ -227,20 +284,25 @@ impl ThumbnailService {
         // THC-B09a: memory is probed synchronously; the disk probe for the
         // remaining candidates runs as one batch on a blocking worker.
         let mut candidates: Vec<(EntryId, Option<String>)> = Vec::new();
-        for (entry_id, modified_at) in items {
-            if entry_id.0.trim().is_empty() {
-                continue;
+        {
+            // The guard must end its lexical scope before the blocking probe's
+            // await (clippy `await_holding_lock` is lexical).
+            let mut mem_cache = self.mem_cache.lock().unwrap();
+            for (entry_id, modified_at) in items {
+                if entry_id.0.trim().is_empty() {
+                    continue;
+                }
+                let modified_key = normalize_modified_at(modified_at.as_deref());
+                let key = CacheKey {
+                    account_id: account.clone(),
+                    entry_id: entry_id.0.clone(),
+                    modified_at: modified_key.clone(),
+                };
+                if mem_cache.get(&key).is_some() {
+                    continue;
+                }
+                candidates.push((entry_id.clone(), modified_key));
             }
-            let modified_key = normalize_modified_at(modified_at.as_deref());
-            let key = CacheKey {
-                account_id: account.clone(),
-                entry_id: entry_id.0.clone(),
-                modified_at: modified_key.clone(),
-            };
-            if self.mem_cache.lock().unwrap().get(&key).is_some() {
-                continue;
-            }
-            candidates.push((entry_id.clone(), modified_key));
         }
         let misses = match self.disk_cache.as_ref().map(Arc::clone) {
             Some(disk) => {

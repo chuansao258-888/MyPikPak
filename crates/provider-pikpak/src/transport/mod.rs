@@ -79,29 +79,26 @@ impl ApiRequest {
 }
 
 pub fn percent_encode(value: &str) -> String {
-    value
-        .bytes()
-        .flat_map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-                vec![byte as char]
-            } else {
-                format!("%{byte:02X}").chars().collect()
-            }
-        })
-        .collect()
+    percent_encode_with(value, b"-_.~")
 }
 
 fn percent_encode_path_segment(value: &str) -> String {
-    value
-        .bytes()
-        .flat_map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@".contains(&byte) {
-                vec![byte as char]
-            } else {
-                format!("%{byte:02X}").chars().collect()
-            }
-        })
-        .collect()
+    percent_encode_with(value, b"-._~!$&'()*+,;=:@")
+}
+
+fn percent_encode_with(value: &str, allowed: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || allowed.contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push('%');
+            encoded.push(char::from(HEX[(byte >> 4) as usize]));
+            encoded.push(char::from(HEX[(byte & 0x0f) as usize]));
+        }
+    }
+    encoded
 }
 
 #[derive(Clone, Debug, PartialEq)]

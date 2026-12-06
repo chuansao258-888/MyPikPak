@@ -39,13 +39,16 @@ impl ProxyConsumer for PikPakProxyConsumer {
         config: &'a ProxyConfig,
         password: Option<&'a SecretText>,
     ) -> SettingsFuture<'a, ()> {
+        let rule = ProxyRule::from_config(config, password);
+        let mpv_option = crate::platform::mpv::proxy_option::compute(config, password);
+        let planes = self.planes.clone();
+        let mpv = self.mpv.clone();
         Box::pin(async move {
-            let rule = ProxyRule::from_config(config, password);
-            self.planes
-                .rebuild(&rule)
+            tokio::task::spawn_blocking(move || planes.rebuild(&rule))
+                .await
+                .map_err(|_| mypikpak_domain::error::DomainError::StorageFailed)?
                 .map_err(|_| mypikpak_domain::error::DomainError::StorageFailed)?;
-            *self.mpv.write().unwrap() =
-                crate::platform::mpv::proxy_option::compute(config, password);
+            *mpv.write().unwrap() = mpv_option;
             Ok(())
         })
     }

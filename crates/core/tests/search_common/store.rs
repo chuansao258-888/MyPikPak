@@ -35,6 +35,9 @@ pub struct MemStore {
     pub rows: Mutex<HashMap<String, Vec<StoredRow>>>,
     pub history: Mutex<HashMap<String, HistoryRows>>,
     pub record_calls: AtomicUsize,
+    pub entry_calls: AtomicUsize,
+    pub entries_by_ids_calls: AtomicUsize,
+    pub entries_by_ids_batch_sizes: Mutex<Vec<usize>>,
     pub sync_meta: Mutex<SyncMetaMap>,
     pub fail_next_patch: std::sync::atomic::AtomicBool,
     pub between_take_and_activate: ActivateHook,
@@ -103,6 +106,8 @@ impl SearchIndexStore for MemStore {
     }
 
     fn entry(&self, account: &str, entry_id: &str) -> Result<Option<IndexedRow>, DomainError> {
+        self.entry_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let generation = self.active(account).map(|active| active.generation);
         Ok(self
             .rows
@@ -113,6 +118,31 @@ impl SearchIndexStore for MemStore {
             .flatten()
             .find(|stored| Some(stored.generation) == generation && stored.row.entry_id == entry_id)
             .map(|stored| stored.row.clone()))
+    }
+
+    fn entries_by_ids(
+        &self,
+        account: &str,
+        entry_ids: &[String],
+    ) -> Result<Vec<IndexedRow>, DomainError> {
+        self.entries_by_ids_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.entries_by_ids_batch_sizes
+            .lock()
+            .unwrap()
+            .push(entry_ids.len());
+        let generation = self.active(account).map(|active| active.generation);
+        let rows = self.rows.lock().unwrap();
+        let stored = rows.get(account);
+        Ok(entry_ids
+            .iter()
+            .filter_map(|entry_id| {
+                stored.into_iter().flatten().find_map(|row| {
+                    (Some(row.generation) == generation && row.row.entry_id == *entry_id)
+                        .then(|| row.row.clone())
+                })
+            })
+            .collect())
     }
 
     fn folder_stats(

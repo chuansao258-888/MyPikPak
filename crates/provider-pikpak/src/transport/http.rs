@@ -116,22 +116,21 @@ impl HttpApiTransport {
             if self.hub.rotate_after(&access).await.is_ok()
                 && let Ok(fresh) = self.hub.current_access().await
             {
-                let token = self
-                    .captcha_token(captcha_needed, &action, &fresh)
-                    .await
-                    .unwrap_or_default();
+                let token = self.captcha_token(captcha_needed, &action, &fresh).await?;
                 response = self
                     .http
-                    .request(self.build(&request, url, &fresh, token.as_deref()))
+                    .request(self.build(&request, url.clone(), &fresh, token.as_deref()))
                     .await
                     .map_err(|_| TransportError)?;
             }
-            // Still unauthenticated: pass the 401 through; ops map it to
-            // `AuthExpired` and core owns the session decision.
-            return Ok(ApiResponse {
-                status: response.status,
-                body: response.body,
-            });
+            // A rotated success proceeds through captcha recovery; a remaining
+            // authentication rejection is passed through unchanged.
+            if looks_like_unauthenticated(response.status, &response.body) {
+                return Ok(ApiResponse {
+                    status: response.status,
+                    body: response.body,
+                });
+            }
         }
 
         if captcha_needed
@@ -180,5 +179,135 @@ pub fn unauthenticated() -> ApiResponse {
 impl ApiTransport for HttpApiTransport {
     fn send<'a>(&'a self, request: ApiRequest) -> super::TransportFuture<'a> {
         Box::pin(async move { self.send_inner(request).await })
+    }
+}
+
+#[cfg(test)]
+mod ba18_tests {
+    use super::*;
+    use crate::{
+        auth::{ClockSec, Tokens, captcha::CaptchaService, tokens::RefreshContext},
+        http_port::{HttpFuture, HttpResponse},
+        identity::Identity,
+        transport::ApiRequest,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct FixedClock;
+    impl ClockSec for FixedClock {
+        fn now_secs(&self) -> u64 {
+            1_000
+        }
+    }
+
+    struct ScriptedHttp {
+        api_calls: AtomicUsize,
+        captcha_calls: AtomicUsize,
+    }
+    impl crate::http_port::HttpPort for ScriptedHttp {
+        fn request<'a>(&'a self, request: HttpRequest) -> HttpFuture<'a> {
+            Box::pin(async move {
+                let response = if request.url.ends_with("/v1/auth/token") {
+                    HttpResponse {
+                        status: 200,
+                        body: json!({"access_token":"fresh", "refresh_token":"r2", "expires_in":3600}),
+                        content_type: "application/json".into(),
+                    }
+                } else if request.url.ends_with("/v1/shield/captcha/init") {
+                    let call = self.captcha_calls.fetch_add(1, Ordering::SeqCst);
+                    HttpResponse {
+                        status: 200,
+                        body: json!({"captcha_token":format!("captcha-{call}"), "expires_in":300}),
+                        content_type: "application/json".into(),
+                    }
+                } else {
+                    let call = self.api_calls.fetch_add(1, Ordering::SeqCst);
+                    match call {
+                        0 => HttpResponse {
+                            status: 401,
+                            body: json!({"error":"unauthenticated"}),
+                            content_type: "application/json".into(),
+                        },
+                        1 => HttpResponse {
+                            status: 400,
+                            body: json!({"error":"captcha_invalid"}),
+                            content_type: "application/json".into(),
+                        },
+                        _ => HttpResponse {
+                            status: 200,
+                            body: json!({"ok":true}),
+                            content_type: "application/json".into(),
+                        },
+                    }
+                };
+                Ok(response)
+            })
+        }
+    }
+
+    fn test_identity() -> Identity {
+        Identity {
+            client_id: "cid".into(),
+            client_version: "1".into(),
+            package_name: "pkg".into(),
+            shield_captcha_timestamp: "1".into(),
+            user_host: "user.example.invalid".into(),
+            drive_host: "drive.example.invalid".into(),
+            redirect_uri: "https://example.invalid/cb".into(),
+            login_web_origin: None,
+            login_web_client_id: None,
+            captcha_salts: vec!["salt".into()],
+        }
+    }
+
+    #[tokio::test]
+    async fn http_401_retry_recovers_captcha_error() {
+        let identity = Arc::new(test_identity());
+        let http = Arc::new(ScriptedHttp {
+            api_calls: AtomicUsize::new(0),
+            captcha_calls: AtomicUsize::new(0),
+        });
+        let hub = Arc::new(TokenHub::new(
+            RefreshContext {
+                http: http.clone(),
+                identity: identity.clone(),
+                device_id: "dev".into(),
+            },
+            None,
+            Arc::new(FixedClock),
+        ));
+        hub.adopt(
+            Tokens {
+                access: "stale".into(),
+                refresh: "r1".into(),
+                access_expires_at: 20_000,
+                refresh_expires_at: None,
+            },
+            "account".into(),
+        )
+        .await;
+        let captcha = Arc::new(CaptchaService::new(
+            http.clone(),
+            identity.clone(),
+            "dev".into(),
+            Arc::new(FixedClock),
+            None,
+        ));
+        let transport = HttpApiTransport::new(http.clone(), &identity, "dev".into(), hub, captcha);
+        let result = transport
+            .send(ApiRequest {
+                method: "GET".into(),
+                host: ApiHost::Drive,
+                path: "/drive/v1/files".into(),
+                segments: vec![],
+                query: vec![],
+                headers: vec![],
+                body: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(result.status, 200);
+        assert_eq!(http.api_calls.load(Ordering::SeqCst), 3);
+        assert_eq!(http.captcha_calls.load(Ordering::SeqCst), 2);
     }
 }

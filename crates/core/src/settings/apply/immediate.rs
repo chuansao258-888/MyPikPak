@@ -3,11 +3,7 @@ use mypikpak_domain::{
     settings::{PreferenceKey, SettingsApplyStatus},
 };
 
-use crate::settings::{
-    SettingsService,
-    ports::StoredPreferenceValue,
-    registry::{PREFERENCE_VERSION, scope_for},
-};
+use crate::settings::{SettingsService, ports::StoredPreferenceValue, registry::scope_for};
 
 impl SettingsService {
     /// Standard / runtime-bound preference: store -> apply to runtime consumer -> rollback store on failure.
@@ -21,8 +17,8 @@ impl SettingsService {
         let scope = scope_for(key);
         let now = self.clock.now_ms();
         if self
-            .store
-            .put(&scope, key, &new_value, PREFERENCE_VERSION, now)
+            .put_preference(scope.clone(), key, new_value.clone(), now)
+            .await
             .is_err()
         {
             return Ok(SettingsApplyStatus::StorageFailed);
@@ -34,10 +30,10 @@ impl SettingsService {
         {
             match old_value {
                 Some(prev) => {
-                    let _ = self.store.put(&scope, key, &prev, PREFERENCE_VERSION, now);
+                    let _ = self.put_preference(scope.clone(), key, prev, now).await;
                 }
                 None => {
-                    let _ = self.store.remove(&scope, key);
+                    let _ = self.remove_preference(scope.clone(), key).await;
                 }
             }
             return Ok(SettingsApplyStatus::RuntimeApplyFailed);

@@ -166,17 +166,33 @@ impl PlaybackService {
             guard = self.enter_open_gate(&window) => guard,
         };
         let selected_variant = select_initial_variant(metadata.category, &descriptor.variants)?;
-        let sort_config = film::resolve_parent_sort(
-            self.display_store.as_deref(),
-            &account,
-            metadata.parent_id.as_ref(),
-        );
-        let (local_seed, film) = film::initial_film_from_local(
-            self.local_film_source.as_deref(),
-            &account,
-            &metadata,
-            sort_config,
-        );
+        // BA-10: both local film reads hit the store; keep them off the async
+        // worker and inside the one shared open deadline (VWR-B01).
+        let (sort_config, local_seed, film) = {
+            let display_store = self.display_store.clone();
+            let local_film_source = self.local_film_source.clone();
+            let account = account.clone();
+            let metadata = metadata.clone();
+            let joined = before_deadline(
+                deadline.as_mut(),
+                tokio::task::spawn_blocking(move || {
+                    let sort_config = film::resolve_parent_sort(
+                        display_store.as_deref(),
+                        &account,
+                        metadata.parent_id.as_ref(),
+                    );
+                    let (local_seed, film) = film::initial_film_from_local(
+                        local_film_source.as_deref(),
+                        &account,
+                        &metadata,
+                        sort_config,
+                    );
+                    (sort_config, local_seed, film)
+                }),
+            )
+            .await?;
+            joined.map_err(|_| DomainError::StorageFailed)?
+        };
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
         let resume_from_ms = if matches!(

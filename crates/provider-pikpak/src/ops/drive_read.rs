@@ -23,7 +23,7 @@ use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matc
 use crate::ops::row_skip::{RowSkips, entries_and_reasons};
 use crate::ops::share::{LocalOffset, UtcOffset};
 use crate::transport::{ApiTransport, ContentTransport, SecretText, Sleeper, TokioSleeper};
-use crate::wire::{FileWire, decode_detail, decode_entry};
+use crate::wire::{FileWire, decode_detail_wire, decode_entry};
 
 const DIRECTORY_FIRST_PAGE_SIZE: u32 = 100;
 const DIRECTORY_CONTINUATION_PAGE_SIZE: u32 = 500;
@@ -46,7 +46,7 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) clock: Arc<dyn ClockSec>,
     pub(crate) local_offset: Arc<dyn LocalOffset>,
     pub(crate) content: Option<Arc<dyn ContentTransport>>,
-    pub(crate) thumbnail_links: Mutex<HashMap<String, CachedThumbnailLink>>,
+    pub(crate) thumbnail_links: Mutex<HashMap<(AccountScope, String), CachedThumbnailLink>>,
     pub(crate) row_skips: RowSkips,
 }
 
@@ -94,7 +94,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         self
     }
 
-    pub(crate) fn harvest_thumbnail_links(&self, files: &[FileWire]) {
+    pub(crate) fn harvest_thumbnail_links(&self, account: &AccountScope, files: &[FileWire]) {
         const LINK_CAP: usize = 2_048;
         let mut cache = self.thumbnail_links.lock().unwrap();
         for file in files {
@@ -105,14 +105,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 .split(['?', '&'])
                 .find_map(|part| part.strip_prefix("expire="))
                 .map(str::to_owned);
+            let key = (account.clone(), id.clone());
             if cache.len() >= LINK_CAP
-                && !cache.contains_key(id)
+                && !cache.contains_key(&key)
                 && let Some(oldest) = cache.keys().next().cloned()
             {
                 cache.remove(&oldest);
             }
             cache.insert(
-                id.clone(),
+                key,
                 CachedThumbnailLink {
                     url: SecretText::new(url),
                     expires_at,
@@ -126,8 +127,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         self.thumbnail_links
             .lock()
             .unwrap()
-            .get(entry_id)
-            .map(|link| link.expires_at.clone())
+            .iter()
+            .find(|((_, id), _)| id == entry_id)
+            .map(|(_, link)| link.expires_at.clone())
     }
 
     /// Redacted row-skip diagnostics for `operation`: total skipped rows and
@@ -137,7 +139,11 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         self.row_skips.peek(operation)
     }
 
-    async fn one_directory_page(&self, query: &DriveListQuery) -> Result<DrivePage, DomainError> {
+    async fn one_directory_page(
+        &self,
+        account: &AccountScope,
+        query: &DriveListQuery,
+    ) -> Result<DrivePage, DomainError> {
         let parent = query.parent_id.as_ref().map_or("", |id| id.0.as_str());
         let rows = self
             .client
@@ -152,7 +158,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 query.cursor.as_deref(),
             )
             .await?;
-        self.harvest_thumbnail_links(&rows.files);
+        self.harvest_thumbnail_links(account, &rows.files);
         let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
         self.row_skips.record(OP_LIST, &rejected);
         let items = files
@@ -165,7 +171,11 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         })
     }
 
-    async fn facet_page(&self, query: &DriveFacetQuery) -> Result<DrivePage, DomainError> {
+    async fn facet_page(
+        &self,
+        account: &AccountScope,
+        query: &DriveFacetQuery,
+    ) -> Result<DrivePage, DomainError> {
         // DRV-R3: the Recent cutoff is picked once when the cursor chain opens and
         // travels inside the outgoing cursor, so a continuation re-sends the exact
         // created_time filter the server page_token was issued against.
@@ -196,7 +206,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 server_token,
             )
             .await?;
-        self.harvest_thumbnail_links(&rows.files);
+        self.harvest_thumbnail_links(account, &rows.files);
         let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
         self.row_skips.record(OP_FACET, &rejected);
         let mut items = files;
@@ -218,9 +228,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
 
     async fn detail_with_ancestors(&self, id: &EntryId) -> Result<DriveEntryDetail, DomainError> {
         let file = self.client.fetch_file(&id.0).await?;
-        let value = serde_json::to_value(&file).map_err(|_| DomainError::DriveInvalidResponse)?;
-        let mut detail = decode_detail(&value).map_err(|_| DomainError::DriveInvalidResponse)?;
         let mut current = file.parent_id.clone().filter(|parent| !parent.is_empty());
+        let mut detail = decode_detail_wire(file).map_err(|_| DomainError::DriveInvalidResponse)?;
         let mut visited = std::collections::BTreeSet::from([id.0.clone()]);
         let mut ancestors = Vec::new();
         for _ in 0..ANCESTOR_DEPTH_CAP {
@@ -300,14 +309,14 @@ fn listed_entry(file: &FileWire) -> Result<ListedEntry, &'static str> {
 impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
     fn list_directory<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         query: &'a DriveListQuery,
     ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
-        Box::pin(async move { self.one_directory_page(query).await })
+        Box::pin(async move { self.one_directory_page(account, query).await })
     }
     fn list_directory_reconcile<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         query: &'a DriveListQuery,
     ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
         Box::pin(async move {
@@ -321,7 +330,7 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
                     query.cursor.as_deref(),
                 )
                 .await?;
-            self.harvest_thumbnail_links(&rows.files);
+            self.harvest_thumbnail_links(account, &rows.files);
             let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
             self.row_skips.record(OP_LIST, &rejected);
             let mut items = files;
@@ -340,10 +349,10 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
     }
     fn list_facet<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         query: &'a DriveFacetQuery,
     ) -> mypikpak_core::drive::DriveFuture<'a, DrivePage> {
-        Box::pin(async move { self.facet_page(query).await })
+        Box::pin(async move { self.facet_page(account, query).await })
     }
     fn get_entry<'a>(
         &'a self,
@@ -397,7 +406,7 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
 impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
     fn list_children<'a>(
         &'a self,
-        _scope: &'a AccountScope,
+        scope: &'a AccountScope,
         parent: Option<&'a EntryId>,
         cursor: Option<&'a str>,
     ) -> SearchFuture<'a, ChildPage> {
@@ -412,7 +421,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     cursor,
                 )
                 .await?;
-            self.harvest_thumbnail_links(&rows.files);
+            self.harvest_thumbnail_links(scope, &rows.files);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             for file in &rows.files {
@@ -435,7 +444,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
     }
     fn list_all<'a>(
         &'a self,
-        _scope: &'a AccountScope,
+        scope: &'a AccountScope,
         token: Option<&'a str>,
     ) -> SearchFuture<'a, AllPage> {
         Box::pin(async move {
@@ -448,7 +457,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
-            self.harvest_thumbnail_links(&rows.files);
+            self.harvest_thumbnail_links(scope, &rows.files);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;
@@ -472,7 +481,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
     }
     fn list_changes_since<'a>(
         &'a self,
-        _scope: &'a AccountScope,
+        scope: &'a AccountScope,
         sync_time: &'a str,
         token: Option<&'a str>,
     ) -> SearchFuture<'a, AllPage> {
@@ -486,7 +495,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
-            self.harvest_thumbnail_links(&rows.files);
+            self.harvest_thumbnail_links(scope, &rows.files);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;

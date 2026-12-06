@@ -12,6 +12,8 @@ use crate::search::{
     ports::{IndexPatch, IndexedEntry, PatchOutcome, SearchIndexSource, SearchIndexStore},
 };
 
+const L2_MAX_ENTRIES_PER_ACCOUNT: usize = 10_000;
+
 #[derive(Default)]
 pub(in crate::search) struct L3AccountState {
     pub(in crate::search) last_attempt_ms: Option<i64>,
@@ -496,14 +498,16 @@ impl SearchService {
     }
 }
 
-fn apply_l2_patches(
+pub(in crate::search) fn apply_l2_patches(
     l2: &mut std::collections::HashMap<String, IndexedEntry>,
     patches: &[IndexPatch],
 ) {
     for patch in patches {
         match patch {
             IndexPatch::Upsert(entry) => {
-                l2.insert(entry.entry_id.clone(), entry.clone());
+                if l2.contains_key(&entry.entry_id) || l2.len() < L2_MAX_ENTRIES_PER_ACCOUNT {
+                    l2.insert(entry.entry_id.clone(), entry.clone());
+                }
             }
             IndexPatch::Delete(entry_id) => {
                 l2.remove(entry_id);
@@ -557,9 +561,18 @@ fn apply_l2_patches(
                     existing.parent_id != *parent_id || keep.contains(existing.entry_id.as_str())
                 });
                 for entry in entries {
-                    l2.insert(entry.entry_id.clone(), entry.clone());
+                    if l2.contains_key(&entry.entry_id) || l2.len() < L2_MAX_ENTRIES_PER_ACCOUNT {
+                        l2.insert(entry.entry_id.clone(), entry.clone());
+                    }
                 }
             }
+        }
+    }
+    if l2.len() > L2_MAX_ENTRIES_PER_ACCOUNT {
+        let excess = l2.len() - L2_MAX_ENTRIES_PER_ACCOUNT;
+        let evict: Vec<String> = l2.keys().take(excess).cloned().collect();
+        for entry_id in evict {
+            l2.remove(&entry_id);
         }
     }
 }

@@ -2,7 +2,7 @@ mod browse;
 mod entries;
 mod generations;
 mod history;
-mod labels;
+pub(super) mod labels;
 mod patches;
 mod query;
 mod rows;

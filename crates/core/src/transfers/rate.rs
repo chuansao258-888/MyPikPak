@@ -34,7 +34,7 @@ struct WaiterGuard<'a> {
 impl Drop for WaiterGuard<'_> {
     fn drop(&mut self) {
         if self.armed {
-            let mut inner = self.limiter.inner.lock().unwrap();
+            let mut inner = self.limiter.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner.waiters.retain(|ticket| *ticket != self.ticket);
             drop(inner);
             self.limiter.notify.notify_waiters();

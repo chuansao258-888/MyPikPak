@@ -134,14 +134,21 @@ impl Fixture {
 
     pub async fn settled_build(&self, session_id: &str) -> SearchIndexPhase {
         let _ = self.service.clone().status(session_id).unwrap();
-        for _ in 0..500 {
+        // BA-10: activation/finalization now waits on the blocking pool, so a
+        // bounded real-time wait is required; a fixed yield count can expire
+        // before the builder task is woken under parallel test load.
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
             let status = self.service.clone().status(session_id).unwrap();
             if status.phase != SearchIndexPhase::Building {
                 return status.phase;
             }
-            tokio::task::yield_now().await;
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "build did not settle"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
-        panic!("build did not settle");
     }
 
     pub async fn drain(&self) {

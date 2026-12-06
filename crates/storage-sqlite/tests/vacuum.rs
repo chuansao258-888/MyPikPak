@@ -40,9 +40,8 @@ fn new_db_reports_incremental_auto_vacuum() {
 #[test]
 fn deleting_generation_shrinks_page_count_across_idle_ticks() {
     let dir = tempfile::tempdir().unwrap();
-    let store = std::sync::Arc::new(
-        SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).unwrap(),
-    );
+    let path = dir.path().join("mypikpak.sqlite3");
+    let store = std::sync::Arc::new(SqliteTransferStore::open(&path).unwrap());
     let entries = bulk_rows(20_000);
     build(&store, A, &entries);
     store.checkpoint_truncate_for_test().unwrap();
@@ -70,9 +69,8 @@ fn deleting_generation_shrinks_page_count_across_idle_ticks() {
 #[test]
 fn idle_ticks_do_not_vacuum_while_generation_is_building() {
     let dir = tempfile::tempdir().unwrap();
-    let store = std::sync::Arc::new(
-        SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).unwrap(),
-    );
+    let path = dir.path().join("mypikpak.sqlite3");
+    let store = std::sync::Arc::new(SqliteTransferStore::open(&path).unwrap());
     let entries = bulk_rows(20_000);
     build(&store, A, &entries);
     store.clear_account(A).unwrap();
@@ -83,8 +81,24 @@ fn idle_ticks_do_not_vacuum_while_generation_is_building() {
         "expected freelist_count > 4096 after retiring 20k rows"
     );
 
-    // Start a building generation before enabling short idle ticks.
+    // Start a building generation before enabling short idle ticks. Wait for
+    // the newly asynchronous failed-generation purge to drain so its FTS page
+    // churn does not contaminate the vacuum measurement.
     store.begin_generation(A, 1_795_800_000_000).unwrap();
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            rusqlite::Connection::open(&path)
+                .and_then(|conn| {
+                    conn.query_row(
+                        "SELECT count(*) FROM search_index_entries WHERE account_scope=?1",
+                        [A],
+                        |row| row.get::<_, i64>(0),
+                    )
+                })
+                .is_ok_and(|count| count == 0)
+        }),
+        "background generation purge should finish before the vacuum measurement"
+    );
     store.checkpoint_truncate_for_test().unwrap();
     let page_count_before = store.page_count_for_test().unwrap();
     let freelist_before = store.freelist_count_for_test().unwrap();

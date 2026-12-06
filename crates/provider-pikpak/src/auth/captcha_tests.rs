@@ -204,6 +204,91 @@ async fn caches_per_action_until_expiry_minus_the_margin() {
 }
 
 #[tokio::test]
+async fn captcha_service_clear_evicts_cached_tokens() {
+    let http = Arc::new(CountingHttp {
+        calls: AtomicU64::new(0),
+    });
+    let (service, _) = service(http.clone(), 1000);
+    assert_eq!(service.token_for("action", "a").await.unwrap(), "tok-1");
+    service.clear();
+    assert_eq!(service.token_for("action", "a").await.unwrap(), "tok-2");
+    assert_eq!(http.calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn captcha_service_cached_action_does_not_block_during_challenge() {
+    use tokio::sync::{Notify, mpsc};
+
+    struct SelectiveHttp;
+    impl HttpPort for SelectiveHttp {
+        fn request<'a>(&'a self, request: HttpRequest) -> HttpFuture<'a> {
+            Box::pin(async move {
+                let action = request
+                    .body
+                    .as_ref()
+                    .and_then(|body| body["action"].as_str());
+                let body = if action == Some("challenge") {
+                    json!({"url": "https://challenge.example/c"})
+                } else {
+                    json!({"captcha_token": "cached-token", "expires_in": 300})
+                };
+                Ok(HttpResponse {
+                    status: 200,
+                    body,
+                    content_type: "application/json".into(),
+                })
+            })
+        }
+    }
+    struct BlockingSolver {
+        started: mpsc::UnboundedSender<()>,
+        release: Arc<Notify>,
+    }
+    impl ChallengeSolver for BlockingSolver {
+        fn solve(&self, _request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome> {
+            let _ = self.started.send(());
+            let release = self.release.clone();
+            Box::pin(async move {
+                release.notified().await;
+                ChallengeOutcome::Cancelled
+            })
+        }
+    }
+
+    let (started_tx, mut started_rx) = mpsc::unbounded_channel();
+    let release = Arc::new(Notify::new());
+    let service = Arc::new(CaptchaService::new(
+        Arc::new(SelectiveHttp),
+        Arc::new(identity()),
+        "dev".into(),
+        Arc::new(FixedClock(AtomicU64::new(1000))),
+        Some(Arc::new(BlockingSolver {
+            started: started_tx,
+            release: release.clone(),
+        })),
+    ));
+    assert_eq!(
+        service.token_for("cached", "a").await.unwrap(),
+        "cached-token"
+    );
+    let blocked_service = service.clone();
+    let challenge = tokio::spawn(async move { blocked_service.token_for("challenge", "a").await });
+    tokio::time::timeout(std::time::Duration::from_secs(1), started_rx.recv())
+        .await
+        .unwrap();
+    let cached = tokio::time::timeout(
+        std::time::Duration::from_millis(100),
+        service.token_for("cached", "a"),
+    )
+    .await
+    .expect("cached key was blocked by another key's challenge")
+    .unwrap();
+    assert_eq!(cached, "cached-token");
+    release.notify_one();
+    assert_eq!(challenge.await.unwrap(), Err(DomainError::CaptchaCancelled));
+}
+
+#[tokio::test]
 async fn init_failure_surfaces_as_network_failed() {
     struct FailingHttp;
     impl HttpPort for FailingHttp {

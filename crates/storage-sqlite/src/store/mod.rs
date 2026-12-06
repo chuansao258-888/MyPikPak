@@ -78,7 +78,7 @@ impl WriterQueue {
     }
 
     fn push(&self, priority: WriterPriority, job: Job) -> bool {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         if state.closed {
             return false;
         }
@@ -91,14 +91,17 @@ impl WriterQueue {
     }
 
     fn close(&self) {
-        self.state.lock().unwrap().closed = true;
+        self.state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .closed = true;
         self.cv.notify_all();
     }
 
     /// Blocks until a job is available, the timeout elapses with no job, or
     /// the queue closes. Foreground is always checked before background.
     fn next(&self, timeout: Duration) -> WriterWake {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         loop {
             if let Some(job) = state.foreground.pop_front() {
                 return WriterWake::Job(job);
@@ -109,7 +112,10 @@ impl WriterQueue {
             if state.closed {
                 return WriterWake::Closed;
             }
-            let (next, waited) = self.cv.wait_timeout(state, timeout).unwrap();
+            let (next, waited) = self
+                .cv
+                .wait_timeout(state, timeout)
+                .unwrap_or_else(|error| error.into_inner());
             state = next;
             if waited.timed_out() && state.foreground.is_empty() && state.background.is_empty() {
                 return WriterWake::Idle;
@@ -151,6 +157,10 @@ impl ReadPool {
             register_collations(&conn)?;
             conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
                 .map_err(|_| StorageError::Failed)?;
+            conn.pragma_update(None, "temp_store", "MEMORY")
+                .map_err(|_| StorageError::Failed)?;
+            conn.pragma_update(None, "cache_size", -16_000)
+                .map_err(|_| StorageError::Failed)?;
             conn.pragma_update(None, "query_only", "ON")
                 .map_err(|_| StorageError::Failed)?;
             slots.push(Mutex::new(Some(conn)));
@@ -172,12 +182,18 @@ impl ReadPool {
                 return Some(guard);
             }
         }
-        Some(self.slots[start % self.slots.len()].lock().unwrap())
+        Some(
+            self.slots[start % self.slots.len()]
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        )
     }
 
     fn close(&self) {
         for slot in &self.slots {
-            slot.lock().unwrap().take();
+            slot.lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
         }
     }
 }
@@ -198,7 +214,10 @@ impl PurgeSignal {
     }
 
     fn notify(&self) {
-        let mut pending = self.pending.lock().unwrap();
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         *pending = true;
         self.cv.notify_one();
     }
@@ -221,12 +240,22 @@ impl Drop for SqliteTransferStore {
     fn drop(&mut self) {
         self.purge_signal.shutdown.store(true, Ordering::Release);
         self.purge_signal.cv.notify_all();
-        if let Some(handle) = self.purge_thread.lock().unwrap().take() {
+        if let Some(handle) = self
+            .purge_thread
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
             let _ = handle.join();
         }
         self.read_pool.close();
         self.queue.close();
-        if let Some(handle) = self.writer_thread.lock().unwrap().take() {
+        if let Some(handle) = self
+            .writer_thread
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
             let _ = handle.join();
         }
     }
@@ -287,7 +316,7 @@ impl SqliteTransferStore {
                         WriterWake::Idle => {
                             if dirty && last_write.elapsed() >= idle_delay {
                                 idle_checkpoint_attempts_bg.fetch_add(1, Ordering::Relaxed);
-                                match Self::wal_checkpoint_truncate(&conn) {
+                                match Self::idle_wal_checkpoint_truncate(&conn) {
                                     Ok((0, _, _)) => match Self::idle_incremental_vacuum(&conn) {
                                         Ok(true) => last_write = Instant::now(),
                                         Ok(false) => dirty = false,
@@ -301,23 +330,51 @@ impl SqliteTransferStore {
                             }
                         }
                         WriterWake::Closed => {
-                            let _ = Self::wal_checkpoint_truncate(&conn);
+                            let _ = Self::idle_wal_checkpoint_truncate(&conn);
                             break;
                         }
                     }
                 }
             })
             .map_err(|_| StorageError::Failed)?;
-        init_rx.recv().map_err(|_| StorageError::Failed)??;
+        match init_rx.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                queue.close();
+                let _ = writer_handle.join();
+                return Err(error);
+            }
+            Err(_) => {
+                queue.close();
+                let _ = writer_handle.join();
+                return Err(StorageError::Failed);
+            }
+        }
 
-        let read_pool = ReadPool::open(path)?;
+        let read_pool = match ReadPool::open(path) {
+            Ok(read_pool) => read_pool,
+            Err(error) => {
+                queue.close();
+                let _ = writer_handle.join();
+                return Err(error);
+            }
+        };
         let purge_signal = Arc::new(PurgeSignal::new());
         let purge_queue = Arc::clone(&queue);
         let purge_signal_bg = Arc::clone(&purge_signal);
-        let purge_handle = std::thread::Builder::new()
+        let purge_handle = match std::thread::Builder::new()
             .name("sqlite-chunk-purge".into())
             .spawn(move || Self::run_purge_loop(purge_queue, purge_signal_bg))
-            .map_err(|_| StorageError::Failed)?;
+        {
+            Ok(handle) => handle,
+            Err(_) => {
+                purge_signal.shutdown.store(true, Ordering::Release);
+                purge_signal.cv.notify_all();
+                queue.close();
+                let _ = writer_handle.join();
+                return Err(StorageError::Failed);
+            }
+        };
 
         let store = Self {
             queue,
@@ -337,9 +394,15 @@ impl SqliteTransferStore {
     fn run_purge_loop(queue: Arc<WriterQueue>, signal: Arc<PurgeSignal>) {
         loop {
             {
-                let mut pending = signal.pending.lock().unwrap();
+                let mut pending = signal
+                    .pending
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
                 while !*pending && !signal.shutdown.load(Ordering::Acquire) {
-                    pending = signal.cv.wait(pending).unwrap();
+                    pending = signal
+                        .cv
+                        .wait(pending)
+                        .unwrap_or_else(|error| error.into_inner());
                 }
                 if signal.shutdown.load(Ordering::Acquire) {
                     return;
@@ -391,6 +454,10 @@ impl SqliteTransferStore {
             .map_err(|_| StorageError::Failed)?;
         conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
             .map_err(|_| StorageError::Failed)?;
+        conn.pragma_update(None, "temp_store", "MEMORY")
+            .map_err(|_| StorageError::Failed)?;
+        conn.pragma_update(None, "cache_size", -16_000)
+            .map_err(|_| StorageError::Failed)?;
         migrations::apply(&mut conn, migrations::MIGRATIONS)?;
         Self::recover_search_generations(&mut conn, now_ms() as i64)
             .map_err(|_| StorageError::Failed)?;
@@ -413,6 +480,20 @@ impl SqliteTransferStore {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .map_err(|_| StorageError::Failed)
+    }
+
+    fn idle_wal_checkpoint_truncate(conn: &Connection) -> Result<(i64, i64, i64), StorageError> {
+        conn.busy_timeout(Duration::ZERO)
+            .map_err(|_| StorageError::Failed)?;
+        let checkpoint = Self::wal_checkpoint_truncate(conn);
+        let restored = conn
+            .busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
+            .map_err(|_| StorageError::Failed);
+        match (checkpoint, restored) {
+            (Ok(result), Ok(())) => Ok(result),
+            (Err(error), _) => Err(error),
+            (Ok(_), Err(error)) => Err(error),
+        }
     }
 
     fn call<T>(
@@ -547,5 +628,101 @@ impl SqliteTransferStore {
                 .map_err(|_| StorageError::Failed)?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod backend_hardening_tests {
+    use super::*;
+    use std::{sync::mpsc, thread};
+
+    fn pragma_i64(conn: &Connection, name: &str) -> i64 {
+        conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn sqlite_pragmas_enable_memory_temp_store_and_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pragmas.sqlite3");
+        let writer = SqliteTransferStore::initialize(&path).unwrap();
+        assert_eq!(pragma_i64(&writer, "temp_store"), 2);
+        assert_eq!(pragma_i64(&writer, "cache_size"), -16_000);
+        drop(writer);
+
+        let pool = ReadPool::open(&path).unwrap();
+        let slot = pool.acquire().unwrap();
+        let reader = slot.as_ref().unwrap();
+        assert_eq!(pragma_i64(reader, "temp_store"), 2);
+        assert_eq!(pragma_i64(reader, "cache_size"), -16_000);
+    }
+
+    #[test]
+    fn stu_b03_reads_use_read_pool_while_writer_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let store =
+            Arc::new(SqliteTransferStore::open(&dir.path().join("read-pool.sqlite3")).unwrap());
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let writer_store = Arc::clone(&store);
+        let writer = thread::spawn(move || {
+            writer_store.call(move |_| {
+                started_tx.send(()).unwrap();
+                release_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+                Ok(())
+            })
+        });
+        started_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+        let read = store.call_read(|conn| {
+            conn.query_row("SELECT 42", [], |row| row.get::<_, i64>(0))
+                .map_err(|_| StorageError::Failed)
+        });
+        assert_eq!(read.unwrap(), 42);
+        release_tx.send(()).unwrap();
+        writer.join().unwrap().unwrap();
+    }
+
+    #[test]
+    fn stu_b05_idle_checkpoint_and_search_begin_do_not_stall_foreground() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("foreground.sqlite3");
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let pool_conn = store.read_pool.acquire().unwrap();
+        let reader = pool_conn.as_ref().unwrap();
+        let tx = reader.unchecked_transaction().unwrap();
+        let _: i64 = tx
+            .query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))
+            .unwrap();
+        let checkpoint_started = Instant::now();
+        store
+            .call(|conn| SqliteTransferStore::idle_wal_checkpoint_truncate(conn).map(|_| ()))
+            .unwrap();
+        assert!(checkpoint_started.elapsed() < Duration::from_millis(500));
+        drop(tx);
+        drop(pool_conn);
+        store.call(|conn| {
+            conn.execute(
+                "INSERT INTO search_index_generations(account_scope,generation,state,started_at) VALUES ('foreground-account',1,'failed',0)",
+                [],
+            ).map_err(|_| StorageError::Failed)?;
+            let mut statement = conn.prepare_cached(
+                "INSERT INTO search_index_entries(account_scope,generation,entry_id,display_name,folded_name,entry_kind,category) VALUES ('foreground-account',1,?1,?1,?1,'file','doc')",
+            ).map_err(|_| StorageError::Failed)?;
+            for index in 0..1_200 {
+                statement.execute([format!("stale-{index}")]).map_err(|_| StorageError::Failed)?;
+            }
+            Ok(())
+        }).unwrap();
+        let begin_started = Instant::now();
+        assert_eq!(
+            mypikpak_core::search::ports::SearchIndexStore::begin_generation(
+                &store,
+                "foreground-account",
+                1,
+            )
+            .unwrap(),
+            2
+        );
+        assert!(begin_started.elapsed() < Duration::from_millis(500));
     }
 }

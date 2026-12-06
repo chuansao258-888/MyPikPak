@@ -51,7 +51,7 @@ pub fn read_text() -> Option<String> {
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, OpenClipboard,
     };
-    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 
     const CF_UNICODETEXT: u32 = 13;
     unsafe {
@@ -68,11 +68,14 @@ pub fn read_text() -> Option<String> {
             CloseClipboard();
             return None;
         }
+        // A malformed block may lack a NUL terminator; never read past the
+        // allocation reported by `GlobalSize` or the configured character cap.
+        let max_units = (GlobalSize(handle) / size_of::<u16>()).min(MAX_CLIPBOARD_TEXT_CHARS + 1);
         let mut len = 0usize;
-        while len <= MAX_CLIPBOARD_TEXT_CHARS && *raw.add(len) != 0 {
+        while len < max_units && *raw.add(len) != 0 {
             len += 1;
         }
-        let text = (len <= MAX_CLIPBOARD_TEXT_CHARS)
+        let text = (len <= MAX_CLIPBOARD_TEXT_CHARS && len < max_units)
             .then(|| String::from_utf16_lossy(std::slice::from_raw_parts(raw, len)));
         GlobalUnlock(handle);
         CloseClipboard();

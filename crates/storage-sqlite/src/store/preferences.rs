@@ -31,7 +31,7 @@ impl Default for BootPreferences {
 impl PreferenceStore for SqliteTransferStore {
     fn load_all(&self, scope: &PreferenceScope) -> Result<LoadedPreferences, DomainError> {
         let scope_key = scope.scope_key();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut stmt = conn
                 .prepare(
                     "SELECT preference_key, value_json, value_version, updated_at

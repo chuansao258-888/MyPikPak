@@ -18,10 +18,10 @@ use crate::{capability::CapabilityService, session::SessionService};
 use super::{
     PROXY_PASSWORD_SLOT, UPDATE_OPERATION,
     ports::{
-        BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoginItemPort, MagnetProtocolPort,
-        NotificationPort, PreferenceStore, ProxyConsumer, ProxyTester, RuntimeConsumers,
-        SearchCachePort, SecretStore, SettingsClock, SettingsPorts, StoredPreferenceValue,
-        UpdateFeed, WallpaperStore,
+        BuildInfo, DefaultDownloadDirectory, DirectoryGrantPort, LoadedPreferences, LoginItemPort,
+        MagnetProtocolPort, NotificationPort, PreferenceStore, ProxyConsumer, ProxyTester,
+        RuntimeConsumers, SearchCachePort, SecretStore, SettingsClock, SettingsPorts,
+        StoredPreferenceValue, UpdateFeed, WallpaperStore,
     },
     registry::{ApplyKind, apply_kind, categories, default_stored, scope_for, validate_input},
 };
@@ -94,6 +94,48 @@ impl SettingsService {
             .with_committed_account(expected_session_id, None, |epoch, _| Ok(epoch))
     }
 
+    pub(crate) async fn load_preferences(
+        &self,
+        scope: PreferenceScope,
+    ) -> Result<LoadedPreferences, DomainError> {
+        let store = Arc::clone(&self.store);
+        tokio::task::spawn_blocking(move || store.load_all(&scope))
+            .await
+            .map_err(|_| DomainError::StorageFailed)?
+    }
+
+    pub(crate) async fn put_preference(
+        &self,
+        scope: PreferenceScope,
+        key: PreferenceKey,
+        value: StoredPreferenceValue,
+        updated_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        let store = Arc::clone(&self.store);
+        tokio::task::spawn_blocking(move || {
+            store.put(
+                &scope,
+                key,
+                &value,
+                super::registry::PREFERENCE_VERSION,
+                updated_at_ms,
+            )
+        })
+        .await
+        .map_err(|_| DomainError::StorageFailed)?
+    }
+
+    pub(crate) async fn remove_preference(
+        &self,
+        scope: PreferenceScope,
+        key: PreferenceKey,
+    ) -> Result<(), DomainError> {
+        let store = Arc::clone(&self.store);
+        tokio::task::spawn_blocking(move || store.remove(&scope, key))
+            .await
+            .map_err(|_| DomainError::StorageFailed)?
+    }
+
     fn key_lock(&self, key: PreferenceKey) -> Arc<AsyncMutex<()>> {
         let group = LockGroup::for_key(key);
         let mut locks = self.key_locks.lock().unwrap();
@@ -109,8 +151,8 @@ impl SettingsService {
     /// consumer returned an error.
     pub async fn apply_persisted(&self) -> Vec<PreferenceKey> {
         let loaded = self
-            .store
-            .load_all(&PreferenceScope::Device)
+            .load_preferences(PreferenceScope::Device)
+            .await
             .unwrap_or_default();
         let mut failed = Vec::new();
 
@@ -230,7 +272,7 @@ impl SettingsService {
         expected_session_id: &str,
     ) -> Result<DefaultDownloadDirectory, DomainError> {
         self.fence(expected_session_id)?;
-        let loaded = self.store.load_all(&PreferenceScope::Device)?;
+        let loaded = self.load_preferences(PreferenceScope::Device).await?;
         let grants = self
             .directory_grants
             .as_ref()
@@ -267,7 +309,7 @@ impl SettingsService {
 
     pub async fn get(&self, expected_session_id: &str) -> Result<SettingsSnapshot, DomainError> {
         self.fence(expected_session_id)?;
-        let loaded = self.store.load_all(&PreferenceScope::Device)?;
+        let loaded = self.load_preferences(PreferenceScope::Device).await?;
         let mut recovered_keys = loaded.corrupted_keys;
         let mut entries = Vec::with_capacity(PreferenceKey::ALL.len());
         let mut default_dir_label = String::new();
@@ -424,7 +466,7 @@ impl SettingsService {
         self.fence(expected_session_id)?;
 
         let scope = scope_for(key);
-        let loaded = match self.store.load_all(&scope) {
+        let loaded = match self.load_preferences(scope.clone()).await {
             Ok(loaded) => loaded,
             Err(_) => return Ok(SettingsApplyStatus::StorageFailed),
         };
@@ -443,7 +485,7 @@ impl SettingsService {
             }
             ApplyKind::Restart => {
                 let stored = Self::to_stored_simple(value)?;
-                self.apply_restart(key, stored)
+                self.apply_restart(key, stored).await
             }
             ApplyKind::Proxy => {
                 let PreferenceValue::Proxy(proxy) = value else {

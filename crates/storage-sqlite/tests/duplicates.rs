@@ -637,3 +637,175 @@ fn dup_03_folder_scope_recursion_walks_children_by_parent_index() {
     let search_e = details.find("SEARCH e").expect("children are searched");
     assert!(scan_s < search_e, "scope must be the outer loop: {details}");
 }
+
+#[test]
+fn duplicates_path_resolution_avoids_full_generation_scan() {
+    let (_dir, store, generation) = setup();
+    activate(
+        &store,
+        generation,
+        &[
+            item(
+                "wanted-parent",
+                None,
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "wanted-child",
+                Some("wanted-parent"),
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "unrelated-parent",
+                None,
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "unrelated-child",
+                Some("unrelated-parent"),
+                None,
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                None,
+            ),
+            item(
+                "dup-a",
+                Some("wanted-child"),
+                Some("same"),
+                Some(9),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(1),
+            ),
+            item(
+                "dup-b",
+                Some("wanted-child"),
+                Some("same"),
+                Some(9),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(2),
+            ),
+            item(
+                "other-file",
+                Some("unrelated-child"),
+                Some("unique"),
+                Some(3),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(3),
+            ),
+        ],
+    );
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    let group = result
+        .groups
+        .iter()
+        .find(|group| group.content_hash == "same")
+        .unwrap();
+    assert!(
+        group
+            .entries
+            .iter()
+            .all(|entry| entry.parent_path == "wanted-parent.bin / wanted-child.bin")
+    );
+}
+
+#[test]
+fn duplicates_entries_scope_large_id_list_succeeds() {
+    let (_dir, store, generation) = setup();
+    let rows = (0..1_200)
+        .map(|index| {
+            item(
+                &format!("entry-{index}"),
+                None,
+                Some("shared"),
+                Some(10),
+                EntryKind::File,
+                EntryCategory::Doc,
+                Some(index),
+            )
+        })
+        .collect::<Vec<_>>();
+    activate(&store, generation, &rows);
+    let ids = rows
+        .iter()
+        .map(|row| EntryId(row.entry_id.clone()))
+        .collect();
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::Entries(ids)))
+        .unwrap();
+    assert_eq!(result.groups.len(), 1);
+    assert_eq!(result.groups[0].entries.len(), 1_200);
+}
+
+#[test]
+fn duplicates_groups_are_not_fragmented() {
+    let (_dir, store, generation) = setup();
+    let rows = [
+        item(
+            "a1",
+            None,
+            Some("hash-a"),
+            Some(4),
+            EntryKind::File,
+            EntryCategory::Doc,
+            Some(1),
+        ),
+        item(
+            "b1",
+            None,
+            Some("hash-b"),
+            Some(8),
+            EntryKind::File,
+            EntryCategory::Doc,
+            Some(2),
+        ),
+        item(
+            "a2",
+            None,
+            Some("hash-a"),
+            Some(4),
+            EntryKind::File,
+            EntryCategory::Doc,
+            Some(3),
+        ),
+        item(
+            "b2",
+            None,
+            Some("hash-b"),
+            Some(8),
+            EntryKind::File,
+            EntryCategory::Doc,
+            Some(4),
+        ),
+    ];
+    activate(&store, generation, &rows);
+    let result = store
+        .duplicates(ACCOUNT, &query(DuplicateScope::All))
+        .unwrap();
+    assert_eq!(result.groups.len(), 2);
+    for group in result.groups {
+        assert_eq!(
+            group.entries.len(),
+            2,
+            "group {} was split",
+            group.content_hash
+        );
+    }
+}

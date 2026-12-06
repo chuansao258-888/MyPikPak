@@ -223,7 +223,7 @@ fn reconcile_parent_in_tx(
         .collect();
     let existing: Vec<(String, bool)> = {
         let mut stmt = tx
-            .prepare(
+            .prepare_cached(
                 "SELECT entry_id, entry_kind = 'folder' FROM search_index_entries
                  WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3",
             )

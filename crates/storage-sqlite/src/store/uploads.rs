@@ -70,7 +70,7 @@ impl SqliteTransferStore {
         account: &str,
     ) -> Result<Vec<UploadTaskRecord>, StorageError> {
         let account = account.to_string();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut stmt = conn.prepare("SELECT upload_id, account_scope, item_key, source_grant_id, source_path,
                 source_size, source_modified_at, source_identity, source_hash, target_folder_id, target_label,
                 relative_dir, display_name, operation_id, state, transferred_bytes, attempt_id, error_code,
@@ -88,7 +88,7 @@ impl SqliteTransferStore {
         request: &str,
     ) -> Result<UploadAdmission, StorageError> {
         let (account, request) = (account.to_string(), request.to_string());
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut stmt = conn.prepare("SELECT source_grant_id, display_name, relative_dir, candidate_kind,
                 file_count, total_bytes, upload_id, error_code, outcome, expanded_file_count, empty_directory_count
                 FROM upload_request_items WHERE account_scope=?1 AND request_id=?2 ORDER BY rowid")
@@ -220,7 +220,7 @@ impl SqliteTransferStore {
         id: &TransferId,
     ) -> Result<Option<UploadMultipartCheckpoint>, StorageError> {
         let transfer_id = id.0.clone();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let row = conn
                 .query_row(
                     "SELECT upload_id, remote_file_id, part_bytes

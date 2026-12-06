@@ -4,10 +4,7 @@
 //! against the complete unfiltered folder listing, re-checks its scope epoch
 //! after every page, and commits under the same guard that made the final check.
 
-use std::{
-    collections::HashSet,
-    sync::{Arc, Mutex},
-};
+use std::{collections::HashSet, sync::Arc};
 
 use mypikpak_domain::{
     drive::{DriveEntry, DriveListQuery, DrivePage, EntryId, FilterCategory},
@@ -20,6 +17,7 @@ use crate::{
     drive::DriveRemote,
     search::{SearchService, local::rows::filter_entries},
 };
+use tokio::sync::Mutex;
 
 use super::reconcile_scope::ScopeEpochs;
 
@@ -50,23 +48,20 @@ fn superseded_page(
     })
 }
 
-fn epoch_is_current(
+async fn epoch_is_current(
     scope_epochs: &Mutex<ScopeEpochs>,
     account: &AccountScope,
     parent: Option<&str>,
     epoch: u64,
 ) -> bool {
-    scope_epochs
-        .lock()
-        .unwrap()
-        .is_current(account, parent, epoch)
+    scope_epochs.lock().await.is_current(account, parent, epoch)
 }
 
 /// BRW-B05a: the last currency check and the write share one `scope_epochs`
 /// guard, so a page-1 reopen of the same folder either supersedes this reconcile
 /// outright or waits for it. Sync by construction: a std guard never spans an
 /// await.
-fn commit_if_current(
+async fn commit_if_current(
     search: &SearchService,
     scope_epochs: &Mutex<ScopeEpochs>,
     account: &AccountScope,
@@ -76,11 +71,13 @@ fn commit_if_current(
     mutation_epoch: u64,
 ) -> Result<bool, DomainError> {
     let parent = parent_id.map(|id| id.0.as_str());
-    let guard = scope_epochs.lock().unwrap();
+    let guard = scope_epochs.lock().await;
     if !guard.is_current(account, parent, epoch) {
         return Ok(false);
     }
-    let committed = search.reconcile_folder(account, parent_id, items, mutation_epoch)?;
+    let committed = search
+        .reconcile_folder(account, parent_id, items, mutation_epoch)
+        .await?;
     drop(guard);
     Ok(committed)
 }
@@ -104,7 +101,7 @@ pub(super) async fn crawl_and_reconcile(
     let mut items = Vec::new();
     let mut seen = HashSet::new();
     loop {
-        if !epoch_is_current(scope_epochs, account, parent, epoch) {
+        if !epoch_is_current(scope_epochs, account, parent, epoch).await {
             return superseded_page(search, account, query);
         }
         let page = inner.list_directory_reconcile(account, &request).await?;
@@ -112,7 +109,7 @@ pub(super) async fn crawl_and_reconcile(
         // BRW-B05a: currency is checked after every page response, before the
         // continuation cursor is inspected, so the final page cannot slip a
         // stale write past a page-1 reopen of the same folder.
-        if !epoch_is_current(scope_epochs, account, parent, epoch) {
+        if !epoch_is_current(scope_epochs, account, parent, epoch).await {
             return superseded_page(search, account, query);
         }
         let Some(next) = page.next_cursor else {
@@ -131,7 +128,9 @@ pub(super) async fn crawl_and_reconcile(
         epoch,
         &items,
         mutation_epoch,
-    )? {
+    )
+    .await?
+    {
         return superseded_page(search, account, query);
     }
     let mut page_items = items;

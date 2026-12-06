@@ -60,6 +60,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (20, migrations::checksum(migrations::MIGRATIONS[19].sql)),
             (21, migrations::checksum(migrations::MIGRATIONS[20].sql)),
             (22, migrations::checksum(migrations::MIGRATIONS[21].sql)),
+            (23, migrations::checksum(migrations::MIGRATIONS[22].sql)),
         ]
     );
 }
@@ -400,4 +401,44 @@ fn col_2b_migration_18_to_19_backfills() {
         .unwrap();
     assert!(indexes.contains(&"idx_local_collections_parent_sort".into()));
     assert!(indexes.contains(&"idx_local_collection_items_entry".into()));
+}
+
+#[test]
+fn migration_0023_drops_redundant_indexes() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    migrations::apply(&mut conn, &migrations::MIGRATIONS[..22]).unwrap();
+    let expected = migrations::checksum(include_str!(
+        "../migrations/0023_drop_redundant_indexes.sql"
+    ));
+    assert_eq!(
+        migrations::checksum(migrations::MIGRATIONS[22].sql),
+        expected
+    );
+    for name in [
+        "transfer_segments_by_transfer",
+        "search_index_entries_filter",
+    ] {
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name=?1)",
+                [name],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(exists, "index {name} must exist before migration 0023");
+    }
+    migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+    for name in [
+        "transfer_segments_by_transfer",
+        "search_index_entries_filter",
+    ] {
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name=?1)",
+                [name],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!exists, "migration 0023 must drop index {name}");
+    }
 }

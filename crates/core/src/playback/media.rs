@@ -185,7 +185,8 @@ impl PlaybackService {
     }
 
     fn cached_image(&self, key: &ImageCacheKey) -> Option<MediaBytes> {
-        self.image_cache.lock().unwrap().get(key)
+        let cached = self.image_cache.lock().unwrap().get(key)?;
+        Some(cached.as_ref().clone())
     }
 
     fn store_cached_image(&self, key: ImageCacheKey, media: MediaBytes) {

@@ -32,7 +32,7 @@ impl WireDecodeError {
 
 pub use account::{account_fields, space_quota, transfer_quota, vip_tier};
 pub use error::{WireError, map_error};
-pub use file::{FileWire, decode_detail, decode_entry, decode_file};
+pub use file::{FileWire, decode_detail, decode_detail_wire, decode_entry, decode_file};
 pub use links::DownloadWire;
 pub use media::{MediaLink, decode_media};
 pub use page::{PageWire, decode_files, decode_page, decode_row_entries, next_token};

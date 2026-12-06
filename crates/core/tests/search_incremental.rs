@@ -26,14 +26,23 @@ async fn forced_incremental_sync_looks_back_ten_minutes_without_advancing_waterm
     let expected = format_rfc3339_utc_ms(h.clock.now_ms.load(Relaxed) - 10 * 60 * 1_000);
 
     h.service.force_l3_for_account(&account);
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
+    // A status-triggered background L3 may also be in flight; the forced run
+    // is the only one that asks from the ten-minute lookback watermark, so
+    // wait for that call rather than for it to happen to be the last one.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !source
+        .changes_sync_times
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|sync_time| sync_time == &expected)
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "forced incremental sync never ran"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
-
-    assert_eq!(
-        source.changes_sync_times.lock().unwrap().last(),
-        Some(&expected)
-    );
     assert_eq!(
         h.store.status(&account).unwrap().active.unwrap().sync_time,
         watermark

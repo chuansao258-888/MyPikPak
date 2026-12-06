@@ -5,11 +5,11 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-getrandom = "0.2.17"
+getrandom = { workspace = true }
 keyring = { version = "3.6.3", features = ["windows-native"] }
 mypikpak-domain = { workspace = true }
 mypikpak-provider-pikpak = { workspace = true }
-reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { workspace = true }
 rpassword = "7.4.0"
 serde = { workspace = true }
 serde_json = { workspace = true }

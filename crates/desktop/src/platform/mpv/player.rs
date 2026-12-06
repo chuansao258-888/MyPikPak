@@ -394,15 +394,21 @@ impl Player {
         self.shared.restart_waiters.lock().unwrap().clear();
 
         self.shared.stopped.store(true, Ordering::SeqCst);
-        if let Some(thread) = self.event_thread.lock().unwrap().take() {
-            let deadline = Instant::now() + CLOSE_JOIN_TIMEOUT;
-            while !thread.is_finished() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(10));
+        {
+            let mut event_thread = self.event_thread.lock().unwrap();
+            if let Some(thread) = event_thread.take() {
+                let deadline = Instant::now() + CLOSE_JOIN_TIMEOUT;
+                while !thread.is_finished() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                if !thread.is_finished() {
+                    // Keep the handle so a later close (e.g. from `Drop`) waits
+                    // again instead of destroying the handle under a live thread.
+                    *event_thread = Some(thread);
+                    return Err(MpvError::Timeout("event thread join".into()));
+                }
+                let _ = thread.join();
             }
-            if !thread.is_finished() {
-                return Err(MpvError::Timeout("event thread join".into()));
-            }
-            let _ = thread.join();
         }
         {
             let mut slot = self.slot.write().unwrap();
@@ -428,5 +434,146 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::raw::{c_char, c_int, c_void};
+    use std::sync::atomic::AtomicU32;
+    use std::sync::{Condvar, Mutex};
+
+    use crate::platform::mpv::ffi::{EXPECTED_CLIENT_API_VERSION, MpvEvent};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Gate {
+        entered: Mutex<bool>,
+        released: Mutex<bool>,
+        cv: Condvar,
+    }
+
+    impl Gate {
+        fn enter(&self) {
+            *self.entered.lock().unwrap() = true;
+            self.cv.notify_all();
+            let mut released = self.released.lock().unwrap();
+            while !*released {
+                released = self.cv.wait(released).unwrap();
+            }
+        }
+
+        fn wait_entered(&self) {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut entered = self.entered.lock().unwrap();
+            while !*entered {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                assert!(
+                    !remaining.is_zero(),
+                    "event thread never entered wait_event"
+                );
+                let (guard, _) = self.cv.wait_timeout(entered, remaining).unwrap();
+                entered = guard;
+            }
+        }
+
+        fn release(&self) {
+            *self.released.lock().unwrap() = true;
+            self.cv.notify_all();
+        }
+    }
+
+    struct BlockingApi {
+        gate: Arc<Gate>,
+        terminate_calls: AtomicU32,
+    }
+
+    #[allow(clippy::missing_safety_doc)]
+    impl MpvApi for BlockingApi {
+        unsafe fn create(&self) -> *mut MpvHandle {
+            std::ptr::dangling_mut::<MpvHandle>()
+        }
+        unsafe fn initialize(&self, _h: *mut MpvHandle) -> c_int {
+            0
+        }
+        unsafe fn terminate_destroy(&self, _h: *mut MpvHandle) {
+            self.terminate_calls.fetch_add(1, Ordering::SeqCst);
+        }
+        unsafe fn set_property_string(
+            &self,
+            _h: *mut MpvHandle,
+            _n: *const c_char,
+            _v: *const c_char,
+        ) -> c_int {
+            0
+        }
+        unsafe fn set_property(
+            &self,
+            _h: *mut MpvHandle,
+            _n: *const c_char,
+            _format: c_int,
+            _data: *const c_void,
+        ) -> c_int {
+            0
+        }
+        unsafe fn command(&self, _h: *mut MpvHandle, _args: *const *const c_char) -> c_int {
+            0
+        }
+        unsafe fn command_node_async(
+            &self,
+            _h: *mut MpvHandle,
+            _ud: u64,
+            _args: *const MpvNode,
+        ) -> c_int {
+            0
+        }
+        unsafe fn observe_property(
+            &self,
+            _h: *mut MpvHandle,
+            _ud: u64,
+            _n: *const c_char,
+            _format: c_int,
+        ) -> c_int {
+            0
+        }
+        unsafe fn wait_event(&self, _h: *mut MpvHandle, _timeout: f64) -> *const MpvEvent {
+            self.gate.enter();
+            std::ptr::null()
+        }
+        unsafe fn error_string(&self, _error: c_int) -> *const c_char {
+            c"blocked".as_ptr()
+        }
+        unsafe fn free(&self, _ptr: *mut c_void) {}
+        unsafe fn free_node_contents(&self, _node: *mut MpvNode) {}
+        fn client_api_version(&self) -> u64 {
+            EXPECTED_CLIENT_API_VERSION
+        }
+    }
+
+    #[test]
+    fn mpv_close_timeout_then_drop_does_not_terminate_destroy() {
+        let gate = Arc::new(Gate::default());
+        let api = Arc::new(BlockingApi {
+            gate: gate.clone(),
+            terminate_calls: AtomicU32::new(0),
+        });
+        let player =
+            Player::new(api.clone(), &[("vo", "gpu-next")], 0x1234, Arc::new(|_| {})).unwrap();
+        gate.wait_entered();
+
+        let error = player
+            .close()
+            .expect_err("blocked event thread must time out the join");
+        assert!(matches!(error, MpvError::Timeout(_)), "got {error}");
+        assert_eq!(api.terminate_calls.load(Ordering::SeqCst), 0);
+
+        drop(player);
+        assert_eq!(
+            api.terminate_calls.load(Ordering::SeqCst),
+            0,
+            "Drop must not terminate_destroy while the event thread is alive"
+        );
+        gate.release();
     }
 }

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
 
 use mypikpak_domain::{
@@ -13,6 +13,7 @@ use crate::wire::{decode_entry, decode_file};
 
 /// PV-06: directory pages are 100 per page.
 const FOLDER_PAGE_SIZE: u32 = 100;
+const MAX_FOLDER_PAGES: usize = 1_000;
 
 /// PV-27: `relative_dir` segment resolution with a bounded
 /// `folder_group + path` cache and per-path async locks so concurrent
@@ -101,7 +102,8 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
 ) -> Result<Option<String>, DomainError> {
     let filter_json = filters(Some(false), None, None);
     let mut token = None;
-    loop {
+    let mut seen = BTreeSet::new();
+    for _ in 0..MAX_FOLDER_PAGES {
         let (files, next, _) = client
             .list_files(
                 parent,
@@ -118,9 +120,15 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
         }
         match next {
             None => return Ok(None),
-            Some(next_token) => token = Some(next_token),
+            Some(next_token) => {
+                if !seen.insert(next_token.clone()) {
+                    return Err(DomainError::DriveInvalidResponse);
+                }
+                token = Some(next_token);
+            }
         }
     }
+    Err(DomainError::DrivePaginationLimit)
 }
 
 /// DRV-06 create. An accepted-but-unreadable or ambiguous answer
@@ -172,4 +180,46 @@ fn created_folder_id(body: &serde_json::Value) -> Option<String> {
     let file = decode_file(body.get("file")?).ok()?;
     let entry = decode_entry(&file).ok()?;
     (entry.kind == EntryKind::Folder && !entry.id.0.is_empty()).then_some(entry.id.0)
+}
+
+#[cfg(test)]
+mod ba18_tests {
+    use super::*;
+    use crate::transport::{ApiRequest, ApiResponse, TransportFuture};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct RepeatingCursor(Arc<AtomicUsize>);
+    impl ApiTransport for RepeatingCursor {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(ApiResponse {
+                    status: 200,
+                    body: serde_json::json!({"files": [], "next_page_token": "same"}),
+                })
+            })
+        }
+    }
+
+    struct NoWait;
+    impl Sleeper for NoWait {
+        fn sleep<'a>(
+            &'a self,
+            _millis: u64,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+            Box::pin(async {})
+        }
+    }
+
+    #[tokio::test]
+    async fn find_folder_rejects_duplicate_cursor() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let transport = RepeatingCursor(calls.clone());
+        let client = Client::with_sleeper(transport, NoWait);
+        assert_eq!(
+            find_folder(&client, "parent", "missing").await,
+            Err(DomainError::DriveInvalidResponse)
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
 }

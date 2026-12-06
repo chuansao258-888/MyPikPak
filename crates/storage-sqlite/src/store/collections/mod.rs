@@ -42,6 +42,22 @@ SELECT c.collection_id, c.parent_id, c.name, c.created_at, c.updated_at,
 FROM local_collections c JOIN totals t ON t.root_id = c.collection_id
 WHERE c.account_scope = ?1
 "#;
+fn collection_exists(conn: &Connection, account: &str, id: &str) -> Result<bool, DomainError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM local_collections WHERE account_scope = ?1 AND collection_id = ?2)",
+        params![account, id],
+        |row| row.get(0),
+    )
+    .map_err(fail)
+}
+fn ensure_collection_exists(conn: &Connection, account: &str, id: &str) -> Result<(), DomainError> {
+    if collection_exists(conn, account, id)? {
+        Ok(())
+    } else {
+        Err(DomainError::InvalidInput)
+    }
+}
+
 fn get_node(conn: &Connection, account: &str, id: &str) -> Result<CollectionNode, DomainError> {
     conn.query_row(
         &format!("{NODE_SQL} AND c.collection_id=?2"),

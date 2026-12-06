@@ -10,10 +10,10 @@ const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
 const EXPIRY_SKEW_SECS: u64 = 5;
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
-    fn valid_thumbnail_url(&self, entry_id: &str) -> Option<SecretText> {
+    fn valid_thumbnail_url(&self, account: &AccountScope, entry_id: &str) -> Option<SecretText> {
         let now = self.clock.now_secs();
         let cache = self.thumbnail_links.lock().unwrap();
-        let link = cache.get(entry_id)?;
+        let link = cache.get(&(account.clone(), entry_id.to_owned()))?;
         if let Some(exp) = link.expires_at.as_deref()
             && let Ok(exp_sec) = exp.parse::<u64>()
             && exp_sec <= now.saturating_add(EXPIRY_SKEW_SECS)
@@ -23,14 +23,23 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         Some(link.url.clone())
     }
 
-    fn invalidate_thumbnail_url(&self, entry_id: &str) {
-        self.thumbnail_links.lock().unwrap().remove(entry_id);
+    fn invalidate_thumbnail_url(&self, account: &AccountScope, entry_id: &str) {
+        self.thumbnail_links
+            .lock()
+            .unwrap()
+            .remove(&(account.clone(), entry_id.to_owned()));
     }
 
-    async fn refresh_missing_links(&self, entry_ids: &[EntryId]) -> Result<(), DomainError> {
+    async fn refresh_missing_links(
+        &self,
+        account: &AccountScope,
+        entry_ids: &[EntryId],
+    ) -> Result<(), DomainError> {
         let missing: Vec<EntryId> = entry_ids
             .iter()
-            .filter(|id| !id.0.trim().is_empty() && self.valid_thumbnail_url(&id.0).is_none())
+            .filter(|id| {
+                !id.0.trim().is_empty() && self.valid_thumbnail_url(account, &id.0).is_none()
+            })
             .cloned()
             .collect();
         if missing.is_empty() {
@@ -39,22 +48,26 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         for chunk in missing.chunks(BATCH_GET_MAX_IDS) {
             let (files, rejected) = self.client.batch_get_rows(chunk).await?;
             self.row_skips.record(OP_BATCH_GET, &rejected);
-            self.harvest_thumbnail_links(&files);
+            self.harvest_thumbnail_links(account, &files);
         }
         Ok(())
     }
 
-    async fn fetch_thumbnail_bytes_once(&self, entry_id: &EntryId) -> Result<Vec<u8>, DomainError> {
+    async fn fetch_thumbnail_bytes_once(
+        &self,
+        account: &AccountScope,
+        entry_id: &EntryId,
+    ) -> Result<Vec<u8>, DomainError> {
         let content = self
             .content
             .as_deref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let url = match self.valid_thumbnail_url(&entry_id.0) {
+        let url = match self.valid_thumbnail_url(account, &entry_id.0) {
             Some(url) => url,
             None => {
-                self.refresh_missing_links(std::slice::from_ref(entry_id))
+                self.refresh_missing_links(account, std::slice::from_ref(entry_id))
                     .await?;
-                self.valid_thumbnail_url(&entry_id.0)
+                self.valid_thumbnail_url(account, &entry_id.0)
                     .ok_or(DomainError::DriveNotFound)?
             }
         };
@@ -96,14 +109,14 @@ async fn collect_thumbnail_body(
 impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for PikPakDrive<T, S> {
     fn thumbnail_bytes<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         entry_id: &'a EntryId,
     ) -> DriveFuture<'a, Vec<u8>> {
         Box::pin(async move {
-            match self.fetch_thumbnail_bytes_once(entry_id).await {
+            match self.fetch_thumbnail_bytes_once(account, entry_id).await {
                 Err(DomainError::TransferSourceExpired) => {
-                    self.invalidate_thumbnail_url(&entry_id.0);
-                    self.fetch_thumbnail_bytes_once(entry_id).await
+                    self.invalidate_thumbnail_url(account, &entry_id.0);
+                    self.fetch_thumbnail_bytes_once(account, entry_id).await
                 }
                 other => other,
             }
@@ -112,9 +125,9 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
 
     fn refresh_thumbnail_links<'a>(
         &'a self,
-        _account: &'a AccountScope,
+        account: &'a AccountScope,
         entry_ids: &'a [EntryId],
     ) -> DriveFuture<'a, ()> {
-        Box::pin(async move { self.refresh_missing_links(entry_ids).await })
+        Box::pin(async move { self.refresh_missing_links(account, entry_ids).await })
     }
 }

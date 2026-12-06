@@ -1,6 +1,10 @@
 use super::*;
-use mypikpak_domain::drive::{DriveEntry, EntryKind};
+use mypikpak_domain::{
+    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
+    error::DomainError,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{collections::HashMap, sync::Arc};
 
 fn entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
     DriveEntry {

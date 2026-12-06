@@ -45,7 +45,7 @@ LEFT JOIN search_index_entries e
  )
 ORDER BY i.depth > 0, i.added_at, i.entry_id
 "#;
-            let mut stmt = conn.prepare(sql).map_err(fail)?;
+            let mut stmt = conn.prepare_cached(sql).map_err(fail)?;
             let mut rows = stmt.query(params![account, id, include_descendants]).map_err(fail)?;
             let mut result = Vec::new();
             while let Some(r) = rows.next().map_err(fail)? {
@@ -108,7 +108,7 @@ ORDER BY i.depth > 0, i.added_at, i.entry_id
         self.call_search(move |conn| {
             let tx = conn.transaction().map_err(fail)?;
             for id in add.iter().chain(remove.iter()) {
-                get_node(&tx, &account, id)?;
+                ensure_collection_exists(&tx, &account, id)?;
             }
             for id in &add {
                 for entry in &entries {
@@ -200,7 +200,7 @@ fn entry_memberships_for_ids(
             .collect::<Vec<_>>()
             .join(", ");
         let sql = super::ENTRY_MEMBERSHIPS_SQL.replace("{}", &placeholders);
-        let mut stmt = conn.prepare(&sql).map_err(fail)?;
+        let mut stmt = conn.prepare_cached(&sql).map_err(fail)?;
         let parameters =
             std::iter::once(account).chain(unique_ids.iter().map(|entry_id| entry_id.as_str()));
         let rows = stmt
@@ -280,7 +280,7 @@ mod tests {
         let (_dir, _store, conn) = membership_db();
         let sql = super::super::ENTRY_MEMBERSHIPS_SQL.replace("{}", "?2");
         let plan = conn
-            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .prepare_cached(&format!("EXPLAIN QUERY PLAN {sql}"))
             .unwrap()
             .query_map(["a", "entry-2"], |row| row.get::<_, String>(3))
             .unwrap()

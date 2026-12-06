@@ -67,9 +67,10 @@ async fn building_generation_is_queryable_while_building_and_dedupes_over_active
     assert_eq!(during.hits.len(), 1);
     assert_eq!(during.hits[0].entry.id, "g1-file");
     release.send(()).unwrap();
-    fixture.drain().await;
-    let after = fixture.service.clone().status(&session).unwrap();
-    assert_eq!(after.phase, SearchIndexPhase::Active);
+    assert_eq!(
+        fixture.settled_build(&session).await,
+        SearchIndexPhase::Active
+    );
     // Activation replaced the account's generations atomically: exactly one
     // row remains and it is the new generation.
     assert_ne!(
@@ -268,9 +269,8 @@ async fn first_generation_shows_written_entries_and_auto_builds_once() {
     fixture.service.clone().rebuild(&session).unwrap();
     assert_eq!(fixture.source.calls.load(Relaxed), before);
     release.send(()).unwrap();
-    fixture.drain().await;
     assert_eq!(
-        fixture.service.clone().status(&session).unwrap().phase,
+        fixture.settled_build(&session).await,
         SearchIndexPhase::Active
     );
 }
@@ -331,9 +331,8 @@ async fn sign_in_auto_starts_exactly_one_build() {
     observed.await.unwrap();
     assert_eq!(fixture.source.calls.load(Relaxed), 1);
     release.send(()).unwrap();
-    fixture.drain().await;
     assert_eq!(
-        fixture.service.clone().status(&session).unwrap().phase,
+        fixture.settled_build(&session).await,
         SearchIndexPhase::Active
     );
 }

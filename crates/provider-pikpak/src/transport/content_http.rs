@@ -177,7 +177,7 @@ impl ContentBody for StreamBody {
                     out.extend_from_slice(&head);
                 } else {
                     out.extend_from_slice(&head[..need]);
-                    self.push(head.slice(need..));
+                    self.pending.push_front(head.slice(need..));
                 }
             }
             Ok(Some(Bytes::from(out)))

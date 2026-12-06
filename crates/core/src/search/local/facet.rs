@@ -162,8 +162,15 @@ impl SearchService {
                 starred: false,
             })
             .collect();
+        let ids: Vec<String> = entries.iter().map(|entry| entry.id.0.clone()).collect();
+        let existing_by_id: std::collections::HashSet<String> = self
+            .store_ref()?
+            .entries_by_ids(account, &ids)?
+            .into_iter()
+            .map(|row| row.entry_id)
+            .collect();
         for entry in entries {
-            if self.store_ref()?.entry(account, &entry.id.0)?.is_some() {
+            if existing_by_id.contains(&entry.id.0) {
                 patches.push(IndexPatch::SetStarred {
                     entry_id: entry.id.0.clone(),
                     starred: true,

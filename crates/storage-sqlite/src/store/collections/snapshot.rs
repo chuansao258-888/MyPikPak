@@ -38,7 +38,7 @@ FROM local_collections c JOIN subtree s ON s.id = c.collection_id
 WHERE c.account_scope = ?1
 ORDER BY c.created_at, c.collection_id
 "#;
-            let mut stmt = tx.prepare(sql).map_err(fail)?;
+            let mut stmt = tx.prepare_cached(sql).map_err(fail)?;
             let nodes = stmt
                 .query_map(params![account, id], deleted_node)
                 .map_err(fail)?
@@ -56,7 +56,7 @@ ORDER BY c.created_at, c.collection_id
                 .filter_map(|(index, node)| (index != root_index).then_some(node))
                 .collect();
             let mut stmt = tx
-                .prepare(
+                .prepare_cached(
                     r#"
 SELECT i.collection_id, i.entry_id, i.added_at
 FROM local_collection_items i

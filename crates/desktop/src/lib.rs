@@ -239,14 +239,6 @@ pub fn run() {
             wiring::setup(app, boot_proxy.clone())
         })
         .on_window_event(|window, event| match event {
-            tauri::WindowEvent::Focused(true) if window.label() == "workspace" => {
-                let search = window
-                    .app_handle()
-                    .state::<wiring::AppState>()
-                    .search
-                    .clone();
-                tauri::async_runtime::spawn(async move { search.on_app_focused().await });
-            }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 windows::viewer::on_window_close_requested(window, api);
                 windows::workspace::on_close_requested(window, api);
@@ -273,6 +265,14 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     cloud.set_window_active(active).await;
                 });
+                if *focused {
+                    let search = window
+                        .app_handle()
+                        .state::<wiring::AppState>()
+                        .search
+                        .clone();
+                    tauri::async_runtime::spawn(async move { search.on_app_focused().await });
+                }
             }
             _ => {}
         })

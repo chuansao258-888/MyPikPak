@@ -63,6 +63,7 @@ impl PikPakAuth {
         browser: Arc<dyn LoginBrowser>,
         captcha: Arc<CaptchaService>,
     ) -> Self {
+        hub.set_captcha_service(&captcha);
         Self {
             inner: Arc::new(AuthInner {
                 http,
@@ -97,6 +98,7 @@ impl PikPakAuth {
             let _ = self.inner.revoke_access(&account.tokens.access).await;
         }
         self.inner.hub.clear().await;
+        self.inner.captcha.clear();
     }
 
     pub fn hub(&self) -> &Arc<TokenHub> {

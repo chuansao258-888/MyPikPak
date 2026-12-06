@@ -58,21 +58,33 @@ fn category_rank(category: EntryCategory) -> u8 {
 }
 
 pub fn natural_case_insensitive_cmp(left: &str, right: &str) -> Ordering {
-    let left = left.to_lowercase();
-    let right = right.to_lowercase();
-    let mut a = left.chars().peekable();
-    let mut b = right.chars().peekable();
+    let mut a = left
+        .char_indices()
+        .flat_map(|(index, ch)| ch.to_lowercase().map(move |lower| (lower, index)))
+        .peekable();
+    let mut b = right
+        .char_indices()
+        .flat_map(|(index, ch)| ch.to_lowercase().map(move |lower| (lower, index)))
+        .peekable();
     loop {
         match (a.peek().copied(), b.peek().copied()) {
-            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
-                let an = take_digits(&mut a);
-                let bn = take_digits(&mut b);
-                let order = an.len().cmp(&bn.len()).then_with(|| an.cmp(&bn));
+            (Some((x, ai)), Some((y, bi))) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let a_end = digit_run_end(left, ai);
+                let b_end = digit_run_end(right, bi);
+                while a.peek().is_some_and(|(ch, _)| ch.is_ascii_digit()) {
+                    a.next();
+                }
+                while b.peek().is_some_and(|(ch, _)| ch.is_ascii_digit()) {
+                    b.next();
+                }
+                let an = significant_digits(&left[ai..a_end]);
+                let bn = significant_digits(&right[bi..b_end]);
+                let order = an.len().cmp(&bn.len()).then_with(|| an.cmp(bn));
                 if order != Ordering::Equal {
                     return order;
                 }
             }
-            (Some(x), Some(y)) => {
+            (Some((x, _)), Some((y, _))) => {
                 a.next();
                 b.next();
                 let order = x.cmp(&y);
@@ -87,16 +99,21 @@ pub fn natural_case_insensitive_cmp(left: &str, right: &str) -> Ordering {
     }
 }
 
-fn take_digits(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
-    let mut digits = String::new();
-    while iter.peek().is_some_and(char::is_ascii_digit) {
-        digits.push(iter.next().expect("peeked digit"));
+fn digit_run_end(value: &str, start: usize) -> usize {
+    let bytes = value.as_bytes();
+    let mut end = start;
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        end += 1;
     }
-    let trimmed = digits.trim_start_matches('0');
-    if trimmed.is_empty() {
-        "0".into()
+    end
+}
+
+fn significant_digits(digits: &str) -> &str {
+    let significant = digits.trim_start_matches('0');
+    if significant.is_empty() {
+        "0"
     } else {
-        trimmed.into()
+        significant
     }
 }
 
@@ -144,6 +161,27 @@ mod tests {
         assert_eq!(
             names.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
             vec!["alpha", "Zoo", "file2", "FILE02", "file10"]
+        );
+    }
+
+    #[test]
+    fn natural_case_insensitive_cmp_preserves_order_and_leading_zeros() {
+        assert_eq!(
+            natural_case_insensitive_cmp("file2", "FILE10"),
+            Ordering::Less
+        );
+        assert_eq!(
+            natural_case_insensitive_cmp("file02", "file2"),
+            Ordering::Equal
+        );
+        assert_eq!(
+            natural_case_insensitive_cmp("file000", "file0"),
+            Ordering::Equal
+        );
+        assert_eq!(natural_case_insensitive_cmp("Ä2", "ä10"), Ordering::Less);
+        assert_eq!(
+            natural_case_insensitive_cmp("İ2", "i\u{307}2"),
+            Ordering::Equal
         );
     }
 }

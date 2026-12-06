@@ -219,7 +219,7 @@ impl SubmissionLedgerStore for SqliteTransferStore {
         id: &OperationId,
     ) -> Result<Option<Submission>, DomainError> {
         let (account, id) = (account.to_string(), id.clone());
-        self.call(move |conn| get_ledger(conn, &account, &id))
+        self.call_read(move |conn| get_ledger(conn, &account, &id))
             .map_err(|_| DomainError::StorageFailed)
     }
 
@@ -240,7 +240,7 @@ impl SubmissionLedgerStore for SqliteTransferStore {
         kind: OperationKind,
     ) -> Result<Vec<Submission>, DomainError> {
         let account = account.to_string();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut stmt = conn
                 .prepare(&format!(
                     "SELECT {LEDGER_FIELDS} FROM cloud_operation_ledger

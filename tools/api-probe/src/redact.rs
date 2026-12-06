@@ -41,44 +41,7 @@ fn kind(value: &Value) -> &'static str {
 /// worth keeping — but only when the guard below proves the text cannot be an echoed secret.
 /// The second item is the character count of a text the guard rejected, so the local log can prove
 /// *why* a reason was dropped without ever printing the reason itself.
-pub fn error_text(value: &Value) -> (Option<String>, Option<usize>) {
-    // PikPak answers a rejection in more than one slot depending on the service: an OAuth-style
-    // `error_description` (often empty), a gateway `error_details[]`, or a plain `message`.
-    let raw = [
-        "error_description",
-        "message",
-        "error_details/0/detail",
-        "error_details/0/message",
-    ]
-    .iter()
-    .filter_map(|key| value.pointer(&format!("/{key}")).and_then(Value::as_str))
-    .map(str::trim)
-    .find(|text| !text.is_empty());
-    let Some(raw) = raw else {
-        return (None, None);
-    };
-    let flat: String = raw
-        .chars()
-        .map(|ch| {
-            if matches!(ch, '\n' | '\r' | '\t') {
-                ' '
-            } else {
-                ch
-            }
-        })
-        .collect();
-    // Rejection instead of partial keep: an echoed token, cookie or opaque id always carries a long
-    // alphanumeric run, which a validation message (in any script) never does.
-    let looks_safe = flat.chars().count() <= 160
-        && !flat.chars().any(char::is_control)
-        && !flat
-            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
-            .any(|part| part.chars().count() >= 24);
-    match looks_safe {
-        true => (Some(flat), None),
-        false => (None, Some(raw.chars().count())),
-    }
-}
+pub use mypikpak_provider_pikpak::redact::error_text;
 #[cfg(test)]
 mod tests {
     use super::*;

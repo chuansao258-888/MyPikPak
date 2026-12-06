@@ -75,7 +75,12 @@ impl Planes {
             proxied(b, rule)?.build().map_err(|_| ProxyBuildError)
         }
         Ok(ClientSet {
-            json: client(rule, Some(Duration::from_secs(20)), None, None)?,
+            json: client(
+                rule,
+                Some(Duration::from_secs(20)),
+                Some(Duration::from_secs(10)),
+                None,
+            )?,
             content: client(
                 rule,
                 None,
@@ -86,9 +91,14 @@ impl Planes {
                 rule,
                 Some(Duration::from_secs(600)),
                 Some(Duration::from_secs(15)),
+                Some(Duration::from_secs(60)),
+            )?,
+            web_config: client(
+                rule,
+                Some(Duration::from_secs(10)),
+                Some(Duration::from_secs(5)),
                 None,
             )?,
-            web_config: client(rule, Some(Duration::from_secs(10)), None, None)?,
         })
     }
     #[cfg(test)]

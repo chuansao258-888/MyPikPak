@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use mypikpak_core::duplicates::DuplicatesStore;
 use mypikpak_domain::{
     drive::EntryId,
@@ -10,6 +8,8 @@ use mypikpak_domain::{
     error::DomainError,
 };
 use rusqlite::{OptionalExtension, params, params_from_iter, types::Value};
+
+use super::search::labels::resolve_location_labels;
 
 use super::SqliteTransferStore;
 
@@ -49,7 +49,7 @@ impl SqliteTransferStore {
                     "SELECT
                        (SELECT COUNT(*) FROM search_index_entries INDEXED BY idx_search_entries_files
                         WHERE account_scope=?1 AND generation=?2 AND entry_kind='file'),
-                       (SELECT COUNT(*) FROM search_index_entries INDEXED BY idx_search_entries_content_hash
+                       (SELECT COUNT(*) FROM search_index_entries
                         WHERE account_scope=?1 AND generation=?2 AND entry_kind='file'
                           AND content_hash IS NOT NULL)",
                     params![account, generation],
@@ -103,12 +103,9 @@ impl SqliteTransferStore {
                         });
                     }
                     let first = values.len() + 1;
-                    values.extend(ids.iter().map(|id| Value::Text(id.0.clone())));
-                    let placeholders = (first..first + ids.len())
-                        .map(|index| format!("?{index}"))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    scope_filter = format!(" AND e.entry_id IN ({placeholders})");
+                    let encoded_ids = ids.iter().map(|id| json_string(&id.0)).collect::<Vec<_>>().join(",");
+                    values.push(Value::Text(format!("[{encoded_ids}]")));
+                    scope_filter = format!(" AND e.entry_id IN (SELECT value FROM json_each(?{first}))");
                 }
             }
             let min_parameter = values.len() + 1;
@@ -136,13 +133,16 @@ impl SqliteTransferStore {
                     .join(",");
                 format!(" AND e.category IN ({placeholders})")
             };
-            // Both forced indexes are partial over hashed positive-size files;
-            // the aggregate and row lookup therefore inherit those predicates.
+            let aggregate_index = if matches!(query.scope, DuplicateScope::All) {
+                " INDEXED BY idx_search_entries_content_hash"
+            } else {
+                ""
+            };
             let sql = format!(
                 "{cte} duplicate_groups AS (
                    SELECT e.content_hash,e.size_bytes
                        ,COUNT(*) AS entries_count
-                   FROM search_index_entries e INDEXED BY idx_search_entries_content_hash
+                   FROM search_index_entries e{aggregate_index}
                    WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='file'
                      AND e.content_hash IS NOT NULL AND e.size_bytes>0
                      AND e.size_bytes>=?{min_parameter}{scope_filter}{category_filter}
@@ -154,20 +154,20 @@ impl SqliteTransferStore {
                  SELECT e.entry_id,e.parent_id,e.display_name,g.content_hash,g.size_bytes,g.entries_count,
                         e.modified_at,e.created_at,e.starred,COALESCE(mc.memberships,0)
                  FROM duplicate_groups g
-                 CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_content_hash_rows
+                 CROSS JOIN search_index_entries e
                  LEFT JOIN membership_counts mc ON mc.entry_id=e.entry_id"
             );
             let sql = format!(
                 "{sql} WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='file'
                    AND e.content_hash=g.content_hash AND e.size_bytes=g.size_bytes
-                   {scope_filter}{category_filter}"
+                   {scope_filter}{category_filter}
+                 ORDER BY g.content_hash, g.size_bytes"
             );
             let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
             let mut rows = statement
                 .query(params_from_iter(values.iter()))
                 .map_err(|_| storage_error())?;
             let mut result_groups: Vec<DuplicateGroup> = Vec::new();
-            let mut parents_needed = false;
             while let Some(row) = rows.next().map_err(|_| storage_error())? {
                 let hash = row
                     .get_ref(3)
@@ -186,7 +186,6 @@ impl SqliteTransferStore {
                     });
                 }
                 let parent_id: Option<String> = row.get(1).map_err(|_| storage_error())?;
-                parents_needed |= parent_id.is_some();
                 result_groups.last_mut().expect("group was just created").entries.push(
                     DuplicateEntry {
                         id: EntryId(row.get(0).map_err(|_| storage_error())?),
@@ -203,37 +202,23 @@ impl SqliteTransferStore {
             drop(rows);
             drop(statement);
 
-            let mut parents = HashMap::new();
-            if parents_needed {
-                let mut parent_statement = conn
-                    .prepare("SELECT entry_id,parent_id,display_name FROM search_index_entries WHERE account_scope=?1 AND generation=?2")
-                    .map_err(|_| storage_error())?;
-                let parent_rows = parent_statement
-                    .query_map(params![account, generation], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, String>(2)?))
-                    })
-                    .map_err(|_| storage_error())?;
-                for row in parent_rows {
-                    let (id, parent, name) = row.map_err(|_| storage_error())?;
-                    parents.insert(id, (parent, name));
-                }
+            let parent_ids = result_groups
+                .iter()
+                .flat_map(|group| group.entries.iter().map(|entry| entry.parent_id.as_ref().map(|id| id.0.clone())))
+                .collect::<Vec<_>>();
+            let labels = resolve_location_labels(conn, &account, generation, &parent_ids)?;
+            let mut labels = labels.into_iter();
+            for entry in result_groups.iter_mut().flat_map(|group| &mut group.entries) {
+                let label = labels.next().expect("one label per duplicate entry");
+                entry.parent_path = label
+                    .strip_prefix("全部文件/")
+                    .unwrap_or_default()
+                    .split('/')
+                    .collect::<Vec<_>>()
+                    .join(" / ");
             }
 
             for group in &mut result_groups {
-                for entry in &mut group.entries {
-                    if let Some(parent_id) = entry.parent_id.as_ref() {
-                        let mut components = Vec::new();
-                        let mut parent = Some(parent_id.0.as_str());
-                        for _ in 0..64 {
-                            let Some(id) = parent else { break };
-                            let Some((next, name)) = parents.get(id) else { break };
-                            components.push(name.as_str());
-                            parent = next.as_deref();
-                        }
-                        components.reverse();
-                        entry.parent_path = components.join(" / ");
-                    }
-                }
                 group.entries.sort_by(|left, right| {
                     (left.created_at_ms.is_none(), left.created_at_ms, &left.id.0)
                         .cmp(&(right.created_at_ms.is_none(), right.created_at_ms, &right.id.0))
@@ -265,4 +250,26 @@ impl DuplicatesStore for SqliteTransferStore {
     ) -> Result<DuplicateResult, DomainError> {
         self.store_duplicates(account, query)
     }
+}
+
+fn json_string(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len() + 2);
+    encoded.push('"');
+    for character in value.chars() {
+        match character {
+            '"' => encoded.push_str("\\\""),
+            '\\' => encoded.push_str("\\\\"),
+            '\u{08}' => encoded.push_str("\\b"),
+            '\u{0c}' => encoded.push_str("\\f"),
+            '\n' => encoded.push_str("\\n"),
+            '\r' => encoded.push_str("\\r"),
+            '\t' => encoded.push_str("\\t"),
+            control if control.is_control() => {
+                encoded.push_str(&format!("\\u{:04x}", control as u32))
+            }
+            other => encoded.push(other),
+        }
+    }
+    encoded.push('"');
+    encoded
 }

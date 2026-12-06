@@ -53,22 +53,6 @@ fn sort_key_to_drive_entry(key: &SearchSortKey) -> DriveEntry {
     }
 }
 
-fn indexed_to_drive_entry(row: &IndexedRow) -> DriveEntry {
-    DriveEntry {
-        width: None,
-        height: None,
-        id: EntryId(row.entry_id.clone()),
-        name: row.display_name.clone(),
-        kind: row.entry_kind,
-        category: row.category,
-        size_bytes: row.size_bytes,
-        content_hash: row.content_hash.clone(),
-        modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
-        created_at: None,
-        starred: row.starred,
-    }
-}
-
 fn load_bounded_candidates(
     conn: &rusqlite::Connection,
     account: &str,
@@ -270,17 +254,62 @@ fn page_in_order(
     hydrate_rows(conn, account, generation, page_raw)
 }
 
+fn indexed_category_rank(category: mypikpak_domain::drive::EntryCategory) -> u8 {
+    use mypikpak_domain::drive::EntryCategory;
+    match category {
+        EntryCategory::Folder => 0,
+        EntryCategory::Video => 1,
+        EntryCategory::Image => 2,
+        EntryCategory::Audio => 3,
+        EntryCategory::Doc => 4,
+        EntryCategory::Archive => 5,
+        EntryCategory::Other => 6,
+    }
+}
+
+fn compare_indexed(left: &IndexedRow, right: &IndexedRow, sort: SearchSortSpec) -> Ordering {
+    use mypikpak_domain::drive::{EntryKind, SortDirection, SortField};
+    let folder_order = if sort.folders_first {
+        match (left.entry_kind, right.entry_kind) {
+            (EntryKind::Folder, EntryKind::File) => Ordering::Less,
+            (EntryKind::File, EntryKind::Folder) => Ordering::Greater,
+            _ => Ordering::Equal,
+        }
+    } else {
+        Ordering::Equal
+    };
+    if folder_order != Ordering::Equal {
+        return folder_order;
+    }
+    let field_order = match sort.field {
+        SortField::Name => mypikpak_domain::drive_sort::natural_case_insensitive_cmp(
+            &left.display_name,
+            &right.display_name,
+        ),
+        SortField::ModifiedAt => left.modified_at_ms.cmp(&right.modified_at_ms),
+        SortField::SizeBytes => left.size_bytes.cmp(&right.size_bytes),
+    };
+    let field_order = if sort.direction == SortDirection::Asc {
+        field_order
+    } else {
+        field_order.reverse()
+    };
+    field_order
+        .then_with(|| {
+            indexed_category_rank(left.category).cmp(&indexed_category_rank(right.category))
+        })
+        .then_with(|| {
+            mypikpak_domain::drive_sort::natural_case_insensitive_cmp(
+                &left.display_name,
+                &right.display_name,
+            )
+        })
+        .then_with(|| left.entry_id.cmp(&right.entry_id))
+}
+
 fn merge_in_order(rows: &mut [IndexedRow], sort: SearchSortSpec, order: PageOrder) {
     match order {
-        PageOrder::UserSort => rows.sort_by(|a, b| {
-            compare_entries(
-                &indexed_to_drive_entry(a),
-                &indexed_to_drive_entry(b),
-                sort.field,
-                sort.direction,
-                sort.folders_first,
-            )
-        }),
+        PageOrder::UserSort => rows.sort_by(|a, b| compare_indexed(a, b, sort)),
         PageOrder::NewestFirst => rows.sort_by(|a, b| {
             b.modified_at_ms
                 .unwrap_or(-1)

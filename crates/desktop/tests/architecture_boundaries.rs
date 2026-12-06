@@ -74,6 +74,27 @@ fn cargo_workspace_members_and_dependency_edges() {
     );
     for package in packages {
         let name = package["name"].as_str().unwrap();
+        if name == "mypikpak-desktop" {
+            let tauri = package["dependencies"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|dep| {
+                    dep["name"].as_str() == Some("tauri")
+                        && dep.get("kind").and_then(|kind| kind.as_str()) != Some("dev")
+                })
+                .expect("mypikpak-desktop normal tauri dependency");
+            let features: Vec<_> = tauri["features"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|feature| feature.as_str())
+                .collect();
+            assert!(
+                !features.contains(&"test"),
+                "mypikpak-desktop's normal tauri dependency must not enable the \"test\" feature"
+            );
+        }
         let allowed: &[&str] = match name {
             "mypikpak-domain" => &["serde", "specta", "serde_json"],
             "mypikpak-core" => &[
@@ -131,7 +152,6 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "mypikpak-domain",
                 "getrandom",
                 "keyring",
-                "md5",
                 "reqwest",
                 "rpassword",
                 "serde",
@@ -256,6 +276,7 @@ fn violations(
                 ]
                 .into_iter()
                 .any(has),
+                "provider-pikpak" => ["tauri", "rusqlite", "windows_sys"].into_iter().any(has),
                 "core" => {
                     io() || (own == "ledger"
                         && path.first().is_some_and(|part| part == "crate")
@@ -319,6 +340,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
         "domain",
         "core",
         "provider-fake",
+        "provider-pikpak",
         "storage-sqlite",
         "desktop",
     ] {
@@ -469,6 +491,13 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "provider-fake",
             "trash.rs",
             "fn f() { std::env::var(\"MYPIKPAK_FAKE_SCENARIO\"); }",
+        ),
+        ("provider-pikpak", "lib.rs", "use tauri::Manager;"),
+        ("provider-pikpak", "lib.rs", "use rusqlite::Connection;"),
+        (
+            "provider-pikpak",
+            "lib.rs",
+            "use windows_sys::Win32::Foundation::HINSTANCE;",
         ),
     ] {
         assert!(

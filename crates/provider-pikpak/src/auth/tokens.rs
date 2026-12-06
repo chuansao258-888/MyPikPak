@@ -1,5 +1,5 @@
 use std::{
-    sync::Arc,
+    sync::{Arc, Mutex as StdMutex, Weak},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 use crate::{
+    auth::captcha::CaptchaService,
     http_port::{HttpPort, HttpRequest},
     identity::Identity,
     transport::SecretText,
@@ -294,6 +295,7 @@ pub struct TokenHub {
     store: Option<Arc<dyn CredentialStore>>,
     clock: Arc<dyn ClockSec>,
     inner: Mutex<Option<HubAccount>>,
+    captcha: StdMutex<Option<Weak<CaptchaService>>>,
 }
 
 impl std::fmt::Debug for TokenHub {
@@ -313,16 +315,37 @@ impl TokenHub {
             store,
             clock,
             inner: Mutex::new(None),
+            captcha: StdMutex::new(None),
         }
     }
 
     pub async fn adopt(&self, tokens: Tokens, label: String) {
         let scope = user_id_from_access_token(&tokens.access);
-        *self.inner.lock().await = Some(HubAccount {
+        let mut inner = self.inner.lock().await;
+        let changed = inner.as_ref().is_some_and(|current| current.scope != scope);
+        *inner = Some(HubAccount {
             tokens,
             scope,
             label,
         });
+        drop(inner);
+        if changed
+            && let Some(captcha) = self
+                .captcha
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_ref()
+                .and_then(Weak::upgrade)
+        {
+            captcha.clear();
+        }
+    }
+
+    pub(crate) fn set_captcha_service(&self, captcha: &Arc<CaptchaService>) {
+        *self
+            .captcha
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Arc::downgrade(captcha));
     }
 
     pub async fn snapshot(&self) -> Option<HubAccount> {

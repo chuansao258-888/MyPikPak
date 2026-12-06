@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
@@ -24,6 +25,7 @@ const MAX_READ_ATTEMPTS: u8 = 3;
 const RETRY_INITIAL_DELAY_MS: u64 = 100;
 const RETRY_MAX_DELAY_MS: u64 = 2_000;
 const TOKEN_SCOPE_CAP: usize = 4_096;
+static RETRY_JITTER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 pub(crate) const ROOT_LABEL: &str = "全部文件";
 
 /// One `/drive/v1/files` page: rows that survived decoding plus the
@@ -219,6 +221,11 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         for attempt in 0..MAX_READ_ATTEMPTS {
             let response = match self.transport.send(request.clone()).await {
                 Ok(response) => response,
+                Err(_) if attempt + 1 < MAX_READ_ATTEMPTS => {
+                    self.sleeper.sleep(jittered_delay(delay, attempt)).await;
+                    delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
+                    continue;
+                }
                 Err(_) => return Err((DomainError::NetworkFailed, None)),
             };
             let retryable = matches!(response.status, 429 | 500 | 502 | 503 | 504 | 509);
@@ -451,5 +458,62 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             })
         })
         .await
+    }
+}
+
+fn jittered_delay(delay_ms: u64, attempt: u8) -> u64 {
+    // Spread retries deterministically without shared RNG state or a dependency.
+    let spread = delay_ms / 5;
+    let sequence = RETRY_JITTER_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let mixed = sequence
+        .wrapping_add(u64::from(attempt))
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    delay_ms
+        .saturating_sub(spread)
+        .saturating_add(mixed % (spread + 1))
+}
+
+#[cfg(test)]
+mod ba18_tests {
+    use super::*;
+    use crate::transport::{TransportError, TransportFuture};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct RetryTransport(AtomicUsize);
+    impl ApiTransport for RetryTransport {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Err(TransportError)
+                } else {
+                    Ok(ApiResponse {
+                        status: 200,
+                        body: Value::Null,
+                    })
+                }
+            })
+        }
+    }
+
+    struct NoWait;
+    impl Sleeper for NoWait {
+        fn sleep<'a>(
+            &'a self,
+            _millis: u64,
+        ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+            Box::pin(async {})
+        }
+    }
+
+    #[tokio::test]
+    async fn read_detailed_retries_transport_error() {
+        let transport = RetryTransport(AtomicUsize::new(0));
+        let client = Client::with_sleeper(transport, NoWait);
+        let response = client
+            .read_detailed(request("GET", "/read", vec![], None))
+            .await
+            .unwrap();
+        assert_eq!(response.status, 200);
+        assert_eq!(client.transport.0.load(Ordering::SeqCst), 2);
     }
 }

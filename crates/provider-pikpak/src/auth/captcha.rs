@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicU64, Ordering},
+    sync::{Arc, Mutex as StdMutex, Weak},
+};
 
 use mypikpak_core::session::PortFuture;
 use mypikpak_domain::error::DomainError;
@@ -195,7 +199,9 @@ pub struct CaptchaService {
     device_id: String,
     clock: Arc<dyn ClockSec>,
     challenge: Option<Arc<dyn ChallengeSolver>>,
-    entries: Mutex<HashMap<String, Entry>>,
+    entries: StdMutex<HashMap<String, Entry>>,
+    flights: StdMutex<HashMap<String, Weak<Mutex<()>>>>,
+    generation: AtomicU64,
 }
 
 fn meta_is_empty(meta: &Value) -> bool {
@@ -229,7 +235,9 @@ impl CaptchaService {
             device_id,
             clock,
             challenge,
-            entries: Mutex::new(HashMap::new()),
+            entries: StdMutex::new(HashMap::new()),
+            flights: StdMutex::new(HashMap::new()),
+            generation: AtomicU64::new(0),
         }
     }
 
@@ -245,43 +253,98 @@ impl CaptchaService {
         access_token: &str,
         meta: Option<&Value>,
     ) -> Result<String, DomainError> {
-        let mut entries = self.entries.lock().await;
         let key = cache_key(action, meta);
-        let now = self.clock.now_secs();
-        if let Some(entry) = entries.get(&key)
-            && entry.expires_at > now
-        {
-            return Ok(entry.token.clone());
+        if let Some(token) = self.cached_token(&key) {
+            return Ok(token);
         }
-        let previous = entries
+        let flight = self.flight_lock(&key);
+        let _guard = flight.lock().await;
+        if let Some(token) = self.cached_token(&key) {
+            return Ok(token);
+        }
+        let previous = self
+            .entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
             .get(&key)
             .map(|entry| entry.token.clone())
             .unwrap_or_default();
-        let (token, expires_in) = self
-            .init(action, access_token, &previous, meta)
-            .await
-            .inspect_err(|_| {
-                entries.remove(&key);
-            })?;
-        entries.insert(
-            key,
-            Entry {
-                token: token.clone(),
-                expires_at: now.saturating_add(expires_in.saturating_sub(30)),
-            },
-        );
+        let generation = self.generation.load(Ordering::Acquire);
+        let (token, expires_in) = match self.init(action, access_token, &previous, meta).await {
+            Ok(result) => result,
+            Err(error) => {
+                self.entries
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .remove(&key);
+                return Err(error);
+            }
+        };
+        let mut entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if self.generation.load(Ordering::Acquire) == generation {
+            entries.insert(
+                key,
+                Entry {
+                    token: token.clone(),
+                    expires_at: self
+                        .clock
+                        .now_secs()
+                        .saturating_add(expires_in.saturating_sub(30)),
+                },
+            );
+        }
         Ok(token)
     }
 
     pub async fn invalidate(&self, action: &str) {
-        self.entries.lock().await.remove(action);
+        self.entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(action);
     }
 
     pub async fn invalidate_meta(&self, action: &str, meta: &Value) {
         self.entries
             .lock()
-            .await
+            .unwrap_or_else(|error| error.into_inner())
             .remove(&cache_key(action, Some(meta)));
+    }
+
+    pub fn clear(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        self.entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
+    }
+
+    fn cached_token(&self, key: &str) -> Option<String> {
+        let now = self.clock.now_secs();
+        self.entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(key)
+            .filter(|entry| entry.expires_at > now)
+            .map(|entry| entry.token.clone())
+    }
+
+    fn flight_lock(&self, key: &str) -> Arc<Mutex<()>> {
+        let mut flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        flights.retain(|_, weak| weak.strong_count() > 0);
+        match flights.get(key).and_then(Weak::upgrade) {
+            Some(existing) => existing,
+            None => {
+                let fresh = Arc::new(Mutex::new(()));
+                flights.insert(key.to_owned(), Arc::downgrade(&fresh));
+                fresh
+            }
+        }
     }
 
     async fn init(

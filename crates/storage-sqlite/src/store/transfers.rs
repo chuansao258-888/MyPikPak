@@ -82,7 +82,7 @@ impl TransferStore for SqliteTransferStore {
     ) -> Result<Option<TransferRequestRecord>, StorageError> {
         let account = account.to_string();
         let request_id = request_id.to_string();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let header = conn
                 .query_row(
                     "SELECT request_digest, created_at FROM transfer_requests
@@ -194,9 +194,9 @@ impl TransferStore for SqliteTransferStore {
 
     fn load_account(&self, account: &str) -> Result<Vec<TransferTask>, StorageError> {
         let account = account.to_string();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut statement = conn
-                .prepare(&format!(
+                .prepare_cached(&format!(
                     "SELECT {TRANSFER_COLUMNS} FROM transfers
                      WHERE account_scope = ?1 ORDER BY created_at, transfer_id"
                 ))
@@ -324,9 +324,9 @@ impl TransferStore for SqliteTransferStore {
 
     fn load_segments(&self, id: &TransferId) -> Result<Vec<SegmentCheckpoint>, StorageError> {
         let id = id.0.clone();
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut statement = conn
-                .prepare(
+                .prepare_cached(
                     "SELECT segment_index, start_offset, end_offset, downloaded_bytes
                      FROM transfer_segments
                      WHERE transfer_id = ?1

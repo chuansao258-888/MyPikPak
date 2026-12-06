@@ -1,8 +1,11 @@
 mod search_common;
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering::Relaxed},
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
+    time::Duration,
 };
 
 use mypikpak_core::{
@@ -326,20 +329,23 @@ async fn failed_generation_with_non_interrupted_error_retried_once_per_sign_in()
 
     // First sign-in retries the failed generation once (and fails because call #1 fails).
     h.service.clone().on_sign_in(&sid1);
-    for _ in 0..30 {
-        tokio::task::yield_now().await;
+    // BA-10: the failed-generation bookkeeping waits on the blocking pool, so
+    // wait on a bounded real clock instead of a fixed yield count.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !(source.calls.load(Relaxed) == 1
+        && h.service.clone().status(&sid1).unwrap().phase == SearchIndexPhase::Failed)
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "failed generation did not settle"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert_eq!(source.calls.load(Relaxed), 1);
-    assert_eq!(
-        h.service.clone().status(&sid1).unwrap().phase,
-        SearchIndexPhase::Failed
-    );
 
     // Repeating on_sign_in or status in the same sign-in does NOT retry again.
     h.service.clone().on_sign_in(&sid1);
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(source.calls.load(Relaxed), 1);
 
     // Next sign-in (new session) retries once and succeeds.
@@ -352,11 +358,13 @@ async fn failed_generation_with_non_interrupted_error_retried_once_per_sign_in()
         .unwrap();
     let sid2 = h.login("acc-retry").await;
     h.service.clone().on_sign_in(&sid2);
-    for _ in 0..40 {
-        if h.service.clone().status(&sid2).unwrap().phase == SearchIndexPhase::Active {
-            break;
-        }
-        tokio::task::yield_now().await;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while h.service.clone().status(&sid2).unwrap().phase != SearchIndexPhase::Active {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "retried generation did not settle"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert_eq!(source.calls.load(Relaxed), 2);
     assert_eq!(

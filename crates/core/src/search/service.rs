@@ -83,7 +83,7 @@ pub struct SearchService {
     pub(super) clock: Arc<dyn SearchClock>,
     pub(super) display_store: Option<Arc<dyn crate::drive::FolderDisplayStore>>,
     pub(super) state: Arc<Mutex<ServiceState>>,
-    pub(super) mutation_gate: Mutex<()>,
+    pub(super) mutation_gate: Arc<Mutex<()>>,
     /// Serializes build starts without holding `state` across storage I/O.
     pub(super) build_start: Mutex<()>,
     pub(super) cache_bytes_service: Mutex<Weak<SearchService>>,
@@ -111,7 +111,7 @@ impl SearchService {
             clock,
             display_store: None,
             state: Arc::new(Mutex::new(ServiceState::default())),
-            mutation_gate: Mutex::new(()),
+            mutation_gate: Arc::new(Mutex::new(())),
             build_start: Mutex::new(()),
             cache_bytes_service: Mutex::new(Weak::new()),
             cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
@@ -274,17 +274,18 @@ impl SearchService {
         let snapshot = self.status_snapshot(expected_session_id)?;
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         let record = self.store_ref()?.status(&account)?;
+        let build_live = self
+            .state
+            .lock()
+            .unwrap()
+            .building
+            .as_ref()
+            .is_some_and(|build| build.account == account);
         let needs_resume = record
             .latest
             .as_ref()
             .is_some_and(|latest| latest.state == GenerationState::Building)
-            && !self
-                .state
-                .lock()
-                .unwrap()
-                .building
-                .as_ref()
-                .is_some_and(|build| build.account == account);
+            && !build_live;
         if (snapshot.phase == SearchIndexPhase::NotBuilt || needs_resume)
             && self.source.is_some()
             && !self.is_auto_build_suppressed(&account)
@@ -312,7 +313,10 @@ impl SearchService {
                 let _ = self.start_build(expected_session_id);
                 return self.status_snapshot(expected_session_id);
             }
-            if active.sync_time.is_some() {
+            // BA-10: an L3 run while a build is still registered (including
+            // its async activation finalization) is redundant and can race
+            // the activation; let the build's own catch-up serve.
+            if active.sync_time.is_some() && !build_live {
                 self.trigger_l3_for_account(&account);
             }
         }

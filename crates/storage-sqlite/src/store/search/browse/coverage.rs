@@ -220,7 +220,7 @@ impl SqliteTransferStore {
                 return Ok(Vec::new());
             }
             let sql = format!(
-                "SELECT {ROW_COLUMNS} FROM search_index_entries
+                "SELECT {ROW_COLUMNS} FROM search_index_entries INDEXED BY idx_search_entries_parent
                  WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3"
             );
             let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;

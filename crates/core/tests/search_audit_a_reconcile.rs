@@ -201,3 +201,60 @@ async fn brw_b09a_filtered_starred_crawl_preserves_other_category_stars() {
             .is_some_and(|row| row.starred)
     );
 }
+
+#[tokio::test]
+async fn reconcile_starred_batches_entry_lookups() {
+    let account: AccountScope = "acc-ba14-starred-batch".to_owned();
+    let h = Harness::new(Arc::new(ProgrammableSource::default()));
+    let sid = h.login(&account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+
+    let inner = Arc::new(Recorded::default());
+    inner.queue_facet(DrivePage {
+        items: vec![
+            video("batch-1", "one.mp4"),
+            video("batch-2", "two.mp4"),
+            video("batch-3", "three.mp4"),
+        ],
+        next_cursor: None,
+    });
+    let observed = ObservedDriveRemote::new(inner.clone(), h.service.clone());
+    let query = DriveFacetQuery {
+        facet: DriveFacet::Starred,
+        filter_category: FilterCategory::All,
+        sort_field: SortField::Name,
+        sort_direction: SortDirection::Asc,
+        cursor: None,
+    };
+
+    let batch_calls_before = h
+        .store
+        .entries_by_ids_calls
+        .load(std::sync::atomic::Ordering::Relaxed);
+
+    observed.list_facet(&account, &query).await.unwrap();
+    for _ in 0..40 {
+        if h.store
+            .entries_by_ids_calls
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > batch_calls_before
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(
+        h.store
+            .entries_by_ids_calls
+            .load(std::sync::atomic::Ordering::Relaxed)
+            - batch_calls_before,
+        1,
+        "BA-14/BA-09: the starred reconcile must read its rows in one batch"
+    );
+    assert_eq!(
+        h.store.entries_by_ids_batch_sizes.lock().unwrap().last(),
+        Some(&3),
+        "the single batch carries every crawled star"
+    );
+}

@@ -50,7 +50,7 @@ impl SqliteTransferStore {
                 values.push(Value::Text(account.clone()));
                 values.push(Value::Integer(generation));
                 values.extend(chunk.iter().cloned().map(Value::Text));
-                let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
+                let mut statement = conn.prepare_cached(&sql).map_err(|_| storage_error())?;
                 let rows = statement
                     .query_map(params_from_iter(values), |row| {
                         Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
@@ -69,7 +69,7 @@ impl SqliteTransferStore {
                     continue;
                 }
                 let mut statement = conn
-                    .prepare(
+                    .prepare_cached(
                         "SELECT entry_id, display_name FROM search_index_entries
                          INDEXED BY idx_search_entries_parent
                          WHERE account_scope = ?1 AND generation = ?2 AND parent_id IS ?3",

@@ -8,7 +8,7 @@ use mypikpak_domain::{
 use crate::settings::{
     SettingsService,
     ports::{LoginItemPort, MagnetProtocolPort, StoredPreferenceValue},
-    registry::{PREFERENCE_VERSION, scope_for},
+    registry::scope_for,
 };
 
 /// MAG-1e: the OS-bound surfaces (login Run value, `magnet:` protocol) share one
@@ -59,14 +59,8 @@ impl SettingsService {
         let scope = scope_for(key);
         let now = self.clock.now_ms();
         if self
-            .store
-            .put(
-                &scope,
-                key,
-                &StoredPreferenceValue::Bool(enabled),
-                PREFERENCE_VERSION,
-                now,
-            )
+            .put_preference(scope, key, StoredPreferenceValue::Bool(enabled), now)
+            .await
             .is_err()
         {
             let _ = target.set(old_enabled).await;

@@ -202,6 +202,10 @@ fn extract_detail_params(params: Option<&Value>) -> (Option<String>, Option<Stri
 pub fn decode_detail(value: &Value) -> Result<DriveEntryDetail, WireDecodeError> {
     let wire: FileWire =
         serde_json::from_value(value.clone()).map_err(|_| WireDecodeError::Invalid)?;
+    decode_detail_wire(wire)
+}
+
+pub fn decode_detail_wire(wire: FileWire) -> Result<DriveEntryDetail, WireDecodeError> {
     let entry = decode_entry(&wire)?;
     let (add_source, source_link) = extract_detail_params(wire.params.as_ref());
     Ok(DriveEntryDetail {

@@ -28,7 +28,7 @@ impl mypikpak_core::collections::CollectionTreeStore for SqliteTransferStore {
         self.call_search(move |conn| {
             let tx = conn.transaction().map_err(fail)?;
             if let Some(ref id) = parent {
-                get_node(&tx, &account, id)?;
+                ensure_collection_exists(&tx, &account, id)?;
             }
             let id: String = tx
                 .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
@@ -87,7 +87,7 @@ impl mypikpak_core::collections::CollectionTreeStore for SqliteTransferStore {
                 params![account, id], |row| row.get(0),
             ).optional().map_err(fail)?.ok_or(DomainError::InvalidInput)?;
             if let Some(parent_id) = parent.as_deref() {
-                get_node(&tx, &account, parent_id)?;
+                ensure_collection_exists(&tx, &account, parent_id)?;
                 let cycle: bool = tx.query_row(
                     "WITH RECURSIVE subtree(id) AS (
                        SELECT collection_id FROM local_collections WHERE account_scope=?1 AND collection_id=?2

@@ -1,4 +1,7 @@
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+};
 
 use mypikpak_domain::{
     drive::{DriveEntry, DriveListQuery, DrivePage, EntryCategory, EntryId, FolderStats},
@@ -167,20 +170,13 @@ impl SearchService {
         self.clock.sleep(milliseconds).await;
     }
 
-    pub(crate) fn reconcile_folder(
+    pub(crate) async fn reconcile_folder(
         &self,
         account: &AccountScope,
         parent_id: Option<&EntryId>,
         entries: &[DriveEntry],
         epoch_before: u64,
     ) -> Result<bool, DomainError> {
-        let _gate = self.mutation_gate.lock().unwrap();
-        {
-            let state = self.state.lock().unwrap();
-            if state.mutation_epoch != epoch_before || state.activations_in_flight != 0 {
-                return Ok(false);
-            }
-        }
         let indexed = entries
             .iter()
             .map(|entry| IndexedEntry {
@@ -205,20 +201,90 @@ impl SearchService {
                 uploaded: None,
             })
             .collect();
-        self.apply_changes_under_gate(
-            account,
-            vec![IndexPatch::ReconcileParent {
-                parent_id: parent_id.map(|id| id.0.clone()),
-                entries: indexed,
-            }],
-            None,
-        )?;
-        self.store_ref()?.mark_folder_coverage(
-            account,
-            parent_id.map(|id| id.0.as_str()),
-            true,
-            Some(self.now_ms()),
-        )?;
+        let parent = parent_id.map(|id| id.0.clone());
+        let account = account.clone();
+        let account_for_commit = account.clone();
+        let parent_for_commit = parent.clone();
+        let patch = IndexPatch::ReconcileParent {
+            parent_id: parent.clone(),
+            entries: indexed,
+        };
+        let state = Arc::clone(&self.state);
+        let gate = Arc::clone(&self.mutation_gate);
+        let store = self.store_ref()?.clone();
+        let drive_change = self.drive_change_for_patches(&account, std::slice::from_ref(&patch));
+        let now_ms = self.now_ms();
+        let monotonic_ms = self.monotonic_ms();
+        let committed = tokio::task::spawn_blocking(move || {
+            let _gate = gate.lock().unwrap();
+            {
+                let state = state.lock().unwrap();
+                // BA-10: activation is now async, so `activations_in_flight`
+                // stays set briefly after the generation swap. The epoch fence
+                // alone supersedes a crawl overtaken by an activation that
+                // began after it (that activation bumps `mutation_epoch`); the
+                // patch is still logged to the building generation below, so
+                // one that began before the crawl survives either ordering.
+                if state.mutation_epoch != epoch_before {
+                    return Ok(false);
+                }
+            }
+            let has_active = store.status(&account_for_commit)?.active.is_some();
+            {
+                let mut state = state.lock().unwrap();
+                state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                state.stats_cache.clear();
+                state
+                    .reconcile_cooldowns
+                    .retain(|(scope, _), _| scope != &account_for_commit);
+                if let Some(build) = state
+                    .building
+                    .as_ref()
+                    .filter(|build| build.account == account_for_commit)
+                {
+                    build.patch_log.lock().unwrap().push(patch.clone());
+                }
+                if !has_active {
+                    let l2 = state
+                        .l2_entries
+                        .entry(account_for_commit.clone())
+                        .or_default();
+                    crate::search::incremental::changes_since::apply_l2_patches(
+                        l2,
+                        std::slice::from_ref(&patch),
+                    );
+                }
+            }
+            let outcome = store.apply_active_patches(
+                &account_for_commit,
+                std::slice::from_ref(&patch),
+                None,
+            )?;
+            {
+                let mut state = state.lock().unwrap();
+                state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                state.stats_cache.clear();
+                state
+                    .reconcile_cooldowns
+                    .retain(|(scope, _), _| scope != &account_for_commit);
+            }
+            store.mark_folder_coverage(
+                &account_for_commit,
+                parent_for_commit.as_deref(),
+                true,
+                Some(now_ms),
+            )?;
+            Ok::<bool, DomainError>(outcome.applied || !has_active)
+        })
+        .await
+        .map_err(|_| DomainError::StorageFailed)??;
+        if !committed {
+            return Ok(false);
+        }
+        if let Some(change) = drive_change {
+            self.publish_drive_change(change);
+        }
+        self.invalidate_cache_bytes(&account);
         let mut state = self.state.lock().unwrap();
         if state.mutation_epoch != epoch_before.wrapping_add(2) || state.activations_in_flight != 0
         {
@@ -227,10 +293,9 @@ impl SearchService {
         if state.reconcile_cooldowns.len() >= 256 {
             state.reconcile_cooldowns.clear();
         }
-        state.reconcile_cooldowns.insert(
-            (account.clone(), parent_id.map(|id| id.0.clone())),
-            self.monotonic_ms(),
-        );
+        state
+            .reconcile_cooldowns
+            .insert((account, parent), monotonic_ms);
         Ok(true)
     }
 

@@ -21,13 +21,16 @@ fn lookup_node(
     if let Some(cached) = cache.get(entry_id) {
         return Ok(cached.clone());
     }
-    let row = conn
-        .query_row(
+    let mut statement = conn
+        .prepare_cached(
             "SELECT display_name, parent_id FROM search_index_entries
              WHERE account_scope = ?1 AND generation = ?2 AND entry_id = ?3",
-            params![account, generation, entry_id],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
         )
+        .map_err(|_| storage_error())?;
+    let row = statement
+        .query_row(params![account, generation, entry_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })
         .optional()
         .map_err(|_| storage_error())?;
     cache.insert(entry_id.to_owned(), row.clone());
@@ -37,7 +40,7 @@ fn lookup_node(
 /// Computes `全部文件/...` location labels for one result page by walking
 /// `parent_id` chains inside `(account, generation)` with a 64-hop depth cap,
 /// cycle protection, and per-page caching (M7-R3).
-pub(super) fn resolve_location_labels(
+pub(in crate::store) fn resolve_location_labels(
     conn: &rusqlite::Connection,
     account: &str,
     generation: i64,

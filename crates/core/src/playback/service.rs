@@ -200,14 +200,18 @@ impl PlaybackService {
         self
     }
 
-    pub(super) fn remember_subtitle_choice(
+    pub(super) async fn remember_subtitle_choice(
         &self,
         account: &str,
         entry_id: &mypikpak_domain::playback::EntryId,
         choice: RememberedSubtitleChoice,
     ) {
         if let Some(store) = self.subtitle_choice_store.as_ref() {
-            let _ = store.set(account, entry_id, &choice);
+            let store = Arc::clone(store);
+            let account = account.to_owned();
+            let entry_id = entry_id.clone();
+            let _ =
+                tokio::task::spawn_blocking(move || store.set(&account, &entry_id, &choice)).await;
         }
     }
 

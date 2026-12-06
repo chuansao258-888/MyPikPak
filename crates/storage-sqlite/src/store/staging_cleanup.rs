@@ -93,7 +93,7 @@ impl SqliteTransferStore {
     pub(super) fn read_staging_cleanups(
         &self,
     ) -> Result<Vec<(TransferId, StagingFile)>, StorageError> {
-        self.call(move |conn| {
+        self.call_read(move |conn| {
             let mut statement = conn
                 .prepare(
                     "SELECT transfer_id, staging_path, staging_owner,

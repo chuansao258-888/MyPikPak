@@ -337,6 +337,7 @@ impl CloudService {
         let mut inner = self.inner.lock().unwrap();
         let mut pending_terminal = Vec::new();
         let mut active_ids = Vec::new();
+        let mut result_error = None;
         {
             let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
                 runtime.session_id == expected
@@ -345,13 +346,9 @@ impl CloudService {
             }) else {
                 return Ok(());
             };
-            match &result {
+            match result {
                 Ok(collected) => {
                     runtime.unavailable = false;
-                    runtime.active.clone_from(&collected.active);
-                    runtime.unresolved.clone_from(&collected.unresolved);
-                    runtime.tar_tasks.clone_from(&collected.tar_tasks);
-                    pending_terminal.clone_from(&collected.newly_terminal);
                     active_ids.extend(
                         collected
                             .active
@@ -359,12 +356,6 @@ impl CloudService {
                             .chain(collected.unresolved.iter())
                             .map(|t| t.task_id.0.clone()),
                     );
-                    runtime.completed_count = runtime
-                        .completed_count
-                        .saturating_add(collected.resolved_completed);
-                    runtime.failed_count = runtime
-                        .failed_count
-                        .saturating_add(collected.resolved_failed);
                     runtime.total_bytes = collected
                         .active
                         .iter()
@@ -379,10 +370,23 @@ impl CloudService {
                             })
                         })
                         .sum();
+                    runtime.active = collected.active;
+                    runtime.unresolved = collected.unresolved;
+                    runtime.tar_tasks = collected.tar_tasks;
+                    pending_terminal = collected.newly_terminal;
+                    runtime.completed_count = runtime
+                        .completed_count
+                        .saturating_add(collected.resolved_completed);
+                    runtime.failed_count = runtime
+                        .failed_count
+                        .saturating_add(collected.resolved_failed);
                 }
-                Err(DomainError::SessionChanged) => return Ok(()),
-                Err(_) => {
+                Err(error) => {
+                    if error == DomainError::SessionChanged {
+                        return Ok(());
+                    }
                     runtime.unavailable = true;
+                    result_error = Some(error);
                 }
             }
             runtime.revision += 1;
@@ -395,10 +399,7 @@ impl CloudService {
         for (task_id, kind) in pending_terminal {
             crate::cloud::runtime::emit_terminal(&mut inner, task_id, kind);
         }
-        match result {
-            Err(DomainError::SessionChanged) => Ok(()),
-            other => other.map(|_| ()),
-        }
+        result_error.map_or(Ok(()), Err)
     }
 
     pub(in crate::cloud) fn spawn_loop(self: &Arc<Self>, expected: String) {

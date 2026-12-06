@@ -16,7 +16,7 @@ use super::{
     rows::{coverage_of, state_from, storage_error},
 };
 
-const PURGE_CHUNK_ROWS: i64 = 10_000;
+const PURGE_CHUNK_ROWS: i64 = 1_000;
 
 impl SqliteTransferStore {
     /// Deletes at most `PURGE_CHUNK_ROWS` entries belonging to `failed` or
@@ -157,59 +157,15 @@ impl SqliteTransferStore {
         account: &str,
         started_at_ms: i64,
     ) -> Result<i64, DomainError> {
-        // Failed generations are cleaned up before taking MAX(generation)+1
-        // (M7-D01). Delete up to PURGE_CHUNK_ROWS synchronously so small failed
-        // builds release their generation number immediately; if more remain,
-        // mark them `retiring` so background chunked purge finishes without
-        // blocking or firing ON DELETE CASCADE.
-        let failed: Vec<i64> = match conn.prepare(
-            "SELECT generation FROM search_index_generations
-             WHERE account_scope = ?1 AND state = 'failed'",
-        ) {
-            Ok(mut statement) => match statement.query_map(params![account], |row| row.get(0)) {
-                Ok(rows) => rows.filter_map(Result::ok).collect(),
-                Err(_) => return Err(storage_error()),
-            },
-            Err(_) => return Err(storage_error()),
-        };
-        for generation in failed {
-            conn.execute(
-                "DELETE FROM search_index_entries
-                 WHERE rowid IN (
-                   SELECT rowid FROM search_index_entries
-                   WHERE account_scope = ?1 AND generation = ?2
-                   LIMIT ?3
-                 )",
-                params![account, generation, PURGE_CHUNK_ROWS],
-            )
-            .map_err(|_| storage_error())?;
-            let has_more: i64 = conn
-                .query_row(
-                    "SELECT EXISTS(
-                       SELECT 1 FROM search_index_entries
-                       WHERE account_scope = ?1 AND generation = ?2
-                     )",
-                    params![account, generation],
-                    |row| row.get(0),
-                )
-                .map_err(|_| storage_error())?;
-            if has_more == 0 {
-                conn.execute(
-                    "DELETE FROM search_index_generations
-                     WHERE account_scope = ?1 AND generation = ?2",
-                    params![account, generation],
-                )
-                .map_err(|_| storage_error())?;
-            } else {
-                conn.execute(
-                    "UPDATE search_index_generations
-                     SET error_code = 'retiring'
-                     WHERE account_scope = ?1 AND generation = ?2",
-                    params![account, generation],
-                )
-                .map_err(|_| storage_error())?;
-            }
-        }
+        // Mark stale failed generations for the background purge worker. The
+        // foreground writer only performs bounded metadata updates here.
+        conn.execute(
+            "UPDATE search_index_generations
+             SET error_code = 'retiring'
+             WHERE account_scope = ?1 AND state = 'failed' AND error_code IS NOT 'retiring'",
+            params![account],
+        )
+        .map_err(|_| storage_error())?;
         let next: i64 = conn
             .query_row(
                 "SELECT COALESCE(MAX(generation), 0) + 1 FROM search_index_generations
@@ -326,7 +282,7 @@ impl SqliteTransferStore {
         started_at_ms: i64,
     ) -> Result<i64, DomainError> {
         let account = account.to_owned();
-        self.call_search(move |conn| {
+        let generation = self.call_search(move |conn| {
             let tx = match conn.transaction() {
                 Ok(tx) => tx,
                 Err(_) => return Err(storage_error()),
@@ -341,7 +297,9 @@ impl SqliteTransferStore {
                     Err(error)
                 }
             }
-        })
+        })?;
+        self.notify_purge();
+        Ok(generation)
     }
 
     pub(super) fn store_activate_generation(

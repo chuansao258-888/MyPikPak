@@ -6,7 +6,7 @@ use mypikpak_domain::{
         DriveEntry, EntryCategory, EntryId, EntryKind, SortDirection, SortField,
         resolve_folder_sort,
     },
-    drive_sort::compare_entries,
+    drive_sort::{compare_entries, natural_case_insensitive_cmp},
     error::DomainError,
     search::{
         CoverageCompleteness, CoverageSource, DriveEntrySummary, SearchCoverage, SearchFilter,
@@ -42,20 +42,23 @@ impl SearchService {
             self.record_history_async(&account, &keyword);
             return Ok(page);
         }
-        let page = self.query_local(&account, &keyword, filter, cursor)?;
+        let page = self.query_local(&account, &keyword, filter, cursor).await?;
         self.record_history_async(&account, &keyword);
         Ok(page)
     }
 
-    fn query_local(
+    async fn query_local(
         &self,
         account: &str,
         keyword: &SearchKeyword,
         filter: Option<SearchFilter>,
         cursor: Option<&str>,
     ) -> Result<SearchPage, DomainError> {
-        let store = self.store_ref()?;
-        let status = store.status(account)?;
+        let store = self.store_ref()?.clone();
+        let status_account = account.to_owned();
+        let status = tokio::task::spawn_blocking(move || store.status(&status_account))
+            .await
+            .map_err(|_| DomainError::StorageFailed)??;
         let active_gen = status.active.as_ref().map(|a| a.generation);
         let building_gen = status
             .latest
@@ -83,7 +86,7 @@ impl SearchService {
             });
         }
 
-        let sort_spec = self.resolve_search_sort(account);
+        let sort_spec = self.resolve_search_sort(account).await;
         let cursor_gen = building_gen.or(active_gen).unwrap_or(0);
         let folded = fold_name(keyword.as_str());
         let digest = query_digest(&folded, filter, sort_spec);
@@ -102,19 +105,28 @@ impl SearchService {
         if let Some(a) = active_gen {
             generations.push(a);
         }
+        let no_generations = generations.is_empty();
 
-        let (mut rows, mut sort_applied) = if generations.is_empty() {
+        let (mut rows, mut sort_applied) = if no_generations {
             (Vec::new(), true)
         } else {
-            store.query_generations_sorted(
-                account,
-                &generations,
-                &folded,
-                filter,
-                sort_spec,
-                after.as_ref(),
-                SEARCH_PAGE_SIZE,
-            )?
+            let store = self.store_ref()?.clone();
+            let account = account.to_owned();
+            let folded = folded.clone();
+            let after = after.clone();
+            tokio::task::spawn_blocking(move || {
+                store.query_generations_sorted(
+                    &account,
+                    &generations,
+                    &folded,
+                    filter,
+                    sort_spec,
+                    after.as_ref(),
+                    SEARCH_PAGE_SIZE,
+                )
+            })
+            .await
+            .map_err(|_| DomainError::StorageFailed)??
         };
 
         // SRC-B07a: the effective sort mode decides both the row order and how
@@ -185,15 +197,7 @@ impl SearchService {
                 rows.push(candidate);
             }
             if sort_applied {
-                rows.sort_by(|a, b| {
-                    compare_entries(
-                        &row_to_drive_entry(a),
-                        &row_to_drive_entry(b),
-                        sort_spec.field,
-                        sort_spec.direction,
-                        sort_spec.folders_first,
-                    )
-                });
+                rows.sort_by(|a, b| compare_indexed_rows(a, b, sort_spec));
             } else {
                 rows.sort_by(|a, b| {
                     b.modified_at_ms
@@ -203,7 +207,7 @@ impl SearchService {
                 });
             }
             rows.truncate(SEARCH_PAGE_SIZE as usize);
-            if generations.is_empty() {
+            if no_generations {
                 sort_applied = true;
             }
         }
@@ -257,12 +261,22 @@ impl SearchService {
         })
     }
 
-    fn resolve_search_sort(&self, account: &str) -> SearchSortSpec {
+    async fn resolve_search_sort(&self, account: &str) -> SearchSortSpec {
         let Some(display_store) = self.display_store.as_ref() else {
             return SearchSortSpec::default();
         };
-        let global = display_store.get(account, "global").ok().flatten();
-        let search = display_store.get(account, "search").ok().flatten();
+        let display_store = display_store.clone();
+        let account = account.to_owned();
+        let Ok((global, search)) = tokio::task::spawn_blocking(move || {
+            (
+                display_store.get(&account, "global").ok().flatten(),
+                display_store.get(&account, "search").ok().flatten(),
+            )
+        })
+        .await
+        else {
+            return SearchSortSpec::default();
+        };
         let (field, direction, folders_first) =
             resolve_folder_sort(global.as_ref(), search.as_ref());
         SearchSortSpec {
@@ -318,10 +332,16 @@ pub(super) fn assemble_state(
     // area offers a rebuild, M7-D01/M7-AC-01).: after an explicit cancel the
     // generation already reads `failed`, even if the blocked worker has not
     // released its single-flight guard yet (M7-D01).
+    // BA-10: activation is async now, so the store can read `active` while the
+    // builder task is still finalizing (activation bookkeeping, late patch
+    // replay and cache invalidation). A registered build keeps the index
+    // `Building` until that task releases it, so "settled" never races the
+    // builder's last steps.
     let latest_state = record.latest.as_ref().map(|latest| latest.state);
     let phase = match latest_state {
         Some(GenerationState::Building) => SearchIndexPhase::Building,
         Some(GenerationState::Failed) => SearchIndexPhase::Failed,
+        Some(GenerationState::Active) if building => SearchIndexPhase::Building,
         Some(GenerationState::Active) => SearchIndexPhase::Active,
         None if building => SearchIndexPhase::Building,
         None if record.active.is_some() => SearchIndexPhase::Active,
@@ -401,6 +421,45 @@ fn row_to_drive_entry(row: &IndexedRow) -> DriveEntry {
         modified_at: row.modified_at_ms.map(format_rfc3339_utc_ms),
         created_at: None,
         starred: row.starred,
+    }
+}
+
+fn compare_indexed_rows(left: &IndexedRow, right: &IndexedRow, sort: SearchSortSpec) -> Ordering {
+    if sort.folders_first {
+        let folders = match (left.entry_kind, right.entry_kind) {
+            (EntryKind::Folder, EntryKind::File) => Ordering::Less,
+            (EntryKind::File, EntryKind::Folder) => Ordering::Greater,
+            _ => Ordering::Equal,
+        };
+        if folders != Ordering::Equal {
+            return folders;
+        }
+    }
+    let primary = match sort.field {
+        SortField::Name => natural_case_insensitive_cmp(&left.display_name, &right.display_name),
+        SortField::ModifiedAt => left.modified_at_ms.cmp(&right.modified_at_ms),
+        SortField::SizeBytes => left.size_bytes.cmp(&right.size_bytes),
+    };
+    let primary = if sort.direction == SortDirection::Asc {
+        primary
+    } else {
+        primary.reverse()
+    };
+    primary
+        .then_with(|| category_rank(left.category).cmp(&category_rank(right.category)))
+        .then_with(|| natural_case_insensitive_cmp(&left.display_name, &right.display_name))
+        .then_with(|| left.entry_id.cmp(&right.entry_id))
+}
+
+fn category_rank(category: EntryCategory) -> u8 {
+    match category {
+        EntryCategory::Folder => 0,
+        EntryCategory::Video => 1,
+        EntryCategory::Image => 2,
+        EntryCategory::Audio => 3,
+        EntryCategory::Doc => 4,
+        EntryCategory::Archive => 5,
+        EntryCategory::Other => 6,
     }
 }
 

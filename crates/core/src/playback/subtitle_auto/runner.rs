@@ -105,10 +105,17 @@ impl PlaybackService {
 
         // Step 1: remembered choice. A remembered server choice is resolved
         // after the dwell, once the server list exists.
-        let remembered = self
-            .subtitle_choice_store
-            .as_ref()
-            .and_then(|store| store.get(&record.account, &entry.entry_id).ok().flatten());
+        let remembered = if let Some(store) = self.subtitle_choice_store.as_ref() {
+            let store = Arc::clone(store);
+            let account = record.account.clone();
+            let entry_id = entry.entry_id.clone();
+            tokio::task::spawn_blocking(move || store.get(&account, &entry_id).ok().flatten())
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         let mut remembered_key = None;
         let mut deferred_server = None;
         if let Some(choice) = remembered {

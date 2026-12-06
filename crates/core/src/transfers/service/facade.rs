@@ -62,7 +62,12 @@ impl Drop for TransferService {
         self.power.set_active(false);
         self.engine.abort();
         self.observer.abort();
-        for handle in self.workers.lock().unwrap().values() {
+        for handle in self
+            .workers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+        {
             handle.abort();
         }
     }

@@ -36,7 +36,7 @@ serde_json.workspace = true
 sha1.workspace = true
 specta = { workspace = true, features = ["function"] }
 specta-typescript = "=0.0.15"
-tauri = { version = "=2.12.7", features = ["test"] }
+tauri = "=2.12.7"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["typescript"] }
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = "=2.5.5"
@@ -67,6 +67,7 @@ windows-sys = { version = "=0.61.2", features = [
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dev-dependencies]
+tauri = { version = "=2.12.7", features = ["test"] }
 rusqlite = { version = "=0.43.0", features = ["bundled", "collation"] }
 syn = { version = "=2.0.119", features = ["full", "visit"] }
 tempfile = "=3.27.0"

@@ -224,19 +224,38 @@ async fn a_remaining_folder_is_running_then_confirms() {
 
 #[tokio::test]
 async fn read_errors_and_unrecognized_shapes_are_unknown() {
-    let cases: Vec<(&str, Scripted)> = vec![
-        ("not found", rejected(404, "file_not_found")),
-        ("transport", Err(TransportError)),
+    // PV-09: reads retry a transport failure up to three attempts, so that
+    // case scripts every attempt and still ends `OutcomeUnknown`.
+    let cases: Vec<(&str, Vec<Scripted>)> = vec![
+        ("not found", vec![rejected(404, "file_not_found")]),
+        (
+            "transport",
+            vec![
+                Err(TransportError),
+                Err(TransportError),
+                Err(TransportError),
+            ],
+        ),
         (
             "file without suffix",
-            detail(json!({"id": "d2", "kind": "drive#file", "name": "a.zip"})),
+            vec![detail(
+                json!({"id": "d2", "kind": "drive#file", "name": "a.zip"}),
+            )],
         ),
-        ("no kind", detail(json!({"id": "d2", "name": "a.tar"}))),
-        ("no name", detail(json!({"id": "d2", "kind": "drive#file"}))),
+        (
+            "no kind",
+            vec![detail(json!({"id": "d2", "name": "a.tar"}))],
+        ),
+        (
+            "no name",
+            vec![detail(json!({"id": "d2", "kind": "drive#file"}))],
+        ),
     ];
-    for (label, second_read) in cases {
+    for (label, second_reads) in cases {
         // A folder read first must not mask the later unreadable entry.
-        let (_fake, cloud) = build(vec![packed(), packed(), folder_detail("d1"), second_read]);
+        let mut responses = vec![packed(), packed(), folder_detail("d1")];
+        responses.extend(second_reads);
+        let (_fake, cloud) = build(responses);
         pack(&cloud, "op", &["d1", "d2"]).await.unwrap();
         let snapshot = status(&cloud, "op").await;
         assert_eq!(snapshot.state, TarTaskState::OutcomeUnknown, "{label}");

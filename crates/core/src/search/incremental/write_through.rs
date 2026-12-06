@@ -1,6 +1,6 @@
 use std::{
     collections::HashSet,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex as StdMutex},
 };
 
 use mypikpak_domain::{
@@ -23,6 +23,7 @@ use crate::{
     },
     trash::{TrashFuture, TrashRemote},
 };
+use tokio::sync::Mutex;
 
 use super::{browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs};
 
@@ -54,9 +55,9 @@ fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
 pub struct ObservedDriveRemote {
     inner: Arc<dyn DriveRemote>,
     search: Arc<SearchService>,
-    tracker: Mutex<BrowseTracker>,
+    tracker: StdMutex<BrowseTracker>,
     scope_epochs: Mutex<ScopeEpochs>,
-    starred_reconcile: Arc<Mutex<HashSet<String>>>,
+    starred_reconcile: Arc<StdMutex<HashSet<String>>>,
 }
 
 impl ObservedDriveRemote {
@@ -64,9 +65,9 @@ impl ObservedDriveRemote {
         Self {
             inner,
             search,
-            tracker: Mutex::default(),
+            tracker: StdMutex::default(),
             scope_epochs: Mutex::new(ScopeEpochs::new()),
-            starred_reconcile: Arc::new(Mutex::new(HashSet::new())),
+            starred_reconcile: Arc::new(StdMutex::new(HashSet::new())),
         }
     }
 
@@ -182,7 +183,7 @@ impl DriveRemote for ObservedDriveRemote {
                 let epoch = self
                     .scope_epochs
                     .lock()
-                    .unwrap()
+                    .await
                     .bump(account, query.parent_id.as_ref().map(|id| id.0.as_str()));
                 if let Ok((coverage, has_indexed_children, items)) =
                     self.search.local_folder(account, query)

@@ -11,7 +11,7 @@ use rusqlite::{OptionalExtension, params};
 
 // BE-R2: use the parent range and sort its children instead of scanning the generation.
 const SUMMARY_CHILDREN_SQL: &str = "SELECT entry_id, display_name, category, size_bytes, width, height, modified_at, entry_kind FROM search_index_entries INDEXED BY idx_search_entries_parent WHERE account_scope=?1 AND generation=?2 AND parent_id=?3 ORDER BY entry_id LIMIT 201";
-const DETAIL_CHILDREN_SQL: &str = "SELECT entry_id, display_name, category, size_bytes, width, height, modified_at, entry_kind FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND parent_id=?3";
+const DETAIL_CHILDREN_SQL: &str = "SELECT entry_id, display_name, category, size_bytes, width, height, modified_at, entry_kind FROM search_index_entries INDEXED BY idx_search_entries_parent WHERE account_scope=?1 AND generation=?2 AND parent_id=?3";
 const WORK_COLLECTIONS_FOR_ENTRY_SQL: &str = "SELECT collection_id FROM local_collection_items WHERE account_scope = ?1 AND entry_id = ?2 ORDER BY collection_id";
 
 fn category(value: &str) -> Result<EntryCategory, DomainError> {

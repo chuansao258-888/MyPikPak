@@ -524,15 +524,18 @@ impl CountingFixture {
     }
 
     async fn settled_build(&self, session_id: &str) -> SearchIndexPhase {
-        let mut status = self.service.status(session_id).unwrap();
-        for _ in 0..500 {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let status = self.service.status(session_id).unwrap();
             if status.phase != SearchIndexPhase::Building {
                 return status.phase;
             }
-            tokio::task::yield_now().await;
-            status = self.service.status(session_id).unwrap();
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "build did not settle"
+            );
+            tokio::time::sleep(Duration::from_millis(1)).await;
         }
-        panic!("build did not settle");
     }
 }
 
@@ -703,9 +706,16 @@ async fn build_commit_invalidates_memo() {
         ),
     );
     let gen_one = fx.store.active("acc-a").unwrap().generation;
+    // Keep the build's per-page invalidations from turning into a background
+    // scan while the build is still finalizing; the explicit read below is the
+    // one this test measures.
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_secs(60));
     fx.service.rebuild(&sid).unwrap();
     assert_eq!(fx.settled_build(&sid).await, SearchIndexPhase::Active);
     assert_ne!(fx.store.active("acc-a").unwrap().generation, gen_one);
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
 
     assert_eq!(fx.service.cache_bytes(&sid).unwrap(), Some(before));
     wait_for_calls(&fx.store, 2).await;
@@ -812,6 +822,10 @@ async fn cache_bytes_memo_isolates_accounts() {
     assert_eq!(fx.store.calls_for("acc-a"), 1);
     fx.logout(&sid_a).await;
 
+    // Account B's build must not leave a completed prefetch scan behind it;
+    // hold the debounce until the explicit read below triggers it.
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_secs(60));
     let sid_b = fx.login("acc-b").await;
     fx.source.add(
         "acc-b",
@@ -823,6 +837,8 @@ async fn cache_bytes_memo_isolates_accounts() {
         ),
     );
     assert_eq!(fx.settled_build(&sid_b).await, SearchIndexPhase::Active);
+    fx.service
+        .set_cache_bytes_debounce_for_test(Duration::from_millis(0));
     assert_eq!(fx.service.cache_bytes(&sid_b).unwrap(), None);
     wait_for_calls(&fx.store, 2).await;
     let b_before = wait_for_memo(&fx, &sid_b, |value| value.is_some()).await;

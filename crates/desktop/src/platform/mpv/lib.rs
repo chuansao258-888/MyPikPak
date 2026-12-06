@@ -104,11 +104,27 @@ impl MpvLib {
     #[cfg(windows)]
     fn load_windows(path: &Path, actual_sha256: String) -> Result<Arc<MpvLib>, MpvLoadError> {
         use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Foundation::{FARPROC, GetLastError};
+        use windows_sys::Win32::Foundation::{FARPROC, FreeLibrary, GetLastError, HMODULE};
         use windows_sys::Win32::System::LibraryLoader::{
             GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
             LoadLibraryExW,
         };
+
+        struct ModuleGuard(HMODULE);
+
+        impl Drop for ModuleGuard {
+            fn drop(&mut self) {
+                // SAFETY: the handle came from `LoadLibraryExW`; `disarm`
+                // forgets the guard once ownership moves into `MpvLib`.
+                unsafe { FreeLibrary(self.0) };
+            }
+        }
+
+        impl ModuleGuard {
+            fn disarm(self) {
+                std::mem::forget(self);
+            }
+        }
 
         let wide: Vec<u16> = path
             .as_os_str()
@@ -125,6 +141,7 @@ impl MpvLib {
                 "LoadLibraryExW failed with GetLastError={code}"
             )));
         }
+        let guard = ModuleGuard(module);
 
         let proc = |name: &str| -> *const c_void {
             let mut bytes = name.as_bytes().to_vec();
@@ -172,6 +189,7 @@ impl MpvLib {
                 "client api version {version} != expected {EXPECTED_CLIENT_API_VERSION}"
             )));
         }
+        guard.disarm();
         Ok(Arc::new(lib))
     }
 }

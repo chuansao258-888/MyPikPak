@@ -1,4 +1,8 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use mypikpak_domain::{
     error::DomainError,
@@ -10,6 +14,8 @@ use mypikpak_domain::{
 
 use super::record::HistoryService;
 use super::report_throttle::PlayProgress;
+
+const MAX_LIST_PAGES: usize = 1_000;
 
 impl HistoryService {
     pub fn has_remote(&self) -> bool {
@@ -45,13 +51,26 @@ impl HistoryService {
             .ok_or(DomainError::UnsupportedCapability)?;
         let mut token = None;
         let mut all = Vec::new();
+        let mut seen = HashSet::new();
+        let mut pages = 0;
         loop {
+            self.refence(expected_session_id, epoch)?;
+            if pages >= MAX_LIST_PAGES {
+                return Err(DomainError::DrivePaginationLimit);
+            }
+            pages += 1;
             let page = remote.list_play(token.as_deref()).await?;
+            self.refence(expected_session_id, epoch)?;
             if token.is_none() {
                 self.remember_page(&account, &page.events);
             }
             all.extend(page.events);
             token = page.next_page_token;
+            if let Some(next) = token.as_ref()
+                && !seen.insert(next.clone())
+            {
+                return Err(DomainError::DriveInvalidResponse);
+            }
             if token.is_none() {
                 break;
             }
@@ -72,8 +91,16 @@ impl HistoryService {
             .ok_or(DomainError::UnsupportedCapability)?;
         let mut token = None;
         let mut count = 0;
+        let mut seen = HashSet::new();
+        let mut pages = 0;
         loop {
+            self.refence(expected_session_id, epoch)?;
+            if pages >= MAX_LIST_PAGES {
+                return Err(DomainError::DrivePaginationLimit);
+            }
+            pages += 1;
             let page = remote.list_play(token.as_deref()).await?;
+            self.refence(expected_session_id, epoch)?;
             if token.is_none() {
                 self.remember_page(&account, &page.events);
             }
@@ -86,6 +113,11 @@ impl HistoryService {
                 })
                 .count() as u64;
             token = page.next_page_token;
+            if let Some(next) = token.as_ref()
+                && !seen.insert(next.clone())
+            {
+                return Err(DomainError::DriveInvalidResponse);
+            }
             if token.is_none() {
                 break;
             }
@@ -153,7 +185,10 @@ impl HistoryService {
         self.refence(expected_session_id, epoch)?;
         self.play_cache.lock().unwrap().remove(&account);
         if let Some(store) = self.subtitle_choice_store.as_ref() {
-            let _ = store.clear(&account, &scope);
+            let store = Arc::clone(store);
+            let account = account.clone();
+            let clear_scope = scope.clone();
+            let _ = tokio::task::spawn_blocking(move || store.clear(&account, &clear_scope)).await;
         }
         for state in self.sessions.lock().unwrap().values_mut() {
             if state.account == account && matches!(&scope, HistoryClearScope::All)

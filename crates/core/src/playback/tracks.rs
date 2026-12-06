@@ -95,7 +95,8 @@ impl PlaybackService {
                             kind: kind.into(),
                             key,
                         },
-                    );
+                    )
+                    .await;
                 }
             }
         }
@@ -204,7 +205,8 @@ impl PlaybackService {
                 &record.account,
                 &record.current_entry().entry_id,
                 choice,
-            );
+            )
+            .await;
         }
         Ok(PickedSubtitleInfo {
             grant_id,

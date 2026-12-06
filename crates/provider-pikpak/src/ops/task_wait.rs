@@ -44,7 +44,9 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
                     return TaskOutcome::Failed;
                 }
             }
-            Err(DomainError::NetworkFailed | DomainError::DriveNotFound) => {}
+            Err(
+                DomainError::NetworkFailed | DomainError::DriveNotFound | DomainError::RateLimited,
+            ) => {}
             Err(_) => return TaskOutcome::TimedOut,
         }
         if elapsed >= POLL_TOTAL_BUDGET_MS {
@@ -54,5 +56,51 @@ pub(crate) async fn wait_for_task<T: ApiTransport, S: Sleeper>(
         client.sleeper().sleep(pause).await;
         elapsed += pause;
         delay = (delay * 2).min(POLL_MAX_DELAY_MS);
+    }
+}
+
+#[cfg(test)]
+mod ba18_tests {
+    use super::*;
+    use crate::transport::{ApiRequest, ApiResponse, TransportFuture};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct RateThenComplete(Arc<AtomicUsize>);
+    impl ApiTransport for RateThenComplete {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                let call = self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(if call < 3 {
+                    ApiResponse {
+                        status: 429,
+                        body: serde_json::json!({"error": "rate_limited"}),
+                    }
+                } else {
+                    ApiResponse {
+                        status: 200,
+                        body: serde_json::json!({"phase": "PHASE_TYPE_COMPLETE"}),
+                    }
+                })
+            })
+        }
+    }
+    struct NoWait;
+    impl Sleeper for NoWait {
+        fn sleep<'a>(
+            &'a self,
+            _millis: u64,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+            Box::pin(async {})
+        }
+    }
+
+    #[tokio::test]
+    async fn task_wait_continues_on_rate_limited() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let transport = RateThenComplete(calls.clone());
+        let client = Client::with_sleeper(transport, NoWait);
+        assert_eq!(wait_for_task(&client, "task").await, TaskOutcome::Completed);
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
     }
 }

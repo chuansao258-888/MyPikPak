@@ -229,7 +229,9 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
             }
             // Same rule as PV-08/PV-15: transient answers keep burning
             // budget; definitive rejections end the wait as unknown.
-            Err(DomainError::NetworkFailed | DomainError::DriveNotFound) => {}
+            Err(
+                DomainError::NetworkFailed | DomainError::DriveNotFound | DomainError::RateLimited,
+            ) => {}
             Err(_) => return PollAnswer::TimedOut,
         }
         if elapsed >= UPLOAD_POLL_TOTAL_MS {

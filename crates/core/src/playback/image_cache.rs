@@ -1,4 +1,7 @@
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Arc,
+};
 
 use mypikpak_domain::playback::EntryId;
 
@@ -28,7 +31,7 @@ pub(super) struct ImageByteCache {
     max_entries: usize,
     max_bytes: usize,
     total_bytes: usize,
-    entries: HashMap<ImageCacheKey, MediaBytes>,
+    entries: HashMap<ImageCacheKey, Arc<MediaBytes>>,
     order: VecDeque<ImageCacheKey>,
 }
 
@@ -49,7 +52,7 @@ impl ImageByteCache {
         }
     }
 
-    pub(super) fn get(&mut self, key: &ImageCacheKey) -> Option<MediaBytes> {
+    pub(super) fn get(&mut self, key: &ImageCacheKey) -> Option<Arc<MediaBytes>> {
         let found = self.entries.get(key)?.clone();
         self.order.retain(|existing| existing != key);
         self.order.push_back(key.clone());
@@ -73,7 +76,7 @@ impl ImageByteCache {
         });
 
         self.total_bytes += byte_len;
-        self.entries.insert(key.clone(), media);
+        self.entries.insert(key.clone(), Arc::new(media));
         self.order.push_back(key.clone());
 
         while self.entries.len() > self.max_entries || self.total_bytes > self.max_bytes {

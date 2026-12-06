@@ -27,30 +27,27 @@ impl LocalPinService {
     }
 
     pub fn list(&self, expected_session_id: &str) -> Result<Vec<LocalPin>, DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, None, |_, account| {
-                self.store.list(account)
-            })
+        let (epoch, account) = self.account_epoch(expected_session_id)?;
+        let result = self.store.list(&account)?;
+        self.refence(expected_session_id, epoch, &account)?;
+        Ok(result)
     }
 
     pub fn pin(&self, expected_session_id: &str, pin: &LocalPin) -> Result<(), DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, None, |_, account| {
-                self.store.pin(account, pin)
-            })
+        let (epoch, account) = self.account_epoch(expected_session_id)?;
+        self.store.pin(&account, pin)?;
+        self.refence(expected_session_id, epoch, &account)
     }
 
     pub fn unpin(&self, expected_session_id: &str, entry_id: &str) -> Result<(), DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, None, |_, account| {
-                self.store.unpin(account, entry_id)
-            })
+        let (epoch, account) = self.account_epoch(expected_session_id)?;
+        self.store.unpin(&account, entry_id)?;
+        self.refence(expected_session_id, epoch, &account)
     }
     pub fn rename(&self, session: &str, entry_id: &str, name: &str) -> Result<(), DomainError> {
-        self.session
-            .with_committed_account(session, None, |_, account| {
-                self.store.rename(account, entry_id, name)
-            })
+        let (epoch, account) = self.account_epoch(session)?;
+        self.store.rename(&account, entry_id, name)?;
+        self.refence(session, epoch, &account)
     }
 
     pub fn move_to(
@@ -59,9 +56,26 @@ impl LocalPinService {
         entry_id: &str,
         parent_id: Option<&str>,
     ) -> Result<(), DomainError> {
+        let (epoch, account) = self.account_epoch(session)?;
+        self.store.move_to(&account, entry_id, parent_id)?;
+        self.refence(session, epoch, &account)
+    }
+
+    fn account_epoch(&self, session: &str) -> Result<(u64, String), DomainError> {
         self.session
-            .with_committed_account(session, None, |_, account| {
-                self.store.move_to(account, entry_id, parent_id)
+            .with_committed_account(session, None, |epoch, account| {
+                Ok((epoch, account.to_string()))
+            })
+    }
+
+    fn refence(&self, session: &str, epoch: u64, account: &str) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(session, Some(epoch), |_, current| {
+                if current == account {
+                    Ok(())
+                } else {
+                    Err(DomainError::SessionChanged)
+                }
             })
     }
 }

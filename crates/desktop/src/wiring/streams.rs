@@ -99,6 +99,9 @@ impl WindowStreams {
         let slots = self.slots.clone();
         let (ready, wait) = tokio::sync::oneshot::channel();
         let mut registered = self.slots.lock().unwrap();
+        if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
+            return wait;
+        }
         let handle = tauri::async_runtime::spawn(async move {
             forward(ready).await;
             let mut slots = slots.lock().unwrap();
@@ -145,5 +148,39 @@ mod tests {
             .await
             .expect("previous window forwarder was not aborted");
         assert!(streams.slots.lock().unwrap().len() <= 1);
+    }
+
+    #[tokio::test]
+    async fn window_streams_replace_ready_ignores_stale_generation() {
+        let streams = WindowStreams::default();
+        let ready = streams.replace_ready("workspace", StreamKind::Cloud, 5, |ready| async move {
+            let _ = ready.send(());
+            std::future::pending::<()>().await;
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(2), ready)
+            .await
+            .expect("registered forwarder reported ready")
+            .expect("registered forwarder started");
+
+        let stale = streams.replace_ready("workspace", StreamKind::Cloud, 4, |ready| async move {
+            let _ = ready.send(());
+        });
+        let stale_result = tokio::time::timeout(std::time::Duration::from_secs(2), stale)
+            .await
+            .expect("stale replace resolved");
+        assert!(
+            stale_result.is_err(),
+            "a stale generation must not spawn a replacement"
+        );
+        assert_eq!(
+            streams
+                .slots
+                .lock()
+                .unwrap()
+                .get(&("workspace".to_owned(), StreamKind::Cloud))
+                .map(|(generation, _)| *generation),
+            Some(5),
+            "the newer generation must stay registered"
+        );
     }
 }
