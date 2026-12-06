@@ -468,7 +468,7 @@ impl super::state::AppState {
                 settings,
                 wallpaper_store,
                 account_remote,
-                playback: super::playback::PlaybackAssembly::disabled(None, None),
+                playback: super::playback::PlaybackAssembly::disabled(None),
                 display_store: None,
                 pin_store: None,
                 collection_store: None,

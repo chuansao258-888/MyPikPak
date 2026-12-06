@@ -241,20 +241,17 @@ pub(super) fn development_state<R: Runtime>(
     }
     let pref_store = stored
         .as_ref()
-        .map(|(_, _, _, prefs, _, _, _, _, _, _)| prefs.clone())
+        .map(|(_, _, _, prefs, _, _, _, _, _)| prefs.clone())
         .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
-    let history_store = stored
-        .as_ref()
-        .map(|(_, _, _, _, history, _, _, _, _, _)| history.clone());
     let display_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, display, _, _, _, _)| display.clone());
+        .map(|(_, _, _, _, display, _, _, _, _)| display.clone());
     let pin_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, pins, _, _, _)| pins.clone());
+        .map(|(_, _, _, _, _, pins, _, _, _)| pins.clone());
     let collection_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, _, collections, _, _)| collections.clone());
+        .map(|(_, _, _, _, _, _, collections, _, _)| collections.clone());
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
@@ -291,7 +288,6 @@ pub(super) fn development_state<R: Runtime>(
             film_source: Some(fake_playback.clone()),
             controller: None,
             media_content: Some(fake_playback.clone()),
-            history_store,
             opener: Some(fake_playback.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows),
@@ -328,7 +324,6 @@ pub(super) fn development_state<R: Runtime>(
             controller: Some(fake_playback.clone()),
             controller_events: Some(restart_rx),
             media_content: Some(fake_playback.clone()),
-            history_store,
             opener: Some(fake_playback.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows),
@@ -340,12 +335,12 @@ pub(super) fn development_state<R: Runtime>(
             proxy_option: None,
         }
     } else {
-        super::playback::PlaybackAssembly::disabled(history_store, Some(viewer_windows))
+        super::playback::PlaybackAssembly::disabled(Some(viewer_windows))
     };
     let fake_drive = Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario));
     let page_snapshots = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, _, _, snapshots, _)| snapshots.clone());
+        .map(|(_, _, _, _, _, _, _, snapshots, _)| snapshots.clone());
     let state = AppState::with_all_services(
         instance,
         Some(auth),
@@ -356,10 +351,10 @@ pub(super) fn development_state<R: Runtime>(
             remote: Some(fake),
             store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -380,10 +375,10 @@ pub(super) fn development_state<R: Runtime>(
                 ))),
                 store: stored
                     .as_ref()
-                    .map(|(_, _, search, _, _, _, _, _, _, _)| search.clone()),
+                    .map(|(_, _, search, _, _, _, _, _, _)| search.clone()),
                 duplicates_store: stored
                     .as_ref()
-                    .map(|(_, _, _, _, _, _, _, _, _, duplicates)| duplicates.clone()),
+                    .map(|(_, _, _, _, _, _, _, _, duplicates)| duplicates.clone()),
                 // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
                 // 装配也不注入 remote，普通搜索始终走本地已激活代。
                 remote: None,

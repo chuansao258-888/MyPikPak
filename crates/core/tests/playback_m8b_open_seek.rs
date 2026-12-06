@@ -44,42 +44,6 @@ fn state_defaults_for_new_fields() {
 }
 
 #[tokio::test]
-async fn open_video_ignores_legacy_local_history() {
-    let h = Harness::new().await;
-    h.store.seed(
-        "account-a",
-        mypikpak_domain::playback::HistoryEntry {
-            entry_id: EntryId("v1".into()),
-            entry_name: "v1".into(),
-            category: mypikpak_domain::playback::MediaCategory::Video,
-            position_ms: 22_000,
-            duration_ms: 60_000,
-            status: mypikpak_domain::playback::HistoryStatus::Resumable,
-            updated_at: 0,
-        },
-    );
-
-    let opened = h.open("viewer-1", "v1").await.unwrap();
-    assert_eq!(
-        opened.resume_from_ms, None,
-        "HS-07: old local history is ignored"
-    );
-    assert_eq!(opened.state.position_ms, 0);
-    assert_eq!(h.ports.refresh.load(Ordering::Relaxed), 1);
-
-    let started = h.ports.m8b.started_with.lock().unwrap();
-    assert_eq!(started.len(), 1);
-    assert_eq!(started[0].0, opened.key);
-    assert_eq!(started[0].1.grant.expose(), "synthetic-refresh");
-    assert_eq!(started[0].1.variant_id, "original");
-    assert_eq!(started[0].1.position_ms, 0);
-    assert_eq!(started[0].1.rate, PlaybackRate::R1_0);
-    assert_eq!(started[0].1.volume, 100);
-    assert!(!started[0].1.muted);
-    assert!(!started[0].1.paused);
-}
-
-#[tokio::test]
 async fn open_prefers_original_then_720_then_480() {
     let h = Harness::new().await;
     h.ports.m8b.set_variants(vec![
@@ -251,7 +215,7 @@ async fn seek_table() {
 }
 
 #[tokio::test]
-async fn seek_is_serialized_without_writing_legacy_history() {
+async fn seek_is_serialized_and_updates_controller_state() {
     let h = Harness::new().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
     // M8-R96 A: report the first restart so the seek reaches the controller.

@@ -21,6 +21,6 @@ pub use ports::{FilmMode, Latch, TestPorts};
 #[allow(unused_imports)]
 pub use session::Identity;
 #[allow(unused_imports)]
-pub use store::{MemoryStore, entry, resumable_row};
+pub use store::entry;
 #[allow(unused_imports)]
 pub use subtitle_port::{SubtitleRecorder, server_match};

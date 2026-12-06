@@ -28,7 +28,6 @@ async fn open_answer_after_account_switch_does_not_commit() {
     // The late answer committed nothing: no slot, no controller call, no rows.
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 0);
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 0);
-    assert!(harness.store.rows_for("account-a").is_empty());
     let phantom = SessionKey {
         playback_id: PlaybackId("p-1".into()),
         window_label: WindowLabel("viewer-a".into()),
@@ -67,8 +66,6 @@ async fn step_answer_after_account_switch_does_not_commit() {
     // No release/start of a new generation happened for the dead account.
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 0);
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 1);
-    // HS-07: the step left the legacy local history table untouched.
-    assert!(harness.store.rows_for("account-a").is_empty());
 }
 
 #[tokio::test]

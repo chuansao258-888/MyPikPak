@@ -57,7 +57,7 @@ impl AppState {
                 },
                 wallpaper_store: None,
                 account_remote: None,
-                playback: PlaybackAssembly::disabled(None, None),
+                playback: PlaybackAssembly::disabled(None),
                 display_store: None,
                 pin_store: None,
                 collection_store: None,

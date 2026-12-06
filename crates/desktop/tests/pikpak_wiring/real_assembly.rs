@@ -118,7 +118,6 @@ fn host() -> HostServices {
             update_feed: None,
         },
         wallpaper_store: None,
-        history_store: None,
         viewer_windows: None,
         subtitle_picker: None,
         data_dir: None,

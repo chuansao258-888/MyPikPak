@@ -38,7 +38,6 @@ async fn playback_open_times_out_when_a_step_after_resolve_blocks() {
     assert!(!harness.service.has_window("viewer-a"));
     assert_eq!(harness.service.open_gate_count(), 0);
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 0);
-    assert!(harness.store.rows.lock().unwrap().is_empty());
 }
 
 #[tokio::test(start_paused = true)]

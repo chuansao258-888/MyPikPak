@@ -8,7 +8,7 @@ mod subtitle;
 #[cfg(test)]
 mod tests;
 
-pub use fixtures::{FixtureHistory, PlaybackFixture};
+pub use fixtures::PlaybackFixture;
 pub use remote::{FakePlayback, SYNTHETIC_ACCOUNT};
 pub use resolver::FakeMediaResolver;
 pub use scenarios::PlaybackScenario;

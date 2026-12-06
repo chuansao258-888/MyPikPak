@@ -324,11 +324,6 @@ fn pick_subtitle_returns_name_only_and_never_a_path() {
 #[test]
 fn pick_subtitle_cancel_is_null() {
     scenario(async {
-        let dir = tempfile::tempdir().unwrap();
-        let db = Arc::new(
-            mypikpak_storage_sqlite::SqliteTransferStore::open(&dir.path().join("pb.sqlite3"))
-                .unwrap(),
-        );
         let fake_pb = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
         let vw = Arc::new(kit::RecordingViewerWindows::default());
         // M8-R98b F2: the fake emits mpv-style first-restart events.
@@ -347,7 +342,6 @@ fn pick_subtitle_cancel_is_null() {
                 controller_events: Some(restart_rx),
                 proxy_option: None,
                 media_content: Some(fake_pb.clone()),
-                history_store: Some(db),
                 opener: Some(fake_pb),
                 host_sink: None,
                 viewer_windows: Some(vw),

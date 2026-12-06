@@ -24,7 +24,7 @@ fn state_with_handles() -> AppState {
         Some(Arc::new(FakeAuth::default())),
         Arc::new(FakeCredentialStore::default()),
         None,
-        PlaybackAssembly::disabled(None, None),
+        PlaybackAssembly::disabled(None),
     )
     .unwrap()
 }

@@ -172,13 +172,6 @@ fn host_actions_follow_capabilities() {
 
     for (name, has_drive, has_share, has_trash, expected_actions) in cases {
         scenario(async move {
-            let dir = tempfile::tempdir().unwrap();
-            let sqlite = Arc::new(
-                mypikpak_storage_sqlite::SqliteTransferStore::open(
-                    &dir.path().join("caps.sqlite3"),
-                )
-                .unwrap(),
-            );
             let fake_pb = Arc::new(mypikpak_provider_fake::playback::FakePlayback::new(
                 PlaybackScenario::ImageOk,
             ));
@@ -200,7 +193,6 @@ fn host_actions_follow_capabilities() {
                     controller: Some(fake_pb.clone()),
                     controller_events: Some(restart_rx),
                     media_content: Some(fake_pb.clone()),
-                    history_store: Some(sqlite),
                     opener: Some(fake_pb.clone()),
                     host_sink: None,
                     viewer_windows: Some(viewer_windows),

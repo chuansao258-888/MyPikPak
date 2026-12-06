@@ -156,9 +156,6 @@ pub(super) async fn build_r3(
     tempfile::TempDir,
 ) {
     let dir = tempfile::tempdir().unwrap();
-    let db = Arc::new(
-        mypikpak_storage_sqlite::SqliteTransferStore::open(&dir.path().join("r3.sqlite3")).unwrap(),
-    );
     let catalog = include_str!("../../../../specs/providers/pikpak/catalog.json");
     let cap = Arc::new(
         CapabilityService::new(
@@ -184,7 +181,6 @@ pub(super) async fn build_r3(
         .unwrap()
         .session_id;
     let hist = Arc::new(HistoryService::new(
-        db,
         Arc::new(StubClock),
         Arc::new(|| Some("tok".into())),
         sess.clone(),

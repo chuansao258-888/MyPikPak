@@ -17,7 +17,6 @@ use mypikpak_provider_fake::{
     drive::{DriveScenario, FakeDrive},
     playback::{FakePlayback, PlaybackScenario},
 };
-use mypikpak_storage_sqlite::SqliteTransferStore;
 use serde_json::json;
 use tauri::{
     Manager,
@@ -34,8 +33,6 @@ async fn build_development_like_app() -> (
     tempfile::TempDir,
 ) {
     let dir = tempfile::tempdir().unwrap();
-    let db = SqliteTransferStore::open(&dir.path().join("dev-playback.sqlite3")).unwrap();
-    let sqlite = Arc::new(db);
     let tree = FakeDrive::new_shared_tree();
     let drive = Arc::new(FakeDrive::with_tree(tree.clone(), DriveScenario::Normal));
     let fake_pb = Arc::new(FakePlayback::with_drive_tree(
@@ -54,7 +51,6 @@ async fn build_development_like_app() -> (
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             media_content: Some(fake_pb.clone()),
-            history_store: Some(sqlite),
             opener: Some(fake_pb.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows),

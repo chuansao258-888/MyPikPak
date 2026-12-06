@@ -5,8 +5,8 @@ use std::sync::{Arc, atomic::Ordering};
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        MediaCategory, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase,
-        PlaybackRate, PlaybackState, TrackKind,
+        PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase, PlaybackRate,
+        PlaybackState, TrackKind,
     },
 };
 use playback_common::{Harness, Latch, restart_state, tick, with_timeout};
@@ -276,27 +276,4 @@ async fn image_sessions_reject_video_commands() {
         DomainError::InvalidInput
     );
     assert_eq!(h.ports.start.load(Ordering::Relaxed), 0);
-}
-
-#[tokio::test]
-async fn hs_07_old_local_history_is_ignored_at_start() {
-    let h = Harness::new().await;
-    h.store.seed(
-        "account-a",
-        mypikpak_domain::playback::HistoryEntry {
-            entry_id: mypikpak_domain::playback::EntryId("v1".into()),
-            entry_name: "v1".into(),
-            category: MediaCategory::Video,
-            position_ms: 20_000,
-            duration_ms: 60_000,
-            status: mypikpak_domain::playback::HistoryStatus::Resumable,
-            updated_at: 0,
-        },
-    );
-    let resumed = h.open("viewer-2", "v1").await.unwrap();
-    assert_eq!(
-        resumed.resume_from_ms, None,
-        "HS-07: local table is not a source"
-    );
-    assert_eq!(resumed.state.position_ms, 0);
 }

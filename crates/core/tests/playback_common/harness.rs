@@ -11,7 +11,7 @@ use mypikpak_core::{
         STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
         ports::{
             DefaultAppOpener, FilmSource, HostActionSink, MediaDescriptor, MediaSessionController,
-            PlayHistoryStore, PlaybackClock, PlaybackRemote,
+            PlaybackClock, PlaybackRemote,
         },
     },
     session::LOGIN_OPERATION,
@@ -23,7 +23,7 @@ use mypikpak_domain::{
 };
 
 use super::{
-    FakeClock, FilmMode, Identity, MemoryStore, TestPorts, entry,
+    FakeClock, FilmMode, Identity, TestPorts, entry,
     session::{login, session_service},
 };
 
@@ -64,7 +64,6 @@ pub struct Harness {
     pub session: Arc<mypikpak_core::session::SessionService>,
     pub identity: Arc<Identity>,
     pub ports: Arc<TestPorts>,
-    pub store: Arc<MemoryStore>,
     pub clock: Arc<FakeClock>,
     pub session_id: String,
     media_capability: bool,
@@ -121,11 +120,9 @@ impl Harness {
             Arc::clone(&identity),
         );
         let session_id = with_timeout("login", login(&session)).await;
-        let store = MemoryStore::shared();
         let clock = FakeClock::shared();
         let ports = TestPorts::shared(default_entries());
         let history = Arc::new(HistoryService::new(
-            Arc::clone(&store) as Arc<dyn PlayHistoryStore>,
             Arc::clone(&clock) as Arc<dyn PlaybackClock>,
             counting_token_source(),
             Arc::clone(&session),
@@ -163,7 +160,6 @@ impl Harness {
             session,
             identity,
             ports,
-            store,
             clock,
             session_id,
             media_capability,

@@ -38,11 +38,6 @@ use tauri::{Manager, test::mock_builder};
 #[test]
 fn external_list_is_empty_in_production() {
     scenario(async {
-        let dir = tempfile::tempdir().unwrap();
-        let db = std::sync::Arc::new(
-            mypikpak_storage_sqlite::SqliteTransferStore::open(&dir.path().join("pb.sqlite3"))
-                .unwrap(),
-        );
         let fake_pb = std::sync::Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
         let vw = std::sync::Arc::new(kit::RecordingViewerWindows::default());
         let state = AppState::with_playback_services(
@@ -60,7 +55,6 @@ fn external_list_is_empty_in_production() {
                 film_source: Some(fake_pb.clone()),
                 controller: Some(fake_pb.clone()),
                 media_content: Some(fake_pb.clone()),
-                history_store: Some(db),
                 opener: Some(fake_pb),
                 host_sink: None,
                 viewer_windows: Some(vw),

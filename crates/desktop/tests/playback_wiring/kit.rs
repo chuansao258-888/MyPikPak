@@ -232,8 +232,6 @@ async fn build_playback_app_with_remote_on(
     tempfile::TempDir,
 ) {
     let dir = tempfile::tempdir().unwrap();
-    let db = SqliteTransferStore::open(&dir.path().join("playback.sqlite3")).unwrap();
-    let sqlite = Arc::new(db);
     let viewer_windows = Arc::new(RecordingViewerWindows::default());
     // M8-R98b F2: the fake's first-restart events flow through the real
     // pump, exactly like the mpv controller's stream.
@@ -252,7 +250,6 @@ async fn build_playback_app_with_remote_on(
             controller_events: Some(restart_rx),
             proxy_option: None,
             media_content: Some(media_override.unwrap_or_else(|| fake_pb.clone())),
-            history_store: Some(sqlite),
             opener: Some(fake_pb.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows.clone()),

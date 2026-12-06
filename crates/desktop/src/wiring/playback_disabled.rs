@@ -2,15 +2,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use mypikpak_core::playback::{
     DefaultAppOpener, FilmSource, MediaDescriptor, MediaSessionController, MediaStart, PinFuture,
-    PlayHistoryStore, PlayHistoryStoreError, PlaybackClock, PlaybackRemote, SiblingsPage,
-    SubtitleSource,
+    PlaybackClock, PlaybackRemote, SiblingsPage, SubtitleSource,
 };
 use mypikpak_domain::{
     error::DomainError,
-    playback::{
-        EntryId, HistoryClearScope, HistoryEntry, HistoryFilter, HistoryWriteVerdict,
-        MediaCategory, PlaybackRate, SessionKey, StreamGrant, TrackKind,
-    },
+    playback::{EntryId, MediaCategory, PlaybackRate, SessionKey, StreamGrant, TrackKind},
 };
 
 #[derive(Default)]
@@ -26,7 +22,6 @@ impl PlaybackClock for WallPlaybackClock {
     }
 }
 
-#[derive(Default)]
 pub(super) struct DisabledPlaybackPort;
 
 impl PlaybackRemote for DisabledPlaybackPort {
@@ -137,68 +132,5 @@ pub(super) struct LocalDefaultAppOpener;
 impl DefaultAppOpener for LocalDefaultAppOpener {
     fn open<'a>(&'a self, _entry: &'a EntryId) -> PinFuture<'a, Result<(), DomainError>> {
         Box::pin(async { Err(DomainError::NoDefaultApp) })
-    }
-}
-
-#[derive(Default)]
-pub(super) struct UnavailablePlayHistoryStore;
-
-impl PlayHistoryStore for UnavailablePlayHistoryStore {
-    fn epoch(&self, _account: &str) -> Result<u64, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn upsert(
-        &self,
-        _account: &str,
-        _entry: &HistoryEntry,
-        _session_epoch: u64,
-    ) -> Result<HistoryWriteVerdict, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn list(
-        &self,
-        _account: &str,
-        _filter: HistoryFilter,
-    ) -> Result<Vec<HistoryEntry>, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn list_page(
-        &self,
-        _account: &str,
-        _filter: HistoryFilter,
-        _after: Option<mypikpak_domain::playback::HistoryCursor>,
-    ) -> Result<mypikpak_domain::playback::HistoryPage, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn count(
-        &self,
-        _account: &str,
-        _scope: &HistoryClearScope,
-    ) -> Result<u64, PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn mark_unavailable(
-        &self,
-        _account: &str,
-        _entry_id: &str,
-    ) -> Result<(), PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn mark_available(&self, _account: &str, _entry_id: &str) -> Result<(), PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
-    }
-
-    fn clear(
-        &self,
-        _account: &str,
-        _scope: &HistoryClearScope,
-    ) -> Result<(u64, u64), PlayHistoryStoreError> {
-        Err(PlayHistoryStoreError::Failed)
     }
 }

@@ -315,7 +315,6 @@ pub fn build_state(http: Arc<ScriptedHttp>) -> (Arc<AppState>, tempfile::TempDir
             update_feed: None,
         },
         wallpaper_store: None,
-        history_store: Some(db),
         viewer_windows: None,
         subtitle_picker: None,
         data_dir: None,

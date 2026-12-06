@@ -78,10 +78,6 @@ fn real_dll_end_to_end_smoke() {
             let _ = p.close();
         }
 
-        let store = Arc::new(
-            mypikpak_storage_sqlite::SqliteTransferStore::open(&dir.path().join("s.sqlite3"))
-                .unwrap(),
-        );
         let catalog = include_str!("../../../specs/providers/pikpak/catalog.json");
         let caps = Arc::new(
             CapabilityService::new(
@@ -120,7 +116,6 @@ fn real_dll_end_to_end_smoke() {
         ));
         let clock = Arc::new(RealClock);
         let history = Arc::new(HistoryService::new(
-            store,
             clock,
             Arc::new(|| Some("tok".into())),
             session.clone(),

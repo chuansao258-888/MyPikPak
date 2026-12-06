@@ -25,7 +25,7 @@ use crate::drive::{Node, Tree};
 
 use super::{
     Counts, PlaybackCounters, PlaybackFixture, PlaybackScenario, SYNTHETIC_GCID,
-    fixtures::FixtureHistory, subtitle::server_matches,
+    subtitle::server_matches,
 };
 
 pub const SYNTHETIC_ACCOUNT: &str = "synthetic-account";
@@ -38,7 +38,6 @@ pub struct FakePlayback {
     pub scenario: PlaybackScenario,
     pub counters: Arc<PlaybackCounters>,
     pub fixture: PlaybackFixture,
-    pub history: Arc<FixtureHistory>,
     play_events: Mutex<Vec<ServerPlayEvent>>,
     next_play_event: AtomicU64,
     pub released_keys: Mutex<Vec<SessionKey>>,
@@ -86,7 +85,6 @@ fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
 impl FakePlayback {
     pub fn new(scenario: PlaybackScenario) -> Self {
         let fixture = PlaybackFixture::default();
-        let history = Arc::new(FixtureHistory::default());
         let find = |id: &str| fixture.entries.iter().find(|item| item.entry_id.0 == id);
         let mut play_events = Vec::new();
         match scenario {
@@ -134,7 +132,6 @@ impl FakePlayback {
             scenario,
             counters: Arc::new(PlaybackCounters::default()),
             fixture,
-            history,
             play_events: Mutex::new(play_events),
             next_play_event: AtomicU64::new(1),
             released_keys: Mutex::new(Vec::new()),

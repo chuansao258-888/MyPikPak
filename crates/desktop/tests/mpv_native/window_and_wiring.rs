@@ -68,11 +68,8 @@ fn controller_is_none_without_resolver() {
         .build()
         .unwrap();
     rt.block_on(async {
-        let dir = tempfile::tempdir().unwrap();
-        let db = mypikpak_storage_sqlite::SqliteTransferStore::open(&dir.path().join("pb.sqlite3"))
-            .unwrap();
         let fake_pb = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
-        let mut assembly = PlaybackAssembly::disabled(Some(Arc::new(db)), None);
+        let mut assembly = PlaybackAssembly::disabled(None);
         assembly.remote = Some(fake_pb.clone());
         assembly.film_source = Some(fake_pb);
         let state = AppState::with_playback_services(

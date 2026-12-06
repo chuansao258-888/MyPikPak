@@ -23,7 +23,6 @@ mod facet_snapshots;
 mod ledger;
 mod local_pins;
 mod page_snapshots;
-mod play_history;
 mod preferences;
 mod rows;
 mod search;

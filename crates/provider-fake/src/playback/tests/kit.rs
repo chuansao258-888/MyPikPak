@@ -12,8 +12,7 @@ use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     playback::{
         HistoryService, OpenedPlayback, PlayHistoryRemote, PlaybackRemote, PlaybackService,
-        STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION,
-        ports::{PlayHistoryStore, PlaybackClock},
+        STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION, ports::PlaybackClock,
     },
     session::{
         AuthLaunchTicket, AuthRemote, CredentialStore, LOGIN_OPERATION, PortResult, SessionService,
@@ -168,7 +167,6 @@ pub async fn harness(scenario: PlaybackScenario) -> Harness {
     fake.set_event_sink(restart_tx);
     let history = Arc::new(
         HistoryService::new(
-            Arc::clone(&fake.history) as Arc<dyn PlayHistoryStore>,
             Arc::new(StaticClock),
             counting_token_source(),
             Arc::clone(&session),

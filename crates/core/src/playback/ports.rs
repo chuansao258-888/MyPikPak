@@ -1,10 +1,9 @@
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, HistoryCursor, HistoryEntry,
-        HistoryFilter, HistoryPage, HistoryWriteVerdict, MediaCategory, MediaEntryRef,
-        MediaVariant, PlaybackRate, PlaybackState, ServerPlayPage, ServerSubtitleMatch, SessionKey,
-        StreamGrant, SubtitleFormat, TrackKind, ViewerHostAction,
+        EntryId, ExternalPlayer, FilmQueue, MediaCategory, MediaEntryRef, MediaVariant,
+        PlaybackRate, PlaybackState, ServerPlayPage, ServerSubtitleMatch, SessionKey, StreamGrant,
+        SubtitleFormat, TrackKind, ViewerHostAction,
     },
 };
 use std::{fmt, future::Future, pin::Pin, sync::Arc};
@@ -12,7 +11,6 @@ use std::{fmt, future::Future, pin::Pin, sync::Arc};
 pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
 pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
-pub const PLAY_HISTORY_PAGE_SIZE: usize = 200;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MediaBytes {
@@ -101,41 +99,6 @@ pub trait PlayHistoryRemote: Send + Sync {
     ) -> PinFuture<'a, Result<(), DomainError>>;
     fn delete_play<'a>(&'a self, ids: &'a [String]) -> PinFuture<'a, Result<(), DomainError>>;
     fn clear_play<'a>(&'a self) -> PinFuture<'a, Result<(), DomainError>>;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlayHistoryStoreError {
-    Failed,
-}
-
-pub trait PlayHistoryStore: Send + Sync {
-    fn epoch(&self, account: &str) -> Result<u64, PlayHistoryStoreError>;
-    fn upsert(
-        &self,
-        account: &str,
-        entry: &HistoryEntry,
-        session_epoch: u64,
-    ) -> Result<HistoryWriteVerdict, PlayHistoryStoreError>;
-    fn list(
-        &self,
-        account: &str,
-        filter: HistoryFilter,
-    ) -> Result<Vec<HistoryEntry>, PlayHistoryStoreError>;
-    fn list_page(
-        &self,
-        account: &str,
-        filter: HistoryFilter,
-        after: Option<HistoryCursor>,
-    ) -> Result<HistoryPage, PlayHistoryStoreError>;
-    fn count(&self, account: &str, scope: &HistoryClearScope)
-    -> Result<u64, PlayHistoryStoreError>;
-    fn mark_unavailable(&self, account: &str, entry_id: &str) -> Result<(), PlayHistoryStoreError>;
-    fn mark_available(&self, account: &str, entry_id: &str) -> Result<(), PlayHistoryStoreError>;
-    fn clear(
-        &self,
-        account: &str,
-        scope: &HistoryClearScope,
-    ) -> Result<(u64, u64), PlayHistoryStoreError>;
 }
 
 pub trait PlaybackClock: Send + Sync {

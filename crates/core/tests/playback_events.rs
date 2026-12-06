@@ -4,7 +4,7 @@ mod races;
 
 use mypikpak_domain::{
     error::DomainError,
-    playback::{PlaybackId, PlaybackPhase, ProgressReason, SessionKey, WindowLabel},
+    playback::{PlaybackId, PlaybackPhase, SessionKey, WindowLabel},
 };
 use playback_common::*;
 use std::sync::atomic::Ordering;
@@ -35,24 +35,6 @@ async fn late_media_event_of_an_old_generation_is_dropped_and_counted() {
     assert!(
         events.try_recv().is_err(),
         "old generation events are never delivered"
-    );
-    assert_eq!(
-        harness
-            .history
-            .record_progress(
-                &opened.key,
-                &entry(
-                    "v1",
-                    mypikpak_domain::playback::MediaCategory::Video,
-                    Some("root")
-                ),
-                9_000,
-                60_000,
-                ProgressReason::Tick
-            )
-            .expect("late record"),
-        mypikpak_domain::playback::HistoryWriteVerdict::StaleSession,
-        "the old session no longer exists in history either"
     );
     // The live generation still flows.
     harness.send_event(tick(&stepped.key, 4_000)).await;

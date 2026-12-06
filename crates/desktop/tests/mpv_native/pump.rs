@@ -254,9 +254,6 @@ async fn build_pump_service(
     release: Arc<Notify>,
 ) -> (Arc<PlaybackService>, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let db = Arc::new(
-        mypikpak_storage_sqlite::SqliteTransferStore::open(&dir.path().join("p.sqlite3")).unwrap(),
-    );
     let catalog = include_str!("../../../../specs/providers/pikpak/catalog.json");
     let cap = Arc::new(
         CapabilityService::new(
@@ -282,7 +279,6 @@ async fn build_pump_service(
         .unwrap()
         .session_id;
     let hist = Arc::new(HistoryService::new(
-        db,
         Arc::new(StubClock),
         Arc::new(|| Some("tok".into())),
         sess.clone(),

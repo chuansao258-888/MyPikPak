@@ -4,8 +4,8 @@ use mypikpak_core::{
     capability::CapabilityService,
     playback::{
         DefaultAppOpener, ExternalLauncher, FilmSource, HistoryService, HostActionSink,
-        MediaContent, MediaSessionController, PinFuture, PlayHistoryStore, PlaybackClock,
-        PlaybackRemote, PlaybackService, ServerSubtitleFetcher, SubtitlePicker,
+        MediaContent, MediaSessionController, PinFuture, PlaybackClock, PlaybackRemote,
+        PlaybackService, ServerSubtitleFetcher, SubtitlePicker,
     },
     session::SessionService,
     settings::SettingsClock,
@@ -18,9 +18,7 @@ use mypikpak_domain::{
 };
 use tokio::sync::mpsc;
 
-use super::playback_disabled::{
-    DisabledPlaybackPort, LocalDefaultAppOpener, UnavailablePlayHistoryStore, WallPlaybackClock,
-};
+use super::playback_disabled::{DisabledPlaybackPort, LocalDefaultAppOpener, WallPlaybackClock};
 
 use crate::{
     ipc::dto::{WorkspaceFeedbackDto, WorkspaceFeedbackKindDto},
@@ -33,7 +31,6 @@ pub struct PlaybackAssembly {
     pub film_source: Option<Arc<dyn FilmSource>>,
     pub controller: Option<Arc<dyn MediaSessionController>>,
     pub media_content: Option<Arc<dyn MediaContent>>,
-    pub history_store: Option<Arc<dyn PlayHistoryStore>>,
     pub opener: Option<Arc<dyn DefaultAppOpener>>,
     pub host_sink: Option<Arc<dyn HostActionSink>>,
     pub viewer_windows: Option<Arc<dyn ViewerWindows>>,
@@ -52,17 +49,13 @@ pub struct PlaybackAssembly {
 }
 
 impl PlaybackAssembly {
-    pub fn disabled(
-        history_store: Option<Arc<dyn PlayHistoryStore>>,
-        viewer_windows: Option<Arc<dyn ViewerWindows>>,
-    ) -> Self {
+    pub fn disabled(viewer_windows: Option<Arc<dyn ViewerWindows>>) -> Self {
         Self {
             remote: None,
             history_remote: None,
             film_source: None,
             controller: None,
             media_content: None,
-            history_store,
             opener: None,
             host_sink: None,
             viewer_windows,
@@ -310,11 +303,8 @@ pub fn build_playback_services(
 ) {
     let feedback_hub = Arc::new(WorkspaceFeedbackHub::default());
     let clock: Arc<dyn PlaybackClock> = Arc::new(WallPlaybackClock);
-    let history_store = assembly
-        .history_store
-        .unwrap_or_else(|| Arc::new(UnavailablePlayHistoryStore));
     let history = Arc::new(
-        HistoryService::new(history_store, clock, token_source, session.clone())
+        HistoryService::new(clock, token_source, session.clone())
             .with_remote_opt(assembly.history_remote.take()),
     );
     let disabled = Arc::new(DisabledPlaybackPort);

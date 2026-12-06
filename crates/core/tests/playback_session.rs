@@ -6,12 +6,10 @@ mod playback_common;
 #[path = "playback_session/select.rs"]
 mod select;
 
-use mypikpak_core::playback::PlayHistoryStore;
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        HistoryClearScope, MediaCategory, PlaybackAction, PlaybackId, PlaybackPhase,
-        ProgressReason, SessionKey, ViewerHostAction, WindowLabel,
+        PlaybackAction, PlaybackId, PlaybackPhase, SessionKey, ViewerHostAction, WindowLabel,
     },
 };
 use playback_common::*;
@@ -37,31 +35,11 @@ fn counters(ports: &TestPorts) -> (usize, usize, usize, usize, usize, usize) {
 }
 
 #[tokio::test]
-async fn open_registers_generation_one_and_captures_history_epoch() {
+async fn open_registers_generation_one() {
     let harness = Harness::new().await;
-    // Raise the account epoch before the open so a captured 0 would be visible.
-    for _ in 0..2 {
-        harness
-            .store
-            .clear("account-a", &HistoryClearScope::All)
-            .expect("epoch bump");
-    }
     let opened = harness.open("viewer-a", "v1").await.expect("open");
     assert_eq!(opened.key.generation, 1);
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 1);
-    // History writes carry the epoch captured at open, not a stale default.
-    harness
-        .history
-        .record_progress(
-            &opened.key,
-            &entry("v1", MediaCategory::Video, Some("root")),
-            5_000,
-            60_000,
-            ProgressReason::Pause,
-        )
-        .expect("record");
-    let rows = harness.store.rows.lock().unwrap();
-    assert_eq!(rows[0].2, 2, "session epoch captured at open");
 }
 
 #[tokio::test]
@@ -83,7 +61,6 @@ async fn open_with_capability_off_is_unsupported_and_creates_nothing() {
         harness.control(&phantom, PlaybackAction::Play).await,
         Err(DomainError::StaleSession)
     );
-    assert!(harness.store.rows.lock().unwrap().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -123,63 +100,6 @@ async fn open_timeout_releases_the_gate_and_rolls_back_the_half_open_session() {
         .await
         .expect("next open must not wait on the timed-out gate");
     assert_eq!(reopened.key.window_label.0, "viewer-a");
-}
-
-#[tokio::test]
-async fn open_of_missing_entry_is_media_unavailable_and_marks_history_unavailable() {
-    let harness = Harness::new().await;
-    harness.store.seed("account-a", resumable_row("v1", 5_000));
-    harness
-        .ports
-        .fail_next_resolve
-        .store(true, Ordering::Relaxed);
-    assert_eq!(
-        harness.open("viewer-a", "v1").await,
-        Err(DomainError::DriveNotFound)
-    );
-    // HS-07: opening a missing media item leaves the legacy local table alone.
-    assert_eq!(
-        harness.store.row("account-a", "v1").unwrap().status,
-        mypikpak_domain::playback::HistoryStatus::Resumable
-    );
-    // Nothing was created or released.
-    assert_eq!(counters(&harness.ports), (0, 0, 0, 0, 1, 0));
-}
-
-#[tokio::test]
-async fn hs_07_open_ignores_local_image_and_audio_history() {
-    let harness = Harness::new().await;
-    harness.store.seed("account-a", resumable_row("p1", 5_000));
-    harness.store.seed("account-a", resumable_row("a1", 7_000));
-    let picture = harness.open("viewer-a", "p1").await.expect("open image");
-    assert_eq!(picture.resume_from_ms, None);
-    assert_eq!(picture.state.position_ms, 0);
-    let audio = harness.open("viewer-b", "a1").await.expect("open audio");
-    assert_eq!(audio.resume_from_ms, None);
-    assert_eq!(audio.state.position_ms, 0);
-}
-
-#[tokio::test]
-async fn successful_open_restores_resumable() {
-    let harness = Harness::new().await;
-    harness.store.seed(
-        "account-a",
-        mypikpak_domain::playback::HistoryEntry {
-            entry_id: mypikpak_domain::playback::EntryId("v1".into()),
-            entry_name: "name-v1".into(),
-            category: mypikpak_domain::playback::MediaCategory::Video,
-            position_ms: 5_000,
-            duration_ms: 60_000,
-            status: mypikpak_domain::playback::HistoryStatus::Unavailable,
-            updated_at: 1,
-        },
-    );
-    harness.open("viewer-a", "v1").await.expect("open");
-    assert_eq!(
-        harness.store.row("account-a", "v1").unwrap().status,
-        mypikpak_domain::playback::HistoryStatus::Unavailable,
-        "HS-07: a successful open does not rewrite the legacy local row"
-    );
 }
 
 #[tokio::test]
@@ -523,8 +443,6 @@ async fn close_releases_the_controller_exactly_once() {
     let opened = harness.open("viewer-a", "v1").await.expect("open");
     harness.close(&opened.key).await.expect("close");
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
-    // HS-07: close does not write the legacy local history table.
-    assert!(harness.store.rows_for("account-a").is_empty());
     // Window close afterwards must not release a second time.
     with_timeout("close_window", harness.service.close_window("viewer-a")).await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);

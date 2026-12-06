@@ -3,39 +3,25 @@ use std::{
     sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
-use mypikpak_domain::{
-    error::DomainError,
-    playback::{
-        HistoryEntry, HistoryStatus, HistoryWriteVerdict, MediaCategory, MediaEntryRef,
-        ProgressReason, SessionKey,
-    },
-};
+use mypikpak_domain::{error::DomainError, playback::SessionKey};
 
 use super::clear::TokenRecord;
 use super::report_throttle::ReportThrottle;
-use crate::playback::ports::{PlayHistoryRemote, PlayHistoryStore, PlaybackClock};
+use crate::playback::ports::{PlayHistoryRemote, PlaybackClock};
 use crate::session::SessionService;
 use crate::share::TokenSource;
-
-pub const PROGRESS_FLUSH_MS: i64 = 5_000;
-pub const POSITION_CHANGE_MIN_MS: u64 = 1_000;
-pub const NEAR_END_MS: u64 = 10_000;
 
 type AccountPlayCache = HashMap<String, HashMap<String, (u64, u64)>>;
 
 pub(super) struct SessionState {
     pub(super) account: String,
-    pub(super) epoch: u64,
     pub(super) stale: bool,
     pub(super) entry_id: String,
-    last_position: Option<u64>,
-    last_flush_ms: Option<i64>,
     pub(super) report_throttle: ReportThrottle,
     pub(super) trailing_scheduled: bool,
 }
 
 pub struct HistoryService {
-    pub(super) store: Arc<dyn PlayHistoryStore>,
     pub(super) remote: Option<Arc<dyn PlayHistoryRemote>>,
     pub(super) clock: Arc<dyn PlaybackClock>,
     pub(super) token_source: TokenSource,
@@ -48,13 +34,11 @@ pub struct HistoryService {
 
 impl HistoryService {
     pub fn new(
-        store: Arc<dyn PlayHistoryStore>,
         clock: Arc<dyn PlaybackClock>,
         token_source: TokenSource,
         session: Arc<SessionService>,
     ) -> Self {
         Self {
-            store,
             remote: None,
             clock,
             token_source,
@@ -80,8 +64,8 @@ impl HistoryService {
         self.clock.now_ms()
     }
 
-    /// Resolves the login session to its committed account; the epoch lets the
-    /// caller re-fence after the store round trip (M8-R21).
+    /// Resolves the login session to its committed account and epoch so server
+    /// requests can reject stale results after an await.
     pub(super) fn fence(&self, expected_session_id: &str) -> Result<(String, u64), DomainError> {
         if expected_session_id.trim().is_empty() {
             return Err(DomainError::InvalidInput);
@@ -97,13 +81,13 @@ impl HistoryService {
             .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))
     }
 
-    /// Captures the history epoch for a freshly opened playback session (M8-R17).
+    /// Registers the playback session used to throttle server progress reports.
     pub fn begin_session(
         &self,
         key: SessionKey,
         account: &str,
         entry_id: &str,
-    ) -> Result<u64, DomainError> {
+    ) -> Result<(), DomainError> {
         if account.trim().is_empty()
             || key.playback_id.0.trim().is_empty()
             || key.window_label.0.trim().is_empty()
@@ -111,130 +95,20 @@ impl HistoryService {
         {
             return Err(DomainError::InvalidInput);
         }
-        let epoch = if self.remote.is_some() {
-            0
-        } else {
-            self.store
-                .epoch(account)
-                .map_err(|_| DomainError::StorageFailed)?
-        };
         self.sessions.lock().unwrap().insert(
             key,
             SessionState {
                 account: account.to_owned(),
-                epoch,
                 stale: false,
                 entry_id: entry_id.to_owned(),
-                last_position: None,
-                last_flush_ms: None,
                 report_throttle: ReportThrottle::default(),
                 trailing_scheduled: false,
             },
         );
-        Ok(epoch)
+        Ok(())
     }
 
     pub fn end_session(&self, key: &SessionKey) {
         self.sessions.lock().unwrap().remove(key);
-    }
-
-    /// FB-1c: only successful video opens enter playback history. Videos without
-    /// a known duration have no representable resumable row under the 0005 CHECK.
-    pub fn record_open(
-        &self,
-        key: &SessionKey,
-        entry: &MediaEntryRef,
-        position_ms: u64,
-        duration_ms: u64,
-    ) -> Result<HistoryWriteVerdict, DomainError> {
-        let now = self.clock.now_ms();
-        let mut sessions = self.sessions.lock().unwrap();
-        let Some(state) = sessions.get_mut(key) else {
-            return Ok(HistoryWriteVerdict::StaleSession);
-        };
-        if state.stale {
-            return Ok(HistoryWriteVerdict::StaleSession);
-        }
-        if entry.category != MediaCategory::Video {
-            return Ok(HistoryWriteVerdict::Recorded);
-        }
-        if duration_ms == 0 {
-            return Ok(HistoryWriteVerdict::Recorded);
-        }
-        let stored = HistoryEntry {
-            entry_id: entry.entry_id.clone(),
-            entry_name: entry.entry_name.clone(),
-            category: entry.category,
-            position_ms,
-            duration_ms,
-            status: HistoryStatus::Resumable,
-            updated_at: now,
-        };
-        self.store
-            .upsert(&state.account, &stored, state.epoch)
-            .map_err(|_| DomainError::StorageFailed)
-    }
-
-    pub fn record_progress(
-        &self,
-        key: &SessionKey,
-        entry: &MediaEntryRef,
-        position_ms: u64,
-        duration_ms: u64,
-        reason: ProgressReason,
-    ) -> Result<HistoryWriteVerdict, DomainError> {
-        let now = self.clock.now_ms();
-        let mut sessions = self.sessions.lock().unwrap();
-        let Some(state) = sessions.get_mut(key) else {
-            return Ok(HistoryWriteVerdict::StaleSession);
-        };
-        if state.stale {
-            return Ok(HistoryWriteVerdict::StaleSession);
-        }
-        // FB-1c: history is video-only; unknown duration cannot be represented
-        // as a resumable row under the storage constraint.
-        if entry.category != MediaCategory::Video || duration_ms == 0 {
-            return Ok(HistoryWriteVerdict::Recorded);
-        }
-        let changed = state
-            .last_position
-            .map(|last| position_ms.abs_diff(last) >= POSITION_CHANGE_MIN_MS)
-            .unwrap_or(true);
-        let immediate = !matches!(reason, ProgressReason::Tick);
-        let due = state
-            .last_flush_ms
-            .map(|last| now.saturating_sub(last) >= PROGRESS_FLUSH_MS)
-            .unwrap_or(true);
-        if !immediate && (!due || !changed) {
-            return Ok(HistoryWriteVerdict::Recorded);
-        }
-        // M8-R11: within one flush distance from the end counts as watched; store from zero.
-        let stored_position = if duration_ms.saturating_sub(position_ms) <= NEAR_END_MS {
-            0
-        } else {
-            position_ms
-        };
-        let stored = HistoryEntry {
-            entry_id: entry.entry_id.clone(),
-            entry_name: entry.entry_name.clone(),
-            category: entry.category,
-            position_ms: stored_position,
-            duration_ms,
-            status: HistoryStatus::Resumable,
-            updated_at: now,
-        };
-        let verdict = self
-            .store
-            .upsert(&state.account, &stored, state.epoch)
-            .map_err(|_| DomainError::StorageFailed)?;
-        match verdict {
-            HistoryWriteVerdict::Recorded => {
-                state.last_position = Some(position_ms);
-                state.last_flush_ms = Some(now);
-            }
-            HistoryWriteVerdict::StaleEpoch => state.stale = true,
-            HistoryWriteVerdict::StaleSession => {}
-        }
-        Ok(verdict)
     }
 }

@@ -425,11 +425,5 @@ fn video_without_controller_is_unsupported() {
         assert_eq!(err, DomainError::UnsupportedCapability);
         assert!(!h.state.playback.has_window("viewer-1"));
         assert_eq!(h.state.playback.active_window_count(), 0);
-        let history = h
-            .state
-            .play_history
-            .list(&sid, mypikpak_domain::playback::HistoryFilter::All)
-            .unwrap();
-        assert!(history.is_empty());
     });
 }

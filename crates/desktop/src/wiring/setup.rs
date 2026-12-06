@@ -7,7 +7,6 @@ use std::{
 use mypikpak_core::{
     capability::{AdapterKind, CatalogError},
     ledger::ports::SubmissionLedgerStore,
-    playback::PlayHistoryStore,
     search::SearchIndexStore,
     session::CredentialStore,
     settings::PreferenceStore,
@@ -65,7 +64,6 @@ pub struct HostServices {
     pub collection_store: Option<Arc<dyn mypikpak_core::collections::CollectionStore>>,
     pub settings: SettingsAssembly,
     pub wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
-    pub history_store: Option<Arc<dyn PlayHistoryStore>>,
     pub viewer_windows: Option<Arc<dyn crate::windows::viewer::ViewerWindows>>,
     pub subtitle_picker: Option<Arc<dyn mypikpak_core::playback::SubtitlePicker>>,
     pub data_dir: Option<PathBuf>,
@@ -78,7 +76,6 @@ pub(super) type PersistedStores = (
     Arc<dyn SubmissionLedgerStore>,
     Arc<dyn SearchIndexStore>,
     Arc<dyn PreferenceStore>,
-    Arc<dyn PlayHistoryStore>,
     Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
     Arc<dyn mypikpak_core::drive::LocalPinStore>,
     Arc<dyn mypikpak_core::collections::CollectionStore>,
@@ -141,23 +138,20 @@ pub fn production_host_services<R: Runtime>(
         ));
         let pref_store = stored
             .as_ref()
-            .map(|(_, _, _, prefs, _, _, _, _, _, _)| prefs.clone())
+            .map(|(_, _, _, prefs, _, _, _, _, _)| prefs.clone())
             .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
-        let history_store = stored
-            .as_ref()
-            .map(|(_, _, _, _, history, _, _, _, _, _)| history.clone());
         let display_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, display, _, _, _, _)| display.clone());
+            .map(|(_, _, _, _, display, _, _, _, _)| display.clone());
         let pin_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, pins, _, _, _)| pins.clone());
+            .map(|(_, _, _, _, _, pins, _, _, _)| pins.clone());
         let collection_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, collections, _, _)| collections.clone());
+            .map(|(_, _, _, _, _, _, collections, _, _)| collections.clone());
         let page_snapshots = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, _, snapshots, _)| snapshots.clone());
+            .map(|(_, _, _, _, _, _, _, snapshots, _)| snapshots.clone());
         let upload_handle = handle.clone();
         let upload_picker: UploadPicker = Arc::new(move |folder| {
             let handle = upload_handle.clone();
@@ -175,10 +169,10 @@ pub fn production_host_services<R: Runtime>(
             clock,
             transfer_store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _)| ledger.clone()),
             transfer_fs: Arc::new(WindowsTransferFs::new(
                 data_dir.join(STAGING_DIR),
                 Arc::new(ShellRevealer),
@@ -187,10 +181,10 @@ pub fn production_host_services<R: Runtime>(
             upload_picker: Some(upload_picker),
             search_store: stored
                 .as_ref()
-                .map(|(_, _, search, _, _, _, _, _, _, _)| search.clone()),
+                .map(|(_, _, search, _, _, _, _, _, _)| search.clone()),
             duplicates_store: stored
                 .as_ref()
-                .map(|(_, _, _, _, _, _, _, _, _, duplicates)| duplicates.clone()),
+                .map(|(_, _, _, _, _, _, _, _, duplicates)| duplicates.clone()),
             page_snapshots,
             display_store,
             pin_store,
@@ -207,7 +201,6 @@ pub fn production_host_services<R: Runtime>(
                 update_feed: None,
             },
             wallpaper_store: Some(wallpaper_store),
-            history_store,
             viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
                 handle.clone(),
             ))),
@@ -250,7 +243,6 @@ pub fn production_host_services<R: Runtime>(
                 update_feed: None,
             },
             wallpaper_store: None,
-            history_store: None,
             viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
                 handle.clone(),
             ))),
@@ -314,10 +306,7 @@ pub fn production_state<R: Runtime>(
                 settings: host.settings,
                 wallpaper_store: host.wallpaper_store,
                 account_remote: None,
-                playback: super::playback::PlaybackAssembly::disabled(
-                    host.history_store,
-                    host.viewer_windows,
-                ),
+                playback: super::playback::PlaybackAssembly::disabled(host.viewer_windows),
                 display_store: host.display_store,
                 pin_store: host.pin_store,
                 collection_store: host.collection_store,
@@ -498,7 +487,6 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 store.clone() as Arc<dyn SubmissionLedgerStore>,
                 store.clone() as Arc<dyn SearchIndexStore>,
                 store.clone() as Arc<dyn PreferenceStore>,
-                store.clone() as Arc<dyn PlayHistoryStore>,
                 store.clone() as Arc<dyn mypikpak_core::drive::FolderDisplayStore>,
                 store.clone() as Arc<dyn mypikpak_core::drive::LocalPinStore>,
                 store.clone() as Arc<dyn mypikpak_core::collections::CollectionStore>,

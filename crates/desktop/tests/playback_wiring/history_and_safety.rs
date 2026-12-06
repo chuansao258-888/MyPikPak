@@ -199,7 +199,7 @@ async fn production_assembly_has_no_playback_capability() {
         Some(Arc::new(FakeAuth::default())),
         Arc::new(mypikpak_desktop::platform::credentials::FakeCredentialStore::default()),
         None,
-        mypikpak_desktop::wiring::PlaybackAssembly::disabled(None, None),
+        mypikpak_desktop::wiring::PlaybackAssembly::disabled(None),
     )
     .unwrap();
     let snap = state.capability_snapshot();
@@ -216,7 +216,7 @@ async fn production_assembly_has_no_playback_capability() {
         Some(Arc::new(FakeAuth::default())),
         Arc::new(mypikpak_desktop::platform::credentials::FakeCredentialStore::default()),
         Some(Arc::new(mypikpak_provider_fake::drive::FakeDrive::default())),
-        mypikpak_desktop::wiring::PlaybackAssembly::disabled(None, None),
+        mypikpak_desktop::wiring::PlaybackAssembly::disabled(None),
     )
     .unwrap();
     let dev_snap = dev_no_scenario.capability_snapshot();

@@ -354,7 +354,6 @@ pub fn build_real_state(
             update_feed: None,
         },
         wallpaper_store: None,
-        history_store: Some(db.clone()),
         viewer_windows: None,
         subtitle_picker: None,
         data_dir: None,

@@ -57,8 +57,5 @@ mod review3_ctrl;
 #[path = "mpv_native/review3_order.rs"]
 mod review3_order;
 
-#[path = "mpv_native/review4.rs"]
-mod review4;
-
 #[path = "mpv_native/retirement.rs"]
 mod retirement;
