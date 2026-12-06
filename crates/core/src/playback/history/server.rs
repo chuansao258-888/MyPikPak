@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use mypikpak_domain::{
     error::DomainError,
@@ -28,7 +28,9 @@ impl HistoryService {
             .ok_or(DomainError::UnsupportedCapability)?;
         let page = remote.list_play(page_token).await?;
         self.refence(expected_session_id, epoch)?;
-        self.remember_page(&account, &page.events);
+        if page_token.is_none() {
+            self.remember_page(&account, &page.events);
+        }
         Ok(page)
     }
 
@@ -187,14 +189,18 @@ impl HistoryService {
         entry_id: &str,
     ) -> Option<u64> {
         let (account, epoch) = self.fence(expected_session_id).ok()?;
-        let cached = self
-            .play_cache
-            .lock()
-            .unwrap()
-            .get(&account)
-            .and_then(|events| events.get(entry_id).copied());
+        let (cached, first_page_loaded) = {
+            let cache = self.play_cache.lock().unwrap();
+            let account_cache = cache.get(&account);
+            (
+                account_cache.and_then(|events| events.get(entry_id).copied()),
+                account_cache.is_some(),
+            )
+        };
         let progress = if let Some(progress) = cached {
             Some(progress)
+        } else if first_page_loaded {
+            None
         } else {
             let remote = self.remote.as_ref()?;
             let page = tokio::time::timeout(Duration::from_millis(1_500), remote.list_play(None))
@@ -325,8 +331,7 @@ impl HistoryService {
     }
 
     fn remember_page(&self, account: &str, events: &[ServerPlayEvent]) {
-        let mut cache = self.play_cache.lock().unwrap();
-        let progress = cache.entry(account.to_owned()).or_default();
+        let mut progress = HashMap::new();
         for event in events {
             if let Some(entry) = &event.entry {
                 progress.insert(
@@ -335,5 +340,9 @@ impl HistoryService {
                 );
             }
         }
+        self.play_cache
+            .lock()
+            .unwrap()
+            .insert(account.to_owned(), progress);
     }
 }
