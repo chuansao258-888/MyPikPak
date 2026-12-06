@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { usePointerSpecular } from "../../../components/usePointerSpecular";
 import {
   beginTrashLoadMore,
   beginTrashRefresh,
@@ -40,9 +39,6 @@ export function useTrashListControls({ updateTrash }: TrashListControlsArgs) {
     updateTrash((prev) => setTrashViewMode(prev, viewMode));
   }, [updateTrash]);
 
-  const specular = usePointerSpecular<HTMLDivElement>();
-  const handleViewSwitchPointerMove = specular.onPointerMove;
-
   return {
     handleRetryInitial,
     handleRefresh,
@@ -50,6 +46,5 @@ export function useTrashListControls({ updateTrash }: TrashListControlsArgs) {
     handleSelectEntry,
     handleToggleSelectAll,
     handleChangeViewMode,
-    handleViewSwitchPointerMove,
   };
 }

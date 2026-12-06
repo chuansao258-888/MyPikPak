@@ -1,73 +1,103 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
-const shots = "C:/Users/guany/AppData/Local/Temp/claude/s/391186380699/scratchpad";
 const longName = "旅行照片非常长的文件夹名称".repeat(18);
+const veryLongName = `${longName}${longName}`;
 
-async function checkHeader(page: Page, row: Locator, screenshotWidth?: number) {
-  const title = row.locator(".mp-page-title");
-  const controls = row.locator(".mp-content-title-group > .mp-page-title ~ *");
-  await expect(row.locator(".mp-selection-header")).toHaveCount(0);
-  const original = await title.textContent();
-  await title.evaluate((node) => { node.textContent = "短文件夹"; });
-  const current = await controls.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
-  // Compare against the actual master declarations on the same DOM and viewport.
-  await page.addStyleTag({ content: `.mp-content-title-group { flex: 1 1 auto !important; max-width: none !important; } .mp-page-title { flex: 0 1 auto !important; }` });
-  const master = await controls.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
-  await page.locator("style").last().evaluate((node) => node.remove());
-  expect(current.length).toBeGreaterThan(0);
-  current.forEach((x, i) => expect(Math.abs(x - master[i]!)).toBeLessThanOrEqual(1));
-  const shortTitle = await title.boundingBox();
-  const shortFirst = await controls.first().boundingBox();
-  expect(Math.abs(shortFirst!.x - (shortTitle!.x + shortTitle!.width) - 12)).toBeLessThanOrEqual(1);
-  if (screenshotWidth === 1440) await page.screenshot({ path: `${shots}/title-1440-short.png` });
+async function setTitle(title: Locator, name: string) {
+  await title.evaluate((node, value) => {
+    node.textContent = value;
+    node.setAttribute("title", value);
+  }, name);
+}
 
-  await title.evaluate((node, name) => { node.textContent = name; }, longName);
-  const dimensions = await title.evaluate((node) => ({ scroll: node.scrollWidth, client: node.clientWidth }));
-  expect(dimensions.scroll).toBeGreaterThan(dimensions.client);
-  await expect(title).toHaveCSS("white-space", "nowrap");
-  await expect(title).toHaveCSS("text-overflow", "ellipsis");
-  await expect(row.locator(".mp-selection-header")).toHaveCount(0);
-  const titleBox = await title.boundingBox();
-  const rowBox = await row.boundingBox();
-  const boxes = await controls.evaluateAll((nodes) => nodes.map((node) => {
-    const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
+async function headerGeometry(title: Locator, viewportWidth: number) {
+  return title.evaluate((node, selector) => {
+    const titleBox = node.getBoundingClientRect();
+    const group = node.closest(".mp-content-title-group")!;
+    const toggleBox = group.querySelector(selector)!.getBoundingClientRect();
+    const sort = group.querySelector<HTMLElement>(".mp-sort-trigger");
+    // HDR-1: the bound applies to the first control after the title (sort when present, else the toggle).
+    const firstX = sort ? sort.getBoundingClientRect().x : toggleBox.x;
+    return { titleX: titleBox.x, titleWidth: titleBox.width, toggleX: toggleBox.x, firstX,
+      sortWidth: sort ? sort.getBoundingClientRect().width : 0 };
+  }, ".mp-view-toggle").then((geometry) => ({
+    ...geometry,
+    bound: geometry.titleX + Math.min(320, viewportWidth * 0.32) + 12,
   }));
-  expect(Math.abs(boxes[0]!.x - (titleBox!.x + titleBox!.width) - 12)).toBeLessThanOrEqual(1);
-  for (const box of boxes) {
-    expect(box.x).toBeGreaterThanOrEqual(rowBox!.x - 1);
-    expect(box.right).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
-  }
-  if (screenshotWidth) await page.screenshot({ path: `${shots}/title-${screenshotWidth}-after.png` });
-  await title.evaluate((node, name) => { node.textContent = name; }, original);
 }
 
 for (const width of [1440, 980]) {
-  test(`pinned files title at ${width}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 390 });
+  test(`hdr_1_files_title_bounds_controls_at_${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=long-title&chrome=hidden&delayMs=0");
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await page.getByRole("option", { name: /旅行照片非常长/ }).dblclick();
-    const row = page.locator(".mp-content-title-row:visible");
-    await expect(row.locator(".mp-page-title")).toHaveAttribute("title", longName);
-    for (const mode of ["grid", "list"]) {
-      if (mode === "list") await row.getByRole("button", { name: "列表视图" }).click();
-      await page.getByRole("option").first().click();
-      for (const scroll of [false, true]) {
-        await page.getByTestId("content-scroll").evaluate((node, value) => { node.scrollTop = value ? node.scrollHeight : 0; }, scroll);
-        await checkHeader(page, row, mode === "grid" && !scroll ? width : undefined);
-      }
-    }
+
+    const header = page.locator(".mp-content-title-row:visible");
+    const title = header.locator(".mp-page-title");
+    const originalName = await title.getAttribute("title");
+    await expect(title).toHaveAttribute("title", originalName!);
+
+    await setTitle(title, "短文件夹");
+    const short = await headerGeometry(title, width);
+    expect(short.toggleX).toBeCloseTo(short.titleX + short.titleWidth + short.sortWidth + (short.sortWidth ? 24 : 12), 0);
+
+    await setTitle(title, longName);
+    const long = await headerGeometry(title, width);
+    const maxTitleWidth = Math.min(320, width * 0.32);
+    expect(long.titleWidth).toBeLessThanOrEqual(maxTitleWidth + 1);
+    expect(long.titleWidth).toBeGreaterThanOrEqual(maxTitleWidth - 1);
+    expect(long.firstX).toBeLessThanOrEqual(long.bound + 1);
+
+    await setTitle(title, veryLongName);
+    const veryLong = await headerGeometry(title, width);
+    expect(veryLong.firstX).toBeCloseTo(long.firstX, 0);
+    expect(veryLong.toggleX).toBeCloseTo(long.toggleX, 0);
+    expect(veryLong.firstX).toBeLessThanOrEqual(veryLong.bound + 1);
+    await expect(title).toHaveCSS("white-space", "nowrap");
+    await expect(title).toHaveCSS("text-overflow", "ellipsis");
+    await expect(title).toHaveAttribute("title", veryLongName);
   });
 
-  test(`un-pinned trash title at ${width}`, async ({ page }) => {
+  test(`ru_09_trash_and_files_toggle_match_at_${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=m4-writes&chrome=hidden&delayMs=0");
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    const filesToggle = page.locator(".mp-content-title-row:visible .mp-view-toggle");
+    await expect(filesToggle).toBeVisible();
     await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
-    await page.getByRole("option").first().click();
-    await checkHeader(page, page.locator(".mp-content-title-row:visible"));
+    const trashToggle = page.locator(".mp-content-title-row:visible .mp-view-toggle");
+    await expect(trashToggle).toBeVisible();
+
+    const compare = async () => {
+      const files = await filesToggle.evaluate((group) => ({
+        html: group.innerHTML,
+        buttons: Array.from(group.querySelectorAll("button")).map((button) => ({
+          className: button.className,
+          pressed: button.getAttribute("aria-pressed"),
+          color: getComputedStyle(button).color,
+          background: getComputedStyle(button).backgroundColor,
+        })),
+      }));
+      const trash = await trashToggle.evaluate((group) => ({
+        html: group.innerHTML,
+        buttons: Array.from(group.querySelectorAll("button")).map((button) => ({
+          className: button.className,
+          pressed: button.getAttribute("aria-pressed"),
+          color: getComputedStyle(button).color,
+          background: getComputedStyle(button).backgroundColor,
+        })),
+      }));
+      expect(trash).toEqual(files);
+    };
+
+    for (const label of ["网格视图", "列表视图"]) {
+      await filesToggle.getByRole("button", { name: label }).click();
+      await trashToggle.getByRole("button", { name: label }).click();
+      await compare();
+    }
   });
 }
 
@@ -79,5 +109,5 @@ test("transfers retains its spaced header", async ({ page }) => {
   const group = page.locator(".mp-transfers-page .mp-content-title-group");
   await expect(group).toBeVisible();
   await expect(group).toHaveCSS("justify-content", "space-between");
-  await page.screenshot({ path: `${shots}/title-transfers-check.png` });
+  await expect(group.locator(".mp-page-title")).toHaveCSS("max-width", "none");
 });

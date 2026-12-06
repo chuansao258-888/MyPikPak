@@ -2,18 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { PageHeader } from "./PageHeader";
-import { usePointerSpecular } from "./usePointerSpecular";
+import { ViewToggle, type ViewToggleMode } from "./ViewToggle";
 
 /** Sort and view controls retained as a PageHeader tools slot during page migration. */
 export function ContentHeaderTools({ sortControl, viewMode, labels, onChangeViewMode }: Pick<ContentHeaderProps, "sortControl" | "viewMode" | "labels" | "onChangeViewMode">) {
-  const specular = usePointerSpecular<HTMLDivElement>();
   return <>
     {sortControl}
-    <div className="mp-view-toggle mp-lit" role="group" aria-label={`${labels.gridViewLabel} / ${labels.listViewLabel}`}
-      onPointerEnter={specular.onPointerEnter} onPointerMove={specular.onPointerMove}>
-      <button type="button" className="mp-view-toggle-btn" aria-label={labels.gridViewLabel} aria-pressed={viewMode === "grid"} onClick={() => onChangeViewMode("grid")}><Icon name="grid" size={20} /></button>
-      <button type="button" className="mp-view-toggle-btn" aria-label={labels.listViewLabel} aria-pressed={viewMode === "list"} onClick={() => onChangeViewMode("list")}><Icon name="list" size={20} /></button>
-    </div>
+    <ViewToggle viewMode={viewMode} gridLabel={labels.gridViewLabel} listLabel={labels.listViewLabel} onChange={onChangeViewMode} />
   </>;
 }
 
@@ -22,7 +17,7 @@ export interface BreadcrumbItem {
   name: string;
 }
 
-export type CollectionViewMode = "grid" | "list";
+export type CollectionViewMode = ViewToggleMode;
 
 export interface ContentHeaderLabels {
   title: string;

@@ -10,6 +10,7 @@ import {
   SelectionSummary,
   PageHeader,
   TrashHeaderTools,
+  ViewToggle,
 } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { IconButton } from "../../components/IconButton";
@@ -88,7 +89,7 @@ export function TrashPage({
 
   const {
     handleRetryInitial, handleRefresh, handleLoadMore, handleSelectEntry,
-    handleChangeViewMode, handleViewSwitchPointerMove,
+    handleChangeViewMode,
   } = useTrashListControls({ updateTrash });
 
   const {
@@ -141,33 +142,8 @@ export function TrashPage({
     <div ref={page} className="mp-page">
       <PageHeader
         title={zhCN.trash.title}
-        controls={<>
-            <div
-              className="mp-view-toggle mp-lit"
-              role="group"
-              aria-label={`${zhCN.files.gridViewLabel} / ${zhCN.files.listViewLabel}`}
-              onPointerMove={handleViewSwitchPointerMove}
-            >
-              <IconButton
-                size="md"
-                label={zhCN.files.gridViewLabel}
-                className="mp-view-toggle-btn"
-                aria-pressed={state.viewMode === "grid"}
-                onClick={() => handleChangeViewMode("grid")}
-              >
-                <Icon name="grid" size={20} />
-              </IconButton>
-              <IconButton
-                size="md"
-                label={zhCN.files.listViewLabel}
-                className="mp-view-toggle-btn"
-                aria-pressed={state.viewMode === "list"}
-                onClick={() => handleChangeViewMode("list")}
-              >
-                <Icon name="list" size={20} />
-              </IconButton>
-            </div>
-          </>}
+        controls={<ViewToggle viewMode={state.viewMode} gridLabel={zhCN.files.gridViewLabel}
+          listLabel={zhCN.files.listViewLabel} onChange={handleChangeViewMode} />}
         rightSlot={state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
           text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
           onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} /> : canList ? <TrashHeaderTools
