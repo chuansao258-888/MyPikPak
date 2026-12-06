@@ -194,6 +194,10 @@ impl AppState {
                 settings_assembly.store.clone(),
                 settings_clock.clone(),
             );
+        let work_progress: Arc<dyn mypikpak_core::collections::works::WorkProgressSource> =
+            Arc::new(mypikpak_core::collections::works::HistoryProgressSource(
+                play_history.clone(),
+            ));
         let settings = build_settings_service(
             capability.clone(),
             session.clone(),
@@ -213,6 +217,7 @@ impl AppState {
                 Arc::new(mypikpak_core::collections::CollectionService::new(
                     session.clone(),
                     store,
+                    work_progress,
                 ))
             }),
             pins: pin_store.map(|store| {

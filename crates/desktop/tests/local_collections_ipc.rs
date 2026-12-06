@@ -5,6 +5,7 @@ use ipc_common::*;
 use mypikpak_core::collections::CollectionService;
 use mypikpak_core::search::{IndexedEntry, SearchIndexStore};
 use mypikpak_domain::drive::{EntryCategory, EntryKind};
+use mypikpak_provider_fake::{drive::FakeDrive, trash::FakeTrash};
 
 fn app(
     path: &std::path::Path,
@@ -12,11 +13,22 @@ fn app(
     tauri::App<MockRuntime>,
     Arc<mypikpak_storage_sqlite::SqliteTransferStore>,
 ) {
-    let db = Arc::new(mypikpak_storage_sqlite::SqliteTransferStore::open(path).unwrap());
     let (drive, trash) = shared_fakes(
         mypikpak_provider_fake::drive::DriveScenario::Normal,
         mypikpak_provider_fake::trash::TrashScenario::Normal,
     );
+    app_with_fakes(path, drive, trash)
+}
+
+fn app_with_fakes(
+    path: &std::path::Path,
+    drive: Arc<FakeDrive>,
+    trash: Arc<FakeTrash>,
+) -> (
+    tauri::App<MockRuntime>,
+    Arc<mypikpak_storage_sqlite::SqliteTransferStore>,
+) {
+    let db = Arc::new(mypikpak_storage_sqlite::SqliteTransferStore::open(path).unwrap());
     let mut state = AppState::with_services(
         "collection-test".into(),
         Some(Arc::new(FakeAuth::default())),
@@ -30,6 +42,7 @@ fn app(
     state.collections = Some(Arc::new(CollectionService::new(
         state.session.clone(),
         db.clone(),
+        Arc::new(mypikpak_core::collections::works::EmptyWorkProgressSource),
     )));
     let app = mock_builder()
         .manage(state)
@@ -272,6 +285,147 @@ fn col_2_commands_registered() {
         }
     });
 }
+
+#[test]
+fn col_3_ipc_wrong_session_rejected() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = app(&dir.path().join("works.sqlite"));
+        let workspace = window(&app, "workspace");
+        let error = invoke(
+            &workspace,
+            "collection_work_summaries",
+            json!({"input":{"expectedSessionId":"stale","folderIds":["f"]}}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error["messageKey"], "session.stale");
+    });
+}
+
+#[test]
+fn col_3b_wall_never_calls_network() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (drive, trash) = shared_fakes(
+            mypikpak_provider_fake::drive::DriveScenario::Normal,
+            mypikpak_provider_fake::trash::TrashScenario::Normal,
+        );
+        let (app, _) = app_with_fakes(&dir.path().join("works.sqlite"), drive.clone(), trash);
+        let workspace = window(&app, "workspace");
+        let sid = drive_session(&workspace).await;
+        let calls = drive.calls();
+        let summary = invoke(
+            &workspace,
+            "collection_work_summaries",
+            json!({"input":{"expectedSessionId":sid,"folderIds":["fixture-folder-travel"]}}),
+        )
+        .await
+        .unwrap();
+        let detail = invoke(
+            &workspace,
+            "collection_work_detail",
+            json!({"input":{"expectedSessionId":sid,"folderId":"fixture-folder-travel"}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(summary[0]["coverage"], "none");
+        assert_eq!(detail["coverage"], "none");
+        assert_eq!(drive.calls() - calls, 0);
+    });
+}
+
+#[test]
+fn col_3_ipc_foreign_window_rejected() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = app(&dir.path().join("works.sqlite"));
+        let workspace = window(&app, "workspace");
+        let viewer = window(&app, "viewer");
+        let sid = drive_session(&workspace).await;
+        assert!(
+            invoke(
+                &viewer,
+                "collection_work_detail",
+                json!({"input":{"expectedSessionId":sid,"folderId":"f"}})
+            )
+            .await
+            .is_err()
+        );
+    });
+}
+
+#[test]
+fn col_3_ipc_over_limit_and_duplicates_rejected() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = app(&dir.path().join("works.sqlite"));
+        let workspace = window(&app, "workspace");
+        let sid = drive_session(&workspace).await;
+        let over = (0..501).map(|i| format!("f{i}")).collect::<Vec<_>>();
+        for folder_ids in [over, vec!["f".into(), "f".into()], vec!["".into()], vec![]] {
+            let error = invoke(
+                &workspace,
+                "collection_work_summaries",
+                json!({"input":{"expectedSessionId":sid,"folderIds":folder_ids}}),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error["messageKey"], "collections.invalid_input");
+        }
+    });
+}
+
+#[test]
+fn col_3_set_cover_rejects_non_child() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, db) = app(&dir.path().join("works.sqlite"));
+        let workspace = window(&app, "workspace");
+        let sid = drive_session(&workspace).await;
+        let account = app
+            .state::<AppState>()
+            .session
+            .committed_account(sid.as_str().unwrap())
+            .unwrap();
+        let generation = db.begin_generation(&account, 1).unwrap();
+        let mut unrelated = IndexedEntry {
+            width: None,
+            height: None,
+            entry_id: "image".into(),
+            parent_id: None,
+            display_name: "poster.jpg".into(),
+            folded_name: "poster.jpg".into(),
+            entry_kind: EntryKind::File,
+            category: EntryCategory::Image,
+            size_bytes: None,
+            content_hash: None,
+            modified_at_ms: None,
+            created_at_ms: None,
+            starred: false,
+            shared: None,
+            uploaded: None,
+        };
+        db.insert_batch(&account, generation, &[unrelated.clone()])
+            .unwrap();
+        unrelated.entry_id = "folder".into();
+        unrelated.parent_id = None;
+        unrelated.entry_kind = EntryKind::Folder;
+        unrelated.category = EntryCategory::Folder;
+        db.insert_batch(&account, generation, &[unrelated]).unwrap();
+        let result = invoke(
+            &workspace,
+            "collection_set_work_cover",
+            json!({"input":{"expectedSessionId":sid,"folderId":"folder","imageEntryId":"image"}}),
+        )
+        .await;
+        assert_eq!(
+            result.unwrap_err()["messageKey"],
+            "collections.invalid_input"
+        );
+    });
+}
+
 #[test]
 fn col_1f_trash_purges_memberships() {
     scenario(async {

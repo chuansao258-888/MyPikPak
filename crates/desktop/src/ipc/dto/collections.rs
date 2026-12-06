@@ -1,10 +1,14 @@
-use super::DriveEntryDto;
+use super::{DriveEntryDto, common::required_nullable};
+use mypikpak_core::collections::works::{
+    Cover, CoverSource, WorkCoverage, WorkDetail, WorkProgress, WorkSummary,
+};
 use mypikpak_domain::{
     collections::{
         CollectionDeletePreview, CollectionItem, CollectionMembership, CollectionNode,
         DeletedCollectionItem, DeletedCollectionNode, DeletedCollectionSnapshot,
     },
     error::DomainError,
+    playback::HistoryStatus,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -251,4 +255,200 @@ impl From<CollectionMembership> for CollectionMembershipDto {
             collection_ids: v.collection_ids,
         }
     }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum WorkCoverageDto {
+    Complete,
+    Partial,
+    None,
+}
+impl From<WorkCoverage> for WorkCoverageDto {
+    fn from(v: WorkCoverage) -> Self {
+        match v {
+            WorkCoverage::Complete => Self::Complete,
+            WorkCoverage::Partial => Self::Partial,
+            WorkCoverage::None => Self::None,
+        }
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum WorkCoverSourceDto {
+    Manual,
+    Auto,
+    VideoFrame,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkCoverDto {
+    pub entry_id: String,
+    pub modified_at: Option<String>,
+    pub source: WorkCoverSourceDto,
+}
+impl TryFrom<Cover> for WorkCoverDto {
+    type Error = DomainError;
+    fn try_from(v: Cover) -> Result<Self, DomainError> {
+        Ok(Self {
+            entry_id: v.entry_id.ok_or(DomainError::StorageFailed)?,
+            modified_at: v.modified_at,
+            source: match v.source {
+                CoverSource::Manual => WorkCoverSourceDto::Manual,
+                CoverSource::Auto => WorkCoverSourceDto::Auto,
+                CoverSource::VideoFrame => WorkCoverSourceDto::VideoFrame,
+                CoverSource::None => return Err(DomainError::StorageFailed),
+            },
+        })
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkProgressDto {
+    pub entry_id: String,
+    #[specta(type=Number)]
+    pub position_ms: u64,
+    #[specta(type=Number)]
+    pub duration_ms: u64,
+}
+impl From<WorkProgress> for WorkProgressDto {
+    fn from(v: WorkProgress) -> Self {
+        Self {
+            entry_id: v.entry_id,
+            position_ms: v.position_ms,
+            duration_ms: v.duration_ms,
+        }
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkSummaryDto {
+    pub folder_id: String,
+    pub coverage: WorkCoverageDto,
+    pub is_work: bool,
+    #[specta(type=Number)]
+    pub video_count: usize,
+    #[specta(type=Number)]
+    pub image_count: usize,
+    #[specta(type=Number)]
+    pub subtitle_count: usize,
+    pub counts_truncated: bool,
+    pub cover: Option<WorkCoverDto>,
+    pub first_video_id: Option<String>,
+    pub resume: Option<WorkProgressDto>,
+}
+impl TryFrom<WorkSummary> for WorkSummaryDto {
+    type Error = DomainError;
+    fn try_from(v: WorkSummary) -> Result<Self, DomainError> {
+        Ok(Self {
+            folder_id: v.folder_id,
+            coverage: v.coverage.into(),
+            is_work: v.is_work,
+            video_count: v.video_count,
+            image_count: v.image_count,
+            subtitle_count: v.subtitle_count,
+            counts_truncated: v.counts_truncated,
+            cover: v.cover.map(TryInto::try_into).transpose()?,
+            first_video_id: v.first_video_id,
+            resume: v.resume.map(Into::into),
+        })
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkHistoryDto {
+    #[specta(type=Number)]
+    pub position_ms: u64,
+    #[specta(type=Number)]
+    pub duration_ms: u64,
+    pub status: HistoryStatus,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkVideoDto {
+    pub entry: DriveEntryDto,
+    pub subtitle_entry_ids: Vec<String>,
+    pub history: Option<WorkHistoryDto>,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkDetailDto {
+    pub folder_id: String,
+    pub coverage: WorkCoverageDto,
+    pub cover: Option<WorkCoverDto>,
+    #[specta(type=Number)]
+    pub total_size_bytes: u64,
+    pub videos: Vec<WorkVideoDto>,
+    pub stills: Vec<DriveEntryDto>,
+    pub subfolders: Vec<DriveEntryDto>,
+    pub others: Vec<DriveEntryDto>,
+    pub also_in: Vec<String>,
+}
+impl TryFrom<WorkDetail> for WorkDetailDto {
+    type Error = DomainError;
+    fn try_from(v: WorkDetail) -> Result<Self, DomainError> {
+        Ok(Self {
+            folder_id: v.folder_id,
+            coverage: v.coverage.into(),
+            cover: v.cover.map(TryInto::try_into).transpose()?,
+            total_size_bytes: v.total_size_bytes,
+            videos: v
+                .videos
+                .into_iter()
+                .map(|video| {
+                    Ok(WorkVideoDto {
+                        entry: video.entry.try_into()?,
+                        subtitle_entry_ids: video.subtitle_entry_ids,
+                        history: video.history.map(|history| WorkHistoryDto {
+                            position_ms: history.position_ms,
+                            duration_ms: history.duration_ms,
+                            status: history.status,
+                        }),
+                    })
+                })
+                .collect::<Result<_, DomainError>>()?,
+            stills: v
+                .stills
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, DomainError>>()?,
+            subfolders: v
+                .subfolders
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, DomainError>>()?,
+            others: v
+                .others
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect::<Result<_, DomainError>>()?,
+            also_in: v.also_in,
+        })
+    }
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionWorkSummariesInput {
+    pub expected_session_id: String,
+    pub folder_ids: Vec<String>,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionWorkDetailInput {
+    pub expected_session_id: String,
+    pub folder_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionSetWorkCoverInput {
+    pub expected_session_id: String,
+    pub folder_id: String,
+    #[serde(deserialize_with = "required_nullable")]
+    #[specta(type = Option<String>)]
+    pub image_entry_id: Option<String>,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionSetWorkCoverOutput {
+    pub cover: Option<WorkCoverDto>,
 }

@@ -165,6 +165,18 @@ async fn hs_03_resume_from_files_uses_cached_server_position() {
     .unwrap()
     .unwrap();
     assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
+    let id = mypikpak_domain::drive::EntryId("v1".into());
+    let account = harness
+        .session
+        .committed_account(&harness.session_id)
+        .unwrap();
+    let timestamp =
+        mypikpak_domain::time::parse_rfc3339_utc_ms(Some("2026-12-06T00:00:00Z")).unwrap();
+    assert_eq!(
+        history.progress_snapshot(&account, std::slice::from_ref(&id))[&id],
+        (31_000, 120_000, timestamp)
+    );
+    assert!(history.progress_snapshot("other-account", &[id]).is_empty());
     assert_eq!(open(&playback, &harness).await.resume_from_ms, Some(31_000));
     assert_eq!(remote.0.calls.load(Ordering::Relaxed), 1);
 }

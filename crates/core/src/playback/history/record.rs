@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, atomic::AtomicU64},
 };
 
-use mypikpak_domain::{error::DomainError, playback::SessionKey};
+use mypikpak_domain::{drive::EntryId, error::DomainError, playback::SessionKey};
 
 use super::clear::TokenRecord;
 use super::report_throttle::ReportThrottle;
@@ -11,7 +11,8 @@ use crate::playback::ports::{PlayHistoryRemote, PlaybackClock, SubtitleChoiceSto
 use crate::session::SessionService;
 use crate::share::TokenSource;
 
-type AccountPlayCache = HashMap<String, HashMap<String, (u64, u64)>>;
+/// HS-03 resume cache: account -> entry -> (play_seconds, play_duration, updated_at_ms).
+type AccountPlayCache = HashMap<String, HashMap<String, (u64, u64, i64)>>;
 
 pub(super) struct SessionState {
     pub(super) account: String,
@@ -73,6 +74,37 @@ impl HistoryService {
 
     pub(crate) fn now_ms(&self) -> i64 {
         self.clock.now_ms()
+    }
+
+    /// Narrow read accessor over the HS-03 server resume cache. Mirrors the
+    /// cached seconds into milliseconds and keeps the server `updated_time`
+    /// for "latest resumable" selection.
+    pub fn progress_snapshot(
+        &self,
+        account: &str,
+        entry_ids: &[EntryId],
+    ) -> HashMap<EntryId, (u64, u64, i64)> {
+        let cache = self.play_cache.lock().unwrap();
+        let Some(entries) = cache.get(account) else {
+            return HashMap::new();
+        };
+        entry_ids
+            .iter()
+            .filter_map(|id| {
+                entries
+                    .get(&id.0)
+                    .map(|&(position_s, duration_s, updated_at)| {
+                        (
+                            id.clone(),
+                            (
+                                position_s.saturating_mul(1_000),
+                                duration_s.saturating_mul(1_000),
+                                updated_at,
+                            ),
+                        )
+                    })
+            })
+            .collect()
     }
 
     /// Resolves the login session to its committed account and epoch so server

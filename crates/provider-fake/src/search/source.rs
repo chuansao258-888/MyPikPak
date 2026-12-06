@@ -83,6 +83,24 @@ impl Default for FakeSearchSource {
 }
 
 impl FakeSearchSource {
+    pub fn for_drive_tree(drive: &crate::drive::Tree, clock: Arc<dyn SearchClock>) -> Self {
+        let mut source = Self::new(SearchScenario::Normal, Some(clock));
+        source.tree.clear();
+        for (account, nodes) in drive {
+            let directories = source.tree.entry(account.clone()).or_default();
+            for node in nodes.values() {
+                let parent = node.parent.as_deref().unwrap_or(ROOT_KEY);
+                directories.entry(parent.into()).or_default().push(Child {
+                    entry: node.entry.clone(),
+                    parent: parent.into(),
+                    shared: false,
+                    uploaded: false,
+                });
+            }
+        }
+        source
+    }
+
     pub fn new(scenario: SearchScenario, clock: Option<Arc<dyn SearchClock>>) -> Self {
         let mut tree = load_tree();
         if scenario == SearchScenario::DuplicateGroups {

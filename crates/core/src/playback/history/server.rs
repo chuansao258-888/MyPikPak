@@ -218,7 +218,7 @@ impl HistoryService {
                 .get(&account)
                 .and_then(|events| events.get(entry_id).copied())
         }?;
-        let (position, duration) = progress;
+        let (position, duration, _updated_at) = progress;
         if duration == 0
             || position == 0
             || position.saturating_mul(100) >= duration.saturating_mul(99)
@@ -288,12 +288,16 @@ impl HistoryService {
             .await
             .is_ok()
         {
+            let updated_at = self.now_ms();
             self.play_cache
                 .lock()
                 .unwrap()
                 .entry(account)
                 .or_default()
-                .insert(file_id.to_owned(), (report.position_s, report.duration_s));
+                .insert(
+                    file_id.to_owned(),
+                    (report.position_s, report.duration_s, updated_at),
+                );
         }
     }
 
@@ -324,22 +328,28 @@ impl HistoryService {
             .await
             .is_ok()
         {
+            let updated_at = self.now_ms();
             self.play_cache
                 .lock()
                 .unwrap()
                 .entry(account)
                 .or_default()
-                .insert(file_id, (report.position_s, report.duration_s));
+                .insert(file_id, (report.position_s, report.duration_s, updated_at));
         }
     }
 
     fn remember_page(&self, account: &str, events: &[ServerPlayEvent]) {
         let mut progress = HashMap::new();
         for event in events {
-            if let Some(entry) = &event.entry {
+            if let Some(entry) = &event.entry
+                && !event.unavailable
+            {
+                let updated_at =
+                    mypikpak_domain::time::parse_rfc3339_utc_ms(Some(&event.updated_time))
+                        .unwrap_or(i64::MIN);
                 progress.insert(
                     entry.entry_id.0.clone(),
-                    (event.play_seconds, event.play_duration),
+                    (event.play_seconds, event.play_duration, updated_at),
                 );
             }
         }

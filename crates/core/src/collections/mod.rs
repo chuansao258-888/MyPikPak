@@ -1,3 +1,5 @@
+pub mod works;
+
 use crate::session::SessionService;
 use mypikpak_domain::{
     collections::{
@@ -78,21 +80,30 @@ pub trait CollectionItemsStore: Send + Sync {
     fn purge_entries(&self, account: &str, entry_ids: &[String]) -> Result<(), DomainError>;
 }
 pub trait CollectionStore:
-    CollectionTreeStore + CollectionSnapshotStore + CollectionItemsStore
+    CollectionTreeStore + CollectionSnapshotStore + CollectionItemsStore + works::WorkStore
 {
 }
-impl<T: CollectionTreeStore + CollectionSnapshotStore + CollectionItemsStore> CollectionStore
-    for T
+impl<T: CollectionTreeStore + CollectionSnapshotStore + CollectionItemsStore + works::WorkStore>
+    CollectionStore for T
 {
 }
 
 pub struct CollectionService {
     session: Arc<SessionService>,
     store: Arc<dyn CollectionStore>,
+    works: works::WorkService,
 }
 impl CollectionService {
-    pub fn new(session: Arc<SessionService>, store: Arc<dyn CollectionStore>) -> Self {
-        Self { session, store }
+    pub fn new(
+        session: Arc<SessionService>,
+        store: Arc<dyn CollectionStore>,
+        progress: Arc<dyn works::WorkProgressSource>,
+    ) -> Self {
+        Self {
+            session,
+            works: works::WorkService::new(store.clone(), progress),
+            store,
+        }
     }
     pub fn list_tree(&self, expected_session_id: &str) -> Result<Vec<CollectionNode>, DomainError> {
         self.session
@@ -227,6 +238,37 @@ impl CollectionService {
         self.session
             .with_committed_account(expected_session_id, None, |_, account| {
                 self.store.purge_entries(account, entry_ids)
+            })
+    }
+    pub fn work_summaries(
+        &self,
+        expected_session_id: &str,
+        folder_ids: &[String],
+    ) -> Result<Vec<works::WorkSummary>, DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, account| {
+                self.works.summaries(account, folder_ids)
+            })
+    }
+    pub fn work_detail(
+        &self,
+        expected_session_id: &str,
+        folder_id: &str,
+    ) -> Result<works::WorkDetail, DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, account| {
+                self.works.detail(account, folder_id)
+            })
+    }
+    pub fn set_work_cover(
+        &self,
+        expected_session_id: &str,
+        folder_id: &str,
+        image_id: Option<&str>,
+    ) -> Result<Option<works::Cover>, DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, None, |_, account| {
+                self.works.set_cover(account, folder_id, image_id)
             })
     }
 }

@@ -1,0 +1,100 @@
+use super::*;
+use mypikpak_domain::drive::{DriveEntry, EntryKind};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
+    DriveEntry {
+        width: None,
+        height: None,
+        id: EntryId(id.into()),
+        name: name.into(),
+        kind: EntryKind::File,
+        category,
+        size_bytes: Some(9),
+        content_hash: None,
+        modified_at: None,
+        created_at: None,
+        starred: false,
+    }
+}
+
+struct LocalStore {
+    reads: AtomicUsize,
+    videos: Vec<DriveEntry>,
+}
+impl WorkStore for LocalStore {
+    fn read_works(&self, _: &str, ids: &[String], _: bool) -> Result<Vec<WorkRead>, DomainError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(ids
+            .iter()
+            .map(|id| WorkRead {
+                folder_id: id.clone(),
+                folder_name: "Film".into(),
+                coverage: WorkCoverage::Complete,
+                children: self.videos.clone(),
+                manual_cover: None,
+                manual_cover_outside_sample: None,
+                also_in: Vec::new(),
+                truncated: false,
+            })
+            .collect())
+    }
+    fn set_manual_cover(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+struct FixedHistory(HashMap<EntryId, (u64, u64, i64)>);
+impl WorkProgressSource for FixedHistory {
+    fn progress(&self, _: &str, ids: &[EntryId]) -> HashMap<EntryId, (u64, u64, i64)> {
+        ids.iter()
+            .filter_map(|id| self.0.get(id).map(|value| (id.clone(), *value)))
+            .collect()
+    }
+}
+
+fn videos() -> Vec<DriveEntry> {
+    vec![
+        entry("v1", "Film episode 1.mkv", EntryCategory::Video),
+        entry("v2", "Film episode 2.mkv", EntryCategory::Video),
+        entry("v3", "Film episode 3.mkv", EntryCategory::Video),
+    ]
+}
+
+#[test]
+fn col_3b_summaries_single_read_tx_per_chunk() {
+    let store = Arc::new(LocalStore {
+        reads: AtomicUsize::new(0),
+        videos: videos(),
+    });
+    let svc = WorkService::new(store.clone(), Arc::new(EmptyWorkProgressSource));
+    svc.summaries("a", &["f1".into(), "f2".into()]).unwrap();
+    assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn col_3c_resume_uses_latest_history() {
+    let store = Arc::new(LocalStore {
+        reads: AtomicUsize::new(0),
+        videos: videos(),
+    });
+    // v1 is further along but older; v2 is younger and must win.
+    let progress = FixedHistory(HashMap::from([
+        (EntryId("v1".into()), (900_000, 1_000_000, 100)),
+        (EntryId("v2".into()), (120_000, 1_000_000, 300)),
+        (EntryId("v3".into()), (50_000, 1_000_000, 300)),
+        (EntryId("outside-work".into()), (50_000, 1_000_000, 900)),
+    ]));
+    let svc = WorkService::new(store, Arc::new(progress));
+    let summary = svc.summaries("a", &["f".into()]).unwrap().remove(0);
+    assert_eq!(
+        summary
+            .resume
+            .as_ref()
+            .map(|resume| resume.entry_id.as_str()),
+        Some("v2")
+    );
+    assert_eq!(
+        summary.resume.as_ref().map(|resume| resume.position_ms),
+        Some(120_000)
+    );
+}

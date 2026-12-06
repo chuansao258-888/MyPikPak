@@ -207,6 +207,11 @@ pub(super) fn development_state<R: Runtime>(
         ArchiveScenario::parse(scenario.strip_prefix("archive-").unwrap_or_default());
     let search_scenario = SearchScenario::parse(&scenario);
     let search_clock: Arc<dyn SearchClock> = Arc::new(SearchClockAdapter(clock.clone()));
+    let search_source = if scenario == "col3-cinema" {
+        FakeSearchSource::for_drive_tree(&tree.lock().unwrap(), search_clock.clone())
+    } else {
+        FakeSearchSource::new(search_scenario, Some(search_clock.clone()))
+    };
     let stored = open_transfer_store(data_dir);
     let wallpaper_store = Arc::new(WindowsWallpaperStore::new(
         data_dir.to_path_buf(),
@@ -375,10 +380,7 @@ pub(super) fn development_state<R: Runtime>(
             cloud: Some(Arc::new(FakeCloud::new(cloud_scenario))),
             archive: Some(Arc::new(FakeArchive::new(archive_scenario))),
             search: SearchAssembly {
-                source: Some(Arc::new(FakeSearchSource::new(
-                    search_scenario,
-                    Some(search_clock.clone()),
-                ))),
+                source: Some(Arc::new(search_source)),
                 store: stored
                     .as_ref()
                     .map(|(_, _, search, _, _, _, _, _, _, _)| search.clone()),

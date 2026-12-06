@@ -157,11 +157,7 @@ ORDER BY i.depth > 0, i.added_at, i.entry_id
         let account = account.to_owned();
         let entries = entry_ids.to_vec();
         self.call_search_read(move |conn| {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT collection_id FROM local_collection_items WHERE account_scope = ?1 AND entry_id = ?2 ORDER BY collection_id",
-                )
-                .map_err(fail)?;
+            let mut stmt = conn.prepare(super::ENTRY_MEMBERSHIPS_SQL).map_err(fail)?;
             let mut out = Vec::new();
             for entry in entries {
                 let ids = stmt
