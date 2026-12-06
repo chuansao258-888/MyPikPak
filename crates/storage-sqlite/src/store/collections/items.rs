@@ -4,6 +4,9 @@ use mypikpak_domain::{
     drive::{DriveEntry, EntryId, EntryKind},
     time::format_rfc3339_utc_ms,
 };
+use std::collections::{HashMap, HashSet};
+
+const ENTRY_MEMBERSHIPS_CHUNK_SIZE: usize = 500;
 
 impl mypikpak_core::collections::CollectionItemsStore for SqliteTransferStore {
     fn list_items(
@@ -156,22 +159,7 @@ ORDER BY i.depth > 0, i.added_at, i.entry_id
     ) -> Result<Vec<CollectionMembership>, DomainError> {
         let account = account.to_owned();
         let entries = entry_ids.to_vec();
-        self.call_search_read(move |conn| {
-            let mut stmt = conn.prepare(super::ENTRY_MEMBERSHIPS_SQL).map_err(fail)?;
-            let mut out = Vec::new();
-            for entry in entries {
-                let ids = stmt
-                    .query_map(params![account, entry], |r| r.get(0))
-                    .map_err(fail)?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(fail)?;
-                out.push(CollectionMembership {
-                    entry_id: entry,
-                    collection_ids: ids,
-                });
-            }
-            Ok(out)
-        })
+        self.call_search_read(move |conn| entry_memberships_for_ids(conn, &account, &entries))
     }
     fn purge_entries(&self, account: &str, entry_ids: &[String]) -> Result<(), DomainError> {
         let account = account.to_owned();
@@ -187,5 +175,122 @@ ORDER BY i.depth > 0, i.added_at, i.entry_id
             }
             tx.commit().map_err(fail)
         })
+    }
+}
+
+fn entry_memberships_for_ids(
+    conn: &rusqlite::Connection,
+    account: &str,
+    entry_ids: &[String],
+) -> Result<Vec<CollectionMembership>, DomainError> {
+    let mut memberships = HashMap::<String, Vec<String>>::new();
+
+    for chunk in entry_ids.chunks(ENTRY_MEMBERSHIPS_CHUNK_SIZE) {
+        let mut seen = HashSet::with_capacity(chunk.len());
+        let unique_ids = chunk
+            .iter()
+            .filter(|entry_id| seen.insert(entry_id.as_str()))
+            .collect::<Vec<_>>();
+        if unique_ids.is_empty() {
+            continue;
+        }
+
+        let placeholders = (2..=unique_ids.len() + 1)
+            .map(|index| format!("?{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = super::ENTRY_MEMBERSHIPS_SQL.replace("{}", &placeholders);
+        let mut stmt = conn.prepare(&sql).map_err(fail)?;
+        let parameters =
+            std::iter::once(account).chain(unique_ids.iter().map(|entry_id| entry_id.as_str()));
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(parameters), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(fail)?;
+        for row in rows {
+            let (entry_id, collection_id) = row.map_err(fail)?;
+            memberships.entry(entry_id).or_default().push(collection_id);
+        }
+    }
+
+    Ok(entry_ids
+        .iter()
+        .map(|entry_id| CollectionMembership {
+            entry_id: entry_id.clone(),
+            collection_ids: memberships.get(entry_id).cloned().unwrap_or_default(),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    fn membership_db() -> (tempfile::TempDir, SqliteTransferStore, rusqlite::Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("memberships.sqlite");
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let conn = rusqlite::Connection::open(path).unwrap();
+        (dir, store, conn)
+    }
+
+    #[test]
+    fn col_2g_memberships_single_query_per_chunk() {
+        let (_dir, _store, mut conn) = membership_db();
+        let statement_count = Arc::new(AtomicUsize::new(0));
+        let parameter_counts = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let callback_count = Arc::clone(&statement_count);
+        let callback_parameters = Arc::clone(&parameter_counts);
+        conn.trace_v2(
+            TraceEventCodes::SQLITE_TRACE_STMT,
+            Some(move |event: TraceEvent<'_>| {
+                if let TraceEvent::Stmt(stmt, sql) = event
+                    && sql.starts_with("SELECT entry_id, collection_id FROM local_collection_items")
+                {
+                    callback_count.fetch_add(1, Ordering::Relaxed);
+                    callback_parameters
+                        .lock()
+                        .unwrap()
+                        .push(stmt.sql().matches('?').count());
+                }
+            }),
+        )
+        .unwrap();
+
+        let entry_ids = (1..=1200)
+            .map(|id| format!("entry-{id}"))
+            .collect::<Vec<_>>();
+        let mut entry_ids = entry_ids;
+        entry_ids[1] = entry_ids[0].clone();
+        let result = entry_memberships_for_ids(&conn, "a", &entry_ids).unwrap();
+
+        assert_eq!(result.len(), 1200);
+        assert_eq!(statement_count.load(Ordering::Relaxed), 3);
+        assert_eq!(*parameter_counts.lock().unwrap(), [500, 501, 201]);
+    }
+
+    #[test]
+    fn col_2g_memberships_query_plan_uses_entry_index() {
+        let (_dir, _store, conn) = membership_db();
+        let sql = super::super::ENTRY_MEMBERSHIPS_SQL.replace("{}", "?2");
+        let plan = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map(["a", "entry-2"], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+
+        assert!(
+            plan.iter()
+                .any(|line| line.contains("idx_local_collection_items_entry")),
+            "{plan:?}"
+        );
     }
 }

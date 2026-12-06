@@ -164,6 +164,45 @@ fn col_1a_migration_0014_tree_crud_cycle_guard_and_isolation() {
     );
 }
 
+mod collections {
+    use super::*;
+
+    #[test]
+    fn col_2g_memberships_preserve_input_order_and_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SqliteTransferStore::open(&dir.path().join("memberships.sqlite")).unwrap();
+        let first = store.create("a", None, "first", 1).unwrap();
+        let second = store.create("a", None, "second", 2).unwrap();
+        let requested = ids(&["entry-2", "unassigned", "entry-1", "entry-2"]);
+        store
+            .set_memberships(
+                "a",
+                &ids(&["entry-1", "entry-2"]),
+                &[second.collection_id.clone(), first.collection_id.clone()],
+                &[],
+                3,
+            )
+            .unwrap();
+
+        let memberships = store.entry_memberships("a", &requested).unwrap();
+        let mut expected_collection_ids =
+            vec![first.collection_id.clone(), second.collection_id.clone()];
+        expected_collection_ids.sort();
+
+        assert_eq!(
+            memberships
+                .iter()
+                .map(|membership| membership.entry_id.as_str())
+                .collect::<Vec<_>>(),
+            ["entry-2", "unassigned", "entry-1", "entry-2"]
+        );
+        assert_eq!(memberships[0].collection_ids, expected_collection_ids);
+        assert!(memberships[1].collection_ids.is_empty());
+        assert_eq!(memberships[2].collection_ids, expected_collection_ids);
+        assert_eq!(memberships[3].collection_ids, expected_collection_ids);
+    }
+}
+
 #[test]
 fn col_2a_snapshot_restore_roundtrip() {
     let dir = tempfile::tempdir().unwrap();

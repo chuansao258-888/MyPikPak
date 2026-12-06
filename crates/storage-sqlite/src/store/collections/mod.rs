@@ -3,7 +3,7 @@ mod snapshot;
 mod tree;
 mod works;
 
-const ENTRY_MEMBERSHIPS_SQL: &str = "SELECT collection_id FROM local_collection_items WHERE account_scope = ?1 AND entry_id = ?2 ORDER BY collection_id";
+const ENTRY_MEMBERSHIPS_SQL: &str = "SELECT entry_id, collection_id FROM local_collection_items INDEXED BY idx_local_collection_items_entry WHERE account_scope = ?1 AND entry_id IN ({}) ORDER BY entry_id, collection_id";
 
 use super::{SqliteTransferStore, category_from};
 use mypikpak_domain::{collections::CollectionNode, error::DomainError};

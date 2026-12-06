@@ -9,5 +9,6 @@ mypikpak-core.workspace = true
 rusqlite = { version = "=0.43.0", features = ["bundled", "collation"] }
 
 [dev-dependencies]
+rusqlite = { version = "=0.43.0", features = ["trace"] }
 tempfile = "=3.27.0"
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
