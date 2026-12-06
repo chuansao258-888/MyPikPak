@@ -18,6 +18,7 @@ mod seek_rate;
 mod server_subtitle;
 mod service;
 mod session;
+pub mod subtitle_auto;
 mod text;
 mod tracks;
 mod variant;
@@ -35,10 +36,10 @@ pub use ports::{
     BootstrappedPlayback, DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings,
     HostActionSink, IMAGE_MAX_BYTES, MediaBytes, MediaContent, MediaDescriptor,
     MediaSessionController, MediaStart, OpenedPlayback, PickedSubtitle, PinFuture,
-    PlayHistoryRemote, PlaybackClock, PlaybackRemote, ResolvedOpen, SUBTITLE_GRANT_LIMIT,
-    SUBTITLE_MAX_BYTES, ServerSubtitleFetcher, SiblingSource, SiblingsPage, SubtitlePicker,
-    SubtitleSource, SubtitleStart, SwitchVariantResult, TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes,
-    TextRead,
+    PlayHistoryRemote, PlaybackClock, PlaybackRemote, RememberedSubtitleChoice, ResolvedOpen,
+    SUBTITLE_GRANT_LIMIT, SUBTITLE_MAX_BYTES, ServerSubtitleFetcher, SiblingSource, SiblingsPage,
+    SubtitleChoiceStore, SubtitlePicker, SubtitleSource, SubtitleStart, SwitchVariantResult,
+    TEXT_MAX_BYTES, THUMB_MAX_BYTES, TextBytes, TextRead,
 };
 pub use server_subtitle::SERVER_SUBTITLE_MATCH_LIMIT;
 pub use service::{

@@ -51,6 +51,7 @@ async fn build_development_like_app() -> (
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             media_content: Some(fake_pb.clone()),
+            subtitle_choice_store: None,
             opener: Some(fake_pb.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows),

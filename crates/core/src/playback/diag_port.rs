@@ -17,6 +17,7 @@ pub trait PlaybackDiag: Send + Sync {
     fn switch_committed(&self, window: &str);
     /// The previous generation's controller release returned.
     fn switch_old_released(&self, window: &str);
+    fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {}
     /// Stable outcome code from the controller adapter, without error details.
     fn controller_release_outcome(&self, _outcome: &'static str) {}
 }

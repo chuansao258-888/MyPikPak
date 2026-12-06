@@ -47,6 +47,9 @@ use super::waiting::wait_until_async;
 
 use mypikpak_core::playback::PinFuture;
 
+#[path = "subtitle_auto.rs"]
+mod subtitle_auto;
+
 fn block(f: impl std::future::Future<Output = ()>) {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -228,6 +231,10 @@ struct Stack {
 
 impl Stack {
     async fn build(tag: &'static str) -> Self {
+        Self::build_with_pump(tag, true).await
+    }
+
+    async fn build_with_pump(tag: &'static str, subtitle_auto: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let catalog = include_str!("../../../../specs/providers/pikpak/catalog.json");
         let cap = Arc::new(
@@ -281,7 +288,19 @@ impl Stack {
             )
             .with_diag(Arc::new(PlaybackSwitchDiag)),
         );
-        tokio::spawn(run_event_pump(svc.clone(), rx));
+        if subtitle_auto {
+            tokio::spawn(run_event_pump(svc.clone(), rx));
+        } else {
+            let svc = svc.clone();
+            tokio::spawn(async move {
+                let mut rx = rx;
+                while let Some(event) = rx.recv().await {
+                    if let Some(key) = svc.apply_media_event_sync(event) {
+                        svc.run_reconnect(key).await;
+                    }
+                }
+            });
+        }
         Self {
             api,
             svc,

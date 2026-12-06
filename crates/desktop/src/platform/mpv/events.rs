@@ -297,8 +297,10 @@ impl EventTrackState {
             tracks: self.tracks.clone(),
             ..PlaybackState::default()
         };
+        let mut started = state_changed_event(key, phase, self.position_ms, self.duration_ms);
+        started.state = Some(pb_state.clone());
         vec![
-            state_changed_event(key, phase, self.position_ms, self.duration_ms),
+            started,
             PlaybackEvent {
                 session: key.clone(),
                 kind: PlaybackEventKind::TracksChanged,

@@ -130,8 +130,11 @@ export function mapPlaybackEventKind(
   kind: PlaybackEventKind,
   state?: { phase: PlaybackPhase } | null,
 ): Pick<PlaybackEventDto, "kind" | "state" | "keep"> {
-  if (typeof kind === "object" && "keepLongEdge" in kind) {
+  if (typeof kind === "object" && "keepLongEdge" in kind && kind.keepLongEdge) {
     return { kind: "keepLongEdge", keep: kind.keepLongEdge.keep };
+  }
+  if (typeof kind === "object" && "subtitleAutoSelected" in kind) {
+    return { kind: "subtitleAutoSelected" };
   }
   switch (kind) {
     case "failed":
@@ -142,6 +145,8 @@ export function mapPlaybackEventKind(
       return { kind: "state", state: "buffering" };
     case "filmChanged":
       return { kind: "filmChanged" };
+    case "subtitleCandidatesChanged":
+      return { kind: "subtitleCandidatesChanged" };
     case "stateChanged":
     case "positionTick":
     case "tracksChanged":

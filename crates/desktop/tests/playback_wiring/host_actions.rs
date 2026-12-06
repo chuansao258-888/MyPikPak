@@ -193,6 +193,7 @@ fn host_actions_follow_capabilities() {
                     controller: Some(fake_pb.clone()),
                     controller_events: Some(restart_rx),
                     media_content: Some(fake_pb.clone()),
+                    subtitle_choice_store: None,
                     opener: Some(fake_pb.clone()),
                     host_sink: None,
                     viewer_windows: Some(viewer_windows),

@@ -55,6 +55,7 @@ fn external_list_is_empty_in_production() {
                 film_source: Some(fake_pb.clone()),
                 controller: Some(fake_pb.clone()),
                 media_content: Some(fake_pb.clone()),
+                subtitle_choice_store: None,
                 opener: Some(fake_pb),
                 host_sink: None,
                 viewer_windows: Some(vw),
@@ -261,6 +262,8 @@ fn tracks_event_reaches_only_the_owner() {
                     label: "DEMO-Audio".into(),
                     language: Some("zh".into()),
                     embedded: true,
+                    ff_index: Some(1),
+                    forced: false,
                 }]),
                 film: None,
             })

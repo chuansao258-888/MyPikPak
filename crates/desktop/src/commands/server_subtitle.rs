@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use mypikpak_core::playback::SUBTITLE_FETCH_OPERATION;
+use mypikpak_domain::playback::SubtitleCandidates;
 use tauri::{Runtime, State, WebviewWindow};
 
 use super::player::require_matching_viewer;
@@ -14,6 +15,41 @@ use crate::{
     },
     wiring::AppState,
 };
+
+#[tauri::command]
+#[specta::specta]
+pub async fn playback_subtitle_candidates<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: PlaybackSessionKeyInputDto,
+) -> Result<SubtitleCandidates, IpcError> {
+    const OPERATION: &str = "playback_subtitle_candidates";
+    require_matching_viewer(&window, &input.window_id, OPERATION)?;
+    let key = input.clone().into_key();
+    state
+        .playback
+        .subtitle_candidates(&key, &input.expected_session_id)
+        .await
+        .map_err(|error| IpcError::playback(error, OPERATION))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn playback_select_subtitle_candidate<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: PlaybackSessionKeyInputDto,
+    candidate_id: Option<String>,
+) -> Result<(), IpcError> {
+    const OPERATION: &str = "playback_select_subtitle_candidate";
+    require_matching_viewer(&window, &input.window_id, OPERATION)?;
+    let key = input.clone().into_key();
+    state
+        .playback
+        .select_subtitle_candidate(&key, &input.expected_session_id, candidate_id)
+        .await
+        .map_err(|error| IpcError::playback(error, OPERATION))
+}
 
 #[tauri::command]
 #[specta::specta]

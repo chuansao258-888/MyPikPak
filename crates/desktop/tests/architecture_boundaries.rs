@@ -82,6 +82,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "tokio",
                 "encoding_rs",
                 "bytes",
+                "unicode-normalization",
             ],
             "mypikpak-provider-fake" => &["mypikpak-core", "mypikpak-domain", "tokio"],
             "mypikpak-provider-pikpak" => &[

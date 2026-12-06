@@ -99,7 +99,8 @@ async fn service(remote: Remote) -> (Harness, Arc<HistoryService>, PlaybackServi
             counting_token_source(),
             Arc::clone(&harness.session) as Arc<SessionService>,
         )
-        .with_remote(Arc::new(remote)),
+        .with_remote(Arc::new(remote))
+        .with_subtitle_choice_store(Some(harness.ports.choices.clone())),
     );
     let capabilities = Arc::new(
         CapabilityService::new(
@@ -285,4 +286,54 @@ async fn hs_04_delete_selected_and_clear_all() {
     .unwrap();
     assert_eq!(deleted, 1);
     assert!(remote.0.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn vwr_b19_history_clear_purges_subtitle_choices_for_the_account() {
+    use mypikpak_core::playback::SubtitleChoiceStore;
+    use mypikpak_domain::drive::EntryId;
+    use playback_common::with_timeout;
+
+    let (harness, history, _) = service(Remote::default()).await;
+    let choices = &harness.ports.choices;
+    choices.set_choice("account-a", "v1", "off", "");
+    choices.set_choice("account-a", "v2", "cloud", "subtitle-2");
+    choices.set_choice("account-b", "v1", "off", "");
+
+    for scope in [
+        HistoryClearScope::Entry(EntryId("v1".into())),
+        HistoryClearScope::All,
+    ] {
+        let (token, _) = with_timeout(
+            "issue history token",
+            history.issue_server_clear_token(&harness.session_id, scope.clone()),
+        )
+        .await
+        .unwrap();
+        with_timeout(
+            "clear history",
+            history.clear_server(&harness.session_id, scope.clone(), &token),
+        )
+        .await
+        .unwrap();
+        assert!(
+            choices
+                .get("account-a", &EntryId("v1".into()))
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            choices
+                .get("account-a", &EntryId("v2".into()))
+                .unwrap()
+                .is_none(),
+            scope == HistoryClearScope::All
+        );
+        assert!(
+            choices
+                .get("account-b", &EntryId("v1".into()))
+                .unwrap()
+                .is_some()
+        );
+    }
 }

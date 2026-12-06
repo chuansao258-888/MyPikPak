@@ -41,10 +41,26 @@ impl PlaybackService {
     /// Non-reconnect events check the ownership triple under the synchronous
     /// record lock and never wait for `command_lock`. Only `Failed(LinkExpired)`
     /// reconnect acquires `command_lock`, then re-verifies generation and phase.
-    pub async fn on_media_event(&self, event: PlaybackEvent) {
-        if let Some(key) = self.apply_media_event_sync(event) {
+    pub async fn on_media_event(self: &std::sync::Arc<Self>, event: PlaybackEvent) {
+        if let Some(key) = self.dispatch_media_event(event) {
             self.run_reconnect(key).await;
         }
+    }
+
+    pub fn dispatch_media_event(
+        self: &std::sync::Arc<Self>,
+        event: PlaybackEvent,
+    ) -> Option<SessionKey> {
+        let auto_key = (event.kind == PlaybackEventKind::StateChanged
+            && event.state.as_ref().is_some_and(|state| {
+                matches!(state.phase, PlaybackPhase::Playing | PlaybackPhase::Paused)
+            }))
+        .then(|| event.session.clone());
+        let reconnect = self.apply_media_event_sync(event);
+        if let Some(key) = auto_key {
+            self.schedule_subtitle_auto(key);
+        }
+        reconnect
     }
 
     /// Synchronously applies the event state change, subscriber delivery, and
@@ -175,6 +191,9 @@ impl PlaybackService {
                     core.state.phase = incoming.phase;
                     core.state.position_ms = incoming.position_ms;
                     core.state.duration_ms = incoming.duration_ms;
+                    if !incoming.tracks.is_empty() {
+                        core.state.tracks.clone_from(&incoming.tracks);
+                    }
                 }
                 let merged = PlaybackEvent {
                     session: event.session,
@@ -208,7 +227,23 @@ impl PlaybackService {
                 }
                 if let Some(ref s) = event.state {
                     core.state.audio_track = s.audio_track.clone();
-                    core.state.subtitle_track = s.subtitle_track.clone();
+                    let controller_selected_external =
+                        s.subtitle_track.as_ref().is_some_and(|id| {
+                            core.state.tracks.iter().any(|track| {
+                                track.track_id == *id
+                                    && track.kind == TrackKind::Subtitle
+                                    && !track.embedded
+                            })
+                        });
+                    let core_selected_grant =
+                        core.state.subtitle_track.as_ref().is_some_and(|id| {
+                            core.subtitle_grants
+                                .iter()
+                                .any(|grant| grant.grant_id == *id)
+                        });
+                    if !(controller_selected_external && core_selected_grant) {
+                        core.state.subtitle_track.clone_from(&s.subtitle_track);
+                    }
                 } else {
                     if let Some(ref audio) = core.state.audio_track
                         && !core
@@ -243,7 +278,10 @@ impl PlaybackService {
                     let _ = sender.send(updated);
                 }
             }
-            PlaybackEventKind::KeepLongEdge { .. } | PlaybackEventKind::FilmChanged => {
+            PlaybackEventKind::KeepLongEdge { .. }
+            | PlaybackEventKind::FilmChanged
+            | PlaybackEventKind::SubtitleAutoSelected { .. }
+            | PlaybackEventKind::SubtitleCandidatesChanged => {
                 if let Some(ref sender) = core.subscriber {
                     let _ = sender.send(event);
                 }

@@ -152,6 +152,9 @@ impl HistoryService {
         };
         self.refence(expected_session_id, epoch)?;
         self.play_cache.lock().unwrap().remove(&account);
+        if let Some(store) = self.subtitle_choice_store.as_ref() {
+            let _ = store.clear(&account, &scope);
+        }
         for state in self.sessions.lock().unwrap().values_mut() {
             if state.account == account && matches!(&scope, HistoryClearScope::All)
                 || state.account == account

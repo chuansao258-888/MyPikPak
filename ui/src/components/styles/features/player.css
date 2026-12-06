@@ -435,3 +435,5 @@ html.mp-player-transparent #root {
     backdrop-filter: none;
   }
 }
+/* VWR-B19 menu: the oversized/failed notice sits on the line under its file, aligned with the label (orchestrator review 2026-12-06). */
+.mp-player-subtitle-notice { margin: 0 0 4px 28px; font-size: 12px; line-height: 1.4; color: var(--color-ink-secondary); }

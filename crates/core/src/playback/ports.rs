@@ -1,9 +1,9 @@
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        EntryId, ExternalPlayer, FilmQueue, MediaCategory, MediaEntryRef, MediaVariant,
-        PlaybackRate, PlaybackState, ServerPlayPage, ServerSubtitleMatch, SessionKey, StreamGrant,
-        SubtitleFormat, TrackKind, ViewerHostAction,
+        EntryId, ExternalPlayer, FilmQueue, HistoryClearScope, MediaCategory, MediaEntryRef,
+        MediaVariant, PlaybackRate, PlaybackState, ServerPlayPage, ServerSubtitleMatch, SessionKey,
+        StreamGrant, SubtitleFormat, TrackKind, ViewerHostAction,
     },
 };
 use std::{fmt, future::Future, pin::Pin, sync::Arc};
@@ -99,6 +99,30 @@ pub trait PlayHistoryRemote: Send + Sync {
     ) -> PinFuture<'a, Result<(), DomainError>>;
     fn delete_play<'a>(&'a self, ids: &'a [String]) -> PinFuture<'a, Result<(), DomainError>>;
     fn clear_play<'a>(&'a self) -> PinFuture<'a, Result<(), DomainError>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RememberedSubtitleChoice {
+    pub kind: String,
+    pub key: String,
+}
+
+pub trait SubtitleChoiceStore: Send + Sync {
+    fn get(
+        &self,
+        account: &str,
+        entry_id: &EntryId,
+    ) -> Result<Option<RememberedSubtitleChoice>, DomainError>;
+    fn set(
+        &self,
+        account: &str,
+        entry_id: &EntryId,
+        choice: &RememberedSubtitleChoice,
+    ) -> Result<(), DomainError>;
+    /// §10.9: remembered choices are purged in the same history-clear path.
+    fn clear(&self, _account: &str, _scope: &HistoryClearScope) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 pub trait PlaybackClock: Send + Sync {

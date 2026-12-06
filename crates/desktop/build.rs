@@ -133,6 +133,8 @@ fn main() {
             "playback_pick_subtitle",
             "playback_list_server_subtitles",
             "playback_load_server_subtitle",
+            "playback_subtitle_candidates",
+            "playback_select_subtitle_candidate",
             "playback_refresh_stream",
             "playback_list_external_players",
             "playback_launch_external",

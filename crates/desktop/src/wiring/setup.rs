@@ -64,6 +64,7 @@ pub struct HostServices {
     pub collection_store: Option<Arc<dyn mypikpak_core::collections::CollectionStore>>,
     pub settings: SettingsAssembly,
     pub wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
+    pub subtitle_choice_store: Option<Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>>,
     pub viewer_windows: Option<Arc<dyn crate::windows::viewer::ViewerWindows>>,
     pub subtitle_picker: Option<Arc<dyn mypikpak_core::playback::SubtitlePicker>>,
     pub data_dir: Option<PathBuf>,
@@ -81,6 +82,7 @@ pub(super) type PersistedStores = (
     Arc<dyn mypikpak_core::collections::CollectionStore>,
     Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
     Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
+    Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
 );
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
@@ -138,20 +140,23 @@ pub fn production_host_services<R: Runtime>(
         ));
         let pref_store = stored
             .as_ref()
-            .map(|(_, _, _, prefs, _, _, _, _, _)| prefs.clone())
+            .map(|(_, _, _, prefs, _, _, _, _, _, _)| prefs.clone())
             .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
+        let subtitle_choice_store = stored
+            .as_ref()
+            .map(|(_, _, _, _, _, _, _, _, _, store)| store.clone());
         let display_store = stored
             .as_ref()
-            .map(|(_, _, _, _, display, _, _, _, _)| display.clone());
+            .map(|(_, _, _, _, display, _, _, _, _, _)| display.clone());
         let pin_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, pins, _, _, _)| pins.clone());
+            .map(|(_, _, _, _, _, pins, _, _, _, _)| pins.clone());
         let collection_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, collections, _, _)| collections.clone());
+            .map(|(_, _, _, _, _, _, collections, _, _, _)| collections.clone());
         let page_snapshots = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, snapshots, _)| snapshots.clone());
+            .map(|(_, _, _, _, _, _, _, snapshots, _, _)| snapshots.clone());
         let upload_handle = handle.clone();
         let upload_picker: UploadPicker = Arc::new(move |folder| {
             let handle = upload_handle.clone();
@@ -169,10 +174,10 @@ pub fn production_host_services<R: Runtime>(
             clock,
             transfer_store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _, _)| ledger.clone()),
             transfer_fs: Arc::new(WindowsTransferFs::new(
                 data_dir.join(STAGING_DIR),
                 Arc::new(ShellRevealer),
@@ -181,10 +186,10 @@ pub fn production_host_services<R: Runtime>(
             upload_picker: Some(upload_picker),
             search_store: stored
                 .as_ref()
-                .map(|(_, _, search, _, _, _, _, _, _)| search.clone()),
+                .map(|(_, _, search, _, _, _, _, _, _, _)| search.clone()),
             duplicates_store: stored
                 .as_ref()
-                .map(|(_, _, _, _, _, _, _, _, duplicates)| duplicates.clone()),
+                .map(|(_, _, _, _, _, _, _, _, duplicates, _)| duplicates.clone()),
             page_snapshots,
             display_store,
             pin_store,
@@ -201,6 +206,7 @@ pub fn production_host_services<R: Runtime>(
                 update_feed: None,
             },
             wallpaper_store: Some(wallpaper_store),
+            subtitle_choice_store,
             viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
                 handle.clone(),
             ))),
@@ -243,6 +249,7 @@ pub fn production_host_services<R: Runtime>(
                 update_feed: None,
             },
             wallpaper_store: None,
+            subtitle_choice_store: None,
             viewer_windows: Some(Arc::new(crate::windows::viewer::TauriViewerWindows::new(
                 handle.clone(),
             ))),
@@ -491,7 +498,8 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 store.clone() as Arc<dyn mypikpak_core::drive::LocalPinStore>,
                 store.clone() as Arc<dyn mypikpak_core::collections::CollectionStore>,
                 store.clone() as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
-                store as Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
+                store.clone() as Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
+                store as Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
             ))
         }
         Err(error) => {

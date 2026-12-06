@@ -113,6 +113,50 @@ pub struct MediaTrack {
     pub label: String,
     pub language: Option<String>,
     pub embedded: bool,
+    #[serde(skip)]
+    pub ff_index: Option<u32>,
+    #[serde(skip)]
+    pub forced: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SubtitleMenuSource {
+    Embedded,
+    Cloud,
+    Server,
+    Local,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SubtitleOrigin {
+    Auto,
+    User,
+    Remembered,
+}
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleMenuItem {
+    pub candidate_id: String,
+    pub label: String,
+    pub lang: Option<String>,
+    pub forced: bool,
+    pub selected: bool,
+    pub notice: Option<String>,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct SubtitleMenuGroup {
+    pub source: SubtitleMenuSource,
+    pub items: Vec<SubtitleMenuItem>,
+}
+
+#[derive(Debug, Serialize, Type)]
+pub struct SubtitleCandidates {
+    pub groups: Vec<SubtitleMenuGroup>,
+    pub origin: SubtitleOrigin,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -262,7 +306,7 @@ pub struct PlaybackEvent {
     pub film: Option<FilmQueue>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum PlaybackEventKind {
     StateChanged,
@@ -271,6 +315,7 @@ pub enum PlaybackEventKind {
     Failed,
     Closed,
     TracksChanged,
+    SubtitleCandidatesChanged,
     /// M8-R26: the keep-long-edge toggle reaches the viewer with its value.
     KeepLongEdge {
         keep: bool,
@@ -278,6 +323,19 @@ pub enum PlaybackEventKind {
     // PERF-F05: background sibling queue update after open (plain comment:
     // a doc comment here makes the TS generator emit a trailing-space line).
     FilmChanged,
+    SubtitleAutoSelected {
+        kind: SubtitleAutoKind,
+        label: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SubtitleAutoKind {
+    Embedded,
+    Cloud,
+    Server,
+    Off,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

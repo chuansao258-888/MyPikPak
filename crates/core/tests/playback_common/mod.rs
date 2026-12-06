@@ -6,6 +6,7 @@ mod m8b_ports;
 mod ports;
 mod session;
 mod store;
+mod subtitle_auto_ports;
 mod subtitle_port;
 
 #[allow(unused_imports)]
@@ -22,5 +23,7 @@ pub use ports::{FilmMode, Latch, TestPorts};
 pub use session::Identity;
 #[allow(unused_imports)]
 pub use store::entry;
+#[allow(unused_imports)]
+pub use subtitle_auto_ports::{ChoiceRecorder, LocalFilmRecorder, MediaRecorder, TestDiag};
 #[allow(unused_imports)]
 pub use subtitle_port::{SubtitleRecorder, server_match};

@@ -222,7 +222,7 @@ export function createSyntheticPlaybackPort(
   };
 }
 
-export function createPreviewPlayback(failOpen: boolean | "timeout" = false, delayMs = 0) {
+export function createPreviewPlayback(failOpen: boolean | "timeout" = false, delayMs = 0, subtitlePreview = false) {
   const opens: { entryId: string; expectedSessionId: string }[] = [];
   const defaultAppOpens: { entryId: string; expectedSessionId: string }[] = [];
   // R98b-2 e2e seam: preview has no player host, so it replays the host's
@@ -233,6 +233,10 @@ export function createPreviewPlayback(failOpen: boolean | "timeout" = false, del
     defaultAppOpens,
     async openMedia(input: { entryId: string; expectedSessionId: string }) {
       opens.push(input);
+      if (subtitlePreview && !failOpen) {
+        const query = new URLSearchParams({ scenario: "player-subtitle-auto", entryId: input.entryId });
+        window.open(`/viewer.html?${query}`, "_blank");
+      }
       if (delayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }

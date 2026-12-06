@@ -91,6 +91,7 @@ pub struct TestPorts {
     pub refresh: AtomicUsize,
     pub entry_calls: AtomicUsize,
     pub sibling_calls: AtomicUsize,
+    pub text_sibling_calls: AtomicUsize,
     pub play: AtomicUsize,
     pub pause: AtomicUsize,
     pub start: AtomicUsize,
@@ -101,6 +102,9 @@ pub struct TestPorts {
     pub host_requests: Mutex<Vec<(ViewerHostAction, EntryId, SessionKey)>>,
     pub m8b: Arc<super::M8bRecorder>,
     pub subtitles: Arc<super::SubtitleRecorder>,
+    pub media: Arc<super::MediaRecorder>,
+    pub local_film: Arc<super::LocalFilmRecorder>,
+    pub choices: Arc<super::ChoiceRecorder>,
 }
 
 impl TestPorts {
@@ -304,6 +308,9 @@ impl FilmSource for TestPorts {
         cursor: Option<&'a str>,
     ) -> mypikpak_core::playback::PinFuture<'a, Result<SiblingsPage, DomainError>> {
         self.sibling_calls.fetch_add(1, Ordering::Relaxed);
+        if category == MediaCategory::Text {
+            self.text_sibling_calls.fetch_add(1, Ordering::Relaxed);
+        }
         let items = self.siblings_of(parent, category);
         let mode = *self.film_mode.lock().unwrap();
         let page = match mode {

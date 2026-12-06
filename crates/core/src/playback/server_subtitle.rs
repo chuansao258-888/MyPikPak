@@ -62,6 +62,7 @@ impl PlaybackService {
             })
             .collect();
         record.set_server_subtitles(matches);
+        self.send_candidates_changed(&record, key);
         Ok(listed)
     }
 
@@ -77,6 +78,11 @@ impl PlaybackService {
         let found = record
             .server_subtitle(match_id)
             .ok_or(DomainError::InvalidInput)?;
+        let generation = {
+            let _command = record.command_lock.lock().await;
+            self.verify_subtitle_session(&record, key)?;
+            record.claim_subtitle_user_choice()
+        };
         let fetcher = self
             .subtitle_fetcher
             .as_ref()
@@ -86,8 +92,19 @@ impl PlaybackService {
         let fetched = fetcher.fetch(&found).await?;
         self.verify_subtitle_session(&record, key)?;
         let text = decode_limited_subtitle(&fetched.bytes)?;
-        self.attach_subtitle(&record, key, display_file_name(&found), format, text)
-            .await
+        let name = display_file_name(&found);
+        self.attach_subtitle(
+            &record,
+            key,
+            name.clone(),
+            (format, text),
+            generation,
+            Some(super::ports::RememberedSubtitleChoice {
+                kind: "server".into(),
+                key: name,
+            }),
+        )
+        .await
     }
 
     fn subtitle_session(

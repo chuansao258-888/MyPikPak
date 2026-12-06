@@ -469,6 +469,7 @@ impl mypikpak_core::playback::PlaybackDiag for PlaybackSwitchDiag {
     fn switch_started(&self, _window: &str) {}
     fn switch_committed(&self, _window: &str) {}
     fn switch_old_released(&self, _window: &str) {}
+    fn subtitle_auto_done(&self, _key: &mypikpak_domain::playback::SessionKey) {}
 }
 
 #[cfg(not(debug_assertions))]

@@ -143,6 +143,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::player::playback_pick_subtitle::<tauri::Wry>,
             crate::commands::server_subtitle::playback_list_server_subtitles::<tauri::Wry>,
             crate::commands::server_subtitle::playback_load_server_subtitle::<tauri::Wry>,
+            crate::commands::server_subtitle::playback_subtitle_candidates::<tauri::Wry>,
+            crate::commands::server_subtitle::playback_select_subtitle_candidate::<tauri::Wry>,
             crate::commands::player::playback_refresh_stream::<tauri::Wry>,
             crate::commands::player::playback_list_external_players::<tauri::Wry>,
             crate::commands::player::playback_launch_external::<tauri::Wry>,

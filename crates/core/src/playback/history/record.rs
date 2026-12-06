@@ -7,7 +7,7 @@ use mypikpak_domain::{error::DomainError, playback::SessionKey};
 
 use super::clear::TokenRecord;
 use super::report_throttle::ReportThrottle;
-use crate::playback::ports::{PlayHistoryRemote, PlaybackClock};
+use crate::playback::ports::{PlayHistoryRemote, PlaybackClock, SubtitleChoiceStore};
 use crate::session::SessionService;
 use crate::share::TokenSource;
 
@@ -30,6 +30,7 @@ pub struct HistoryService {
     pub(super) play_cache: Mutex<AccountPlayCache>,
     pub(super) tokens: Mutex<VecDeque<TokenRecord>>,
     pub(super) clear_epoch: AtomicU64,
+    pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
 }
 
 impl HistoryService {
@@ -47,7 +48,17 @@ impl HistoryService {
             play_cache: Mutex::new(HashMap::new()),
             tokens: Mutex::new(VecDeque::new()),
             clear_epoch: AtomicU64::new(0),
+            subtitle_choice_store: None,
         }
+    }
+
+    /// §10.9: remembered subtitle choices are purged by the history-clear path.
+    pub fn with_subtitle_choice_store(
+        mut self,
+        store: Option<Arc<dyn SubtitleChoiceStore>>,
+    ) -> Self {
+        self.subtitle_choice_store = store;
+        self
     }
 
     pub fn with_remote(mut self, remote: Arc<dyn PlayHistoryRemote>) -> Self {

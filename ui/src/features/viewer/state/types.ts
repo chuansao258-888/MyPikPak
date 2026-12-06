@@ -71,7 +71,8 @@ export interface PlaybackEventDto {
   playbackId: string;
   windowId: string;
   generation: number;
-  kind: "state" | "failed" | "ended" | "host_action" | "keepLongEdge" | "filmChanged";
+  kind: "state" | "failed" | "ended" | "host_action" | "keepLongEdge" | "filmChanged"
+    | "subtitleAutoSelected" | "subtitleCandidatesChanged";
   state?: PlaybackStatus;
   keep?: boolean;
   film?: FilmQueue;

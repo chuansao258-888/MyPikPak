@@ -35,7 +35,7 @@ const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");
 
 if (isPlayerScenario(raw)) {
-  const setup = createSyntheticPlayerPorts(raw);
+  const setup = createSyntheticPlayerPorts(raw, params.get("entryId") ?? undefined);
   createRoot(element).render(
     <>
       <div className="mp-preview-player-stage-bg" aria-hidden="true" />

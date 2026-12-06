@@ -228,6 +228,8 @@ fn capabilities_files_match_the_command_list() {
         "allow-playback-pick-subtitle",
         "allow-playback-list-server-subtitles",
         "allow-playback-load-server-subtitle",
+        "allow-playback-subtitle-candidates",
+        "allow-playback-select-subtitle-candidate",
         "allow-playback-refresh-stream",
         "allow-playback-list-external-players",
         "allow-playback-launch-external",

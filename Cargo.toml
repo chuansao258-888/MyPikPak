@@ -16,6 +16,7 @@ getrandom = "=0.2.17"
 futures-util = "=0.3.34"
 bytes = "=1.12.2"
 encoding_rs = "=0.8.35"
+unicode-normalization = "=0.1.26"
 md5 = "=0.7.0"
 reqwest = { version = "=0.12.28", default-features = false, features = [
     "json",

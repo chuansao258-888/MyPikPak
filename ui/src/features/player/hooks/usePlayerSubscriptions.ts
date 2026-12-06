@@ -20,6 +20,7 @@ export interface UsePlayerSubscriptionsOptions {
   setSubtitleFailedOpen: (value: boolean) => void;
   setExternalPlayers: (list: ExternalPlayer[]) => void;
   onCloseActiveMenu: () => void;
+  onSubtitleCandidatesChanged: () => void;
   handleSessionError: (err: unknown, reqSessionId: string) => Promise<boolean>;
 }
 
@@ -40,6 +41,7 @@ export function usePlayerSubscriptions({
   setSubtitleFailedOpen,
   setExternalPlayers,
   onCloseActiveMenu,
+  onSubtitleCandidatesChanged,
   handleSessionError,
 }: UsePlayerSubscriptionsOptions) {
   useEffect(() => {
@@ -56,7 +58,9 @@ export function usePlayerSubscriptions({
           activeKeyRef.current = { playbackId: event.playbackId, windowId: event.windowId, generation: event.generation };
           setOpened((prev) => (prev ? { ...prev, generation: event.generation } : prev));
         }
-        if (event.kind === "keepLongEdge" && typeof event.keep === "boolean") {
+        if (event.kind === "subtitleAutoSelected" || event.kind === "subtitleCandidatesChanged") {
+          if (isSamePlaybackKey(activeKeyRef.current, event)) onSubtitleCandidatesChanged();
+        } else if (event.kind === "keepLongEdge" && typeof event.keep === "boolean") {
           setKeepLongEdge(event.keep);
         } else if (event.kind === "filmChanged" && event.film) {
           const nextFilm = event.film;
@@ -126,6 +130,7 @@ export function usePlayerSubscriptions({
     isDraggingRef,
     mountedRef,
     onCloseActiveMenu,
+    onSubtitleCandidatesChanged,
     pendingSeekMsRef,
     playerPortRef,
     portRef,

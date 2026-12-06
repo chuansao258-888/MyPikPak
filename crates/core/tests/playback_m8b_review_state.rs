@@ -133,6 +133,8 @@ async fn tracks_changed_merges_selection() {
             label: "Japanese".into(),
             language: Some("ja".into()),
             embedded: true,
+            ff_index: Some(1),
+            forced: false,
         },
         MediaTrack {
             track_id: "s2".into(),
@@ -140,6 +142,8 @@ async fn tracks_changed_merges_selection() {
             label: "English".into(),
             language: Some("en".into()),
             embedded: true,
+            ff_index: Some(1),
+            forced: false,
         },
     ];
     h.send_event(PlaybackEvent {
@@ -281,6 +285,8 @@ async fn tracks_and_subtitle_are_carried_to_the_new_stream() {
             label: "Audio 1".into(),
             language: None,
             embedded: true,
+            ff_index: Some(1),
+            forced: false,
         }]),
         film: None,
     })

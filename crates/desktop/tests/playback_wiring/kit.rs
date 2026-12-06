@@ -250,6 +250,7 @@ async fn build_playback_app_with_remote_on(
             controller_events: Some(restart_rx),
             proxy_option: None,
             media_content: Some(media_override.unwrap_or_else(|| fake_pb.clone())),
+            subtitle_choice_store: None,
             opener: Some(fake_pb.clone()),
             host_sink: None,
             viewer_windows: Some(viewer_windows.clone()),

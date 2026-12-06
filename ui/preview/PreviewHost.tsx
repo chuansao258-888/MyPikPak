@@ -339,10 +339,11 @@ export function PreviewHost() {
     () => (isHistory && initial.mediaResolve ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined),
     [isHistory, initial.mediaResolve, scenario, resetTick],
   );
+  const subtitlePreview = new URLSearchParams(window.location.search).get("subtitlePreview") === "1";
   const previewPlayback = useMemo(() => {
     if ((!isHistory && !initial.mediaPlayback) || !initial.mediaResolve) return undefined;
-    return createPreviewPlayback(initial.mediaFail, initial.mediaDelayMs);
-  }, [isHistory, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick]);
+    return createPreviewPlayback(initial.mediaFail, initial.mediaDelayMs, subtitlePreview);
+  }, [isHistory, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick, subtitlePreview]);
 
   useEffect(() => {
     if (previewPlayback) {

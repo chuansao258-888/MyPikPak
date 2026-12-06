@@ -35,6 +35,8 @@ impl PlaybackService {
         };
         let _command = record.command_lock.lock().await;
         self.authorize_media_command(&record, key, &account)?;
+        self.still_owned(&record)
+            .map_err(DomainErrorKind::into_error)?;
         if let Some(ref id) = track_id {
             if id.trim().is_empty() {
                 return Err(DomainError::InvalidInput);
@@ -49,6 +51,9 @@ impl PlaybackService {
                 return Err(DomainError::InvalidInput);
             }
         }
+        if kind == TrackKind::Subtitle {
+            record.claim_subtitle_user_choice();
+        }
         self.controller
             .select_track(key, kind, track_id.as_deref())
             .await?;
@@ -56,7 +61,43 @@ impl PlaybackService {
             .map_err(DomainErrorKind::into_error)?;
         match kind {
             TrackKind::Audio => record.set_audio_track(track_id),
-            TrackKind::Subtitle => record.set_subtitle_track(track_id),
+            TrackKind::Subtitle => {
+                record.set_subtitle_track(track_id.clone());
+                let current = record.current_state();
+                let embedded_selected = track_id
+                    .as_ref()
+                    .filter(|id| {
+                        !record.has_subtitle_grant(id)
+                            && current.tracks.iter().any(|track| {
+                                track.track_id == **id && track.kind == TrackKind::Subtitle
+                            })
+                    })
+                    .cloned();
+                record.set_subtitle_selected_candidate(
+                    embedded_selected.map(|id| format!("embedded:{id}")),
+                );
+                let choice = match track_id {
+                    None => Some(("off", String::new())),
+                    Some(id) if !record.has_subtitle_grant(&id) => {
+                        super::subtitle_auto::embedded_candidates(&record.current_state().tracks)
+                            .into_iter()
+                            .find(|track| track.key == id)
+                            .and_then(|track| super::subtitle_auto::embedded_remember_key(&track))
+                            .map(|key| ("embedded", key))
+                    }
+                    _ => None,
+                };
+                if let Some((kind, key)) = choice {
+                    self.remember_subtitle_choice(
+                        &account,
+                        &record.current_entry().entry_id,
+                        super::ports::RememberedSubtitleChoice {
+                            kind: kind.into(),
+                            key,
+                        },
+                    );
+                }
+            }
         }
         Ok(Self::snapshot(&record))
     }
@@ -86,6 +127,11 @@ impl PlaybackService {
             return Err(DomainError::InvalidInput);
         }
         let _picker_guard = PickerGuard(&record);
+        let generation = {
+            let _command = record.command_lock.lock().await;
+            self.authorize_media_command(&record, key, &account)?;
+            record.claim_subtitle_user_choice()
+        };
         let Some(picked) = picker.pick(&key.window_label.0).await? else {
             return Ok(None);
         };
@@ -95,9 +141,16 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         let (format, text) = validate_and_decode_subtitle(&picked)?;
-        self.attach_subtitle(&record, key, picked.file_name, format, text)
-            .await
-            .map(Some)
+        self.attach_subtitle(
+            &record,
+            key,
+            picked.file_name,
+            (format, text),
+            generation,
+            None,
+        )
+        .await
+        .map(Some)
     }
 
     /// Shared tail of every external subtitle source: hands decoded text to
@@ -107,17 +160,19 @@ impl PlaybackService {
         record: &SessionRecord,
         key: &SessionKey,
         file_name: String,
-        format: SubtitleFormat,
-        text: String,
+        (format, text): (SubtitleFormat, String),
+        generation: u64,
+        remembered: Option<super::ports::RememberedSubtitleChoice>,
     ) -> Result<PickedSubtitleInfo, DomainError> {
         let _command = record.command_lock.lock().await;
         self.still_owned(record)
             .map_err(DomainErrorKind::into_error)?;
-        if !record.holds(key) {
+        if !record.holds(key) || record.subtitle_auto_fence().0 != generation {
             return Err(DomainError::StaleSession);
         }
         let grant_id = format!(
-            "sub-{}",
+            "{}sub-{}",
+            if remembered.is_none() { "local-" } else { "" },
             self.next_subtitle_grant_id.fetch_add(1, Ordering::Relaxed)
         );
         let source = SubtitleSource {
@@ -140,6 +195,17 @@ impl PlaybackService {
         }
         record.register_subtitle_grant(source);
         record.set_subtitle_track(Some(grant_id.clone()));
+        record.set_subtitle_selected_candidate(Some(remembered.as_ref().map_or_else(
+            || format!("local:{grant_id}"),
+            |choice| format!("{}:{}", choice.kind, choice.key),
+        )));
+        if let Some(choice) = remembered {
+            self.remember_subtitle_choice(
+                &record.account,
+                &record.current_entry().entry_id,
+                choice,
+            );
+        }
         Ok(PickedSubtitleInfo {
             grant_id,
             file_name,
@@ -171,15 +237,25 @@ pub(super) fn decode_limited_subtitle(bytes: &[u8]) -> Result<String, DomainErro
     decode_subtitle_text(bytes).ok_or(DomainError::SubtitleUnavailable)
 }
 
-fn decode_subtitle_text(bytes: &[u8]) -> Option<String> {
+pub(crate) fn decode_subtitle_text(bytes: &[u8]) -> Option<String> {
     if bytes.starts_with(&[0xFF, 0xFE]) {
         decode_utf16(&bytes[2..], true)
     } else if bytes.starts_with(&[0xFE, 0xFF]) {
         decode_utf16(&bytes[2..], false)
     } else if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        std::str::from_utf8(&bytes[3..]).ok().map(str::to_owned)
+        decode_utf8_or_gb18030(&bytes[3..])
     } else {
-        std::str::from_utf8(bytes).ok().map(str::to_owned)
+        decode_utf8_or_gb18030(bytes)
+    }
+}
+
+fn decode_utf8_or_gb18030(bytes: &[u8]) -> Option<String> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Some(text.to_owned()),
+        Err(_) => {
+            let (text, had_errors) = encoding_rs::GB18030.decode_without_bom_handling(bytes);
+            (!had_errors).then(|| text.into_owned())
+        }
     }
 }
 

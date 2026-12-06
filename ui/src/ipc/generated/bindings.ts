@@ -170,6 +170,8 @@ export const commands = {
 	playbackPickSubtitle: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto | null>("playback_pick_subtitle", { input }, options),
 	playbackListServerSubtitles: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackServerSubtitlesResultDto>("playback_list_server_subtitles", { input }, options),
 	playbackLoadServerSubtitle: (input: PlaybackLoadServerSubtitleInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PickedSubtitleDto>("playback_load_server_subtitle", { input }, options),
+	playbackSubtitleCandidates: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubtitleCandidates_Serialize>("playback_subtitle_candidates", { input }, options),
+	playbackSelectSubtitleCandidate: (input: PlaybackSessionKeyInputDto_Deserialize, candidateId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_select_subtitle_candidate", { input, candidateId }, options),
 	playbackRefreshStream: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<OpenedPlaybackDto_Serialize>("playback_refresh_stream", { input }, options),
 	playbackListExternalPlayers: (input: PlaybackSessionKeyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackExternalPlayersResultDto>("playback_list_external_players", { input }, options),
 	playbackLaunchExternal: (input: PlaybackLaunchExternalInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackLaunchExternalResultDto>("playback_launch_external", { input }, options),
@@ -1912,11 +1914,14 @@ export type PlaybackEventDto_Serialize = {
 	film?: FilmQueue_Serialize,
 };
 
-export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | "failed" | "closed" | "tracksChanged" | 
+export type PlaybackEventKind = "stateChanged" | "positionTick" | "buffering" | "failed" | "closed" | "tracksChanged" | "subtitleCandidatesChanged" | 
 /**  M8-R26: the keep-long-edge toggle reaches the viewer with its value. */
-{ keepLongEdge: {
+({ keepLongEdge: {
 	keep: boolean,
-} } | "filmChanged";
+} }) & { subtitleAutoSelected?: never } | "filmChanged" | ({ subtitleAutoSelected: {
+	kind: SubtitleAutoKind,
+	label: string,
+} }) & { keepLongEdge?: never };
 
 export type PlaybackExternalPlayersResultDto = {
 	candidates: ExternalPlayerDto[],
@@ -2820,7 +2825,57 @@ export type StartedLoginDto = {
 
 export type Status = "NOT_RUN" | "CONFIRMED" | "NOT_AVAILABLE" | "BLOCKED" | "SHAPE_MISMATCH";
 
+export type SubtitleAutoKind = "embedded" | "cloud" | "server" | "off";
+
+export type SubtitleCandidates = SubtitleCandidates_Serialize | SubtitleCandidates_Deserialize;
+
+export type SubtitleCandidates_Deserialize = {
+	groups: SubtitleMenuGroup_Deserialize[],
+	origin: SubtitleOrigin,
+};
+
+export type SubtitleCandidates_Serialize = {
+	groups: SubtitleMenuGroup_Serialize[],
+	origin: SubtitleOrigin,
+};
+
 export type SubtitleFormat = "srt" | "vtt" | "ass" | "ssa";
+
+export type SubtitleMenuGroup = SubtitleMenuGroup_Serialize | SubtitleMenuGroup_Deserialize;
+
+export type SubtitleMenuGroup_Deserialize = {
+	source: SubtitleMenuSource,
+	items: SubtitleMenuItem_Deserialize[],
+};
+
+export type SubtitleMenuGroup_Serialize = {
+	source: SubtitleMenuSource,
+	items: SubtitleMenuItem_Serialize[],
+};
+
+export type SubtitleMenuItem = SubtitleMenuItem_Serialize | SubtitleMenuItem_Deserialize;
+
+export type SubtitleMenuItem_Deserialize = {
+	candidateId: string,
+	label: string,
+	lang?: string | null,
+	forced: boolean,
+	selected: boolean,
+	notice?: string | null,
+};
+
+export type SubtitleMenuItem_Serialize = {
+	candidateId: string,
+	label: string,
+	lang: string | null,
+	forced: boolean,
+	selected: boolean,
+	notice: string | null,
+};
+
+export type SubtitleMenuSource = "embedded" | "cloud" | "server" | "local";
+
+export type SubtitleOrigin = "auto" | "user" | "remembered";
 
 export type Surface = "HTTP" | "CLI" | "WEBDAV" | "LOCAL" | "UNDECIDED";
 

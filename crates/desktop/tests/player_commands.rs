@@ -342,6 +342,7 @@ fn pick_subtitle_cancel_is_null() {
                 controller_events: Some(restart_rx),
                 proxy_option: None,
                 media_content: Some(fake_pb.clone()),
+                subtitle_choice_store: None,
                 opener: Some(fake_pb),
                 host_sink: None,
                 viewer_windows: Some(vw),

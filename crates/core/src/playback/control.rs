@@ -182,6 +182,7 @@ impl PlaybackService {
     ) -> Result<OpenedPlayback, DomainError> {
         let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
         tokio::pin!(deadline);
+        record.abort_subtitle_auto();
         let mut prefetch = SwitchPrefetch::new(self, record, &next_entry.entry_id);
         if let Some(handle) = record.stop_prefetch_for_switch() {
             before_deadline(deadline.as_mut(), async {

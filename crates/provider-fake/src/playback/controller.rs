@@ -198,6 +198,8 @@ impl FakePlayback {
                     label: "DEMO-Audio-1".to_owned(),
                     language: Some("zh".to_owned()),
                     embedded: true,
+                    ff_index: Some(1),
+                    forced: false,
                 },
                 MediaTrack {
                     track_id: "s1".to_owned(),
@@ -205,6 +207,8 @@ impl FakePlayback {
                     label: "DEMO-Sub-1".to_owned(),
                     language: Some("en".to_owned()),
                     embedded: true,
+                    ff_index: Some(1),
+                    forced: false,
                 },
             ]),
         }

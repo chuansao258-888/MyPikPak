@@ -432,6 +432,10 @@ impl PlaybackService {
             command_lock: Default::default(),
             prefetch: Default::default(),
             retire: Default::default(),
+            subtitle_auto_task: Default::default(),
+            subtitle_text_cache: Default::default(),
+            subtitle_text_fetched: Default::default(),
+            subtitle_fetch_lock: Default::default(),
             core: Mutex::new(SessionCore {
                 generation,
                 film,
@@ -457,6 +461,13 @@ impl PlaybackService {
                 subscriber: None,
                 pending_key: None,
                 pending_events: Vec::new(),
+                subtitle_origin: super::session::SubtitleOrigin::Auto,
+                subtitle_selection_gen: 0,
+                subtitle_auto_rank: None,
+                subtitle_candidates: Vec::new(),
+                subtitle_candidate_notices: Default::default(),
+                subtitle_selected_candidate: None,
+                switched_subtitle: None,
             }),
         });
         let key = record.key();

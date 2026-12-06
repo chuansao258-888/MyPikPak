@@ -150,6 +150,7 @@ pub fn build_pikpak_state_with_catalog(
             film_source: Some(playback.clone()),
             controller: None,
             media_content: Some(media_content),
+            subtitle_choice_store: host.subtitle_choice_store,
             opener: None,
             host_sink: None,
             viewer_windows: host.viewer_windows,

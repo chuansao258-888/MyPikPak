@@ -84,7 +84,10 @@ fn node_to_media_entry(node: &Node) -> Option<MediaEntryRef> {
 
 impl FakePlayback {
     pub fn new(scenario: PlaybackScenario) -> Self {
-        let fixture = PlaybackFixture::default();
+        let mut fixture = PlaybackFixture::default();
+        if scenario == PlaybackScenario::SubtitleAuto {
+            super::subtitle::add_auto_fixture(&mut fixture);
+        }
         let find = |id: &str| fixture.entries.iter().find(|item| item.entry_id.0 == id);
         let mut play_events = Vec::new();
         match scenario {
@@ -195,6 +198,11 @@ impl FakePlayback {
                 phase,
                 position_ms: start.position_ms,
                 duration_ms: DEMO_DURATION_MS,
+                tracks: if self.scenario == PlaybackScenario::SubtitleAuto && key.generation == 1 {
+                    super::subtitle::auto_tracks()
+                } else {
+                    Vec::new()
+                },
                 ..Default::default()
             }),
             position_ms: Some(start.position_ms),
@@ -533,6 +541,14 @@ impl MediaContent for FakePlayback {
             let entry = found.ok_or(DomainError::DriveNotFound)?;
             if entry.category != MediaCategory::Text {
                 return Err(DomainError::InvalidInput);
+            }
+            if self.scenario == PlaybackScenario::SubtitleAuto
+                && let Some(bytes) = super::subtitle::auto_text(&entry.entry_id.0)
+            {
+                return Ok(TextBytes {
+                    bytes: bytes.to_vec(),
+                    truncated: false,
+                });
             }
             Ok(TextBytes {
                 bytes: b"Synthetic text viewer content".to_vec(),

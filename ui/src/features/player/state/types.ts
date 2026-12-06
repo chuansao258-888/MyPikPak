@@ -155,6 +155,8 @@ export interface PlayerPort {
     key: PlaybackSessionKey;
     expectedSessionId: string;
   }): Promise<{ grantId: string; fileName: string; trackId: string } | null>;
+  subtitleCandidates?(input: SubtitleSessionInput): Promise<SubtitleCandidates>;
+  selectSubtitleCandidate?(input: SubtitleSessionInput & { candidateId: string | null }): Promise<void>;
   /** Absent on ports without server subtitle matching; the section stays hidden. */
   listServerSubtitles?(input: {
     key: PlaybackSessionKey;
@@ -194,6 +196,26 @@ export interface PlayerPort {
     expectedSessionId: string;
   }): Promise<{ fullscreen: boolean }>;
 }
+
+export interface SubtitleSessionInput {
+  key: PlaybackSessionKey;
+  expectedSessionId: string;
+}
+
+export type SubtitleCandidates = {
+  origin: "auto" | "user" | "remembered";
+  groups: {
+    source: "embedded" | "cloud" | "server" | "local";
+    items: {
+      candidateId: string;
+      label: string;
+      lang: string | null;
+      forced: boolean;
+      selected: boolean;
+      notice: string | null;
+    }[];
+  }[];
+};
 
 export type PlayerMenuKind = "quality" | "rate" | "settings" | null;
 export type PlayerSettingsTab = "subtitle" | "sound";

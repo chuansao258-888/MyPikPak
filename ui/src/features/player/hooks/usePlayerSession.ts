@@ -18,6 +18,7 @@ import { usePlayerActions } from "./usePlayerActions";
 import { usePlayerSubscriptions } from "./usePlayerSubscriptions";
 import { useFilmControlQueue } from "./useFilmControlQueue";
 import { useServerSubtitles } from "./useServerSubtitles";
+import { useSubtitleCandidates } from "./useSubtitleCandidates";
 
 export interface UsePlayerSessionOptions {
   port: PlaybackPort;
@@ -280,6 +281,10 @@ export function usePlayerSession({
     handleSessionError,
   });
 
+  const subtitleCandidates = useSubtitleCandidates(
+    currentKey, playerPortRef, activeKeyRef, activeSessionIdRef, mountedRef,
+    Boolean(subtitleTabVisible), playerState.subtitleTrackId,
+  );
   usePlayerSubscriptions({
     currentKey,
     portRef,
@@ -297,11 +302,12 @@ export function usePlayerSession({
     setSubtitleFailedOpen,
     setExternalPlayers,
     onCloseActiveMenu: closeActiveMenuStable,
+    onSubtitleCandidatesChanged: subtitleCandidates.refresh,
     handleSessionError,
   });
 
   const serverSubtitles = useServerSubtitles({
-    visible: subtitleTabVisible,
+    visible: subtitleTabVisible && !playerPort?.subtitleCandidates,
     currentKey,
     playerPortRef,
     mountedRef,
@@ -372,6 +378,6 @@ export function usePlayerSession({
     subtitleFailedOpen, setSubtitleFailedOpen, externalPlayers, sessionClosedCode,
     subtitleStyle, updateSubtitleStyle, isDraggingRef, ...actions,
     stepPrev, stepNext, selectEntry, closeViewer, triggerHostAction, dismissResumeNotice,
-    serverSubtitles,
+    serverSubtitles, subtitleCandidates,
   };
 }

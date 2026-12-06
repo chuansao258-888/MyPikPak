@@ -25,6 +25,8 @@ use tauri::Manager;
 
 const LIST: &str = "playback_list_server_subtitles";
 const LOAD: &str = "playback_load_server_subtitle";
+const CANDIDATES: &str = "playback_subtitle_candidates";
+const SELECT: &str = "playback_select_subtitle_candidate";
 
 fn key_input(playback: &str, window_id: &str, session: &str) -> Value {
     json!({ "input": {
@@ -77,6 +79,107 @@ fn list_then_load_exposes_no_link_and_registers_a_grant() {
             .await
             .unwrap_err();
         assert_eq!(wrong_window["code"], "stale_session");
+    });
+}
+
+#[test]
+fn candidate_menu_commands_are_viewer_and_session_fenced() {
+    scenario(async {
+        let (app, _frames, session_id, _fake, _vw, _dir) =
+            build_playback_app(PlaybackScenario::ImageOk).await;
+        let workspace = app.get_webview_window("workspace").unwrap();
+        let opened = open_viewer(&workspace, &session_id, "demo-video").await;
+        let pid = opened["playbackId"].as_str().unwrap();
+        let wid = opened["windowId"].as_str().unwrap();
+        let viewer = window(&app, wid);
+
+        for command in [CANDIDATES, SELECT] {
+            let mut input = key_input(pid, wid, &session_id);
+            if command == SELECT {
+                input["candidateId"] = json!(null);
+            }
+            let denied = invoke(&workspace, command, input.clone())
+                .await
+                .unwrap_err();
+            assert!(
+                denied["code"] == "permission_denied" || denied.is_string(),
+                "{denied}"
+            );
+            input["input"]["generation"] = json!(2);
+            let stale = invoke(&viewer, command, input).await.unwrap_err();
+            assert_eq!(stale["code"], "stale_session");
+        }
+
+        let wrong_window = invoke(
+            &viewer,
+            CANDIDATES,
+            key_input(pid, "viewer-other", &session_id),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(wrong_window["code"], "stale_session");
+
+        let stale = invoke(&viewer, CANDIDATES, key_input(pid, wid, "stale-session"))
+            .await
+            .unwrap_err();
+        assert!(
+            stale["code"] == "stale_session" || stale["code"] == "session_changed",
+            "{stale}"
+        );
+
+        let mut wrong_select = key_input(pid, "viewer-other", &session_id);
+        wrong_select["candidateId"] = json!(null);
+        let wrong_select = invoke(&viewer, SELECT, wrong_select).await.unwrap_err();
+        assert_eq!(wrong_select["code"], "stale_session");
+
+        let mut stale_select = key_input(pid, wid, "stale-session");
+        stale_select["candidateId"] = json!(null);
+        let stale_select = invoke(&viewer, SELECT, stale_select).await.unwrap_err();
+        assert!(
+            stale_select["code"] == "stale_session" || stale_select["code"] == "session_changed",
+            "{stale_select}"
+        );
+    });
+}
+
+#[test]
+fn vwr_b19_fake_controller_and_ipc_select_the_same_candidate() {
+    scenario(async {
+        let (app, _frames, session_id, fake, _, _dir) =
+            build_playback_app(PlaybackScenario::SubtitleAuto).await;
+        let workspace = app.get_webview_window("workspace").unwrap();
+        let opened = open_viewer(&workspace, &session_id, "demo-video").await;
+        let pid = opened["playbackId"].as_str().unwrap();
+        let wid = opened["windowId"].as_str().unwrap();
+        let viewer = window(&app, wid);
+        let key = key_input(pid, wid, &session_id);
+        let menu = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let menu = invoke(&viewer, CANDIDATES, key.clone()).await.unwrap();
+                if menu["groups"][0]["items"][0]["selected"] == true {
+                    break menu;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(menu["origin"], "auto");
+        assert_eq!(menu["groups"][1]["items"].as_array().unwrap().len(), 2);
+        let mut select = key.clone();
+        select["candidateId"] = json!("cloud:auto-utf8");
+        invoke(&viewer, SELECT, select).await.unwrap();
+        let after = invoke(&viewer, CANDIDATES, key).await.unwrap();
+        assert_eq!(after["origin"], "user");
+        assert_eq!(after["groups"][0]["items"][0]["selected"], false);
+        assert!(
+            after["groups"][1]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| { row["candidateId"] == "cloud:auto-utf8" && row["selected"] == true })
+        );
+        assert_eq!(fake.counts().load_subtitle, 1);
     });
 }
 

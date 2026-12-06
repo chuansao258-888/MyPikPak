@@ -484,6 +484,8 @@ pub(crate) fn parse_track_list(
             label,
             language,
             embedded,
+            ff_index: get_str("ff-index").and_then(|index| index.parse().ok()),
+            forced: get_bool("forced"),
         });
     }
     (tracks, audio_track, subtitle_track)

@@ -95,6 +95,7 @@ export function PlayerPage({
     triggerHostAction,
     dismissResumeNotice,
     serverSubtitles,
+    subtitleCandidates,
   } = usePlayerSession({
     port,
     playerPort,
@@ -291,6 +292,7 @@ export function PlayerPage({
           onSelectTrack={(kind, id) => void selectTrack(kind, id)}
           onPickSubtitle={() => void pickSubtitle()}
           serverSubtitles={serverSubtitles.view}
+          subtitleCandidates={subtitleCandidates}
           onSelectServerSubtitle={(matchId) => void serverSubtitles.load(matchId)}
           onRetryServerSubtitles={() => void serverSubtitles.retry()}
           onSetVolume={(vol, muted) => void setVolume(vol, muted)}

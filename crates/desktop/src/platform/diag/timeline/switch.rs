@@ -173,7 +173,7 @@ fn core_mark(window: &str, mark: &str, source: Option<&str>) {
     let Some(attempt) = guard.attempts.get(&request) else {
         return;
     };
-    if attempt.closed && mark != "switch_old_released" {
+    if attempt.closed && !matches!(mark, "switch_old_released" | "subtitle_auto_done") {
         return;
     }
     emit([attempt.line(mark, now, source)]);
@@ -208,6 +208,13 @@ impl mypikpak_core::playback::PlaybackDiag for PlaybackSwitchDiag {
     }
     fn switch_old_released(&self, window: &str) {
         core_mark(window, "switch_old_released", None);
+    }
+    fn subtitle_auto_done(&self, key: &mypikpak_domain::playback::SessionKey) {
+        if key.generation == 1 {
+            super::playback_timeline_mark("subtitle_auto_done");
+        } else {
+            core_mark(&key.window_label.0, "subtitle_auto_done", None);
+        }
     }
     fn controller_release_outcome(&self, outcome: &'static str) {
         emit([format!(

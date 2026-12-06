@@ -24,7 +24,11 @@ pub(super) fn server_matches(
             cid: "synthetic-subtitle-gcid".into(),
             url: "https://subtitle.invalid/demo.ass".into(),
             ext: "ass".into(),
-            name: SERVER_SUBTITLE_NAME.into(),
+            name: if scenario == PlaybackScenario::SubtitleAuto {
+                "Synthetic Video.chs".into()
+            } else {
+                SERVER_SUBTITLE_NAME.into()
+            },
             duration: Some(59_000),
             languages: vec![String::new()],
             source: Some(1),
@@ -51,5 +55,52 @@ impl ServerSubtitleFetcher for FakePlayback {
                 bytes: DEMO_ASS.to_vec(),
             })
         })
+    }
+}
+pub(super) fn add_auto_fixture(fixture: &mut super::PlaybackFixture) {
+    use mypikpak_domain::playback::{EntryId, MediaCategory};
+    for entry in fixture
+        .entries
+        .iter_mut()
+        .filter(|entry| matches!(entry.entry_id.0.as_str(), "demo-video" | "demo-video-2"))
+    {
+        entry.entry_name.push_str(".mp4");
+    }
+    for (id, name) in [
+        ("auto-utf8", "Synthetic Video.srt"),
+        ("auto-gb18030", "Ｓｅｃｏｎｄ Synthetic Video.srt"),
+        ("auto-chs", "Synthetic Video.chs.srt"),
+    ] {
+        let mut entry = fixture
+            .entries
+            .iter()
+            .find(|entry| entry.entry_id.0 == "demo-video")
+            .expect("video fixture")
+            .clone();
+        entry.entry_id = EntryId(id.into());
+        entry.entry_name = name.into();
+        entry.category = MediaCategory::Text;
+        fixture.entries.push(entry);
+    }
+}
+
+pub(super) fn auto_tracks() -> Vec<mypikpak_domain::playback::MediaTrack> {
+    use mypikpak_domain::playback::{MediaTrack, TrackKind};
+    vec![MediaTrack {
+        track_id: "1".into(),
+        kind: TrackKind::Subtitle,
+        label: "简体中文".into(),
+        language: Some("zh".into()),
+        embedded: true,
+        ff_index: Some(2),
+        forced: false,
+    }]
+}
+
+pub(super) fn auto_text(id: &str) -> Option<&'static [u8]> {
+    match id {
+        "auto-utf8" | "auto-chs" => Some("1\n00:00:00,000 --> 00:00:01,000\n字幕\n".as_bytes()),
+        "auto-gb18030" => Some(b"1\n00:00:00,000 --> 00:00:01,000\n\xd7\xd6\xc4\xbb\n"),
+        _ => None,
     }
 }

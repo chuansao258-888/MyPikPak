@@ -11,7 +11,8 @@ use mypikpak_domain::{
 use super::{
     DefaultAppOpener, ExternalLauncher, FilmSource, FilmSourceSiblings, HistoryService,
     HostActionSink, MediaContent, MediaSessionController, MediaStart, OpenedPlayback, PlaybackDiag,
-    PlaybackRemote, ServerSubtitleFetcher, SiblingSource, SubtitlePicker,
+    PlaybackRemote, RememberedSubtitleChoice, ServerSubtitleFetcher, SiblingSource,
+    SubtitleChoiceStore, SubtitlePicker,
     diag_port::NoopPlaybackDiag,
     gate::OpenGate,
     session::{SessionRecord, WindowSlot},
@@ -67,6 +68,7 @@ pub struct PlaybackService {
     pub(super) volume_preference: Arc<super::volume_preference::VolumePreference>,
     pub(super) preference_store: Option<Arc<dyn crate::settings::PreferenceStore>>,
     pub(super) settings_clock: Option<Arc<dyn crate::settings::SettingsClock>>,
+    pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
 }
 
 impl PlaybackService {
@@ -114,6 +116,7 @@ impl PlaybackService {
             )),
             preference_store: None,
             settings_clock: None,
+            subtitle_choice_store: None,
         }
     }
 
@@ -190,6 +193,22 @@ impl PlaybackService {
     pub fn with_subtitle_fetcher(mut self, fetcher: Arc<dyn ServerSubtitleFetcher>) -> Self {
         self.subtitle_fetcher = Some(fetcher);
         self
+    }
+
+    pub fn with_subtitle_choice_store(mut self, store: Arc<dyn SubtitleChoiceStore>) -> Self {
+        self.subtitle_choice_store = Some(store);
+        self
+    }
+
+    pub(super) fn remember_subtitle_choice(
+        &self,
+        account: &str,
+        entry_id: &mypikpak_domain::playback::EntryId,
+        choice: RememberedSubtitleChoice,
+    ) {
+        if let Some(store) = self.subtitle_choice_store.as_ref() {
+            let _ = store.set(account, entry_id, &choice);
+        }
     }
 
     pub fn with_external_launcher(mut self, external_launcher: Arc<dyn ExternalLauncher>) -> Self {

@@ -5,7 +5,7 @@ use mypikpak_core::{
     playback::{
         DefaultAppOpener, ExternalLauncher, FilmSource, HistoryService, HostActionSink,
         MediaContent, MediaSessionController, PinFuture, PlaybackClock, PlaybackRemote,
-        PlaybackService, ServerSubtitleFetcher, SubtitlePicker,
+        PlaybackService, ServerSubtitleFetcher, SubtitleChoiceStore, SubtitlePicker,
     },
     session::SessionService,
     settings::SettingsClock,
@@ -31,6 +31,7 @@ pub struct PlaybackAssembly {
     pub film_source: Option<Arc<dyn FilmSource>>,
     pub controller: Option<Arc<dyn MediaSessionController>>,
     pub media_content: Option<Arc<dyn MediaContent>>,
+    pub subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
     pub opener: Option<Arc<dyn DefaultAppOpener>>,
     pub host_sink: Option<Arc<dyn HostActionSink>>,
     pub viewer_windows: Option<Arc<dyn ViewerWindows>>,
@@ -56,6 +57,7 @@ impl PlaybackAssembly {
             film_source: None,
             controller: None,
             media_content: None,
+            subtitle_choice_store: None,
             opener: None,
             host_sink: None,
             viewer_windows,
@@ -273,7 +275,7 @@ pub async fn run_event_pump(
     mut rx: mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>,
 ) {
     while let Some(event) = rx.recv().await {
-        if let Some(key) = svc.apply_media_event_sync(event) {
+        if let Some(key) = svc.dispatch_media_event(event) {
             let svc = svc.clone();
             tokio::spawn(async move {
                 svc.run_reconnect(key).await;
@@ -305,7 +307,8 @@ pub fn build_playback_services(
     let clock: Arc<dyn PlaybackClock> = Arc::new(WallPlaybackClock);
     let history = Arc::new(
         HistoryService::new(clock, token_source, session.clone())
-            .with_remote_opt(assembly.history_remote.take()),
+            .with_remote_opt(assembly.history_remote.take())
+            .with_subtitle_choice_store(assembly.subtitle_choice_store.clone()),
     );
     let disabled = Arc::new(DisabledPlaybackPort);
     let host_sink: Arc<dyn HostActionSink> = assembly.host_sink.unwrap_or_else(|| {
@@ -388,6 +391,9 @@ pub fn build_playback_services(
     }
     if let Some(subtitle_fetcher) = assembly.subtitle_fetcher {
         service = service.with_subtitle_fetcher(subtitle_fetcher);
+    }
+    if let Some(subtitle_choice_store) = assembly.subtitle_choice_store {
+        service = service.with_subtitle_choice_store(subtitle_choice_store);
     }
     if let Some(external_launcher) = assembly.external_launcher {
         service = service.with_external_launcher(external_launcher);

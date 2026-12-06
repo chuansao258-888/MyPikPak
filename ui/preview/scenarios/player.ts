@@ -21,6 +21,7 @@ export type PreviewPlayerScenario =
   | "player-quality"
   | "player-rate"
   | "player-subtitle-tab"
+  | "player-subtitle-auto"
   | "player-server-subtitles"
   | "player-server-subtitles-empty"
   | "player-server-subtitles-error"
@@ -43,6 +44,7 @@ export const PLAYER_SCENARIOS: readonly PreviewPlayerScenario[] = [
   "player-quality",
   "player-rate",
   "player-subtitle-tab",
+  "player-subtitle-auto",
   "player-server-subtitles",
   "player-server-subtitles-empty",
   "player-server-subtitles-error",
@@ -72,7 +74,7 @@ function buildVideoItems(count: number, portrait: boolean): FilmItem[] {
   }));
 }
 
-export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
+export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario, entryId?: string): {
   playbackPort: PlaybackPort;
   playerPort: PlayerPort;
   initialOpened: OpenedPlayback;
@@ -81,6 +83,7 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
 } {
   const portrait = scenario === "player-portrait-paused";
   const items = buildVideoItems(portrait ? 6 : 12, portrait);
+  if (entryId) items[0] = { ...items[0]!, entryId };
   let currentIndex = 0;
   let generation = 1;
   let keepLongEdge = false;
@@ -304,6 +307,80 @@ export function createSyntheticPlayerPorts(scenario: PreviewPlayerScenario): {
         });
       }
     }, 300);
+  }
+
+  if (scenario === "player-subtitle-auto") {
+    let selection: string | null = null;
+    let origin: "auto" | "user" = "auto";
+    performance.mark("preview-first-frame");
+    setTimeout(() => {
+      if (origin !== "auto") return;
+      selection = "embedded:sub-1";
+      state = { ...state, subtitleTrackId: "sub-1" };
+      performance.mark("preview-subtitle-auto-selected");
+      for (const listener of playbackListeners) {
+        listener({ playbackId: "pb-player-1", windowId: "viewer", generation, kind: "subtitleAutoSelected" });
+      }
+    }, 25);
+    playerPort.subtitleCandidates = async () => ({
+      origin,
+      groups: [
+        {
+          source: "embedded",
+          items: [
+            {
+              candidateId: "embedded:sub-1",
+              label: "简体中文.srt",
+              lang: "zh",
+              forced: false,
+              selected: selection === "embedded:sub-1",
+              notice: null,
+            },
+          ],
+        },
+        {
+          source: "cloud",
+          items: [
+            { candidateId: "cloud:exact-utf8", label: "展览记录_1.srt", lang: null, forced: false,
+              selected: selection === "cloud:exact-utf8", notice: null },
+            { candidateId: "cloud:exact-gb18030", label: "展览记录_1.vtt", lang: null, forced: false,
+              selected: selection === "cloud:exact-gb18030", notice: null },
+            {
+              candidateId: "cloud:sub-cloud",
+              label: "展览记录_1.chs.srt",
+              lang: null,
+              forced: false,
+              selected: selection === "cloud:sub-cloud",
+              notice: "字幕文件超过 2 MB",
+            },
+          ],
+        },
+        {
+          source: "server",
+          items: [
+            {
+              candidateId: "server:match-1",
+              label: "展览记录_1.简体.ass",
+              lang: null,
+              forced: false,
+              selected: selection === "server:match-1",
+              notice: null,
+            },
+          ],
+        },
+        { source: "local", items: [] },
+      ],
+    });
+    playerPort.selectSubtitleCandidate = async ({ candidateId }) => {
+      origin = "user";
+      selection = candidateId;
+      state = {
+        ...state,
+        subtitleTrackId: candidateId === null
+          ? undefined
+          : state.tracks.find((track) => `embedded:${track.trackId}` === candidateId)?.trackId,
+      };
+    };
   }
 
   if (scenario.startsWith("player-server-subtitles")) {

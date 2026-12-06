@@ -66,31 +66,37 @@ pub struct Harness {
     pub ports: Arc<TestPorts>,
     pub clock: Arc<FakeClock>,
     pub session_id: String,
+    pub diag: Arc<super::TestDiag>,
     media_capability: bool,
 }
 
 impl Harness {
     pub async fn new() -> Self {
-        Self::with_media(true, false, &[], None).await
+        Self::with_media(true, false, &[], None, false).await
     }
 
     pub async fn with_preferences(
         store: Arc<dyn mypikpak_core::settings::PreferenceStore>,
     ) -> Self {
-        Self::with_media(true, false, &[], Some(store)).await
+        Self::with_media(true, false, &[], Some(store), false).await
     }
 
     pub async fn with_m8b_aux() -> Self {
-        Self::with_media(true, true, &[], None).await
+        Self::with_media(true, true, &[], None, false).await
+    }
+
+    /// VWR-B19: media-content, local-index and remembered-choice fakes.
+    pub async fn with_subtitle_auto() -> Self {
+        Self::with_media(true, true, &[], None, true).await
     }
 
     pub async fn without_media_capability() -> Self {
-        Self::with_media(false, false, &[], None).await
+        Self::with_media(false, false, &[], None, false).await
     }
 
     /// Media capability on, except for the listed operation ids.
     pub async fn omitting(operations: &[&str]) -> Self {
-        Self::with_media(true, true, operations, None).await
+        Self::with_media(true, true, operations, None, false).await
     }
 
     async fn with_media(
@@ -98,6 +104,7 @@ impl Harness {
         attach_m8b_aux: bool,
         omitted: &[&str],
         preferences: Option<Arc<dyn mypikpak_core::settings::PreferenceStore>>,
+        subtitle_auto: bool,
     ) -> Self {
         let mut wiring = vec![(LOGIN_OPERATION, AdapterKind::Fake)];
         if media_capability {
@@ -121,6 +128,7 @@ impl Harness {
         );
         let session_id = with_timeout("login", login(&session)).await;
         let clock = FakeClock::shared();
+        let diag = Arc::new(super::TestDiag::default());
         let ports = TestPorts::shared(default_entries());
         let history = Arc::new(HistoryService::new(
             Arc::clone(&clock) as Arc<dyn PlaybackClock>,
@@ -153,6 +161,17 @@ impl Harness {
                 .with_subtitle_fetcher(Arc::clone(&ports.subtitles)
                     as Arc<dyn mypikpak_core::playback::ServerSubtitleFetcher>);
         }
+        if subtitle_auto {
+            service = service
+                .with_diag(Arc::clone(&diag) as Arc<dyn mypikpak_core::playback::PlaybackDiag>)
+                .with_media_content(
+                    Arc::clone(&ports.media) as Arc<dyn mypikpak_core::playback::MediaContent>
+                )
+                .with_local_film_source(Arc::clone(&ports.local_film)
+                    as Arc<dyn mypikpak_core::playback::ports::LocalFilmSource>)
+                .with_subtitle_choice_store(Arc::clone(&ports.choices)
+                    as Arc<dyn mypikpak_core::playback::SubtitleChoiceStore>);
+        }
         let service = Arc::new(service);
         Self {
             service,
@@ -162,6 +181,7 @@ impl Harness {
             ports,
             clock,
             session_id,
+            diag,
             media_capability,
         }
     }

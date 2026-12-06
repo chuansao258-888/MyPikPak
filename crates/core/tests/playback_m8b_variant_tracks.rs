@@ -164,6 +164,8 @@ async fn tracks_changed_updates_state() {
             label: "English".into(),
             language: Some("en".into()),
             embedded: true,
+            ff_index: Some(1),
+            forced: false,
         },
         MediaTrack {
             track_id: "s1".into(),
@@ -171,6 +173,8 @@ async fn tracks_changed_updates_state() {
             label: "Chinese".into(),
             language: Some("zh".into()),
             embedded: true,
+            ff_index: Some(1),
+            forced: false,
         },
     ];
     h.send_event(PlaybackEvent {
@@ -208,6 +212,8 @@ async fn select_track_table() {
                 label: "Audio 1".into(),
                 language: None,
                 embedded: true,
+                ff_index: Some(1),
+                forced: false,
             },
             MediaTrack {
                 track_id: "s1".into(),
@@ -215,6 +221,8 @@ async fn select_track_table() {
                 label: "Sub 1".into(),
                 language: None,
                 embedded: true,
+                ff_index: Some(1),
+                forced: false,
             },
         ]),
         film: None,

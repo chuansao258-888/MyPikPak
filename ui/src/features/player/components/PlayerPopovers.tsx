@@ -3,6 +3,8 @@ import { Button, Icon, Radio, Select, Slider, Toggle } from "../../../components
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
 import { ServerSubtitleSection } from "./ServerSubtitleSection";
+import { SubtitleCandidateGroups } from "./SubtitleCandidateGroups";
+import type { useSubtitleCandidates } from "../hooks/useSubtitleCandidates";
 import { getRateLabel, getVariantLabel, PLAYBACK_RATES_DESC } from "../state/format";
 import type {
   PlaybackRate,
@@ -29,6 +31,7 @@ export interface PlayerPopoversProps {
   onSelectTrack: (kind: "audio" | "subtitle", trackId: string | null) => void;
   onPickSubtitle: () => void;
   serverSubtitles: ServerSubtitleView;
+  subtitleCandidates: ReturnType<typeof useSubtitleCandidates>;
   onSelectServerSubtitle: (matchId: string) => void;
   onRetryServerSubtitles: () => void;
   onSetVolume: (volume: number, muted: boolean) => void;
@@ -52,6 +55,7 @@ export function PlayerPopovers({
   onSelectTrack,
   onPickSubtitle,
   serverSubtitles,
+  subtitleCandidates,
   onSelectServerSubtitle,
   onRetryServerSubtitles,
   onSetVolume,
@@ -251,6 +255,15 @@ export function PlayerPopovers({
 
       {settingsTab === "subtitle" ? (
         <div role="tabpanel" aria-label={zhCN.player.tabSubtitle} className="mp-player-tabpanel">
+          {subtitleCandidates.view ? (
+            <SubtitleCandidateGroups
+              data={subtitleCandidates.view}
+              failedSelection={subtitleCandidates.failedSelection}
+              onSelect={(id) => void subtitleCandidates.select(id)}
+              onPickSubtitle={onPickSubtitle}
+              onRetryServerSubtitles={onRetryServerSubtitles}
+            />
+          ) : <>
           <div className="mp-player-section-label">{zhCN.player.subtitleSelectLabel}</div>
           <div className="mp-player-radio-group" role="radiogroup" aria-label={zhCN.player.subtitleSelectLabel}>
             <Radio
@@ -279,6 +292,7 @@ export function PlayerPopovers({
               {zhCN.player.subtitlePickLocal}
             </Button>
           </div>
+          </>}
           {subtitleStyleSupported ? (
             <div className="mp-player-subtitle-style">
               <label htmlFor="mp-sub-pos" className="mp-player-field-label">

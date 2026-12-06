@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -20,6 +20,7 @@ use super::{
     neighbor_prefetch::DriverState,
     ports::{SUBTITLE_GRANT_LIMIT, SubtitleSource, SubtitleStart},
     retire::RetireSlot,
+    subtitle_auto::{SubtitleCandidate, SubtitleTextCache},
 };
 
 pub(super) struct SessionCore {
@@ -37,6 +38,24 @@ pub(super) struct SessionCore {
     pub(super) subscriber: Option<mpsc::UnboundedSender<PlaybackEvent>>,
     pub(super) pending_key: Option<SessionKey>,
     pub(super) pending_events: Vec<PlaybackEvent>,
+    pub(super) subtitle_origin: SubtitleOrigin,
+    pub(super) subtitle_selection_gen: u64,
+    pub(super) subtitle_auto_rank: Option<u8>,
+    /// Same-folder and embedded candidates gathered for the menu (VWR-B19).
+    pub(super) subtitle_candidates: Vec<SubtitleCandidate>,
+    /// Non-fatal per-candidate menu notices, e.g. an oversized cloud file.
+    pub(super) subtitle_candidate_notices: HashMap<String, String>,
+    /// The candidate key the session currently renders (VWR-B19 state).
+    pub(super) subtitle_selected_candidate: Option<String>,
+    /// Embedded track carried across a prev/next switch (step 2).
+    pub(super) switched_subtitle: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SubtitleOrigin {
+    Auto,
+    User,
+    Remembered,
 }
 
 pub(super) struct SessionRecord {
@@ -61,6 +80,10 @@ pub(super) struct SessionRecord {
     pub(super) core: Mutex<SessionCore>,
     pub(super) prefetch: Mutex<DriverState>,
     pub(super) retire: Mutex<Option<RetireSlot>>,
+    pub(super) subtitle_auto_task: Mutex<Option<(u64, tokio::task::AbortHandle)>>,
+    pub(super) subtitle_text_cache: Mutex<SubtitleTextCache>,
+    pub(super) subtitle_text_fetched: Mutex<HashSet<String>>,
+    pub(super) subtitle_fetch_lock: AsyncMutex<()>,
 }
 
 impl SessionRecord {
@@ -254,7 +277,25 @@ impl SessionRecord {
         let rate = core.state.rate;
         let volume = core.state.volume;
         let muted = core.state.muted;
+        core.switched_subtitle = core
+            .subtitle_selected_candidate
+            .as_ref()
+            .filter(|selected| selected.starts_with("cloud:"))
+            .cloned()
+            .or_else(|| {
+                let selected = core.state.subtitle_track.as_deref()?;
+                super::subtitle_auto::embedded_candidates(&core.state.tracks)
+                    .iter()
+                    .find(|candidate| candidate.key == selected)
+                    .and_then(super::subtitle_auto::embedded_remember_key)
+                    .map(|key| format!("embedded:{key}"))
+            });
         core.generation = new_key.generation;
+        core.subtitle_selection_gen = core.subtitle_selection_gen.wrapping_add(1);
+        core.subtitle_origin = SubtitleOrigin::Auto;
+        core.subtitle_auto_rank = None;
+        core.subtitle_candidates.clear();
+        core.subtitle_selected_candidate = None;
         core.film = film;
         core.variants = descriptor.variants.clone();
         core.cached_grant = cached_grant;
@@ -411,6 +452,7 @@ impl PlaybackService {
 
     /// Caller holds `record.command_lock` and has set `released`.
     pub(super) async fn release_controller_locked(&self, record: &Arc<SessionRecord>) {
+        record.abort_subtitle_auto();
         record.wait_for_retirement().await;
         let key = record.key();
         let entry = record.current_entry();

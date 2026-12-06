@@ -216,6 +216,14 @@ export function createPlayerPort({
       );
       return res.matches.map(({ matchId, name, ext }) => ({ matchId, name, ext }));
     },
+    async subtitleCandidates({ key, expectedSessionId }) {
+      setSessionId?.(expectedSessionId);
+      return callIpc(() => commands.playbackSubtitleCandidates({ ...key, expectedSessionId }));
+    },
+    async selectSubtitleCandidate({ key, candidateId, expectedSessionId }) {
+      setSessionId?.(expectedSessionId);
+      await callIpc(() => commands.playbackSelectSubtitleCandidate({ ...key, expectedSessionId }, candidateId));
+    },
     async loadServerSubtitle({ key, matchId, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
       const res = await callIpc(() =>

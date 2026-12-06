@@ -25,6 +25,8 @@ pub enum PlaybackScenario {
     ServerSubtitleEmpty,
     /// The server subtitle query fails.
     ServerSubtitleError,
+    /// Same-folder subtitles and embedded Chinese track for VWR-B19.
+    SubtitleAuto,
     /// TracksChanged scenario: controller reports embedded audio/subtitle tracks.
     TracksChanged,
     /// A seeded resumable history row exists: opening restores its position (30).
