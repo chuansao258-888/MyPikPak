@@ -2,7 +2,6 @@ mod playback_common;
 
 use std::sync::{Arc, atomic::Ordering};
 
-use mypikpak_core::playback::PlayHistoryStore;
 use mypikpak_domain::{
     error::DomainError,
     playback::{
@@ -10,7 +9,7 @@ use mypikpak_domain::{
         VariantLabel,
     },
 };
-use playback_common::{Harness, Latch, restart_state, resumable_row, with_timeout};
+use playback_common::{Harness, Latch, restart_state, with_timeout};
 
 #[test]
 fn rate_is_a_closed_set() {
@@ -45,15 +44,27 @@ fn state_defaults_for_new_fields() {
 }
 
 #[tokio::test]
-async fn open_video_starts_with_grant_and_resume_position() {
+async fn open_video_ignores_legacy_local_history() {
     let h = Harness::new().await;
-    h.store
-        .upsert("account-a", &resumable_row("v1", 22_000), 0)
-        .unwrap();
+    h.store.seed(
+        "account-a",
+        mypikpak_domain::playback::HistoryEntry {
+            entry_id: EntryId("v1".into()),
+            entry_name: "v1".into(),
+            category: mypikpak_domain::playback::MediaCategory::Video,
+            position_ms: 22_000,
+            duration_ms: 60_000,
+            status: mypikpak_domain::playback::HistoryStatus::Resumable,
+            updated_at: 0,
+        },
+    );
 
     let opened = h.open("viewer-1", "v1").await.unwrap();
-    assert_eq!(opened.resume_from_ms, Some(22_000));
-    assert_eq!(opened.state.position_ms, 22_000);
+    assert_eq!(
+        opened.resume_from_ms, None,
+        "HS-07: old local history is ignored"
+    );
+    assert_eq!(opened.state.position_ms, 0);
     assert_eq!(h.ports.refresh.load(Ordering::Relaxed), 1);
 
     let started = h.ports.m8b.started_with.lock().unwrap();
@@ -61,7 +72,7 @@ async fn open_video_starts_with_grant_and_resume_position() {
     assert_eq!(started[0].0, opened.key);
     assert_eq!(started[0].1.grant.expose(), "synthetic-refresh");
     assert_eq!(started[0].1.variant_id, "original");
-    assert_eq!(started[0].1.position_ms, 22_000);
+    assert_eq!(started[0].1.position_ms, 0);
     assert_eq!(started[0].1.rate, PlaybackRate::R1_0);
     assert_eq!(started[0].1.volume, 100);
     assert!(!started[0].1.muted);
@@ -240,7 +251,7 @@ async fn seek_table() {
 }
 
 #[tokio::test]
-async fn seek_writes_history_and_is_serialized() {
+async fn seek_is_serialized_without_writing_legacy_history() {
     let h = Harness::new().await;
     let opened = h.open("viewer-1", "v1").await.unwrap();
     // M8-R96 A: report the first restart so the seek reaches the controller.
@@ -271,8 +282,8 @@ async fn seek_writes_history_and_is_serialized() {
     let second = with_timeout("t2", t2).await.unwrap().unwrap();
     assert_eq!(second.state.position_ms, 25_000);
     assert_eq!(h.ports.m8b.seek_calls.load(Ordering::Relaxed), 2);
-    let rows = h.store.rows_for("account-a");
-    assert_eq!(rows[0].position_ms, 25_000);
+    // HS-02 reporting is covered by the server-history tests; this test only
+    // verifies seek serialization and controller state.
 }
 
 #[tokio::test]

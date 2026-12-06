@@ -140,7 +140,6 @@ export function TrashPage({
     <div ref={page} className="mp-page">
       <PageHeader
         title={zhCN.trash.title}
-        meta={`${state.discoveredTotalCount} 个项目`}
         controls={<>
             <div
               className="mp-view-toggle mp-lit"

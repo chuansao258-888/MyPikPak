@@ -137,17 +137,17 @@ async fn open_of_missing_entry_is_media_unavailable_and_marks_history_unavailabl
         harness.open("viewer-a", "v1").await,
         Err(DomainError::DriveNotFound)
     );
-    // M8-R15: the failed open marks the history row unavailable.
+    // HS-07: opening a missing media item leaves the legacy local table alone.
     assert_eq!(
         harness.store.row("account-a", "v1").unwrap().status,
-        mypikpak_domain::playback::HistoryStatus::Unavailable
+        mypikpak_domain::playback::HistoryStatus::Resumable
     );
     // Nothing was created or released.
     assert_eq!(counters(&harness.ports), (0, 0, 0, 0, 1, 0));
 }
 
 #[tokio::test]
-async fn open_returns_resume_position_only_for_resumable_video_or_audio() {
+async fn hs_07_open_ignores_local_image_and_audio_history() {
     let harness = Harness::new().await;
     harness.store.seed("account-a", resumable_row("p1", 5_000));
     harness.store.seed("account-a", resumable_row("a1", 7_000));
@@ -155,8 +155,8 @@ async fn open_returns_resume_position_only_for_resumable_video_or_audio() {
     assert_eq!(picture.resume_from_ms, None);
     assert_eq!(picture.state.position_ms, 0);
     let audio = harness.open("viewer-b", "a1").await.expect("open audio");
-    assert_eq!(audio.resume_from_ms, Some(7_000));
-    assert_eq!(audio.state.position_ms, 7_000);
+    assert_eq!(audio.resume_from_ms, None);
+    assert_eq!(audio.state.position_ms, 0);
 }
 
 #[tokio::test]
@@ -177,8 +177,8 @@ async fn successful_open_restores_resumable() {
     harness.open("viewer-a", "v1").await.expect("open");
     assert_eq!(
         harness.store.row("account-a", "v1").unwrap().status,
-        mypikpak_domain::playback::HistoryStatus::Resumable,
-        "M8-R15: a successful open restores the resumable row"
+        mypikpak_domain::playback::HistoryStatus::Unavailable,
+        "HS-07: a successful open does not rewrite the legacy local row"
     );
 }
 
@@ -521,21 +521,10 @@ async fn closing_a_leaves_b_position_state_and_events_untouched() {
 async fn close_releases_the_controller_exactly_once() {
     let harness = Harness::new().await;
     let opened = harness.open("viewer-a", "v1").await.expect("open");
-    harness
-        .history
-        .record_progress(
-            &opened.key,
-            &entry("v1", MediaCategory::Video, Some("root")),
-            5_000,
-            60_000,
-            ProgressReason::Pause,
-        )
-        .expect("mid progress");
     harness.close(&opened.key).await.expect("close");
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);
-    // The Close flush wrote the final position once; the row exists.
-    let rows = harness.store.rows_for("account-a");
-    assert_eq!(rows.len(), 1);
+    // HS-07: close does not write the legacy local history table.
+    assert!(harness.store.rows_for("account-a").is_empty());
     // Window close afterwards must not release a second time.
     with_timeout("close_window", harness.service.close_window("viewer-a")).await;
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 1);

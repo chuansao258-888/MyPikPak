@@ -425,14 +425,6 @@ impl PlaybackService {
                     mypikpak_domain::playback::ProgressReason::Close,
                 )
                 .await;
-        } else {
-            let _ = self.history.record_progress(
-                &key,
-                &entry,
-                position_ms,
-                duration_ms,
-                mypikpak_domain::playback::ProgressReason::Close,
-            );
         }
         self.history.end_session(&key);
         record.clear_subtitle_grants();

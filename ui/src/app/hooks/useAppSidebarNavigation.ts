@@ -4,6 +4,7 @@ export function useAppSidebarNavigation({
   activePage,
   setActivePage,
   setFilesSearchOrigin,
+  clearSearchForSidebarNavigation,
   filesNav,
   canListFacet,
   hasTransfers,
@@ -19,6 +20,7 @@ export function useAppSidebarNavigation({
   activePage: AppRoute;
   setActivePage: (page: AppRoute) => void;
   setFilesSearchOrigin: (origin: { folderId: string | null } | null) => void;
+  clearSearchForSidebarNavigation: () => void;
   filesNav: { handleFilesNav: () => void; handleFacetNav: (page: "recent" | "starred") => void };
   canListFacet: boolean;
   hasTransfers: boolean;
@@ -41,10 +43,11 @@ export function useAppSidebarNavigation({
     hasHistory,
     hasCollections,
     hasPins,
-    onFiles: () => { setFilesSearchOrigin(null); filesNav.handleFilesNav(); },
-    onTransfers,
-    onTrash,
+    onFiles: () => { clearSearchForSidebarNavigation(); setFilesSearchOrigin(null); filesNav.handleFilesNav(); },
+    onTransfers: () => { clearSearchForSidebarNavigation(); setFilesSearchOrigin(null); onTransfers(); },
+    onTrash: () => { clearSearchForSidebarNavigation(); setFilesSearchOrigin(null); onTrash(); },
     onNavigate: (page) => {
+      clearSearchForSidebarNavigation();
       if (page === "recent" || page === "starred") {
         setFilesSearchOrigin(null);
         filesNav.handleFacetNav(page);

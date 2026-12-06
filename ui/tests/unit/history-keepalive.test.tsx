@@ -94,6 +94,7 @@ describe("HistoryPage keep-alive and silent refresh", () => {
     expect(list).toHaveBeenNthCalledWith(2, {
       filter: "all",
       after: { updatedAt: 2, entryId: "first" },
+      pageToken: null,
       expectedSessionId: "sess-1",
     });
   });

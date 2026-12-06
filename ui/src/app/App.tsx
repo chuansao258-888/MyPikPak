@@ -1,5 +1,5 @@
 import { PinnedEntriesPage, useLocalPins } from "../features/files";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, Toast } from "../components";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
@@ -65,6 +65,10 @@ export function App({
   // R59-E N2 / BRW-B17: a folder opened from the cached search results offers 返回搜索结果
   // only while the files view is at that exact origin folder.
   const [filesSearchOrigin, setFilesSearchOrigin] = useState<{ folderId: string | null } | null>(null);
+  const clearSearchForSidebarNavigationRef = useRef<() => void>(() => undefined);
+  const registerSidebarSearchClear = useCallback((clear: () => void) => {
+    clearSearchForSidebarNavigationRef.current = clear;
+  }, []);
   const [archiveRequest, setArchiveRequest] = useState<{ fileId: string; name: string; returnPage: AppRoute } | null>(null);
   // COL-R09: one app-owned collection picker request shared by Files and search results.
   const [collectionPickerRequest, setCollectionPickerRequest] = useState<{ sessionId: string; entryIds: string[] } | null>(null);
@@ -227,6 +231,7 @@ export function App({
     activePage,
     setActivePage,
     setFilesSearchOrigin,
+    clearSearchForSidebarNavigation: () => clearSearchForSidebarNavigationRef.current(),
     filesNav,
     canListFacet: Boolean(drivePort.listFacet),
     hasTransfers: Boolean(transferPort),
@@ -287,6 +292,7 @@ export function App({
         clipboardSharePrefill={clipboard.shareCodePrefill}
         canDownload={Boolean(transferPort && canDownload)}
         onNavigate={setActivePage}
+        onRegisterSidebarSearchClear={registerSidebarSearchClear}
         onOpenFolder={(folderId, folderName) => {
           setFilesSearchOrigin({ folderId });
           if (folderId === null) { filesNav.setRootResetSignal((n) => n + 1); return; }

@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { chooseExpiration, openM6, sharesNav } from "./m6-helpers";
 
-test("list uses provider counts, FE-D10, details edit and renewed revoke confirmation", async ({ page }) => {
+test("fb_1a_no_item_count_under_titles; list, details edit and renewed revoke confirmation", async ({ page }) => {
   await openM6(page, "reconfirm");
   await sharesNav(page).click();
+  await expect(page.locator(".mp-page-meta")).toHaveCount(0);
   const table = page.getByRole("table", { name: "分享列表" });
   await expect(table.getByRole("row")).toHaveCount(6);
   await expect(table.getByText("已撤销", { exact: true })).toBeVisible();

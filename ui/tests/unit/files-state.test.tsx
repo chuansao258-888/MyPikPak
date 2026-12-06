@@ -56,7 +56,7 @@ const sampleRootPage1: DriveEntry[] = [
 ];
 
 describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-AC-09 / FE-01-PR-04)", () => {
-  it("renders a static root summary and clickable ancestors only inside directories", async () => {
+  it("fb_1a_no_item_count_under_titles and clickable ancestors only inside directories", async () => {
     const originalWidth = window.innerWidth;
     window.innerWidth = 1440;
     onTestFinished(() => { window.innerWidth = originalWidth; });
@@ -72,7 +72,8 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     );
 
     expect(screen.getByRole("heading", { name: "全部文件" })).toBeInTheDocument();
-    expect(await screen.findByText("云盘 / 根目录 · 1 个项目")).toBeInTheDocument();
+    expect(await screen.findByText("云盘 / 根目录")).toBeInTheDocument();
+    expect(document.querySelector(".mp-page-meta")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "目录路径" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "展开上级目录" })).not.toBeInTheDocument();
 
@@ -88,7 +89,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     await user.click(path.getByRole("button", { name: "目录A" }));
     expect(await screen.findByRole("heading", { name: "目录A" })).toBeInTheDocument();
     await user.click(path.getByRole("button", { name: "全部文件" }));
-    expect(await screen.findByText("云盘 / 根目录 · 1 个项目")).toBeInTheDocument();
+    expect(await screen.findByText("云盘 / 根目录")).toBeInTheDocument();
   });
 
   it("fences BOTH stale success AND stale session_changed errors without clearing B or notifying app/", () => {

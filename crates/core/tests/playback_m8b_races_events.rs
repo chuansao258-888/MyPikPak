@@ -2,15 +2,14 @@ mod playback_common;
 
 use std::sync::{Arc, atomic::Ordering};
 
-use mypikpak_core::playback::PlayHistoryStore;
 use mypikpak_domain::{
     error::DomainError,
     playback::{
         MediaCategory, PlaybackEvent, PlaybackEventKind, PlaybackFailure, PlaybackPhase,
-        PlaybackRate, PlaybackState, ProgressReason, TrackKind,
+        PlaybackRate, PlaybackState, TrackKind,
     },
 };
-use playback_common::{Harness, Latch, entry, restart_state, resumable_row, tick, with_timeout};
+use playback_common::{Harness, Latch, restart_state, tick, with_timeout};
 
 #[tokio::test]
 async fn ticks_are_throttled_and_state_is_immediate() {
@@ -280,25 +279,24 @@ async fn image_sessions_reject_video_commands() {
 }
 
 #[tokio::test]
-async fn resume_threshold_rule_at_start() {
+async fn hs_07_old_local_history_is_ignored_at_start() {
     let h = Harness::new().await;
-    let v1 = entry("v1", MediaCategory::Video, Some("root"));
-    let opened = h.open("viewer-1", "v1").await.unwrap();
-    // 52_000 / 60_000 is within NEAR_END_MS (10_000), so recorded position resets to 0.
-    h.history
-        .record_progress(&opened.key, &v1, 52_000, 60_000, ProgressReason::Pause)
-        .unwrap();
-    h.close(&opened.key).await.unwrap();
-
-    let reopened = h.open("viewer-1", "v1").await.unwrap();
-    assert_eq!(reopened.resume_from_ms, None);
-    assert_eq!(reopened.state.position_ms, 0);
-
-    // Below threshold: resumes at stored position.
-    h.store
-        .upsert("account-a", &resumable_row("v1", 20_000), 0)
-        .unwrap();
+    h.store.seed(
+        "account-a",
+        mypikpak_domain::playback::HistoryEntry {
+            entry_id: mypikpak_domain::playback::EntryId("v1".into()),
+            entry_name: "v1".into(),
+            category: MediaCategory::Video,
+            position_ms: 20_000,
+            duration_ms: 60_000,
+            status: mypikpak_domain::playback::HistoryStatus::Resumable,
+            updated_at: 0,
+        },
+    );
     let resumed = h.open("viewer-2", "v1").await.unwrap();
-    assert_eq!(resumed.resume_from_ms, Some(20_000));
-    assert_eq!(resumed.state.position_ms, 20_000);
+    assert_eq!(
+        resumed.resume_from_ms, None,
+        "HS-07: local table is not a source"
+    );
+    assert_eq!(resumed.state.position_ms, 0);
 }

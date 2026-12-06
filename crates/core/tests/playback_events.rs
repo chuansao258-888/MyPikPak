@@ -96,13 +96,8 @@ async fn events_go_only_to_the_owner_subscription() {
         .await
         .expect("pause a");
     assert_eq!(state_a.state.position_ms, 8_000);
-    // ...and recorded A's history; B keeps only its M8-R27 open row.
-    let rows = harness.store.rows_for("account-a");
-    assert_eq!(rows.len(), 2);
-    let row_a = rows.iter().find(|r| r.entry_id.0 == "v1").expect("A row");
-    assert_eq!(row_a.position_ms, 8_000);
-    let row_b = rows.iter().find(|r| r.entry_id.0 == "v2").expect("B row");
-    assert_eq!(row_b.position_ms, 0, "B received nothing of A's traffic");
+    // HS-07: event ownership is verified above; playback history is server
+    // owned and is covered by the server-history reporting tests.
 }
 
 #[tokio::test]

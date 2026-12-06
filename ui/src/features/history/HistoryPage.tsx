@@ -144,7 +144,7 @@ export function HistoryPage({
   const renderProgressMeta = (entry: HistoryEntry) => {
     const viewedAt = formatListTime(Date.parse(entry.updatedAt), now().getTime());
     if (entry.status === "unavailable") return zhCN.history.unavailableLine(viewedAt);
-    if (entry.category === "image" || entry.durationMs <= 0) {
+    if (entry.durationMs <= 0) {
       return zhCN.history.viewedLine(viewedAt);
     }
     const percent = Math.min(100, Math.round((entry.positionMs / entry.durationMs) * 100));
@@ -270,9 +270,7 @@ export function HistoryPage({
                           className="mp-history-resume-btn"
                           onClick={() => onPlayEntry?.(entry)}
                         >
-                          {entry.category === "image"
-                            ? zhCN.history.openItem
-                            : completed ? zhCN.history.replay : zhCN.history.resumePlay}
+                          {completed ? zhCN.history.replay : zhCN.history.resumePlay}
                         </Button>
                       ) : null}
                       {!unavailable && onOpenContainingFolder ? (

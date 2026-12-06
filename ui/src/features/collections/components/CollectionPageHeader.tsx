@@ -6,7 +6,7 @@ import { CollectionBreadcrumb } from "./CollectionBreadcrumb";
 import { ChildCollectionStrip } from "./ChildCollectionStrip";
 
 interface Props {
-  tree: CollectionNode[]; activeId: string | null; view: CollectionViewMode; visibleCount: number;
+  tree: CollectionNode[]; activeId: string | null; view: CollectionViewMode;
   filter: string; sortField: CollectionSortField; sortDirection: CollectionSortDirection; includeDescendants: boolean;
   onView: (view: CollectionViewMode) => void; onFilter: (value: string) => void;
   onSort: (field: CollectionSortField, direction: CollectionSortDirection) => void;
@@ -15,12 +15,12 @@ interface Props {
   childPreviews?: ReadonlyMap<string, readonly string[]>;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, visibleCount, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, children, treeCollapsed, onShowTree, childPreviews }: Props) {
+export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, children, treeCollapsed, onShowTree, childPreviews }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   return <>
     <PageHeader leading={treeCollapsed ? <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" title="显示合集树（Ctrl+Shift+B）" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button> : undefined}
       title={activeId ? <CollectionBreadcrumb tree={tree} activeId={activeId} onSelect={onSelect} /> : "全部合集"}
-      meta={activeId ? `${visibleCount} 个项目` : "本地多级合集，不修改云盘目录结构"}
+      meta={activeId ? undefined : "本地多级合集，不修改云盘目录结构"}
       controls={<div className="mp-view-toggle mp-lit">
         <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}><Icon name="grid" size={16} /></IconButton>
         <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}><Icon name="list" size={16} /></IconButton>

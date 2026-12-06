@@ -27,20 +27,24 @@ test("HIST-UX grouped list, row actions, clear confirmation, and empty state at 
   await firstRow.focus();
   await expect(firstRow.locator(".mp-history-row-actions")).toHaveCSS("opacity", "1");
 
-  // MU-14 / M8-R27: image entry shows 打开 and no size text.
-  await expect(page.getByRole("button", { name: "打开", exact: true })).toBeVisible();
+  // FB-1c: preview history contains video rows only.
+  await expect(page.getByRole("button", { name: "打开", exact: true })).toHaveCount(0);
+  const videoRowsOnly = await page.locator(".mp-history-row").evaluateAll((rows) =>
+    rows.length > 0 && rows.every((row) => row.textContent?.includes(".mp4")),
+  );
+  expect(videoRowsOnly).toBe(true);
   await page.screenshot({ path: "dist/screenshots/history-list.png" });
 
   await page.getByRole("button", { name: "清除播放历史…" }).click();
   const dialog = page.getByRole("dialog", { name: "清除播放历史？" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText(/只清除此账号在本机的播放记录，不影响云盘文件。/)).toBeVisible();
+  await expect(dialog.getByText(/此操作会同步清除 PikPak 播放历史，不影响云盘文件。/)).toBeVisible();
   const dialogBox = await dialog.boundingBox();
   expect(Math.round(dialogBox!.width)).toBe(620);
 
   await dialog.getByRole("button", { name: "确认清除" }).click();
   await expect(page.getByText("暂无播放历史")).toBeVisible();
-  await expect(page.getByText("播放过的视频和图片会出现在这里")).toBeVisible();
+  await expect(page.getByText("播放过的视频会出现在这里")).toBeVisible();
 });
 
 test("history error retry and HIST-UX layout at 980x700", async ({ page }) => {

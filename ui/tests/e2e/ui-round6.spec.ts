@@ -97,21 +97,17 @@ test("page-title controls align at 32px and shares matches the files title scale
   await capture(page, "r6-shares.png");
 });
 
-test("recent and search headers use distinct, informative meta text", async ({ page }) => {
+test("FB-1a recent and search headers omit item-count meta text", async ({ page }) => {
   await signIn(page, "m7a");
   await page.getByRole("navigation").getByRole("button", { name: "最近添加", exact: true }).click();
-  // UI-R62 A8: the pinned row is the only title row on screen; the page header keeps the meta line.
-  const pinnedTitle = page.locator("[data-testid='pinned-title-row'] .mp-page-title");
   const recent = page.locator(".mp-content-header");
-  await expect(recent.locator(".mp-page-meta")).toBeVisible();
-  expect(await recent.locator(".mp-page-meta").textContent()).not.toBe(await pinnedTitle.textContent());
+  await expect(recent.locator(".mp-page-meta")).toHaveCount(0);
 
   const search = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
   await search.fill("海边");
   await search.press("Enter");
   const searchHeader = page.locator(".mp-search-results .mp-content-header");
-  await expect(searchHeader.locator(".mp-page-meta")).toBeVisible();
-  expect(await searchHeader.locator(".mp-page-meta").textContent()).not.toBe(await pinnedTitle.textContent());
+  await expect(searchHeader.locator(".mp-page-meta")).toHaveCount(0);
   await capture(page, "r6-search.png");
 });
 

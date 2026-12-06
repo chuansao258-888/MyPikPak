@@ -286,10 +286,6 @@ impl PlaybackService {
                     .report_server_progress(&key, entry.category, position_ms, duration_ms, reason)
                     .await;
             });
-        } else {
-            let _ = self
-                .history
-                .record_progress(key, &entry, position_ms, duration_ms, reason);
         }
     }
 
@@ -305,10 +301,6 @@ impl PlaybackService {
             self.history
                 .report_server_progress(key, entry.category, position_ms, duration_ms, reason)
                 .await;
-        } else {
-            let _ = self
-                .history
-                .record_progress(key, &entry, position_ms, duration_ms, reason);
         }
     }
 

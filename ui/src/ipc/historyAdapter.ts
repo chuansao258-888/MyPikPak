@@ -108,6 +108,7 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
       );
       return {
         entries: res.entries.map(mapHistoryEntry),
+        nextPageToken: res.nextPageToken ?? null,
         historyClearEpoch: res.historyClearEpoch,
       };
     },

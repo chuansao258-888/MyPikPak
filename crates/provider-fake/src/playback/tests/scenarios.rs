@@ -1,10 +1,11 @@
 use super::kit::{DEMO_VIDEO, bounded, bumped, harness, link_expired, tick};
-use crate::playback::{Counts, PlaybackScenario, SYNTHETIC_ACCOUNT};
+use crate::playback::{Counts, PlaybackScenario};
+use mypikpak_core::playback::PlayHistoryRemote;
 use mypikpak_domain::{
     error::DomainError,
     playback::{
-        HistoryClearScope, HistoryFilter, HistoryWriteVerdict, PlaybackAction, PlaybackEvent,
-        PlaybackEventKind, PlaybackFailure, PlaybackPhase, PlaybackState, ProgressReason,
+        HistoryClearScope, PlaybackAction, PlaybackEvent, PlaybackEventKind, PlaybackFailure,
+        PlaybackPhase, PlaybackState,
     },
 };
 // ------------------------------------------------------------------ scenarios
@@ -16,13 +17,15 @@ async fn image_ok() {
     assert_eq!(opened.state.phase, PlaybackPhase::Playing);
     assert_eq!(opened.resume_from_ms, None, "images never resume");
     assert_eq!(opened.film.items.len(), 2, "both fixture images are listed");
-    // M8-R27: opening an image writes its 0/0 row; M8-R22: a tick afterwards
-    // still records no progress, so the row stays at zero.
+    // HS-01/07: image playback is absent from server history.
     harness.event(tick(&opened.key, 10_000)).await;
-    let rows = harness.fake.history.rows_for(SYNTHETIC_ACCOUNT);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].entry_id.0, "demo-image");
-    assert_eq!((rows[0].position_ms, rows[0].duration_ms), (0, 0));
+    assert!(
+        bounded(harness.fake.list_play(None))
+            .await
+            .unwrap()
+            .events
+            .is_empty()
+    );
     let counts = harness.fake.counts();
     assert_eq!(
         (counts.resolve, counts.entry, counts.siblings, counts.start),
@@ -139,33 +142,27 @@ async fn resume_available() {
     assert_eq!(
         (counts.resolve, counts.entry, counts.siblings),
         (1, 1, 1),
-        "the resume read stays in the local history store"
+        "the resume read comes from the server history port"
     );
 }
 
 #[tokio::test]
 async fn history_seeded_both_statuses() {
     let harness = harness(PlaybackScenario::HistorySeededBothStatuses).await;
-    let all = harness
-        .history
-        .list(&harness.session_id, HistoryFilter::All)
-        .expect("list");
-    assert_eq!(all.len(), 2);
-    let resumable = harness
-        .history
-        .list(&harness.session_id, HistoryFilter::Resumable)
-        .expect("list");
-    let unavailable = harness
-        .history
-        .list(&harness.session_id, HistoryFilter::Unavailable)
-        .expect("list");
-    assert_eq!(
-        (resumable.len(), unavailable.len()),
-        (1, 1),
-        "one resumable video and one unavailable audio row"
+    let page = bounded(harness.fake.list_play(None)).await.expect("list");
+    assert_eq!(page.events.len(), 2);
+    assert_eq!(page.events[0].file_id, DEMO_VIDEO);
+    assert!(
+        page.events[1].unavailable,
+        "deleted video remains unavailable"
     );
-    assert_eq!(resumable[0].entry_id.0, DEMO_VIDEO);
-    assert_eq!(unavailable[0].entry_id.0, "demo-audio");
+    assert!(
+        page.events
+            .iter()
+            .all(|event| event.entry.as_ref().is_none_or(|entry| {
+                entry.category == mypikpak_domain::playback::MediaCategory::Video
+            }))
+    );
 }
 
 #[tokio::test]
@@ -173,40 +170,53 @@ async fn late_progress_after_clear() {
     let harness = harness(PlaybackScenario::LateProgressAfterClear).await;
     let opened = harness.open("viewer-a", DEMO_VIDEO).await.expect("open");
     harness.event(tick(&opened.key, 30_000)).await;
-    let (token, affected) = harness
-        .history
-        .issue_clear_token(&harness.session_id, HistoryClearScope::All)
-        .expect("issue");
-    assert_eq!(affected, 1);
-    harness
-        .history
-        .clear(&harness.session_id, HistoryClearScope::All, &token)
-        .expect("clear");
-    // The late progress of the cleared session must not resurrect a row.
-    assert_eq!(
+    let (token, affected) = bounded(
         harness
             .history
-            .record_progress(
-                &opened.key,
-                &harness.video(),
-                40_000,
-                60_000,
-                ProgressReason::Tick
-            )
-            .expect("late record"),
-        HistoryWriteVerdict::StaleSession
+            .issue_server_clear_token(&harness.session_id, HistoryClearScope::All),
+    )
+    .await
+    .expect("issue");
+    assert_eq!(affected, 1);
+    bounded(
+        harness
+            .history
+            .clear_server(&harness.session_id, HistoryClearScope::All, &token),
+    )
+    .await
+    .expect("clear");
+    bounded(harness.history.report_server_progress(
+        &opened.key,
+        mypikpak_domain::playback::MediaCategory::Video,
+        40_000,
+        60_000,
+        mypikpak_domain::playback::ProgressReason::Pause,
+    ))
+    .await;
+    assert!(
+        bounded(harness.fake.list_play(None))
+            .await
+            .unwrap()
+            .events
+            .is_empty()
     );
-    assert!(harness.fake.history.rows_for(SYNTHETIC_ACCOUNT).is_empty());
-    // A session opened after the clear takes the new epoch and writes again.
+    // A session opened after the clear takes the new epoch and reports again.
     let fresh = harness
         .open("viewer-b", "demo-video-2")
         .await
         .expect("reopen");
-    harness.event(tick(&fresh.key, 5_000)).await;
-    let rows = harness.fake.history.rows_for(SYNTHETIC_ACCOUNT);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].entry_id.0, "demo-video-2");
-    assert_eq!(rows[0].position_ms, 5_000);
+    bounded(harness.history.report_server_progress(
+        &fresh.key,
+        mypikpak_domain::playback::MediaCategory::Video,
+        5_000,
+        60_000,
+        mypikpak_domain::playback::ProgressReason::Pause,
+    ))
+    .await;
+    let page = bounded(harness.fake.list_play(None)).await.unwrap();
+    assert_eq!(page.events.len(), 1);
+    assert_eq!(page.events[0].file_id, "demo-video-2");
+    assert_eq!(page.events[0].play_seconds, 5);
 }
 
 #[tokio::test]

@@ -11,8 +11,8 @@ use crate::playback::{FakePlayback, PlaybackScenario, SYNTHETIC_ACCOUNT};
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     playback::{
-        HistoryService, OpenedPlayback, PlaybackRemote, PlaybackService, STREAM_REFRESH_OPERATION,
-        STREAM_RESOLVE_OPERATION,
+        HistoryService, OpenedPlayback, PlayHistoryRemote, PlaybackRemote, PlaybackService,
+        STREAM_REFRESH_OPERATION, STREAM_RESOLVE_OPERATION,
         ports::{PlayHistoryStore, PlaybackClock},
     },
     session::{
@@ -166,12 +166,15 @@ pub async fn harness(scenario: PlaybackScenario) -> Harness {
     let fake = Arc::new(FakePlayback::new(scenario));
     let (restart_tx, restart_rx) = tokio::sync::mpsc::unbounded_channel();
     fake.set_event_sink(restart_tx);
-    let history = Arc::new(HistoryService::new(
-        Arc::clone(&fake.history) as Arc<dyn PlayHistoryStore>,
-        Arc::new(StaticClock),
-        counting_token_source(),
-        Arc::clone(&session),
-    ));
+    let history = Arc::new(
+        HistoryService::new(
+            Arc::clone(&fake.history) as Arc<dyn PlayHistoryStore>,
+            Arc::new(StaticClock),
+            counting_token_source(),
+            Arc::clone(&session),
+        )
+        .with_remote(Arc::clone(&fake) as Arc<dyn PlayHistoryRemote>),
+    );
     let service = Arc::new(PlaybackService::new(
         capabilities,
         session,
@@ -244,15 +247,6 @@ impl Harness {
         key: &SessionKey,
     ) -> Result<tokio::sync::mpsc::UnboundedReceiver<PlaybackEvent>, DomainError> {
         bounded(self.service.subscribe_events(key, &self.session_id)).await
-    }
-    pub fn video(&self) -> mypikpak_domain::playback::MediaEntryRef {
-        self.fake
-            .fixture
-            .entries
-            .iter()
-            .find(|item| item.entry_id.0 == DEMO_VIDEO)
-            .expect("fixture video")
-            .clone()
     }
 }
 

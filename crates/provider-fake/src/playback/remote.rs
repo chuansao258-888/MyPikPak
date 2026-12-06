@@ -15,9 +15,9 @@ use mypikpak_domain::{
     drive::EntryCategory,
     error::DomainError,
     playback::{
-        EntryId, HistoryStatus, MediaCategory, MediaEntryRef, MediaVariant, PlaybackEvent,
-        PlaybackEventKind, PlaybackPhase, PlaybackRate, ServerPlayEvent, ServerPlayPage,
-        ServerSubtitleMatch, SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
+        EntryId, MediaCategory, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackEventKind,
+        PlaybackPhase, PlaybackRate, ServerPlayEvent, ServerPlayPage, ServerSubtitleMatch,
+        SessionKey, StreamGrant, TrackKind, VariantLabel, ViewerHostAction,
     },
 };
 
@@ -88,29 +88,45 @@ impl FakePlayback {
         let fixture = PlaybackFixture::default();
         let history = Arc::new(FixtureHistory::default());
         let find = |id: &str| fixture.entries.iter().find(|item| item.entry_id.0 == id);
+        let mut play_events = Vec::new();
         match scenario {
             PlaybackScenario::ResumeAvailable | PlaybackScenario::LateProgressAfterClear => {
                 if let Some(video) = find("demo-video") {
-                    history.seed(
-                        SYNTHETIC_ACCOUNT,
-                        video,
-                        HistoryStatus::Resumable,
-                        RESUME_POSITION_MS,
-                    );
+                    play_events.push(ServerPlayEvent {
+                        event_id: "seed-demo-video".into(),
+                        file_id: video.entry_id.0.clone(),
+                        entry: Some(video.clone()),
+                        play_seconds: RESUME_POSITION_MS / 1_000,
+                        play_duration: DEMO_DURATION_MS / 1_000,
+                        updated_time: "synthetic".into(),
+                        thumbnail: None,
+                        unavailable: false,
+                    });
                 }
             }
             PlaybackScenario::HistorySeededBothStatuses => {
                 if let Some(video) = find("demo-video") {
-                    history.seed(
-                        SYNTHETIC_ACCOUNT,
-                        video,
-                        HistoryStatus::Resumable,
-                        RESUME_POSITION_MS,
-                    );
+                    play_events.push(ServerPlayEvent {
+                        event_id: "seed-demo-video".into(),
+                        file_id: video.entry_id.0.clone(),
+                        entry: Some(video.clone()),
+                        play_seconds: RESUME_POSITION_MS / 1_000,
+                        play_duration: DEMO_DURATION_MS / 1_000,
+                        updated_time: "synthetic".into(),
+                        thumbnail: None,
+                        unavailable: false,
+                    });
                 }
-                if let Some(audio) = find("demo-audio") {
-                    history.seed(SYNTHETIC_ACCOUNT, audio, HistoryStatus::Unavailable, 0);
-                }
+                play_events.push(ServerPlayEvent {
+                    event_id: "seed-deleted-video".into(),
+                    file_id: "demo-deleted-video".into(),
+                    entry: None,
+                    play_seconds: 0,
+                    play_duration: 0,
+                    updated_time: "synthetic".into(),
+                    thumbnail: None,
+                    unavailable: true,
+                });
             }
             _ => {}
         }
@@ -119,7 +135,7 @@ impl FakePlayback {
             counters: Arc::new(PlaybackCounters::default()),
             fixture,
             history,
-            play_events: Mutex::new(Vec::new()),
+            play_events: Mutex::new(play_events),
             next_play_event: AtomicU64::new(1),
             released_keys: Mutex::new(Vec::new()),
             sink_calls: Mutex::new(Vec::new()),

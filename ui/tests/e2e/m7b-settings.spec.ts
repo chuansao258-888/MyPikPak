@@ -8,7 +8,7 @@ async function signInM7b(page: Page, query = "") {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
-test("SettingsModal matches 1440 geometry, supports keyboard nav, and applies live wallpaper CSS vars", async ({ page }) => {
+test("fb_1b_settings_height_484 and settings interactions", async ({ page }) => {
   await signInM7b(page);
   const settingsBtn = page.getByRole("button", { name: "设置" });
   await settingsBtn.click();
@@ -18,19 +18,21 @@ test("SettingsModal matches 1440 geometry, supports keyboard nav, and applies li
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
   expect(Math.round(box!.width)).toBe(1200);
-  expect(Math.round(box!.height)).toBe(720);
-  expect(Math.round(box!.y)).toBe(90);
+  expect(Math.abs(box!.height - 484)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box!.y - 208)).toBeLessThanOrEqual(1);
 
   const basicScroll = dialog.locator(".mp-settings-scroll");
-  const basicToggles = await dialog.getByRole("switch").evaluateAll((toggles) => {
-    const area = document.querySelector(".mp-settings-scroll")!.getBoundingClientRect();
-    return toggles.map((toggle) => {
-      const box = toggle.getBoundingClientRect();
-      return box.top >= area.top && box.bottom <= area.bottom;
-    });
-  });
-  expect(basicToggles.length).toBeGreaterThan(0);
-  expect(basicToggles.every(Boolean)).toBe(true);
+  const contentHeader = dialog.locator(".mp-settings-header");
+  const headerTop = (await contentHeader.boundingBox())!.y;
+  const scrollMetrics = await basicScroll.evaluate((element) => ({
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
+  await basicScroll.evaluate((element) => { element.scrollTop = 120; });
+  await expect.poll(() => basicScroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(Math.abs((await contentHeader.boundingBox())!.y - headerTop)).toBeLessThanOrEqual(1);
+  await basicScroll.evaluate((element) => { element.scrollTop = 0; });
   await expect(basicScroll).toHaveJSProperty("scrollTop", 0);
 
   const navBox = await dialog.locator(".mp-settings-nav-col").boundingBox();
@@ -55,7 +57,7 @@ test("SettingsModal matches 1440 geometry, supports keyboard nav, and applies li
   expect(compactBox!.y).toBeGreaterThanOrEqual(0);
   expect(compactBox!.x + compactBox!.width).toBeLessThanOrEqual(980);
   expect(compactBox!.y + compactBox!.height).toBeLessThanOrEqual(700);
-  expect(Math.round(compactBox!.height)).toBe(636);
+  expect(Math.abs(compactBox!.height - 484)).toBeLessThanOrEqual(1);
 });
 
 test("SettingsModal handles write-fail rollback, os-denied, restart-required, and proxy failure", async ({ page }) => {

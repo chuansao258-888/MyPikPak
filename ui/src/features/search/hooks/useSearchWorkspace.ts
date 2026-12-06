@@ -189,6 +189,14 @@ export function useSearchWorkspace({
     if (activePage === "search") onNavigate("files");
   }, [activePage, onNavigate]);
 
+  const clearSearchForSidebarNavigation = useCallback(() => {
+    if (!searchDraft && !searchQuery && !overlayOpen) return;
+    setSearchDraft("");
+    setSearchFilter(null);
+    setSearchQuery(null);
+    setOverlayOpen(false);
+  }, [overlayOpen, searchDraft, searchQuery]);
+
   const runSearchHistoryRemove = useCallback((keyword: string) => {
     const expected = activeSessionIdRef.current;
     if (!searchPort || !expected) return;
@@ -251,7 +259,7 @@ export function useSearchWorkspace({
   }, [onNavigate]);
 
   return {
-    acceptShareCode, changeSearchFilter, changeSearchSort, clearSearchDraft, closeExternalShare,
+    acceptShareCode, changeSearchFilter, changeSearchSort, clearSearchDraft, clearSearchForSidebarNavigation, closeExternalShare,
     externalShare, indexStatus, openShareCode, openSearchFolder, overlayOpen,
     refreshHistory, refreshIndexStatus, runSearchCancelRebuild, runSearchHistoryClear,
     runSearchHistoryRemove, runSearchRebuild, searchDraft, searchFieldRef, searchFilter,

@@ -131,7 +131,7 @@ impl PlaybackService {
                 initial_grant: cached.initial_grant,
             }
         } else {
-            self.resolve_open_network(expected_session_id, &account, &entry_id, deadline.as_mut())
+            self.resolve_open_network(&account, &entry_id, deadline.as_mut())
                 .await?
         };
         self.session
@@ -275,12 +275,7 @@ impl PlaybackService {
                     .unwrap()
                     .evict_epoch(&account, epoch, &entry_id);
                 let retry = self
-                    .resolve_open_network(
-                        expected_session_id,
-                        &account,
-                        &entry_id,
-                        deadline.as_mut(),
-                    )
+                    .resolve_open_network(&account, &entry_id, deadline.as_mut())
                     .await?;
                 if retry.entry.category != metadata.category {
                     return Err(DomainError::SourceUnreadable);
@@ -375,7 +370,6 @@ impl PlaybackService {
 
     async fn resolve_open_network(
         &self,
-        expected_session_id: &str,
         account: &str,
         entry_id: &EntryId,
         mut deadline: Pin<&mut tokio::time::Sleep>,
@@ -385,43 +379,24 @@ impl PlaybackService {
             self.remote.resolve_open(account, entry_id),
         )
         .await?;
-        if let Some(resolved) =
-            result.map_err(|error| self.open_remote_failed(expected_session_id, entry_id, error))?
-        {
+        if let Some(resolved) = result? {
             return Ok(resolved);
         }
-        let entry = before_deadline(deadline.as_mut(), self.film_source.entry(account, entry_id))
-            .await?
-            .map_err(|error| self.open_remote_failed(expected_session_id, entry_id, error))?;
+        let entry =
+            before_deadline(deadline.as_mut(), self.film_source.entry(account, entry_id)).await??;
         let descriptor = if entry.category == MediaCategory::Text {
             MediaDescriptor {
                 duration_ms: 0,
                 variants: Vec::new(),
             }
         } else {
-            before_deadline(deadline.as_mut(), self.remote.resolve(account, entry_id))
-                .await?
-                .map_err(|error| self.open_remote_failed(expected_session_id, entry_id, error))?
+            before_deadline(deadline.as_mut(), self.remote.resolve(account, entry_id)).await??
         };
         Ok(ResolvedOpen {
             entry,
             descriptor,
             initial_grant: None,
         })
-    }
-
-    fn open_remote_failed(
-        &self,
-        expected_session_id: &str,
-        entry_id: &EntryId,
-        error: DomainError,
-    ) -> DomainError {
-        if error == DomainError::DriveNotFound && !self.history.has_remote() {
-            let _ = self
-                .history
-                .mark_unavailable(expected_session_id, &entry_id.0);
-        }
-        error
     }
 
     #[allow(clippy::too_many_arguments)]

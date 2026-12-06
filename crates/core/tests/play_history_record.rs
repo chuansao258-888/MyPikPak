@@ -151,19 +151,19 @@ async fn near_end_position_is_stored_as_zero_and_stays_resumable() {
 }
 
 #[tokio::test]
-async fn unknown_duration_is_not_recorded_as_resumable() {
+async fn fb_1c_non_video_progress_is_not_recorded() {
     let harness = Harness::new().await;
     let key = key(1);
     harness
         .history
         .begin_session(key.clone(), "account-a", "pic-a")
         .unwrap();
-    let picture = pic_entry("pic-a", MediaCategory::Image);
+    let picture = pic_entry("pic-a", MediaCategory::Audio);
     let verdict = harness
         .history
         .record_progress(&key, &picture, 1_000, 0, ProgressReason::Pause)
         .unwrap();
-    assert_eq!(verdict, HistoryWriteVerdict::StaleSession);
+    assert_eq!(verdict, HistoryWriteVerdict::Recorded);
     assert!(harness.store.rows_for("account-a").is_empty());
 }
 
@@ -279,28 +279,37 @@ async fn new_session_after_clear_writes_again() {
 }
 
 #[tokio::test]
-async fn opening_an_image_creates_a_history_row() {
-    // M8-R27: open writes one row per entry, images included (position 0, duration 0).
+async fn hs_07_opening_media_does_not_write_legacy_history() {
     let harness = Harness::new().await;
-    let opened = harness.open("viewer-a", "p1").await.expect("open image");
-    assert_eq!(opened.resume_from_ms, None);
-    let row = harness
-        .store
-        .row("account-a", "p1")
-        .expect("image row exists");
-    assert_eq!(row.category, MediaCategory::Image);
-    assert_eq!(row.position_ms, 0);
-    assert_eq!(row.duration_ms, 0);
-    assert_eq!(
-        row.status,
-        mypikpak_domain::playback::HistoryStatus::Resumable
-    );
-    // A tick still writes no progress for the image (M8-R22 remains).
-    harness.clock.advance(PROGRESS_FLUSH_MS * 2);
-    harness.send_event(tick(&opened.key, 9_000)).await;
-    let row = harness.store.row("account-a", "p1").expect("row kept");
-    assert_eq!(row.position_ms, 0);
-    assert_eq!(row.duration_ms, 0);
+    for (window, entry_id) in [
+        ("image-window", "p1"),
+        ("audio-window", "a1"),
+        ("video-window", "v1"),
+    ] {
+        let opened = harness.open(window, entry_id).await.expect("open media");
+        assert_eq!(opened.resume_from_ms, None);
+    }
+    assert!(harness.store.rows_for("account-a").is_empty());
+}
+
+#[tokio::test]
+async fn fb_1c_audio_open_and_progress_do_not_create_history_rows() {
+    let harness = Harness::new().await;
+    let key = key(1);
+    harness
+        .history
+        .begin_session(key.clone(), "account-a", "audio-a")
+        .unwrap();
+    let audio = pic_entry("audio-a", MediaCategory::Audio);
+    harness
+        .history
+        .record_open(&key, &audio, 0, 60_000)
+        .unwrap();
+    harness
+        .history
+        .record_progress(&key, &audio, 3_000, 60_000, ProgressReason::Pause)
+        .unwrap();
+    assert!(harness.store.row("account-a", "audio-a").is_none());
 }
 
 #[tokio::test]
@@ -332,7 +341,7 @@ async fn resumable_filter_excludes_images_and_zero_positions() {
             .map(|r| r.entry_id.0.as_str())
             .collect::<Vec<_>>(),
         ["entry-a"],
-        "only video/audio rows with a real position are resumable (M8-R27)"
+        "only video rows with a real position are resumable (FB-1c)"
     );
     assert_eq!(
         harness
@@ -340,7 +349,7 @@ async fn resumable_filter_excludes_images_and_zero_positions() {
             .list(&harness.session_id, HistoryFilter::All)
             .expect("all")
             .len(),
-        3
+        2
     );
 }
 
@@ -369,7 +378,7 @@ async fn near_end_row_is_not_in_the_resumable_filter() {
             .expect("list")
             .len(),
         0,
-        "a zero-position row is not offered for resume (M8-R27)"
+        "a zero-position row is not offered for resume (FB-1c)"
     );
     // Open therefore resumes nowhere: the position-0 filter keeps it None.
     assert_eq!(

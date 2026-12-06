@@ -59,6 +59,10 @@ function reconcileHistoryEntries(prev: HistoryEntry[], next: HistoryEntry[]): Hi
   return changed ? merged : prev;
 }
 
+function videoHistoryEntries(entries: HistoryEntry[]): HistoryEntry[] {
+  return entries.filter((entry) => entry.category === "video");
+}
+
 export function useHistory({
   port,
   sessionId,
@@ -144,7 +148,7 @@ export function useHistory({
           if (snapshot) {
             snapshotPainted = true;
             setOwnerSessionId(reqSessionId);
-            setEntries(snapshot.entries);
+            setEntries(videoHistoryEntries(snapshot.entries));
             setNextCursor(snapshot.nextCursor ?? null);
             setNextPageToken(snapshot.nextPageToken ?? null);
             hasLoadedRef.current = true;
@@ -179,7 +183,7 @@ export function useHistory({
 
         hasLoadedRef.current = true;
         setOwnerSessionId(reqSessionId);
-        setEntries((prev) => reconcileHistoryEntries(prev, result.entries));
+        setEntries((prev) => reconcileHistoryEntries(prev, videoHistoryEntries(result.entries)));
         setNextCursor(result.nextCursor ?? null);
         setNextPageToken(result.nextPageToken ?? null);
         setError(null);
@@ -224,7 +228,7 @@ export function useHistory({
       if (!result || !Array.isArray(result.entries)) return;
       setEntries((prev) => {
         const byId = new Map(prev.map((entry) => [entry.entryId, entry]));
-        for (const entry of result.entries) byId.set(entry.entryId, entry);
+        for (const entry of videoHistoryEntries(result.entries)) byId.set(entry.entryId, entry);
         return [...byId.values()];
       });
       setNextCursor(result.nextCursor ?? null);

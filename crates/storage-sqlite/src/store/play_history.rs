@@ -159,19 +159,20 @@ impl PlayHistoryStore for SqliteTransferStore {
     ) -> Result<Vec<HistoryEntry>, PlayHistoryStoreError> {
         let account = account.to_owned();
         call_history_read(self, move |conn| {
-            // M8-R27: the resumable filter shows video/audio rows that actually
-            // have a position; images and watched-to-the-end rows stay out.
+            // FB-1c: every history view is video-only, including old rows.
             let mut sql = String::from(
                 "SELECT entry_id, entry_name, category, position_ms, duration_ms, status, updated_at FROM play_history WHERE account_scope = ?1",
             );
             match filter {
-                HistoryFilter::All => {}
+                HistoryFilter::All => sql.push_str(" AND category = 'video'"),
                 HistoryFilter::Resumable => {
                     sql.push_str(
-                        " AND status = 'resumable' AND category <> 'image' AND position_ms > 0",
+                        " AND category = 'video' AND status = 'resumable' AND position_ms > 0",
                     );
                 }
-                HistoryFilter::Unavailable => sql.push_str(" AND status = 'unavailable'"),
+                HistoryFilter::Unavailable => {
+                    sql.push_str(" AND category = 'video' AND status = 'unavailable'")
+                }
             }
             sql.push_str(" ORDER BY updated_at DESC, entry_id ASC");
             let mut statement = conn
@@ -197,11 +198,13 @@ impl PlayHistoryStore for SqliteTransferStore {
                 "SELECT entry_id, entry_name, category, position_ms, duration_ms, status, updated_at FROM play_history WHERE account_scope = ?1",
             );
             match filter {
-                HistoryFilter::All => {}
+                HistoryFilter::All => sql.push_str(" AND category = 'video'"),
                 HistoryFilter::Resumable => sql.push_str(
-                    " AND status = 'resumable' AND category <> 'image' AND position_ms > 0",
+                    " AND category = 'video' AND status = 'resumable' AND position_ms > 0",
                 ),
-                HistoryFilter::Unavailable => sql.push_str(" AND status = 'unavailable'"),
+                HistoryFilter::Unavailable => {
+                    sql.push_str(" AND category = 'video' AND status = 'unavailable'")
+                }
             }
             if after.is_some() {
                 sql.push_str(" AND (updated_at < ?2 OR (updated_at = ?2 AND entry_id > ?3))");

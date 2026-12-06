@@ -131,6 +131,55 @@ for (const vp of VIEWPORTS) {
   });
 }
 
+for (const vp of VIEWPORTS) {
+  test(`SRC-B14 sidebar destinations clear search without stealing focus, result navigation preserves it (${vp.width}x${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+    const field = searchField(page);
+    const sidebar = page.getByRole("navigation", { name: "主导航" });
+    const submitSearch = async () => {
+      await field.click();
+      await field.fill("海");
+      await field.press("Enter");
+      await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
+    };
+    const expectCleared = async () => {
+      await expect(field).toHaveValue("");
+      await expect(field).not.toBeFocused();
+      await expect(field).toHaveAttribute("placeholder", "搜索云盘文件、文件夹");
+      await expect(page.locator(".mp-search-overlay")).toHaveCount(0);
+      await expect(page.locator(".mp-search-results")).toHaveCount(0);
+    };
+
+    for (const destination of ["全部文件", "传输", "回收站"]) {
+      await submitSearch();
+      await sidebar.getByRole("button", { name: destination, exact: true }).click();
+      if (destination !== "全部文件") await expect(page.getByRole("heading", { name: destination, exact: true })).toBeVisible();
+      await expectCleared();
+    }
+
+    await submitSearch();
+    const folderHit = page.locator(".mp-search-results").getByRole("option", { name: /海岸与灯塔/ }).first();
+    await folderHit.dblclick();
+    await expect(page.getByRole("button", { name: "返回搜索结果" })).toBeVisible();
+    await expect(field).toHaveValue("海");
+    await page.getByRole("button", { name: "返回搜索结果" }).click();
+    await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
+    await expect(field).toHaveValue("海");
+
+    await sidebar.getByRole("button", { name: "全部文件", exact: true }).click();
+    await expectCleared();
+    await field.click();
+    await field.fill("draft");
+    await sidebar.getByRole("button", { name: "全部文件", exact: true }).click();
+    await expectCleared();
+  });
+}
+
 
 test("search reveal opens the parent and selects the result", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

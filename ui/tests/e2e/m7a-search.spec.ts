@@ -35,7 +35,7 @@ test("Ctrl+F opens the in-place overlay; Esc closes it without touching the page
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 });
 
-test("submitting a query routes to results with highlight, header meta and history", async ({ page }) => {
+test("fb_1a_no_item_count_under_titles: search results keep highlight and history", async ({ page }) => {
   await signIn(page);
   await field(page).fill("海边");
   await page.keyboard.press("Enter");
@@ -43,7 +43,7 @@ test("submitting a query routes to results with highlight, header meta and histo
   const option = page.getByRole("option", { name: /海边日记/ });
   await expect(option).toBeVisible();
   await expect(option.locator("mark.mp-search-mark")).toHaveText("海边");
-  await expect(page.locator(".mp-search-results .mp-page-meta")).toHaveText("本地索引 · 1 个结果");
+  await expect(page.locator(".mp-search-results .mp-page-meta")).toHaveCount(0);
   // History records the submitted keyword only.
   await field(page).click();
   await expect(page.getByRole("dialog", { name: "原位搜索" }).getByText("海边")).toBeVisible();
@@ -51,12 +51,12 @@ test("submitting a query routes to results with highlight, header meta and histo
   expect(await page.evaluate(() => window.previewShareCalls?.resolve ?? 0)).toBe(0);
 });
 
-test("searchState=partial keeps local-index metadata in the header for zero hits", async ({ page }) => {
+test("searchState=partial keeps the empty result state without a title count", async ({ page }) => {
   await signIn(page, "partial");
   await field(page).fill("不存在内容");
   await page.keyboard.press("Enter");
   await expect(page.getByText("没有匹配结果")).toBeVisible();
-  await expect(page.locator(".mp-search-results .mp-page-meta")).toHaveText("本地索引 · 0 个结果");
+  await expect(page.locator(".mp-search-results .mp-page-meta")).toHaveCount(0);
 });
 
 test("searchState=building shows non-blocking banner with results visible; searchState=failed offers retry", async ({ page }) => {
