@@ -12,6 +12,26 @@ function appended(page: Page) {
   return page.evaluate(() => window.previewDriveTest!.calls.filter((input) => input.cursor != null).length);
 }
 
+test("UX-04-R2 Files selection actions also appear in the context menu at wide and compact widths", async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 980, height: 700 }]) {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    const first = page.getByRole("listbox", { name: "文件与文件夹列表" }).getByRole("option").first();
+    await first.click();
+    const bar = page.locator(".mp-selection-bar[data-open='true']");
+    const actionNames = await bar.locator("button").evaluateAll((buttons) => buttons.map((button) =>
+      button.getAttribute("aria-label") ?? button.getAttribute("title")));
+    await first.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "条目操作" });
+    const menuNames = (await menu.getByRole("menuitem").allTextContents()).map((name) => name.trim());
+    expect(menuNames).toEqual(expect.arrayContaining(actionNames));
+    await page.keyboard.press("Escape");
+    await page.goto("about:blank");
+  }
+});
+
 test("DRV-R1 streams continuation with one in-flight request even with simultaneous scrolling and End", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 390 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -221,6 +241,10 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   // UX-05: the compact context menu retains the same action order.
   await expect(page.getByRole("menuitem")).toHaveCount(4);
   await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["详细信息", "固定", "加入合集", "下载到 PC"]);
+  const filesBarNames = await selectionBar.locator("button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title")));
+  const filesMenuNames = await page.getByRole("menuitem").allTextContents();
+  expect(filesMenuNames).toEqual(expect.arrayContaining(filesBarNames));
   await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
   await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();

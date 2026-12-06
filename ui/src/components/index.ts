@@ -51,7 +51,7 @@ export { Sidebar, type SidebarNavEntry, type SidebarProps, type SidebarToolEntry
 export { NavIndicator, useNavIndicator, type NavIndicatorRefs } from "./NavIndicator";
 export { AccountCard, type AccountCardProps } from "./AccountCard";
 export { Avatar } from "./Avatar";
-export { SelectionActionBar, type SelectionAction } from "./SelectionActionBar";
+export { SelectionActionBar, SelectionActionMenuItems, type SelectionAction } from "./SelectionActionBar";
 export { SelectionSummary } from "./ContentHeader";
 export { Slider, type SliderProps } from "./Slider";
 export { TaskRow, type TaskRowProps } from "./TaskRow";

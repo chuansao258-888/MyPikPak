@@ -131,6 +131,10 @@ for (const vp of VIEWPORTS) {
     await hit.click({ button: "right" });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toBeVisible();
+    const singleBarNames = await page.locator(".mp-selection-bar[data-open='true'] button").evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title")));
+    const singleMenuNames = await menu.getByRole("menuitem").allTextContents();
+    expect(singleMenuNames.map((name) => name.trim())).toEqual(expect.arrayContaining(singleBarNames));
 
     // Escape closes it and restores focus to the hit.
     await page.keyboard.press("Escape");
@@ -149,6 +153,10 @@ for (const vp of VIEWPORTS) {
     await expect(hit).toHaveAttribute("aria-selected", "true");
     await expect(second).toHaveAttribute("aria-selected", "true");
     await expect(menu.getByRole("menuitem", { name: "打开所在文件夹" })).toHaveCount(0);
+    const multiBarNames = await page.locator(".mp-selection-bar[data-open='true'] button").evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title")));
+    const multiMenuNames = await menu.getByRole("menuitem").allTextContents();
+    expect(multiMenuNames.map((name) => name.trim())).toEqual(expect.arrayContaining(multiBarNames));
     await menu.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
 
     // Create a new collection and commit membership via the app-owned picker.

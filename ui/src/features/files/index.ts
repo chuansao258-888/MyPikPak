@@ -3,7 +3,7 @@ export { useDirectoryListing } from "./hooks/useDirectoryListing";
 export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPage";
 export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
 export { BatchDialogs } from "./dialogs/BatchDialogs";
-export { SelectionBar } from "./components/SelectionBar";
+export { SelectionBar, createSelectionActionGroups, type SelectionBarProps } from "./components/SelectionBar";
 export { PinnedEntriesPage, type PinnedEntriesPageProps } from "./components/PinnedEntriesPage";
 export { DriveDetails, type DetailResult } from "./DriveDetails";
 export { DriveSort } from "./DriveSort";

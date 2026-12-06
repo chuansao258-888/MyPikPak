@@ -11,6 +11,7 @@ export interface TaskRowProps {
   state: string;
   selected: boolean;
   onSelect: (taskId: string, additive: boolean) => void;
+  onContextMenu?: (taskId: string, anchor: HTMLElement, x: number, y: number) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
   itemRef?: (el: HTMLElement | null) => void;
   trailing: ReactNode;
@@ -30,6 +31,7 @@ export function TaskRow({
   state,
   selected,
   onSelect,
+  onContextMenu,
   onArrowNav,
   itemRef,
   trailing,
@@ -65,6 +67,7 @@ export function TaskRow({
       className="mp-task-row"
       onClick={handleClick}
       onKeyDown={handleKeyDown}
+      onContextMenu={onContextMenu ? (event) => { event.preventDefault(); onContextMenu(taskId, event.currentTarget, event.clientX, event.clientY); } : undefined}
     >
       <span className={`mp-task-tile mp-tile-${category}`} aria-hidden="true">
         <Icon name={category} size={16} />

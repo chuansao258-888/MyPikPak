@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { drivePort, folder, doc, renderApp } from "./stage-i-behavior-helpers";
 import type { LocalPin } from "../../src/features/files/state/types";
+import { PinnedEntriesPage } from "../../src/features/files/components/PinnedEntriesPage";
 
 const pin: LocalPin = { entryId: folder.id, parentId: null, name: folder.name, entryKind: "folder", category: "folder", pinnedAt: 1 };
 const root = { id: null, name: "全部文件" };
@@ -65,8 +66,31 @@ it("pin_1e_context_menu_and_selection_bar_toggle", async () => {
   await screen.findByRole("button", { name: "已固定" });
   expect(screen.getAllByRole("button", { name: "已固定" })).toHaveLength(1);
   expect(pinEntry).toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("button", { name: "已固定" }));
+  await screen.findByRole("region", { name: "已固定" });
+  const pinnedRow = await screen.findByRole("option", { name: /旅行/ });
+  fireEvent.contextMenu(pinnedRow);
+  const pinnedMenu = await screen.findByRole("menu", { name: "固定条目操作" });
+  const pinnedBar = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!;
+  expect(within(pinnedMenu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(
+    expect.arrayContaining(Array.from(pinnedBar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title)),
+  );
+  fireEvent.keyDown(pinnedMenu, { key: "Escape" });
   fireEvent.click(screen.getByRole("button", { name: /^取消固定$/ }));
   await waitFor(() => expect(unpinEntry).toHaveBeenCalled());
+});
+
+it("ux_04_r2_pinned_multi_selection_actions_are_in_the_context_menu", async () => {
+  const second: LocalPin = { ...pin, entryId: "pin-second", name: "第二个项目" };
+  render(<PinnedEntriesPage pins={[pin, second]} onOpen={vi.fn()} onUnpin={vi.fn()} />);
+  const [firstRow, secondRow] = await screen.findAllByRole("option");
+  fireEvent.click(firstRow!);
+  fireEvent.click(secondRow!, { ctrlKey: true });
+  const bar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
+  fireEvent.contextMenu(secondRow!);
+  const menu = await screen.findByRole("menu", { name: "固定条目操作" });
+  const actionNames = Array.from(bar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(actionNames));
 });
 
 it("pin_1f_missing_pinned_target_recovers_cleanly", async () => {

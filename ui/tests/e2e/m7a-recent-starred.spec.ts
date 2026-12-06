@@ -49,6 +49,33 @@ test("un-starring inside 已加星标 removes the row immediately", async ({ pag
   await expect(list.getByRole("option", { name: /拍摄清单/ })).toHaveCount(0);
 });
 
+test("UX-04-R2 recent and starred selection actions are present in single and multi context menus", async ({ page }) => {
+  await signIn(page);
+  for (const facet of ["最近添加", "已加星标"]) {
+    await nav(page).getByRole("button", { name: facet }).click();
+    const list = page.getByRole("listbox", { name: "文件与文件夹列表" });
+    const rows = list.getByRole("option");
+    const first = rows.first();
+    const second = rows.nth(1);
+    await first.click();
+    const bar = page.locator(".mp-selection-bar[data-open='true']");
+    const context = async () => {
+      const names = await bar.locator("button").evaluateAll((buttons) => buttons.map((button) =>
+        button.getAttribute("aria-label") ?? button.getAttribute("title")));
+      await first.click({ button: "right" });
+      const menu = page.getByRole("menu", { name: "条目操作" });
+      await expect(menu).toBeVisible();
+      const menuNames = (await menu.getByRole("menuitem").allTextContents()).map((name) => name.trim());
+      expect(menuNames).toEqual(expect.arrayContaining(names));
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+    };
+    await context();
+    await second.click({ modifiers: ["Control"] });
+    await context();
+  }
+});
+
 test("m7a: a folder inside a facet stays in the facet with facet crumbs (BRW-B16)", async ({ page }) => {
   await signIn(page);
   await nav(page).getByRole("button", { name: "最近添加" }).click();

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DriveMenu } from "../../../components/DriveMenu";
 import {
   Button,
   EmptyState,
@@ -7,6 +8,8 @@ import {
   PageHeader,
   SelectionActionBar,
   SelectionSummary,
+  SelectionActionMenuItems,
+  type SelectionAction,
   type CollectionEntry,
 } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
@@ -23,6 +26,7 @@ export interface PinnedEntriesPageProps {
 export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: PinnedEntriesPageProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   const entryIds = useMemo(() => pins.map((pin) => pin.entryId), [pins]);
   const selection = useMemo(() => selectedIds.filter((id) => entryIds.includes(id)), [entryIds, selectedIds]);
   const items = useMemo<CollectionEntry[]>(() => pins.map((pin) => ({
@@ -36,6 +40,8 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
   })), [pins]);
 
   const pinById = useMemo(() => new Map(pins.map((pin) => [pin.entryId, pin])), [pins]);
+  const groups: SelectionAction[][] = [canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: "取消固定",
+    onSelect: () => onUnpin(selection) }] : []];
 
   const handleSelect = (entryId: string, modifiers: { additive: boolean; range: boolean }) => {
     const target = entryIds.indexOf(entryId);
@@ -78,6 +84,10 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
           }}
           onSelect={handleSelect}
           onClearSelection={() => setSelectedIds([])}
+          onContext={(entry, anchor, x, y) => {
+            if (!selection.includes(entry.id)) setSelectedIds([entry.id]);
+            setContext({ anchor, x, y });
+          }}
           onOpen={(entry) => {
             const pin = pinById.get(entry.id);
             if (pin) onOpen(pin);
@@ -89,10 +99,12 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
           ) : undefined}
         />
       )}
-      <SelectionActionBar open={selection.length > 0 && canUnpin} groups={[
-        canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: "取消固定",
-          onSelect: () => onUnpin(selection) }] : [],
-      ]} />
+      <SelectionActionBar open={selection.length > 0 && canUnpin} groups={groups} />
+      {context ? <DriveMenu className="mp-context-menu" label="固定条目操作" anchor={context.anchor}
+        position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 80)) }}
+        onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
+        <SelectionActionMenuItems groups={groups} onSelect={(action) => { setContext(null); action.onSelect(); }} />
+      </DriveMenu> : null}
     </section>
   );
 }

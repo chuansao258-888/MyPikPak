@@ -1,4 +1,4 @@
-import { SelectionBar, BatchDialogs, DriveDetails, NameDialog, type DetailResult, type DriveEntry } from "../../../files";
+import { SelectionBar, BatchDialogs, DriveDetails, NameDialog, createSelectionActionGroups, type DetailResult, type DriveEntry } from "../../../files";
 import type { SearchHit, SearchPageState } from "../../state/types";
 import type { useSearchContextMenu } from "../../hooks/useSearchContextMenu";
 import type { useSearchSelectionActions } from "../../hooks/useSearchSelectionActions";
@@ -65,21 +65,19 @@ export function SearchResultsOverlays({
   retryDetails,
   navigateDetails,
 }: SearchResultsOverlaysProps) {
+  const selectionBarProps = {
+    open: selectionBarOpen, onAddToCollections: onAddToCollectionsSelected, drivePort,
+    selectedIds: state.selectedIds, selectedEntries, items: state.items, allSelectedStarred,
+    hasMoveToTrash: Boolean(moveToTrash), hasCreateTarPack: false,
+    onShare, onRunStar: selection.batchOps.runStar, onRequestDetails: openDetails,
+    onDownload, onOpenTarDialog, onOpenPicker: selection.batchOps.openPicker,
+    onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => selection.nameDlg.openNameDialog("rename", entry, origin),
+    onBatchRename: openBatchRename, onOpenTrashConfirm: selection.batchOps.openTrashConfirm,
+  };
+  const selectionActionGroups = createSelectionActionGroups(selectionBarProps);
   return (
     <>
-      <SelectionBar
-        open={selectionBarOpen} onAddToCollections={onAddToCollectionsSelected}
-        drivePort={drivePort} selectedIds={state.selectedIds}
-        selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
-        hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={false}
-        onShare={onShare} onRunStar={selection.batchOps.runStar}
-        onRequestDetails={openDetails}
-        onDownload={onDownload} onOpenTarDialog={onOpenTarDialog}
-        onOpenPicker={selection.batchOps.openPicker}
-        onOpenRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
-        onBatchRename={openBatchRename}
-        onOpenTrashConfirm={selection.batchOps.openTrashConfirm}
-      />
+      <SelectionBar {...selectionBarProps} actionGroups={selectionActionGroups} />
       <div className="mp-sr-only" aria-live="polite">
         {selection.announcement ? <span key={selection.announcement.key}>{selection.announcement.text}</span> : null}
       </div>
@@ -112,6 +110,7 @@ export function SearchResultsOverlays({
           onBatchRename={openBatchRename}
           onPicker={(mode, origin) => selection.batchOps.openPicker(mode, origin)}
           onTrash={selection.batchOps.openTrashConfirm}
+          selectionActionGroups={selectionActionGroups}
           onDismiss={contextMenu.dismissContext} onClose={contextMenu.closeContext}
         />
       ) : null}

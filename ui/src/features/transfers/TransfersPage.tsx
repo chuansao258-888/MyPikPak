@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SelectionActionBar, SelectionSummary, TaskRow } from "../../components";
+import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
@@ -83,6 +83,11 @@ export function TransfersPage({
     visible, selectedTasks, allVisibleSelected, pauseCandidates, resumeCandidates,
     retryCandidates, activeCount, completedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
+  const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
+  const selectionActions: SelectionAction[][] = [[{
+    id: "delete", icon: <Icon name="trash" />, label: upload ? uploadLabels.remove : zhCN.transfers.deleteSelected,
+    tone: "danger", onSelect: () => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement }),
+  }]];
 
   const windowed = useWindowedList(visible.length, 56);
   const { itemRefs, handleArrowNav, registerRef } = useTaskListNavigation(visible, windowed.scrollToIndex);
@@ -183,10 +188,7 @@ export function TransfersPage({
           </div>
         )}
       />
-      <SelectionActionBar open={state.selectedIds.length > 0} groups={[[{
-        id: "delete", icon: <Icon name="trash" />, label: upload ? uploadLabels.remove : zhCN.transfers.deleteSelected,
-        tone: "danger", onSelect: () => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement }),
-      }]]} />
+      <SelectionActionBar open={state.selectedIds.length > 0} groups={selectionActions} />
 
       <div className="mp-page-canvas">
       <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
@@ -259,6 +261,10 @@ export function TransfersPage({
               state={task.state}
               selected={state.selectedIds.includes(task.transferId)}
               onSelect={(id, additive) => updateTransfers((prev) => selectTransferTask(prev, id, additive))}
+              onContextMenu={(id, anchor, x, y) => {
+                if (!state.selectedIds.includes(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));
+                setContextMenu({ task, anchor, position: { left: Math.max(8, Math.min(x, window.innerWidth - 223)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) } });
+              }}
               onArrowNav={handleArrowNav}
               itemRef={registerRef(task.transferId)}
               trailing={<TaskStatus task={task} now={now} />}
@@ -273,6 +279,10 @@ export function TransfersPage({
           setDeleteSelection({ tasks: [rowMenu.task], origin: rowMenu.anchor });
           setRowMenu(null);
         }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</button>
+      </DriveMenu> : null}
+      {contextMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={contextMenu.anchor}
+        position={contextMenu.position} onClose={() => setContextMenu(null)}>
+        <SelectionActionMenuItems groups={selectionActions} onSelect={(action) => { setContextMenu(null); action.onSelect(); }} />
       </DriveMenu> : null}
       </div>
 

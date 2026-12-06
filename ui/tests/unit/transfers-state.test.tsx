@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TransfersPage, type TransferEvent } from "../../src/features/transfers";
 import { deferred, port, snapshot, task } from "./transfer-fixture";
@@ -43,4 +43,27 @@ it("prevents repeated pause, updates the projection, and hides provider actions 
   act(() => receive({ kind: "delta", sessionId: "session-1", revision: 2, update: { type: "task", task: task("paused") } }));
   expect(screen.getByText(/已暂停/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /继续/ })).toBeNull();
+});
+
+it("ux_04_r2_transfers_selection_actions_are_in_the_single_and_multi_context_menu", async () => {
+  const transferPort = port();
+  const second = { ...task(), transferId: "task-2", name: "second.bin" };
+  vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+    onEvent({ kind: "snapshot", ...snapshot(0, task(), second) });
+    return vi.fn();
+  });
+  render(<TransfersPage sessionId="session-1" transferPort={transferPort} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
+  const [firstRow, secondRow] = await screen.findAllByRole("option");
+  fireEvent.click(firstRow!);
+  const bar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
+  fireEvent.contextMenu(firstRow!);
+  const singleMenu = await screen.findByRole("menu", { name: "传输操作" });
+  const singleActions = Array.from(bar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  expect(within(singleMenu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(singleActions));
+  fireEvent.keyDown(singleMenu, { key: "Escape" });
+  fireEvent.click(secondRow!, { ctrlKey: true });
+  fireEvent.contextMenu(firstRow!);
+  const multiMenu = await screen.findByRole("menu", { name: "传输操作" });
+  const multiActions = Array.from(bar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  expect(within(multiMenu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(multiActions));
 });

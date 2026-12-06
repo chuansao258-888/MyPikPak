@@ -7,12 +7,12 @@ import { DriveSort } from "./DriveSort";
 import { NameDialog } from "./dialogs/NameDialog";
 import { TarPackDialog } from "./dialogs/TarPackDialog";
 import { BatchDialogs } from "./dialogs/BatchDialogs";
-import { SelectionBar } from "./components/SelectionBar";
+import { createSelectionActionGroups, SelectionBar } from "./components/SelectionBar";
 import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
-import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, PageHeader, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, PageHeader, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
@@ -262,22 +262,37 @@ export function FilesPage({
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
   });
-  const singleContextEntry = !hasWritePort || state.selectedIds.length === 1;
+  const singleContextEntry = state.selectedIds.length <= 1;
   const { openContext, openBlankContext, detail } = nav;
   const contextOpenAction = Boolean(openContext && singleContextEntry
     && (openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)));
-  const contextDetailsAction = Boolean(drivePort.getEntry && singleContextEntry);
+  const contextDetailsAction = Boolean(drivePort.getEntry && state.selectedIds.length === 1);
   const contextFirstGroupCount = Number(contextOpenAction) + Number(contextDetailsAction);
   const contextMiddleCount = Number(Boolean(drivePort.setStarred)) + Number(Boolean(localPins)) + Number(Boolean(onAddToCollections));
   const contextFileActionCount = Number(Boolean(drivePort.renameEntry && state.selectedIds.length === 1))
     + Number(Boolean(openBatchRename && state.selectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
+    + Number(Boolean(createTarPack)) + Number(Boolean(onFindDuplicates))
     + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
   const contextTrashAction = Boolean(moveToTrash);
   const contextGroups = [Number(contextOpenAction) + Number(contextDetailsAction), contextMiddleCount,
     contextFileActionCount, Number(contextTrashAction)].filter((count) => count > 0);
   const contextItemCount = contextGroups.reduce((sum, count) => sum + count, 0) + Math.max(0, contextGroups.length - 1);
+  const selectionBarProps = {
+    open: selectionBarOpen || Boolean((localPins || onAddToCollections || onFindDuplicates) && selectedEntries.length),
+    onAddToCollections: onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined,
+    onFindDuplicates: onFindDuplicates ? (ids: string[]) => onFindDuplicates({ kind: "entries" as const, ids }) : undefined,
+    allSelectedPinned, onTogglePin: localPins ? togglePin : undefined, drivePort, selectedIds: state.selectedIds,
+    selectedEntries, items: state.items, allSelectedStarred, hasMoveToTrash: Boolean(moveToTrash),
+    hasCreateTarPack: Boolean(createTarPack), onShare, onRunStar: batchOps.runStar,
+    onRequestDetails: nav.requestDetails, onDownload, onOpenTarDialog: tar.openTarDialog,
+    onOpenPicker: batchOps.openPicker,
+    onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => nameDlg.openNameDialog("rename", entry, origin),
+    onBatchRename: openBatchRename, onOpenTrashConfirm: batchOps.openTrashConfirm,
+  };
+  const selectionActionGroups = createSelectionActionGroups(selectionBarProps);
+  const selectionActionById = new Map(selectionActionGroups.flat().map((action) => [action.id, action]));
 
   return (
     <div
@@ -378,16 +393,7 @@ export function FilesPage({
         {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
       </div>
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
-      <SelectionBar
-        open={selectionBarOpen || Boolean((localPins || onAddToCollections || onFindDuplicates) && selectedEntries.length)} onAddToCollections={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined} onFindDuplicates={onFindDuplicates ? (ids) => onFindDuplicates({ kind: "entries", ids }) : undefined} allSelectedPinned={allSelectedPinned} onTogglePin={localPins ? togglePin : undefined} drivePort={drivePort} selectedIds={state.selectedIds}
-        selectedEntries={selectedEntries} items={state.items} allSelectedStarred={allSelectedStarred}
-        hasMoveToTrash={Boolean(moveToTrash)} hasCreateTarPack={Boolean(createTarPack)}
-        onShare={onShare} onRunStar={batchOps.runStar} onRequestDetails={nav.requestDetails}
-        onDownload={onDownload} onOpenTarDialog={tar.openTarDialog} onOpenPicker={batchOps.openPicker}
-        onOpenRename={(entry, origin) => nameDlg.openNameDialog("rename", entry, origin)}
-        onBatchRename={openBatchRename}
-        onOpenTrashConfirm={batchOps.openTrashConfirm}
-      />
+      <SelectionBar {...selectionBarProps} actionGroups={selectionActionGroups} />
       <TarTaskPanel
         visibleTarTasks={tar.visibleTarTasks} reconcilingTarIds={tar.reconcilingTarIds}
         canReconcile={Boolean(getTarStatus)} onReconcileTarTask={(operationId) => { void tar.reconcileTarTask(operationId); }}
@@ -407,7 +413,7 @@ export function FilesPage({
               nav.handleOpenEntry(entry);
             }}><Icon name="folder-open" size={16} />打开</button>
           ) : null}
-          {drivePort.getEntry && singleContextEntry ? (
+          {drivePort.getEntry && state.selectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
               openContext.anchor.focus({ preventScroll: true });
               nav.setContext(null); nav.requestDetails(openContext.entry.id, openContext.anchor);
@@ -444,16 +450,19 @@ export function FilesPage({
           ) : null}
           {onDownload ? (
             <button type="button" role="menuitem" onClick={() => {
-              const entry = state.items.find((item) => item.id === openContext.entry.id);
               openContext.anchor.focus({ preventScroll: true }); nav.setContext(null);
-              if (entry) onDownload([entry]);
+              onDownload(selectedEntries);
             }}><Icon name="download" size={16} />{zhCN.files.download}</button>
           ) : null}
+          {selectionActionById.get("archive") ? <SelectionActionMenuItems groups={[[selectionActionById.get("archive")!]]}
+            onSelect={(action) => { openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); action.onSelect(); }} /> : null}
           {onShare ? <button type="button" role="menuitem" onClick={() => {
             nav.setContext(null);
             const target = state.items.find((entry) => entry.id === openContext.entry.id);
             if (target) onShare(selectedEntries.some((entry) => entry.id === target.id) ? selectedEntries : [target], openContext.anchor);
           }}><Icon name="share" size={16} />{zhCN.files.share}</button> : null}
+          {selectionActionById.get("duplicates") ? <SelectionActionMenuItems groups={[[selectionActionById.get("duplicates")!]]}
+            onSelect={(action) => { nav.setContext(null); action.onSelect(); }} /> : null}
           {openContext.entry.kind === "folder" && onFindDuplicates ? <button type="button" role="menuitem" onClick={() => {
             const id = openContext.entry.id; nav.setContext(null); onFindDuplicates({ kind: "folder", id, recursive: true });
           }}><Icon name="search" size={16} />在此文件夹中查重</button> : null}

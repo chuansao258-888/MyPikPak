@@ -7,6 +7,7 @@ import {
   Icon,
   InlineNotice,
   SelectionActionBar,
+  SelectionActionMenuItems,
   SelectionSummary,
   PageHeader,
   TrashHeaderTools,
@@ -110,6 +111,7 @@ export function TrashPage({
   );
 
   const selectionBarOpen = state.selectedIds.length > 0 && (canRestore || canDelete);
+  const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   // TRH-B03: once page 1 has settled, visible rows or a positive count enable 清空;
   // rows are never shown with a disabled 清空.
   const listSettled = state.loadStatus === "ready" || state.loadStatus === "empty";
@@ -210,6 +212,10 @@ export function TrashPage({
                 }}
                 onSelect={handleSelectEntry}
                 onOpen={() => undefined}
+                onContext={(entry, anchor, x, y) => {
+                  if (!state.selectedIds.includes(entry.id)) handleSelectEntry(entry.id, { additive: false, range: false });
+                  setContext({ anchor, x, y });
+                }}
                 onTailFocus={handleLoadMore}
                 rowActions={(entry) => {
                   const item = state.items.find((candidate) => candidate.id === entry.id);
@@ -259,6 +265,16 @@ export function TrashPage({
         canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
           tone: "danger", onSelect: () => startPermanentDelete(state.selectedIds, document.activeElement as HTMLElement) }] : [],
       ]} />
+      {context ? <DriveMenu className="mp-context-menu" label="回收站条目操作" anchor={context.anchor}
+        position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 120)) }}
+        onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
+        <SelectionActionMenuItems groups={[
+          canRestore ? [{ id: "restore", icon: <Icon name="restore" size={18} />, label: zhCN.trash.restoreLabel,
+            onSelect: () => runRestore(state.selectedIds, null) }] : [],
+          canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
+            tone: "danger" as const, onSelect: () => startPermanentDelete(state.selectedIds, context.anchor) }] : [],
+        ]} onSelect={(action) => { setContext(null); action.onSelect(); }} />
+      </DriveMenu> : null}
 
       {repick && listFolders ? (
         <TrashRepickDialog

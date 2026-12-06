@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { Icon, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../src/components";
-import { FilesPage, type DriveEntry } from "../../src/features/files";
+import { createSelectionActionGroups, FilesPage, type DriveEntry } from "../../src/features/files";
 import { SearchContextMenu, type SearchContextMenuProps } from "../../src/features/search/components/SearchContextMenu";
 
 const fileOrder = ["打开", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到", "下载到 PC", "分享", "移到回收站"];
@@ -16,11 +16,19 @@ function mountMenu(overrides: Partial<SearchContextMenuProps> = {}) {
   const drivePort = { getEntry: vi.fn(), setStarred: vi.fn(), renameEntry: vi.fn(), listFolders: vi.fn(),
     moveEntries: vi.fn(), copyEntries: vi.fn() };
   const selectedEntries = [hit, { ...hit, id: "file-2", name: "项目 2" }];
+  const selectedIds = overrides.selectedIds ?? ["file"];
+  const selectionActionGroups = createSelectionActionGroups({
+    open: true, drivePort: drivePort as never, selectedIds, selectedEntries, items: selectedEntries,
+    allSelectedStarred: false, hasMoveToTrash: true, hasCreateTarPack: false,
+    onAddToCollections: vi.fn(), onShare: vi.fn(), onRunStar: vi.fn(), onRequestDetails: vi.fn(),
+    onDownload: vi.fn(), onOpenTarDialog: vi.fn(), onOpenPicker: vi.fn(), onOpenRename: vi.fn(),
+    onBatchRename: overrides.onBatchRename, onOpenTrashConfirm: vi.fn(),
+  });
   const view = render(<SearchContextMenu target={{ entryId: "file", anchor, x: 20, y: 20, epoch: 1, sessionId: "s1" }}
-    hit={hit} drivePort={drivePort as never} selectedIds={["file"]} selectedEntries={selectedEntries as never}
+    hit={hit} drivePort={drivePort as never} selectedIds={selectedIds} selectedEntries={selectedEntries as never}
     allSelectedStarred={false} onAddToCollections={vi.fn()} onDownload={vi.fn()} onShare={vi.fn()} moveToTrash={vi.fn()}
     onOpenFolder={vi.fn()} onOpenMedia={vi.fn()} onDetails={vi.fn()} onStar={vi.fn()} onRename={vi.fn()} onPicker={vi.fn()}
-    onTrash={vi.fn()} onDismiss={vi.fn()} onClose={vi.fn()} {...overrides} />);
+    onTrash={vi.fn()} onDismiss={vi.fn()} onClose={vi.fn()} {...overrides} selectionActionGroups={selectionActionGroups} />);
   const menu = document.querySelector<HTMLElement>(".mp-drive-menu")!;
   return { menu, view, anchor };
 }
@@ -74,14 +82,26 @@ it("ux_05_context_menu_order preserves the grouped action order for files and fo
 
   const folder: DriveEntry = { id: "travel", name: "旅行照片", kind: "folder", category: "folder", sizeBytes: null,
     modifiedAt: null, starred: false };
+  const secondFolder: DriveEntry = { ...folder, id: "travel-2", name: "另一组照片" };
   const onFindDuplicates = vi.fn();
   render(<FilesPage sessionId="s1" rootResetSignal={0} onSessionChanged={vi.fn()}
-    drivePort={{ listDirectory: vi.fn(async () => ({ items: [folder], nextCursor: null })), getEntry: vi.fn(),
+    drivePort={{ listDirectory: vi.fn(async () => ({ items: [folder, secondFolder], nextCursor: null })), getEntry: vi.fn(),
       setStarred: vi.fn(), renameEntry: vi.fn(), listFolders: vi.fn(), moveEntries: vi.fn(), copyEntries: vi.fn() } as never}
     onAddToCollections={vi.fn()} onDownload={vi.fn()} onShare={vi.fn()} onFindDuplicates={onFindDuplicates}
     moveToTrash={vi.fn(async () => [])} />);
   fireEvent.contextMenu(await screen.findByRole("option", { name: /旅行照片/ }), { clientX: 20, clientY: 20 });
   const folderMenu = await screen.findByRole("menu", { name: "条目操作" });
   expectMenu(folderMenu, ["打开", "详细信息", "加星标", "加入合集", "重命名", "移动到", "复制到",
-    "下载到 PC", "分享", "在此文件夹中查重", "移到回收站"], 3);
+    "下载到 PC", "分享", "查找重复", "在此文件夹中查重", "移到回收站"], 3);
+  const capsule = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!;
+  const capsuleNames = Array.from(capsule.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  expect(folderMenu.textContent).toEqual(expect.stringContaining("查找重复"));
+  for (const name of capsuleNames) expect(folderMenu.textContent).toContain(name);
+  fireEvent.keyDown(folderMenu, { key: "Escape" });
+  fireEvent.click(await screen.findByRole("option", { name: /另一组照片/ }), { ctrlKey: true });
+  fireEvent.contextMenu(screen.getByRole("option", { name: /旅行照片/ }), { clientX: 20, clientY: 20 });
+  const folderMultiMenu = await screen.findByRole("menu", { name: "条目操作" });
+  const multiCapsule = document.querySelector<HTMLElement>(".mp-selection-bar[data-open='true']")!;
+  const multiNames = Array.from(multiCapsule.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  for (const name of multiNames) expect(folderMultiMenu.textContent).toContain(name);
 });

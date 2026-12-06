@@ -2,8 +2,9 @@ import { Icon, SelectionActionBar, type SelectionAction } from "../../../compone
 import { zhCN } from "../../../locales/zh-CN";
 import type { DriveEntry, DrivePort } from "../state/types";
 
-interface SelectionBarProps {
+export interface SelectionBarProps {
   open: boolean;
+  actionGroups?: readonly (readonly SelectionAction[])[];
   allSelectedPinned?: boolean;
   onTogglePin?: () => void;
   onAddToCollections?: () => void;
@@ -26,29 +27,12 @@ interface SelectionBarProps {
   onFindDuplicates?: (entryIds: string[]) => void;
 }
 
-export function SelectionBar({
-  open,
-  allSelectedPinned,
-  onTogglePin,
-  onAddToCollections,
-  drivePort,
-  selectedIds,
-  selectedEntries,
-  items,
-  allSelectedStarred,
-  hasMoveToTrash,
-  hasCreateTarPack,
-  onShare,
-  onRunStar,
-  onRequestDetails,
-  onDownload,
-  onOpenTarDialog,
-  onOpenPicker,
-  onOpenRename,
-  onBatchRename,
-  onOpenTrashConfirm,
+export function createSelectionActionGroups({
+  allSelectedPinned, onTogglePin, onAddToCollections, drivePort, selectedIds, selectedEntries, items,
+  allSelectedStarred, hasMoveToTrash, hasCreateTarPack, onShare, onRunStar, onRequestDetails,
+  onDownload, onOpenTarDialog, onOpenPicker, onOpenRename, onBatchRename, onOpenTrashConfirm,
   onFindDuplicates,
-}: SelectionBarProps) {
+}: SelectionBarProps): SelectionAction[][] {
   const group1: SelectionAction[] = [];
   if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集", onSelect: onAddToCollections });
   if (onTogglePin) group1.push({ id: "pin", icon: <Icon name="pin" />, label: allSelectedPinned ? "取消固定" : "固定", onSelect: onTogglePin });
@@ -64,5 +48,9 @@ export function SelectionBar({
   if (drivePort.renameEntry && selectedIds.length === 1) group2.push({ id: "rename", icon: <Icon name="pencil" />, label: zhCN.files.rename, onSelect: () => onOpenRename(selectedEntries[0], document.activeElement as HTMLElement) });
   if (onBatchRename && selectedIds.length >= 2) group2.push({ id: "batch-rename", icon: <Icon name="pencil" />, label: zhCN.files.batchRename, onSelect: onBatchRename });
   const group3: SelectionAction[] = hasMoveToTrash ? [{ id: "trash", icon: <Icon name="trash" />, label: zhCN.files.moveToTrash, tone: "danger", onSelect: onOpenTrashConfirm }] : [];
-  return <SelectionActionBar open={open} groups={[group1, group2, group3]} />;
+  return [group1, group2, group3];
+}
+
+export function SelectionBar(props: SelectionBarProps) {
+  return <SelectionActionBar open={props.open} groups={props.actionGroups ?? createSelectionActionGroups(props)} />;
 }

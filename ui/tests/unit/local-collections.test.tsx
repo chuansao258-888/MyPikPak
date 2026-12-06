@@ -531,9 +531,36 @@ it("col_ux_context_menu_offers_download_and_reveal", async () => {
   fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
   const menu = await screen.findByRole("menu");
-  for (const name of ["打开", "下载", "分享", "打开所在文件夹", "加入合集…", "移出合集", "删除云盘原文件"]) expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+  for (const name of ["打开", "下载到 PC", "分享", "打开所在文件夹", "加入合集", "移出合集", "删除云盘原文件"]) expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+  const selectionBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
+  const actionNames = Array.from(selectionBar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  const menuNames = within(menu).getAllByRole("menuitem").map((item) => item.textContent?.trim());
+  expect(menuNames).toEqual(expect.arrayContaining(actionNames));
   fireEvent.click(within(menu).getByRole("menuitem", { name: "打开所在文件夹" }));
   expect(reveal).toHaveBeenCalledWith(doc);
+});
+
+it("ux_04_r2_collections_multi_selection_actions_are_in_the_context_menu", async () => {
+  const second = { ...doc, id: "doc-second", name: "第二个说明.pdf" };
+  const byId = new Map([[doc.id, doc], [second.id, second]]);
+  const fake = createSyntheticCollections(() => "account", (_account, id) => byId.get(id) ?? null);
+  const collection = await fake.port.create({ expectedSessionId: "s", name: "合集" });
+  await fake.port.setMemberships({ expectedSessionId: "s", entryIds: [doc.id, second.id], addCollectionIds: [collection.collectionId], removeCollectionIds: [] });
+  render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onDownload={vi.fn()} onShare={vi.fn()}
+    trashPort={{ moveToTrash: vi.fn() }} onPublishFeedback={() => {}} />);
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "合集" }));
+  await screen.findByRole("option", { name: /第二个说明/ });
+  const rows = Array.from(document.querySelectorAll<HTMLElement>(".mp-work-poster-card[data-work-id]"));
+  const first = rows[0]!;
+  const secondRow = rows[1]!;
+  expect(rows).toHaveLength(2);
+  fireEvent.click(first);
+  fireEvent.click(secondRow, { ctrlKey: true });
+  const bar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
+  fireEvent.contextMenu(secondRow);
+  const menu = await screen.findByRole("menu", { name: "条目操作" });
+  const actionNames = Array.from(bar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
+  expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(actionNames));
 });
 
 it("col_ux_download_calls_transfer_port", async () => {
@@ -556,7 +583,7 @@ it("col_ux_download_calls_transfer_port", async () => {
   render(<Harness />);
   fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
-  fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "下载" }));
+  fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "下载到 PC" }));
   await waitFor(() => expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ entryIds: [doc.id], expectedSessionId: "s", destinationGrant: "grant" })));
 });
 

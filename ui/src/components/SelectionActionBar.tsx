@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { cloneElement, Fragment, type ReactElement, type ReactNode } from "react";
 import { IconButton } from "./IconButton";
+import { DriveMenuSeparator } from "./DriveMenu";
 
 export interface SelectionAction {
   id: string;
@@ -32,4 +33,26 @@ export function SelectionActionBar({ open, groups }: {
       ))}
     </div>
   );
+}
+
+/** Renders the same descriptors used by a selection bar inside a page context menu. */
+export function SelectionActionMenuItems({ groups, onSelect }: {
+  groups: readonly (readonly SelectionAction[])[];
+  onSelect?: (action: SelectionAction) => void;
+}) {
+  const visibleGroups = groups.filter((group) => group.length > 0);
+  return <>
+    {visibleGroups.map((group, groupIndex) => <Fragment key={group.map((action) => action.id).join("-")}>
+      {groupIndex > 0 ? <DriveMenuSeparator /> : null}
+      {group.map((action) => <button key={action.id} type="button" role="menuitem"
+        className={action.tone === "danger" ? "mp-menu-danger" : undefined} disabled={action.disabled}
+        onClick={() => onSelect ? onSelect(action) : action.onSelect()}>
+        {isElement(action.icon) ? cloneElement(action.icon, { size: 16 }) : action.icon}{action.label}
+      </button>)}
+    </Fragment>)}
+  </>;
+}
+
+function isElement(value: ReactNode): value is ReactElement<{ size?: number }> {
+  return typeof value === "object" && value !== null && "type" in value && "props" in value;
 }
