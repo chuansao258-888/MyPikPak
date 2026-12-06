@@ -240,10 +240,11 @@ test.describe("B6 — search results page", () => {
     await expect(page.locator(".mp-search-results-meta")).toHaveCount(0);
 
     const gap = await page.evaluate(() => {
-      const meta = document.querySelector(".mp-page-meta");
+      // FB-1a removed the count line under page titles; measure from the title group instead.
+      const title = document.querySelector(".mp-content-title-group");
       const chip = document.querySelector(".mp-search-results .mp-filter-chip");
-      if (!meta || !chip) return Number.NaN;
-      return chip.getBoundingClientRect().top - meta.getBoundingClientRect().bottom;
+      if (!title || !chip) return Number.NaN;
+      return chip.getBoundingClientRect().top - title.getBoundingClientRect().bottom;
     });
     // Without the reserved 24px slot the chips sit within the normal header→content spacing.
     expect(gap).toBeGreaterThanOrEqual(0);

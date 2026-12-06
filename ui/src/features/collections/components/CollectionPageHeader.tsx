@@ -31,7 +31,7 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
     ? `${tree.filter((node) => node.parentId === null).length} 个合集，${workCount} 部作品`
     : trail.length
       ? `${folderCount} 个项目`
-      : `${workCount} 部作品`;
+      : `${workCount} 项`;
   return <header className="mp-cinema-header">
     <div className="mp-work-route-bar">
       {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}

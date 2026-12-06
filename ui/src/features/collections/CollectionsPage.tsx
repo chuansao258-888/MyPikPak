@@ -287,7 +287,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", end, { once: true });
   };
   const headerWorkCount = collections.activeId
-    ? visibleEntries.filter((entry) => workSummaries.summaries[entry.id]?.isWork).length
+    // Item count is exact and local; counting works would need summaries for every (off-screen) folder.
+    ? visibleEntries.length
     : [...shelves.values()].reduce((total, shelf) => total + shelf.count, 0);
   const openSelection = (id: string, additive: boolean) => setSelected((old) => additive ? old.includes(id) ? old.filter((value) => value !== id) : [...old, id] : [id]);
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
