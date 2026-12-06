@@ -3,6 +3,7 @@ export const files = {
   title: "全部文件",
   rootAncestor: "全部文件",
   rootLocation: "云盘 / 根目录",
+  itemCountText: (count: number) => `${count} 个项目`,
   breadcrumbNavLabel: "目录路径",
   collapsedAncestorsLabel: "展开上级目录",
   collapsedMenuLabel: "上级目录列表",
@@ -14,7 +15,6 @@ export const files = {
   colModified: "修改时间",
   modifiedToday: (time: string) => `今天 ${time}`,
   modifiedYesterday: "昨天",
-  itemCountText: (count: number) => `${count} 个项目`,
   selectionCountText: (count: number) => `已选 ${count} 项`,
   toggleAllSelectionLabel: (allSelected: boolean) =>
     allSelected ? "取消全选" : "全选当前已加载项",

@@ -67,7 +67,7 @@ async fn step_answer_after_account_switch_does_not_commit() {
     // No release/start of a new generation happened for the dead account.
     assert_eq!(harness.ports.release.load(Ordering::Relaxed), 0);
     assert_eq!(harness.ports.start.load(Ordering::Relaxed), 1);
-    // Only the baseline row (M8-R27 open write) exists; the step committed nothing.
+    // Only the original video row exists; the step committed nothing.
     let rows = harness.store.rows_for("account-a");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].entry_id.0, "v1");

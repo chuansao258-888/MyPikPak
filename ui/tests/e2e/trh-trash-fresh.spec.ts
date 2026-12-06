@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { openM4, trashNav } from "./m4-helpers";
 
-test("TRH: entering trash after a move refreshes on its own; count fresh; 清空 works", async ({ page }) => {
+test("fb_1a_no_item_count_under_titles: entering trash refreshes after a move; 清空 works", async ({ page }) => {
   await openM4(page, "m4-writes");
 
-  // 1. Open Trash while untouched and note the count.
+  // 1. Open Trash while untouched and confirm the title has no item count.
   await trashNav(page).click();
   await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible();
-  await expect(page.getByText("7 个项目")).toBeVisible();
+  await expect(page.locator(".mp-page-meta")).toHaveCount(0);
 
   // 2. Go to Files and move one item to trash.
   await page.getByRole("navigation").getByRole("button", { name: "全部文件" }).click();
@@ -18,10 +18,10 @@ test("TRH: entering trash after a move refreshes on its own; count fresh; 清空
   await expect(page.getByText("已移到回收站 1 项")).toBeVisible();
 
   // 3. Open Trash: without pressing refresh, the item is listed, the header
-  // count followed the move, and 清空回收站 is enabled.
+  // item list followed the move, and 清空回收站 is enabled.
   await trashNav(page).click();
   await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible();
-  await expect(page.getByText("8 个项目")).toBeVisible();
+  await expect(page.locator(".mp-page-meta")).toHaveCount(0);
   const emptyButton = page.getByRole("button", { name: "清空回收站", exact: true });
   await expect(emptyButton).toBeEnabled();
 

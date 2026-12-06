@@ -153,7 +153,7 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
     const compact = scene.startsWith("980");
     await open(page, compact ? 980 : 1440, compact ? 700 : 900);
     await signIn(page);
-    await expect(page.getByText("云盘 / 根目录 · 4 个项目")).toBeVisible();
+    await expect(page.getByText("云盘 / 根目录")).toBeVisible();
     await expect(page.getByRole("option").first()).toContainText("今天 18:12");
     await expect(page.getByRole("button", { name: "加载更多" })).toHaveCount(0);
     if (scene === "37-subdir") {

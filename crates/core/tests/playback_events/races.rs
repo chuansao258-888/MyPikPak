@@ -125,7 +125,7 @@ async fn close_account_during_open_releases_and_fails() {
         .await
         .expect("open after close");
     assert_eq!(new_open.key.generation, 1, "the closed window starts fresh");
-    // The aborted attempt wrote no row; only the fresh open's M8-R27 row exists.
+    // The aborted attempt wrote no row; only the fresh video open's row exists.
     let rows = harness.store.rows_for("account-a");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].entry_id.0, "v1");

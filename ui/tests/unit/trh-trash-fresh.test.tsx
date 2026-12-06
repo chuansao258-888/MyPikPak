@@ -8,7 +8,7 @@ const entry = (id: string, name: string): TrashEntry => ({
   originalParentId: null, originalPathLabel: "根目录", retentionLabel: null,
 });
 
-it("TRH-B03 empty enabled whenever rows are visible", async () => {
+it("fb_1a_no_item_count_under_titles; TRH-B03 empty enabled whenever rows are visible", async () => {
   const list: TrashPort["list"] = async () => ({
     items: [entry("a", "文档.pdf")],
     nextCursor: null,
@@ -23,7 +23,7 @@ it("TRH-B03 empty enabled whenever rows are visible", async () => {
     />,
   );
   await screen.findByRole("option", { name: /文档.pdf/ });
-  expect(screen.getByText("0 个项目")).toBeVisible();
+  expect(document.querySelector(".mp-page-meta")).toBeNull();
   expect(screen.getByRole("button", { name: "清空回收站" })).toBeEnabled();
 });
 

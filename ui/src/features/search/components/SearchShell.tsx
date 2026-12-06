@@ -18,6 +18,7 @@ interface SearchShellProps {
   shareResolve?: (input: { shareCode: string; passcode?: string | null; expectedSessionId: string }) => Promise<ShareResolveOutcome>;
   canDownload: boolean;
   onNavigate: (page: "files" | "search" | "external") => void;
+  onRegisterSidebarSearchClear?: (clear: () => void) => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   onOpenLocation?: (hit: import("../state/types").SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
@@ -63,6 +64,7 @@ export function SearchShell({
   shareResolve,
   canDownload,
   onNavigate,
+  onRegisterSidebarSearchClear,
   onOpenFolder,
   onOpenLocation,
   onOpenMedia,
@@ -98,6 +100,10 @@ export function SearchShell({
     sessionId,
     displayModes,
   });
+
+  useEffect(() => {
+    onRegisterSidebarSearchClear?.(workspace.clearSearchForSidebarNavigation);
+  }, [onRegisterSidebarSearchClear, workspace.clearSearchForSidebarNavigation]);
 
   useLayoutEffect(() => {
     setToolbarHost(document.getElementById("mp-search-toolbar-slot"));

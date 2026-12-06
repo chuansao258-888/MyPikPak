@@ -427,7 +427,8 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
       <FilesPage sessionId="session-live" drivePort={drivePort} rootResetSignal={0} facet="starred"
         onSessionChanged={vi.fn()} />,
     );
-    await screen.findByText("108 个项目");
+    await screen.findByRole("listbox", { name: "文件与文件夹列表" });
+    expect(document.querySelector(".mp-page-meta")).toBeNull();
     expect(screen.getByRole("listbox", { name: "文件与文件夹列表" })).toBeInTheDocument();
     expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
     await waitFor(() => expect(listFacet).toHaveBeenCalledWith(

@@ -112,10 +112,8 @@ impl HistoryService {
         self.sessions.lock().unwrap().remove(key);
     }
 
-    /// M8-R27: a successful open writes one row per entry, images included
-    /// (position 0, duration 0, resumable); videos/audio keep the position the
-    /// open resumed from. A video without a known duration has no representable
-    /// resumable row under the 0005 CHECK, so only its write is skipped.
+    /// FB-1c: only successful video opens enter playback history. Videos without
+    /// a known duration have no representable resumable row under the 0005 CHECK.
     pub fn record_open(
         &self,
         key: &SessionKey,
@@ -131,19 +129,18 @@ impl HistoryService {
         if state.stale {
             return Ok(HistoryWriteVerdict::StaleSession);
         }
-        if entry.category == MediaCategory::Text {
+        if entry.category != MediaCategory::Video {
             return Ok(HistoryWriteVerdict::Recorded);
         }
-        let is_image = entry.category == MediaCategory::Image;
-        if !is_image && duration_ms == 0 {
+        if duration_ms == 0 {
             return Ok(HistoryWriteVerdict::Recorded);
         }
         let stored = HistoryEntry {
             entry_id: entry.entry_id.clone(),
             entry_name: entry.entry_name.clone(),
             category: entry.category,
-            position_ms: if is_image { 0 } else { position_ms },
-            duration_ms: if is_image { 0 } else { duration_ms },
+            position_ms,
+            duration_ms,
             status: HistoryStatus::Resumable,
             updated_at: now,
         };
@@ -168,11 +165,10 @@ impl HistoryService {
         if state.stale {
             return Ok(HistoryWriteVerdict::StaleSession);
         }
-        // M8-R22 as covered by M8-R27: images never record progress, and a
-        // zero duration (unknown length) can never become a resumable row.
-        if duration_ms == 0 || matches!(entry.category, MediaCategory::Image | MediaCategory::Text)
-        {
-            return Ok(HistoryWriteVerdict::StaleSession);
+        // FB-1c: history is video-only; unknown duration cannot be represented
+        // as a resumable row under the storage constraint.
+        if entry.category != MediaCategory::Video || duration_ms == 0 {
+            return Ok(HistoryWriteVerdict::Recorded);
         }
         let changed = state
             .last_position

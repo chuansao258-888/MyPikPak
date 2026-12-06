@@ -287,7 +287,7 @@ export function SearchResultsPage({
   return (
     <div className="mp-search-results mp-page">
       <SearchResultsHeader
-        state={state} indexStatus={indexStatus} itemCount={items.length}
+        state={state} indexStatus={indexStatus}
         onRebuild={onRebuild} onCancelRebuild={onCancelRebuild}
         onFilterChange={onFilterChange}
         sort={sort ?? { sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true }}

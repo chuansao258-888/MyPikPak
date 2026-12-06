@@ -47,13 +47,13 @@ export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPor
           },
           {
             entryId: "hist-3",
-            name: "海岸日落.jpg",
-            category: "image",
+            name: "旧日样片.mp4",
+            category: "video",
             status: "resumable",
             updatedAt: "2026-11-21T20:15:00+08:00",
             positionMs: 0,
-            durationMs: 0,
-            thumbnailUrl: makeSyntheticSvgUrl("海岸日落", 320, 180, 35),
+            durationMs: 720_000,
+            thumbnailUrl: makeSyntheticSvgUrl("旧日样片", 320, 180, 35),
           },
           {
             entryId: "hist-4",

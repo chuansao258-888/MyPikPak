@@ -101,14 +101,16 @@ impl PlayHistoryStore for MemoryStore {
             .filter(|(scope, row, _)| {
                 scope == account
                     && match filter {
-                        HistoryFilter::All => true,
-                        // M8-R27: video/audio with a real position only.
+                        HistoryFilter::All => row.category == MediaCategory::Video,
                         HistoryFilter::Resumable => {
-                            row.status == HistoryStatus::Resumable
-                                && row.category != MediaCategory::Image
+                            row.category == MediaCategory::Video
+                                && row.status == HistoryStatus::Resumable
                                 && row.position_ms > 0
                         }
-                        HistoryFilter::Unavailable => row.status == HistoryStatus::Unavailable,
+                        HistoryFilter::Unavailable => {
+                            row.category == MediaCategory::Video
+                                && row.status == HistoryStatus::Unavailable
+                        }
                     }
             })
             .map(|(_, row, _)| row.clone())

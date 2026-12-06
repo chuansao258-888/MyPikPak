@@ -304,8 +304,7 @@ fn domain_secret_types_are_redacted_in_debug() {
 }
 
 #[test]
-fn list_resumable_excludes_images_and_zero_positions() {
-    // M8-R27: the resumable filter shows video/audio rows with a real position.
+fn fb_1c_history_video_only_in_all_filters() {
     let (_dir, store) = open();
     store
         .upsert(
@@ -338,9 +337,69 @@ fn list_resumable_excludes_images_and_zero_positions() {
             .map(|e| e.entry_id.0.as_str())
             .collect::<Vec<_>>(),
         ["vid-live"],
-        "images and zero-position rows stay out of the resumable filter"
+        "only videos with a saved position are resumable"
     );
-    assert_eq!(store.list(ACCOUNT_A, HistoryFilter::All).unwrap().len(), 3);
+    assert_eq!(store.list(ACCOUNT_A, HistoryFilter::All).unwrap().len(), 2);
+}
+
+#[test]
+fn fb_1c_history_video_only_paging_skips_legacy_media_rows_before_limit() {
+    use mypikpak_core::playback::ports::PLAY_HISTORY_PAGE_SIZE;
+
+    let (_dir, store) = open();
+    for index in 0..(PLAY_HISTORY_PAGE_SIZE + 3) {
+        store
+            .upsert(
+                ACCOUNT_A,
+                &entry(
+                    &format!("video-{index:03}"),
+                    "video",
+                    HistoryStatus::Resumable,
+                    1,
+                    2,
+                    index as i64,
+                ),
+                0,
+            )
+            .unwrap();
+    }
+    for (id, category, updated_at) in [
+        ("legacy-image", MediaCategory::Image, 10_000),
+        ("legacy-audio", MediaCategory::Audio, 9_999),
+    ] {
+        store
+            .upsert(
+                ACCOUNT_A,
+                &HistoryEntry {
+                    category,
+                    ..entry(id, id, HistoryStatus::Resumable, 1, 2, updated_at)
+                },
+                0,
+            )
+            .unwrap();
+    }
+
+    let first = store
+        .list_page(ACCOUNT_A, HistoryFilter::All, None)
+        .unwrap();
+    assert_eq!(first.entries.len(), PLAY_HISTORY_PAGE_SIZE);
+    assert!(
+        first
+            .entries
+            .iter()
+            .all(|row| row.category == MediaCategory::Video)
+    );
+    let second = store
+        .list_page(ACCOUNT_A, HistoryFilter::All, first.next_cursor)
+        .unwrap();
+    assert_eq!(second.entries.len(), 3);
+    assert!(second.next_cursor.is_none());
+    assert!(
+        second
+            .entries
+            .iter()
+            .all(|row| row.category == MediaCategory::Video)
+    );
 }
 
 #[test]

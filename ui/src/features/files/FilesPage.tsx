@@ -256,10 +256,8 @@ export function FilesPage({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
   });
-  // UX-12: counts require a completed directory result; errors and pending loads have none.
-  const hasDirectoryResult = state.loadStatus === "ready" || state.loadStatus === "empty";
   const rootSummary = facetList ? undefined
-    : isRoot ? (hasDirectoryResult ? `${zhCN.files.rootLocation} · ${zhCN.files.itemCountText(state.items.length)}` : zhCN.files.rootLocation) : undefined;
+    : isRoot ? zhCN.files.rootLocation : undefined;
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
@@ -314,7 +312,6 @@ export function FilesPage({
           ? <BackUpButton label={zhCN.files.backToSearch} onBack={backToSearch.onBack} />
           : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
         title={title}
-        meta={facetList && hasDirectoryResult ? zhCN.files.itemCountText(state.items.length) : undefined}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
         tools={<ContentHeaderTools
           sortControl={!compact && canList ? <DriveSort compact={false} query={state.query} onChange={listing.changeQuery} /> : undefined}

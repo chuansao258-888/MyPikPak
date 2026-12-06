@@ -2,7 +2,7 @@
 
 .mp-dialog-panel.mp-settings-dialog {
   width: min(1200px, calc(100vw - 32px));
-  height: min(720px, calc(100vh - 120px));
+  height: min(484px, calc(100vh - 32px));
   padding: 0;
 }
 
@@ -126,10 +126,6 @@
   color: var(--color-ink-strong);
 }
 
-
-@media (max-width: 1120px) {
-  .mp-dialog-panel.mp-settings-dialog { height: calc(100vh - 64px); }
-}
 
 .mp-settings-scroll {
   flex: 1 1 auto;

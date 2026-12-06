@@ -241,7 +241,7 @@ describe("search results page (M7-AC-06)", () => {
     await screen.findByText("日记.mp4");
     const mark = document.querySelector("mark.mp-search-mark");
     expect(mark?.textContent).toBe("海边");
-    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 1 个结果");
+    expect(document.querySelector(".mp-page-meta")).toBeNull();
     expect(screen.queryByText("本地索引 · 部分结果")).toBeNull();
     expect(screen.getByText(/全部文件 \/ 旅行照片/)).toBeInTheDocument();
   });
@@ -257,11 +257,11 @@ describe("search results page (M7-AC-06)", () => {
     renderPage(searchPort);
     await screen.findByText("海边日记.mp4");
     expect(document.querySelector(".mp-search-results-meta")).toBeNull();
-    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 1 个结果");
+    expect(document.querySelector(".mp-page-meta")).toBeNull();
     expect(document.querySelector(".mp-filter-chip")).not.toBeNull();
   });
 
-  it("uses header meta instead of a duplicate local-index tag for zero results", async () => {
+  it("fb_1a_no_item_count_under_titles for zero results", async () => {
     const searchPort = port({
       query: vi.fn(async () => ({
         items: [], nextCursor: null,
@@ -270,7 +270,7 @@ describe("search results page (M7-AC-06)", () => {
     });
     renderPage(searchPort, { keyword: "不存在", filter: null, token: 7 });
     await screen.findByText("没有匹配结果");
-    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 0 个结果");
+    expect(document.querySelector(".mp-page-meta")).toBeNull();
     expect(screen.queryByText("本地索引 · 部分结果")).toBeNull();
   });
 
@@ -286,7 +286,7 @@ describe("search results page (M7-AC-06)", () => {
     expect(document.querySelector(".mp-page-meta")).toBeNull();
     release({ items: [hit("v1", "海边日记.mp4")], nextCursor: null, coverage: { source: "local", completeness: "complete", reason: null } });
     await screen.findByText("海边日记.mp4");
-    expect(document.querySelector(".mp-page-meta")).toHaveTextContent("本地索引 · 1 个结果");
+    expect(document.querySelector(".mp-page-meta")).toBeNull();
   });
 
   it("shows the empty state with 建立索引 only when nothing is queryable and idle", async () => {

@@ -15,7 +15,6 @@ const CHIP_ORDER: SearchFilter[] = ["starred", "audio", "image", "video", "folde
 interface SearchResultsHeaderProps {
   state: SearchPageState;
   indexStatus: SearchIndexStatus | null;
-  itemCount: number;
   onRebuild(): void;
   onCancelRebuild(): void;
   onFilterChange(filter: SearchFilter | null): void;
@@ -28,7 +27,6 @@ interface SearchResultsHeaderProps {
 export function SearchResultsHeader({
   state,
   indexStatus,
-  itemCount,
   onRebuild,
   onCancelRebuild,
   onFilterChange,
@@ -53,7 +51,6 @@ export function SearchResultsHeader({
       <PageHeader
         pinned
         title={zhCN.search.resultsTitle(state.keyword)}
-        meta={state.loadStatus === "ready" || state.loadStatus === "empty" ? `本地索引 · ${itemCount} 个结果` : undefined}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
         tools={<ContentHeaderTools sortControl={onChangeSort ? (
           <DriveSort compact={false} query={{ ...resolvedSort, filterCategory: "all" }} onChange={onChangeSort} />

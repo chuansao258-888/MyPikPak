@@ -42,10 +42,19 @@ function createTestHistoryPort(overrides: Partial<HistoryPort> = {}): {
     },
     {
       entryId: "h-3",
+      name: "旧歌曲.mp3",
+      category: "audio",
+      status: "resumable",
+      updatedAt: "2026-11-22T15:00:00+08:00",
+      positionMs: 0,
+      durationMs: 0,
+    },
+    {
+      entryId: "h-4",
       name: "海岸日落.jpg",
       category: "image",
       status: "resumable",
-      updatedAt: "2026-11-22T15:00:00+08:00",
+      updatedAt: "2026-11-22T14:00:00+08:00",
       positionMs: 0,
       durationMs: 0,
     },
@@ -105,7 +114,7 @@ describe("History local date grouping (M8-R16)", () => {
   });
 });
 
-describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
+describe("HistoryPage interactions, FB-1c, MU-15..MU-18", () => {
   it("hides sidebar entry when historyPort is absent and shows it when present", () => {
     const withoutHistory = createSidebarNavItems({
       activePage: "files",
@@ -138,7 +147,7 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
     expect(withHistory.find((item) => item.id === "history")?.label).toBe("播放历史");
   });
 
-  it("loads getView before listing once (MU-15), renders 打开 for images (MU-14), and reverts on setView failure (MU-18)", async () => {
+  it("loads getView before listing once and renders only video rows (FB-1c)", async () => {
     const onPublishFeedback = vi.fn();
     const { port } = createTestHistoryPort({
       getView: vi.fn(async () => ({ viewMode: "list" as const, filter: "resumable" as const })),
@@ -162,8 +171,9 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
     expect(port.list).toHaveBeenCalledTimes(1);
     expect(port.list).toHaveBeenCalledWith({ filter: "resumable", expectedSessionId: "s-1" });
 
-    // Image row shows 打开 and no size/progress (M8-R27).
-    expect(screen.getByRole("button", { name: "打开" })).toBeInTheDocument();
+    expect(screen.queryByText("旧歌曲.mp3")).not.toBeInTheDocument();
+    expect(screen.queryByText("海岸日落.jpg")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "打开" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "继续播放" })).toBeInTheDocument();
 
     // The redesigned history has one list view; filter preferences still persist.
@@ -267,7 +277,7 @@ describe("HistoryPage interactions, M8-R27, MU-15..MU-18", () => {
     render(<HistoryPage sessionId="s-1" historyPort={port} thumbnailPort={drivePort} />);
     await screen.findByText("可续播视频.mp4");
     await waitFor(() => expect(requestThumbnailHandles).toHaveBeenCalledWith({
-      expectedSessionId: "s-1", entries: [{ entryId: "h-1", modifiedAt: null }, { entryId: "h-3", modifiedAt: null }],
+      expectedSessionId: "s-1", entries: [{ entryId: "h-1", modifiedAt: null }],
     }));
     const thumb = document.querySelector('[data-entry-id="h-1"] .mp-history-thumb')!;
     expect(thumb).toHaveClass("mp-history-thumb");

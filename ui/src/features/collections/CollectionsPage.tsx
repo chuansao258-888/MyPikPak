@@ -196,7 +196,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     }
     {!sidebar.collapsed && !sidebar.isNarrow && <div role="separator" tabIndex={0} aria-label="调整合集树宽度" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={400} aria-valuenow={sidebar.width} className="mp-collection-resize-hit" style={{ left: sidebar.width + 12 }} onPointerDown={startResize} onDoubleClick={sidebar.resetWidth} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); sidebar.resize(-16); } else if (event.key === "ArrowRight") { event.preventDefault(); sidebar.resize(16); } else if (event.key === "Home") { event.preventDefault(); sidebar.resize(200 - sidebar.width); } else if (event.key === "End") { event.preventDefault(); sidebar.resize(400 - sidebar.width); } }} />}
     <section className="mp-collections-content">
-      <CollectionPageHeader tree={collections.tree} activeId={collections.activeId} view={view} visibleCount={visibleEntries.length}
+      <CollectionPageHeader tree={collections.tree} activeId={collections.activeId} view={view}
         filter={filter} sortField={preferences.sortField} sortDirection={preferences.sortDirection} includeDescendants={includeDescendants}
         onView={(next) => updatePreferences((old) => ({ ...old, view: next }))} onFilter={setFilter}
         onSort={(sortField, sortDirection) => updatePreferences((old) => ({ ...old, sortField, sortDirection }))}
