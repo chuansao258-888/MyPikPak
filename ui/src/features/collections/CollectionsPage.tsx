@@ -9,6 +9,7 @@ import { useCollections } from "./hooks/useCollections";
 import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
 import { CollectionPickerDialog } from "./components/CollectionPickerDialog";
+import { CollectionImportHost } from "./components/import";
 import { CollectionDeleteDialog } from "./components/CollectionDeleteDialog";
 import { CollectionEntryMenu, type CollectionContextMenu } from "./components/CollectionEntryMenu";
 import { CollectionTrashDialog } from "./components/CollectionTrashDialog";
@@ -33,6 +34,7 @@ import { useCollectionTrail, type TrailDetail } from "./hooks/useCollectionTrail
 import "../../components/styles/features/collections-works.css";
 
 interface CollectionDrivePort {
+  listDirectory?: import("../files").DrivePort["listDirectory"];
   getEntry?: (input: { entryId: string; expectedSessionId: string; localOnly?: boolean }) => Promise<TrailDetail>;
   subscribeChanges?: (input: { expectedSessionId: string }, callback: (event: { parents: (string | null)[] }) => void) => () => void;
   folderPreviews?: (input: { expectedSessionId: string; folderIds: string[] }) => Promise<Record<string, import("../../domain/drive").DrivePreviewChild[]>>;
@@ -94,6 +96,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const { preferences, updatePreferences } = useCollectionPreferences(preferenceKey);
   const view = preferences.view; const [filter, setFilter] = useState(""); const [includeDescendants, setIncludeDescendants] = useState(false);
   const treeDrag = useTreeDrag();
+  const [importOpen, setImportOpen] = useState(false);
+  const activeCollection = collections.tree.find((node) => node.collectionId === collections.activeId);
   const [picker, setPicker] = useState<string[] | null>(null); const [confirm, setConfirm] = useState(false); const [error, setError] = useState("");
   const [context, setContext] = useState<CollectionContextMenu | null>(null); const [batchNames, setBatchNames] = useState<Record<string, string>>({}); const [createRootRequest, setCreateRootRequest] = useState(0);
   const [highlightedEntryIds, setHighlightedEntryIds] = useState<string[]>([]); const highlightTimer = useRef<number | null>(null);
@@ -330,7 +334,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
         onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews}
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
-        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} />
+        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined} />
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
       <SelectionActionBar open={selected.length > 0} groups={[actions, frequentActions]} selectedCount={selected.length}
         selectedCountText={zhCN.files.selectionCountText} clearSelectionLabel={zhCN.bubble.clearSelection}
@@ -345,7 +349,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}><FolderBrowse entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} onOpen={openRoutedEntry} onSelect={openSelection} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { setSelected([entry.id]); setContext({ anchor, x, y }); }} /><div ref={folderListing?.tailRef} aria-hidden="true" /></div>
         : collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>还没有本地合集</h2><p>创建合集，开始整理你的项目。</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>新建合集</Button><Button variant="secondary" onClick={onNavigateFiles}>去全部文件挑选</Button></div>
         : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls} onOpen={(id) => collections.setActiveId(id)} />
-        : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title={filter ? "没有匹配的项目" : "这个合集还是空的"} description={filter ? "试试其他名称。" : "在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。"} />
+        : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title={filter ? "没有匹配的项目" : "这个合集还是空的"} description={filter ? "试试其他名称。" : "可以从云盘导入，也可以在全部文件或搜索结果中右键选择「加入合集」。"} action={!filter && drivePort.listDirectory ? <Button variant="primary" onClick={() => setImportOpen(true)}>从云盘导入…</Button> : undefined} />
         : view === "grid" ? <PosterWall entries={visibleEntries} summaries={workSummaries.summaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = workSummaries.summaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={openSelection} onContext={(entry, anchor, x, y) => { setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
         labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, colAddedAt: "加入时间", folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
         onSelect={(id, modifiers) => openSelection(id, modifiers.additive)}
@@ -361,6 +365,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} accountKey={accountLabel ?? sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={(changedIds) => {
       flashEntries(changedIds);
     }} />}
+    {activeCollection && drivePort.listDirectory ? <CollectionImportHost open={importOpen} port={port} listDirectory={drivePort.listDirectory} sessionId={sessionId} accountKey={accountLabel ?? sessionId} collection={{ id: activeCollection.collectionId, name: activeCollection.name }} originElement={document.activeElement as HTMLElement} onClose={() => setImportOpen(false)} onImported={(ids) => flashEntries(ids)} publishFeedback={onPublishFeedback} /> : null}
     {deletePrompt && <CollectionDeleteDialog name={deletePrompt.node.name} preview={deletePrompt.preview} onCancel={() => { deletePrompt.reject(new Error("cancelled")); setDeletePrompt(null); }} onConfirm={() => void confirmCollectionDelete()} />}
     <CollectionTrashDialog open={confirm} count={selected.length} onClose={() => setConfirm(false)} onConfirm={() => void trash()} />
   </div>;

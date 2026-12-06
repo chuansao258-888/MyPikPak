@@ -18,9 +18,10 @@ interface Props {
   folderCount?: number;
   treeCollapsed?: boolean; onShowTree?: () => void;
   childPreviews?: ReadonlyMap<string, readonly string[]>;
+  onImport?: () => void;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews }: Props) {
+export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   const path = collectionPath(tree, activeId);
   const workOpen = Boolean(work);
@@ -56,6 +57,7 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
         <option value="addedAt-desc">加入时间（新到旧）</option><option value="addedAt-asc">加入时间（旧到新）</option><option value="name-asc">名称（升序）</option><option value="name-desc">名称（降序）</option><option value="size-asc">大小（升序）</option><option value="size-desc">大小（降序）</option><option value="modifiedAt-desc">修改时间（新到旧）</option><option value="modifiedAt-asc">修改时间（旧到新）</option>
       </select></label>
       <label><input type="checkbox" checked={includeDescendants} onChange={(event) => onIncludeDescendants(event.target.checked)} />包含子合集内容</label>
+      {onImport ? <button type="button" className="mp-btn mp-btn--secondary mp-btn--sm mp-lit mp-press mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />导入…</button> : null}
     </div>}
     {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
     {children}
