@@ -27,6 +27,7 @@ describe("sidebar storage quota", () => {
     renderQuota(null);
     const bar = screen.getByRole("progressbar", { name: "配额暂不可用" });
     expect(screen.getByText("配额暂不可用")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "清理空间" })).not.toBeInTheDocument();
     expect(bar).toHaveAttribute("aria-valuenow", "0");
     expect(bar).toHaveAttribute("aria-valuemax", "0");
   });

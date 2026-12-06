@@ -119,11 +119,6 @@
 .mp-sidebar-account-restoring { display: block; margin-top: 6px; color: var(--color-ink-muted); font-size: 11px; line-height: 16px; }
 .mp-sidebar-account-settings { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-inner); background: transparent; color: var(--color-ink-secondary); cursor: pointer; }
 .mp-sidebar-account-settings:hover { background: var(--color-accent-tint); color: var(--color-accent-link); }
-.mp-sidebar-cleanup { position:relative; margin:7px 0 0 12px; }
-.mp-sidebar-cleanup > button { border:0; background:none; padding:2px 0; color:var(--color-accent-link); font:inherit; font-size:12px; cursor:pointer; }
-.mp-sidebar-cleanup-menu { position:absolute; z-index:20; bottom:100%; left:0; min-width:150px; padding:5px; border:1px solid var(--surface-row-separator); border-radius:9px; background:#fff; box-shadow:0 8px 24px rgb(0 0 0 / 14%); }
-.mp-sidebar-cleanup-menu button { width:100%; border:0; border-radius:6px; background:transparent; padding:8px 10px; color:var(--color-ink-primary); font:inherit; text-align:left; cursor:pointer; }
-.mp-sidebar-cleanup-menu button:hover { background:var(--color-accent-tint); }
 .mp-sidebar-account .mp-sidebar-quota-value { display: block; margin-top: 10px; color: var(--color-ink-secondary); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .mp-sidebar-account .mp-sidebar-quota-value strong { color: var(--color-ink-primary); font-weight: 500; }
 .mp-sidebar-account .mp-sidebar-quota-value--muted { color: var(--color-ink-muted); }
@@ -174,8 +169,6 @@
   .mp-sidebar-account-card { padding: 6px; }
   .mp-sidebar-account-top { padding: 0; justify-content: center; }
   .mp-sidebar-account-name, .mp-sidebar-account .mp-sidebar-quota-value, .mp-sidebar-account .mp-sidebar-quota-track, .mp-sidebar-account-settings { display: none; }
-  .mp-sidebar-cleanup { display:block; margin:6px 0 0; text-align:center; }
-  .mp-sidebar-cleanup > button { width:40px; font-size:10px; line-height:13px; white-space:normal; }
 }
 
 @media (forced-colors: active) {

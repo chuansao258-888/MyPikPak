@@ -262,7 +262,7 @@ export function App({
       toolbarAriaLabel={zhCN.shell.toolbarAriaLabel}
       badgeDescription={zhCN.shell.activeCount}
       footerItems={accountPort ? undefined : prefs.sidebarFooterItems}
-      storageQuota={accountPort ? <StorageQuotaCard summary={sidebarAccount.summary} accountLabel={session.accountLabel} restoringStatus={isRestoring ? restoringHint : undefined} onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined} onFindDuplicates={duplicatesPort ? () => duplicatesFlow.open({ kind: "all" }) : undefined} /> : undefined}
+      storageQuota={accountPort ? <StorageQuotaCard summary={sidebarAccount.summary} accountLabel={session.accountLabel} restoringStatus={isRestoring ? restoringHint : undefined} onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined} /> : undefined}
       navItems={navItems}
       toolbarLeading={searchPort ? <div id="mp-search-toolbar-slot" /> : (
         <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
