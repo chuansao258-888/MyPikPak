@@ -48,6 +48,8 @@ it("ux_01_nav_indicator_follows_resize", () => {
   const view = render(<Harness top={12} height={24} />);
   const plate = view.container.querySelector(".mp-nav-indicator") as HTMLElement;
   expect(plate.style.transform).toBe("translateY(12px)");
+  // MO-FIX-1: a real ResizeObserver notifies once right after observe(); the hook ignores that one.
+  for (const observer of observers) (observer as unknown as TestResizeObserver).trigger();
   view.rerender(<Harness top={46} height={32} />);
   for (const observer of observers) (observer as unknown as TestResizeObserver).trigger();
   expect(plate.style.transform).toBe("translateY(46px)");
