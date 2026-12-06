@@ -1,7 +1,7 @@
 {
   "productName": "MyPikPak Dev",
   "mainBinaryName": "mypikpak-desktop",
-  "version": "0.3.0-beta.1",
+  "version": "0.4.0-beta.1",
   "identifier": "com.mypikpak.dev",
   "build": {
     "beforeDevCommand": "npm.cmd run dev:app",

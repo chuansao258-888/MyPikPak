@@ -6,6 +6,23 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.4.0-beta.1] - 2026-12-06
+
+### Added
+
+- Film library in Collections (`COL-3`): opening a folder stays inside the collection. Folders with videos open as a work page with a blurred-poster backdrop, the poster, facts, "Also in" links to other collections, Continue playing, the episode list with progress and subtitle tags, stills and other files. Collections show a poster wall. Posters are picked automatically from the image in each work folder (name similarity, poster/cover keywords, portrait shape), and you can choose one with "Set as cover". New DB migration 0022.
+- Automatic subtitles (`VWR-B19`): every video opened in the app loads a subtitle by itself, in the official client's order: your last choice for that video, a Chinese embedded track or a same-name file, the first embedded track, then Chinese-tagged and other paired files. The subtitle menu groups Embedded / Same folder / Subtitle library / Local file and remembers Off. GBK/GB18030 `.srt` files decode correctly. New DB migration 0021.
+- Play history follows the official client (`HIST-SYNC`): history and resume positions come from your PikPak account's play events, so progress is shared with the official client. Opening a video from anywhere resumes where you stopped.
+
+### Changed
+
+- Play history lists videos only; page titles no longer show an item count under them; the settings dialog is 484 px tall; clicking a sidebar entry clears the search (`FB-1`).
+- The collection header shows the number of items.
+
+### Fixed
+
+- "Find duplicates in this folder" no longer slows down sharply on large folders.
+
 ## [0.3.0-beta.1] - 2026-12-06
 
 ### Added
