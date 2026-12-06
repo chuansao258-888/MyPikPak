@@ -12,8 +12,7 @@ use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
     playback::{
         HistoryService, PlayHistoryRemote, PlaybackService, STREAM_REFRESH_OPERATION,
-        STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION,
-        ports::{PlayHistoryStore, PlaybackClock},
+        STREAM_RESOLVE_OPERATION, SUBTITLE_FETCH_OPERATION, ports::PlaybackClock,
     },
     session::SessionService,
 };
@@ -96,7 +95,6 @@ async fn service(remote: Remote) -> (Harness, Arc<HistoryService>, PlaybackServi
     let harness = Harness::new().await;
     let history = Arc::new(
         HistoryService::new(
-            Arc::clone(&harness.store) as Arc<dyn PlayHistoryStore>,
             Arc::clone(&harness.clock) as Arc<dyn PlaybackClock>,
             counting_token_source(),
             Arc::clone(&harness.session) as Arc<SessionService>,
@@ -230,7 +228,11 @@ async fn hs_07_local_history_not_written() {
     .await
     .expect("bounded report");
     assert_eq!(remote.0.report_calls.lock().unwrap().len(), 1);
-    assert!(harness.store.rows.lock().unwrap().is_empty());
+    assert_eq!(
+        history.resume_position_ms(&harness.session_id, "v1").await,
+        Some(10_000)
+    );
+    assert!(remote.0.events.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
