@@ -182,7 +182,8 @@
 /* TD-UI-01: .mp-nav-item border-radius merged into the base rule; the [aria-current]/hover restyles below stay overrides (equal-specificity @media competitors keep their original order). */
 .mp-nav-item[aria-current="page"] {
   background: rgba(0, 122, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  /* UI-REV-1C (user 2026-12-06): no white top highlight on the selection plate. */
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1);
   color: var(--color-accent-text);
   font-weight: 500;
 }
@@ -216,7 +217,8 @@
   top: 0;
   border-radius: var(--radius-inner);
   background: rgba(0, 122, 255, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  /* UI-REV-1C (user 2026-12-06): no white top highlight on the selection plate. */
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1);
   pointer-events: none;
   opacity: 0;
   will-change: transform;
