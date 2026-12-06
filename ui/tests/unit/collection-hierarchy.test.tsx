@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { CollectionTree } from "../../src/features/collections/components/CollectionTree";
 import { CollectionBreadcrumb } from "../../src/features/collections/components/CollectionBreadcrumb";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
-import { filterCollectionEntries, sortCollectionEntries } from "../../src/features/collections/collectionItems";
+import { filterCollectionEntries, sortCollectionEntries, toCollectionEntry } from "../../src/features/collections/collectionItems";
 import type { CollectionNode, CollectionsPort } from "../../src/domain/collections";
 import type { DriveEntry } from "../../src/domain/drive";
 import { ChildCollectionStrip } from "../../src/features/collections/components/ChildCollectionStrip";
@@ -62,13 +62,13 @@ describe("COL-2.2 collection hierarchy", () => {
   });
 
   it("col_2h_overview_card_keeps_copy_between_icon_and_mosaic", () => {
-    render(<CollectionOverview roots={[root]} allNodes={[root, child]} previews={new Map([["root", ["thumb"]]])} onOpen={() => {}} />);
+    const posters = [toCollectionEntry(file("poster-1", "海报 1.jpg")), toCollectionEntry(file("poster-2", "海报 2.jpg"))];
+    render(<CollectionOverview roots={[root]} allNodes={[root, child]} shelves={new Map([["root", { count: 2, posters }]])} thumbnails={new Map(posters.map(({ id }) => [id, `https://preview.invalid/${id}.jpg`]))} onOpen={() => {}} />);
     const card = screen.getByRole("button", { name: /合集根/ });
-    expect(card.children[0]).toHaveAttribute("data-icon", "collection");
+    expect(card.children[0]).toHaveClass("mp-cinema-fan");
     expect(card.children[1]).toHaveClass("mp-collection-card-copy");
     expect(card.children[1]).toHaveTextContent("合集根");
-    expect(card.children[1]).toHaveTextContent("1 个子合集 · 2 个项目");
-    expect(card.children[2]).toHaveClass("mp-collection-card-mosaic");
+    expect(card.children[1]).toHaveTextContent("1 个子合集，2 部作品");
   });
 
   it("col_2h_collection_icon_used_everywhere", async () => {
@@ -167,7 +167,7 @@ describe("COL-2.2 collection hierarchy", () => {
     localStorage.clear(); const port = pagePort(); const props = { port, sessionId: "s", accountLabel: "acct", drivePort: {}, onPublishFeedback: vi.fn() };
     const first = render(<CollectionsPage {...props} />); const tree = await screen.findByRole("tree", { name: "合集树" }); fireEvent.click(tree.querySelector(".mp-collection-tree-name")!); fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
     fireEvent.change(screen.getByLabelText("合集排序"), { target: { value: "name-asc" } }); expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true"); first.unmount();
-    const second = render(<CollectionsPage {...props} />); expect(await screen.findByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true"); fireEvent.click((await screen.findByRole("tree", { name: "合集树" })).querySelector(".mp-collection-tree-name")!);
+    const second = render(<CollectionsPage {...props} />); fireEvent.click((await screen.findByRole("tree", { name: "合集树" })).querySelector(".mp-collection-tree-name")!); expect(await screen.findByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByLabelText("合集排序")).toHaveValue("name-asc");
     second.rerender(<CollectionsPage {...props} accountLabel="acct2" />);
     expect(await screen.findByLabelText("合集排序")).toHaveValue("addedAt-desc");
@@ -188,7 +188,7 @@ describe("COL-2.2 collection hierarchy", () => {
 
   it("col_2e_added_at_column", async () => {
     localStorage.clear(); const port = pagePort(); render(<CollectionsPage port={port} sessionId="s" accountLabel="acct" drivePort={{}} onPublishFeedback={vi.fn()} />);
-    fireEvent.click((await screen.findByRole("tree", { name: "合集树" })).querySelector(".mp-collection-tree-name")!); expect(await screen.findByText("加入时间")).toBeVisible();
+    fireEvent.click((await screen.findByRole("tree", { name: "合集树" })).querySelector(".mp-collection-tree-name")!); fireEvent.click(screen.getByRole("button", { name: "列表视图" })); expect(await screen.findByText("加入时间")).toBeVisible();
   });
 
   it("col_2f_drag_within_collections_adds_or_moves", () => {

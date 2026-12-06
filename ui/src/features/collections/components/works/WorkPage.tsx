@@ -1,0 +1,102 @@
+import { useRef, useState } from "react";
+import type { DriveEntry } from "../../../../domain/drive";
+import type { WorkDetail, WorkSummary } from "../../../../domain/collectionWorks";
+import { formatByteSize } from "../../../../domain/format";
+import { Icon } from "../../../../components/Icon";
+import { DriveMenu } from "../../../../components/DriveMenu";
+import { FileList } from "../../../../components/FileList";
+import { toCollectionEntry } from "../../collectionItems";
+import { formatWorkTime, WorkReels } from "./WorkReels";
+import { WorkStills } from "./WorkStills";
+import { useWorkThumbnails } from "./useWorkThumbnails";
+
+interface Props {
+  folder: DriveEntry;
+  detail: WorkDetail | null;
+  summary?: WorkSummary;
+  thumbnails: ReadonlyMap<string, string>;
+  onVisibleThumbnails?: (entries: ReturnType<typeof toCollectionEntry>[]) => void;
+  collectionNames?: ReadonlyMap<string, string>;
+  currentCollectionId?: string | null;
+  onPlay: (id: string | null, autoResume?: boolean) => void;
+  onReveal: () => void;
+  onRevealEntry?: (entry: DriveEntry) => void;
+  onOpenOther?: (entry: DriveEntry) => void;
+  onDownload: () => void;
+  onAdd: () => void;
+  onOpenStill: (entry: DriveEntry) => void;
+  onSetCover: (id: string | null) => void;
+  onRemove: () => void;
+  onAlsoIn: (id: string) => void;
+}
+
+export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn }: Props) {
+  const pageRef = useRef<HTMLDivElement>(null);
+  useWorkThumbnails(pageRef, detail, onVisibleThumbnails);
+  const [othersOpen, setOthersOpen] = useState(false);
+  const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
+  const cover = detail?.cover && thumbnails.get(detail.cover.entryId);
+  const stills = detail?.stills.filter((entry) => entry.id !== detail.cover?.entryId) ?? [];
+  const resume = summary?.resume;
+  const fallbackResume = !summary
+    ? detail?.videos.find(({ history }) => history && history.positionMs > 0 && (history.durationMs === null || history.positionMs < history.durationMs))
+    : undefined;
+  const resumeEntryId = resume?.entryId ?? fallbackResume?.entry.id;
+  const resumePosition = resume?.positionMs ?? fallbackResume?.history?.positionMs;
+  const resumeVideo = resumeEntryId ? detail?.videos.find(({ entry }) => entry.id === resumeEntryId) : undefined;
+  const subtitles = summary?.subtitleCount ?? new Set(detail?.videos.flatMap((video) => video.subtitleEntryIds)).size;
+  const memberships = (detail?.alsoIn ?? []).flatMap((id) => {
+    const label = collectionNames?.get(id);
+    return label && id !== currentCollectionId ? [{ id, label }] : [];
+  });
+  const size = detail?.totalSizeBytes ?? 0;
+  const menuRect = menu?.getBoundingClientRect();
+  const choose = (action: () => void) => {
+    menu?.focus({ preventScroll: true });
+    setMenu(null);
+    action();
+  };
+
+  return <div className="mp-work-page" ref={pageRef}>
+    <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <img src={cover} alt="" /> : <Icon name="video" size={44} />}</div>
+    <div className="mp-work-main">
+    <header className="mp-work-hero">
+      <div className="mp-work-heading">
+        <h1 tabIndex={-1}>{folder.name}</h1>
+        {!detail ? <p role="status">正在读取作品…</p> : <>
+          <div className="mp-work-facts">
+            {detail.videos.length > 0 && <span>{detail.videos.length} 个视频</span>}
+            {size > 0 && <span>{formatByteSize(size, "file", "", { compact: true })}</span>}
+            {subtitles > 0 && <span>{subtitles} 个字幕</span>}
+            {stills.length > 0 && <span>{stills.length} 张剧照</span>}
+          </div>
+          {memberships.length > 0 && <div className="mp-work-also">也在
+            {memberships.map(({ id, label }) => <button key={id} type="button" onClick={() => onAlsoIn(id)}>{label}</button>)}
+          </div>}
+          <div className="mp-work-actions">
+            <button type="button" className="mp-work-primary" onClick={() => onPlay(resumeVideo?.entry.id ?? detail.videos[0]?.entry.id ?? null, Boolean(resumeVideo))}><Icon name="play" size={18} />{resumeVideo ? "继续播放" : "播放"}</button>
+            <button type="button" className="mp-work-secondary" onClick={onDownload}><Icon name="download" size={16} />下载</button>
+            <button type="button" className="mp-work-secondary" onClick={onAdd}><Icon name="collection" size={16} />加入合集</button>
+            <button type="button" className="mp-work-more" aria-label="更多" aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => setMenu(menu ? null : event.currentTarget)}><Icon name="ellipsis" size={18} /></button>
+          </div>
+          {resumeVideo && resumePosition !== undefined && <p className="mp-work-resume">{resumeVideo.entry.name}，看到 {formatWorkTime(resumePosition)}</p>}
+          {menu && menuRect && <DriveMenu className="mp-context-menu" label="作品操作" anchor={menu} position={{ left: Math.max(0, Math.min(menuRect.right - 223, window.innerWidth - 223)), top: Math.max(0, Math.min(menuRect.bottom, window.innerHeight - 165)) }} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>
+            <button type="button" role="menuitem" onClick={() => choose(onReveal)}>打开所在文件夹</button>
+            {stills[0] && <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(stills[0]!.id))}>设为封面</button>}
+            <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(null))}>恢复自动封面</button>
+            <button type="button" role="menuitem" onClick={() => choose(onRemove)}>移出合集</button>
+          </DriveMenu>}
+        </>}
+      </div>
+    </header>
+    {detail && <>
+      <WorkReels detail={detail} thumbnails={thumbnails} onPlay={(id) => onPlay(id)} />
+      <WorkStills stills={detail.stills} coverId={detail.cover?.entryId ?? null} thumbnails={thumbnails} onOpen={onOpenStill} onReveal={onRevealEntry} onSetCover={(entry) => onSetCover(entry.id)} />
+      {detail.others.length > 0 && <section className="mp-work-section">
+        <button type="button" className="mp-work-others-toggle" aria-expanded={othersOpen} onClick={() => setOthersOpen(!othersOpen)}><Icon name={othersOpen ? "chevron-down" : "chevron-right"} size={16} />其他 {detail.others.length} 个文件</button>
+        {othersOpen && <FileList items={detail.others.map(toCollectionEntry)} selectedIds={[]} viewMode="list" scrollSelector=".mp-cinema-stage" labels={{ collectionAriaLabel: "其他文件", colName: "名称", colSize: "大小", colModified: "修改时间", folderKindLabel: "文件夹", starredLabel: "已加星标" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}
+      </section>}
+    </>}
+    </div>
+  </div>;
+}

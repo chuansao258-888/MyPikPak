@@ -78,6 +78,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "quota-normal", "quota-near-full",
   "drive-events",
   "col-r10",
+  "col3-cinema",
   "duplicates",
   ...VIEWER_SCENARIOS,
   ...HISTORY_SCENARIOS,
@@ -143,6 +144,7 @@ function parseInitialParams() {
     facetPaging,
     facetDrill,
     persistDisplayModes,
+    cinemaLarge: params.get("cinemaLarge") === "1",
     writeDelayMs,
     searchDelayMs,
     writeFailure,
@@ -159,6 +161,7 @@ function createDriveTest() {
   const gets: { entryId: string; localOnly: boolean }[] = [];
   const facets: { facet: string; cursor: string | null; itemCount: number }[] = [];
   const thumbnailCalls: { entryId: string; modifiedAt?: string | null }[] = [];
+  const cinemaRemotePages: { parentId: string; cursor: string | number | null; itemCount: number }[] = [];
   let resume: (() => void) | undefined;
   let holdNext = false;
   return {
@@ -166,6 +169,7 @@ function createDriveTest() {
     gets,
     facets,
     thumbnailCalls,
+    cinemaRemotePages,
     hold: () => { holdNext = true; },
     release: () => { resume?.(); resume = undefined; },
     async beforeList(input: DriveListInput) {
@@ -185,7 +189,11 @@ declare global {
     previewSearchCalls?: { query: number; status: number; rebuild: number; cancel: number };
     previewWindowCloseTest?: ReturnType<typeof createSyntheticWindowClosePort>;
     previewPlaybackOpens?: { entryId: string; expectedSessionId: string }[];
-    previewDriveChangeTest?: { emitForRoot: () => void };
+    previewDriveChangeTest?: {
+      emitForRoot: () => void;
+      emitForFolder?: (folderId: string) => void;
+      changeCinemaFolder?: (folderId: string, change: { trashed?: boolean; parent?: string | null; name?: string }) => void;
+    };
     previewAccountQuota?: PreviewAccountQuotaHandle;
   }
 }
@@ -256,6 +264,7 @@ export function PreviewHost() {
       facetFail: initial.facetFail,
       facetPaging: initial.facetPaging,
       facetDrill: initial.facetDrill,
+      cinemaLarge: initial.cinemaLarge,
       persistDisplayModes: initial.persistDisplayModes,
       writeDelayMs: initial.writeDelayMs,
       searchDelayMs: initial.searchDelayMs,
@@ -402,6 +411,7 @@ export function PreviewHost() {
         sessionPort={ports.sessionPort}
         drivePort={ports.drivePort}
         collectionsPort={ports.collectionsPort}
+        collectionWorksPort={ports.collectionWorksPort}
         duplicatesPort={ports.duplicatesPort}
         transferPort={ports.transferPort}
         uploadPort={ports.uploadPort}
@@ -485,6 +495,7 @@ export function PreviewHost() {
               <option value="history-grid">播放历史 · 网格</option>
               <option value="history-empty">播放历史 · 空状态</option>
               <option value="history-error">播放历史 · 读取失败</option>
+              <option value="col3-cinema">影库 · 海报墙</option>
             </select>
           </label>
           <label className="mp-preview-toggle">

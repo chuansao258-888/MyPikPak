@@ -1,4 +1,5 @@
 export { useLocalPins } from "./hooks/useLocalPins";
+export { useDirectoryListing } from "./hooks/useDirectoryListing";
 export { FilesPage, type FilesPageProps, type TrashUndoResult } from "./FilesPage";
 export { NameDialog, type NameDialogProps } from "./dialogs/NameDialog";
 export { BatchDialogs } from "./dialogs/BatchDialogs";

@@ -59,6 +59,7 @@ export type PreviewScenarioId =
   | "history-error"
   | "drive-events"
   | "col-r10"
+  | "col3-cinema"
   | "duplicates";
 
 export interface PreviewPortsOptions {
@@ -76,6 +77,8 @@ export interface PreviewPortsOptions {
   facetFail?: "initial" | "append";
   facetPaging?: "contract";
   persistDisplayModes?: boolean;
+  /** COL-3 preview harness: seed >1000 works for the poster-wall virtualization run. */
+  cinemaLarge?: boolean;
   /** BRW-B13 preview harness: hold write receipts so tests can observe optimistic UI. */
   writeDelayMs?: number;
   /** R63-3 preview harness: hold the search query so the search loading state can be observed. */
@@ -92,6 +95,8 @@ export interface PreviewPortsOptions {
     gets: { entryId: string; localOnly: boolean }[];
     facets?: { facet: string; cursor: string | null; itemCount: number }[];
     thumbnailCalls?: { entryId: string; modifiedAt?: string | null }[];
+    /** COL-3: pages the cinema reconcile crawler requested (cursor + item count). */
+    cinemaRemotePages?: { parentId: string; cursor: string | number | null; itemCount: number }[];
   };
   /** STU-B04 preview harness: serve a persisted first page, then delay/fail the refresh. */
   netSnapshots?: boolean;

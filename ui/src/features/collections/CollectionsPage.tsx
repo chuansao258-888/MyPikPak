@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, type SelectionAction } from "../../components";
 import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapshot } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
@@ -20,10 +20,23 @@ import { useChildCollectionPreviews } from "./hooks/useChildCollectionPreviews";
 import { addedAtLabel, filterCollectionEntries, sortCollectionEntries, toCollectionEntry } from "./collectionItems";
 import { collectionPreferenceKey } from "./collectionPreferences";
 import "./collections.css";
+import type { CollectionWorksPort } from "../../domain/collectionWorks";
+import { useWorkSummaries } from "./hooks/useWorkSummaries";
+import { useWorkDetail } from "./hooks/useWorkDetail";
+import { PosterWall } from "./components/works/PosterWall";
+import { WorkPage } from "./components/works/WorkPage";
+import { FolderBrowse } from "./components/works/FolderBrowse";
+import { collectionPath } from "./collectionPath";
+import { useCinemaOverview } from "./hooks/useCinemaOverview";
+import { useCollectionTrail, type TrailDetail } from "./hooks/useCollectionTrail";
+import "../../components/styles/features/collections-works.css";
 
 interface CollectionDrivePort {
-  getEntry?: (input: { entryId: string; expectedSessionId: string }) => Promise<DriveEntry>;
+  getEntry?: (input: { entryId: string; expectedSessionId: string; localOnly?: boolean }) => Promise<TrailDetail>;
+  subscribeChanges?: (input: { expectedSessionId: string }, callback: (event: { parents: (string | null)[] }) => void) => () => void;
+  folderPreviews?: (input: { expectedSessionId: string; folderIds: string[] }) => Promise<Record<string, import("../../domain/drive").DrivePreviewChild[]>>;
   requestThumbnailHandles?: (input: { expectedSessionId: string; entries: { entryId: string; modifiedAt?: string | null }[] }) => Promise<{ entryId: string; url: string }[]>;
+  cancelThumbnails?: (input: { expectedSessionId: string; entryIds: string[] }) => Promise<void>;
 }
 
 interface CollectionTrashPort {
@@ -34,7 +47,7 @@ interface CollectionTrashPort {
 interface Props {
   port: CollectionsPort; sessionId: string; drivePort: CollectionDrivePort; trashPort?: CollectionTrashPort;
   accountLabel?: string;
-  onOpenMedia?: (entry: DriveEntry) => void;
+  onOpenMedia?: (entry: DriveEntry, autoResume?: boolean) => void;
   onOpenEntry?: (entry: DriveEntry) => void;
   onRevealEntry?: (entry: DriveEntry) => void;
   onDownload?: (entries: DriveEntry[]) => void;
@@ -43,13 +56,39 @@ interface Props {
   onNavigateFiles?: () => void;
   /** BRN-01/BRN-08: App-owned batch rename entry; the collection refreshes once after the batch. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
+  worksPort?: CollectionWorksPort;
+  folderListing?: {
+    entries: DriveEntry[]; pageRef: React.RefObject<HTMLDivElement | null>; tailRef: React.RefObject<HTMLDivElement | null>;
+    onNavigate: (folderId: string | null, breadcrumbs: { id: string | null; name: string }[]) => void;
+    loadStatus: string; paginationStatus: string;
+  };
 }
 
-export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename }: Props) {
+export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename, worksPort, folderListing }: Props) {
   const collections = useCollections(port, sessionId, accountLabel);
   const childPreviews = useChildCollectionPreviews(port, drivePort, sessionId, collections.tree.filter((node) => node.parentId === collections.activeId));
   const [selected, setSelected] = useState<string[]>([]);
-  const preferenceKey = collectionPreferenceKey(accountLabel, sessionId);
+  const contentRef = useRef<HTMLElement>(null);
+  const onOverview = useCallback(() => collections.setActiveId(null), [collections.setActiveId]);
+  const restoreCollection = useCallback((id: string | null) => {
+    collections.setActiveId(collections.tree.some((node) => node.collectionId === id) ? id : null);
+  }, [collections.tree, collections.setActiveId]);
+  const readTrailEntry = drivePort.getEntry
+    ? (entryId: string) => drivePort.getEntry!({ entryId, expectedSessionId: sessionId, localOnly: true })
+    : undefined;
+  const scopeKey = JSON.stringify([sessionId, collections.activeId]);
+  const route = useCollectionTrail(scopeKey, collections.activeId, readTrailEntry, restoreCollection);
+  const trail = route.items.filter((item) => !item.work).map((item) => item.entry);
+  const tail = route.items.at(-1);
+  const workFolder = tail?.work ? tail.entry : null;
+  const routeFolder = trail.at(-1) ?? null;
+  const routeNotice = route.notice;
+  const routeKey = JSON.stringify([collections.activeId, ...route.items.map((item) => item.entry.id)]);
+  const roots = useMemo(() => collections.tree.filter((node) => node.parentId === null), [collections.tree]);
+  const shelves = useCinemaOverview(port, worksPort, sessionId, roots, !collections.activeId);
+  const folderRows = folderListing?.entries ?? [];
+  const workDetail = useWorkDetail(worksPort, sessionId, workFolder?.id ?? null);
+  const preferenceKey = collectionPreferenceKey(accountLabel, sessionId, collections.activeId);
   const sidebar = useCollectionSidebar(accountLabel ?? sessionId);
   const { preferences, updatePreferences } = useCollectionPreferences(preferenceKey);
   const view = preferences.view; const [filter, setFilter] = useState(""); const [includeDescendants, setIncludeDescendants] = useState(false);
@@ -74,6 +113,17 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   }, [accountLabel, sessionId, collections.activeId]);
   useEffect(() => { if (collections.activeId) void collections.refreshItems(includeDescendants); }, [includeDescendants, collections.activeId, collections.refreshItems]);
   useEffect(() => { setSelected([]); setContext(null); setPicker(null); setConfirm(false); setError(""); setDeletePrompt(null); setBatchNames({}); }, [collections.activeId, sessionId, accountLabel]);
+  useEffect(() => {
+    setSelected([]);
+    setContext(null);
+    const frame = requestAnimationFrame(() => {
+      const content = contentRef.current;
+      if (!content) return;
+      content.scrollTop = 0;
+      content.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [routeKey]);
   const publishDeleteUndo = (snapshot: DeletedCollectionSnapshot) => {
     undoSnapshot.current = snapshot;
     onPublishFeedback("已删除合集", "check", { label: "撤销", onClick: () => {
@@ -108,6 +158,10 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   };
   // THC-B11: collections share the session thumbnail cache with Files/search.
   const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
+  const workGlowUrl = workFolder && workDetail.detail?.cover ? thumbnailUrls.get(workDetail.detail.cover.entryId) : undefined;
+  useEffect(() => {
+    if (!collections.activeId) onVisibleEntriesChange([...shelves.values()].flatMap((shelf) => shelf.posters));
+  }, [collections.activeId, shelves, onVisibleEntriesChange]);
   const [resolved, setResolved] = useState<Record<string, DriveEntry | "missing">>({});
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -132,13 +186,62 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     return () => { cancelled = true; };
   }, [collections.items, collections.activeId, sessionId, drivePort, retry]);
   const addedAt = new Map(collections.items.map((item) => [item.entryId, item.addedAtMs]));
-  const entries = collections.items.flatMap((item) => {
+  const entries = useMemo(() => collections.items.flatMap((item) => {
     const entry = item.entry ?? resolved[item.entryId];
     if (!entry || entry === "missing") return [];
     return [batchNames[entry.id] ? { ...entry, name: batchNames[entry.id]! } : entry];
-  });
+  }), [collections.items, resolved, batchNames]);
   const visibleEntries = useMemo(() => sortCollectionEntries(filterCollectionEntries(entries, filter), preferences.sortField, preferences.sortDirection, addedAt), [entries, filter, preferences.sortField, preferences.sortDirection, collections.items]);
-  const chosen = visibleEntries.filter((entry) => selected.includes(entry.id));
+  const workSummaries = useWorkSummaries(worksPort, sessionId, visibleEntries);
+  const collectionLabels = useMemo(() => new Map(collections.tree.map((node) => [node.collectionId, collectionPath(collections.tree, node.collectionId).map((part) => part.name).join(" / ")])), [collections.tree]);
+  const chosen = (routeFolder ? folderRows : visibleEntries).filter((entry) => selected.includes(entry.id));
+  useEffect(() => {
+    const target = workFolder ?? routeFolder;
+    if (!folderListing?.onNavigate) return;
+    if (!target) { folderListing.onNavigate(null, []); return; }
+    const children = collectionPath(collections.tree, collections.activeId).map((node) => ({ id: node.collectionId, name: node.name }));
+    folderListing.onNavigate(target.id, [...children, ...trail.map((folder) => ({ id: folder.id, name: folder.name })), ...(workFolder ? [{ id: workFolder.id, name: workFolder.name }] : [])]);
+  }, [routeKey, folderListing?.onNavigate, workFolder?.id, routeFolder?.id]);
+  useEffect(() => {
+    if (workFolder && folderListing?.loadStatus === "ready" && folderListing.paginationStatus === "exhausted") workDetail.refresh();
+  }, [workFolder?.id, folderListing?.loadStatus, folderListing?.paginationStatus, workDetail.refresh]);
+  useEffect(() => {
+    if (!drivePort.subscribeChanges) return;
+    return drivePort.subscribeChanges({ expectedSessionId: sessionId }, (event) => {
+      if (workFolder && event.parents.includes(workFolder.id)) workDetail.refresh();
+      void route.refresh(event.parents);
+      workSummaries.refreshAffected(event.parents.filter((id): id is string => Boolean(id)));
+    });
+  }, [drivePort, sessionId, workFolder?.id, route.refresh, workSummaries.refreshAffected, workDetail.refresh]);
+  const navigateBack = () => {
+    if (workFolder) { route.truncate(trail.length); return; }
+    if (trail.length) { route.truncate(trail.length - 1); return; }
+    onOverview();
+  };
+  const openRoutedEntry = (entry: DriveEntry) => {
+    if (entry.kind === "folder") {
+      const known = workSummaries.summaries[entry.id];
+      void route.open(entry, async () => {
+        if (known) return known.isWork;
+        const rows = await worksPort?.workSummaries({ expectedSessionId: sessionId, folderIds: [entry.id] }).catch(() => []);
+        return Boolean(rows?.[0]?.isWork);
+      });
+      return;
+    }
+    if (entry.category === "video") { onOpenMedia?.(entry); return; }
+    if (onOpenEntry) onOpenEntry(entry); else onOpenMedia?.(entry);
+  };
+  const quickPlay = async (entry: DriveEntry) => {
+    if (entry.category === "video") { onOpenMedia?.(entry); return; }
+    try {
+      if (!worksPort) { openRoutedEntry(entry); return; }
+      const summary = workSummaries.summaries[entry.id] ?? (await worksPort.workSummaries({ expectedSessionId: sessionId, folderIds: [entry.id] }))[0];
+      if (!summary?.isWork) { openRoutedEntry(entry); return; }
+      const detail = await worksPort.workDetail({ expectedSessionId: sessionId, folderId: entry.id });
+      const first = detail.videos.find((video) => video.entry.id === (summary.resume?.entryId ?? summary.firstVideoId))?.entry ?? detail.videos[0]?.entry;
+      if (first) onOpenMedia?.(first, summary.resume?.entryId === first.id); else void route.open(entry, async () => true);
+    } catch { openRoutedEntry(entry); }
+  };
   const missing = collections.items.filter((item) => !item.entry && resolved[item.entryId] === "missing");
   const unknown = collections.items.filter((item) => !item.entry && !resolved[item.entryId]);
   const remove = async () => {
@@ -157,7 +260,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       setConfirm(false); setSelected([]); await Promise.all([collections.refreshItems(), collections.refreshTree()]);
     } catch { setError("移入回收站失败，请重试"); }
   };
-  const actions: SelectionAction[] = [
+  const actions: SelectionAction[] = routeFolder ? [] : [
     { id: "remove", icon: <Icon name="minus-circle" />, label: "移出合集", onSelect: () => void remove() },
   ];
   const frequentActions: SelectionAction[] = [];
@@ -183,7 +286,12 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     const end = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", end, { once: true });
   };
+  const headerWorkCount = collections.activeId
+    ? visibleEntries.filter((entry) => workSummaries.summaries[entry.id]?.isWork).length
+    : [...shelves.values()].reduce((total, shelf) => total + shelf.count, 0);
+  const openSelection = (id: string, additive: boolean) => setSelected((old) => additive ? old.includes(id) ? old.filter((value) => value !== id) : [...old, id] : [id]);
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
+    if (event.altKey && event.key === "ArrowLeft" && (trail.length > 0 || workFolder || collections.activeId)) { event.preventDefault(); navigateBack(); }
     if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") { event.preventDefault(); sidebar.toggle(); }
     if (event.key === "Escape" && sidebar.isNarrow && sidebar.drawerOpen) { event.preventDefault(); sidebar.close(true); }
     if (event.key === "Delete" && selected.length && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement).tagName)) { event.preventDefault(); void remove(); }
@@ -195,13 +303,17 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       onMembershipDrop={async (entryIds, targetId, move) => { await port.setMemberships({ expectedSessionId: sessionId, entryIds, addCollectionIds: [targetId], removeCollectionIds: move && collections.activeId ? [collections.activeId] : [] }); await Promise.all([collections.refreshTree(), collections.refreshItems()]); setCountPulseId(targetId); if (countPulseTimer.current !== null) window.clearTimeout(countPulseTimer.current); countPulseTimer.current = window.setTimeout(() => setCountPulseId(null), 600); onPublishFeedback(`已加入 ${collections.tree.find((node) => node.collectionId === targetId)?.name ?? "合集"} 等 ${entryIds.length} 个合集`); }} />
     }
     {!sidebar.collapsed && !sidebar.isNarrow && <div role="separator" tabIndex={0} aria-label="调整合集树宽度" aria-orientation="vertical" aria-valuemin={200} aria-valuemax={400} aria-valuenow={sidebar.width} className="mp-collection-resize-hit" style={{ left: sidebar.width + 12 }} onPointerDown={startResize} onDoubleClick={sidebar.resetWidth} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); sidebar.resize(-16); } else if (event.key === "ArrowRight") { event.preventDefault(); sidebar.resize(16); } else if (event.key === "Home") { event.preventDefault(); sidebar.resize(200 - sidebar.width); } else if (event.key === "End") { event.preventDefault(); sidebar.resize(400 - sidebar.width); } }} />}
-    <section className="mp-collections-content">
+    <section className="mp-collections-content mp-cinema-stage" ref={contentRef} data-work-glow={workGlowUrl ? "true" : undefined}>
+      {workGlowUrl && <div className="mp-work-glow" aria-hidden="true" style={{ "--work-glow": `url("${workGlowUrl}")` } as React.CSSProperties}><span /></div>}
       <CollectionPageHeader tree={collections.tree} activeId={collections.activeId} view={view}
         filter={filter} sortField={preferences.sortField} sortDirection={preferences.sortDirection} includeDescendants={includeDescendants}
         onView={(next) => updatePreferences((old) => ({ ...old, view: next }))} onFilter={setFilter}
         onSort={(sortField, sortDirection) => updatePreferences((old) => ({ ...old, sortField, sortDirection }))}
         onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
-        onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews} />
+        onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews}
+        onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
+        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} />
+      {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
       <SelectionActionBar open={selected.length > 0} groups={[actions, frequentActions]} selectedCount={selected.length}
         selectedCountText={zhCN.files.selectionCountText} clearSelectionLabel={zhCN.bubble.clearSelection}
         onClearSelection={() => setSelected([])} />
@@ -209,20 +321,24 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       {missing.length > 0 && <InlineNotice tone="warning" message={`${missing.length} 个项目在云盘中已不存在`}
         action={<Button variant="secondary" size="sm" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError("清理失败")); }}>清理失效项</Button>} />}
       {unknown.map((item) => <div className="mp-collection-unknown" key={item.entryId}>项目名称未知，暂时无法确认是否存在 <Button size="sm" onClick={() => setRetry((n) => n + 1)}>重试</Button></div>)}
-      {collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>还没有本地合集</h2><p>创建合集，开始整理你的项目。</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>新建合集</Button><Button variant="secondary" onClick={onNavigateFiles}>去全部文件挑选</Button></div>
-        : !collections.activeId ? <CollectionOverview roots={collections.tree.filter((node) => node.parentId === null)} allNodes={collections.tree} previews={childPreviews} onOpen={collections.setActiveId} />
-        : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title={filter ? "没有匹配的项目" : "这个合集还是空的"} description={filter ? "试试其他名称。" : "在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。"} /> :
-      <FileList items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view}
+      {workFolder ? <WorkPage folder={workFolder} detail={workDetail.detail} summary={workSummaries.summaries[workFolder.id]} thumbnails={thumbnailUrls}
+        onVisibleThumbnails={onVisibleEntriesChange} collectionNames={collectionLabels} currentCollectionId={collections.activeId}
+        onPlay={(id, autoResume) => { const entry = workDetail.detail?.videos.find((video) => video.entry.id === id)?.entry; if (entry) onOpenMedia?.(entry, autoResume); }} onReveal={() => onRevealEntry?.(workFolder)} onRevealEntry={(entry) => onRevealEntry?.(entry)} onOpenOther={(entry) => { if (entry.category === "video") onOpenMedia?.(entry); else onOpenEntry?.(entry); }} onDownload={() => onDownload?.([workFolder])} onAdd={() => setPicker([workFolder.id])} onOpenStill={(entry) => onOpenEntry?.(entry)} onSetCover={(id) => { if (worksPort) void worksPort.setWorkCover({ expectedSessionId: sessionId, folderId: workFolder.id, imageEntryId: id }).then(() => { workDetail.refresh(); workSummaries.refreshAffected([workFolder.id]); }).catch(() => setError("设置封面失败")); }} onRemove={() => void collections.removeItems(collections.activeId!, [workFolder.id]).then(() => { route.truncate(trail.length); void collections.refreshItems(); }).catch(() => setError("移出合集失败"))} onAlsoIn={(id) => { collections.setActiveId(id); setSelected([]); }} />
+        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}><FolderBrowse entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} onOpen={openRoutedEntry} onSelect={openSelection} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { setSelected([entry.id]); setContext({ anchor, x, y }); }} /><div ref={folderListing?.tailRef} aria-hidden="true" /></div>
+        : collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>还没有本地合集</h2><p>创建合集，开始整理你的项目。</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>新建合集</Button><Button variant="secondary" onClick={onNavigateFiles}>去全部文件挑选</Button></div>
+        : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls} onOpen={(id) => collections.setActiveId(id)} />
+        : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title={filter ? "没有匹配的项目" : "这个合集还是空的"} description={filter ? "试试其他名称。" : "在全部文件或搜索结果中右键任意文件，选择「加入合集」即可归类到这里。"} />
+        : view === "grid" ? <PosterWall entries={visibleEntries} summaries={workSummaries.summaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = workSummaries.summaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={openSelection} onContext={(entry, anchor, x, y) => { setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
         labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, colAddedAt: "加入时间", folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
-        onSelect={(id, modifiers) => setSelected((old) => modifiers.additive ? old.includes(id) ? old.filter((value) => value !== id) : [...old, id] : [id])}
-        onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (!found) return; if (onOpenEntry) onOpenEntry(found); else onOpenMedia?.(found); }}
+        onSelect={(id, modifiers) => openSelection(id, modifiers.additive)}
+        onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (found) openRoutedEntry(found); }}
         thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
         onItemDragStart={(event, entryId) => treeDrag.start(event, { kind: "entries", entryIds: selected.includes(entryId) ? selected : [entryId] })}
         onThumbnailError={onThumbnailError}
         onContext={(entry, anchor, x, y) => { if (!selected.includes(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
     </section>
-    {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={onOpenEntry ?? onOpenMedia} onDownload={onDownload} onShare={onShare} onReveal={onRevealEntry} onBatchRename={openBatchRename}
-      onRemove={() => void remove()} onAdd={() => setPicker(selected)} onTrash={trashPort?.moveToTrash ? () => setConfirm(true) : undefined}
+    {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={openRoutedEntry} onDownload={onDownload} onShare={onShare} onReveal={onRevealEntry} onBatchRename={openBatchRename}
+      onRemove={!routeFolder ? () => void remove() : undefined} onAdd={() => setPicker(selected)} onTrash={trashPort?.moveToTrash ? () => setConfirm(true) : undefined}
       onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
     {picker && <CollectionPickerDialog port={port} sessionId={sessionId} accountKey={accountLabel ?? sessionId} entryIds={picker} onClose={() => setPicker(null)} onSaved={(changedIds) => {
       void collections.refreshItems(); void collections.refreshTree();

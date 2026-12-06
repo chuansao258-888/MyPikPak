@@ -1,0 +1,251 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const collection = "私人影库";
+const film = "电影作品 02";
+const stage = (page: Page) => page.locator(".mp-cinema-stage");
+const heading = (page: Page, name: string) => stage(page).getByRole("heading", { name, exact: true, level: 1 });
+const back = (page: Page) => stage(page).getByRole("button", { name: "返回", exact: true });
+const shelf = (page: Page, name = collection) => stage(page).getByRole("button", { name: new RegExp(`^${name} .*部作品`) });
+
+async function start(page: Page, width: number, params = "") {
+  await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1${params}`, { timeout: 12_000 });
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await expect(heading(page, "我的影库")).toBeVisible();
+  await expect(shelf(page)).toBeVisible();
+}
+
+async function wall(page: Page) {
+  await shelf(page).click();
+  await expect(heading(page, collection)).toBeVisible();
+  await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
+}
+
+async function openPoster(page: Page, title = film) {
+  await page.locator(".mp-work-poster-title").getByText(title, { exact: true }).dblclick();
+  await expect(heading(page, title)).toBeVisible();
+}
+
+async function openPlain(page: Page, nested = false) {
+  await stage(page).getByLabel("在合集中筛选").fill("普通资料夹");
+  await openPoster(page, "普通资料夹");
+  if (nested) {
+    await stage(page).getByRole("option", { name: /嵌套资料夹/ }).dblclick();
+    await expect(heading(page, "嵌套资料夹")).toBeVisible();
+  }
+}
+
+async function screenshot(page: Page, view: string, width: number, variant = "") {
+  await expect(page.getByText("已登录", { exact: true })).toBeHidden();
+  // C3UI-F17: capture only after viewport thumbnails resolved or a tinted placeholder is showing.
+  await page.waitForFunction(() => {
+    const notWhite = (element: Element) => {
+      const background = getComputedStyle(element).backgroundColor;
+      return background !== "rgba(0, 0, 0, 0)" && background !== "rgb(255, 255, 255)";
+    };
+    const posterReady = (element: Element) => Boolean(element.querySelector("img"))
+      || ((element.classList.contains("mp-work-poster--folder")
+        || element.classList.contains("mp-work-poster--tint")
+        || element.classList.contains("mp-work-poster--frame")) && notWhite(element));
+    const stillReady = (element: Element) => Boolean(element.querySelector("img"))
+      || (Boolean(element.querySelector(".mp-work-still-placeholder")) && notWhite(element));
+    const fanReady = (element: Element) => Boolean(element.querySelector("img"))
+      || (element.classList.contains("mp-cinema-fan-placeholder") && notWhite(element));
+    return [...document.querySelectorAll(".mp-cinema-stage .mp-work-poster")].every(posterReady)
+      && [...document.querySelectorAll(".mp-cinema-stage .mp-work-stills button")].every(stillReady)
+      && [...document.querySelectorAll(".mp-cinema-fan > span")].every(fanReady);
+  }, undefined, { timeout: 8000 });
+  await page.screenshot({ path: `test-results/col3-${view}-${width}${variant ? "-" + variant : ""}.png`, animations: "disabled", timeout: 10_000 });
+}
+
+for (const width of [1440, 980]) {
+  test(`col_3a_open_work_folder_stays_in_collection at ${width}`, async ({ page }) => {
+    await start(page, width);
+    const card = shelf(page);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("18 部作品");
+    await expect(card.locator(".mp-cinema-fan img")).toHaveCount(3);
+    if (width === 1440) {
+      await expect(page.getByRole("tree", { name: "合集树" })).toBeVisible();
+      const placeholder = await stage(page).locator(".mp-cinema-fan-placeholder").first().evaluate((element) => getComputedStyle(element).backgroundColor);
+      expect(placeholder).not.toBe("rgb(255, 255, 255)");
+    }
+    await screenshot(page, "overview", width);
+    await card.click();
+    await expect(page.locator(".mp-work-poster img").first()).toBeVisible();
+    await screenshot(page, "wall", width);
+    const toggleRight = await stage(page).locator(".mp-view-toggle").evaluate((element) => element.getBoundingClientRect().right);
+    const contentRight = await stage(page).evaluate((element) => element.getBoundingClientRect().right - parseFloat(getComputedStyle(element).paddingRight));
+    expect(toggleRight).toBeLessThanOrEqual(contentRight + 0.5);
+    await openPoster(page);
+    await expect(page.getByRole("heading", { name: "视频" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "剧照" })).toBeVisible();
+    await expect(stage(page).getByRole("navigation", { name: "合集路径" })).toContainText("私人影库");
+    await expect(stage(page).getByLabel("在合集中筛选")).toHaveCount(0);
+    await expect(stage(page).getByRole("button", { name: "列表视图" })).toHaveCount(0);
+    await expect(stage(page).locator(".mp-work-cover img")).toBeVisible();
+    const stageBox = await stage(page).boundingBox();
+    const glowBox = await stage(page).locator(".mp-work-glow").boundingBox();
+    expect(glowBox!.x).toBeCloseTo(stageBox!.x, 0);
+    expect(glowBox!.y).toBeCloseTo(stageBox!.y, 0);
+    expect(glowBox!.width).toBeCloseTo(stageBox!.width, 0);
+    expect(glowBox!.height).toBeCloseTo(460, 0);
+    if (width === 1440) await expect(stage(page).locator(".mp-work-reel-numbers").first()).toBeVisible();
+    else await expect(stage(page).locator(".mp-work-reel-numbers").first()).toBeHidden();
+    await screenshot(page, "work", width);
+    await page.evaluate(() => window.previewDriveChangeTest?.emitForFolder?.("col3-work-2"));
+    await expect(page.getByRole("heading", { name: "电影作品 02" })).toBeVisible();
+  });
+}
+
+for (const variant of ["t100", "t0", "l60b24", "washi", "rt"]) {
+  test(`UI-R67d ${variant} appearance on wall and work`, async ({ page }) => {
+    await start(page, 1440, variant === "rt" ? "&rt=1" : "");
+    if (variant !== "rt") {
+      await page.getByRole("button", { name: "设置", exact: true }).click();
+      const settings = page.getByRole("dialog", { name: "设置" });
+      await settings.getByRole("button", { name: "外观" }).click();
+      const slider = async (name: string, value: string) => {
+        const control = settings.getByRole("slider", { name });
+        await control.fill(value);
+        await control.dispatchEvent("change");
+        await expect(control).toHaveValue(value);
+      };
+      if (variant === "t100" || variant === "t0") await slider("界面透明度", variant.slice(1));
+      if (variant === "l60b24") {
+        await slider("背景亮度", "60");
+        await slider("背景模糊", "24");
+      }
+      if (variant === "washi") {
+        const tile = settings.getByRole("button", { name: "金箔和纸" });
+        await tile.click();
+        await expect(tile).toHaveAttribute("aria-pressed", "true");
+      }
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
+    }
+    await wall(page);
+    await expect(stage(page).locator(".mp-work-poster img").first()).toBeVisible();
+    await screenshot(page, "wall", 1440, variant);
+    await openPoster(page);
+    await expect(stage(page).locator(".mp-work-cover img")).toBeVisible();
+    if (variant === "rt") await expect(stage(page).locator(".mp-work-glow")).toBeHidden();
+    else await expect(stage(page).locator(".mp-work-glow")).toHaveCSS("opacity", "0.34");
+    await screenshot(page, "work", 1440, variant);
+  });
+}
+
+test("col_3a_route_keyed_by_collection", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await openPlain(page);
+  const tree = page.getByRole("tree", { name: "合集树" });
+  await tree.getByRole("button", { name: "演员", exact: true }).click();
+  await expect(heading(page, "演员")).toBeVisible();
+  await tree.getByRole("button", { name: collection, exact: true }).click();
+  await expect(heading(page, collection)).toBeVisible();
+  await expect(stage(page).getByRole("navigation")).not.toContainText("普通资料夹");
+});
+
+test("col_3a_back_pops_trail_then_collection", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await openPlain(page, true);
+  await page.goBack({ timeout: 8000 });
+  await expect(heading(page, "普通资料夹")).toBeVisible();
+  await back(page).click();
+  await expect(heading(page, collection)).toBeVisible();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(heading(page, "我的影库")).toBeVisible();
+  await wall(page);
+  await page.goBack({ timeout: 8000 });
+  await expect(heading(page, "我的影库")).toBeVisible();
+});
+
+test("col_3a_trashed_or_moved_trail_truncates", async ({ page }) => {
+  for (const change of [{ trashed: true }, { parent: null }]) {
+    await start(page, 1440);
+    await wall(page);
+    await openPlain(page, true);
+    await page.evaluate((input) => window.previewDriveChangeTest?.changeCinemaFolder?.("col3-nested", input), change);
+    await expect(heading(page, "普通资料夹")).toBeVisible();
+    await expect(stage(page).getByText("该文件夹已移动或删除")).toBeVisible();
+    await expect(stage(page).getByRole("navigation")).not.toContainText("嵌套资料夹");
+  }
+});
+
+test("col_3a_renamed_trail_updates", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await openPlain(page, true);
+  await page.evaluate(() => window.previewDriveChangeTest?.changeCinemaFolder?.("col3-plain", { name: "新资料夹" }));
+  await expect(stage(page).getByRole("navigation")).toContainText("新资料夹");
+  await expect(heading(page, "嵌套资料夹")).toBeVisible();
+  await expect(stage(page).getByText("该文件夹已移动或删除")).toHaveCount(0);
+});
+
+test("col_3a_route_change_clears_selection_focuses_title", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  const poster = page.locator(".mp-work-poster-title").getByText(film, { exact: true });
+  await poster.click();
+  await expect(poster.locator("xpath=ancestor::article")).toHaveAttribute("aria-selected", "true");
+  await openPoster(page);
+  await expect(heading(page, film)).toBeFocused();
+  await back(page).click();
+  await expect(heading(page, collection)).toBeFocused();
+  await expect(stage(page).locator("[aria-selected=true]")).toHaveCount(0);
+});
+
+test("col_3a_reveal_still_navigates_files", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await openPoster(page);
+  await stage(page).getByRole("button", { name: "打开剧照 剧照 01.jpg" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "打开所在文件夹" }).click();
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /剧照 01.jpg/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("col_3c_also_in_navigates", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await openPoster(page);
+  await stage(page).getByRole("button", { name: "演员 / 周屿" }).click();
+  await expect(heading(page, "周屿")).toBeVisible();
+});
+
+test("col_3e_view_toggle_persists", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  await stage(page).getByRole("button", { name: "列表视图" }).click();
+  await back(page).click();
+  await shelf(page, "演员").click();
+  await expect(stage(page).getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
+  await back(page).click();
+  await wallFromShelf(page);
+  await expect(stage(page).getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+});
+
+async function wallFromShelf(page: Page) {
+  await shelf(page).click();
+  await expect(heading(page, collection)).toBeVisible();
+}
+
+test("col_3e_revisit_wall_zero_thumbnail_requests", async ({ page }) => {
+  await start(page, 1440);
+  await wallFromShelf(page);
+  const firstPoster = stage(page).locator(".mp-work-poster").first();
+  await expect(firstPoster.locator("img")).toBeVisible();
+  const before = await page.evaluate(() => window.previewDriveTest!.thumbnailCalls.length);
+  expect(before).toBeGreaterThan(0);
+  await back(page).click();
+  await expect(heading(page, "我的影库")).toBeVisible();
+  await wallFromShelf(page);
+  await expect(firstPoster.locator("img")).toBeVisible();
+  await page.waitForFunction(() => document.querySelectorAll(".mp-work-poster img").length >= 8, undefined, { timeout: 5000 });
+  expect(await page.evaluate(() => window.previewDriveTest!.thumbnailCalls.length)).toBe(before);
+});

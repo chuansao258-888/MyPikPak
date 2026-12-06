@@ -29,6 +29,13 @@ export interface VirtualWindow {
   columns: number;
   rowHeight: number;
   rowGap: number;
+  visibleStartRow?: number;
+  visibleEndRow?: number;
+}
+
+interface MeasuredWindow extends VirtualWindow {
+  visibleStartRow: number;
+  visibleEndRow: number;
 }
 
 function getFallbackGridColumns(): number {
@@ -114,20 +121,24 @@ export function computeVirtualWindow(
   containerEl: HTMLElement | null,
   listEl: HTMLElement | null,
   scrollContainer: HTMLElement | null,
-): VirtualWindow {
+  options?: { rowHeight?: number; overscanViewport?: boolean },
+): MeasuredWindow {
   const metrics = readLayoutMetrics(viewMode, containerEl, listEl);
+  if (options?.rowHeight) metrics.rowHeight = options.rowHeight;
   const totalRows = Math.ceil(itemCount / metrics.columns);
   if (totalRows === 0) {
-    return { startRow: 0, endRow: -1, ...metrics };
+    return { startRow: 0, endRow: -1, visibleStartRow: 0, visibleEndRow: -1, ...metrics };
   }
   const stride = metrics.rowHeight + metrics.rowGap;
-  const overscan = viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
   const bounds = computeViewportBounds(scrollContainer, listEl);
+  const overscan = options?.overscanViewport ? Math.ceil(bounds.height / stride) : viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
   const visibleStart = Math.max(0, Math.floor(bounds.top / stride));
   const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, bounds.bottom - 1) / stride));
   return {
     startRow: Math.max(0, visibleStart - overscan),
     endRow: Math.min(totalRows - 1, visibleEnd + overscan),
+    visibleStartRow: visibleStart,
+    visibleEndRow: visibleEnd,
     ...metrics,
   };
 }
@@ -139,6 +150,9 @@ export interface UseVirtualRowsOptions {
   viewMode: CollectionViewMode;
   containerRef: RefObject<HTMLDivElement | null>;
   listBodyRef: RefObject<HTMLDivElement | null>;
+  rowHeight?: number;
+  overscanViewport?: boolean;
+  scrollSelector?: string;
 }
 
 export function useVirtualRows({
@@ -148,23 +162,26 @@ export function useVirtualRows({
   viewMode,
   containerRef,
   listBodyRef,
+  rowHeight,
+  overscanViewport,
+  scrollSelector = ".mp-content-scroll",
 }: UseVirtualRowsOptions) {
   const wasActiveRef = useRef(active);
   const itemCountRef = useRef(itemCount);
   itemCountRef.current = itemCount;
 
   const [windowState, setWindowState] = useState<VirtualWindow>(() =>
-    computeVirtualWindow(itemCount, viewMode, null, null, null),
+    computeVirtualWindow(itemCount, viewMode, null, null, null, { rowHeight, overscanViewport }),
   );
 
   const getListElement = useCallback(
-    () => (viewMode === "grid" ? containerRef.current : listBodyRef.current),
-    [containerRef, listBodyRef, viewMode],
+    () => (viewMode === "grid" && !overscanViewport ? containerRef.current : listBodyRef.current),
+    [containerRef, listBodyRef, viewMode, overscanViewport],
   );
 
   const getScrollContainer = useCallback(() => {
-    return containerRef.current?.closest<HTMLElement>(".mp-content-scroll") ?? null;
-  }, [containerRef]);
+    return containerRef.current?.closest<HTMLElement>(scrollSelector) ?? null;
+  }, [containerRef, scrollSelector]);
 
   const syncWindow = useCallback(() => {
     const listEl = getListElement();
@@ -175,6 +192,7 @@ export function useVirtualRows({
       containerRef.current,
       listEl,
       scrollContainer,
+      { rowHeight, overscanViewport },
     );
     setWindowState((prev) =>
       prev.startRow === next.startRow
@@ -182,10 +200,11 @@ export function useVirtualRows({
       && prev.columns === next.columns
       && prev.rowHeight === next.rowHeight
       && prev.rowGap === next.rowGap
+      && (!overscanViewport || prev.visibleStartRow === next.visibleStartRow && prev.visibleEndRow === next.visibleEndRow)
         ? prev
         : next,
     );
-  }, [containerRef, getListElement, getScrollContainer, viewMode]);
+  }, [containerRef, getListElement, getScrollContainer, viewMode, rowHeight, overscanViewport]);
 
   useLayoutEffect(() => {
     const reactivating = !wasActiveRef.current && active;
@@ -234,6 +253,8 @@ export function useVirtualRows({
   return {
     startIndex,
     endIndex,
+    visibleStartIndex: (windowState.visibleStartRow ?? windowState.startRow) * windowState.columns,
+    visibleEndIndex: Math.min(itemCount - 1, ((windowState.visibleEndRow ?? windowState.endRow) + 1) * windowState.columns - 1),
     spacerStyle,
     setWindowState,
     getListElement,

@@ -34,6 +34,7 @@ export interface FileListLabels {
 
 export interface FileListProps {
   items: readonly CollectionEntry[];
+  scrollSelector?: string;
   active?: boolean;
   restoreScrollTop?: number | null;
   selectedIds: readonly string[];
@@ -64,6 +65,7 @@ export interface FileListProps {
 
 export function FileList({
   items,
+  scrollSelector,
   active = true,
   restoreScrollTop,
   selectedIds,
@@ -124,6 +126,7 @@ export function FileList({
     getScrollContainer,
   } = useVirtualRows({
     itemCount: items.length,
+    scrollSelector,
     active,
     restoreScrollTop,
     viewMode,

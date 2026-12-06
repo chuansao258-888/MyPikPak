@@ -31,7 +31,9 @@ import type { SettingsPort } from "../../../src/features/settings";
 import { createSyntheticAccountPort, type PreviewAccountQuotaHandle } from "../account";
 import type { AccountPort } from "../../../src/features/account";
 import type { CollectionsPort } from "../../../src/domain/collections";
+import type { CollectionWorksPort } from "../../../src/domain/collectionWorks";
 import { createSyntheticCollections } from "../collections";
+import { createSyntheticCollectionWorks, seedCinemaRecords } from "../collectionWorks";
 import type { DuplicatesPort } from "../../../src/domain/duplicates";
 import { createSyntheticDuplicatesPort } from "../duplicates";
 import {
@@ -45,6 +47,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   sessionPort: SessionPort;
   drivePort: DrivePort;
   collectionsPort: CollectionsPort;
+  collectionWorksPort: CollectionWorksPort;
   duplicatesPort?: DuplicatesPort;
   transferPort: TransferPort;
   canDownload: boolean;
@@ -64,7 +67,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   accountPort?: AccountPort;
   accountQuotaTest?: PreviewAccountQuotaHandle;
   tarNameManagedByServer: boolean;
-  driveChangeTest?: { emitForRoot: () => void };
+  driveChangeTest?: {
+    emitForRoot: () => void;
+    emitForFolder?: (folderId: string) => void;
+    changeCinemaFolder?: (folderId: string, change: { trashed?: boolean; parent?: string | null; name?: string }) => void;
+  };
 } {
   const sessionState = { attemptCounter: 0, activeTimers: new Map<string, number[]>(), authAttempts: 0, activeSessionId: null as string | null, attemptCallbacks: new Map<string, SessionStartCallbacks>(), phoneWrongCodeUsed: false };
   const faultState = createDriveFaultState();
@@ -137,7 +144,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
   const duplicatesPreview = options.scenario === "duplicates";
-  const account = m7bPreview || duplicatesPreview
+  const appearancePreview = m7bPreview || duplicatesPreview || options.scenario === "col3-cinema";
+  const account = appearancePreview
     ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
     : undefined;
   const brnPreview = options.scenario === "brn";
@@ -149,6 +157,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
+  const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port);
   if (options.scenario === "col-r10") {
     const listTree = collections.port.listTree.bind(collections.port);
     let seeded = false;
@@ -160,6 +169,23 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         const known = records.some((row) => row.account === accountFor(input.expectedSessionId) && row.entry.id === "fixture-doc-1") ? ["fixture-doc-1"] : [];
         await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...known, "col-r10-unknown"], addCollectionIds: [unknownCol.collectionId], removeCollectionIds: [] });
         await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...known, "col-r10-missing"], addCollectionIds: [missingCol.collectionId], removeCollectionIds: [] });
+      }
+      return listTree(input);
+    };
+  }
+  if (options.scenario === "col3-cinema") {
+    const listTree = collections.port.listTree.bind(collections.port);
+    let seeded = false;
+    collections.port.listTree = async (input) => {
+      if (!seeded) {
+        seeded = true;
+        const account = accountFor(input.expectedSessionId);
+        const { works, plain, loose } = seedCinemaRecords(account, records, Boolean(options.cinemaLarge));
+        const library = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "私人影库" });
+        const actors = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "演员" });
+        const actor = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "周屿", parentId: actors.collectionId });
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...works, plain, loose], addCollectionIds: [library.collectionId], removeCollectionIds: [] });
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: works[1] ? [works[1]] : [], addCollectionIds: [actor.collectionId], removeCollectionIds: [] });
       }
       return listTree(input);
     };
@@ -205,24 +231,36 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const search = options.scenario === "m7a" || m7bPreview || brnPreview
     ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs)
     : undefined;
-  const settingsPort = m7bPreview
+  const settingsPort = m7bPreview || options.scenario === "col3-cinema"
     ? createSyntheticSettingsPort(options.settingsMode)
     : undefined;
   const accountPort = account?.port;
   const duplicatesPort = duplicatesPreview ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
   return {
-    sessionPort, drivePort, collectionsPort: collections.port, duplicatesPort, transferPort, canDownload, trashPort,
+    sessionPort, drivePort, collectionsPort: collections.port, collectionWorksPort: collectionWorks, duplicatesPort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
     tarNameManagedByServer: false,
-    ...(options.scenario === "drive-events" ? { driveChangeTest: { emitForRoot: () => {
+    ...(options.scenario === "drive-events" || options.scenario === "col3-cinema" ? { driveChangeTest: { emitForRoot: () => {
       const account = accountFor(driveSession.current);
       records.push({ account, parent: null, entry: {
         id: "drive-event-new", name: "事件新增文件.txt", kind: "file", category: "doc", sizeBytes: 128,
         modifiedAt: "2026-11-28T01:00:00Z", starred: false,
       } });
       for (const send of changeSubscribers) send({ accountScope: account, parents: [null], facets: [] });
+    }, emitForFolder: (folderId) => { const account = accountFor(driveSession.current); for (const send of changeSubscribers) send({ accountScope: account, parents: [folderId], facets: [] }); },
+    changeCinemaFolder: (folderId, change) => {
+      const account = accountFor(driveSession.current);
+      const row = records.find((record) => record.account === account && record.entry.id === folderId);
+      if (!row) return;
+      const parents = [row.parent, row.entry.id];
+      if (change.trashed) records.splice(records.indexOf(row), 1);
+      else {
+        if (change.parent !== undefined) row.parent = change.parent;
+        if (change.name !== undefined) row.entry.name = change.name;
+      }
+      for (const send of changeSubscribers) send({ accountScope: account, parents, facets: [] });
     } } } : {}),
     ...(uploadsPreview ? syntheticUploads(transferPort, accountFor, options.scenario === "m5a-upload-recovery") : {}),
     ...(cloudPort ? { cloudPort } : {}),

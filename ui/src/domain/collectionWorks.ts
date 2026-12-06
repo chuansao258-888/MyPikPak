@@ -1,0 +1,19 @@
+import type { DriveEntry } from "./drive";
+
+export type WorkCoverage = "complete" | "partial" | "none";
+export interface WorkCover { entryId: string; modifiedAt: string | null; source: "manual" | "auto" | "videoFrame" }
+export interface WorkResume { entryId: string; positionMs: number; durationMs: number | null }
+export interface WorkSummary {
+  folderId: string; coverage: WorkCoverage; isWork: boolean; videoCount: number; imageCount: number;
+  subtitleCount: number; countsTruncated: boolean; cover: WorkCover | null; firstVideoId: string | null; resume: WorkResume | null;
+}
+export interface WorkVideo { entry: DriveEntry; subtitleEntryIds: string[]; history: { positionMs: number; durationMs: number | null; status: string } | null }
+export interface WorkDetail {
+  folderId: string; coverage: WorkCoverage; cover: WorkCover | null; totalSizeBytes: number;
+  videos: WorkVideo[]; stills: DriveEntry[]; subfolders: DriveEntry[]; others: DriveEntry[]; alsoIn: string[];
+}
+export interface CollectionWorksPort {
+  workSummaries(input: { expectedSessionId: string; folderIds: string[] }): Promise<WorkSummary[]>;
+  workDetail(input: { expectedSessionId: string; folderId: string }): Promise<WorkDetail>;
+  setWorkCover(input: { expectedSessionId: string; folderId: string; imageEntryId: string | null }): Promise<{ cover: WorkCover | null }>;
+}

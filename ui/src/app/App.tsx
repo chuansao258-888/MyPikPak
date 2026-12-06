@@ -52,7 +52,7 @@ export function App({
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
   windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
-  clipboardPort, collectionsPort, duplicatesPort,
+  clipboardPort, collectionsPort, collectionWorksPort, duplicatesPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -212,7 +212,7 @@ export function App({
     [onPlayHistoryEntry, workspacePlayback, mediaFeedback.openMediaEntry],
   );
   const handleOpenMedia = useMemo(
-    () => (workspacePlayback ? (entry: { id: string; name: string; category: string }) => { void mediaFeedback.openMediaEntry(entry.id, false, entry.category); } : undefined),
+    () => (workspacePlayback ? (entry: { id: string; name: string; category: string }, autoResume = false) => { void mediaFeedback.openMediaEntry(entry.id, autoResume, entry.category); } : undefined),
     [workspacePlayback, mediaFeedback.openMediaEntry],
   );
   const backToSearch = useMemo(() => (
@@ -354,6 +354,7 @@ export function App({
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
           collectionsPort={collectionsPort}
+          collectionWorksPort={collectionWorksPort}
           duplicatesPort={duplicatesPort}
           duplicatesScope={duplicatesFlow.scope}
           onOpenDuplicates={duplicatesFlow.open}

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Icon, IconButton, PageHeader, type CollectionViewMode } from "../../../components";
+import { Icon, IconButton, type CollectionViewMode } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionSortDirection, CollectionSortField } from "../collectionItems";
-import { CollectionBreadcrumb } from "./CollectionBreadcrumb";
 import { ChildCollectionStrip } from "./ChildCollectionStrip";
+import { collectionPath } from "../collectionPath";
 
 interface Props {
   tree: CollectionNode[]; activeId: string | null; view: CollectionViewMode;
@@ -11,28 +11,53 @@ interface Props {
   onView: (view: CollectionViewMode) => void; onFilter: (value: string) => void;
   onSort: (field: CollectionSortField, direction: CollectionSortDirection) => void;
   onIncludeDescendants: (value: boolean) => void; onSelect: (id: string) => void; children?: ReactNode;
+  onOverview: () => void; onBack: () => void;
+  trail: readonly { id: string; name: string }[]; onTrail: (index: number) => void;
+  work: { id: string; name: string } | null;
+  workCount: number;
+  folderCount?: number;
   treeCollapsed?: boolean; onShowTree?: () => void;
   childPreviews?: ReadonlyMap<string, readonly string[]>;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, children, treeCollapsed, onShowTree, childPreviews }: Props) {
+export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
-  return <>
-    <PageHeader leading={treeCollapsed ? <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" title="显示合集树（Ctrl+Shift+B）" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button> : undefined}
-      title={activeId ? <CollectionBreadcrumb tree={tree} activeId={activeId} onSelect={onSelect} /> : "全部合集"}
-      meta={activeId ? undefined : "本地多级合集，不修改云盘目录结构"}
-      controls={<div className="mp-view-toggle mp-lit">
-        <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}><Icon name="grid" size={16} /></IconButton>
-        <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}><Icon name="list" size={16} /></IconButton>
-      </div>} />
-    {activeId && <div className="mp-collection-local-controls">
+  const path = collectionPath(tree, activeId);
+  const workOpen = Boolean(work);
+  const showControls = Boolean(activeId && !trail.length && !workOpen);
+  const showViewToggle = Boolean(activeId && !trail.length && !workOpen);
+  const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? "我的影库";
+  const meta = !activeId
+    ? `${tree.filter((node) => node.parentId === null).length} 个合集，${workCount} 部作品`
+    : trail.length
+      ? `${folderCount} 个项目`
+      : `${workCount} 部作品`;
+  return <header className="mp-cinema-header">
+    <div className="mp-work-route-bar">
+      {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}
+      {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button>}
+      <nav className="mp-collection-breadcrumb" aria-label="合集路径">
+        <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>全部合集</button>
+        {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}
+        {trail.map((entry, index) => <span key={entry.id}><span aria-hidden="true"> / </span><button type="button" aria-current={!workOpen && index === trail.length - 1 ? "page" : undefined} onClick={() => onTrail(index)}>{entry.name}</button></span>)}
+        {work && <span><span aria-hidden="true"> / </span><button type="button" aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</button></span>}
+      </nav>
+    </div>
+    {!workOpen && <div className="mp-cinema-title"><h1 tabIndex={-1}>{title}</h1>
+      <span className="mp-cinema-meta">{meta}</span>
+      {showViewToggle && <div className="mp-view-toggle mp-cinema-view-toggle mp-lit">
+        <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}>海报</IconButton>
+        <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}>列表</IconButton>
+      </div>}
+    </div>}
+    {showControls && <div className="mp-collection-local-controls">
       <input aria-label="在合集中筛选" placeholder="筛选名称" value={filter} onChange={(event) => onFilter(event.target.value)} />
       <label>排序<select aria-label="合集排序" value={`${sortField}-${sortDirection}`} onChange={(event) => sort(event.target.value)}>
         <option value="addedAt-desc">加入时间（新到旧）</option><option value="addedAt-asc">加入时间（旧到新）</option><option value="name-asc">名称（升序）</option><option value="name-desc">名称（降序）</option><option value="size-asc">大小（升序）</option><option value="size-desc">大小（降序）</option><option value="modifiedAt-desc">修改时间（新到旧）</option><option value="modifiedAt-asc">修改时间（旧到新）</option>
       </select></label>
       <label><input type="checkbox" checked={includeDescendants} onChange={(event) => onIncludeDescendants(event.target.checked)} />包含子合集内容</label>
     </div>}
-    {activeId && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
+    {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
     {children}
-  </>;
+  </header>;
 }

@@ -458,7 +458,8 @@ it("brn_08_files_search_collections_update", async () => {
   const collections = render(<CollectionsPage port={portImpl} sessionId="s"
     drivePort={{ getEntry: async ({ entryId }) => file(entryId, `${entryId}.txt`) }}
     onPublishFeedback={vi.fn()} onBatchRename={collectionsOnBatch} />);
-  fireEvent.click(await screen.findByRole("button", { name: "合集" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "合集" }));
+  fireEvent.click(await screen.findByRole("button", { name: "列表视图" }));
   const collectionOptions = await within(await screen.findByRole("listbox", { name: "文件与文件夹列表" })).findAllByRole("option");
   fireEvent.click(collectionOptions[0]!);
   fireEvent.click(collectionOptions[1]!, { ctrlKey: true });

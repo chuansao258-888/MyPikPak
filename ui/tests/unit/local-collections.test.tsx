@@ -28,7 +28,7 @@ async function setup() {
 it("col_1c_tree_navigation_and_media_open", async () => {
   const { port } = await setup(); const open = vi.fn();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onOpenMedia={open} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.doubleClick(await screen.findByRole("option", { name: new RegExp(doc.name) }));
   expect(open).toHaveBeenCalledWith(doc);
 });
@@ -46,7 +46,7 @@ it("col_1d_multi_collection_picker_assigns_once", async () => {
 it("col_2a_empty_delete_undo", async () => {
   const fake = createSyntheticCollections(() => "account", () => null); const node = await fake.port.create({ expectedSessionId: "s", name: "空" }); const feedback = vi.fn();
   render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onPublishFeedback={feedback} />);
-  await screen.findByRole("button", { name: "空" }); fireEvent.click(screen.getByRole("button", { name: "空 操作" })); fireEvent.click(await screen.findByRole("menuitem", { name: "删除合集" }));
+  await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "空" }); fireEvent.click(screen.getByRole("button", { name: "空 操作" })); fireEvent.click(await screen.findByRole("menuitem", { name: "删除合集" }));
   await waitFor(() => expect(feedback).toHaveBeenCalledWith("已删除合集", "check", expect.objectContaining({ label: "撤销" }), expect.any(Function)));
   const action = feedback.mock.calls.at(-1)![2] as { onClick: () => void }; await act(async () => action.onClick());
   expect((await fake.port.listTree({ expectedSessionId: "s" })).map((item) => item.collectionId)).toContain(node.collectionId);
@@ -103,7 +103,7 @@ it("col_2h_drawer_below_1024", async () => {
 it("col_2h_breadcrumb_usable_when_collapsed", async () => {
   const fake = createSyntheticCollections(() => "account", () => null); await fake.port.create({ expectedSessionId: "crumb", name: "面包屑" });
   render(<CollectionsPage port={fake.port} sessionId="crumb" drivePort={drivePort()} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "面包屑" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "面包屑" }));
   fireEvent.click(screen.getByRole("button", { name: "收起合集树" }));
   expect(screen.getByRole("navigation", { name: "合集路径" })).toHaveTextContent("面包屑");
   expect(screen.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" })).toBeVisible();
@@ -191,7 +191,7 @@ it("col_2g_stale_membership_result_dropped", async () => {
 it("col_2a_nonempty_delete_confirm_then_undo_restores_tree", async () => {
   const { port, a, b } = await setup(); await port.create({ expectedSessionId: "s", parentId: a.collectionId, name: "子" }); const feedback = vi.fn();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={feedback} />);
-  await screen.findByRole("button", { name: "演员" }); fireEvent.click(screen.getByRole("button", { name: "演员 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "删除合集" }));
+  await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }); fireEvent.click(screen.getByRole("button", { name: "演员 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "删除合集" }));
   fireEvent.click(await screen.findByRole("button", { name: "删除合集" }));
   await waitFor(() => expect(port.listTree({ expectedSessionId: "s" })).resolves.toHaveLength(1));
   const undo = feedback.mock.calls.at(-1)![2] as { onClick: () => void }; await act(async () => undo.onClick());
@@ -227,7 +227,7 @@ it("col_2a_confirm_text_n_and_m", async () => {
 
 it("col_2d_row_menu_replaces_three_buttons", async () => {
   const { port } = await setup(); render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
-  const row = await screen.findByRole("button", { name: "演员" }); const treeRow = row.closest<HTMLElement>(".mp-collection-tree-row")!;
+  const row = await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }); const treeRow = row.closest<HTMLElement>(".mp-collection-tree-row")!;
   expect(within(treeRow).getAllByRole("button")).toHaveLength(2); expect(treeRow.querySelector(".mp-collection-count-slot .mp-collection-count")).toBeTruthy();
   fireEvent.keyDown(row, { key: "F10", shiftKey: true });
   expect(await screen.findByRole("menuitem", { name: "新建子合集" })).toBeInTheDocument(); expect(screen.getByRole("menuitem", { name: "重命名" })).toBeInTheDocument(); expect(screen.getByRole("menuitem", { name: "删除合集" })).toBeInTheDocument();
@@ -262,7 +262,7 @@ it("col_2e_overview_and_single_empty_state", async () => {
   const { rerender } = render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onNavigateFiles={navigate} onPublishFeedback={feedback} />);
   expect(await screen.findByRole("heading", { name: "还没有本地合集" })).toBeInTheDocument(); expect(screen.queryByText("还没有合集")).not.toBeInTheDocument(); fireEvent.click(screen.getByRole("button", { name: "去全部文件挑选" })); expect(navigate).toHaveBeenCalledOnce();
   fireEvent.click(document.querySelector<HTMLElement>(".mp-collection-empty-content button")!); expect(screen.getByRole("textbox", { name: "合集名称" })).toBeInTheDocument();
-  await fake.port.create({ expectedSessionId: "s", name: "root" }); rerender(<CollectionsPage port={fake.port} sessionId="s2" drivePort={drivePort()} onPublishFeedback={feedback} />); expect(await screen.findByRole("button", { name: /root.*0 个项目/ })).toBeInTheDocument();
+  await fake.port.create({ expectedSessionId: "s", name: "root" }); rerender(<CollectionsPage port={fake.port} sessionId="s2" drivePort={drivePort()} onPublishFeedback={feedback} />); await waitFor(() => expect(document.querySelector(".mp-collection-overview")).not.toBeNull()); const overview = document.querySelector<HTMLElement>(".mp-collection-overview")!; expect(within(overview).getByRole("button", { name: /^root 合集$/ })).toBeInTheDocument(); expect(within(overview).queryByText(/0 个项目/)).toBeNull();
 });
 
 it("col_2e_picker_counts_k_of_n", async () => {
@@ -282,7 +282,7 @@ it("col_2e_picker_create_under_highlighted", async () => {
 it("col_1e_remove_from_collection_vs_trash_original", async () => {
   const { port, a, b } = await setup(); const trash = vi.fn(); const feedback = vi.fn();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} trashPort={{ list: vi.fn(), moveToTrash: trash }} onPublishFeedback={feedback} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.click(await screen.findByRole("option", { name: new RegExp(doc.name) }));
   fireEvent.click(screen.getByRole("button", { name: "移出合集" }));
   await waitFor(() => expect(feedback).toHaveBeenCalled());
@@ -295,7 +295,7 @@ it("col_1f_missing_item_cleanup", async () => {
   const { port, a } = await setup();
   await port.setMemberships({ expectedSessionId: "s", entryIds: ["missing"], addCollectionIds: [a.collectionId], removeCollectionIds: [] });
   render(<CollectionsPage port={port} sessionId="s" drivePort={{ ...drivePort(), getEntry: vi.fn().mockRejectedValue({ code: "drive_not_found" }) }} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   expect(await screen.findByText(/云盘中已不存在/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "清理失效项" }));
   await waitFor(() => expect(screen.queryByText(/云盘中已不存在/)).not.toBeInTheDocument());
@@ -306,7 +306,7 @@ it("col_r10_01_index_miss_is_unknown_not_missing", async () => {
   const { port, a } = await setup();
   await port.setMemberships({ expectedSessionId: "s", entryIds: ["private-id"], addCollectionIds: [a.collectionId], removeCollectionIds: [] });
   render(<CollectionsPage port={port} sessionId="s" drivePort={{ ...drivePort(), getEntry: vi.fn().mockRejectedValue({ code: "network" }) }} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   expect(await screen.findByText(/项目名称未知/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "清理失效项" })).not.toBeInTheDocument();
   expect(screen.queryByText(/private-id/)).not.toBeInTheDocument();
@@ -318,7 +318,7 @@ it("col_r10_01_cleanup_removes_only_confirmed_missing", async () => {
   await port.setMemberships({ expectedSessionId: "s", entryIds: ["missing-id", "unknown-id"], addCollectionIds: [a.collectionId], removeCollectionIds: [] });
   const getEntry = vi.fn(({ entryId }: { entryId: string }) => Promise.reject({ code: entryId === "missing-id" ? "not_found" : "network" }));
   render(<CollectionsPage port={port} sessionId="s" drivePort={{ ...drivePort(), getEntry }} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   expect(await screen.findByText(/1 个项目在云盘中已不存在/)).toBeInTheDocument();
   expect(screen.queryByText(/missing-id|unknown-id/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "清理失效项" }));
@@ -330,7 +330,7 @@ it("col_r10_01_notice_has_no_raw_ids", async () => {
   const { port, a } = await setup();
   await port.setMemberships({ expectedSessionId: "s", entryIds: ["raw-secret-id"], addCollectionIds: [a.collectionId], removeCollectionIds: [] });
   render(<CollectionsPage port={port} sessionId="s" drivePort={{ ...drivePort(), getEntry: vi.fn().mockRejectedValue({ code: "drive_not_found" }) }} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   expect(await screen.findByText(/1 个项目在云盘中已不存在/)).toBeInTheDocument();
   expect(screen.queryByText(/raw-secret-id/)).not.toBeInTheDocument();
 });
@@ -375,15 +375,16 @@ it("col_r10_02_open_document_navigates_to_location", async () => {
   expect(deps.openMediaEntry).not.toHaveBeenCalled();
 });
 
-it("col_r10_02_page_delegates_open_to_shared_path", async () => {
+it("col_3a_plain_folder_browses_in_place", async () => {
   const fake = createSyntheticCollections(() => "account", (_account, id) => id === folder.id ? folder : null);
   const a = await fake.port.create({ expectedSessionId: "s", name: "演员" });
   await fake.port.setMemberships({ expectedSessionId: "s", entryIds: [folder.id], addCollectionIds: [a.collectionId], removeCollectionIds: [] });
   const openEntry = vi.fn(); const openMedia = vi.fn();
   render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onOpenMedia={openMedia} onOpenEntry={openEntry} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.doubleClick(await screen.findByRole("option", { name: /旅行/ }));
-  expect(openEntry).toHaveBeenCalledWith(expect.objectContaining({ id: folder.id, kind: "folder" }));
+  await waitFor(() => expect(screen.getByRole("navigation", { name: "合集路径" })).toHaveTextContent("旅行"));
+  expect(openEntry).not.toHaveBeenCalled();
   expect(openMedia).not.toHaveBeenCalled();
 });
 
@@ -431,7 +432,7 @@ it("col_r10_05_delete_parent_resets_active_descendant", async () => {
 it("col_r10_06_context_menu_keyboard_and_escape", async () => {
   const { port } = await setup();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onOpenMedia={vi.fn()} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   const row = await screen.findByRole("option", { name: /说明/ });
   fireEvent.keyDown(row, { key: "F10", shiftKey: true });
   const menu = await screen.findByRole("menu", { name: "条目操作" });
@@ -448,7 +449,7 @@ it("col_r10_06_context_menu_keyboard_and_escape", async () => {
 it("col_r10_07_trash_confirm_is_destructive_with_body", async () => {
   const { port } = await setup(); const trash = vi.fn().mockResolvedValue([]);
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} trashPort={{ moveToTrash: trash }} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
   fireEvent.click(screen.getByRole("button", { name: "删除云盘原文件" }));
   const dialog = await screen.findByRole("dialog");
@@ -476,14 +477,15 @@ it("col_ux_delete_active_collection_leaves_no_residue", async () => {
   const { port } = await setup();
   await port.setMemberships({ expectedSessionId: "s", entryIds: ["unknown"], addCollectionIds: [(await port.listTree({ expectedSessionId: "s" }))[0]!.collectionId], removeCollectionIds: [] });
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
   fireEvent.click(screen.getByRole("button", { name: "演员 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "删除合集" })); fireEvent.click(await screen.findByRole("button", { name: "删除合集" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: /^演员$/ })).not.toBeInTheDocument());
   await waitFor(() => expect(screen.queryByRole("option", { name: /说明/ })).not.toBeInTheDocument());
   expect(screen.queryByText(/项目名称未知/)).not.toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole("button", { name: "移出合集" })).not.toBeInTheDocument());
-  expect(screen.getByText("本地多级合集，不修改云盘目录结构")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "我的影库", level: 1 })).toBeInTheDocument();
+  expect(screen.getByText("1 个合集，0 部作品")).toBeInTheDocument();
 });
 
 it("col_ux_delete_parent_of_active_leaves_no_residue", async () => {
@@ -506,7 +508,7 @@ it("col_ux_delete_parent_of_active_leaves_no_residue", async () => {
 it("col_ux_delete_non_active_preserves_current_collection", async () => {
   const { port } = await setup();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
   fireEvent.click(screen.getByRole("button", { name: "系列 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "删除合集" })); fireEvent.click(await screen.findByRole("button", { name: "删除合集" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: /^系列$/ })).not.toBeInTheDocument());
@@ -517,7 +519,7 @@ it("col_ux_delete_non_active_preserves_current_collection", async () => {
 it("col_ux_selection_bar_is_floating_no_layout_shift", async () => {
   const { port } = await setup();
   const { container } = render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
   expect(container.querySelector('.mp-selection-bar[data-open="true"]')).toBeInTheDocument();
   expect(container.querySelector('.mp-collections-actions')).not.toBeInTheDocument();
@@ -526,7 +528,7 @@ it("col_ux_selection_bar_is_floating_no_layout_shift", async () => {
 it("col_ux_context_menu_offers_download_and_reveal", async () => {
   const { port } = await setup(); const download = vi.fn(); const reveal = vi.fn();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onOpenEntry={vi.fn()} onRevealEntry={reveal} onDownload={download} onShare={vi.fn()} trashPort={{ moveToTrash: vi.fn() }} onPublishFeedback={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
   const menu = await screen.findByRole("menu");
   for (const name of ["打开", "下载", "分享", "打开所在文件夹", "加入合集…", "移出合集", "删除云盘原文件"]) expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
@@ -552,7 +554,7 @@ it("col_ux_download_calls_transfer_port", async () => {
     return <CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onDownload={hub.handleDownload} onPublishFeedback={() => {}} />;
   }
   render(<Harness />);
-  fireEvent.click(await screen.findByRole("button", { name: "演员" }));
+  fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
   fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "下载" }));
   await waitFor(() => expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ entryIds: [doc.id], expectedSessionId: "s", destinationGrant: "grant" })));

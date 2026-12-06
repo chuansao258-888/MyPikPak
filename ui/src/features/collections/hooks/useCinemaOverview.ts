@@ -1,0 +1,30 @@
+import { useEffect, useState } from "react";
+import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
+import type { CollectionWorksPort, WorkSummary } from "../../../domain/collectionWorks";
+import { toCollectionEntry } from "../collectionItems";
+
+export type CinemaShelf = { count: number; posters: ReturnType<typeof toCollectionEntry>[]; workIds?: readonly string[] };
+
+export function useCinemaOverview(port: CollectionsPort, works: CollectionWorksPort | undefined, sessionId: string, roots: CollectionNode[], enabled: boolean) {
+  const [shelves, setShelves] = useState<ReadonlyMap<string, CinemaShelf>>(new Map());
+  useEffect(() => {
+    if (!enabled || !works) return;
+    let live = true;
+    void Promise.all(roots.map(async ({ collectionId }) => {
+      const items = await port.listItems({ expectedSessionId: sessionId, collectionId, includeDescendants: true });
+      const folders = items.filter((item) => item.entry?.kind === "folder").sort((a, b) => b.addedAtMs - a.addedAtMs);
+      const summaries = new Map<string, WorkSummary>();
+      for (let start = 0; live && start < folders.length; start += 500) {
+        const rows = await works.workSummaries({ expectedSessionId: sessionId, folderIds: folders.slice(start, start + 500).map((item) => item.entryId) });
+        for (const row of rows) if (row.isWork) summaries.set(row.folderId, row);
+      }
+      const posters = folders.filter((item) => summaries.has(item.entryId)).slice(0, 3).flatMap((item) => {
+        const cover = summaries.get(item.entryId)?.cover;
+        return cover && item.entry ? [toCollectionEntry({ ...item.entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt })] : [];
+      });
+      return [collectionId, { count: summaries.size, posters, workIds: [...summaries.keys()] }] as const;
+    })).then((rows) => { if (live) setShelves(new Map(rows)); }).catch(() => {});
+    return () => { live = false; };
+  }, [port, works, sessionId, roots, enabled]);
+  return shelves;
+}

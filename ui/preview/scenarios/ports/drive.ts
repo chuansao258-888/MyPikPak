@@ -15,6 +15,7 @@ export function createSyntheticDrivePort(
 ): DrivePort {
   const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
   const pinsByAccount = new Map<string, import("../../../src/features/files/state/types").LocalPin[]>();
+  const cinemaReconciled = new Map<string, number>();
   const drivePort: DrivePort = {
     async listPins(input) { return [...(pinsByAccount.get(accountFor(input.expectedSessionId)) ?? [])]; },
     async pinEntry(input) {
@@ -41,6 +42,28 @@ export function createSyntheticDrivePort(
       if (fault) return fault;
       const entries = directoryEntries(account, input, Boolean(options.geometry), records);
       if (!entries) throw notFound;
+      if (options.scenario === "col3-cinema" && input.parentId?.startsWith("col3-")) {
+        const key = `${account}:${input.parentId}`;
+        const last = cinemaReconciled.get(key);
+        if (input.localOnly || (last !== undefined && Date.now() - last < 30_000)) return { items: entries, nextCursor: null };
+        if (input.cursor === "lr1:preview") {
+          // The scripted provider emits a continuation for each full batch,
+          // including an empty terminal page at the 600-entry boundary.
+          let start = 0;
+          let cursor: number | null = null;
+          for (;;) {
+            const limit = cursor === null ? 100 : 500;
+            const page = entries.slice(start, start + limit);
+            options.driveTest?.cinemaRemotePages?.push({ parentId: input.parentId, cursor, itemCount: page.length });
+            if (page.length < limit) break;
+            start += limit;
+            cursor = start;
+          }
+          cinemaReconciled.set(key, Date.now());
+          return { items: entries, nextCursor: null };
+        }
+        return { items: entries.slice(0, 100), nextCursor: "lr1:preview" };
+      }
       const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
       const start = input.cursor ? Number(input.cursor) : 0;
       const end = start + width;
@@ -69,10 +92,13 @@ export function createSyntheticDrivePort(
       // gate show a realistic thumbnail instead of a stretched 1x1 pixel.
       options.driveTest?.thumbnailCalls?.push(...input.entries);
       const hueOf = (id: string) => [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
-      return input.entries.map((item) => ({
-        entryId: item.entryId,
-        url: item.entryId === "thumb-fail" ? "invalid://broken" : makeSyntheticSvgUrl("", 320, 200, hueOf(item.entryId)),
-      }));
+      return input.entries.map(({ entryId }) => {
+        const cinemaCover = options.scenario === "col3-cinema" ? /^col3-work-(\d+)-cover$/.exec(entryId) : null;
+        const url = cinemaCover
+          ? makeSyntheticSvgUrl("", 240, 360, (184 + Number(cinemaCover[1]) * 137) % 360)
+          : makeSyntheticSvgUrl("", 320, 200, hueOf(entryId));
+        return { entryId, url: entryId === "thumb-fail" ? "invalid://broken" : url };
+      });
     },
     async cancelThumbnails() {
       // No-op in preview mode.

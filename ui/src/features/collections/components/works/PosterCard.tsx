@@ -1,0 +1,46 @@
+import type { DriveEntry } from "../../../../domain/drive";
+import type { WorkSummary } from "../../../../domain/collectionWorks";
+import { Icon } from "../../../../components/Icon";
+
+interface Props { entry: DriveEntry; summary?: WorkSummary; thumbnailUrl?: string; selected: boolean; onOpen: () => void; onPlay: () => void; onSelect: (additive: boolean) => void; onContext: (anchor: HTMLElement, x: number, y: number) => void }
+export function PosterCard({ entry, summary, thumbnailUrl, selected, onOpen, onPlay, onSelect, onContext }: Props) {
+  const looseVideo = entry.kind === "file" && entry.category === "video";
+  const isFolder = entry.kind === "folder";
+  const videoFrame = summary?.cover?.source === "videoFrame" || (summary?.isWork === true && !summary.cover);
+  const darkFrame = videoFrame || (looseVideo && !thumbnailUrl);
+  const folderTint = isFolder && summary?.isWork !== true;
+  const categoryTint = !thumbnailUrl && !darkFrame && !folderTint;
+  const tintStyle = categoryTint
+    ? { "--poster-tint": `var(--tint-${entry.category})`, "--poster-hue": `var(--hue-${entry.category})` } as React.CSSProperties
+    : undefined;
+  const canPlay = summary?.isWork === true || looseVideo;
+  const progress = summary?.resume && summary.resume.durationMs
+    ? Math.min(100, summary.resume.positionMs / summary.resume.durationMs * 100)
+    : null;
+  const open = () => looseVideo ? onPlay() : onOpen();
+  return <article className="mp-work-poster-card" role="option" tabIndex={0} aria-selected={selected} data-work-id={entry.id}
+    onClick={(event) => { if (event.target === event.currentTarget) onSelect(event.ctrlKey || event.metaKey || event.shiftKey); }}
+    onDoubleClick={(event) => { if (event.target === event.currentTarget) open(); }}
+    onKeyDown={(event) => {
+      if (event.key === "F10" && event.shiftKey) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); onContext(event.currentTarget, rect.left, rect.bottom); }
+      else if (event.key === "Enter" && event.target === event.currentTarget) { event.preventDefault(); open(); }
+    }}
+    onContextMenu={(event) => { event.preventDefault(); onContext(event.currentTarget, event.clientX, event.clientY); }}>
+    <div className="mp-work-poster-frame">
+      <button type="button" className={`mp-work-poster${darkFrame ? " mp-work-poster--frame" : ""}${folderTint ? " mp-work-poster--folder" : ""}${categoryTint ? " mp-work-poster--tint" : ""}`} style={tintStyle} aria-label={`打开${entry.name}`}
+        onClick={(event) => { if (looseVideo) onPlay(); else onSelect(event.ctrlKey || event.metaKey || event.shiftKey); }}
+        onDoubleClick={(event) => { event.stopPropagation(); open(); }}>
+        {thumbnailUrl
+          ? <img src={thumbnailUrl} alt="" />
+          : <span className="mp-work-poster-fallback"><Icon name={isFolder ? "folder" : entry.category} size={32} /></span>}
+        {videoFrame && <small className="mp-work-frame-label">视频画面</small>}
+        {progress !== null && <span className="mp-work-progress" style={{ "--work-progress": `${progress}%` } as React.CSSProperties} />}
+      </button>
+      {canPlay && <button type="button" className="mp-work-play" aria-label={`播放${entry.name}`} onClick={onPlay}><Icon name="play" size={20} /></button>}
+    </div>
+    <button type="button" className="mp-work-poster-title" onClick={(event) => onSelect(event.ctrlKey || event.metaKey || event.shiftKey)} onDoubleClick={open}>{entry.name}</button>
+    {summary?.isWork
+      ? <div className="mp-work-poster-meta">{summary.countsTruncated ? "200+" : summary.videoCount} 个视频{summary.subtitleCount ? "，有字幕" : ""}</div>
+      : <div className="mp-work-poster-meta">{looseVideo ? "视频" : entry.category === "image" ? "图片" : isFolder ? "文件夹" : ""}</div>}
+  </article>;
+}

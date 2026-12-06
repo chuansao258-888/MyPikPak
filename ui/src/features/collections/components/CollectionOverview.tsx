@@ -1,11 +1,42 @@
-import { Icon } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
+import type { CollectionEntry } from "../../../components/FileCard";
+import { Icon } from "../../../components/Icon";
 
-export function CollectionOverview({ roots, allNodes, previews, onOpen }: { roots: CollectionNode[]; allNodes?: CollectionNode[]; previews?: ReadonlyMap<string, readonly string[]>; onOpen: (id: string) => void }) {
+export interface CinemaShelf { count: number; posters: CollectionEntry[] }
+
+function countLabel(childCount: number, workCount: number): string {
+  const parts: string[] = [];
+  if (childCount > 0) parts.push(`${childCount} 个子合集`);
+  if (workCount > 0) parts.push(`${workCount} 部作品`);
+  return parts.join("，");
+}
+
+export function CollectionOverview({ roots, allNodes, shelves, thumbnails, onOpen }: {
+  roots: CollectionNode[];
+  allNodes?: CollectionNode[];
+  shelves?: ReadonlyMap<string, CinemaShelf>;
+  thumbnails?: ReadonlyMap<string, string>;
+  onOpen: (id: string) => void;
+}) {
   return <div className="mp-collection-overview" aria-label="合集总览">
-    {roots.map((node) => <button key={node.collectionId} type="button" className="mp-collection-overview-card" onClick={() => onOpen(node.collectionId)}>
-      <Icon name="collection" size={20} /><span className="mp-collection-card-copy"><span className="mp-collection-overview-name">{node.name}</span><span className="mp-collection-overview-count">{allNodes?.some((child) => child.parentId === node.collectionId) ? `${allNodes.filter((child) => child.parentId === node.collectionId).length} 个子合集 · ` : ""}{node.itemCount} 个项目</span></span>
-      <span className="mp-collection-card-mosaic" aria-hidden="true">{(previews?.get(node.collectionId) ?? []).slice(0, 3).map((url) => <img key={url} src={url} alt="" />)}</span>
-    </button>)}
+    {roots.map((node) => {
+      const shelf = shelves?.get(node.collectionId);
+      const childCount = (allNodes ?? roots).filter((child) => child.parentId === node.collectionId).length;
+      const posters = shelf?.posters.slice(0, 3) ?? [];
+      const counts = countLabel(childCount, shelf?.count ?? 0);
+      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={`${node.name} 合集${counts ? ` ${counts}` : ""}`} onClick={() => onOpen(node.collectionId)}>
+        <span className="mp-cinema-fan" aria-hidden="true">
+          {[0, 1, 2].map((index) => {
+            const poster = posters[index];
+            const url = poster ? thumbnails?.get(poster.id) : undefined;
+            return <span key={poster?.id ?? index} className={url ? "mp-cinema-fan-frame" : "mp-cinema-fan-placeholder"}>{url ? <img src={url} alt="" /> : <Icon name="video" size={16} />}</span>;
+          })}
+        </span>
+        <span className="mp-collection-card-copy">
+          <span className="mp-collection-overview-name">{node.name}</span>
+          <span className="mp-collection-overview-count">{countLabel(childCount, shelf?.count ?? 0)}</span>
+        </span>
+      </button>;
+    })}
   </div>;
 }

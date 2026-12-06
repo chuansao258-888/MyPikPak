@@ -13,11 +13,13 @@ import type { useTransferHub } from "../hooks/useTransferHub";
 import type { useUploadFlow } from "../hooks/useUploadFlow";
 import type { AppRoute } from "../routes";
 import type { CollectionsPort } from "../../domain/collections";
+import type { CollectionWorksPort } from "../../domain/collectionWorks";
 import type { BatchRenameController, BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
 
 export interface WorkspacePagesProps {
   collectionsPort?: CollectionsPort;
+  collectionWorksPort?: CollectionWorksPort;
   duplicatesPort?: DuplicatesPort;
   duplicatesScope: DuplicateScope | null;
   onOpenDuplicates: (scope: DuplicateScope) => void;
@@ -49,7 +51,7 @@ export interface WorkspacePagesProps {
   historyPort?: HistoryPort;
   historyReloadToken?: number;
   onPlayHistoryEntry?: (entry: HistoryEntry) => void;
-  onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
   /** COL-R10-02: shared open path (media → player, folder → Files, other file → its location). */
   onOpenCollectionEntry?: (entry: DriveEntry) => void;
   onRevealCollectionEntry?: (entry: DriveEntry) => void;

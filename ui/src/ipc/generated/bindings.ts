@@ -37,6 +37,9 @@ export const commands = {
 	collectionSetMemberships: (input: CollectionSetInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_set_memberships", { input }, options),
 	collectionRemoveItems: (input: CollectionRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("collection_remove_items", { input }, options),
 	collectionEntryMemberships: (input: CollectionEntriesInput, options?: InvokeOptions) => __TAURI_INVOKE<CollectionMembershipDto[]>("collection_entry_memberships", { input }, options),
+	collectionWorkSummaries: (input: CollectionWorkSummariesInput, options?: InvokeOptions) => __TAURI_INVOKE<WorkSummaryDto_Serialize[]>("collection_work_summaries", { input }, options),
+	collectionWorkDetail: (input: CollectionWorkDetailInput, options?: InvokeOptions) => __TAURI_INVOKE<WorkDetailDto_Serialize>("collection_work_detail", { input }, options),
+	collectionSetWorkCover: (input: CollectionSetWorkCoverInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CollectionSetWorkCoverOutput_Serialize>("collection_set_work_cover", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
 	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
@@ -886,6 +889,40 @@ export type CollectionSetInput = {
 	entryIds: string[],
 	addCollectionIds: string[],
 	removeCollectionIds: string[],
+};
+
+export type CollectionSetWorkCoverInput = CollectionSetWorkCoverInput_Serialize | CollectionSetWorkCoverInput_Deserialize;
+
+export type CollectionSetWorkCoverInput_Deserialize = {
+	expectedSessionId: string,
+	folderId: string,
+	imageEntryId: string | null,
+};
+
+export type CollectionSetWorkCoverInput_Serialize = {
+	expectedSessionId: string,
+	folderId: string,
+	imageEntryId: string | null,
+};
+
+export type CollectionSetWorkCoverOutput = CollectionSetWorkCoverOutput_Serialize | CollectionSetWorkCoverOutput_Deserialize;
+
+export type CollectionSetWorkCoverOutput_Deserialize = {
+	cover?: WorkCoverDto_Deserialize | null,
+};
+
+export type CollectionSetWorkCoverOutput_Serialize = {
+	cover: WorkCoverDto_Serialize | null,
+};
+
+export type CollectionWorkDetailInput = {
+	expectedSessionId: string,
+	folderId: string,
+};
+
+export type CollectionWorkSummariesInput = {
+	expectedSessionId: string,
+	folderIds: string[],
 };
 
 export type ConfirmationScopeDto = { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all"; discoveredTotalCount: number; scopeEpoch: number };
@@ -3329,6 +3366,104 @@ export type WallpaperSelectionDto = { kind: "default" } | { kind: "builtin"; id:
 
 export type WindowCloseRequestInput = {
 	generation: number,
+};
+
+export type WorkCoverDto = WorkCoverDto_Serialize | WorkCoverDto_Deserialize;
+
+export type WorkCoverDto_Deserialize = {
+	entryId: string,
+	modifiedAt?: string | null,
+	source: WorkCoverSourceDto,
+};
+
+export type WorkCoverDto_Serialize = {
+	entryId: string,
+	modifiedAt: string | null,
+	source: WorkCoverSourceDto,
+};
+
+export type WorkCoverSourceDto = "manual" | "auto" | "videoFrame";
+
+export type WorkCoverageDto = "complete" | "partial" | "none";
+
+export type WorkDetailDto = WorkDetailDto_Serialize | WorkDetailDto_Deserialize;
+
+export type WorkDetailDto_Deserialize = {
+	folderId: string,
+	coverage: WorkCoverageDto,
+	cover?: WorkCoverDto_Deserialize | null,
+	totalSizeBytes: number,
+	videos: WorkVideoDto_Deserialize[],
+	stills: DriveEntryDto_Deserialize[],
+	subfolders: DriveEntryDto_Deserialize[],
+	others: DriveEntryDto_Deserialize[],
+	alsoIn: string[],
+};
+
+export type WorkDetailDto_Serialize = {
+	folderId: string,
+	coverage: WorkCoverageDto,
+	cover: WorkCoverDto_Serialize | null,
+	totalSizeBytes: number,
+	videos: WorkVideoDto_Serialize[],
+	stills: DriveEntryDto_Serialize[],
+	subfolders: DriveEntryDto_Serialize[],
+	others: DriveEntryDto_Serialize[],
+	alsoIn: string[],
+};
+
+export type WorkHistoryDto = {
+	positionMs: number,
+	durationMs: number,
+	status: HistoryStatus,
+};
+
+export type WorkProgressDto = {
+	entryId: string,
+	positionMs: number,
+	durationMs: number,
+};
+
+export type WorkSummaryDto = WorkSummaryDto_Serialize | WorkSummaryDto_Deserialize;
+
+export type WorkSummaryDto_Deserialize = {
+	folderId: string,
+	coverage: WorkCoverageDto,
+	isWork: boolean,
+	videoCount: number,
+	imageCount: number,
+	subtitleCount: number,
+	countsTruncated: boolean,
+	cover?: WorkCoverDto_Deserialize | null,
+	firstVideoId?: string | null,
+	resume?: WorkProgressDto | null,
+};
+
+export type WorkSummaryDto_Serialize = {
+	folderId: string,
+	coverage: WorkCoverageDto,
+	isWork: boolean,
+	videoCount: number,
+	imageCount: number,
+	subtitleCount: number,
+	countsTruncated: boolean,
+	cover: WorkCoverDto_Serialize | null,
+	firstVideoId: string | null,
+	resume: WorkProgressDto | null,
+};
+
+export type WorkVideoDto = WorkVideoDto_Serialize | WorkVideoDto_Deserialize;
+
+export type WorkVideoDto_Deserialize = {
+	entry: DriveEntryDto_Deserialize,
+	subtitleEntryIds: string[],
+	history?: WorkHistoryDto | null,
+};
+
+export type WorkVideoDto_Serialize = {
+	entry: DriveEntryDto_Serialize,
+	subtitleEntryIds: string[],
+	history: WorkHistoryDto | null,
 };
 
 export type WorkspaceFeedbackDto = WorkspaceFeedbackDto_Serialize | WorkspaceFeedbackDto_Deserialize;

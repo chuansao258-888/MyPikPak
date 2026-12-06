@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 
 interface SidebarState { width: number; collapsed: boolean }
 const DEFAULT_WIDTH = 256;
@@ -41,8 +41,12 @@ export function useCollectionSidebar(accountKey: string) {
     return { key, value: merged };
   }), [key]);
   const collapsed = isNarrow ? !drawerOpen : value.collapsed;
+  useLayoutEffect(() => {
+    if (isNarrow && drawerOpen) document.querySelector<HTMLElement>(".mp-collection-collapse-button, .mp-collection-tree-item")?.focus();
+  }, [drawerOpen, isNarrow]);
   const open = () => {
-    if (isNarrow) setDrawerOpen(true); else update({ collapsed: false });
+    if (isNarrow) { setDrawerOpen(true); return; }
+    update({ collapsed: false });
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".mp-collection-collapse-button, .mp-collection-tree-item")?.focus());
   };
   const close = useCallback((restoreFocus = false) => {

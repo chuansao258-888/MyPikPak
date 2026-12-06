@@ -1,10 +1,11 @@
-import { Suspense } from "react";
+import { Suspense, useCallback, useRef, useState } from "react";
 import type { WorkspacePagesContentState } from "./props";
 import { CollectionsPage, HistoryPage, TrashPage } from "./pageLoads";
 import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } from "../../components";
 import { ArchivePreviewPage } from "../../features/archive";
 import { CloudTasksPage } from "../../features/cloud-downloads";
 import { FilesPage } from "../../features/files";
+import { beginDirectoryNavigation, useDirectoryListing } from "../../features/files";
 import { SharesPage } from "../../features/shares";
 import { DownloadConfirmDialog, TransfersPage, type TransferTask } from "../../features/transfers";
 import { UploadAdmissionNotice, type UploadMode } from "../../features/uploads";
@@ -14,8 +15,25 @@ import { BatchRenameDialog, ProgressView } from "../../features/batch-rename";
 import { zhCN } from "../../locales/zh-CN";
 
 export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename } = props;
+  const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename } = props;
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
+  const collectionFolderPageRef = useRef<HTMLDivElement>(null);
+  const collectionFolderTailRef = useRef<HTMLDivElement>(null);
+  const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
+  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision: 0, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
+    if (!folderId) { setCollectionFolderTarget(null); return; }
+    setCollectionFolderTarget({ id: folderId, breadcrumbs });
+    collectionFolderListing.updateFiles((state) => beginDirectoryNavigation(state, { parentId: folderId, breadcrumbs }));
+  }, [collectionFolderListing.updateFiles]);
+  const collectionFolderListingBridge = {
+    entries: collectionFolderListing.state.items,
+    pageRef: collectionFolderPageRef,
+    tailRef: collectionFolderTailRef,
+    onNavigate: navigateCollectionFolder,
+    loadStatus: collectionFolderListing.state.loadStatus,
+    paginationStatus: collectionFolderListing.state.paginationStatus,
+  };
   const batchResults = batchRename.summary?.results ?? [];
   const batchNoticeItems = batchResults.map((result) => ({ entryId: result.entryId, name: result.outcome === "succeeded" ? batchRename.summary?.kind === "undo" ? result.originalName : result.newName : result.originalName, outcome: result.outcome }));
   return (
@@ -117,7 +135,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
               onSessionChanged={onSessionChanged}
             />
           ) : null}
-      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
+      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
         onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} />}
       {mountTrash && trashPort ? (
