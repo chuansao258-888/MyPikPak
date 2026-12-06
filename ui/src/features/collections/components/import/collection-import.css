@@ -58,9 +58,11 @@
 
 @media (max-width: 1000px) {
   .mp-import-columns { display: none; }
-  .mp-import-list [role="option"] { grid-template-columns: 28px 36px minmax(0, 1fr) 28px; }
+  /* COL-4-R7 at 980: size hidden, 「已在合集中」 stays on the row's line in its own auto column; chevron keeps column 5. */
+  .mp-import-list [role="option"] { grid-template-columns: 28px 36px minmax(0, 1fr) auto 28px; }
   .mp-import-size { display: none; }
-  .mp-import-member { grid-column: 3; justify-self: end; }
+  .mp-import-member { grid-column: 4; }
+  .mp-import-chevron { grid-column: 5; }
   .mp-import-footer { align-items: flex-end; }
 }
 @media (max-width: 620px) {
