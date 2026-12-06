@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { createInitialTrashState, removeTrashEntries, restoreTrashEntries } from "../../src/features/trash/state/reducer";
+import {
+  applyTrashDeleteResult,
+  beginTrashLoadMore,
+  createInitialTrashState,
+  removeTrashEntries,
+  restoreTrashEntries,
+} from "../../src/features/trash/state/reducer";
 import type { TrashEntry } from "../../src/features/trash";
 
 const item = (id: string, name: string): TrashEntry => ({ id, name, kind: "file", category: "doc", sizeBytes: 1, deletedAt: null, originalParentId: null, originalPathLabel: "根目录", retentionLabel: null });
@@ -10,4 +16,85 @@ it("BRW-B13 trash restore/delete depart immediately and failed rows return in or
   const departed = removeTrashEntries(state, [z.id, m.id]);
   expect(departed.items).toEqual([a]);
   expect(restoreTrashEntries(departed, [{ ...z, optimisticIndex: 0 }, { ...m, optimisticIndex: 2 }]).items.map((x) => x.id)).toEqual(["z", "a", "m"]);
+});
+
+it("TRH-FIX-1 last delete flips to empty", () => {
+  const last = item("last", "Last");
+  const state = {
+    ...createInitialTrashState("s"),
+    items: [last],
+    selectedIds: [last.id],
+    selectionAnchorId: last.id,
+    loadStatus: "ready" as const,
+    paginationStatus: "exhausted" as const,
+  };
+
+  const next = applyTrashDeleteResult(
+    state,
+    [{ entryId: last.id, name: last.name, outcome: "succeeded" }],
+    2,
+    0,
+  );
+
+  expect(next.items).toEqual([]);
+  expect(next.selectedIds).toEqual([]);
+  expect(next.selectionAnchorId).toBeNull();
+  expect(next.loadStatus).toBe("empty");
+  expect(next.paginationStatus).toBe("exhausted");
+  expect(next.discoveredTotalCount).toBe(0);
+});
+
+it("TRH-FIX-1 last restore flips to empty", () => {
+  const last = item("last", "Last");
+  const state = {
+    ...createInitialTrashState("s"),
+    items: [last],
+    selectedIds: [last.id],
+    selectionAnchorId: last.id,
+    loadStatus: "ready" as const,
+    paginationStatus: "exhausted" as const,
+  };
+
+  const next = removeTrashEntries(state, [last.id]);
+
+  expect(next.items).toEqual([]);
+  expect(next.selectedIds).toEqual([]);
+  expect(next.selectionAnchorId).toBeNull();
+  expect(next.loadStatus).toBe("empty");
+  expect(next.paginationStatus).toBe("exhausted");
+});
+
+it("TRH-FIX-1 rollback restores ready", () => {
+  const last = item("last", "Last");
+  const state = {
+    ...createInitialTrashState("s"),
+    items: [last],
+    loadStatus: "ready" as const,
+    paginationStatus: "exhausted" as const,
+  };
+  const departed = removeTrashEntries(state, [last.id]);
+
+  const rolledBack = restoreTrashEntries(departed, [last]);
+
+  expect(rolledBack.items).toEqual([last]);
+  expect(rolledBack.loadStatus).toBe("ready");
+});
+
+it("TRH-FIX-1 more pages load next page instead of showing empty", () => {
+  const last = item("last", "Last");
+  const state = {
+    ...createInitialTrashState("s"),
+    items: [last],
+    loadStatus: "ready" as const,
+    paginationStatus: "has_more" as const,
+    nextCursor: "page-2",
+  };
+
+  const departed = removeTrashEntries(state, [last.id]);
+  const loading = beginTrashLoadMore(departed);
+
+  expect(departed.loadStatus).not.toBe("empty");
+  expect(departed.paginationStatus).toBe("has_more");
+  expect(loading.paginationStatus).toBe("loading_more");
+  expect(loading.inFlight).toMatchObject({ cursor: "page-2", kind: "append" });
 });

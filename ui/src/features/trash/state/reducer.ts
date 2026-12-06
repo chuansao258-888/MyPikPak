@@ -464,10 +464,18 @@ export function removeTrashEntries(state: TrashState, entryIds: readonly string[
     return state;
   }
   const removed = new Set(entryIds);
+  const items = state.items.filter((item) => !removed.has(item.id));
+  const empty = items.length === 0 && state.nextCursor === null;
   return {
     ...state,
-    items: state.items.filter((item) => !removed.has(item.id)),
-    selectedIds: state.selectedIds.filter((id) => !removed.has(id)),
+    items,
+    selectedIds: empty ? [] : state.selectedIds.filter((id) => !removed.has(id)),
+    selectionAnchorId:
+      empty || (state.selectionAnchorId !== null && removed.has(state.selectionAnchorId))
+        ? null
+        : state.selectionAnchorId,
+    loadStatus: empty ? "empty" : state.loadStatus,
+    paginationStatus: empty ? "exhausted" : state.paginationStatus,
   };
 }
 
@@ -483,7 +491,11 @@ export function restoreTrashEntries(state: TrashState, entries: readonly (TrashE
     const index = Math.min(Math.max(positions.get(item.id) ?? items.length, 0), items.length);
     items.splice(index, 0, item);
   }
-  return { ...state, items };
+  return {
+    ...state,
+    items,
+    loadStatus: originals.length > 0 ? "ready" : state.loadStatus,
+  };
 }
 
 export function applyTrashDeleteResult(
@@ -496,6 +508,19 @@ export function applyTrashDeleteResult(
     .filter((item) => item.outcome === "succeeded")
     .map((item) => item.entryId);
   const afterRemove = removeTrashEntries(state, removed);
+  if (remainingTotalCount === 0) {
+    return {
+      ...afterRemove,
+      items: [],
+      selectedIds: [],
+      selectionAnchorId: null,
+      loadStatus: "empty",
+      paginationStatus: "exhausted",
+      nextCursor: null,
+      scopeEpoch: newScopeEpoch,
+      discoveredTotalCount: 0,
+    };
+  }
   return {
     ...afterRemove,
     scopeEpoch: newScopeEpoch,

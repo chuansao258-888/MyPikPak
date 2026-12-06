@@ -5,6 +5,7 @@ import type { BatchItemResult, DrivePortError } from "../../../domain/drive";
 import {
   applyTrashDeleteResult,
   applyTrashEmptyResult,
+  beginTrashRefresh,
   beginTrashRetryInitial,
   parseTrashPortError,
   removeTrashEntries,
@@ -97,6 +98,12 @@ export function useTrashMutations({
     updateTrash(beginTrashRetryInitial);
   }, [updateTrash]);
 
+  const refreshSnapshotAfterMutation = useCallback(() => {
+    // STU-B04: page-one reads replace the persisted snapshot; keep the settled
+    // optimistic rows painted while that silent refresh saves the new page.
+    updateTrash((prev) => beginTrashRefresh(prev, true));
+  }, [updateTrash]);
+
   const runRestore = useCallback((entryIds: string[], targetFolderId: string | null) => {
     if (!trashPortRef.current.restore || entryIds.length === 0) {
       return;
@@ -126,7 +133,7 @@ export function useTrashMutations({
           if (failed.length) updateTrash((prev) => restoreTrashEntries(prev, originals.filter((item) => failed.some((result) => result.entryId === item.id))));
           setMissingParent(null);
           onContentRevisionRef.current?.();
-          refreshAfterMutation();
+          refreshSnapshotAfterMutation();
           if (failed.length === 0 && unknown.length === 0) {
             showToast(zhCN.trash.restoredToast(succeeded.length));
             return;
@@ -142,7 +149,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, state.items, updateTrash, refreshAfterMutation, resolveWriteError, handleUnknownOutcome, showToast]);
+  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast]);
 
   const issueConfirmation = useCallback((scope: { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" }, origin: HTMLElement | null = null): Promise<void> => {
     if (!trashPortRef.current.issueConfirmation) {
@@ -216,6 +223,7 @@ export function useTrashMutations({
           updateTrash((prev) =>
             applyTrashDeleteResult(prev, outcome.results, outcome.newScopeEpoch, outcome.remainingTotalCount),
           );
+          refreshSnapshotAfterMutation();
           onContentRevisionRef.current?.();
           if (failed.length === 0 && unknown.length === 0) {
             // T0: the rows disappear in place; no success capsule.
@@ -241,7 +249,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, state.items, updateTrash, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, issueConfirmation]);
+  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, issueConfirmation]);
 
   const runEmpty = useCallback((confirmationToken: string) => {
     if (!trashPortRef.current.empty) return;

@@ -18,6 +18,52 @@ for (const width of [1440, 980]) {
     await expect(empty).toHaveClass(/mp-btn--secondary/);
     await expect(empty).not.toHaveClass(/danger/);
   });
+
+  test(`TRH last permanent delete shows empty state without reload at ${width}px`, async ({ page }) => {
+    await openM4(page);
+    await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
+    await trashNav(page).click();
+
+    const rows = page.getByRole("option");
+    await expect(rows.first()).toBeVisible();
+    while (await rows.count()) {
+      const countBefore = await rows.count();
+      const row = rows.first();
+      await row.hover();
+      await row.getByRole("button", { name: /^更多操作/ }).click();
+      await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "永久删除" });
+      await dialog.getByRole("button", { name: "永久删除" }).click();
+      await expect(rows).toHaveCount(countBefore - 1);
+    }
+
+    await expect(page.getByRole("heading", { name: "回收站为空" })).toBeVisible();
+  });
+
+  test(`TRH restoring the final trash item shows empty state without reload at ${width}px`, async ({ page }) => {
+    await openM4(page);
+    await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
+    await trashNav(page).click();
+
+    const rows = page.getByRole("option");
+    await expect(rows.first()).toBeVisible();
+    const lastItem = rows.filter({ hasText: "拍摄清单.pdf" });
+    await expect(lastItem).toHaveCount(1);
+    while (await rows.count() > 1) {
+      const countBefore = await rows.count();
+      const first = rows.first();
+      const row = (await first.innerText()).includes("拍摄清单.pdf") ? rows.nth(1) : first;
+      await row.hover();
+      await row.getByRole("button", { name: /^更多操作/ }).click();
+      await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "永久删除" });
+      await dialog.getByRole("button", { name: "永久删除" }).click();
+      await expect(rows).toHaveCount(countBefore - 1);
+    }
+    await lastItem.getByRole("button", { name: /^恢复/ }).click();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "回收站为空" })).toBeVisible();
+  });
 }
 
 test("grid, original restore, missing-parent reselect, and one permanent delete", async ({ page }) => {
