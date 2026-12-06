@@ -250,7 +250,8 @@ test("page-level empty states keep their active chip rows clickable", async ({ p
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
   await page.getByRole("button", { name: "本地上传", exact: true }).click();
   await expect(page.getByText("暂无上传任务", { exact: true })).toBeVisible();
-  expect(await page.locator(".mp-filter-chips").count()).toBe(1);
+  // BRW-B18: Files stays mounted (hidden) under Transfers, so count only the visible chip rows.
+  expect(await page.locator(".mp-filter-chips:visible").count()).toBe(1);
   await expect(page.locator(".mp-empty-icon")).toBeVisible();
 
   // The overlay must not block the chips that stay in flow on top of the canvas.

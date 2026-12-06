@@ -70,7 +70,7 @@ export interface FilesPageProps {
   moveToTrash?: (input: { entryIds: string[]; expectedSessionId: string; requestId: string }) => Promise<BatchItemResult[]>;
   reconcileTrashMutation?: DrivePort["reconcileMutation"];
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
-  onDownload?: (entries: DriveEntry[]) => void;
+  onDownload?: (entries: DriveEntry[], onEnqueued?: () => void) => void;
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
@@ -174,6 +174,15 @@ export function FilesPage({
     searchOrigin: backToSearch ? { folderId: backToSearch.originFolderId, onClear: backToSearch.onClear } : undefined,
   });
   const selectedEntries = useMemo(() => getSelectedEntries(state.items, state.selectedIds), [state.items, state.selectedIds]);
+  const onDownloadSelection = useCallback((entries: DriveEntry[]) => {
+    const requestedIds = new Set(entries.map((entry) => entry.id));
+    onDownload?.(entries, () => updateFiles((prev) => {
+      const selectedIds = prev.selectedIds.filter((id) => !requestedIds.has(id));
+      return selectedIds.length === prev.selectedIds.length
+        ? prev
+        : { ...prev, selectedIds, selectionAnchorId: requestedIds.has(prev.selectionAnchorId ?? "") ? null : prev.selectionAnchorId };
+    }));
+  }, [onDownload, updateFiles]);
   const allSelectedStarred = selectedEntries.length > 0 && selectedEntries.every((item) => item.starred);
   // BRN-08: per-success in-place name patch; App coalesces the one refresh.
   const openBatchRename = useMemo(() => {
@@ -292,7 +301,7 @@ export function FilesPage({
     allSelectedPinned, onTogglePin: localPins ? togglePin : undefined, drivePort, selectedIds: state.selectedIds,
     selectedEntries, items: state.items, allSelectedStarred, hasMoveToTrash: Boolean(moveToTrash),
     hasCreateTarPack: Boolean(createTarPack), onShare, onRunStar: batchOps.runStar,
-    onRequestDetails: nav.requestDetails, onDownload, onOpenTarDialog: tar.openTarDialog,
+    onRequestDetails: nav.requestDetails, onDownload: onDownload ? onDownloadSelection : undefined, onOpenTarDialog: tar.openTarDialog,
     onOpenPicker: batchOps.openPicker,
     onOpenRename: (entry: DriveEntry | undefined, origin: HTMLElement | null) => nameDlg.openNameDialog("rename", entry, origin),
     onBatchRename: openBatchRename, onOpenTrashConfirm: batchOps.openTrashConfirm,
@@ -462,7 +471,7 @@ export function FilesPage({
           {onDownload ? (
             <button type="button" role="menuitem" onClick={() => {
               openContext.anchor.focus({ preventScroll: true }); nav.setContext(null);
-              onDownload(contextSelectedEntries);
+              onDownloadSelection(contextSelectedEntries);
             }}><Icon name="download" size={16} />{zhCN.files.download}</button>
           ) : null}
           {selectionActionById.get("archive") ? <SelectionActionMenuItems groups={[[selectionActionById.get("archive")!]]}

@@ -161,6 +161,7 @@ describe("Settings transfer, download and notifications sections", () => {
 
   it("M7B-I-01: askBeforeDownload=false opens dialog when fellBack=true and enqueues directly when fellBack=false", async () => {
     let fellBack = true;
+    const onEnqueued = vi.fn();
     const onEnqueuedNotice = vi.fn<(message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void>();
     const enqueueSpy = vi.fn<TransferPort["enqueueDownload"]>(async ({ expectedSessionId }) => ({
       acceptedTransferIds: ["t1"],
@@ -195,7 +196,7 @@ describe("Settings transfer, download and notifications sections", () => {
         <div>
           <span data-testid="page">{page}</span>
           <span data-testid="has-dialog">{String(Boolean(hub.downloadRequest))}</span>
-          <button type="button" onClick={() => hub.handleDownload([sampleEntry])}>dl</button>
+          <button type="button" onClick={() => hub.handleDownload([sampleEntry], onEnqueued)}>dl</button>
         </div>
       );
     }
@@ -206,12 +207,14 @@ describe("Settings transfer, download and notifications sections", () => {
     });
     await waitFor(() => expect(screen.getByTestId("has-dialog")).toHaveTextContent("true"));
     expect(enqueueSpy).not.toHaveBeenCalled();
+    expect(onEnqueued).not.toHaveBeenCalled();
 
     fellBack = false;
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
     await waitFor(() => expect(enqueueSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onEnqueued).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("page")).toHaveTextContent("files");
     await waitFor(() => expect(onEnqueuedNotice).toHaveBeenCalled());
     const action = onEnqueuedNotice.mock.lastCall?.[2];

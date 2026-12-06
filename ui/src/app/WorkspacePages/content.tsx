@@ -130,7 +130,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
               sessionId={sessionId}
               transferPort={transferPort}
               onClose={() => transfers.setDownloadRequest(null)}
-              onEnqueued={transfers.handleEnqueued}
+              onEnqueued={(result) => transfers.handleEnqueued(result, downloadRequest.onEnqueued)}
               onSessionChanged={onSessionChanged}
             />
           ) : null}

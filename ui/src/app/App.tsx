@@ -170,7 +170,7 @@ export function App({
   const mediaFeedback = useWorkspaceFeedback({
     sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
     onShare: (entries, origin) => setShareRequest({ sessionId: sessionId!, entries, origin }),
-    onDownload: transfers.handleDownload,
+    onDownload: (entries) => transfers.handleDownload(entries),
     publishFeedback: feedback.publishFeedback,
     onSessionChanged: sessionLife.handleSessionChanged,
     onContentChanged: () => setContentRevision((n) => n + 1),

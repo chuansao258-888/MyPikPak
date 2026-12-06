@@ -41,7 +41,7 @@ export function useTransferHub({
   onUploadCompleted,
   onEnqueuedNotice,
 }: UseTransferHubOptions) {
-  const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[] } | null>(null);
+  const [downloadRequest, setDownloadRequest] = useState<{ entries: DriveEntry[]; onEnqueued?: () => void } | null>(null);
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [transferSnapshotReady, setTransferSnapshotReady] = useState(false);
   const [queueKind, setQueueKind] = useState<"upload" | "download">("download");
@@ -179,8 +179,9 @@ export function useTransferHub({
     return { sessionId, cloud, upload, download, completedRows };
   }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, transferTasks]);
 
-  const handleEnqueued = useCallback((result: EnqueueResult) => {
+  const handleEnqueued = useCallback((result: EnqueueResult, onEnqueued?: () => void) => {
     setDownloadRequest(null);
+    if (result.acceptedTransferIds.length > 0) onEnqueued?.();
     const partialMsg = result.partialFailures.length > 0
       ? zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"))
       : null;
@@ -196,7 +197,7 @@ export function useTransferHub({
     }
   }, [onEnqueuedNotice, setActivePage]);
 
-  const handleDownload = useCallback((entries: DriveEntry[]) => {
+  const handleDownload = useCallback((entries: DriveEntry[], onEnqueued?: () => void) => {
     if (!transferPort || !canDownload || entries.length === 0) return;
     if (!askBeforeDownload && sessionId) {
       const expected = sessionId;
@@ -205,7 +206,7 @@ export function useTransferHub({
           (dest) => {
             if (activeSessionIdRef.current !== expected) return;
             if (dest.fellBack) {
-              setDownloadRequest({ entries });
+              setDownloadRequest({ entries, onEnqueued });
               return;
             }
             const reqId = crypto.randomUUID();
@@ -218,9 +219,9 @@ export function useTransferHub({
               (result) => {
                 if (activeSessionIdRef.current !== expected) return;
                 if (result.acceptedTransferIds.length > 0) {
-                  handleEnqueued(result);
+                  handleEnqueued(result, onEnqueued);
                 } else {
-                  setDownloadRequest({ entries });
+                  setDownloadRequest({ entries, onEnqueued });
                 }
               },
               (err) => {
@@ -234,19 +235,19 @@ export function useTransferHub({
                   onEnqueuedNotice?.(notice, "alert");
                   return;
                 }
-                setDownloadRequest({ entries });
+                setDownloadRequest({ entries, onEnqueued });
               },
             );
           },
           () => {
             if (activeSessionIdRef.current === expected) {
-              setDownloadRequest({ entries });
+              setDownloadRequest({ entries, onEnqueued });
             }
           },
         );
       return;
     }
-    setDownloadRequest({ entries });
+    setDownloadRequest({ entries, onEnqueued });
   }, [transferPort, canDownload, askBeforeDownload, sessionId, activeSessionIdRef, handleEnqueued, onEnqueuedNotice]);
 
   const handleTransfersNav = useCallback(() => {
