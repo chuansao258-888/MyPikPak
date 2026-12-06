@@ -8,6 +8,7 @@ interface UseFilesNavigationRequestOptions {
   sessionId: string | undefined;
   activeSessionIdRef: MutableRefObject<string | null>;
   activePage: AppRoute;
+  hasSearchOrigin: boolean;
   drivePort: DrivePort;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
   handleSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
@@ -17,6 +18,7 @@ export function useFilesNavigationRequest({
   sessionId,
   activeSessionIdRef,
   activePage,
+  hasSearchOrigin,
   drivePort,
   setActivePage,
   handleSessionChanged,
@@ -30,12 +32,13 @@ export function useFilesNavigationRequest({
   }, [sessionId]);
 
   const handleFilesNav = useCallback(() => {
-    if (activePage === "files") {
+    if (activePage === "files" || hasSearchOrigin) {
       setRootResetSignal((n) => n + 1);
+      if (activePage !== "files") setActivePage("files");
       return;
     }
     setActivePage("files");
-  }, [activePage, setActivePage]);
+  }, [activePage, hasSearchOrigin, setActivePage]);
 
   // R59-C: re-clicking the active facet page re-issues its request instead of being a no-op.
   const handleFacetNav = useCallback((page: "recent" | "starred") => {

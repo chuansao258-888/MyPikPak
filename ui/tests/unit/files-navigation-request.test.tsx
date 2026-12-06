@@ -7,7 +7,10 @@ const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry
 
 type Detail = DriveEntryDetail;
 
-function harness(getEntry: (input: DriveGetInput) => Promise<Detail>) {
+function harness(
+  getEntry: (input: DriveGetInput) => Promise<Detail>,
+  options: { activePage?: "files" | "search" | "transfers"; hasSearchOrigin?: boolean } = {},
+) {
   const drivePort = {
     listDirectory: vi.fn(),
     getEntry,
@@ -19,13 +22,34 @@ function harness(getEntry: (input: DriveGetInput) => Promise<Detail>) {
   const { result } = renderHook(() => useFilesNavigationRequest({
     sessionId: "s1",
     activeSessionIdRef,
-    activePage: "search",
+    activePage: options.activePage ?? "search",
+    hasSearchOrigin: options.hasSearchOrigin ?? false,
     drivePort,
     setActivePage,
     handleSessionChanged: vi.fn(),
   }));
   return { drivePort, result, setActivePage };
 }
+
+describe("useFilesNavigationRequest BRW-B18", () => {
+  it("re-requests root when 全部文件 is selected from a search-origin folder", () => {
+    const { result, setActivePage } = harness(() => Promise.reject(notFound), { hasSearchOrigin: true });
+
+    act(() => result.current.handleFilesNav());
+
+    expect(result.current.rootResetSignal).toBe(1);
+    expect(setActivePage).toHaveBeenCalledWith("files");
+  });
+
+  it("keeps a Files browsing folder when returning from Transfers", () => {
+    const { result, setActivePage } = harness(() => Promise.reject(notFound), { activePage: "transfers" });
+
+    act(() => result.current.handleFilesNav());
+
+    expect(result.current.rootResetSignal).toBe(0);
+    expect(setActivePage).toHaveBeenCalledWith("files");
+  });
+});
 
 describe("useFilesNavigationRequest open-folder (R59-E N1, SRC-B04)", () => {
   it("navigates from the local mirror without bumping any revision and without a remote detail call", async () => {

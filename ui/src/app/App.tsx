@@ -162,7 +162,7 @@ export function App({
     setTransferFilter: transfers.setTransferFilter, setTransferEpoch: transfers.setTransferEpoch,
   });
   const filesNav = useFilesNavigationRequest({
-    sessionId, activeSessionIdRef, activePage, drivePort, setActivePage,
+    sessionId, activeSessionIdRef, activePage, hasSearchOrigin: filesSearchOrigin !== null, drivePort, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
   });
   const duplicatesFlow = useDuplicatesFlow({ sessionId: sessionId ?? "", port: duplicatesPort, activePage, setActivePage });
@@ -219,7 +219,7 @@ export function App({
     filesSearchOrigin
       ? {
           originFolderId: filesSearchOrigin.folderId,
-          onBack: () => { setFilesSearchOrigin(null); setActivePage("search"); },
+          onBack: () => { setActivePage("search"); },
           onClear: () => setFilesSearchOrigin(null),
         }
       : undefined

@@ -14,6 +14,47 @@ const barGeometry = (page: Page) =>
   });
 
 for (const vp of VIEWPORTS) {
+  test(`BRW-B18: sidebar 全部文件 returns from a search-origin folder to drive root (${vp.width}x${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+    const field = searchField(page);
+    await field.fill("海");
+    await field.press("Enter");
+    await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
+    await page.locator(".mp-search-results").getByRole("option", { name: /海岸与灯塔/ }).first().dblclick();
+    await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "返回搜索结果" }).click();
+    await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件", exact: true }).click();
+
+    await expect(page.getByText("云盘 / 根目录", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible();
+  });
+
+  test(`BRW-B18 control: Files browsing location survives a page switch (${vp.width}x${vp.height})`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+    await page.getByRole("option", { name: /旅行照片/ }).dblclick();
+    await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "传输", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件", exact: true }).click();
+
+    await expect(page.getByRole("heading", { name: "旅行照片", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: /海湾清晨/ })).toBeVisible();
+  });
+
   test(`SRC-B03..B07: search shares cards/SelectionActionBar geometry, multi-selects, opens folder without loading flash, and back restores cached results (${vp.width}x${vp.height})`, async ({ page }) => {
     await page.setViewportSize(vp);
     await page.emulateMedia({ reducedMotion: "reduce" });

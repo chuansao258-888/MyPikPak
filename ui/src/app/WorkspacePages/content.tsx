@@ -69,8 +69,8 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             }}
           />
         </>
-      ) : (
-        <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
+      ) : null}
+      <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
             onAddToCollections={openCollectionPicker}
             recentCollections={collectionQuickAdd.recent}
@@ -120,8 +120,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             onBatchRename={onBatchRename}
             onFindDuplicates={duplicatesPort && !isRestoring ? onOpenDuplicates : undefined}
           />
-        </div>
-      )}
+      </div>
       {duplicatesPort && duplicatesScope ? <div className="mp-duplicates-keepalive" style={{ display: activePage === "duplicates" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "duplicates" || undefined} inert={activePage !== "duplicates"}>
         <DuplicatesView key={`${sessionId}:${duplicatesScope.kind}:${duplicatesScope.kind === "folder" ? duplicatesScope.id : duplicatesScope.kind === "entries" ? duplicatesScope.ids.join(",") : "all"}`} port={duplicatesPort} drivePort={drivePort} sessionId={sessionId} scope={duplicatesScope} active={activePage === "duplicates"} onBack={onBackDuplicates} onContentRevision={onContentRevision} onOpenFolder={(entry) => { if (entry.parentId) filesNav.handleOpenExtractFolder(entry.parentId, entry.parentPath.split(" / ").at(-1)); }} />
       </div> : null}
