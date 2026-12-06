@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { Icon, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../src/components";
 import { FilesPage, type DriveEntry } from "../../src/features/files";
 import { SearchContextMenu, type SearchContextMenuProps } from "../../src/features/search/components/SearchContextMenu";
 
@@ -28,6 +29,26 @@ function expectMenu(menu: HTMLElement, labels: string[], separators: number) {
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual(labels);
   expect(menu.querySelectorAll(":scope > [role=separator]")).toHaveLength(separators);
 }
+
+it("ux_04_selection_bar_uses_grouped_icon_actions_and_a_separate_header_summary", () => {
+  const actions: SelectionAction[][] = [
+    [{ id: "collection", icon: <Icon name="collection" />, label: "加入合集", onSelect: vi.fn() }],
+    [{ id: "download", icon: <Icon name="download" />, label: "下载到 PC", onSelect: vi.fn() }],
+  ];
+  const { container } = render(<>
+    <div className="mp-content-header"><SelectionSummary count={3} text="已选 3 项" clearLabel="取消选择" onClear={vi.fn()} /></div>
+    <SelectionActionBar open groups={actions} />
+  </>);
+  const bar = container.querySelector<HTMLElement>(".mp-selection-bar")!;
+  const summary = container.querySelector<HTMLElement>(".mp-selection-header")!;
+  expect(within(summary).getByLabelText("已选 3 项")).toBeVisible();
+  expect(within(summary).getByRole("button", { name: "取消选择" })).toBeVisible();
+  expect(bar.querySelector("[aria-label^='已选']")).toBeNull();
+  expect(within(bar).getByRole("button", { name: "加入合集" })).toHaveAttribute("title", "加入合集");
+  expect(within(bar).getByRole("button", { name: "下载到 PC" })).toHaveAttribute("title", "下载到 PC");
+  expect(bar.querySelectorAll("button:not(.mp-icon-button)")).toHaveLength(0);
+  expect(bar.querySelectorAll(".mp-sel-sep")).toHaveLength(1);
+});
 
 it("ux_05_context_menu_order preserves the grouped action order for files and folders", async () => {
   for (const kind of ["file", "folder"] as const) {

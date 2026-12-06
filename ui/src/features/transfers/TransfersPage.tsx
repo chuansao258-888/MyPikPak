@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SelectionActionBar, TaskRow } from "../../components";
+import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SelectionActionBar, SelectionSummary, TaskRow } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
@@ -160,7 +160,9 @@ export function TransfersPage({
             ))}
           </div>
         ) : undefined}
-        rightSlot={state.selectedIds.length === 0 ? (
+        rightSlot={state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
+          text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+          onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} /> : (
           <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
               <Button variant="secondary" size="sm" disabled={visible.length === 0}
                 onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
@@ -179,13 +181,12 @@ export function TransfersPage({
                 </Button>
               ) : null}
           </div>
-        ) : undefined}
+        )}
       />
       <SelectionActionBar open={state.selectedIds.length > 0} groups={[[{
         id: "delete", icon: <Icon name="trash" />, label: upload ? uploadLabels.remove : zhCN.transfers.deleteSelected,
         tone: "danger", onSelect: () => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement }),
-      }]]} selectedCount={state.selectedIds.length} selectedCountText={zhCN.transfers.selectionCountText}
-        clearSelectionLabel={zhCN.bubble.clearSelection} onClearSelection={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} />
+      }]]} />
 
       <div className="mp-page-canvas">
       <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>

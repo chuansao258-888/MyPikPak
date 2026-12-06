@@ -292,6 +292,7 @@ export function SearchResultsPage({
         onFilterChange={onFilterChange}
         sort={sort ?? { sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true }}
         onChangeSort={onChangeSort} viewMode={viewMode} onChannelViewMode={onChannelViewMode}
+        onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
       />
       <SearchResultsCanvas
         state={state} setState={setState} indexStatus={indexStatus} onRebuild={onRebuild}
@@ -315,7 +316,7 @@ export function SearchResultsPage({
         onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
         state={state} selectedEntries={selectedEntries} allSelectedStarred={allSelectedStarred}
         selectionBarOpen={selectionBarOpen} selection={selection} openBatchRename={openBatchRename}
-        openDetails={openDetails} onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
+        openDetails={openDetails}
         onAddToCollectionsSelected={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined}
         onOpenTarDialog={() => undefined} contextMenu={contextMenu} contextHit={contextHit}
         details={details} thumbnailUrls={thumbnailUrls} now={now}

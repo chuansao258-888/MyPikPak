@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
 import { PageHeader } from "./PageHeader";
 import { usePointerSpecular } from "./usePointerSpecular";
 
@@ -43,6 +44,21 @@ export function SelectionCount({ count, text }: { count: number; text: string })
       {text.slice(start + digits.length)}
     </span>
   );
+}
+
+export function SelectionSummary({ count, text, clearLabel, onClear }: {
+  count: number;
+  text: string;
+  clearLabel: string;
+  onClear: () => void;
+}) {
+  if (count === 0) return null;
+  return <div className="mp-selection-header">
+    <SelectionCount count={count} text={text} />
+    <IconButton size="sm" label={clearLabel} className="mp-selection-toggle mp-press" onClick={onClear}>
+      <Icon name="minus-circle" size={20} />
+    </IconButton>
+  </div>;
 }
 
 export interface ContentHeaderProps {

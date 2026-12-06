@@ -4,6 +4,7 @@ import {
   FilterChips,
   InlineNotice,
   PageHeader,
+  SelectionSummary,
   type CollectionViewMode,
 } from "../../../../components";
 import { DriveSort, type DriveSortDirection, type DriveSortField } from "../../../files";
@@ -22,6 +23,7 @@ interface SearchResultsHeaderProps {
   onChangeSort?: (patch: Partial<{ sortField: DriveSortField; sortDirection: DriveSortDirection; foldersFirst: boolean }>) => void;
   viewMode: CollectionViewMode;
   onChannelViewMode?: (mode: CollectionViewMode) => void;
+  onClearSelection: () => void;
 }
 
 export function SearchResultsHeader({
@@ -34,6 +36,7 @@ export function SearchResultsHeader({
   onChangeSort,
   viewMode,
   onChannelViewMode,
+  onClearSelection,
 }: SearchResultsHeaderProps) {
   const coverageLabel = state.coverage.source === "server" ? zhCN.search.coverageServer : null;
   const building = indexStatus?.phase === "building";
@@ -52,6 +55,9 @@ export function SearchResultsHeader({
         pinned
         title={zhCN.search.resultsTitle(state.keyword)}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
+        rightSlot={<SelectionSummary count={state.selectedIds.length}
+          text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+          onClear={onClearSelection} />}
         tools={<ContentHeaderTools sortControl={onChangeSort ? (
           <DriveSort compact={false} query={{ ...resolvedSort, filterCategory: "all" }} onChange={onChangeSort} />
         ) : undefined} viewMode={viewMode}

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { openM4, trashNav } from "./m4-helpers";
 
 for (const width of [1440, 980]) {
-  test(`ux_04 trash selection summary and deliberate empty action at ${width}px`, async ({ page }) => {
+  test(`ux_04 trash icon bar, header summary, and deliberate empty action at ${width}px`, async ({ page }) => {
     await openM4(page);
     await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
     await trashNav(page).click();
@@ -10,10 +10,12 @@ for (const width of [1440, 980]) {
     await expect(first).toBeVisible();
     await first.click();
     const bar = page.locator(".mp-selection-bar[data-open='true']");
-    await expect(bar.getByLabel("已选 1 项")).toBeVisible();
-    await expect(bar.getByRole("button", { name: "取消选择" })).toBeVisible();
-    await expect(page.locator(".mp-content-header .mp-selection-header")).toHaveCount(0);
-    await bar.getByRole("button", { name: "取消选择" }).click();
+    const summary = page.locator(".mp-selection-header");
+    await expect(summary.getByLabel("已选 1 项")).toBeVisible();
+    await expect(summary.getByRole("button", { name: "取消选择" })).toBeVisible();
+    await expect(bar.getByLabel("已选 1 项")).toHaveCount(0);
+    await expect(bar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
+    await summary.getByRole("button", { name: "取消选择" }).click();
     const empty = page.getByRole("button", { name: "清空回收站", exact: true });
     await expect(empty).toHaveClass(/mp-btn--secondary/);
     await expect(empty).not.toHaveClass(/danger/);

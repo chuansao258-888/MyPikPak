@@ -7,6 +7,7 @@ import {
   Icon,
   InlineNotice,
   SelectionActionBar,
+  SelectionSummary,
   PageHeader,
   TrashHeaderTools,
 } from "../../components";
@@ -167,7 +168,9 @@ export function TrashPage({
               </IconButton>
             </div>
           </>}
-        rightSlot={canList ? <TrashHeaderTools
+        rightSlot={state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
+          text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+          onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} /> : canList ? <TrashHeaderTools
             countText="" refreshLabel={zhCN.trash.refreshLabel}
             emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
@@ -279,9 +282,7 @@ export function TrashPage({
           onSelect: () => runRestore(state.selectedIds, null) }] : [],
         canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
           tone: "danger", onSelect: () => startPermanentDelete(state.selectedIds, document.activeElement as HTMLElement) }] : [],
-      ]} selectedCount={state.selectedIds.length} selectedCountText={zhCN.files.selectionCountText}
-        clearSelectionLabel={zhCN.bubble.clearSelection}
-        onClearSelection={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />
+      ]} />
 
       {repick && listFolders ? (
         <TrashRepickDialog

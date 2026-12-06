@@ -20,7 +20,6 @@ interface SearchResultsOverlaysProps extends Pick<SearchResultsPageProps,
   selection: SelectionActions;
   openBatchRename?: () => void;
   openDetails(entryId: string, anchor: HTMLElement): void;
-  onClearSelection(): void;
   onAddToCollectionsSelected?: () => void;
   onOpenTarDialog(): void;
   contextMenu: ContextMenu;
@@ -55,7 +54,6 @@ export function SearchResultsOverlays({
   selection,
   openBatchRename,
   openDetails,
-  onClearSelection,
   onAddToCollectionsSelected,
   onOpenTarDialog,
   contextMenu,
@@ -81,7 +79,6 @@ export function SearchResultsOverlays({
         onOpenRename={(entry, origin) => selection.nameDlg.openNameDialog("rename", entry, origin)}
         onBatchRename={openBatchRename}
         onOpenTrashConfirm={selection.batchOps.openTrashConfirm}
-        onClearSelection={onClearSelection}
       />
       <div className="mp-sr-only" aria-live="polite">
         {selection.announcement ? <span key={selection.announcement.key}>{selection.announcement.text}</span> : null}

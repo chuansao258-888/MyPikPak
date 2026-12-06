@@ -19,9 +19,10 @@ interface Props {
   treeCollapsed?: boolean; onShowTree?: () => void;
   childPreviews?: ReadonlyMap<string, readonly string[]>;
   onImport?: () => void;
+  selectionSummary?: ReactNode;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport }: Props) {
+export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   const path = collectionPath(tree, activeId);
   const workOpen = Boolean(work);
@@ -34,6 +35,7 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
       ? `${folderCount} 个项目`
       : `${workCount} 项`;
   return <header className="mp-cinema-header">
+    {selectionSummary}
     <div className="mp-work-route-bar">
       {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}
       {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button>}

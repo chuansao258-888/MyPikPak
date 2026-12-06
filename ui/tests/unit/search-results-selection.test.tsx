@@ -28,23 +28,23 @@ function renderResults(searchPort: SearchPort, drivePort: unknown, props: Record
 }
 
 describe("search results selection bar (R59-E SRC-B03/B05)", () => {
-  it("ux_04_selection_bar_count_and_labels keeps one accessible selection summary inside the bar", async () => {
+  it("ux_04_selection_bar_keeps_icon_actions_and_header_summary_separate", async () => {
     const user = userEvent.setup();
     renderResults(hitsPort(), richDrivePort(), { onShare: vi.fn(), onDownload: vi.fn(), onAddToCollections: vi.fn() });
     await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
     const bar = await waitFor(() => document.querySelector<HTMLElement>(".mp-selection-bar[data-open=\"true\"]")!);
-    expect(within(bar).getByLabelText("已选 1 项")).toBeVisible();
-    expect(within(bar).getByRole("button", { name: "取消选择" })).toHaveAttribute("title", "取消选择 (Esc)");
-    expect(document.querySelector(".mp-content-header .mp-selection-header")).toBeNull();
-    expect(within(bar).getByRole("group", { name: "常用操作" }).querySelectorAll("button")).toHaveLength(2);
+    const summary = document.querySelector<HTMLElement>(".mp-selection-header")!;
+    expect(within(summary).getByLabelText("已选 1 项")).toBeVisible();
+    expect(within(summary).getByRole("button", { name: "取消选择" })).toHaveAttribute("title", "取消选择");
+    expect(bar.querySelector("[aria-label^='已选']")).toBeNull();
+    expect(within(bar).getByRole("button", { name: "加入合集" })).toBeVisible();
+    expect(within(bar).getByRole("button", { name: "下载到 PC" })).toBeVisible();
     for (const button of bar.querySelectorAll<HTMLButtonElement>("button.mp-icon-button")) {
       expect(button.getAttribute("aria-label")).toBeTruthy();
       expect(button.title).not.toBe("");
     }
-    await user.click(within(bar).getByRole("button", { name: "取消选择" }));
-    expect(document.querySelector(".mp-selection-bar")?.getAttribute("data-open")).toBe("false");
-    await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
-    await user.keyboard("{Escape}");
+    expect(bar.querySelectorAll("button:not(.mp-icon-button)")).toHaveLength(0);
+    await user.click(within(summary).getByRole("button", { name: "取消选择" }));
     expect(document.querySelector(".mp-selection-bar")?.getAttribute("data-open")).toBe("false");
   });
 
@@ -60,9 +60,9 @@ describe("search results selection bar (R59-E SRC-B03/B05)", () => {
     for (const label of ["分享", "加星标", "详细信息", "下载到 PC", "移动到", "复制到", "重命名", "移到回收站"]) {
       expect(within(bar).queryByRole("button", { name: label })).not.toBeNull();
     }
-    expect(document.querySelector("[aria-label=\"已选 1 项\"]")).not.toBeNull();
+    expect(document.querySelector(".mp-selection-header [aria-label=\"已选 1 项\"]")).not.toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /海岸日出\.jpg/ }), { ctrlKey: true });
-    expect(document.querySelector("[aria-label=\"已选 2 项\"]")).not.toBeNull();
+    expect(document.querySelector(".mp-selection-header [aria-label=\"已选 2 项\"]")).not.toBeNull();
     expect(within(bar).queryByRole("button", { name: "详细信息" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "重命名" })).toBeNull();
     expect(within(bar).getByRole("button", { name: "移到回收站" })).toBeInTheDocument();
@@ -135,10 +135,10 @@ describe("search results selection bar (R59-E SRC-B03/B05)", () => {
     };
     const page = render(<SearchResultsPage {...pageProps} active />);
     await user.click(await screen.findByRole("option", { name: /海边日记\.mp4/ }));
-    expect(document.querySelector("[aria-label=\"已选 1 项\"]")).not.toBeNull();
+    expect(document.querySelector(".mp-selection-header [aria-label=\"已选 1 项\"]")).not.toBeNull();
     page.rerender(<SearchResultsPage {...pageProps} active={false} />);
     page.rerender(<SearchResultsPage {...pageProps} active />);
-    expect(document.querySelector("[aria-label=\"已选 1 项\"]")).toBeNull();
+    expect(document.querySelector(".mp-selection-header [aria-label=\"已选 1 项\"]")).toBeNull();
   });
 });
 

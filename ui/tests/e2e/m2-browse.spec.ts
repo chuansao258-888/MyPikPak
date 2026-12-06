@@ -177,9 +177,11 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.getByRole("button", { name: "详细信息", exact: true })).toBeFocused();
   await page.getByRole("option").first().click({ modifiers: ["Control"] });
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "下载到 PC" })).toBeVisible();
+  await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "加入合集" })).toBeVisible();
   await expect(page.locator(".mp-selection-bar").getByRole("button", { name: "详细信息" })).toHaveCount(0);
-  await expect(page.locator(".mp-content-header .mp-selection-header")).toHaveCount(0);
-  await expect(page.locator(".mp-selection-bar").getByText("已选 2 项")).toBeVisible();
+  await expect(page.locator(".mp-selection-bar button:not(.mp-icon-button)")).toHaveCount(0);
+  await expect(page.locator(".mp-selection-header").getByLabel("已选 2 项")).toBeVisible();
+  await expect(page.locator(".mp-selection-header").getByRole("button", { name: "取消选择" })).toBeVisible();
   await folder.click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(3);
   await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["固定", "加入合集", "下载到 PC"]);
@@ -210,7 +212,9 @@ test("Compact exposes only sorting under More and uses the shared detail and sel
   await file.click();
   const selectionBar = page.locator(".mp-selection-bar[data-open='true']");
   await expect(selectionBar).toBeVisible();
-  await expect(selectionBar.locator(".mp-selection-text-label").first()).toBeHidden();
+  await expect(selectionBar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
+  await expect(selectionBar.getByRole("button", { name: "加入合集" })).toBeVisible();
+  await expect(page.locator(".mp-selection-header").getByLabel("已选 1 项")).toBeVisible();
   expect(await selectionBar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "取消选择" }).click();
   await file.click({ button: "right", position: { x: 16, y: 18 } });

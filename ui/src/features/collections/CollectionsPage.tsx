@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, type SelectionAction } from "../../components";
+import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapshot } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
@@ -284,9 +284,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const actions: SelectionAction[] = routeFolder ? [] : [
     { id: "remove", icon: <Icon name="minus-circle" />, label: "移出合集", onSelect: () => void remove() },
   ];
-  const frequentActions: SelectionAction[] = [];
-  if (onDownload) frequentActions.push({ id: "download", icon: <Icon name="download" />, label: "下载", presentation: "text", onSelect: () => onDownload(chosen) });
-  frequentActions.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集…", presentation: "text", onSelect: () => setPicker(selected) });
+  actions.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集", onSelect: () => setPicker(selected) });
+  if (onDownload) actions.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(chosen) });
   if (onShare) actions.push({ id: "share", icon: <Icon name="share" />, label: "分享", onSelect: () => onShare(chosen, document.activeElement as HTMLElement) });
   if (trashPort?.moveToTrash) actions.push({ id: "trash", icon: <Icon name="trash" />, label: "删除云盘原文件", tone: "danger", onSelect: () => setConfirm(true) });
   const openBatchRename = onBatchRename && drivePort.getEntry && chosen.length >= 2
@@ -334,11 +333,11 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
         onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews}
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
-        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined} />
+        work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
+        selectionSummary={<SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
+          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />} />
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
-      <SelectionActionBar open={selected.length > 0} groups={[actions, frequentActions]} selectedCount={selected.length}
-        selectedCountText={zhCN.files.selectionCountText} clearSelectionLabel={zhCN.bubble.clearSelection}
-        onClearSelection={() => setSelected([])} />
+      <SelectionActionBar open={selected.length > 0} groups={[actions]} />
       {error || collections.error ? <InlineNotice tone="error" message={error || "无法加载合集"} /> : null}
       {missing.length > 0 && <InlineNotice tone="warning" message={`${missing.length} 个项目在云盘中已不存在`}
         action={<Button variant="secondary" size="sm" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError("清理失败")); }}>清理失效项</Button>} />}

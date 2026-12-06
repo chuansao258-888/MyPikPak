@@ -8,7 +8,7 @@ async function signIn(page: Page, scenario = "normal", width = 1440) {
 }
 
 for (const width of [1440, 980]) {
-  test(`ux_04 transfers selection summary stays in the bar at ${width}px`, async ({ page }) => {
+  test(`ux_04 transfers selection summary stays in the header at ${width}px`, async ({ page }) => {
     await signIn(page, "transfer-missing-file", width);
     await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "下载到 PC" }).click();
@@ -18,10 +18,12 @@ for (const width of [1440, 980]) {
     await expect(task).toBeVisible();
     await task.click();
     const bar = page.locator(".mp-selection-bar[data-open='true']");
-    await expect(bar.getByLabel("已选 1 项")).toBeVisible();
-    await expect(bar.getByRole("button", { name: "取消选择" })).toBeVisible();
-    await expect(page.locator(".mp-content-header .mp-selection-header")).toHaveCount(0);
-    await bar.getByRole("button", { name: "取消选择" }).click();
+    const summary = page.locator(".mp-selection-header");
+    await expect(summary.getByLabel("已选 1 项")).toBeVisible();
+    await expect(summary.getByRole("button", { name: "取消选择" })).toBeVisible();
+    await expect(bar.getByLabel("已选 1 项")).toHaveCount(0);
+    await expect(bar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
+    await summary.getByRole("button", { name: "取消选择" }).click();
   });
 }
 

@@ -12,7 +12,7 @@ import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
-import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, PageHeader, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, PageHeader, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
@@ -323,6 +323,8 @@ export function FilesPage({
           }}
           onChangeViewMode={nav.handleChangeViewMode}
         />}
+        rightSlot={<SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
+          clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />}
       >
         {rootSummary !== undefined ? <div className="mp-breadcrumb-row">{rootSummary}</div> : (
           <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
@@ -385,7 +387,6 @@ export function FilesPage({
         onOpenRename={(entry, origin) => nameDlg.openNameDialog("rename", entry, origin)}
         onBatchRename={openBatchRename}
         onOpenTrashConfirm={batchOps.openTrashConfirm}
-        onClearSelection={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
       />
       <TarTaskPanel
         visibleTarTasks={tar.visibleTarTasks} reconcilingTarIds={tar.reconcilingTarIds}
