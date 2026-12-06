@@ -74,9 +74,8 @@ test("DSP-B05: search uses the search display row and navigating search -> folde
   await expect(page.getByRole("heading", { name: "“海岸与灯塔” 的搜索结果" })).toBeVisible();
   await expect(page.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
 
-  // Navigate back to 全部文件 root: first click switches from search to files, then breadcrumb/second click returns to root.
+  // The sidebar click from a search-origin folder returns directly to the root (BRW-B18).
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件" }).click();
-  await page.getByRole("navigation", { name: "目录路径" }).getByRole("button", { name: "全部文件" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
 });

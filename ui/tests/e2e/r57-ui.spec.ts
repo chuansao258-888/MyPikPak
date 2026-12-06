@@ -13,8 +13,8 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
   const selectionBar = page.locator(".mp-selection-bar[data-open='true']");
   await expect(selectionBar).toBeVisible();
   await expect(selectionBar).toHaveCSS("position", "fixed");
-  await expect(selectionBar.getByText("已选 1 项")).toBeVisible();
-  const clearBtn = selectionBar.getByRole("button", { name: "取消选择" });
+  await expect(page.locator(".mp-selection-header").getByText("已选 1 项")).toBeVisible();
+  const clearBtn = page.locator(".mp-selection-header").getByRole("button", { name: "取消选择" });
   await expect(clearBtn).toBeVisible();
 
   const mainColBox = await page.locator(".mp-main-col").boundingBox();

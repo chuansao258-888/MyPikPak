@@ -22,7 +22,7 @@ test("fb_1b_settings_height_484 and settings interactions", async ({ page }) => 
   expect(Math.abs(box!.y - 208)).toBeLessThanOrEqual(1);
 
   const basicScroll = dialog.locator(".mp-settings-scroll");
-  const contentHeader = dialog.locator(".mp-settings-header");
+  const contentHeader = dialog.locator(".mp-settings-dialog-header");
   const headerTop = (await contentHeader.boundingBox())!.y;
   const scrollMetrics = await basicScroll.evaluate((element) => ({
     scrollHeight: element.scrollHeight,
