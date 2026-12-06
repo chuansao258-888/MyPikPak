@@ -12,7 +12,7 @@ fn history_commands_round_trip_and_fence() {
             build_playback_app(PlaybackScenario::ImageOk).await;
         let workspace = app.get_webview_window("workspace").unwrap();
 
-        // Opening an image writes a history row.
+        // HS-01 / FB-1c: image opens never enter play history (server TYPE_PLAY is video only).
         let _opened = open_viewer(&workspace, &session_id, "demo-image").await;
 
         let listed = invoke(
@@ -22,7 +22,7 @@ fn history_commands_round_trip_and_fence() {
         )
         .await
         .unwrap();
-        assert_eq!(listed["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["entries"].as_array().unwrap().len(), 0);
 
         // Wrong session is fenced.
         let err = invoke(
@@ -41,7 +41,7 @@ fn history_commands_round_trip_and_fence() {
         )
         .await
         .unwrap();
-        assert_eq!(token_res["affectedCount"], 1);
+        assert_eq!(token_res["affectedCount"], 0);
         let token = token_res["token"].as_str().unwrap().to_owned();
 
         let cleared = invoke(

@@ -195,6 +195,12 @@ fn control_select_round_trip() {
             selected["film"]["items"][selected_idx]["entryId"],
             "demo-video-2"
         );
+        // VWR-B15: the old player is released in the background after the switch returns;
+        // wait (bounded) for that release instead of racing it under parallel load.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while fake_pb.counts().release < 1 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
         assert_eq!(fake_pb.counts().release, 1);
 
         let err = invoke(

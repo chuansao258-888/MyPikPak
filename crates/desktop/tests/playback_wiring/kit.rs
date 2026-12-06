@@ -244,7 +244,7 @@ async fn build_playback_app_with_remote_on(
         Some(Arc::new(FakeDrive::default())),
         PlaybackAssembly {
             remote: Some(remote_override.unwrap_or_else(|| fake_pb.clone())),
-            history_remote: None,
+            history_remote: Some(fake_pb.clone()), // HIST-SYNC: same as development/pikpak wiring
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             controller_events: Some(restart_rx),

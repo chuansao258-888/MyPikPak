@@ -601,3 +601,39 @@ fn dup_03_1m_rows_under_budget() {
     assert!(elapsed <= 2_000, "query took {elapsed} ms");
     eprintln!("dup_03_1m_rows_under_budget: {elapsed} ms");
 }
+
+/// Folder-scoped recursion must walk children by `parent_id` (scope outer, index inner).
+/// Without statistics SQLite otherwise scans every account row per recursion step,
+/// which is quadratic on large folders (plan-time check 2026-12-06: leaf 21 ms -> 0 ms,
+/// a 200k-row tree did not finish in 10 min unpinned vs 949 ms pinned).
+#[test]
+fn dup_03_folder_scope_recursion_walks_children_by_parent_index() {
+    let (dir, _store, generation) = setup();
+    let conn = Connection::open(dir.path().join("duplicates.sqlite3")).unwrap();
+    let mut plan = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN WITH RECURSIVE scope(id,depth) AS (
+               SELECT ?3,0
+               UNION
+               SELECT e.entry_id,s.depth+1 FROM scope s
+               CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_parent
+               WHERE e.account_scope=?1 AND e.generation=?2 AND e.parent_id=s.id AND s.depth<64
+             ) SELECT count(*) FROM scope",
+        )
+        .unwrap();
+    let details = plan
+        .query_map(params![ACCOUNT, generation, "root"], |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    assert!(
+        details.contains("USING INDEX idx_search_entries_parent (account_scope=? AND generation=? AND parent_id=?)"),
+        "{details}"
+    );
+    let scan_s = details.find("SCAN s").expect("scope is iterated");
+    let search_e = details.find("SEARCH e").expect("children are searched");
+    assert!(scan_s < search_e, "scope must be the outer loop: {details}");
+}

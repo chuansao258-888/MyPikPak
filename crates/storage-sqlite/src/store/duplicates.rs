@@ -78,9 +78,9 @@ impl SqliteTransferStore {
                             "WITH RECURSIVE scope(id,depth) AS (
                                SELECT ?{folder_parameter},0
                                UNION
-                               SELECT e.entry_id,s.depth+1 FROM search_index_entries e
-                               JOIN scope s ON e.parent_id=s.id
-                               WHERE e.account_scope=?1 AND e.generation=?2 AND s.depth<64
+                               SELECT e.entry_id,s.depth+1 FROM scope s
+                               CROSS JOIN search_index_entries e INDEXED BY idx_search_entries_parent
+                               WHERE e.account_scope=?1 AND e.generation=?2 AND e.parent_id=s.id AND s.depth<64
                              ),"
                         );
                         scope_filter = " AND e.entry_id IN (SELECT id FROM scope)".into();
