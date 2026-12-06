@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
+import { Button, Dialog, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
 import { runInterruptibleAnimation } from "../../components/motion";
 import { zhCN } from "../../locales/zh-CN";
 import type { useSettings } from "./hooks/useSettings";
@@ -182,7 +182,9 @@ export function SettingsModal({
     <Dialog
       open={open}
       labelledBy="mp-settings-title"
+      title={<h2 className="mp-settings-category-heading">{t.categories[activeCategory]}</h2>}
       className="mp-settings-dialog"
+      headerClassName="mp-settings-content-header mp-settings-dialog-header"
       originElement={originElement}
       onClose={onClose}
     >
@@ -211,17 +213,6 @@ export function SettingsModal({
         </aside>
 
         <section className="mp-settings-content-col" aria-label={t.categories[activeCategory]}>
-          <header className="mp-settings-content-header">
-            <h2 className="mp-settings-category-heading">{t.categories[activeCategory]}</h2>
-            <button
-              type="button"
-              className="mp-detail-close mp-settings-close"
-              aria-label={t.closeLabel}
-              onClick={onClose}
-            >
-              <Icon name="x" size={18} />
-            </button>
-          </header>
           <div className="mp-settings-scroll" ref={contentRef}>
             {snapshot && snapshot.recoveredKeys.length > 0 ? (
               <div className="mp-settings-top-notice">

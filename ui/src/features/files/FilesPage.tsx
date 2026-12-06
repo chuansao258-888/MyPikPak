@@ -262,15 +262,21 @@ export function FilesPage({
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
   });
-  const singleContextEntry = state.selectedIds.length <= 1;
   const { openContext, openBlankContext, detail } = nav;
+  const contextSelectedIds = openContext && state.selectedIds.includes(openContext.entry.id)
+    ? state.selectedIds : openContext ? [openContext.entry.id] : [];
+  const contextSelectedEntries = getSelectedEntries(state.items, contextSelectedIds);
+  const contextAllSelectedStarred = contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.starred);
+  const contextAllSelectedPinned = contextSelectedEntries.length > 0
+    && contextSelectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
+  const singleContextEntry = contextSelectedIds.length <= 1;
   const contextOpenAction = Boolean(openContext && singleContextEntry
     && (openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)));
-  const contextDetailsAction = Boolean(drivePort.getEntry && state.selectedIds.length === 1);
+  const contextDetailsAction = Boolean(drivePort.getEntry && contextSelectedIds.length === 1);
   const contextFirstGroupCount = Number(contextOpenAction) + Number(contextDetailsAction);
   const contextMiddleCount = Number(Boolean(drivePort.setStarred)) + Number(Boolean(localPins)) + Number(Boolean(onAddToCollections));
-  const contextFileActionCount = Number(Boolean(drivePort.renameEntry && state.selectedIds.length === 1))
-    + Number(Boolean(openBatchRename && state.selectedIds.length >= 2))
+  const contextFileActionCount = Number(Boolean(drivePort.renameEntry && contextSelectedIds.length === 1))
+    + Number(Boolean(openBatchRename && contextSelectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
     + Number(Boolean(createTarPack)) + Number(Boolean(onFindDuplicates))
@@ -413,7 +419,7 @@ export function FilesPage({
               nav.handleOpenEntry(entry);
             }}><Icon name="folder-open" size={16} />打开</button>
           ) : null}
-          {drivePort.getEntry && state.selectedIds.length === 1 ? (
+          {drivePort.getEntry && contextSelectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
               openContext.anchor.focus({ preventScroll: true });
               nav.setContext(null); nav.requestDetails(openContext.entry.id, openContext.anchor);
@@ -421,37 +427,42 @@ export function FilesPage({
           ) : null}
           {contextFirstGroupCount > 0 && contextMiddleCount > 0 ? <DriveMenuSeparator /> : null}
           {drivePort.setStarred ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.runStar(); }}>
-              <Icon name="star" size={16} />{allSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
+            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.runStarForEntries(contextSelectedEntries); }}>
+              <Icon name="star" size={16} />{contextAllSelectedStarred ? zhCN.files.unstar : zhCN.files.star}
             </button>
           ) : null}
-          {localPins ? <button type="button" role="menuitem" onClick={() => { nav.setContext(null); togglePin(); }}><Icon name="pin" size={16} />{allSelectedPinned ? "取消固定" : "固定"}</button> : null}
+          {localPins ? <button type="button" role="menuitem" onClick={() => {
+            nav.setContext(null);
+            const ids = contextSelectedEntries.map((entry) => entry.id);
+            if (contextAllSelectedPinned) void localPins.unpinEntries(ids);
+            else void localPins.pinEntries(contextSelectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId);
+          }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? "取消固定" : "固定"}</button> : null}
           {onAddToCollections ? <CollectionRecentSubmenu recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} /> : null}
           {contextFileActionCount > 0 && contextFirstGroupCount + contextMiddleCount > 0 ? <DriveMenuSeparator /> : null}
-          {drivePort.renameEntry && state.selectedIds.length === 1 ? (
+          {drivePort.renameEntry && contextSelectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
-              nav.setContext(null); nameDlg.openNameDialog("rename", selectedEntries[0], openContext.anchor);
+              nav.setContext(null); nameDlg.openNameDialog("rename", contextSelectedEntries[0], openContext.anchor);
             }}><Icon name="pencil" size={16} />{zhCN.files.rename}</button>
           ) : null}
-          {openBatchRename && state.selectedIds.length >= 2 ? (
+          {openBatchRename && contextSelectedIds.length >= 2 ? (
             <button type="button" role="menuitem" onClick={() => { nav.setContext(null); openBatchRename(); }}>
               <Icon name="pencil" size={16} />{zhCN.files.batchRename}
             </button>
           ) : null}
           {drivePort.listFolders && drivePort.moveEntries ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPicker("move", openContext.anchor); }}>
+            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("move", contextSelectedEntries, openContext.anchor); }}>
               <Icon name="move" size={16} />{zhCN.files.moveTo}
             </button>
           ) : null}
           {drivePort.listFolders && drivePort.copyEntries ? (
-            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPicker("copy", openContext.anchor); }}>
+            <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("copy", contextSelectedEntries, openContext.anchor); }}>
               <Icon name="copy" size={16} />{zhCN.files.copyTo}
             </button>
           ) : null}
           {onDownload ? (
             <button type="button" role="menuitem" onClick={() => {
               openContext.anchor.focus({ preventScroll: true }); nav.setContext(null);
-              onDownload(selectedEntries);
+              onDownload(contextSelectedEntries);
             }}><Icon name="download" size={16} />{zhCN.files.download}</button>
           ) : null}
           {selectionActionById.get("archive") ? <SelectionActionMenuItems groups={[[selectionActionById.get("archive")!]]}
@@ -468,7 +479,7 @@ export function FilesPage({
           }}><Icon name="search" size={16} />在此文件夹中查重</button> : null}
           {moveToTrash && contextFirstGroupCount + contextMiddleCount + contextFileActionCount > 0 ? <DriveMenuSeparator /> : null}
           {moveToTrash ? (
-            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirm(); }}>
+            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirmForEntries(contextSelectedEntries, openContext.anchor); }}>
               <Icon name="trash" size={16} />{zhCN.files.moveToTrash}
             </button>
           ) : null}
