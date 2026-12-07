@@ -3,6 +3,7 @@ import { Button, Input, Toggle } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { KeyFeedback } from "../hooks/useSettings";
 import type { PreferenceKey, SettingsValues } from "../state/types";
+import { splitDirLabel } from "../splitDirLabel";
 import { SettingRow } from "../components/SettingRow";
 
 export interface DownloadSectionProps {
@@ -25,6 +26,8 @@ export function DownloadSection({
   onPickDirectory,
 }: DownloadSectionProps) {
   const t = zhCN.settings.download;
+  const directoryLabel = values["download.default_directory"].label;
+  const { head: directoryHead, tail: directoryTail } = splitDirLabel(directoryLabel);
   const committedRate = values["transfer.global_rate_limit_kib"];
   const [rateDraft, setRateDraft] = useState(String(committedRate));
   const [rateValidationError, setRateValidationError] = useState<string | null>(null);
@@ -95,8 +98,10 @@ export function DownloadSection({
         feedback={feedback["download.default_directory"]}
         control={() => (
           <div className="mp-dir-control">
-            <span className="mp-dir-label" title={values["download.default_directory"].label}>
-              {values["download.default_directory"].label}
+            {/* head + tail concatenate to the full path, so assistive tech reads it once as plain text. */}
+            <span className="mp-dir-label" title={directoryLabel}>
+              <span className="mp-dir-head">{directoryHead}</span>
+              <span className="mp-dir-tail">{directoryTail}</span>
             </span>
             {canPickDirectory ? (
               <Button

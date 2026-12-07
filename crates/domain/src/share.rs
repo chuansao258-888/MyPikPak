@@ -1,4 +1,4 @@
-use crate::time::CalendarDate;
+use crate::{drive::EntryKind, time::CalendarDate};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShareId(pub String);
@@ -67,6 +67,9 @@ pub struct ShareRecord {
     pub save_count: Option<u64>,
     pub follower_count: Option<u64>,
     pub file_count: Option<u64>,
+    /// SHR-03 `file_kind` when the server states it; `None` means the UI
+    /// falls back to its name/count inference.
+    pub entry_kind: Option<EntryKind>,
 }
 
 #[derive(Clone, PartialEq, Eq)]

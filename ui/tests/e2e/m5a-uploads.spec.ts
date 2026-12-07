@@ -85,12 +85,16 @@ test("source reselect, unknown reconciliation and local-only removal", async ({ 
   await expect(changed).toHaveCount(0);
 });
 
-test("compact toolbar exposes upload through the existing more menu", async ({ page }) => {
+test("compact toolbar keeps upload resident and moves secondary actions to More", async ({ page }) => {
   await signIn(page, "m5a-uploads", 980);
-  await expect(page.getByRole("button", { name: "上传", exact: true })).toHaveCount(0);
+  // UXC-A: the primary upload action stays on the toolbar; More keeps only the secondary actions.
+  await expect(page.getByRole("button", { name: "上传", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "更多操作", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "新建文件夹", exact: true })).toBeVisible();
-  await page.getByRole("menuitem", { name: "上传", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "上传", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "排序", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "上传", exact: true }).click();
   await page.getByRole("menuitem", { name: "上传文件夹", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "确认上传" })).toBeVisible();
 });

@@ -97,9 +97,10 @@
 }
 
 .mp-viewer-title {
+  flex: 1 1 auto;
   margin: 0;
   min-width: 91px;
-  max-width: 60%;
+  max-width: none;
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
@@ -112,6 +113,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: none;
 }
 
 .mp-viewer-icon-btn {

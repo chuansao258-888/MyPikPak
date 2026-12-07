@@ -70,22 +70,23 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   if (compact) {
     boxes.push(
       measure(page.locator(".mp-page-slot"), "内容槽", [76, 128, 888, 572]),
-      measure(page.locator(".mp-toolbar-more"), "更多操作", [776, 12, 40, 40]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [156, 86, 76, 32]),
+      // UXC-A: sort is an icon button on the title row, immediately before the view toggle.
+      measure(page.locator(".mp-sort-icon"), "排序", [844, 86, 32, 32]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [888, 86, 76, 32]),
     );
   } else {
-    const titleRowOffset = subdir ? 44 : 0;
     boxes.push(
       measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [16, 16, 44, 44]),
       measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [16, 84, 216, 44]),
-      measure(page.locator(".mp-content-header"), "标题区", [278, 121, 1116, 20]),
-      measure(page.locator(".mp-breadcrumb-row"), "位置行", [278, 121, 1116, 20]),
-      measure(page.locator(".mp-sort-trigger"), "排序", [358 + titleRowOffset, 77, 174, 36]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [544 + titleRowOffset, 79, 76, 32]),
+      measure(page.locator(".mp-sort-trigger"), "排序", [1132, 77, 174, 36]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [1318, 79, 76, 32]),
     );
+    // UXC-B: the plain root has no location row; only a subdirectory keeps its path row.
+    if (subdir) boxes.push(measure(page.locator(".mp-breadcrumb-row"), "位置行", [278, 121, 1116, 20]));
   }
+  const rootOffset = subdir ? 0 : 20;
   const chipX = compact ? 76 : 278;
-  const chipY = compact ? 160 : 153;
+  const chipY = (compact ? 160 : 153) - rootOffset;
   const chips = page.locator(".mp-filter-chip");
   boxes.push(
     measure(chips.nth(0), "全部芯片", [chipX, chipY, 52, 30]),
@@ -94,12 +95,12 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   );
   return Promise.all(boxes);
 }
-async function gridBoxes(page: Page, compact: boolean) {
+async function gridBoxes(page: Page, compact: boolean, subdir = false) {
   const cards = page.locator(".mp-file-card");
   await expectSurface(cards, contentSolid);
   const count = compact ? 3 : 4;
   const x0 = compact ? 76 : 278;
-  const y0 = compact ? 199 : 195;
+  const y0 = (compact ? 199 : 195) - (subdir ? 0 : 20);
   const width = compact ? (888 - 40) / 3 : 264;
   const boxes: Measurement[] = [];
   for (let i = 0; i < 4; i++) {
@@ -114,9 +115,9 @@ async function gridBoxes(page: Page, compact: boolean) {
   return boxes;
 }
 
-async function listBoxes(page: Page, compact: boolean) {
+async function listBoxes(page: Page, compact: boolean, subdir = false) {
   const x = compact ? 76 : 278;
-  const y = compact ? 199 : 195;
+  const y = (compact ? 199 : 195) - (subdir ? 0 : 20);
   const width = compact ? 888 : 1116;
   const panel = page.locator(".mp-list-panel");
   const header = page.locator(".mp-list-header");
@@ -153,7 +154,9 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
     const compact = scene.startsWith("980");
     await open(page, compact ? 980 : 1440, compact ? 700 : 900);
     await signIn(page);
-    await expect(page.getByText("云盘 / 根目录")).toBeVisible();
+    // UXC-B: the root title already names the location; no location row is rendered.
+    await expect(page.getByText("云盘 / 根目录")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "目录路径" })).toHaveCount(0);
     await expect(page.getByRole("option").first()).toContainText("今天 18:12");
     await expect(page.getByRole("button", { name: "加载更多" })).toHaveCount(0);
     if (scene === "37-subdir") {
@@ -170,14 +173,15 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
     const list = scene.endsWith("list");
     if (list) await page.getByRole("button", { name: "列表视图" }).click();
     await settle(page);
-    const boxes = await shellBoxes(page, compact, scene === "37-subdir");
+    const isSubdir = scene === "37-subdir";
+    const boxes = await shellBoxes(page, compact, isSubdir);
     if (!compact) {
-      // Subfolders place the 32px back action and its 12px gap before the
-      // title; root geometry is intentionally unchanged.
+      // HDR-2: the back action and its 12px gap sit before the title; the title keeps its text width
+      // and the trailing controls are pushed to the row end by their own auto margin.
       const titleX = scene === "37-subdir" ? 322 : 278;
       boxes.push(await measure(page.locator(".mp-page-title"), "标题文本", [titleX, 85, 68, 20]));
     }
-    boxes.push(...(list ? await listBoxes(page, compact) : await gridBoxes(page, compact)));
+    boxes.push(...(list ? await listBoxes(page, compact, isSubdir) : await gridBoxes(page, compact, isSubdir)));
     await record(page, scene, boxes, ".mp-toolbar-account");
     if (scene === "37-subdir") {
       const breadcrumb = page.getByRole("navigation", { name: "目录路径" });
@@ -231,7 +235,8 @@ test("the collection tolerance rejects a displaced start and a shortened right e
   await signIn(page);
   await settle(page);
   const collection = page.locator(".mp-file-grid");
-  const adopted: Box = [278, 195, 1116, 192];
+  // UXC-B: without the root location row the grid starts 20 px higher.
+  const adopted: Box = [278, 175, 1116, 192];
   await measure(collection, "集合", adopted);
 
   const displaced = await page.addStyleTag({ content: ".mp-file-grid { position: relative; top: 3px; }" });

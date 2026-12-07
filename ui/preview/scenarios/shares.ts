@@ -17,14 +17,18 @@ export function createSyntheticShare(
   mode: string,
   snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
 ) {
-  const sample = (id: number): ShareRecord => ({
-    id: `share-${id}`, name: ["海边日记.mp4", "拍摄清单.pdf", "配乐参考.zip", "旅行照片", "夏季归档"][id - 1]!,
-    status: id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired",
-    expirationDisplayLabel: id % 3 === 1 ? "永久有效" : "7 天",
-    createdAt: "2026-11-22T10:00:00+08:00", modifiedAt: id === 1 ? "2026-11-22T10:00:00+08:00" : null,
-    sizeBytes: id === 1 ? 632291328 : null, viewCount: id === 1 ? 15 : null, saveCount: id === 1 ? 2 : null,
-    followerCount: id === 1 ? 5 : null, fileCount: id === 1 ? 1 : null,
-  });
+  const sample = (id: number): ShareRecord => {
+    const name = ["海边日记.mp4", "拍摄清单.pdf", "配乐参考.zip", "旅行照片", "夏季归档"][id - 1]!;
+    return {
+      id: `share-${id}`, name,
+      status: id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired",
+      expirationDisplayLabel: id % 3 === 1 ? "永久有效" : "7 天",
+      createdAt: "2026-11-22T10:00:00+08:00", modifiedAt: id === 1 ? "2026-11-22T10:00:00+08:00" : null,
+      sizeBytes: id === 1 ? 632291328 : null, viewCount: id === 1 ? 15 : null, saveCount: id === 1 ? 2 : null,
+      followerCount: id === 1 ? 5 : null, fileCount: id === 1 ? 1 : null,
+      entryKind: name.includes(".") ? "file" : "folder",
+    };
+  };
   const records = [1, 2, 3, 4, 5].map(sample);
   const secrets = new Map<string, string>();
   const revoked = new Set<string>();

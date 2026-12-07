@@ -92,7 +92,7 @@ it("ru_07_single_icon_mapping", () => {
 it("ux_12_no_count_on_load_failure", async () => {
   const drivePort: DrivePort = { listDirectory: vi.fn().mockRejectedValue({ code: "network_failed", messageKey: "drive.load_failed", retry: "manual" }) };
   render(<FilesPage sessionId="s1" drivePort={drivePort} rootResetSignal={0} onSessionChanged={vi.fn()} />);
-  expect(screen.getByText("云盘 / 根目录")).toBeInTheDocument();
+  expect(screen.queryByText("云盘 / 根目录")).not.toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "暂时无法读取此目录" })).toBeInTheDocument();
   expect(screen.queryByText(/0 个项目/)).not.toBeInTheDocument();
 

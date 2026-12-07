@@ -5,6 +5,7 @@
 @import "./components/sidebar.css";
 @import "./components/toolbar.css";
 @import "./components/content.css";
+@import "./components/segmented.css";
 @import "./components/file-grid.css";
 @import "./components/file-list.css";
 @import "./components/chips.css";

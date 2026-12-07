@@ -1,28 +1,4 @@
-/* Login page-only rules: login toast, elevated card with primary CTA, logout confirmation (REF-1c). */
-
-.mp-login-toast {
-  bottom: 47.6px;
-  width: 238.4px;
-  height: 40.4px;
-  gap: 8px;
-  border-radius: 20px;
-  pointer-events: none;
-  animation: mp-login-toast-life var(--motion-duration-slow) var(--motion-ease-standard) both;
-}
-
-@keyframes mp-login-toast-life {
-  0% { opacity: 0; }
-  8%, 92% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-login-toast { animation: none; }
-}
-
-[data-reduced-motion="true"] .mp-login-toast { animation: none; }
-
-.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-login-toast { bottom: 108px; }
+/* Login page-only rules: elevated card with primary CTA, logout confirmation (REF-1c). */
 
 /* Login: elevated glass card, primary CTA */
 .mp-login-card.mp-glass {

@@ -35,6 +35,7 @@ export type IconName =
   | "pencil"
   | "move"
   | "copy"
+  | "sort"
   | "share"
   | "plus"
   | "x"
@@ -172,6 +173,14 @@ function renderIconPaths(name: IconName) {
         <>
           <circle cx="12" cy="12" r="8" />
           <path d="M12 8v4.5l3 1.8" />
+        </>
+      );
+    case "sort":
+      return (
+        <>
+          <path d="M7 6.5h10" />
+          <path d="M7 12h7" />
+          <path d="M7 17.5h4" />
         </>
       );
     case "chevron-down":

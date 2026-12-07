@@ -46,7 +46,7 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
         {work && <span><span aria-hidden="true"> / </span><button type="button" aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</button></span>}
       </nav>
     </div>
-    {!workOpen && <div className="mp-cinema-title"><h1 tabIndex={-1}>{title}</h1>
+    {!workOpen && <div className="mp-cinema-title"><h1 tabIndex={-1} title={title}>{title}</h1>
       <span className="mp-cinema-meta">{meta}</span>
       {showViewToggle && <div className="mp-view-toggle mp-cinema-view-toggle mp-lit">
         <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}>海报</IconButton>

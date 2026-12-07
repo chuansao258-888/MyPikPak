@@ -13,6 +13,7 @@ export {
   type ContentHeaderProps,
 } from "./ContentHeader";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export { SegmentedControl, type SegmentedControlOption, type SegmentedControlProps } from "./SegmentedControl";
 export { ViewToggle, type ViewToggleMode, type ViewToggleProps } from "./ViewToggle";
 export { IconButton, type IconButtonProps } from "./IconButton";
 export { Spinner, type SpinnerProps } from "./Spinner";

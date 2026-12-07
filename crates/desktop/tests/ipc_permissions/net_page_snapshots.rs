@@ -229,3 +229,44 @@ fn stubb04_cloud_snapshot_excludes_media_urls_and_reconciles_from_listing() {
         );
     });
 }
+
+#[test]
+fn uxc_c_old_share_snapshot_without_kind_loads() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let db = store_at(dir.path());
+        let share = Arc::new(FakeShare::new(ShareScenario::ListMixedStatuses));
+        let drive = Arc::new(FakeDrive::new(DriveScenario::Normal));
+        let mut state = AppState::with_share(
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            drive,
+            Some(share as Arc<dyn ShareRemote>),
+            Arc::new(|| Some("token-share".into())),
+        )
+        .unwrap();
+        state = state_with_snapshots(state, &db);
+        let app = app_with_state(state);
+        let workspace = window(&app, "workspace");
+        let sid = drive_session(&workspace).await;
+
+        // The pre-SHR-03 snapshot has no `entryKind`; serde default keeps it loadable.
+        let seeded = r#"{"items":[{"id":"seed-share","name":"快照分享.mp4","status":"active","expirationDisplayLabel":null,"createdAt":null,"modifiedAt":null,"sizeBytes":null,"viewCount":null,"saveCount":null,"followerCount":null,"fileCount":null}],"nextCursor":null,"counts":{"all":1,"active":1,"expired":0}}"#;
+        PageSnapshotStore::save(
+            db.as_ref(),
+            "synthetic-a",
+            "shares:first:all:created",
+            seeded,
+        )
+        .unwrap();
+
+        let cold = invoke(
+            &workspace,
+            "share_snapshot",
+            json!({"input":{"expectedSessionId":sid}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cold["items"][0]["id"], "seed-share");
+        assert_eq!(cold["items"][0]["entryKind"], Value::Null);
+    });
+}

@@ -1,6 +1,6 @@
 import { PinnedEntriesPage, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, Icon, InlineNotice, Toast } from "../components";
+import { AppShell, BatchResultNotice, Button, InlineNotice, Toast } from "../components";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
 import { FloatingBubble } from "../features/floating-bubble";
@@ -83,7 +83,7 @@ export function App({
   const sessionLife = useSessionLifecycle({
     sessionPort, sessionControl, windowLabel,
     enableSignedOutCard: Boolean(accountPort),
-    showLoginToast: feedback.showLoginToast,
+    onLoginSuccess: () => feedback.announceApp(zhCN.files.loginSuccess),
     onAuthenticatedSession: (nextId) => {
       setActivePage("files"); onSessionResetRef.current(); setTransitionKey(`${nextId}:__root__`);
     },
@@ -284,7 +284,7 @@ export function App({
       toolbarTrailing={<>
         <div className="mp-toolbar-trailing-group">
           <div ref={setToolbarActionsHost} />
-          <div className="mp-compact-sort-host" ref={setCompactToolbar} />
+          <div className="mp-compact-more-host" ref={setCompactToolbar} />
         </div>
         <WorkspaceToolbarActions
           cloudEnabled={Boolean(cloudPort && canCreateCloud)} cloudDisabled={isRestoring} restoringHint={restoringHint}
@@ -350,9 +350,6 @@ export function App({
           />
         )}
       >
-        {feedback.toastSession === session.sessionId ? (
-          <div className="mp-login-toast mp-glass" role="status"><Icon name="check" size={18} />{zhCN.files.loginSuccess}</div>
-        ) : null}
         <div className="mp-sr-only" aria-live="polite">
           {feedback.appAnnouncement ? <span key={feedback.appAnnouncement.key}>{feedback.appAnnouncement.text}</span> : null}
         </div>

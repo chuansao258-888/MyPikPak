@@ -36,6 +36,7 @@ describe("M2 formal App", () => {
     fresh.post({ phase: "authenticated", session });
     fresh.post({ phase: "authenticated", session });
     expect(await screen.findAllByText("已登录")).toHaveLength(1);
+    expect(document.querySelector(".mp-login-toast")).toBeNull();
     expect(get).toHaveBeenCalledTimes(2);
   });
 

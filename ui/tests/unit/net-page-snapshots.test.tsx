@@ -18,7 +18,7 @@ const trashPage = (id: string, name: string) => ({
 const shareRecord = (id: string, name: string): ShareRecord => ({
   id, name, status: "active", expirationDisplayLabel: null, createdAt: null,
   modifiedAt: null, sizeBytes: null, viewCount: null, saveCount: null,
-  followerCount: null, fileCount: null,
+  followerCount: null, fileCount: null, entryKind: null,
 });
 
 const sharePage = (id: string, name: string): SharePage => ({

@@ -17,7 +17,9 @@ const columns = [
   { heading: "保存", align: "center", width: 64, numeric: true }, { heading: "关注人数", align: "center", width: 84, numeric: true, compactHidden: true },
   { heading: "分享时间", align: "start", width: 108, numeric: true }, { heading: "分享状态", align: "start", width: 104 },
   { heading: "大小", align: "end", width: 96, numeric: true, padEnd: 24 }, { heading: "修改时间", align: "start", width: 108, numeric: true, compactHidden: true },
-  { heading: "", align: "end", width: 100 },
+  // UXC-H: the action track is sized in CSS so compact widths give the freed
+  // space to the name column.
+  { heading: "", align: "end" },
 ] satisfies readonly ShareTableColumn[];
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
 const statuses = { active: "有效", expired: "已过期", revoked: "已撤销" };
@@ -44,6 +46,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [batch, setBatch] = useState<BatchItemResult[]>([]);
   const [batchError, setBatchError] = useState<DrivePortError | null>(null);
   const [revision, setRevision] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const busy = useRef(false);
   const { load, page, tail, fetch } = useSharePages(
@@ -79,6 +82,16 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     return () => cancelAnimationFrame(raf);
   }, [active, page]);
   const reload = () => setRevision((n) => n + 1);
+  // UXC-F: the shared silent first-page path replaces the list without clearing it.
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await fetch(null, { silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const removeSucceeded = (results: BatchItemResult[]) => {
     const succeeded = results.filter((item) => item.outcome === "succeeded");
     if (!succeeded.length) return;
@@ -152,34 +165,40 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     [load.page, removed],
   );
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
-  const rows = useMemo(() => visible.map((record) => ({
-    id: record.id, selected: selected === record.id, onSelect: (origin: HTMLElement) => selectRow(record, origin),
-    cells: [
-      <button type="button" className="mp-share-row-name" title={record.name}
-        aria-pressed={selected === record.id}
-        onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
-        <span className={`mp-type-tile mp-tile-${shareEntryVisual(record.name, record.fileCount).tileClass}`} aria-hidden="true">
-          <Icon name={shareEntryVisual(record.name, record.fileCount).icon} size={18} />
-        </span>
-        <span className="mp-file-row-name-text">
-          <span className="mp-file-row-name" title={record.name}>{record.name}</span>
-          {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
-        </span>
-      </button>,
-      statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
-      formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
-      <span className="mp-share-status-pill" data-status={record.status}>{statuses[record.status]}</span>,
-      formatByteSize(record.sizeBytes, "file", "—"),
-      formatListTime(record.modifiedAt ? Date.parse(record.modifiedAt) : null, (now?.() ?? new Date()).getTime()),
-      canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
-        label={`撤销分享 ${record.name}`} onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>
-        <Icon name="ellipsis" size={16} />
-      </IconButton> : null,
-    ],
-  })), [visible, selected, canRevoke, now, selectRow, issue]);
+  const rows = useMemo(() => visible.map((record) => {
+    const visual = shareEntryVisual(record.name, record.fileCount, record.entryKind);
+    return {
+      id: record.id, selected: selected === record.id, onSelect: (origin: HTMLElement) => selectRow(record, origin),
+      cells: [
+        <button type="button" className="mp-share-row-name" title={record.name}
+          aria-pressed={selected === record.id}
+          onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
+          <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
+            <Icon name={visual.icon} size={18} />
+          </span>
+          <span className="mp-file-row-name-text">
+            <span className="mp-file-row-name" title={record.name}>{record.name}</span>
+            {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
+          </span>
+        </button>,
+        statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
+        formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
+        <span className="mp-share-status-pill" data-status={record.status}>{statuses[record.status]}</span>,
+        formatByteSize(record.sizeBytes, "file", "—"),
+        formatListTime(record.modifiedAt ? Date.parse(record.modifiedAt) : null, (now?.() ?? new Date()).getTime()),
+        canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
+          label={`撤销分享 ${record.name}`} onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>
+          <Icon name="ellipsis" size={16} />
+        </IconButton> : null,
+      ],
+    };
+  }), [visible, selected, canRevoke, now, selectRow, issue]);
 
   return <div className="mp-shares-page mp-page" ref={page}>
-    <PageHeader className="mp-share-page-header" title="我的分享" />
+    <PageHeader className="mp-share-page-header" title="我的分享"
+      controls={<IconButton size="md" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
+        <Icon name="refresh" size={16} />
+      </IconButton>} />
     <div className="mp-page-canvas">
     <FilterChips ariaLabel="分享状态筛选">
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"

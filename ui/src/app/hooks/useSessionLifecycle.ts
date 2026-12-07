@@ -24,7 +24,7 @@ interface UseSessionLifecycleOptions {
   sessionControl?: SessionControl;
   windowLabel?: string;
   enableSignedOutCard?: boolean;
-  showLoginToast: (id: string) => void;
+  onLoginSuccess: () => void;
   onAuthenticatedSession: (sessionId: string) => void;
   onProjectionSessionChanged: (sessionId: string) => void;
   onBeforeLogout: () => void;
@@ -35,7 +35,7 @@ export function useSessionLifecycle({
   sessionControl,
   windowLabel,
   enableSignedOutCard = false,
-  showLoginToast,
+  onLoginSuccess,
   onAuthenticatedSession,
   onProjectionSessionChanged,
   onBeforeLogout,
@@ -66,6 +66,16 @@ export function useSessionLifecycle({
   onProjectionSessionChangedRef.current = onProjectionSessionChanged;
   const onBeforeLogoutRef = useRef(onBeforeLogout);
   onBeforeLogoutRef.current = onBeforeLogout;
+  const onLoginSuccessRef = useRef(onLoginSuccess);
+  onLoginSuccessRef.current = onLoginSuccess;
+  // UXC-E: one quiet "已登录" announcement per session, in the existing live region.
+  const announcedLoginSession = useRef<string | null>(null);
+
+  const announceLogin = useCallback((id: string) => {
+    if (announcedLoginSession.current === id) return;
+    announcedLoginSession.current = id;
+    onLoginSuccessRef.current();
+  }, []);
 
   const handleAuthenticated = useCallback((nextSession: SessionSnapshot) => {
     if (sessionControl) return;
@@ -73,8 +83,8 @@ export function useSessionLifecycle({
     setSignedOutReason(null);
     setSession(nextSession);
     onAuthenticatedSessionRef.current(nextSession.sessionId);
-    showLoginToast(nextSession.sessionId);
-  }, [sessionControl, showLoginToast]);
+    announceLogin(nextSession.sessionId);
+  }, [sessionControl, announceLogin]);
 
   useEffect(() => {
     let observedAttempt = false;
@@ -83,7 +93,7 @@ export function useSessionLifecycle({
       if (next && activeSessionIdRef.current !== next.sessionId) {
         onProjectionSessionChangedRef.current(next.sessionId);
       }
-      if (next && observedAttempt && workspace) showLoginToast(next.sessionId);
+      if (next && observedAttempt && workspace) announceLogin(next.sessionId);
       observedAttempt = ["launching", "waiting_browser", "verifying"].includes(projection.phase ?? "");
       activeSessionIdRef.current = next?.sessionId ?? null;
       setSession(next);
@@ -93,7 +103,7 @@ export function useSessionLifecycle({
       setLogoutFailure(projection.logoutFailure);
       setRestoreFailed(false);
     }, () => setRestoreFailed(true));
-  }, [sessionControl, showLoginToast, workspace]);
+  }, [sessionControl, announceLogin, workspace]);
 
   const handleLogout = useCallback(() => {
     const prevId = activeSessionIdRef.current;

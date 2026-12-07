@@ -286,3 +286,32 @@ async fn get_rejects_cycling_page_tokens() {
         .expect_err("a token seen before means the server cycles pages");
     assert_eq!(error, DomainError::DriveInvalidResponse);
 }
+
+#[test]
+fn uxc_c_share_file_kind_parsed() {
+    use mypikpak_domain::drive::EntryKind;
+    use mypikpak_provider_pikpak::wire::share::{decode_share_list, row_to_record};
+
+    let mut folder = share_row("SH-FOLDER");
+    folder["file_kind"] = json!("drive#folder");
+    let mut file = share_row("SH-FILE");
+    file["file_kind"] = json!("drive#file");
+    let missing = share_row("SH-MISSING");
+    let mut unknown = share_row("SH-UNKNOWN");
+    unknown["file_kind"] = json!("drive#mystery");
+
+    let decoded = decode_share_list(&json!({
+        "data": [folder, file, missing, unknown],
+        "next_page_token": ""
+    }))
+    .unwrap();
+    let rows = decoded.data.unwrap();
+    let kinds: Vec<_> = rows
+        .iter()
+        .map(|row| row_to_record(row).entry_kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![Some(EntryKind::Folder), Some(EntryKind::File), None, None]
+    );
+}

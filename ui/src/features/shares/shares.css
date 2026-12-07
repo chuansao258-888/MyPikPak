@@ -73,6 +73,9 @@
 /* Shares list = files LIST visual language (header/row geometry mirrored from file-list.css). */
 .mp-share-table-wrap { overflow-x: auto; }
 .mp-share-table { width: 100%; min-width: 932px; table-layout: fixed; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 14px; }
+/* UXC-H: the action track keeps the shared colgroup template; the name track
+   absorbs whatever width the hidden columns and the compact action track free. */
+.mp-share-table col:last-child { width: 100px; }
 .mp-share-table th, .mp-share-table td { box-sizing: border-box; text-align: left; padding-inline: 8px; }
 .mp-share-table th:first-child, .mp-share-table td:first-child { padding-left: 16px; }
 .mp-share-table th:last-child, .mp-share-table td:last-child { padding-right: 16px; }
@@ -124,6 +127,7 @@
 @media (max-width: 1180px) {
   .mp-share-table { min-width: 0; }
   .mp-share-table .mp-share-table-col--compact-hidden { display: none; }
+  .mp-share-table col:last-child { width: 52px; }
 }
 
 /* Stage I surface ownership: share revoke action. */

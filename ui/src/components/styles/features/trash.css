@@ -45,24 +45,8 @@
 }
 .mp-trash-header-tools .mp-trash-count:empty { display: none; }
 
-.mp-trash-refresh {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-ink-primary);
-  cursor: pointer;
-}
-
-.mp-trash-refresh:hover {
-  background: var(--color-accent-tint);
-  color: var(--color-accent-link);
-}
-
+/* UXC-F: `.mp-trash-refresh` only marks the shared IconButton for tests;
+   all styling comes from `.mp-icon-button` so the three network pages match. */
 .mp-trash-tools-separator {
   width: 1px;
   height: 18px;

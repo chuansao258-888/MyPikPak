@@ -16,7 +16,7 @@ import { BatchResultNotice, InlineNotice, type BreadcrumbItem as Breadcrumb } fr
 import { FilesPage } from "../../features/files";
 import { beginDirectoryNavigation, useDirectoryListing } from "../../features/files";
 import type { TransferTask } from "../../features/transfers";
-import { UploadAdmissionNotice, type UploadMode } from "../../features/uploads";
+import { UploadAdmissionNotice } from "../../features/uploads";
 import type { DrivePortError } from "../../features/files";
 import { DuplicatesView } from "../../features/duplicates";
 import { zhCN } from "../../locales/zh-CN";
@@ -97,7 +97,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             compactToolbar={inFilesGroup ? compactToolbar : null}
             now={now}
             rootResetSignal={filesNav.rootResetSignal}
-            onUpload={canUpload && !isRestoring ? (mode: UploadMode) => void upload.pickUpload(mode) : undefined}
+            onCloudCreate={canCreateCloud && !isRestoring ? cloud.openCloudCreate : undefined}
             onSessionChanged={onSessionChanged}
             onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
             onShare={sharePort?.create && !isRestoring ? onShare : undefined}
@@ -144,6 +144,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             <Suspense fallback={null}>
               <DownloadConfirmDialog
                 entries={downloadRequest.entries}
+                openRequest={downloadRequest}
                 sessionId={sessionId}
                 transferPort={transferPort}
                 onClose={() => transfers.setDownloadRequest(null)}

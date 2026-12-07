@@ -2,7 +2,6 @@ export const files = {
   share: "分享",
   title: "全部文件",
   rootAncestor: "全部文件",
-  rootLocation: "云盘 / 根目录",
   itemCountText: (count: number) => `${count} 个项目`,
   breadcrumbNavLabel: "目录路径",
   collapsedAncestorsLabel: "展开上级目录",

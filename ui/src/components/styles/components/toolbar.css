@@ -63,8 +63,10 @@
 
 .mp-toolbar-more.mp-icon-button { width: 40px; height: 40px; }
 
+/* UXC-A: upload stays in the compact toolbar; cloud download moves into the compact "more" menu,
+   which only the Files group fills. Pages without that menu keep their cloud download button. */
 @media (max-width: 1120px) {
-  .mp-toolbar .mp-upload-trigger { display: none; }
+  .mp-toolbar:has(.mp-compact-more-host:not(:empty)) .mp-cloud-trigger { display: none; }
 }
 
 /* Top bar: exactly one prominent action (the primary variant, e.g. 上传); every other action is a

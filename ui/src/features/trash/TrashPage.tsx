@@ -104,10 +104,10 @@ export function TrashPage({
   });
 
   const collectionItems = useMemo(
-    () => state.items.map((item) => toTrashCollectionEntry(item, now())),
-    // now() is intentionally unstable per render; the mapping depends only on items
+    () => state.items.map((item) => toTrashCollectionEntry(item, now(), { dashUnknown: state.viewMode === "list" })),
+    // now() is intentionally unstable per render; the mapping depends only on items and view mode.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.items],
+    [state.items, state.viewMode],
   );
   const itemById = useMemo(
     () => new Map(state.items.map((item) => [item.id, item] as const)),
@@ -154,6 +154,7 @@ export function TrashPage({
           text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
           onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} /> : canList ? <TrashHeaderTools
             countText="" refreshLabel={zhCN.trash.refreshLabel}
+            refreshDisabled={state.inFlight !== null}
             emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
           /> : undefined}

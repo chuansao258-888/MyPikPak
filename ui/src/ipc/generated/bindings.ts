@@ -2717,6 +2717,8 @@ export type ShareRecordDto_Deserialize = {
 	saveCount?: number | null,
 	followerCount?: number | null,
 	fileCount?: number | null,
+	/**  STU-B04: snapshots written before SHR-03 `file_kind` lack this key. */
+	entryKind?: EntryKind | null,
 };
 
 export type ShareRecordDto_Serialize = {
@@ -2731,6 +2733,8 @@ export type ShareRecordDto_Serialize = {
 	saveCount: number | null,
 	followerCount: number | null,
 	fileCount: number | null,
+	/**  STU-B04: snapshots written before SHR-03 `file_kind` lack this key. */
+	entryKind: EntryKind | null,
 };
 
 export type ShareResolveDto = ShareResolveDto_Serialize | ShareResolveDto_Deserialize;

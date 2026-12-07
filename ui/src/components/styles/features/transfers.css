@@ -14,10 +14,6 @@
 }
 
 .mp-transfers-actions { flex-wrap: wrap; }
-.mp-transfers-page .mp-content-title-group { flex: 1 1 auto; max-width: none; justify-content: space-between; }
-.mp-transfers-page .mp-page-title { max-width: none; }
-.mp-transfer-scope { width: auto; }
-.mp-transfer-scope .mp-view-toggle-btn { width: auto; padding: 0 10px; font-size: var(--font-size-control); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
 .mp-transfers-page .mp-transfers-actions .mp-btn--secondary:not(:disabled) { color: var(--color-ink-primary); }
 .mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }

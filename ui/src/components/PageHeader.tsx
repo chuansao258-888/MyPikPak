@@ -21,12 +21,15 @@ export interface PageHeaderProps {
 /** Shared title row for workspace pages. Page-specific controls stay in their owning feature. */
 export function PageHeader({ title, ariaLabel, leading, meta, metaState = "ready", tools, filters, controls, rightSlot, className = "", pinned = false, children }: PageHeaderProps) {
   const titleText = ariaLabel ?? (typeof title === "string" ? title : undefined);
+  const trailing = controls || tools
+    ? <div className="mp-page-header-trailing">{controls}{tools}</div>
+    : null;
   const titleGroup = (
     <>
       <div className="mp-content-title-group">
         {leading}
         <h1 className="mp-page-title" tabIndex={-1} aria-label={titleText} title={titleText}>{title}</h1>
-        {controls}{tools}
+        {trailing}
       </div>
       {rightSlot}
     </>

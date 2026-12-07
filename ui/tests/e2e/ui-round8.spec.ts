@@ -87,6 +87,23 @@ test("G2: shares table hides secondary columns at 980x700 without clipping 撤�
   expect(rects.btnRight).toBeLessThanOrEqual(rects.wrapRight + 1);
 });
 
+test("fx_dlg_1_details_escape_closes", async ({ page }) => {
+  await openM4(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "详细信息" }).click();
+  const details = page.locator("dialog[data-dialog='file-detail']");
+  await expect(details).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  // The first 回收站 visit loads its lazy chunk, hiding and revealing the Files
+  // subtree while the native dialog is still playing its exit.
+  await trashNav(page).click();
+
+  await expect(details).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "清空回收站" })).toBeEnabled();
+});
+
 test("G3: shared and native dialogs share 60px header, title scale, and full-bleed header separator", async ({ page }) => {
   const results: Array<{ name: string; metrics: Awaited<ReturnType<typeof readDialogHeaderMetrics>> }> = [];
 

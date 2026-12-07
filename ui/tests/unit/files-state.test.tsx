@@ -72,12 +72,12 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     );
 
     expect(screen.getByRole("heading", { name: "全部文件" })).toBeInTheDocument();
-    expect(await screen.findByText("云盘 / 根目录")).toBeInTheDocument();
+    expect(screen.queryByText("云盘 / 根目录")).not.toBeInTheDocument();
     expect(document.querySelector(".mp-page-meta")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "目录路径" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "展开上级目录" })).not.toBeInTheDocument();
 
-    await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
+    await user.dblClick(await screen.findByRole("option", { name: /目录A/ }));
     await user.dblClick(await screen.findByRole("option", { name: /目录B/ }));
     const path = within(screen.getByRole("navigation", { name: "目录路径" }));
     expect(await screen.findByRole("heading", { name: "目录B" })).toBeInTheDocument();
@@ -89,7 +89,8 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     await user.click(path.getByRole("button", { name: "目录A" }));
     expect(await screen.findByRole("heading", { name: "目录A" })).toBeInTheDocument();
     await user.click(path.getByRole("button", { name: "全部文件" }));
-    expect(await screen.findByText("云盘 / 根目录")).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /目录A/ })).toBeInTheDocument();
+    expect(screen.queryByText("云盘 / 根目录")).not.toBeInTheDocument();
   });
 
   it("fences BOTH stale success AND stale session_changed errors without clearing B or notifying app/", () => {

@@ -15,6 +15,8 @@ import type {
 
 export interface DownloadConfirmDialogProps {
   entries: DriveEntry[];
+  /** Identity of the open request; a reopen during the exit must interrupt it even when entries are unchanged. */
+  openRequest?: unknown;
   sessionId: string;
   transferPort: TransferPort;
   onClose: () => void;
@@ -24,6 +26,7 @@ export interface DownloadConfirmDialogProps {
 
 export function DownloadConfirmDialog({
   entries,
+  openRequest,
   sessionId,
   transferPort,
   onClose,
@@ -46,12 +49,13 @@ export function DownloadConfirmDialog({
   const [enqueueError, setEnqueueError] = useState<TransferPortError | null>(null);
   const [failures, setFailures] = useState<PartialFailure[] | null>(null);
 
+  const openDependency = openRequest ?? entries;
   useEffect(() => {
     const node = dialog.current;
     restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closing.current = false;
     openNativeDialogAnimated(node, closeButton.current);
-  }, [entries]);
+  }, [openDependency]);
 
   useEffect(() => {
     const node = dialog.current;

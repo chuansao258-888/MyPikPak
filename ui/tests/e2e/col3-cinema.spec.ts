@@ -41,7 +41,7 @@ async function openPlain(page: Page, nested = false) {
 }
 
 async function screenshot(page: Page, view: string, width: number, variant = "") {
-  await expect(page.getByText("已登录", { exact: true })).toBeHidden();
+  await expect(page.locator(".mp-login-toast")).toHaveCount(0);
   // C3UI-F17: capture only after viewport thumbnails resolved or a tinted placeholder is showing.
   await page.waitForFunction(() => {
     const notWhite = (element: Element) => {

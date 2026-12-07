@@ -9,6 +9,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use mypikpak_domain::drive::EntryKind;
 use mypikpak_domain::share::{ShareExpiration, ShareId, SharePresetDays, ShareRecord, ShareStatus};
 
 use super::WireDecodeError;
@@ -76,6 +77,10 @@ pub struct ShareRowWire {
     pub pass_code: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    /// SHR-03 `file_kind` (`drive#folder` / `drive#file`); absent or unlisted
+    /// values stay `None` and the UI keeps its inference.
+    #[serde(default)]
+    pub file_kind: Option<String>,
     #[serde(default, deserialize_with = "u64_opt")]
     pub file_num: Option<u64>,
     #[serde(default, deserialize_with = "u64_opt")]
@@ -104,6 +109,7 @@ impl std::fmt::Debug for ShareRowWire {
             .field("share_url", &secret(&self.share_url))
             .field("pass_code", &secret(&self.pass_code))
             .field("title", &self.title.as_ref().map(|_| "[REDACTED]"))
+            .field("file_kind", &self.file_kind)
             .field("file_num", &self.file_num)
             .field("file_size", &self.file_size)
             .field("view_count", &self.view_count)
@@ -294,6 +300,16 @@ pub fn expiration_label(days: Option<i64>, expiration_at: Option<&str>) -> Optio
     }
 }
 
+/// SHR-03 `file_kind`: only the two LIVE values name an entry kind; missing
+/// and unknown values return `None` (PV-02 spirit, no inference here).
+pub fn entry_kind(file_kind: Option<&str>) -> Option<EntryKind> {
+    match file_kind {
+        Some("drive#folder") => Some(EntryKind::Folder),
+        Some("drive#file") => Some(EntryKind::File),
+        _ => None,
+    }
+}
+
 pub fn row_to_record(row: &ShareRowWire) -> ShareRecord {
     ShareRecord {
         id: ShareId(row.share_id.clone()),
@@ -320,6 +336,7 @@ pub fn row_to_record(row: &ShareRowWire) -> ShareRecord {
         save_count: row.restore_count,
         follower_count: row.follow_count,
         file_count: row.file_num,
+        entry_kind: entry_kind(row.file_kind.as_deref()),
     }
 }
 

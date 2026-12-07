@@ -7,6 +7,7 @@ export interface TrashHeaderToolsProps {
   refreshLabel: string;
   emptyLabel: string;
   emptyDisabled?: boolean;
+  refreshDisabled?: boolean;
   onRefresh: () => void;
   onEmpty?: (origin: HTMLElement) => void;
 }
@@ -19,6 +20,7 @@ export function TrashHeaderTools({
   refreshLabel,
   emptyLabel,
   emptyDisabled = false,
+  refreshDisabled = false,
   onRefresh,
   onEmpty,
 }: TrashHeaderToolsProps) {
@@ -26,8 +28,8 @@ export function TrashHeaderTools({
     <div className="mp-trash-header-tools">
       <div className="mp-trash-header-tools-group">
         <span className="mp-trash-count">{countText}</span>
-        <IconButton size="md" className="mp-trash-refresh mp-press" label={refreshLabel}
-          onClick={onRefresh}>
+        <IconButton size="md" className="mp-trash-refresh" label={refreshLabel}
+          disabled={refreshDisabled} onClick={onRefresh}>
           <Icon name="refresh" size={16} />
         </IconButton>
       </div>

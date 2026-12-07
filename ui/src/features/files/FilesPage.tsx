@@ -4,6 +4,7 @@ import { FilterChips } from "../../components/FilterChips";
 import { DriveDetails } from "./DriveDetails";
 import { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
 import { DriveSort } from "./DriveSort";
+import { DriveToolbarMore } from "./DriveToolbarMore";
 import { NameDialog } from "./dialogs/NameDialog";
 import { TarPackDialog } from "./dialogs/TarPackDialog";
 import { BatchDialogs } from "./dialogs/BatchDialogs";
@@ -54,7 +55,8 @@ export interface FilesPageProps {
   toolbarActionsHost?: HTMLElement | null;
   now?: () => Date;
   rootResetSignal: number;
-  onUpload?: (mode: "files" | "folder") => void;
+  /** UXC-A: the compact toolbar's "more" menu owns cloud download while upload stays resident. */
+  onCloudCreate?: (origin: HTMLElement | null) => void;
   /** Bumped when another page changed the drive (e.g. trash restore); re-reads the current directory first page. */
   contentRevision?: number;
   /**
@@ -105,7 +107,7 @@ export function FilesPage({
   collectionMemberships,
   onVisibleCollectionEntriesChange,
   active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
-  rootResetSignal, onUpload, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
+  rootResetSignal, onCloudCreate, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
@@ -268,8 +270,6 @@ export function FilesPage({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
   });
-  const rootSummary = facetList ? undefined
-    : isRoot ? zhCN.files.rootLocation : undefined;
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
@@ -326,12 +326,13 @@ export function FilesPage({
       }}
     >
       {compact && canList ? createPortal(
-        <DriveSort compact query={state.query} onChange={listing.changeQuery}
-          onCreate={drivePort.createFolder ? (origin) => nameDlg.openNameDialog("create", undefined, origin) : undefined}
-          onUpload={onUpload} />,
+        <DriveToolbarMore
+          onCreate={drivePort.createFolder && !facetList ? (origin) => nameDlg.openNameDialog("create", undefined, origin) : undefined}
+          onCloudCreate={onCloudCreate} />,
         compact,
       ) : null}
       {/* BRW-B16: the facet list stays read-only; a folder opened inside a facet is a normal folder. */}
+      {/* UXC-A: without the compact More menu, new folder stays on the toolbar so the action never disappears. */}
       {!compact && toolbarActionsHost && drivePort.createFolder && !facetList ? createPortal(
         <Button variant="secondary" className="mp-toolbar-action" onClick={(event) => nameDlg.openNameDialog("create", undefined, event.currentTarget)}>
           <Icon name="plus" size={16} />
@@ -347,7 +348,7 @@ export function FilesPage({
         title={title}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
         tools={<ContentHeaderTools
-          sortControl={!compact && canList ? <DriveSort compact={false} query={state.query} onChange={listing.changeQuery} /> : undefined}
+          sortControl={canList ? <DriveSort compact={isCompactViewport} query={state.query} onChange={listing.changeQuery} /> : undefined}
           viewMode={state.viewMode}
           labels={{
             title, breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
@@ -359,7 +360,7 @@ export function FilesPage({
         rightSlot={<SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
           clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />}
       >
-        {rootSummary !== undefined ? <div className="mp-breadcrumb-row">{rootSummary}</div> : (
+        {isRoot && !facetList ? null : (
           <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
             onNavigate={nav.handleNavigateCrumb} />
         )}

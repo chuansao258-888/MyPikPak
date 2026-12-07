@@ -12,6 +12,7 @@ export const trash = {
   colSize: "大小",
   colDeletedAt: "删除时间",
   loadedCount: (count: number) => `已加载 ${count} 项`,
+  unknownCell: "—",
   deletedAtUnknown: "未知",
   deletedTodayLabel: (time: string) => `今天 ${time}`,
   deletedYesterdayLabel: "昨天",

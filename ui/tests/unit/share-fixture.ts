@@ -5,7 +5,7 @@ import type { SharePort, ShareRecord } from "../../src/features/shares/state/typ
 export const record: ShareRecord = {
   id: "share-a", name: "测试文件.mp4", status: "active", expirationDisplayLabel: "永久有效",
   createdAt: "2026-11-23T00:00:00Z", modifiedAt: null, sizeBytes: 1024,
-  viewCount: null, saveCount: null, followerCount: null, fileCount: 1,
+  viewCount: null, saveCount: null, followerCount: null, fileCount: 1, entryKind: "file",
 };
 
 export const file: DriveEntry = {

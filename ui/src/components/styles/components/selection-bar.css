@@ -1,7 +1,6 @@
 /* Selection bar: placement, open/close motion, caption count, separators (REF-1c). */
 
-.mp-selection-bar,
-.mp-login-toast {
+.mp-selection-bar {
   position: fixed;
   z-index: var(--z-selection-bar);
   left: var(--main-col-center);

@@ -32,7 +32,9 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
     await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "全部文件", exact: true }).click();
 
-    await expect(page.getByText("云盘 / 根目录", { exact: true })).toBeVisible();
+    // UXC-B: the root title names the location, so no location row is shown.
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    await expect(page.getByText("云盘 / 根目录", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "海岸与灯塔", exact: true })).toHaveCount(0);
     await expect(page.getByRole("option", { name: /旅行照片/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /海边日记/ })).toBeVisible();

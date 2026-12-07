@@ -21,6 +21,8 @@ export interface ShareRecord {
   saveCount: number | null;
   followerCount: number | null;
   fileCount: number | null;
+  /** SHR-03 file_kind; null keeps the name/count inference. */
+  entryKind: "file" | "folder" | null;
 }
 
 export interface ShareDetail {

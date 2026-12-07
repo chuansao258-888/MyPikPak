@@ -82,7 +82,9 @@ export function FolderPickerDialog({
     invalidate,
   } = useCursorPagination({ scopeKey });
 
-  useEffect(() => () => invalidate(), [invalidate]);
+  // FX-PICK-1: a remount with the same scope (StrictMode, keep-alive) must re-run the first page,
+  // because the cleanup invalidated the in-flight one.
+  useEffect(() => () => { invalidate(); lastExecutedRef.current = null; }, [invalidate]);
 
   useEffect(() => {
     if (open) return;

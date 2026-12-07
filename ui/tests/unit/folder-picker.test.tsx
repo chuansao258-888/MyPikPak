@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { FolderPickerDialog, type FolderPickerDialogProps } from "../../src/components/FolderPickerDialog";
@@ -7,6 +8,20 @@ const labels = {
   loadingLabel: "Loading", emptyLabel: "Empty", retryLabel: "Retry", reloadLabel: "Reload",
   confirmLabel: "Confirm", cancelLabel: "Cancel",
 };
+
+it("fx_pick_1_strictmode_first_page_loads", async () => {
+  const listFolders = vi.fn<FolderPickerDialogProps["listFolders"]>(async () => ({
+    items: [{ id: "a", name: "Folder A" }], nextCursor: null,
+  }));
+  render(
+    <StrictMode>
+      <FolderPickerDialog open mode="move" sessionId="s" labels={{ ...labels, loadingLabel: "正在读取文件夹…" }}
+        listFolders={listFolders} sourceIds={[]} onClose={vi.fn()} onConfirm={vi.fn()} />
+    </StrictMode>,
+  );
+  expect(await screen.findByRole("option", { name: "Folder A" })).toBeVisible();
+  expect(screen.queryByText("正在读取文件夹…")).toBeNull();
+});
 
 it("disables the source on move while copy accepts its subtree", async () => {
   const listFolders = vi.fn<FolderPickerDialogProps["listFolders"]>(async ({ parentId }) => ({

@@ -13,6 +13,7 @@ pub fn record(id: &str, expiration: &ShareExpiration) -> ShareRecord {
         save_count: None,
         follower_count: None,
         file_count: None,
+        entry_kind: None,
     }
 }
 

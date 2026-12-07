@@ -1,4 +1,5 @@
 use super::common::{BatchItemResultDto, required_nullable, safe_integer};
+use mypikpak_domain::drive::EntryKind;
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::share::{
     CreatedShare, ExternalUnavailableReason, ResolveOutcome, ShareExpiration, ShareListPage,
@@ -121,6 +122,9 @@ pub struct ShareRecordDto {
     follower_count: Option<u64>,
     #[specta(type = Option<Number>)]
     file_count: Option<u64>,
+    /// STU-B04: snapshots written before SHR-03 `file_kind` lack this key.
+    #[serde(default)]
+    entry_kind: Option<EntryKind>,
 }
 
 impl TryFrom<ShareRecord> for ShareRecordDto {
@@ -139,6 +143,7 @@ impl TryFrom<ShareRecord> for ShareRecordDto {
             save_count: record.save_count.map(safe_integer).transpose()?,
             follower_count: record.follower_count.map(safe_integer).transpose()?,
             file_count: record.file_count.map(safe_integer).transpose()?,
+            entry_kind: record.entry_kind,
         })
     }
 }

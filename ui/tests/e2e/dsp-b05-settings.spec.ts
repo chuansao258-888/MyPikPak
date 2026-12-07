@@ -13,8 +13,8 @@ async function openSortMenu(page: Page) {
     await trigger.click();
     return;
   }
-  await page.locator(".mp-toolbar-more:visible").click();
-  await page.getByRole("menuitem", { name: "排序" }).click();
+  // UXC-A: compact keeps sort as a one-click icon on the title row.
+  await page.getByRole("button", { name: "排序", exact: true }).click();
 }
 
 async function expectSortSelected(page: Page, label: string) {
@@ -53,7 +53,8 @@ for (const vp of VIEWPORTS) {
 
     // 1. Files header no longer has a switch named 应用到所有文件夹.
     await expect(page.getByRole("switch", { name: "应用到所有文件夹" })).toHaveCount(0);
-    await page.locator(".mp-content-header").screenshot({
+    // UXC-B: the root header has no path row, so capture the visible title row.
+    await page.locator(".mp-content-title-row:visible").screenshot({
       path: `${SHOTS_DIR}/files-header-${vp.width}.png`,
     });
 

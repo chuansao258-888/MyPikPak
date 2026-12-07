@@ -18,7 +18,7 @@ use tokio::sync::Notify;
 use crate::drive::{FakeDrive, Tree};
 
 use super::fixtures::{EXTERNAL, PASSCODE, SHARES};
-use super::helpers::{number, text};
+use super::helpers::{kind_from_name, number, text};
 use super::scenarios::ShareScenario;
 
 #[derive(Default)]
@@ -92,6 +92,7 @@ impl FakeShare {
                         save_count: number(saves),
                         follower_count: number(followers),
                         file_count: number(files),
+                        entry_kind: Some(kind_from_name(name)),
                     },
                 });
         }

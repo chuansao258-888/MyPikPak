@@ -29,28 +29,12 @@
 }
 
 /* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
-.mp-toast svg,
-.mp-login-toast svg {
+.mp-toast svg {
   color: #1f8a5b;
 }
 
 .mp-toast--error svg {
   color: var(--color-danger);
-}
-
-.mp-login-toast {
-  width: auto;
-  height: 44px;
-  padding: 0 18px 0 14px;
-  gap: 10px;
-  border-radius: 14px;
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: var(--surface-elevated-shadow);
-  font-size: 14px;
-  color: var(--color-ink-primary);
 }
 
 .mp-notice-icon {

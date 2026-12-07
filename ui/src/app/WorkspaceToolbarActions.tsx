@@ -29,7 +29,7 @@ export function WorkspaceToolbarActions({
 }) {
   return <>
     {cloudEnabled ? (
-      <Button variant="secondary" className="mp-toolbar-action" disabled={cloudDisabled}
+      <Button variant="secondary" className="mp-toolbar-action mp-cloud-trigger" disabled={cloudDisabled}
         title={cloudDisabled ? restoringHint : undefined}
         onClick={(event) => onOpenCloudCreate(event.currentTarget)}>
         <Icon name="download" size={20} />

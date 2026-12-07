@@ -165,6 +165,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 save_count: None,
                 follower_count: None,
                 file_count: Some(ids.len() as u64),
+                // SHR-01 write answers carry no `file_kind`; the list re-read
+                // supplies it.
+                entry_kind: None,
             },
             share_url: created.share_url.clone().unwrap_or_default(),
             passcode: created.pass_code.clone().filter(|code| !code.is_empty()),

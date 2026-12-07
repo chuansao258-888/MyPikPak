@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
@@ -158,12 +158,12 @@ export function TransfersPage({
         title={zhCN.transfers.title}
         meta={undefined}
         controls={canUpload && onQueueChange ? (
-          <div className="mp-view-toggle mp-transfer-scope mp-lit" role="group" aria-label="传输队列">
-            {(["download", "upload"] as const).map((kind) => (
-              <button type="button" key={kind} className="mp-view-toggle-btn" aria-pressed={queueKind === kind}
-                onClick={() => onQueueChange(kind)}>{kind === "upload" ? uploadLabels.title : uploadLabels.downloadTab}</button>
-            ))}
-          </div>
+          <SegmentedControl className="mp-transfer-scope mp-lit" ariaLabel="传输队列"
+            value={queueKind} onChange={onQueueChange}
+            options={[
+              { value: "download", label: uploadLabels.downloadTab },
+              { value: "upload", label: uploadLabels.title },
+            ]} />
         ) : undefined}
         rightSlot={state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
           text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}

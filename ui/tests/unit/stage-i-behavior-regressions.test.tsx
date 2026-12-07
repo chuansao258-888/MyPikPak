@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../src/app";
@@ -365,22 +365,12 @@ it("UX-1 announces an accepted upload politely, shows an in-place toast, and sta
   expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
 });
 
-it("§5 shows the login notice for exactly 4s without hover/focus pausing or focusability", async () => {
-  vi.useFakeTimers();
+it("§5 announces the login quietly without a visible toast", async () => {
   const control = sessionControl();
   render(<App windowLabel="workspace" sessionPort={sessionPort()} sessionControl={control}
     drivePort={drivePort({}, [])} />);
   control.post({ phase: "launching", session: null });
   control.post({ phase: "authenticated", session: { sessionId: "session-1", accountLabel: "账号 A" } });
-  const toast = screen.getByText("已登录").closest(".mp-login-toast") as HTMLElement;
-  expect(toast).not.toBeNull();
-  expect(toast).not.toHaveAttribute("tabindex");
-  toast.focus();
-  expect(document.activeElement).not.toBe(toast);
-  fireEvent.mouseEnter(toast);
-  fireEvent.focus(toast);
-  await act(async () => { vi.advanceTimersByTime(3999); });
-  expect(screen.getByText("已登录")).toBeInTheDocument();
-  await act(async () => { vi.advanceTimersByTime(1); });
-  expect(screen.queryByText("已登录")).toBeNull();
+  expect(document.querySelector(".mp-login-toast")).toBeNull();
+  expect(announcementSpan("已登录")).toBeInTheDocument();
 });

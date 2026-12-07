@@ -21,6 +21,7 @@ function makeShare(id: string, name: string, overrides: Partial<ShareRecord> = {
     saveCount: 0,
     followerCount: 0,
     fileCount: 1,
+    entryKind: "file",
     ...overrides,
   };
 }

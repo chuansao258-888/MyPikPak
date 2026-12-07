@@ -167,16 +167,23 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  flex: 0 1 auto;
-  max-width: calc(100% - 160px);
+  flex: 1 1 auto;
 }
 
 .mp-content-title-group > :not(.mp-page-title) { flex: none; }
 
+/* HDR-2 R1: permanent controls sit on the trailing edge, after the title takes the remaining width. */
+.mp-page-header-trailing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .mp-page-title {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: min(320px, 32vw);
   margin: 0;
   font-size: var(--font-size-title);
   font-weight: 600;
@@ -278,6 +285,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  flex: 1 1 auto;
   min-width: 0;
   flex-wrap: nowrap;
   overflow: hidden;
@@ -325,6 +333,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mp-crumb-list:not(.mp-crumb-measure) > .mp-crumb-item:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+/* The li fills the row; the span keeps its text width until the name overflows. */
+.mp-crumb-list:not(.mp-crumb-measure) > .mp-crumb-item:last-child .mp-crumb-current {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mp-crumb-measure {

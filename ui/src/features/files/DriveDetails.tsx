@@ -78,10 +78,14 @@ export function DriveDetails({
 
   useEffect(() => {
     const node = dialog.current;
-    restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    openNativeDialogAnimated(node, node?.querySelector(".mp-detail-close") ?? null);
+    // A Suspense hide/reveal reconnects this effect without unmounting. If an exit is
+    // already running, reopening would cancel it before `close` clears the parent state.
+    if (!closing.current) {
+      restoreTarget.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      openNativeDialogAnimated(node, node?.querySelector(".mp-detail-close") ?? null);
+    }
     return () => {
-      node?.close?.();
+      if (!closing.current) node?.close?.();
       if (restoreTarget.current?.isConnected) restoreTarget.current.focus({ preventScroll: true });
     };
   }, []);

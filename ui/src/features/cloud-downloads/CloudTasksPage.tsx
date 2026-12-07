@@ -188,15 +188,15 @@ export function CloudTasksPage({
         title={labels.tasksTitle}
         meta={labels.tasksSubtitle}
         controls={<div className="mp-transfers-actions" role="group" aria-label={labels.actionsAria}>
+              <IconButton size="md" label={labels.refresh} disabled={status === "loading"}
+                onClick={() => void loadFirst()}>
+                <Icon name="refresh" size={16} />
+              </IconButton>
               {canCreate ? (
                 <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
-              <Button variant="secondary" size="sm" disabled={status === "loading"}
-                onClick={() => void loadFirst()}>
-                <Icon name="refresh" size={14} /><span>{labels.refresh}</span>
-              </Button>
               {snapshot?.polling ? (
                 <Button variant="secondary" size="sm" onClick={() => void stopWatching()}>{labels.stopWatching}</Button>
               ) : snapshot && !snapshot.polling ? (

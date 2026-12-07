@@ -149,10 +149,7 @@ async function selectionBox(page: Page) {
 
 test("Wide sorting and detail overlays and trimmed actions follow the adopted bounds", async ({ page }) => {
   await browse(page, "normal", 1440, 900);
-  const loginToast = page.locator(".mp-login-toast");
-  await expect(loginToast).toHaveCSS("height", "44px");
-  await expect(loginToast).toHaveCSS("pointer-events", "none");
-  await box(loginToast, [807, 808.4, 104, 44]);
+  await expect(page.locator(".mp-login-toast")).toHaveCount(0);
   await page.getByRole("button", { name: "排序", exact: true }).click();
   const sortMenu = page.locator(".mp-sort-popover");
   await expect(sortMenu).toBeVisible();
@@ -165,8 +162,9 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(sortMenu.locator(".mp-toggle").first()).toHaveCSS("height", "24px");
   // U5: menus are local surfaces and must not dim or blur the workspace.
   await expect(page.locator(".mp-backdrop-cutout")).toHaveCount(0);
-  await box(page.locator(".mp-filter-chip").first(), [278, 153, 52, 30]);
-  await box(page.getByRole("option").first(), [278, 195, 264, 192]);
+  // UXC-B: without the root location row the filter chips and grid start 20 px higher.
+  await box(page.locator(".mp-filter-chip").first(), [278, 133, 52, 30]);
+  await box(page.getByRole("option").first(), [278, 175, 264, 192]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
   const folder = page.getByRole("option", { name: /旅行照片/ });
@@ -213,21 +211,18 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await expect(page.getByRole("menuitem", { name: "详细信息" })).toHaveCount(0);
 });
 
-test("Compact exposes only sorting under More and uses the shared detail and selection sizes", async ({ page }) => {
+test("Compact exposes sort on the title row and uses the shared detail and selection sizes", async ({ page }) => {
   await browse(page, "normal", 980, 700);
-  const loginToast = page.locator(".mp-login-toast");
-  await expect(loginToast).toHaveCSS("height", "44px");
-  await box(loginToast, [476, 608.4, 104, 44]);
-  const more = page.getByRole("button", { name: "更多操作" });
-  await more.click();
-  await box(page.locator(".mp-more-popover"), [656, 59, 160, 48.4], 3);
-  await expect(page.getByRole("menuitem")).toHaveCount(1);
-  await page.getByRole("menuitem", { name: "排序" }).click();
-  // R59-D folders-first toggle row: 266 -> 304 px.
-  await box(page.locator(".mp-sort-popover"), [568, 59, 248, 266]); // DSP-B05: 304 -> 266 px
-  await box(page.locator(".mp-filter-chip").first(), [76, 160, 52, 30]);
+  // UXC-E: no visible login toast.
+  await expect(page.locator(".mp-login-toast")).toHaveCount(0);
+  // UXC-A: sort is one click away on the title row, immediately before the view toggle.
+  const sort = page.getByRole("button", { name: "排序", exact: true });
+  await sort.click();
+  // R59-D folders-first toggle row: 266 -> 304 px (DSP-B05: 304 -> 266 px).
+  await box(page.locator(".mp-sort-popover"), [628, 125, 248, 266]);
+  await box(page.locator(".mp-filter-chip").first(), [76, 140, 52, 30]);
   await page.keyboard.press("Escape");
-  await expect(more).toBeFocused();
+  await expect(sort).toBeFocused();
   const file = page.getByRole("option").first();
   await file.click();
   const selectionBar = page.locator(".mp-selection-bar[data-open='true']");

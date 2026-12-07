@@ -11,8 +11,8 @@ async function openSortMenu(page: import("@playwright/test").Page) {
     await trigger.click();
     return;
   }
-  await page.locator(".mp-toolbar-more:visible").click();
-  await page.getByRole("menuitem", { name: "排序" }).click();
+  // UXC-A: compact keeps sort as a one-click icon on the title row.
+  await page.getByRole("button", { name: "排序", exact: true }).click();
 }
 
 async function expectSortSelected(page: import("@playwright/test").Page, label: string) {

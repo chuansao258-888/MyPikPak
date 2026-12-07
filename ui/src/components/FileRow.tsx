@@ -135,8 +135,8 @@ export const FileRow = memo(function FileRow({
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>
       </div>
-      <span className="mp-file-row-cell mp-list-size">{entry.sizeLabel}</span>
-      <span className="mp-file-row-cell">{entry.modifiedLabel}</span>
+      <span className="mp-file-row-cell mp-list-size" title={entry.sizeTitle}>{entry.sizeLabel}</span>
+      <span className="mp-file-row-cell" title={entry.modifiedTitle}>{entry.modifiedLabel}</span>
       {entry.addedAtLabel !== undefined ? <span className="mp-file-row-cell">{entry.addedAtLabel}</span> : null}
       {actions !== undefined ? (
         <span

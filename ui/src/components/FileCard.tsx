@@ -19,6 +19,9 @@ export interface CollectionEntry {
   category: EntryCategory;
   sizeLabel: string;
   modifiedLabel: string;
+  /** Hover hint when a list cell shows a placeholder instead of a value. */
+  sizeTitle?: string;
+  modifiedTitle?: string;
   addedAtLabel?: string;
   modifiedAt?: string | null;
   secondaryLabel?: string;

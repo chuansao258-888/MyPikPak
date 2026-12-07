@@ -31,10 +31,19 @@ export function entryVisual(kind: string | null | undefined, category?: string |
   return visualByCategory.other;
 }
 
-/** Shares expose a display name and child file count, but currently omit kind/category. */
-export function shareEntryVisual(name: string, fileCount: number | null): EntryVisual {
+/**
+ * SHR-03 `file_kind` decides the icon when the server states it; older rows
+ * without a kind fall back to the name/count inference.
+ */
+export function shareEntryVisual(name: string, fileCount: number | null, entryKind?: "file" | "folder" | null): EntryVisual {
+  // A multi-item share keeps the group (folder) visual: its file_kind describes only one entry.
   if (fileCount !== null && fileCount > 1) return entryVisual("folder");
+  if (entryKind === "folder") return entryVisual("folder");
+  if (entryKind === "file") return entryVisual("file", nameCategory(name));
+  return entryVisual("file", nameCategory(name));
+}
+
+function nameCategory(name: string): DriveCategory {
   const lowerName = name.toLowerCase();
-  const category = suffixCategory.find(([suffix]) => lowerName.endsWith(suffix))?.[1] ?? "other";
-  return entryVisual("file", category);
+  return suffixCategory.find(([suffix]) => lowerName.endsWith(suffix))?.[1] ?? "other";
 }

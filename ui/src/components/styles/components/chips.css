@@ -65,11 +65,11 @@
 
 .mp-sort-trigger svg { transform: rotate(90deg); transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-sort-trigger[aria-expanded="true"] svg { transform: rotate(270deg); }
-.mp-compact-sort-host { display: none; }
+.mp-compact-more-host { display: none; }
 
 @media (max-width: 1120px) {
   .mp-filter-chips { margin-bottom: 9px; }
-  .mp-compact-sort-host:not(:empty) { display: flex; }
+  .mp-compact-more-host:not(:empty) { display: flex; }
 }
 
 /* TD-UI-01: AD-03 pressed-chip color merged into the base [aria-pressed] rule; the pill restyle below stays an override (the group base uses var(--surface-toolbar-bg), whose alpha is opacity-responsive, while the restyle pins a literal alpha). */

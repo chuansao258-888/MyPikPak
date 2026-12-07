@@ -61,6 +61,12 @@ impl ShareRemote for FakeShare {
                         save_count: None,
                         follower_count: None,
                         file_count: Some(ids.len() as u64),
+                        // A single selected entry states its kind; a mixed
+                        // selection has no single icon.
+                        entry_kind: match entries.as_slice() {
+                            [entry] => Some(entry.kind),
+                            _ => None,
+                        },
                     },
                     share_url: format!("https://mypikpak.com/s/DEMO-{id}"),
                     passcode: password.then(|| PASSCODE.into()),
