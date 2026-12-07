@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function signIn(page: Page, scenario: string, width: number) {
+async function signIn(page: Page, scenario: string, width: number, extraQuery = "") {
   await page.setViewportSize({ width, height: width < 1000 ? 700 : 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0`);
+  await page.goto(`/?scenario=${scenario}&chrome=hidden&delayMs=0${extraQuery}`);
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
@@ -64,6 +64,29 @@ test("uxc_b_root_has_no_location_row", async ({ page }) => {
     await expect(breadcrumb).toBeVisible();
     await expect(breadcrumb.getByRole("button", { name: "全部文件" })).toBeEnabled();
     await expect(breadcrumb.locator('[aria-current="location"]')).toHaveText("旅行照片");
+
+    // UI-R68a: 最近添加 and 已加星标 roots align with 全部文件 — no repeated path row.
+    await signIn(page, "m7a", width, "&facetDrill=1");
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    for (const facet of ["最近添加", "已加星标"]) {
+      await nav.getByRole("button", { name: facet, exact: true }).click();
+      await expect(page.getByRole("heading", { name: facet, exact: true })).toBeVisible();
+      await expect(page.locator(".mp-breadcrumb-row")).toHaveCount(0);
+      await expect(page.getByRole("navigation", { name: "目录路径" })).toHaveCount(0);
+    }
+
+    // Drilling into a facet folder still shows the facet-rooted crumbs.
+    await nav.getByRole("button", { name: "最近添加", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "最近添加", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "文件夹", exact: true }).click();
+    const facetFolder = page.getByRole("option", { name: /夏日精选/ });
+    await expect(facetFolder).toBeVisible();
+    await facetFolder.dblclick();
+    await expect(page.getByRole("heading", { name: "夏日精选", exact: true }).first()).toBeVisible();
+    const facetCrumb = page.getByRole("navigation", { name: "目录路径" });
+    await expect(facetCrumb).toBeVisible();
+    await expect(facetCrumb.getByRole("button", { name: "最近添加", exact: true })).toBeEnabled();
+    await expect(facetCrumb.locator('[aria-current="location"]')).toHaveText("夏日精选");
   }
 });
 

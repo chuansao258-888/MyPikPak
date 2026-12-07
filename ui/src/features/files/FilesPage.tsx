@@ -360,7 +360,7 @@ export function FilesPage({
         rightSlot={<SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
           clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />}
       >
-        {isRoot && !facetList ? null : (
+        {isRoot ? null : (
           <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
             onNavigate={nav.handleNavigateCrumb} />
         )}

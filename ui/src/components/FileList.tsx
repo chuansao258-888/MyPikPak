@@ -9,7 +9,13 @@ import {
 import { FileCard, type CollectionEntry, type CollectionPreviewChild } from "./FileCard";
 import { FileRow } from "./FileRow";
 import type { CollectionViewMode } from "./ContentHeader";
-import { isReducedMotionActive, runInterruptibleAnimation, SPRING_BOUNCY_EASING } from "./motion";
+import {
+  isReducedMotionActive,
+  runInterruptibleAnimation,
+  VIEW_SWITCH_KEYFRAMES,
+  VIEW_SWITCH_OPTIONS,
+  VIEW_SWITCH_REDUCED_KEYFRAMES,
+} from "./motion";
 import {
   computeViewportBounds,
   GRID_OVERSCAN_ROWS,
@@ -152,14 +158,9 @@ export function FileList({
     runInterruptibleAnimation(
       containerRef.current,
       animRef,
-      viewMode === "list"
-        ? [{ opacity: 0.72 }, { opacity: 1 }]
-        : [
-            { opacity: 0.72, transform: "translateY(8px) scale(0.99)" },
-            { opacity: 1, transform: "translateY(0) scale(1)" },
-          ],
-      [{ opacity: 0.78 }, { opacity: 1 }],
-      { duration: viewMode === "list" ? 180 : 300, easing: SPRING_BOUNCY_EASING },
+      VIEW_SWITCH_KEYFRAMES,
+      VIEW_SWITCH_REDUCED_KEYFRAMES,
+      VIEW_SWITCH_OPTIONS,
     );
   }, [viewMode]);
 

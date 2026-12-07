@@ -45,6 +45,18 @@ export const INDICATOR_DURATION_MS = 300;
 export const SPRING_BOUNCY_EASING = createSpringEasing(158, 20);
 export const SPRING_SNAPPY_EASING = createSpringEasing(420, 38);
 
+// UI-R68b: one non-overshooting view-switch motion shared by every page. No
+// scale: transform-origin centres a tall list, which pushed it up off-screen.
+export const VIEW_SWITCH_KEYFRAMES: Keyframe[] = [
+  { opacity: 0.65, transform: "translateY(6px)" },
+  { opacity: 1, transform: "translateY(0)" },
+];
+export const VIEW_SWITCH_REDUCED_KEYFRAMES: Keyframe[] = [{ opacity: 0.78 }, { opacity: 1 }];
+export const VIEW_SWITCH_OPTIONS: KeyframeAnimationOptions = {
+  duration: 200,
+  easing: "cubic-bezier(0.2, 0, 0, 1)",
+};
+
 type NativeDialogExit = {
   animation: Animation | undefined;
   generation: number;
@@ -164,7 +176,7 @@ export function runInterruptibleAnimation(
   activeRef: { current: Animation | null },
   keyframes: Keyframe[],
   reducedKeyframes: Keyframe[],
-  options: { duration: number; easing: string },
+  options: KeyframeAnimationOptions,
 ): void {
   if (!element || typeof element.animate !== "function") {
     return;

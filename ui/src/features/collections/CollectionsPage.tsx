@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
+import {
+  runInterruptibleAnimation,
+  VIEW_SWITCH_KEYFRAMES,
+  VIEW_SWITCH_OPTIONS,
+  VIEW_SWITCH_REDUCED_KEYFRAMES,
+} from "../../components/motion";
 import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapshot } from "../../domain/collections";
 import type { DriveEntry } from "../../domain/drive";
 import { newRequestId } from "../../domain/id";
@@ -98,6 +104,25 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const sidebar = useCollectionSidebar(accountLabel ?? sessionId);
   const { preferences, updatePreferences } = useCollectionPreferences(preferenceKey);
   const view = preferences.view;
+  const viewAnimRef = useRef<Animation | null>(null);
+  const prevViewRef = useRef(view);
+  useEffect(() => {
+    const previousView = prevViewRef.current;
+    prevViewRef.current = view;
+    if (previousView === view) return;
+    // UI-R68b: only an active collection's poster/list swap animates; work,
+    // folder routes, overview and the empty state have no grid↔list pair.
+    if (workFolder || routeFolder || !collections.activeId) return;
+    const target = contentRef.current?.querySelector<HTMLElement>(".mp-work-poster-scroll, .mp-list-panel") ?? null;
+    runInterruptibleAnimation(
+      target,
+      viewAnimRef,
+      VIEW_SWITCH_KEYFRAMES,
+      VIEW_SWITCH_REDUCED_KEYFRAMES,
+      VIEW_SWITCH_OPTIONS,
+    );
+  }, [view, workFolder, routeFolder, collections.activeId]);
+  useEffect(() => () => { viewAnimRef.current?.cancel(); }, []);
   const [filter, setFilter] = useState("");
   const [includeDescendants, setIncludeDescendants] = useState(false);
   const treeDrag = useTreeDrag();
