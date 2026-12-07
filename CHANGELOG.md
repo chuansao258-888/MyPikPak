@@ -6,6 +6,35 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.0-beta.1] - 2026-12-07
+
+0.5.0-beta.1 was never published on GitHub; this release also carries everything listed under it.
+
+### Changed
+
+- Title rows: sort, view and page controls sit at the right edge of the row and stay put; the title uses all the space before them and is only cut off when the row is full (replaces the fixed title width from 0.5.0-beta.1). Applies to every page; long collection titles stay on one line.
+- The path line under a folder title uses the rest of the row for the current folder instead of cutting it at 240 px. At the drive root the redundant "Cloud drive / Root" line is gone.
+- Narrow windows (1120 px and below): Upload stays on the toolbar; Cloud download and New folder move into 「···」 (only on pages that have that menu); sort is a one-click icon on the title row.
+- Settings › Download to PC: the default folder can use up to 520 px and is shortened in the middle, so its last folder name stays visible; the full path is in the tooltip.
+- The image viewer and player title runs up to the window buttons.
+- Remove download records: "Also delete local files" is a single line that is always available. Completed downloads that are provably ours are deleted; files whose ownership cannot be confirmed are kept and named in the notice; paused or failed tasks are removed with their partial files.
+- Checkboxes follow the theme colours, line up with their first text line, and only the box fades when disabled.
+- The Transfers queue switch (PC download / Local upload) is a segmented control with equal halves.
+- No visible "Signed in" toast after sign-in (screen readers still hear it once).
+- Trash, Cloud tasks and My shares share the same refresh button.
+- Trash list cells show "—" for unknown values (tooltip "Unknown").
+- My shares at narrow widths gives the name column the space of the hover-only action column.
+- Backend hardening (BA-01..22): database reads never wait behind the single writer, your own actions go ahead of background indexing, steadier network retries and timeouts, cache cleared on account switch, release build profile tuned.
+
+### Fixed
+
+- The folder picker (restore, upload, extract and cloud download destinations) could stay on "Loading folders…".
+- Escape did not close the Details dialog after switching pages.
+- Clicking "Download to PC" again for the same selection while its dialog was closing made the dialog disappear.
+- The Remove download records and Download to PC dialogs stretched to almost the full window height.
+- Shared folders in My shares showed a document icon.
+- A possible crash in the video player when closing it during playback (libmpv), and a focus-handling race in the workspace window.
+
 ## [0.5.0-beta.1] - 2026-12-06
 
 ### Added
