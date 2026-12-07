@@ -69,7 +69,9 @@ pub async fn cloud_read_clipboard_magnet<R: Runtime>(
     let result = async {
         require_session(&state, &input.expected_session_id).await?;
         state.require_capability(CREATE_OPERATION)?;
-        let Some(hit) = state.clipboard_magnet_grant(window.label(), &input.expected_session_id)
+        let Some(hit) = state
+            .clipboard_magnet_grant_on_window(&window, window.label(), &input.expected_session_id)
+            .await
         else {
             return Ok(ClipboardMagnetDto {
                 found: false,
@@ -106,7 +108,8 @@ pub async fn cloud_read_clipboard_share<R: Runtime>(
         require_session(&state, &input.expected_session_id).await?;
         state.require_capability(SHARE_RESOLVE_OPERATION)?;
         Ok(state
-            .clipboard_share_hit(now_ms())
+            .clipboard_share_hit_on_window(&window, now_ms())
+            .await
             .map(ClipboardShareDto::from))
     }
     .await
@@ -133,7 +136,13 @@ pub async fn cloud_detect_clipboard_magnet<R: Runtime>(
         require_session(&state, &input.expected_session_id).await?;
         state.require_capability(CREATE_OPERATION)?;
         Ok(state
-            .clipboard_magnet_hit(window.label(), &input.expected_session_id, now_ms())
+            .clipboard_magnet_hit_on_window(
+                &window,
+                window.label(),
+                &input.expected_session_id,
+                now_ms(),
+            )
+            .await
             .map(ClipboardMagnetHitDto::from))
     }
     .await

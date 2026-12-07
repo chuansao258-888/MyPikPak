@@ -1,6 +1,6 @@
 use std::sync::{
     Arc,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicU32, AtomicUsize, Ordering},
 };
 
 use mypikpak_core::settings::PreferenceStore;
@@ -14,6 +14,7 @@ use mypikpak_domain::settings::{
 use mypikpak_provider_fake::auth::Account;
 
 const SHARE_TEXT: &str = "https://mypikpak.com/s/QW8Er9Ty7U1i3O5p9A2s\nk7f2";
+const SHARE_AND_MAGNET_TEXT: &str = "https://mypikpak.com/s/QW8Er9Ty7U1i3O5p9A2s\nk7f2\nmagnet:?xt=urn:btih:a1b2c3d4e5f60718293a4b5c6d7e8f9012345678&dn=Example";
 const T0_MS: i64 = 1_760_000_000_000;
 
 fn state_with_store(
@@ -183,5 +184,109 @@ fn clip_1_magnet_detection_stays_independent() {
         // gate itself must remain reachable with share disabled).
         let _ = state.clipboard_magnet_grant("workspace", &sid);
         assert!(state.clipboard_share_hit(T0_MS).is_none());
+    });
+}
+
+/// CLIP-WIN-3: an unchanged clipboard sequence number short-circuits
+/// focus-triggered reads without touching the clipboard; each detector keeps
+/// its own tracker and the explicit magnet action is never short-circuited.
+#[test]
+fn clip_win_sequence_number_short_circuits_unchanged_focus_reads() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state) = state_with_store("clip-win-sequence", store);
+        let sid = session_id(&state).await;
+        let counted = reads.clone();
+        state.set_clipboard_share_source(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Some(SHARE_AND_MAGNET_TEXT.to_owned())
+        });
+        let sequence = Arc::new(AtomicU32::new(10));
+        let sequence_source = sequence.clone();
+        state.set_clipboard_sequence_source(move || Some(sequence_source.load(Ordering::SeqCst)));
+
+        // Share detector: read once for seq 10.
+        assert!(state.clipboard_share_hit(T0_MS).is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // Throttle elapsed but the clipboard is unchanged: zero extra reads.
+        assert!(state.clipboard_share_hit(T0_MS + 2_000).is_none());
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // A new sequence number re-enables the read.
+        sequence.store(11, Ordering::SeqCst);
+        assert!(state.clipboard_share_hit(T0_MS + 4_000).is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+
+        // Magnet detector tracks its own sequence, independent of share.
+        assert!(
+            state
+                .clipboard_magnet_hit("workspace", &sid, T0_MS)
+                .is_some()
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 3);
+        assert!(
+            state
+                .clipboard_magnet_hit("workspace", &sid, T0_MS + 2_000)
+                .is_none()
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 3);
+        sequence.store(12, Ordering::SeqCst);
+        assert!(
+            state
+                .clipboard_magnet_hit("workspace", &sid, T0_MS + 4_000)
+                .is_some()
+        );
+        assert_eq!(reads.load(Ordering::SeqCst), 4);
+
+        // The explicit action ignores the sequence number: it always reads.
+        assert!(state.clipboard_magnet_grant("workspace", &sid).is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 5);
+    });
+}
+
+/// CLIP-WIN-1/2: concurrent focus reads across threads neither panic nor
+/// deadlock, and the read accounting stays exact (one throttled focus read per
+/// path, one read per explicit grant).
+#[test]
+fn clip_win_concurrent_clipboard_reads_are_serialized() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state) = state_with_store("clip-win-concurrent", store);
+        let sid = session_id(&state).await;
+        let counted = reads.clone();
+        state.set_clipboard_share_source(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Some(SHARE_AND_MAGNET_TEXT.to_owned())
+        });
+        let state = Arc::new(state);
+
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let state = state.clone();
+            let sid = sid.clone();
+            handles.push(std::thread::spawn(move || {
+                // Exercise the platform lock / sequence probe off the UI thread.
+                let _ = mypikpak_desktop::platform::clipboard::sequence_number();
+                let _ = mypikpak_desktop::platform::clipboard::read_text();
+                // All calls share one instant: the focus throttle admits one.
+                let _ = state.clipboard_share_hit(T0_MS);
+                let _ = state.clipboard_magnet_hit("workspace", &sid, T0_MS);
+                // The explicit grant is unthrottled: every thread reads.
+                let _ = state.clipboard_magnet_grant("workspace", &sid);
+            }));
+        }
+        for handle in handles {
+            handle.join().expect("no thread panicked");
+        }
+
+        // 1 share focus read + 1 magnet focus read + 8 explicit grants.
+        assert_eq!(reads.load(Ordering::SeqCst), 10);
     });
 }

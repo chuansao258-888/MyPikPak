@@ -48,6 +48,7 @@ pub type PostLogoutHook =
     Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
 
 type ClipboardTextSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+type ClipboardSequenceSource = Arc<dyn Fn() -> Option<u32> + Send + Sync>;
 
 /// MAG-1b: memory-only cap for magnets handed over by the OS before the UI is
 /// ready; the oldest entry is dropped on overflow. Never persisted, never
@@ -87,6 +88,11 @@ pub struct AppState {
     pub(super) clipboard_share_enabled: Arc<AtomicBool>,
     pub(super) clipboard_share_throttle: Mutex<mypikpak_core::clipboard::FocusThrottle>,
     pub(super) clipboard_share_source: Mutex<Option<ClipboardTextSource>>,
+    /// CLIP-WIN-3: only the clipboard change counter is retained here; text is
+    /// never cached (CLIP-1d).
+    pub(super) clipboard_share_last_seq: Mutex<Option<u32>>,
+    pub(super) clipboard_magnet_last_seq: Mutex<Option<u32>>,
+    pub(super) clipboard_sequence_source: Mutex<Option<ClipboardSequenceSource>>,
     /// MAG-1b: magnets handed over by the OS (protocol launch), memory-only.
     pub(super) pending_external_magnets: Mutex<VecDeque<mypikpak_core::clipboard::MagnetLink>>,
     pub(super) clipboard_fail_once: AtomicBool,
@@ -274,6 +280,26 @@ impl AppState {
         self.magnet_hit(window, session, self.read_clipboard_magnet())
     }
 
+    /// CLIP-WIN-1: explicit magnet read marshalled to the window's UI/STA
+    /// thread. Like the sync form it is preference-gated and never sequence
+    /// short-circuited (the user asked for this read).
+    pub async fn clipboard_magnet_grant_on_window<R: Runtime>(
+        &self,
+        window: &tauri::WebviewWindow<R>,
+        window_label: &str,
+        session: &str,
+    ) -> Option<ClipboardMagnetHit> {
+        if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
+        let link = self
+            .read_clipboard_text_on_window(window)
+            .await
+            .as_deref()
+            .and_then(mypikpak_core::clipboard::parse_magnet_link);
+        self.magnet_hit(window_label, session, link)
+    }
+
     /// CLIP-2b: focus-triggered magnet detection. Preference off performs zero
     /// clipboard reads; each read is spaced by this path's own focus throttle;
     /// non-matching text is dropped here and never leaves this call.
@@ -289,7 +315,55 @@ impl AppState {
         if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
             return None;
         }
-        self.magnet_hit(window, session, self.read_clipboard_magnet())
+        let link = match self.clipboard_sequence_gate() {
+            Some(Some(sequence)) => {
+                if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
+                    return None;
+                }
+                let link = self.read_clipboard_magnet();
+                *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
+                link
+            }
+            _ => self.read_clipboard_magnet(),
+        };
+        self.magnet_hit(window, session, link)
+    }
+
+    /// CLIP-WIN-1/3: window-backed focus magnet detection on the UI/STA thread
+    /// with the same throttle and sequence short-circuit as the sync form.
+    pub async fn clipboard_magnet_hit_on_window<R: Runtime>(
+        &self,
+        window: &tauri::WebviewWindow<R>,
+        window_label: &str,
+        session: &str,
+        now_ms: i64,
+    ) -> Option<ClipboardMagnetHit> {
+        if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
+        if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
+            return None;
+        }
+        let link = match self.clipboard_sequence_gate() {
+            Some(Some(sequence)) => {
+                if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
+                    return None;
+                }
+                let link = self
+                    .read_clipboard_text_on_window(window)
+                    .await
+                    .as_deref()
+                    .and_then(mypikpak_core::clipboard::parse_magnet_link);
+                *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
+                link
+            }
+            _ => self
+                .read_clipboard_text_on_window(window)
+                .await
+                .as_deref()
+                .and_then(mypikpak_core::clipboard::parse_magnet_link),
+        };
+        self.magnet_hit(window_label, session, link)
     }
 
     fn magnet_hit(
@@ -354,8 +428,49 @@ impl AppState {
         if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
             return None;
         }
-        let text = self.read_clipboard_text()?;
-        mypikpak_core::clipboard::parse_share_link(&text)
+        match self.clipboard_sequence_gate() {
+            Some(Some(sequence)) => {
+                if *self.clipboard_share_last_seq.lock().unwrap() == Some(sequence) {
+                    return None;
+                }
+                let text = self.read_clipboard_text();
+                *self.clipboard_share_last_seq.lock().unwrap() = Some(sequence);
+                mypikpak_core::clipboard::parse_share_link(&text?)
+            }
+            _ => {
+                let text = self.read_clipboard_text()?;
+                mypikpak_core::clipboard::parse_share_link(&text)
+            }
+        }
+    }
+
+    /// CLIP-WIN-1/3: window-backed focus share detection on the UI/STA thread
+    /// with the same throttle and sequence short-circuit as the sync form.
+    pub async fn clipboard_share_hit_on_window<R: Runtime>(
+        &self,
+        window: &tauri::WebviewWindow<R>,
+        now_ms: i64,
+    ) -> Option<mypikpak_core::clipboard::ShareLink> {
+        if !self.clipboard_share_enabled.load(Ordering::Relaxed) {
+            return None;
+        }
+        if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
+            return None;
+        }
+        match self.clipboard_sequence_gate() {
+            Some(Some(sequence)) => {
+                if *self.clipboard_share_last_seq.lock().unwrap() == Some(sequence) {
+                    return None;
+                }
+                let text = self.read_clipboard_text_on_window(window).await;
+                *self.clipboard_share_last_seq.lock().unwrap() = Some(sequence);
+                mypikpak_core::clipboard::parse_share_link(&text?)
+            }
+            _ => {
+                let text = self.read_clipboard_text_on_window(window).await?;
+                mypikpak_core::clipboard::parse_share_link(&text)
+            }
+        }
     }
 
     fn read_clipboard_text(&self) -> Option<String> {
@@ -368,6 +483,44 @@ impl AppState {
         crate::platform::clipboard::read_text()
     }
 
+    async fn read_clipboard_text_on_window<R: Runtime>(
+        &self,
+        window: &tauri::WebviewWindow<R>,
+    ) -> Option<String> {
+        if cfg!(debug_assertions) {
+            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            if let Some(source) = injected {
+                return source();
+            }
+        }
+        crate::platform::clipboard::read_text_on_window(window).await
+    }
+
+    /// CLIP-WIN-3: `None` disables the sequence check (a test injected
+    /// clipboard text but no sequence source); `Some(seq)` lets an unchanged
+    /// counter skip the read.
+    fn clipboard_sequence_gate(&self) -> Option<Option<u32>> {
+        let text_injected =
+            cfg!(debug_assertions) && self.clipboard_share_source.lock().unwrap().is_some();
+        let sequence_injected =
+            cfg!(debug_assertions) && self.clipboard_sequence_source.lock().unwrap().is_some();
+        if sequence_injected || !text_injected {
+            Some(self.current_clipboard_sequence())
+        } else {
+            None
+        }
+    }
+
+    fn current_clipboard_sequence(&self) -> Option<u32> {
+        if cfg!(debug_assertions) {
+            let injected = self.clipboard_sequence_source.lock().unwrap().clone();
+            if let Some(source) = injected {
+                return source();
+            }
+        }
+        crate::platform::clipboard::sequence_number()
+    }
+
     /// Debug-only test seam (mirrors `clipboard_fail_once`): substitutes the
     /// platform clipboard so tests can count reads without touching the
     /// user's real clipboard.
@@ -377,6 +530,16 @@ impl AppState {
         source: impl Fn() -> Option<String> + Send + Sync + 'static,
     ) {
         *self.clipboard_share_source.lock().unwrap() = Some(Arc::new(source));
+    }
+
+    /// Debug-only test seam for CLIP-WIN-3: injects the clipboard change
+    /// counter so sequence short-circuits stay deterministic.
+    #[doc(hidden)]
+    pub fn set_clipboard_sequence_source(
+        &self,
+        source: impl Fn() -> Option<u32> + Send + Sync + 'static,
+    ) {
+        *self.clipboard_sequence_source.lock().unwrap() = Some(Arc::new(source));
     }
 
     pub fn read_wallpaper_token(

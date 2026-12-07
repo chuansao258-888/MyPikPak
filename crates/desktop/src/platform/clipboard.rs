@@ -1,14 +1,67 @@
 #[cfg(windows)]
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+/// CLIP-WIN-2: Win32 clipboard access is process-wide exclusive. Every
+/// `OpenClipboard`..`CloseClipboard` section runs under this lock, so the
+/// clipboard owner and the WebThreatDefense clipboard monitor never observe
+/// overlapping opens from worker threads.
+#[cfg(windows)]
+static CLIPBOARD_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+#[cfg(windows)]
+fn clipboard_lock() -> MutexGuard<'static, ()> {
+    CLIPBOARD_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(windows)]
+const MAX_CLIPBOARD_TEXT_CHARS: usize = 4096;
+
+#[cfg(windows)]
+const CF_UNICODETEXT: u32 = 13;
+
+/// CLIP-WIN-1: writes while running on the window's own UI/STA thread. Off
+/// that thread the call is marshalled and bounded, so shutdown can never hang.
+#[cfg(windows)]
 pub fn write<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, text: &str) -> bool {
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    let Ok(owner) = window.hwnd() else {
+        return false;
+    };
+    let owner_raw = owner.0 as isize;
+    let owner_tid = unsafe { GetWindowThreadProcessId(owner.0, std::ptr::null_mut()) };
+    if owner_tid == 0 || owner_tid == unsafe { GetCurrentThreadId() } {
+        return write_with_owner(owner_raw as _, text);
+    }
+    let (tx, rx) = std::sync::mpsc::sync_channel(0);
+    let payload = text.to_owned();
+    let dispatched = window.run_on_main_thread(move || {
+        let _ = tx.send(write_with_owner(owner_raw as _, &payload));
+    });
+    if dispatched.is_err() {
+        return false;
+    }
+    rx.recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+pub fn write<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>, _: &str) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn write_with_owner(owner: windows_sys::Win32::Foundation::HWND, text: &str) -> bool {
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::System::{
         DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData},
         Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
     };
 
-    let Ok(owner) = window.hwnd() else {
-        return false;
-    };
     let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
     // Windows owns the movable buffer only after SetClipboardData succeeds.
     unsafe {
@@ -23,11 +76,11 @@ pub fn write<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, text: &str) ->
         }
         std::ptr::copy_nonoverlapping(units.as_ptr(), destination, units.len());
         GlobalUnlock(data);
-        if OpenClipboard(owner.0) == 0 {
+        let _guard = clipboard_lock();
+        if OpenClipboard(owner) == 0 {
             GlobalFree(data);
             return false;
         }
-        const CF_UNICODETEXT: u32 = 13;
         let copied = EmptyClipboard() != 0 && !SetClipboardData(CF_UNICODETEXT, data).is_null();
         CloseClipboard();
         if !copied {
@@ -37,25 +90,65 @@ pub fn write<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, text: &str) ->
     }
 }
 
-#[cfg(not(windows))]
-pub fn write<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>, _: &str) -> bool {
-    false
+/// CLIP-WIN-1: reads the clipboard on the window's own UI/STA thread. Off that
+/// thread the work is marshalled to the main thread with a bounded wait.
+#[cfg(windows)]
+pub async fn read_text_on_window<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+) -> Option<String> {
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    let owner = window.hwnd().ok()?;
+    let owner_raw = owner.0 as isize;
+    let owner_tid = unsafe { GetWindowThreadProcessId(owner.0, std::ptr::null_mut()) };
+    if owner_tid == 0 || owner_tid == unsafe { GetCurrentThreadId() } {
+        return read_text_with_owner(owner_raw as _);
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .run_on_main_thread(move || {
+            let _ = tx.send(read_text_with_owner(owner_raw as _));
+        })
+        .ok()?;
+    tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+        .await
+        .ok()?
+        .ok()?
 }
 
-const MAX_CLIPBOARD_TEXT_CHARS: usize = 4096;
+#[cfg(not(windows))]
+pub async fn read_text_on_window<R: tauri::Runtime>(_: &tauri::WebviewWindow<R>) -> Option<String> {
+    None
+}
 
 /// Reads the clipboard text exactly once. Content beyond the size cap is
 /// discarded; nothing is logged or retained by this function.
 #[cfg(windows)]
 pub fn read_text() -> Option<String> {
+    read_text_with_owner(std::ptr::null_mut())
+}
+
+#[cfg(not(windows))]
+pub fn read_text() -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn read_text_with_owner(owner: windows_sys::Win32::Foundation::HWND) -> Option<String> {
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, GetClipboardData, OpenClipboard,
+        CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
     };
     use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 
-    const CF_UNICODETEXT: u32 = 13;
     unsafe {
-        if OpenClipboard(std::ptr::null_mut()) == 0 {
+        // CLIP-WIN-2: a cheap probe avoids opening the clipboard at all when
+        // no text is present, keeping the monitor interaction to a minimum.
+        if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+            return None;
+        }
+        let _guard = clipboard_lock();
+        if OpenClipboard(owner) == 0 {
             return None;
         }
         let handle = GetClipboardData(CF_UNICODETEXT);
@@ -83,8 +176,18 @@ pub fn read_text() -> Option<String> {
     }
 }
 
+/// CLIP-WIN-3: change counter for the clipboard contents. Callers retain only
+/// this number to skip unchanged reads; clipboard text itself is never cached.
+#[cfg(windows)]
+pub fn sequence_number() -> Option<u32> {
+    use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
+
+    let sequence = unsafe { GetClipboardSequenceNumber() };
+    (sequence != 0).then_some(sequence)
+}
+
 #[cfg(not(windows))]
-pub fn read_text() -> Option<String> {
+pub fn sequence_number() -> Option<u32> {
     None
 }
 
