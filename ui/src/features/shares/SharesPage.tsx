@@ -230,7 +230,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
       onRevoke={canRevoke ? (record) => void issue(record) : undefined} /> : null}
     {confirmation ? <Dialog open closeDisabled={pending} onClose={() => setConfirmation(null)}
-      className="mp-share-dialog mp-share-revoke" labelledBy="mp-share-revoke-title"
+      className="mp-share-dialog mp-share-revoke mp-dialog-panel--alert" labelledBy="mp-share-revoke-title"
       originElement={confirmation.origin}>
       <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">撤销这个分享？</h2></header>
       <div className="mp-dialog-body">

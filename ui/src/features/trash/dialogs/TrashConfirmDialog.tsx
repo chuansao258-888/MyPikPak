@@ -22,7 +22,7 @@ export function TrashConfirmDialog({ confirm, onSubmit, onClose }: TrashConfirmD
           {confirm.mode === "delete_selected" ? zhCN.trash.confirmPermanentDeleteLabel : zhCN.trash.confirmEmptyLabel}
         </Button>
       </>}
-      className={`mp-confirm-dialog mp-confirm-dialog--${confirm.mode}`}
+      className={`mp-confirm-dialog mp-confirm-dialog--${confirm.mode} mp-dialog-panel--alert`}
       originElement={confirm.origin}
       onClose={onClose}
     >

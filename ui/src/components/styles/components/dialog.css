@@ -476,8 +476,13 @@
 }
 
 /* UI-R69: compact confirmation alerts (macOS-style card, borderless, equal-width footer). */
-.mp-dialog-panel--alert {
+/* The mask prefix raises specificity above page-level rules that share 0,2,0 (e.g.
+   `.mp-dialog-panel.mp-logout-confirm` width, `.mp-share-dialog .mp-dialog-footer` min-height). */
+.mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert {
   width: min(380px, calc(100vw - 32px));
+  min-height: 0;
+  height: auto;
+  padding: 0;
 }
 
 .mp-dialog-panel--alert .mp-dialog-header {
@@ -496,6 +501,7 @@
 }
 
 .mp-dialog-panel--alert .mp-dialog-body {
+  flex: 0 1 auto;
   padding: 8px 24px 20px;
 }
 
@@ -506,10 +512,15 @@
   color: var(--color-ink-secondary);
 }
 
-.mp-dialog-panel--alert .mp-dialog-footer {
+.mp-dialog-panel--alert .mp-dialog-desc + .mp-dialog-desc {
+  margin-top: 6px;
+}
+
+.mp-dialog-panel.mp-dialog-panel--alert .mp-dialog-footer {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+  min-height: 0;
   padding: 0 24px 20px;
   border-top: 0;
 }

@@ -356,12 +356,12 @@ export function CloudTasksPage({
       </div>
 
       <Dialog open={removeTarget !== null} closeDisabled={busyRemove} labelledBy="cloud-remove-title"
-        className="mp-cloud-confirm" originElement={removeOrigin} onClose={() => setRemoveTarget(null)}>
+        className="mp-cloud-confirm mp-dialog-panel--alert" originElement={removeOrigin} onClose={() => setRemoveTarget(null)}>
         <header className="mp-dialog-header">
           <h2 id="cloud-remove-title">{labels.removeTitle}</h2>
         </header>
         <div className="mp-dialog-body">
-          <p>{labels.removeBody}</p>
+          <p className="mp-dialog-desc">{labels.removeBody}</p>
           {removeTarget ? <p className="mp-cloud-remove-name" title={removeTarget.fileName}>{removeTarget.fileName}</p> : null}
         </div>
         <footer className="mp-dialog-footer">

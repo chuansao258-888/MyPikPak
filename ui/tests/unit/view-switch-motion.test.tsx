@@ -291,4 +291,70 @@ describe("UI-R68c cross-scope view switching", () => {
     );
     expect(findExitGhosts()).toHaveLength(0);
   });
+
+  it("ui_r68c_collections_switch_does_not_animate_view_switch", async () => {
+    const { calls } = installAnimate();
+    localStorage.clear();
+
+    const gridCollection: CollectionNode = {
+      collectionId: "grid-col", parentId: null, name: "网格合集", itemCount: 1, directItemCount: 1,
+      createdAtMs: 1, updatedAtMs: 1,
+    };
+    const listCollection: CollectionNode = {
+      collectionId: "list-col", parentId: null, name: "列表合集", itemCount: 1, directItemCount: 1,
+      createdAtMs: 1, updatedAtMs: 1,
+    };
+    const entry: DriveEntry = {
+      id: "doc-1", name: "说明.txt", kind: "file", category: "doc",
+      sizeBytes: 10, modifiedAt: "2026-01-01T00:00:00Z", starred: false,
+    };
+    const port: CollectionsPort = {
+      listTree: vi.fn(async () => [gridCollection, listCollection]),
+      create: vi.fn(async () => gridCollection),
+      rename: vi.fn(async () => gridCollection),
+      move: vi.fn(async () => null),
+      delete: vi.fn(async () => ({
+        root: { id: "grid-col", parentId: null, name: "网格合集", createdAt: 1, updatedAt: 1, sortKey: 1024 },
+        descendants: [],
+        items: [],
+      })),
+      restore: vi.fn(async () => null),
+      deletePreview: vi.fn(async () => ({ descendants: 0, distinctItems: 0 })),
+      listItems: vi.fn(async () => [{ entryId: entry.id, addedAtMs: 1, entry }]),
+      setMemberships: vi.fn(async () => null),
+      removeItems: vi.fn(async () => null),
+      entryMemberships: vi.fn(async () => []),
+    };
+    // COL-3e remembers the poster/list toggle per collection; the second
+    // collection is seeded as list so the switch also changes the view.
+    localStorage.setItem("mypikpak.collections.preferences:acct:list-col", JSON.stringify({ view: "list" }));
+
+    render(
+      <CollectionsPage
+        port={port}
+        sessionId="view-switch-scope"
+        accountLabel="acct"
+        drivePort={{}}
+        onPublishFeedback={vi.fn()}
+      />,
+    );
+
+    const tree = await screen.findByRole("tree", { name: "合集树" });
+    fireEvent.click(within(tree).getByRole("button", { name: "网格合集" }));
+    await screen.findByRole("option", { name: /说明\.txt/ });
+    expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
+
+    calls.length = 0;
+    fireEvent.click(within(tree).getByRole("button", { name: "列表合集" }));
+    await screen.findByRole("option", { name: /说明\.txt/ });
+    expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+    expect(findViewSwitchCalls(calls)).toHaveLength(0);
+
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+    await screen.findByRole("option", { name: /说明\.txt/ });
+    const withinCollection = findViewSwitchCalls(calls);
+    expect(withinCollection).toHaveLength(1);
+    expect(withinCollection[0]!.keyframes).toEqual(VIEW_SWITCH_KEYFRAMES);
+  });
 });

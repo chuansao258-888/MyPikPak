@@ -296,7 +296,7 @@ export function SearchResultsPage({
       />
       <SearchResultsCanvas
         state={state} setState={setState} indexStatus={indexStatus} onRebuild={onRebuild}
-        page={page} tail={tail} items={items} targetScrollTop={targetScrollTop}
+        page={page} tail={tail} items={items} scopeKey={String(query.token)} targetScrollTop={targetScrollTop}
         active={active} viewMode={viewMode} handleOpen={handleOpen} handleLoadMore={handleLoadMore}
         onContext={contextMenu.handleContext} thumbnailUrls={thumbnailUrls} onThumbnailError={onThumbnailError}
         openingIds={openingIds} collectionMemberships={collectionMemberships}

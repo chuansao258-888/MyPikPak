@@ -166,7 +166,7 @@ export function WorkspaceDialogs({
         <Dialog
           open
           labelledBy="mp-logout-confirm-title"
-          className="mp-logout-confirm"
+          className="mp-logout-confirm mp-dialog-panel--alert"
           originElement={logoutGuard.logoutOrigin}
           closeDisabled={logoutGuard.logoutRereading}
           dismissOnMask={!logoutGuard.logoutRereading}
@@ -200,7 +200,7 @@ export function WorkspaceDialogs({
         <Dialog
           open
           labelledBy="mp-window-close-title"
-          className="mp-logout-confirm"
+          className="mp-logout-confirm mp-dialog-panel--alert"
           originElement={null}
           closeDisabled={closeGuard.rereading}
           dismissOnMask={!closeGuard.rereading}

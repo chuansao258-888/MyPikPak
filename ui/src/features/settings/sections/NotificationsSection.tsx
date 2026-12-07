@@ -109,7 +109,7 @@ export function NotificationsSection({
       <Dialog
         open={confirmOpen}
         labelledBy="mp-clear-cache-title"
-        className="mp-confirm-dialog"
+        className="mp-confirm-dialog mp-dialog-panel--alert"
         originElement={triggerRef.current}
         closeDisabled={cacheClearing}
         dismissOnMask={!cacheClearing}

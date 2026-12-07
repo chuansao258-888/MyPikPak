@@ -106,10 +106,16 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const view = preferences.view;
   const viewAnimRef = useRef<Animation | null>(null);
   const prevViewRef = useRef(view);
+  const prevCollectionIdRef = useRef(collections.activeId);
   useEffect(() => {
     const previousView = prevViewRef.current;
+    const previousCollectionId = prevCollectionIdRef.current;
     prevViewRef.current = view;
+    prevCollectionIdRef.current = collections.activeId;
     if (previousView === view) return;
+    // UI-R68c: switching collections is horizontal navigation; a remembered
+    // view difference must not stack the vertical view-switch motion on it.
+    if (previousCollectionId !== collections.activeId) return;
     // UI-R68b: only an active collection's poster/list swap animates; work,
     // folder routes, overview and the empty state have no grid↔list pair.
     if (workFolder || routeFolder || !collections.activeId) return;
@@ -560,11 +566,11 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
           setSelected([]);
         }}
       />
-        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}><FolderBrowse entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} onOpen={openRoutedEntry} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /><div ref={folderListing?.tailRef} aria-hidden="true" /></div>
+        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}><FolderBrowse scopeKey={routeKey} entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} onOpen={openRoutedEntry} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /><div ref={folderListing?.tailRef} aria-hidden="true" /></div>
         : collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>{t.emptyTitle}</h2><p>{t.emptyDescription}</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>{t.create}</Button><Button variant="secondary" onClick={onNavigateFiles}>{t.goToFiles}</Button></div>
         : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls} onOpen={(id) => collections.setActiveId(id)} />
         : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0 ? <EmptyState icon="folder-open" title={filter ? t.noMatch : t.emptyCollection} description={filter ? t.tryOtherName : t.emptyHint} action={!filter && drivePort.listDirectory ? <Button variant="primary" onClick={() => setImportOpen(true)}>{t.importFromDrive}</Button> : undefined} />
-        : view === "grid" ? <PosterWall entries={visibleEntries} summaries={workSummaries.summaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = workSummaries.summaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
+        : view === "grid" ? <PosterWall entries={visibleEntries} summaries={workSummaries.summaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = workSummaries.summaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
         labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, colAddedAt: t.addedAtLabel, folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
         onSelect={openSelection}
         onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (found) openRoutedEntry(found); }}

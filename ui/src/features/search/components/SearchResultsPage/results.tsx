@@ -21,6 +21,8 @@ interface SearchResultsCanvasProps {
   page: RefObject<HTMLDivElement | null>;
   tail: RefObject<HTMLDivElement | null>;
   items: CollectionEntry[];
+  /** UI-R68c: submitted-query token; a change must not clone the previous query's rows. */
+  scopeKey: string;
   targetScrollTop: number;
   active: boolean;
   viewMode: CollectionViewMode;
@@ -43,6 +45,7 @@ export function SearchResultsCanvas({
   page,
   tail,
   items,
+  scopeKey,
   targetScrollTop,
   active,
   viewMode,
@@ -94,6 +97,7 @@ export function SearchResultsCanvas({
             active={active}
             restoreScrollTop={targetScrollTop}
             items={items}
+            scopeKey={scopeKey}
             selectedIds={state.selectedIds}
             onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
             viewMode={viewMode}

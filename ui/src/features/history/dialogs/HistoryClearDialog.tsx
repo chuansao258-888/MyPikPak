@@ -27,7 +27,7 @@ export function HistoryClearDialog({
     <Dialog
       open
       labelledBy={titleId}
-      className="mp-history-clear-dialog"
+      className="mp-history-clear-dialog mp-dialog-panel--alert"
       originElement={confirm.origin}
       closeDisabled={confirm.submitting}
       onClose={onCancel}

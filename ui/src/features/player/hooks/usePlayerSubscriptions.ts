@@ -46,9 +46,24 @@ export function usePlayerSubscriptions({
 }: UsePlayerSubscriptionsOptions) {
   useEffect(() => {
     if (!currentKey) return;
+    const subscribedKey: PlaybackSessionKey = {
+      playbackId: currentKey.playbackId,
+      windowId: currentKey.windowId,
+      generation: currentKey.generation,
+    };
+    const isSupersededStaleError = (err: unknown) => {
+      if ((err as { code?: string })?.code !== "stale_session") return false;
+      const active = activeKeyRef.current;
+      return Boolean(
+        active &&
+        active.playbackId === subscribedKey.playbackId &&
+        active.windowId === subscribedKey.windowId &&
+        active.generation > subscribedKey.generation,
+      );
+    };
     const hasPlayerEvents = Boolean(playerPortRef.current?.subscribePlayerEvents);
     const unsubPlayback = portRef.current.subscribeEvents(
-      currentKey,
+      subscribedKey,
       (event: PlaybackEventDto) => {
         if (!isSamePlaybackKey(activeKeyRef.current, { playbackId: event.playbackId, windowId: event.windowId, generation: event.generation }) &&
             event.generation < (activeKeyRef.current?.generation ?? 0)) {
@@ -80,12 +95,13 @@ export function usePlayerSubscriptions({
         }
       },
       (err) => {
-        if (mountedRef.current) void handleSessionError(err, activeSessionIdRef.current);
+        if (!mountedRef.current || isSupersededStaleError(err)) return;
+        void handleSessionError(err, activeSessionIdRef.current);
       },
     );
 
     const unsubPlayer = playerPortRef.current?.subscribePlayerEvents?.(
-      currentKey,
+      subscribedKey,
       (event: PlayerEvent) => {
         const active = activeKeyRef.current;
         if (!active || event.playbackId !== active.playbackId || event.windowId !== active.windowId || event.generation < active.generation) {
@@ -111,7 +127,8 @@ export function usePlayerSubscriptions({
         dispatch({ type: "apply_event", event });
       },
       (err) => {
-        if (mountedRef.current) void handleSessionError(err, activeSessionIdRef.current);
+        if (!mountedRef.current || isSupersededStaleError(err)) return;
+        void handleSessionError(err, activeSessionIdRef.current);
       },
     );
 
@@ -122,7 +139,6 @@ export function usePlayerSubscriptions({
   }, [
     currentKey?.playbackId,
     currentKey?.windowId,
-    currentKey?.generation,
     activeKeyRef,
     activeSessionIdRef,
     dispatch,
@@ -158,5 +174,5 @@ export function usePlayerSubscriptions({
     return () => {
       cancelled = true;
     };
-  }, [currentKey?.playbackId, currentKey?.windowId, currentKey?.generation, activeSessionIdRef, mountedRef, playerPortRef, setExternalPlayers]);
+  }, [currentKey?.playbackId, currentKey?.windowId, activeSessionIdRef, mountedRef, playerPortRef, setExternalPlayers]);
 }
