@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DriveEntry } from "../../../../domain/drive";
 import type { WorkSummary } from "../../../../domain/collectionWorks";
 import { useVirtualRows } from "../../../../components/useVirtualRows";
+import { useBlankClickClear } from "../../../../components/useBlankClickClear";
 import { PosterCard } from "./PosterCard";
 
 interface Props {
@@ -13,11 +14,13 @@ interface Props {
   onOpen: (entry: DriveEntry) => void;
   onPlay: (entry: DriveEntry) => void;
   onSelect: (id: string, additive: boolean) => void;
+  onClearSelection?: () => void;
   onContext: (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => void;
 }
 
-export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onVisible, onOpen, onPlay, onSelect, onContext }: Props) {
+export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
   const listRef = useRef<HTMLDivElement>(null);
   const [rowHeight, setRowHeight] = useState(240);
   const { startIndex, endIndex, visibleStartIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
@@ -42,7 +45,7 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onV
   }, [entries, startIndex]);
 
   return <div className="mp-work-poster-scroll" ref={containerRef}>
-    <div className="mp-work-poster-wall" role="listbox" aria-label="文件与文件夹列表" ref={listRef} style={spacerStyle}>
+    <div className="mp-work-poster-wall" role="listbox" aria-label="文件与文件夹列表" ref={listRef} style={spacerStyle} onKeyDown={handleClearKey}>
       {entries.slice(startIndex, endIndex + 1).map((entry) => {
         const summary = summaries[entry.id];
         const coverId = summary?.cover?.entryId ?? entry.id;

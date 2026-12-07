@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
 import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
@@ -152,6 +153,7 @@ export function TransfersPage({
     );
   };
 
+  const handleClearKey = useBlankClickClear(page, () => updateTransfers((prev) => ({ ...prev, selectedIds: [] })));
   return (
     <div ref={page} className="mp-transfers-page mp-page">
       <PageHeader
@@ -237,6 +239,7 @@ export function TransfersPage({
         <div ref={windowed.ref} style={windowed.style} className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
           aria-label={zhCN.transfers.collectionAriaLabel}
           onKeyDown={(event) => {
+            handleClearKey(event);
             if (event.key === "Home" || event.key === "End") {
               event.preventDefault();
               const target = event.key === "End" ? visible.at(-1) : visible[0];

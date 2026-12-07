@@ -135,9 +135,13 @@ export function computeVirtualWindow(
   }
   const stride = metrics.rowHeight + metrics.rowGap;
   const bounds = computeViewportBounds(scrollContainer, listEl);
+  const totalHeight = Math.max(0, totalRows * stride - metrics.rowGap);
+  const maxTop = Math.max(0, totalHeight - bounds.height);
+  const effectiveTop = Math.min(bounds.top, maxTop);
+  const effectiveBottom = Math.min(totalHeight, effectiveTop + bounds.height);
   const overscan = options?.overscanViewport ? Math.ceil(bounds.height / stride) : viewMode === "grid" ? GRID_OVERSCAN_ROWS : LIST_OVERSCAN_ROWS;
-  const visibleStart = Math.max(0, Math.floor(bounds.top / stride));
-  const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, bounds.bottom - 1) / stride));
+  const visibleStart = Math.max(0, Math.floor(effectiveTop / stride));
+  const visibleEnd = Math.min(totalRows - 1, Math.floor(Math.max(0, effectiveBottom - 1) / stride));
   return {
     startRow: Math.max(0, visibleStart - overscan),
     endRow: Math.min(totalRows - 1, visibleEnd + overscan),
@@ -227,10 +231,14 @@ export function useVirtualRows({
     if (scrollContainer && restoreScrollTop != null) scrollContainer.scrollTop = restoreScrollTop;
     measureMetrics();
     syncWindow();
-    if (scrollContainer && restoreScrollTop != null && restoreScrollTop > 0 && scrollContainer.scrollTop !== restoreScrollTop) {
-      const raf = requestAnimationFrame(() => { scrollContainer.scrollTop = restoreScrollTop; syncWindow(); });
-      return () => cancelAnimationFrame(raf);
-    }
+    const raf = requestAnimationFrame(() => {
+      if (scrollContainer && restoreScrollTop != null && restoreScrollTop > 0 && scrollContainer.scrollTop !== restoreScrollTop) {
+        scrollContainer.scrollTop = restoreScrollTop;
+      }
+      measureMetrics();
+      syncWindow();
+    });
+    return () => cancelAnimationFrame(raf);
   }, [active, itemCount, viewMode, restoreScrollTop, getScrollContainer, measureMetrics, syncWindow]);
 
   useEffect(() => {

@@ -1,27 +1,96 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
 
+const NON_BLANK_SELECTOR = [
+  '[role="option"]',
+  '[role="listitem"]',
+  ".mp-file-card",
+  ".mp-file-row",
+  ".mp-task-row",
+  ".mp-work-poster-card",
+  "button",
+  "a",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  "label",
+  '[role="button"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
+  '[role="menuitemradio"]',
+  '[role="tab"]',
+  '[role="combobox"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[role="slider"]',
+  '[role="searchbox"]',
+  '[tabindex]:not([tabindex="-1"])',
+  '[contenteditable="true"]',
+  ".mp-selection-bar",
+  ".mp-selection-header",
+  ".mp-floating-bubble",
+  ".mp-toast",
+  ".mp-batch-result",
+  ".mp-tar-panel",
+  '[role="menu"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  "dialog",
+  ".mp-popover",
+  ".mp-drive-menu",
+  ".mp-crumb-popover",
+].join(", ");
+
+function isScrollbarClick(target: Element, event: MouseEvent | PointerEvent): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const rect = target.getBoundingClientRect();
+  if (target.scrollHeight > target.clientHeight && target.clientWidth > 0 && event.clientX >= rect.left + target.clientWidth) {
+    return true;
+  }
+  if (target.scrollWidth > target.clientWidth && target.clientHeight > 0 && event.clientY >= rect.top + target.clientHeight) {
+    return true;
+  }
+  return false;
+}
+
 export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null>, onClear?: () => void) {
   const clearRef = useRef(onClear);
   clearRef.current = onClear;
   useEffect(() => {
     const list = containerRef.current;
     if (!list) return;
-    const region = list.closest<HTMLElement>(".mp-page-slot") ?? list;
+    const region = list.closest<HTMLElement>(".mp-shell") ?? list.closest<HTMLElement>(".mp-page-slot") ?? list;
     let startedBlank = false;
     let endedBlank = false;
-    const blank = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      if (target === list || target === list.querySelector('[role="listbox"]')) return true;
-      return target.matches(".mp-page-slot, .mp-page, .mp-files-keepalive, .mp-files-root, .mp-page-canvas, .mp-file-region");
+    const blank = (event: MouseEvent | PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return false;
+      if (document.querySelector('[role="menu"], dialog[open], [role="dialog"]')) return false;
+      if (isScrollbarClick(target, event)) return false;
+      return !target.closest(NON_BLANK_SELECTOR);
     };
     const down = (event: PointerEvent) => {
-      startedBlank = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && blank(event.target);
+      startedBlank = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && blank(event);
       endedBlank = false;
     };
-    const up = (event: PointerEvent) => { endedBlank = event.button === 0 && blank(event.target); };
+    const up = (event: PointerEvent) => {
+      endedBlank = event.button === 0 && blank(event);
+    };
     const click = (event: MouseEvent) => {
-      if (startedBlank && endedBlank && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && blank(event.target)
-        && (region === list || list.getClientRects().length > 0) && !window.getSelection()?.toString()) clearRef.current?.();
+      if (
+        startedBlank
+        && endedBlank
+        && event.button === 0
+        && !event.ctrlKey
+        && !event.metaKey
+        && !event.shiftKey
+        && blank(event)
+        && (region === list || list.getClientRects().length > 0)
+        && !window.getSelection()?.toString()
+      ) {
+        clearRef.current?.();
+      }
       startedBlank = false;
       endedBlank = false;
     };

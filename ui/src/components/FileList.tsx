@@ -152,12 +152,14 @@ export function FileList({
     runInterruptibleAnimation(
       containerRef.current,
       animRef,
-      [
-        { opacity: 0.72, transform: "translateY(8px) scale(0.99)" },
-        { opacity: 1, transform: "translateY(0) scale(1)" },
-      ],
+      viewMode === "list"
+        ? [{ opacity: 0.72 }, { opacity: 1 }]
+        : [
+            { opacity: 0.72, transform: "translateY(8px) scale(0.99)" },
+            { opacity: 1, transform: "translateY(0) scale(1)" },
+          ],
       [{ opacity: 0.78 }, { opacity: 1 }],
-      { duration: 300, easing: SPRING_BOUNCY_EASING },
+      { duration: viewMode === "list" ? 180 : 300, easing: SPRING_BOUNCY_EASING },
     );
   }, [viewMode]);
 
@@ -430,6 +432,7 @@ export function FileList({
   if (viewMode === "grid") {
     return (
       <div
+        key="grid"
         ref={containerRef}
         className="mp-file-grid mp-file-content-motion"
         style={spacerStyle}
@@ -472,7 +475,7 @@ export function FileList({
   }
 
   return (
-    <div ref={containerRef} className={`mp-list-panel mp-glass-panel mp-file-content-motion${labels.colAddedAt ? " mp-list-panel--with-added-at" : ""}`}>
+    <div key="list" ref={containerRef} className={`mp-list-panel mp-glass-panel mp-file-content-motion${labels.colAddedAt ? " mp-list-panel--with-added-at" : ""}`}>
       <div
         className={rowActions ? "mp-list-header mp-list-header--with-actions" : "mp-list-header"}
         aria-hidden="true"

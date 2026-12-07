@@ -37,4 +37,28 @@ describe("BRW-B16", () => {
   it("BRW-B16 right-click blank keeps selection", () => {
     render(<Fixture />); fireEvent.pointerDown(screen.getByRole("listbox"), { button: 2 }); fireEvent.contextMenu(screen.getByRole("listbox"), { button: 2 }); expect(selected()).toBe(2);
   });
+  it("clears selection when clicking blank workspace areas outside the list (header, toolbar, shell)", () => {
+    const { container } = render(
+      <div className="mp-shell">
+        <div className="mp-toolbar" data-testid="toolbar-blank"><button type="button">新建文件夹</button></div>
+        <div className="mp-content-title-row" data-testid="title-blank"><h1>全部文件</h1></div>
+        <div className="mp-content-scroll" data-testid="scroll-blank">
+          <div className="mp-page-slot"><Fixture /></div>
+        </div>
+        <div className="mp-selection-bar" data-open="true" data-testid="sel-bar"><button type="button">下载</button></div>
+      </div>,
+    );
+    const list = container.querySelector(".mp-file-grid")!;
+    Object.defineProperty(list, "getClientRects", { value: () => [{ width: 800, height: 400 }] });
+
+    // Clicking toolbar button or selection bar must keep selection.
+    blankClick(screen.getByRole("button", { name: "新建文件夹" }));
+    expect(selected()).toBe(2);
+    blankClick(screen.getByTestId("sel-bar"));
+    expect(selected()).toBe(2);
+
+    // Clicking blank space in title row clears selection.
+    blankClick(screen.getByTestId("title-blank"));
+    expect(selected()).toBe(0);
+  });
 });

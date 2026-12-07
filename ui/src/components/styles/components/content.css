@@ -232,7 +232,7 @@
 
 .mp-selection-header {
   position: fixed;
-  top: calc(var(--topbar-height) + 16px);
+  top: calc(var(--topbar-height) + var(--content-top, 13px) + var(--pinned-title-row-height, 36px) + var(--pinned-content-gap, 8px) + 4px);
   right: calc(var(--shell-right, 46px) + 16px);
   z-index: var(--z-selection-bar);
   display: inline-flex;
