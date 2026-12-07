@@ -45,6 +45,8 @@ export interface FileListProps {
   restoreScrollTop?: number | null;
   selectedIds: readonly string[];
   viewMode: CollectionViewMode;
+  /** UI-R68c: identifies the page/folder; a change skips exit ghosts and cross-scope view motion. */
+  scopeKey?: string;
   labels: FileListLabels;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
   onClearSelection?: () => void;
@@ -76,6 +78,7 @@ export function FileList({
   restoreScrollTop,
   selectedIds,
   viewMode,
+  scopeKey,
   labels,
   onSelect,
   onClearSelection,
@@ -97,6 +100,7 @@ export function FileList({
   const listBodyRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<Animation | null>(null);
   const prevViewModeRef = useRef<CollectionViewMode>(viewMode);
+  const prevMotionScopeKeyRef = useRef<string | undefined>(scopeKey);
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
   const refCallbacksRef = useRef<Map<string, (el: HTMLElement | null) => void>>(new Map());
   const focusedIdRef = useRef<string | null>(null);
@@ -108,8 +112,22 @@ export function FileList({
     lastId: null,
   });
   const mountedSnapshotsRef = useRef<Map<string, { node: HTMLElement; rect: DOMRect }>>(new Map());
+  const prevScopeKeyRef = useRef<string | undefined>(scopeKey);
+  const prevSnapshotViewModeRef = useRef<CollectionViewMode>(viewMode);
   const exitTimersRef = useRef<Set<number>>(new Set());
+  const exitGhostsRef = useRef<Set<HTMLElement>>(new Set());
   const firstContentPaintedRef = useRef(false);
+
+  const clearExitGhosts = useCallback(() => {
+    for (const ghost of exitGhostsRef.current) {
+      ghost.remove();
+    }
+    exitGhostsRef.current.clear();
+    for (const timer of exitTimersRef.current) {
+      window.clearTimeout(timer);
+    }
+    exitTimersRef.current.clear();
+  }, []);
   // FE-PERF-01: folder preview thumbs are resolved per folder and reused while
   // the preview children + URLs are unchanged, so FileCard's memo survives
   // unrelated FileList renders and URL batches for other entries.
@@ -151,10 +169,18 @@ export function FileList({
   });
 
   useEffect(() => {
-    if (prevViewModeRef.current === viewMode) {
+    const scopeChanged = prevMotionScopeKeyRef.current !== scopeKey;
+    const viewChanged = prevViewModeRef.current !== viewMode;
+    prevMotionScopeKeyRef.current = scopeKey;
+    if (!viewChanged) {
       return;
     }
     prevViewModeRef.current = viewMode;
+    // UI-R68c: a view-mode change that arrives with a page/folder change is part
+    // of the horizontal navigation, so the vertical view-switch motion must not stack on it.
+    if (scopeChanged) {
+      return;
+    }
     runInterruptibleAnimation(
       containerRef.current,
       animRef,
@@ -162,14 +188,18 @@ export function FileList({
       VIEW_SWITCH_REDUCED_KEYFRAMES,
       VIEW_SWITCH_OPTIONS,
     );
-  }, [viewMode]);
+  }, [scopeKey, viewMode]);
+
+  useEffect(() => {
+    clearExitGhosts();
+  }, [active, clearExitGhosts, scopeKey, viewMode]);
 
   useEffect(() => {
     return () => {
       animRef.current?.cancel();
-      for (const timer of exitTimersRef.current) window.clearTimeout(timer);
+      clearExitGhosts();
     };
-  }, []);
+  }, [clearExitGhosts]);
 
   useLayoutEffect(() => {
     if (pendingFocusIdRef.current) {
@@ -192,32 +222,48 @@ export function FileList({
   }, [endIndex, getListElement, items, selectedIds, startIndex]);
 
   useLayoutEffect(() => {
+    const scopeChanged = prevScopeKeyRef.current !== scopeKey;
+    const snapshotViewChanged = prevSnapshotViewModeRef.current !== viewMode;
+    const scopeOrViewChanged = scopeChanged || snapshotViewChanged;
+    if (scopeOrViewChanged) {
+      prevScopeKeyRef.current = scopeKey;
+      prevSnapshotViewModeRef.current = viewMode;
+      // UI-R68c: a page/folder or view change must not clone the previous view's
+      // cards as fixed exit ghosts; only in-place deletions keep that motion.
+      clearExitGhosts();
+      mountedSnapshotsRef.current = new Map();
+      paintedIdsRef.current.clear();
+    }
     if (!isReducedMotionActive()) {
-      // FX-BUG-1: a kept-alive list hidden by a page switch must not paint exit ghosts over the new page.
-      let listVisible = Boolean(containerRef.current?.isConnected);
-      for (let node = containerRef.current as HTMLElement | null; node && listVisible; node = node.parentElement) {
-        if (getComputedStyle(node).display === "none") listVisible = false;
-      }
-      for (const [id, snapshot] of listVisible ? mountedSnapshotsRef.current : new Map<string, never>()) {
-        if (entryLookup.has(id)) continue;
-        // A hidden/zero-width virtual window can leave a stale 0x0 measurement.
-        // Cloning that card with fixed left/top 0 still adds its CSS padding and
-        // border, which paints the selection check at the viewport origin.
-        if (snapshot.rect.width <= 0 || snapshot.rect.height <= 0) continue;
-        const ghost = snapshot.node.cloneNode(true) as HTMLElement;
-        ghost.setAttribute("aria-hidden", "true");
-        ghost.classList.add("mp-row-exit");
-        Object.assign(ghost.style, {
-          position: "fixed", pointerEvents: "none", margin: "0", zIndex: "1",
-          left: `${snapshot.rect.left}px`, top: `${snapshot.rect.top}px`,
-          width: `${snapshot.rect.width}px`, height: `${snapshot.rect.height}px`,
-        });
-        document.body.append(ghost);
-        const timer = window.setTimeout(() => {
-          ghost.remove();
-          exitTimersRef.current.delete(timer);
-        }, 180);
-        exitTimersRef.current.add(timer);
+      if (!scopeOrViewChanged) {
+        // FX-BUG-1: a kept-alive list hidden by a page switch must not paint exit ghosts over the new page.
+        let listVisible = Boolean(containerRef.current?.isConnected);
+        for (let node = containerRef.current as HTMLElement | null; node && listVisible; node = node.parentElement) {
+          if (getComputedStyle(node).display === "none") listVisible = false;
+        }
+        for (const [id, snapshot] of listVisible ? mountedSnapshotsRef.current : new Map<string, never>()) {
+          if (entryLookup.has(id)) continue;
+          // A hidden/zero-width virtual window can leave a stale 0x0 measurement.
+          // Cloning that card with fixed left/top 0 still adds its CSS padding and
+          // border, which paints the selection check at the viewport origin.
+          if (snapshot.rect.width <= 0 || snapshot.rect.height <= 0) continue;
+          const ghost = snapshot.node.cloneNode(true) as HTMLElement;
+          ghost.setAttribute("aria-hidden", "true");
+          ghost.classList.add("mp-row-exit");
+          Object.assign(ghost.style, {
+            position: "fixed", pointerEvents: "none", margin: "0", zIndex: "1",
+            left: `${snapshot.rect.left}px`, top: `${snapshot.rect.top}px`,
+            width: `${snapshot.rect.width}px`, height: `${snapshot.rect.height}px`,
+          });
+          document.body.append(ghost);
+          exitGhostsRef.current.add(ghost);
+          const timer = window.setTimeout(() => {
+            ghost.remove();
+            exitGhostsRef.current.delete(ghost);
+            exitTimersRef.current.delete(timer);
+          }, 180);
+          exitTimersRef.current.add(timer);
+        }
       }
       if (!firstContentPaintedRef.current && items.length > 0) {
         if (!suppressArrivalFade) {
@@ -264,7 +310,7 @@ export function FileList({
     mountedSnapshotsRef.current = new Map(
       [...itemRefs.current].map(([id, node]) => [id, { node, rect: node.getBoundingClientRect() }]),
     );
-  }, [items, entryLookup, suppressArrivalFade]);
+  }, [items, entryLookup, suppressArrivalFade, scopeKey, viewMode, clearExitGhosts]);
 
   const focusEntryByIndex = useCallback(
     (targetIndex: number) => {

@@ -7,6 +7,7 @@ interface UseViewerBootstrapSyncOptions {
   mountedRef: MutableRefObject<boolean>;
   activeSessionIdRef: MutableRefObject<string>;
   activeKeyRef: MutableRefObject<PlaybackSessionKey | null>;
+  activeEntryIdRef: MutableRefObject<string>;
   openSeqRef: MutableRefObject<number>;
   staleResyncAttemptedRef: MutableRefObject<boolean>;
   closeKeyOnce: (key: PlaybackSessionKey, reqSessionId: string) => void;
@@ -23,6 +24,7 @@ export function useViewerBootstrapSync({
   mountedRef,
   activeSessionIdRef,
   activeKeyRef,
+  activeEntryIdRef,
   openSeqRef,
   staleResyncAttemptedRef,
   closeKeyOnce,
@@ -62,6 +64,10 @@ export function useViewerBootstrapSync({
         }
         activeSessionIdRef.current = res.expectedSessionId;
         activeKeyRef.current = nextKey;
+        activeEntryIdRef.current =
+          res.opened.entryId ||
+          res.opened.film.items[res.opened.film.currentIndex]?.entryId ||
+          "";
         setOpened(res.opened);
         setActionNotice(zhCN.viewer.sessionResyncNotice);
         if (res.opened.state === "failed") {
@@ -81,6 +87,7 @@ export function useViewerBootstrapSync({
       }
     },
     [
+      activeEntryIdRef,
       activeKeyRef,
       activeSessionIdRef,
       closeKeyOnce,
@@ -118,6 +125,10 @@ export function useViewerBootstrapSync({
         }
         staleResyncAttemptedRef.current = false;
         activeKeyRef.current = nextKey;
+        activeEntryIdRef.current =
+          nextOpened.entryId ||
+          nextOpened.film.items[nextOpened.film.currentIndex]?.entryId ||
+          "";
         setOpened(nextOpened);
         if (nextOpened.state === "failed") {
           setLoadStatus("failed");
@@ -138,6 +149,7 @@ export function useViewerBootstrapSync({
       }
     },
     [
+      activeEntryIdRef,
       activeKeyRef,
       activeSessionIdRef,
       closeKeyOnce,

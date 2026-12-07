@@ -75,7 +75,34 @@ function findViewSwitchCalls(calls: AnimateCall[]): AnimateCall[] {
   return calls.filter((call) => call.options.duration === VIEW_SWITCH_DURATION);
 }
 
+let restoreCardRect: (() => void) | null = null;
+
+function stubCardRect(): void {
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    writable: true,
+    value: function getBoundingClientRect(this: HTMLElement) {
+      return this.matches(".mp-file-card")
+        ? new DOMRect(100, 120, 200, 192)
+        : original.call(this);
+    },
+  });
+  restoreCardRect = () => {
+    Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+      configurable: true, writable: true, value: original,
+    });
+  };
+}
+
+function findExitGhosts(): Element[] {
+  return Array.from(document.body.querySelectorAll(".mp-row-exit"));
+}
+
 afterEach(() => {
+  restoreCardRect?.();
+  restoreCardRect = null;
+  document.querySelectorAll(".mp-row-exit").forEach((ghost) => ghost.remove());
   HTMLElement.prototype.animate = originalAnimate;
   delete document.documentElement.dataset.reducedMotion;
   cleanup();
@@ -199,5 +226,69 @@ describe("UI-R68b shared view-switch motion", () => {
       easing: "cubic-bezier(0.2, 0, 0, 1)",
       fill: "both",
     });
+  });
+});
+
+describe("UI-R68c cross-scope view switching", () => {
+  const gridItems: CollectionEntry[] = [
+    { id: "old-1", name: "旧页面一.mp4", kind: "file", category: "video", sizeLabel: "12 MB", modifiedLabel: "2026-12-01", starred: false },
+    { id: "old-2", name: "旧页面二.mp4", kind: "file", category: "video", sizeLabel: "8 MB", modifiedLabel: "2026-12-02", starred: false },
+  ];
+  const nextScopeItems: CollectionEntry[] = [
+    { id: "new-1", name: "新页面.txt", kind: "file", category: "doc", sizeLabel: "1 KB", modifiedLabel: "2026-12-03", starred: false },
+  ];
+
+  it("ui_r68c_scope_change_grid_to_list_skips_exit_ghosts_and_view_switch_motion", () => {
+    const { calls } = installAnimate();
+    stubCardRect();
+    const view = render(
+      <FileList {...fileProps} items={gridItems} viewMode="grid" scopeKey="1" />,
+    );
+
+    calls.length = 0;
+    view.rerender(
+      <FileList {...fileProps} items={nextScopeItems} viewMode="list" scopeKey="2" />,
+    );
+
+    expect(findExitGhosts()).toHaveLength(0);
+    expect(findViewSwitchCalls(calls)).toHaveLength(0);
+  });
+
+  it("ui_r68c_same_scope_grid_to_list_still_animates_without_exit_ghosts", () => {
+    const { calls } = installAnimate();
+    stubCardRect();
+    const view = render(
+      <FileList {...fileProps} items={gridItems} viewMode="grid" scopeKey="1" />,
+    );
+
+    calls.length = 0;
+    view.rerender(
+      <FileList {...fileProps} items={gridItems.slice(0, 1)} viewMode="list" scopeKey="1" />,
+    );
+
+    expect(findExitGhosts()).toHaveLength(0);
+    const switchCalls = findViewSwitchCalls(calls);
+    expect(switchCalls).toHaveLength(1);
+    expect(switchCalls[0]!.keyframes).toEqual(VIEW_SWITCH_KEYFRAMES);
+  });
+
+  it("ui_r68c_deactivating_clears_active_exit_ghosts", () => {
+    installAnimate();
+    stubCardRect();
+    const visibleItems = gridItems.slice(0, 1);
+    const view = render(
+      <FileList {...fileProps} items={gridItems} viewMode="grid" scopeKey="1" />,
+    );
+
+    view.rerender(
+      <FileList {...fileProps} items={visibleItems} viewMode="grid" scopeKey="1" />,
+    );
+    expect(findExitGhosts()).toHaveLength(1);
+    expect(findExitGhosts()[0]).toHaveAttribute("data-entry-id", "old-2");
+
+    view.rerender(
+      <FileList {...fileProps} active={false} items={visibleItems} viewMode="grid" scopeKey="1" />,
+    );
+    expect(findExitGhosts()).toHaveLength(0);
   });
 });

@@ -93,9 +93,16 @@ export function useViewerNavigation({
           windowId: nextOpened.windowId,
           generation: nextOpened.generation,
         };
-        if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId || openSeqRef.current !== seq) {
+        if (!mountedRef.current || activeSessionIdRef.current !== reqSessionId) {
           pendingStepDeltaRef.current = 0;
           closeKeyOnce(nextKey, reqSessionId);
+          return;
+        }
+        if (openSeqRef.current !== seq) {
+          // VWR-B20b: playback_control advanced the generation on the live session; a later
+          // sequence (bootstrap resync) superseded this result but the backend record is still
+          // the one in use, so closing nextKey would destroy the live session.
+          pendingStepDeltaRef.current = 0;
           return;
         }
         staleResyncAttemptedRef.current = false;

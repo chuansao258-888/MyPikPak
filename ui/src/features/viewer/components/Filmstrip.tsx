@@ -167,7 +167,6 @@ export const Filmstrip = memo(function Filmstrip({
 
     const cache = cacheRef.current!;
     const reqSessionId = sessionId;
-    const reqKey = sessionKey;
     const protectedIds = new Set<string>();
     const currentItem = items[currentIndex];
     if (currentItem) protectedIds.add(currentItem.entryId);
@@ -198,6 +197,14 @@ export const Filmstrip = memo(function Filmstrip({
         continue;
       }
       if (inFlightRef.current.has(target.entryId)) continue;
+      // VWR-B20c: issue with the newest active generation and accept results that arrive after
+      // a step advanced the live session generation (ctx.generation >= request generation).
+      const issueContext = activeContextRef.current;
+      const reqKey: PlaybackSessionKey = {
+        playbackId: issueContext.playbackId,
+        windowId: issueContext.windowId,
+        generation: issueContext.generation,
+      };
       const reqId = ++nextReqIdRef.current;
       inFlightRef.current.set(target.entryId, reqId);
       runTokens.push({ entryId: target.entryId, reqId });
@@ -218,7 +225,7 @@ export const Filmstrip = memo(function Filmstrip({
             ctx.sessionId === reqSessionId &&
             ctx.playbackId === reqKey.playbackId &&
             ctx.windowId === reqKey.windowId &&
-            ctx.generation === reqKey.generation;
+            ctx.generation >= reqKey.generation;
           if (!matchesContext) {
             portRef.current.release?.(res.blobUrl);
             return;
@@ -249,7 +256,6 @@ export const Filmstrip = memo(function Filmstrip({
     sessionId,
     sessionKey?.playbackId,
     sessionKey?.windowId,
-    sessionKey?.generation,
     windowRange.start,
     windowRange.end,
   ]);

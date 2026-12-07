@@ -475,6 +475,87 @@
   border-top: 1px solid rgba(15, 23, 42, 0.08);
 }
 
+/* UI-R69: compact confirmation alerts (macOS-style card, borderless, equal-width footer). */
+.mp-dialog-panel--alert {
+  width: min(380px, calc(100vw - 32px));
+}
+
+.mp-dialog-panel--alert .mp-dialog-header {
+  height: auto;
+  min-height: 0;
+  padding: 22px 24px 0;
+  border-bottom: 0;
+}
+
+.mp-dialog-panel--alert .mp-dialog-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.mp-dialog-panel--alert .mp-dialog-body {
+  padding: 8px 24px 20px;
+}
+
+.mp-dialog-panel--alert .mp-dialog-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--color-ink-secondary);
+}
+
+.mp-dialog-panel--alert .mp-dialog-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 24px 20px;
+  border-top: 0;
+}
+
+.mp-dialog-panel--alert .mp-dialog-footer .mp-btn {
+  width: 100%;
+  height: 36px;
+  justify-content: center;
+}
+
+.mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--surface-secondary-btn-bg));
+  border-color: color-mix(in srgb, var(--color-danger) 24%, transparent);
+  color: var(--color-danger);
+}
+
+.mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-danger) 16%, var(--surface-secondary-btn-bg));
+}
+
+@supports not (background: color-mix(in srgb, red 10%, white)) {
+  .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+    background: var(--color-danger-tint);
+    border-color: var(--color-danger-border);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+    background: var(--surface-secondary-btn-bg);
+    border-color: var(--color-danger);
+  }
+}
+
+:root[data-high-contrast="true"] .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+  background: var(--surface-secondary-btn-bg);
+  border-color: var(--color-danger);
+}
+
+@media (forced-colors: active) {
+  .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+}
+
 /* ---------- accessibility: keep solid fallbacks winning ---------- */
 :root[data-reduced-transparency="true"] .mp-dialog-panel.mp-glass,
 :root[data-reduced-transparency="true"] .mp-glass-menu,

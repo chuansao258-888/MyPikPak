@@ -283,6 +283,7 @@ export function useViewerSession({
     mountedRef,
     activeSessionIdRef,
     activeKeyRef,
+    activeEntryIdRef,
     openSeqRef,
     staleResyncAttemptedRef,
     closeKeyOnce,
@@ -300,7 +301,7 @@ export function useViewerSession({
     : null;
 
   useViewerSessionLifecycle({
-    entryId, sessionId, opened, currentKey, initialOpenedRef, activeKeyRef, activeEntryIdRef, activeSessionIdRef,
+    entryId, sessionId, currentKey, initialOpenedRef, activeKeyRef, activeEntryIdRef, activeSessionIdRef,
     mountedRef, portRef, openSeqRef, imageSeqRef, prefetchEpochRef, stepInFlightRef, pendingStepDeltaRef,
     closeKeyOnce, revokeThumbPreview, revokeCurrentImage, clearPrefetchCache, syncOpened, fetchImageForKey,
     openEntry, resyncViaBootstrap, setOpened, setImage, setBoundary, setRecovered, setActionNotice,
