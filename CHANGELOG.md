@@ -6,6 +6,22 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.0-beta.2] - 2026-12-07
+
+### Changed
+
+- Recently added and Starred no longer show a redundant location row beneath the page title at root, matching All files (subfolders opened inside either tab still show breadcrumbs).
+- Switching between grid and list views now uses one symmetric, non-overshooting fade-and-slide transition (no `scale` transform) across every page, including Collections.
+- Clicking any non-interactive blank area across the workspace shell now clears the current selection (including Transfers and Collections poster wall / folder browse).
+- Unified compact confirmation alerts (delete collection, trash from collection, duplicate cleanup, permanent delete / empty trash, remove cloud task, revoke share, clear history, sign-out / window-close guard, clear thumbnail cache) to a borderless macOS-style alert card with equal-width action buttons.
+
+### Fixed
+
+- The "N selected" pill overlapped the sort dropdown and view toggle in the title row; it now sits cleanly below the title row controls.
+- Switching from grid view to list view on long pages (such as Recently added) could leave rows incomplete until scrolling the mouse wheel.
+- Rapidly clicking previous/next in the image viewer or media player could race event re-subscription against the active step command, freezing or closing the viewer session and re-issuing duplicate thumbnail/prefetch downloads.
+- Navigating from a grid-view page/folder/collection to a list-view destination could clone the previous view's cards as fixed exit ghosts collapsing upward and stack vertical view-switch motion on top of horizontal navigation.
+
 ## [0.6.0-beta.1] - 2026-12-07
 
 0.5.0-beta.1 was never published on GitHub; this release also carries everything listed under it.
