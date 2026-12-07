@@ -185,7 +185,12 @@
 }
 
 .mp-archive-entry .mp-checkbox {
+  align-items: center;
   gap: 0;
+}
+
+.mp-archive-entry .mp-checkbox .mp-checkbox-box {
+  margin-block-start: 0;
 }
 
 .mp-archive-entry .mp-checkbox-text {

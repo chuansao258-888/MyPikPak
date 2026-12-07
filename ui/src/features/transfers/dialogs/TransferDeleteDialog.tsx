@@ -3,7 +3,7 @@ import { Button, Checkbox, Icon, InlineNotice } from "../../../components";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError, partitionByActivity } from "../state/reducer";
-import type { TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "../state/types";
+import type { FailedFileDelete, TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "../state/types";
 
 export interface TransferDeleteDialogProps {
   tasks: TransferTask[];
@@ -52,8 +52,6 @@ export function TransferDeleteDialog({
 
   const { active, terminal } = partitionByActivity(tasks);
   const mode = terminal.length === 0 ? "cancel" : active.length === 0 ? "remove" : "mixed";
-  const canDeleteFiles =
-    mode === "remove" && terminal.every((task) => task.state === "completed" && task.canDeleteLocalFile);
 
   useEffect(() => {
     mounted.current = true;
@@ -73,14 +71,20 @@ export function TransferDeleteDialog({
     setError(parsed);
   };
 
-  const reportRemove = (result: { snapshot: TransferSnapshot; missingLocalFileNames: string[]; failedFileDeletes: { name: string }[] }) => {
+  const reportRemove = (result: {
+    snapshot: TransferSnapshot;
+    missingLocalFileNames: string[];
+    failedFileDeletes: FailedFileDelete[];
+  }) => {
     onSnapshot(result.snapshot);
     const messages: string[] = [];
     if (result.missingLocalFileNames.length > 0) {
       messages.push(zhCN.transfers.missingFiles(result.missingLocalFileNames.join("、")));
     }
     for (const failure of result.failedFileDeletes) {
-      messages.push(zhCN.transfers.deleteFileFailed(failure.name));
+      messages.push(failure.code === "ownership_unconfirmed"
+        ? zhCN.transfers.deleteFileOwnershipUnconfirmed(failure.name)
+        : zhCN.transfers.deleteFileFailed(failure.name));
     }
     if (messages.length) onNotice("error", messages.join(" "));
   };
@@ -109,7 +113,7 @@ export function TransferDeleteDialog({
     const removeTerminal = () =>
       transferPort.removeRecords({
         transferIds: terminal.map((task) => task.transferId),
-        deleteLocalFiles: canDeleteFiles && deleteFiles,
+        deleteLocalFiles: deleteFiles,
         expectedSessionId: sessionId,
       }).then((result) => {
         if (!mounted.current) return;
@@ -156,27 +160,19 @@ export function TransferDeleteDialog({
       : zhCN.transfers.removeDialog.mixedDesc(active.length, terminal.length);
   const confirmLabel = uploadOnly ? zhCN.uploads.remove : mode === "cancel"
     ? single ? zhCN.transfers.cancelDialog.confirmOne : zhCN.transfers.cancelDialog.confirmMany
-    : canDeleteFiles && deleteFiles
+    : deleteFiles
       ? zhCN.transfers.removeDialog.removeAndFiles
       : zhCN.transfers.removeDialog.removeOnly;
   const renderDeleteFilesOption = () => {
-    if (uploadOnly) {
-      return null;
-    }
-    if (mode === "cancel") {
+    if (uploadOnly || mode === "cancel") {
       return null;
     }
     return (
-      <>
-        <div className="mp-delete-divider" aria-hidden="true" />
-        <Checkbox
-          checked={canDeleteFiles && deleteFiles}
-          onChange={setDeleteFiles}
-          disabled={!canDeleteFiles}
-          label={zhCN.transfers.removeDialog.deleteFiles}
-          hint={canDeleteFiles ? undefined : zhCN.transfers.removeDialog.deleteFilesDisabledHint}
-        />
-      </>
+      <Checkbox
+        checked={deleteFiles}
+        onChange={setDeleteFiles}
+        label={zhCN.transfers.removeDialog.deleteFiles}
+      />
     );
   };
 

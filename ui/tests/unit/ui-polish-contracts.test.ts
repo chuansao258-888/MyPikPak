@@ -105,7 +105,8 @@ it("ux_20_native_transfer_dialogs", () => {
   expect(download).toContain('aria-label="关闭"');
   expect(removal).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog"');
   expect(removal).toContain('aria-label="关闭"');
-  expect(removal).toContain("if (uploadOnly) {");
+  // CHK-1 / TRF-D04: upload-only (and pure cancel) still render no delete-files option.
+  expect(removal).toContain("if (uploadOnly || mode === \"cancel\") {");
   expect(transferCss).toContain("width: min(520px, calc(100vw - 32px))");
   expect(transferCss).toContain("width: min(620px, calc(100vw - 32px))");
 });

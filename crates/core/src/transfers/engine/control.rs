@@ -161,20 +161,10 @@ impl super::core::Engine {
         delete_local: bool,
     ) -> Result<RemoveOutcome, DomainError> {
         for id in &ids {
-            if let Some(runtime) = self.tasks.get(id) {
-                if runtime.task.state.is_active() || runtime.committing {
-                    return Err(DomainError::InvalidInput);
-                }
-                if delete_local
-                    && !(runtime.task.state == TransferState::Completed
-                        && runtime
-                            .task
-                            .final_file
-                            .as_ref()
-                            .is_some_and(|file| file.identity.is_some()))
-                {
-                    return Err(DomainError::InvalidInput);
-                }
+            if let Some(runtime) = self.tasks.get(id)
+                && (runtime.task.state.is_active() || runtime.committing)
+            {
+                return Err(DomainError::InvalidInput);
             }
         }
         let mut missing_local_file_names = Vec::new();
@@ -187,8 +177,27 @@ impl super::core::Engine {
                 continue;
             }
             let task = runtime.task.clone();
-            if delete_local && task.state == TransferState::Completed {
-                let Some(final_file) = task.final_file.clone() else {
+            let is_upload = runtime.upload.is_some();
+            if delete_local && !is_upload && task.state == TransferState::Completed {
+                let Some(final_file) = task
+                    .final_file
+                    .clone()
+                    .filter(|file| file.identity.is_some())
+                else {
+                    // TRF-D04(b): without an identity the final file cannot be
+                    // proven ours, so the record goes but the file stays.
+                    match self.remove_task(&id).await {
+                        Ok(()) => failed_file_deletes.push(FailedFileDelete {
+                            transfer_id: id.clone(),
+                            name: task.display_name.clone(),
+                            code: "ownership_unconfirmed".to_string(),
+                        }),
+                        Err(error) => failed_file_deletes.push(FailedFileDelete {
+                            transfer_id: id.clone(),
+                            name: task.display_name.clone(),
+                            code: stable_code(error).to_string(),
+                        }),
+                    }
                     continue;
                 };
                 if let Err(error) = store_call(&self.store, {

@@ -21,23 +21,32 @@
 [aria-checked="true"] > .mp-toggle { background: var(--color-accent); }
 [aria-checked="true"] > .mp-toggle::after { transform: translateX(16px); }
 
-.mp-checkbox { position: relative; display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.mp-checkbox { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 28px; }
 .mp-checkbox input { position: absolute; width: 28px; height: 28px; margin: 0; opacity: 0; }
 .mp-checkbox-box {
   display: grid;
   place-items: center;
   width: 19px;
   height: 19px;
-  margin-inline: 4px 5px;
-  border: 1px solid #718a9c;
+  margin: calc((1.5em - 19px) / 2) 5px 0 4px;
+  border: 1px solid var(--color-ink-muted);
   border-radius: 5px;
-  background: #ddeaf2;
+  background: var(--surface-secondary-btn-bg);
 }
-.mp-checkbox input:checked + .mp-checkbox-box { background: #007aff; color: white; }
-.mp-checkbox input:focus-visible + .mp-checkbox-box { outline: 2px solid #0066cc; outline-offset: 3px; }
-.mp-checkbox--disabled { opacity: .55; }
+.mp-checkbox input:checked + .mp-checkbox-box {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-primary-fg);
+}
+.mp-checkbox input:focus-visible + .mp-checkbox-box { outline: 2px solid var(--color-accent-ring); outline-offset: 3px; }
+/* CHK-1: a class, not :has(), so DOM mutations do not trigger broad style invalidation. */
+.mp-checkbox--bare { align-items: center; }
+.mp-checkbox--bare .mp-checkbox-box { margin-block-start: 0; }
+.mp-checkbox--disabled .mp-checkbox-box { opacity: .55; }
 .mp-checkbox-text { display: grid; gap: 4px; font-size: 14px; }
-.mp-checkbox-hint { font-size: 12px; }
+.mp-checkbox-label { color: inherit; }
+.mp-checkbox--disabled .mp-checkbox-label { color: var(--color-ink-secondary); }
+.mp-checkbox-hint { color: var(--color-ink-muted); font-size: 12px; }
 
 /* Custom Select (AD-06): trigger matches the field style; listbox is elevated glass like menus */
 .mp-select-trigger {

@@ -22,7 +22,7 @@ export function Checkbox({
 }: CheckboxProps) {
   return (
     <label
-      className={`mp-checkbox${disabled ? " mp-checkbox--disabled" : ""}${className ? ` ${className}` : ""}`}
+      className={`mp-checkbox${disabled ? " mp-checkbox--disabled" : ""}${hideLabel ? " mp-checkbox--bare" : ""}${className ? ` ${className}` : ""}`}
     >
       <input
         type="checkbox"

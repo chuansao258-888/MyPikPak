@@ -97,14 +97,15 @@
 
 .mp-dialog.mp-download-dialog, .mp-dialog.mp-delete-dialog,
 .mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog {
-  height: auto;
+  /* CHK-1: a modal <dialog> is inset:0 + margin:auto; height:auto would stretch it to max-height. */
+  height: fit-content;
   max-height: calc(100vh - 32px);
   padding: 0;
   border-radius: 20px;
   max-width: calc(100vw - 32px);
 }
-.mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { width: min(520px, calc(100vw - 32px)); height: auto; }
-.mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { width: min(620px, calc(100vw - 32px)); height: auto; }
+.mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { width: min(520px, calc(100vw - 32px)); height: fit-content; }
+.mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { width: min(620px, calc(100vw - 32px)); height: fit-content; }
 .mp-dialog.mp-download-dialog .mp-dialog-body,
 .mp-dialog.mp-delete-dialog .mp-dialog-body { flex: 1 1 auto; overflow-y: auto; }
 .mp-dialog.mp-download-dialog,
@@ -159,7 +160,6 @@
   gap: 10px;
   min-height: 44px;
 }
-.mp-delete-divider { border-top: 1px solid var(--surface-row-separator); }
 
 @media (max-width: 1100px) {
   .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }

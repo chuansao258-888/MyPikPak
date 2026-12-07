@@ -315,14 +315,13 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
       if (selected.some((task) => task.state === "queued" || task.state === "running" || task.state === "pausing")) {
         throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
       }
-      if (deleteLocalFiles && selected.some((task) => task.state !== "completed" || !task.canDeleteLocalFile)) {
-        throw { code: "invalid_input", messageKey: "ipc.invalid_input", retry: "none" };
-      }
       const missingLocalFileNames: string[] = [];
       const failedFileDeletes: { transferId: string; name: string; code: string }[] = [];
       for (const task of selected) {
-        if (deleteLocalFiles) {
-          if (options.scenario === "transfer-missing-file") {
+        if (deleteLocalFiles && task.state === "completed") {
+          if (!task.canDeleteLocalFile) {
+            failedFileDeletes.push({ transferId: task.transferId, name: task.name, code: "ownership_unconfirmed" });
+          } else if (options.scenario === "transfer-missing-file") {
             missingLocalFileNames.push(task.name);
           } else if (options.scenario === "transfer-delete-fail" && !deleteFailedOnce) {
             deleteFailedOnce = true;

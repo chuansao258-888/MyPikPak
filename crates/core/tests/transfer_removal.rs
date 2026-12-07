@@ -100,7 +100,7 @@ async fn remove_with_local_delete_verifies_identity_before_touching_files() {
 }
 
 #[tokio::test]
-async fn delete_local_requires_a_verifiable_completed_identity() {
+async fn delete_local_without_identity_keeps_file_and_reports_unconfirmed() {
     let f = Fixture::new();
     f.fs.set_identity_unavailable(true);
     let session = f.login("A").await;
@@ -110,16 +110,11 @@ async fn delete_local_requires_a_verifiable_completed_identity() {
     let id = outcome.accepted_transfer_ids[0].clone();
     let snapshot = f.wait_state(&session, &id, TransferState::Completed).await;
     assert!(!view_of(&snapshot, &id).can_delete_local_file);
-    assert_eq!(
-        f.service
-            .remove(&session, vec![id.clone()], true)
-            .await
-            .err(),
-        Some(DomainError::InvalidInput)
-    );
-    assert_eq!(f.fs.file_count(), 1);
-    f.service.remove(&session, vec![id], false).await.unwrap();
-    assert_eq!(f.fs.file_count(), 1);
+    let removed = f.service.remove(&session, vec![id], true).await.unwrap();
+    assert_eq!(removed.failed_file_deletes.len(), 1);
+    assert_eq!(removed.failed_file_deletes[0].code, "ownership_unconfirmed");
+    assert!(removed.snapshot.tasks.is_empty(), "the record is gone");
+    assert_eq!(f.fs.file_count(), 1, "the unverified file is untouched");
 }
 
 #[tokio::test]

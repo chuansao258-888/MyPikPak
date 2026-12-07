@@ -37,6 +37,7 @@ export const transfers = {
   missingFiles: (names: string) => `以下本地文件已不存在：${names}`,
   revealMissing: (name: string) => `“${name}”已被移走或替换，无法定位。`,
   deleteFileFailed: (name: string) => `“${name}”的本地文件删除失败，记录已保留。`,
+  deleteFileOwnershipUnconfirmed: (name: string) => `“${name}”未删除（无法确认是本应用下载的文件）`,
   partialFailed: (names: string) => `部分条目未能加入下载队列：${names}`,
   enqueuedToast: (count: number) => (count <= 1 ? "已加入下载队列" : `已将 ${count} 项加入下载队列`),
   liveSummary: (active: number, completed: number) => `${active} 项未完成下载，${completed} 项已完成`,
@@ -63,7 +64,6 @@ export const transfers = {
     mixedDesc: (activeCount: number, terminalCount: number) =>
       `${activeCount} 个活动任务将被取消，${terminalCount} 条记录将被移除；本地文件默认保留。`,
     deleteFiles: "同时删除本地文件",
-    deleteFilesDisabledHint: "仅当所选全部为已完成且可确认本地文件归属时可用。",
     cancel: "取消",
     removeOnly: "仅移除记录",
     removeAndFiles: "移除记录与文件",
