@@ -20,7 +20,7 @@ export interface ThumbnailPort {
 interface UseThumbnailsOptions {
   sessionId: string;
   drivePort: ThumbnailPort;
-  scope?: number;
+  scope?: number | string;
 }
 
 interface ThumbnailState {
@@ -136,12 +136,14 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.sent = false;
     }
     if (s.key !== currentKey) {
-      // THC-B11: the URL cache survives a folder change; only the per-folder
-      // bookkeeping resets, and the first batch of a new folder is immediate.
+      // THC-B11: the URL cache survives a folder/page switch; reset per-view
+      // bookkeeping (including any stale in-flight pending ids) so returning to
+      // a kept-alive view always dispatches missing thumbnails immediately.
       if (s.timer) clearTimeout(s.timer);
       s.timer = undefined;
       s.key = currentKey;
       s.sent = false;
+      s.pending.clear();
       s.retried.clear();
       s.queried.clear();
     }
@@ -245,8 +247,19 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
       s.retried.add(entryId);
       s.pending.delete(entryId);
-      void portRef.current.cancelThumbnails?.({ expectedSessionId: session, entryIds: [entryId] }).catch(() => {});
-      dispatch([{ entryId, modifiedAt: normalized(s.targets.get(entryId)) }]);
+      const targetModifiedAt = normalized(s.targets.get(entryId));
+      // Serialize cancelThumbnails BEFORE dispatch so async Tauri IPC can never
+      // cancel the newly issued retry handle.
+      const cancel = portRef.current.cancelThumbnails?.({ expectedSessionId: session, entryIds: [entryId] });
+      if (cancel) {
+        void cancel.catch(() => {}).finally(() => {
+          if (state.current.session === session && state.current.targets.has(entryId)) {
+            dispatch([{ entryId, modifiedAt: targetModifiedAt }]);
+          }
+        });
+      } else {
+        dispatch([{ entryId, modifiedAt: targetModifiedAt }]);
+      }
     },
     [dispatch],
   );

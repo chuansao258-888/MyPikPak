@@ -144,7 +144,13 @@ export function FilesPage({
   });
   const { state, stateRef, collectionScope, mountedRef, drivePortRef, onSessionChangedRef, updateFiles } = listing;
   useEffect(() => { onCurrentFolderChange?.(state.parentId); }, [onCurrentFolderChange, state.parentId]);
-  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: state.collectionEpoch });
+  const [activationEpoch, setActivationEpoch] = useState(0);
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    if (active && !wasActiveRef.current) setActivationEpoch((n) => n + 1);
+    wasActiveRef.current = active;
+  }, [active]);
+  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: `${state.collectionEpoch}:${activationEpoch}` });
   const onVisibleFileEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
   // UI-R62 B (amended): no outgoing phase. Navigation and data loading start immediately and

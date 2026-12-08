@@ -88,7 +88,17 @@ export function SearchResultsPage({
     initialEntry: DriveEntry | null;
   } | null>(null);
   const detailRequest = useRef(0);
-  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: query.token });
+  const [activationEpoch, setActivationEpoch] = useState(0);
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    if (active && !wasActiveRef.current) setActivationEpoch((n) => n + 1);
+    wasActiveRef.current = active;
+  }, [active]);
+  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({
+    sessionId,
+    drivePort,
+    scope: `${query.token}:${activationEpoch}`,
+  });
   const onVisibleSearchEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
   useEffect(() => {
@@ -178,20 +188,22 @@ export function SearchResultsPage({
     const cache = entryCache.current;
     return state.items.map((hit) => {
       const cached = cache.entries.get(hit);
-      if (cached) return cached;
+      const previewChildren = hit.kind === "folder" ? folderPreviews.get(hit.id) : undefined;
+      if (cached && cached.previewChildren === previewChildren) return cached;
       const asDriveEntry: DriveEntry = {
         id: hit.id, name: hit.name, kind: hit.kind, category: hit.category,
         sizeBytes: hit.sizeBytes, modifiedAt: hit.modifiedAt, starred: hit.starred,
       };
-      const entry = {
+      const entry: CollectionEntry = {
         ...toCollectionEntry(asDriveEntry, cache.time),
+        previewChildren,
         secondaryLabel: hit.locationLabel,
         highlight: highlightSegments(hit.name, hit.matchedRanges),
       };
       cache.entries.set(hit, entry);
       return entry;
     });
-  }, [state.items, state.epoch, now]);
+  }, [state.items, state.epoch, now, folderPreviews]);
   const selectedEntries = useMemo(
     () => getSelectedEntries(state.items, state.selectedIds),
     [state.items, state.selectedIds],
