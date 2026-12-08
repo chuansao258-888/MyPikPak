@@ -1,6 +1,9 @@
 {
   "productName": "MyPikPak",
   "identifier": "com.mypikpak.client.v2",
+  "build": {
+    "beforeBuildCommand": ""
+  },
   "app": {
     "windows": [
       {
