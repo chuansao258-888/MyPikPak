@@ -88,6 +88,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const childPreviews = useChildCollectionPreviews(port, drivePort, sessionId, childNodes);
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+  const [stageScrolled, setStageScrolled] = useState(false);
   const contentRef = useRef<HTMLElement>(null);
   const onOverview = useCallback(() => collections.setActiveId(null), [collections.setActiveId]);
   const restoreCollection = useCallback((id: string | null) => {
@@ -236,6 +237,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       const content = contentRef.current;
       if (!content) return;
       content.scrollTop = 0;
+      setStageScrolled(false);
       content.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -570,7 +572,13 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         }
       }}
     />}
-    <section className="mp-collections-content mp-cinema-stage" ref={contentRef} data-work-glow={workGlowUrl ? "true" : undefined}>
+    <section
+      className="mp-collections-content mp-cinema-stage"
+      ref={contentRef}
+      data-work-glow={workGlowUrl ? "true" : undefined}
+      data-scrolled={stageScrolled ? "true" : "false"}
+      onScroll={(event) => setStageScrolled(event.currentTarget.scrollTop > 2)}
+    >
       {workGlowUrl && <div className="mp-work-glow" aria-hidden="true" style={{ "--work-glow": `url("${workGlowUrl}")` } as React.CSSProperties}><span /></div>}
       <CollectionPageHeader tree={collections.tree} activeId={collections.activeId} view={view}
         filter={filter} sortField={preferences.sortField} sortDirection={preferences.sortDirection} includeDescendants={includeDescendants}
