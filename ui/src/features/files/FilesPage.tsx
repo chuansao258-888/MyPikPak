@@ -444,7 +444,7 @@ export function FilesPage({
         onRemoveTarTask={onRemoveTarTask}
       />
       {openContext ? (
-        <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor}
+        <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor} dismissOnAnchorClick
           position={{
             left: Math.min(openContext.x, window.innerWidth - 223),
             top: Math.min(openContext.y, window.innerHeight - (contextItemCount * 34 + 20)),
@@ -524,7 +524,7 @@ export function FilesPage({
         </DriveMenu>
       ) : null}
       {openBlankContext ? (
-        <DriveMenu className="mp-context-menu" label="空白处操作" anchor={openBlankContext.anchor}
+        <DriveMenu className="mp-context-menu" label="空白处操作" anchor={openBlankContext.anchor} dismissOnAnchorClick
           position={{ left: Math.max(8, Math.min(openBlankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(openBlankContext.y, window.innerHeight - 100)) }}
           onClose={(restore) => { if (restore) openBlankContext.anchor.focus({ preventScroll: true }); nav.setBlankContext(null); }}>
           {drivePort.createFolder ? (

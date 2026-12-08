@@ -27,7 +27,7 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
   const path = collectionPath(tree, activeId);
   const workOpen = Boolean(work);
   const showControls = Boolean(activeId && !trail.length && !workOpen);
-  const showViewToggle = Boolean(activeId && !trail.length && !workOpen);
+  const showViewToggle = Boolean(activeId && !workOpen);
   const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? "我的影库";
   const childNodes = activeId ? tree.filter((node) => node.parentId === activeId) : [];
   const meta = !activeId

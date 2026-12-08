@@ -12,6 +12,8 @@ interface DriveMenuProps {
   /** Changes whenever the owner opens a new menu, so a reopen during the exit
    * animation cancels that exit instead of being torn down by it. */
   reopenToken?: unknown;
+  /** Context menus anchored to a canvas/row should close when clicking the anchor itself. */
+  dismissOnAnchorClick?: boolean;
   onClose: (restoreFocus: boolean) => void;
   children: ReactNode;
 }
@@ -30,7 +32,7 @@ function visibleMenuChildren(children: ReactNode) {
   });
 }
 
-export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", reopenToken, onClose, children }: DriveMenuProps) {
+export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", reopenToken, dismissOnAnchorClick = false, onClose, children }: DriveMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
   const exitMotion = useRef<Animation | null>(null);
@@ -81,7 +83,7 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
 
   useDismissOnOutsideClick({
     open: true,
-    refs: [menu, { current: anchor }],
+    refs: dismissOnAnchorClick ? [menu] : [menu, { current: anchor }],
     onDismiss: () => dismiss.current(),
     closeOnEscape: false,
   });

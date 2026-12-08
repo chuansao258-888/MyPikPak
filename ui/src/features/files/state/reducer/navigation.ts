@@ -98,7 +98,7 @@ export function restoreFacetList(
         selectionAnchorId: null,
         inFlight: null,
         requestEpoch: epochBase,
-        collectionEpoch: Math.max(current.collectionEpoch, snapshot.collectionEpoch, epochBase),
+        collectionEpoch: Math.max(current.collectionEpoch, snapshot.collectionEpoch, epochBase) + 1,
       },
       { localOnly: false, silent: true },
     );

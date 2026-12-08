@@ -154,7 +154,7 @@ export function FilesBody({
         items={collectionItems}
         selectedIds={state.selectedIds}
         viewMode={state.viewMode}
-        scopeKey={String(state.collectionEpoch)}
+        scopeKey={`${state.facet ?? "files"}:${state.parentId ?? "root"}:${state.collectionEpoch}`}
         labels={listLabels}
         onSelect={(entryId, modifiers) => { if (!entryId.startsWith("pending:")) onSelectEntry(entryId, modifiers); }}
         onClearSelection={onClearSelection}

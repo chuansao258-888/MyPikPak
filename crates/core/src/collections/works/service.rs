@@ -7,10 +7,15 @@ use mypikpak_domain::{
     drive::{EntryCategory, EntryId},
     error::DomainError,
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 pub const SUMMARY_FOLDER_LIMIT: usize = 500;
 pub const SUMMARY_CHILD_LIMIT: usize = 200;
+const MAX_RECURSIVE_COVER_DEPTH: usize = 4;
+const MAX_SUBFOLDERS_PER_NODE: usize = 12;
 
 /// Reads HS-03's server resume cache (no local play-history store).
 pub struct HistoryProgressSource(pub Arc<crate::playback::HistoryService>);
@@ -64,10 +69,108 @@ impl WorkService {
             .map(|entry| entry.id.clone())
             .collect::<Vec<_>>();
         let progress = self.progress.progress(account, &video_ids);
-        Ok(reads
-            .into_iter()
-            .map(|read| summary::make_summary(read, &progress))
-            .collect())
+        let mut child_folders_by_idx: Vec<(usize, Vec<String>)> = Vec::new();
+        let mut summaries = Vec::with_capacity(reads.len());
+        for (idx, read) in reads.into_iter().enumerate() {
+            let subfolders: Vec<String> = read
+                .children
+                .iter()
+                .filter(|entry| entry.kind == mypikpak_domain::drive::EntryKind::Folder)
+                .take(MAX_SUBFOLDERS_PER_NODE)
+                .map(|entry| entry.id.0.clone())
+                .collect();
+            let item = summary::make_summary(read, &progress);
+            if item.cover.is_none() && !subfolders.is_empty() {
+                child_folders_by_idx.push((idx, subfolders));
+            }
+            summaries.push(item);
+        }
+        self.fill_recursive_covers(account, &mut summaries, child_folders_by_idx)?;
+        Ok(summaries)
+    }
+
+    /// Walks up to `MAX_RECURSIVE_COVER_DEPTH` subfolder levels in local storage so
+    /// container folders (e.g. an actor/series folder inside a collection) inherit
+    /// a poster cover from their first descendant work without extra network calls.
+    fn fill_recursive_covers(
+        &self,
+        account: &str,
+        summaries: &mut [WorkSummary],
+        mut pending: Vec<(usize, Vec<String>)>,
+    ) -> Result<(), DomainError> {
+        let mut visited: HashSet<String> = summaries.iter().map(|s| s.folder_id.clone()).collect();
+        for _ in 0..MAX_RECURSIVE_COVER_DEPTH {
+            if pending.is_empty() {
+                break;
+            }
+            let mut batch_ids: Vec<String> = Vec::new();
+            let mut waiters: HashMap<String, Vec<usize>> = HashMap::new();
+            for (root_idx, folders) in &pending {
+                if summaries[*root_idx].cover.is_some() {
+                    continue;
+                }
+                for folder_id in folders {
+                    if batch_ids.len() >= SUMMARY_FOLDER_LIMIT && !waiters.contains_key(folder_id) {
+                        break;
+                    }
+                    if visited.insert(folder_id.clone()) {
+                        batch_ids.push(folder_id.clone());
+                    }
+                    if waiters.contains_key(folder_id) || batch_ids.contains(folder_id) {
+                        waiters
+                            .entry(folder_id.clone())
+                            .or_default()
+                            .push(*root_idx);
+                    }
+                }
+            }
+            if batch_ids.is_empty() {
+                break;
+            }
+            let reads = self.store.read_works(account, &batch_ids, false)?;
+            let mut next_pending: HashMap<usize, Vec<String>> = HashMap::new();
+            for read in reads {
+                let Some(root_indices) = waiters.get(&read.folder_id) else {
+                    continue;
+                };
+                let cover = choose_cover(
+                    &read.folder_name,
+                    &read.children,
+                    read.manual_cover.as_deref(),
+                );
+                if cover.entry_id.is_some() {
+                    for &root_idx in root_indices {
+                        if summaries[root_idx].cover.is_none() {
+                            summaries[root_idx].cover = Some(cover.clone());
+                        }
+                    }
+                } else {
+                    let subfolders: Vec<String> = read
+                        .children
+                        .iter()
+                        .filter(|entry| entry.kind == mypikpak_domain::drive::EntryKind::Folder)
+                        .take(MAX_SUBFOLDERS_PER_NODE)
+                        .map(|entry| entry.id.0.clone())
+                        .collect();
+                    if !subfolders.is_empty() {
+                        for &root_idx in root_indices {
+                            if summaries[root_idx].cover.is_none() {
+                                let list = next_pending.entry(root_idx).or_default();
+                                if list.len() < MAX_SUBFOLDERS_PER_NODE {
+                                    let remain = MAX_SUBFOLDERS_PER_NODE - list.len();
+                                    list.extend(subfolders.iter().take(remain).cloned());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            pending = next_pending
+                .into_iter()
+                .filter(|(idx, _)| summaries[*idx].cover.is_none())
+                .collect();
+        }
+        Ok(())
     }
 
     pub fn detail(&self, account: &str, folder_id: &str) -> Result<WorkDetail, DomainError> {

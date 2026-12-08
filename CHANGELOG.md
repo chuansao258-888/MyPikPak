@@ -6,6 +6,19 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.0-beta.5] - 2026-12-08
+
+### Changed
+
+- Opening a subfolder inside a Collection in Poster view now renders `PosterWall` with work covers instead of plain folder icons, and exposes the Poster/List view toggle inside subfolders.
+- Enlarged the single Work page hero cover from fixed `320px` to responsive `clamp(380px, 44%, 520px)` (`340px` below 1024px, up to `520px` stacked) while keeping all action buttons on one row.
+- Collection cover resolution (`WorkService::summaries` & `useCinemaOverview`) now recursively walks up to 4 local subfolder levels (zero network requests) and loose media files so outermost collection cards and nested container folders display covers automatically.
+
+### Fixed
+
+- Grid view page/facet switches could clone the previous page's image cards as fading exit ghosts over the new page when `collectionEpoch` did not advance on snapshot restore (`FilesBody` `scopeKey` now includes `facet` and `parentId`, and `restoreFacetList` always advances `collectionEpoch`).
+- Left-clicking blank canvas space did not dismiss the blank-area right-click context menu because `.mp-content-scroll` was treated as an interior anchor element (`DriveMenu` now supports `dismissOnAnchorClick` for context menus).
+
 ## [0.6.0-beta.4] - 2026-12-08
 
 ### Added
