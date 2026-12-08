@@ -174,6 +174,7 @@ pub(crate) fn event_loop(
                 // precedes the core's `switch_started`.
                 diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FirstRestart);
                 diag::playback_switch_native_mark(shared.instance_id, "first_frame");
+                diag::log_line(diag::LogLevel::Debug, "mpv", "playback_restart");
                 shared.reveal.fire(true);
                 let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
@@ -184,6 +185,7 @@ pub(crate) fn event_loop(
             MPV_EVENT_FILE_LOADED => {
                 diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FileLoaded);
                 diag::playback_switch_native_mark(shared.instance_id, "file_loaded");
+                diag::log_line(diag::LogLevel::Info, "mpv", "file_loaded");
                 let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
                     let _ = tx.send(Ok(()));
@@ -193,6 +195,16 @@ pub(crate) fn event_loop(
             MPV_EVENT_END_FILE if !ev.data.is_null() => {
                 // SAFETY: `END_FILE` carries `MpvEventEndFile` in `ev.data`.
                 let end = unsafe { &*(ev.data as *const MpvEventEndFile) };
+                let level = if end.reason == MPV_END_FILE_REASON_ERROR {
+                    diag::LogLevel::Warn
+                } else {
+                    diag::LogLevel::Info
+                };
+                diag::log_line(
+                    level,
+                    "mpv",
+                    &format!("end_file reason={} error={}", end.reason, end.error),
+                );
                 if end.reason == MPV_END_FILE_REASON_ERROR {
                     let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
                     for tx in waiters {
@@ -218,6 +230,16 @@ pub(crate) fn event_loop(
                 // SAFETY: `prop.name` is a valid C string in `MpvEventProperty`.
                 let name = unsafe { cstr_to_string(prop.name) };
                 let value = decode_property_value(prop);
+                if name == "paused-for-cache"
+                    && let MpvValue::Flag(buffering) = value
+                {
+                    let level = if buffering {
+                        diag::LogLevel::Warn
+                    } else {
+                        diag::LogLevel::Info
+                    };
+                    diag::log_line(level, "mpv", &format!("paused_for_cache={buffering}"));
+                }
                 forward(MpvDecodedEvent::Property(name, value));
             }
             _ => {}

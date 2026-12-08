@@ -172,6 +172,16 @@ pub(crate) fn apply_start_properties(
     // VWR-B13: instance-attributed mark for the open switch attempt (no-op
     // when this player is not the one bound to an attempt).
     crate::platform::diag::playback_switch_native_mark(player.instance_id(), "loadfile_sent");
+    crate::platform::diag::log_line(
+        crate::platform::diag::LogLevel::Info,
+        "mpv",
+        &format!(
+            "loadfile host={} start_ms={} paused={}",
+            redacted_stream_host(resolved_url.expose()),
+            start.position_ms,
+            pause_val
+        ),
+    );
     player
         .command(&["loadfile", resolved_url.expose()])
         .map_err(map_cmd_err)?;
@@ -245,6 +255,18 @@ pub(crate) type BuiltPlayer = (
 pub(crate) fn is_local_url(url: &SecretText) -> bool {
     let raw = url.expose();
     !(raw.starts_with("http://") || raw.starts_with("https://"))
+}
+
+/// Extracts only `scheme://host` for diagnostics; never logs path, query, or credentials.
+fn redacted_stream_host(url: &str) -> String {
+    let Some(scheme_end) = url.find("://") else {
+        return "local".to_owned();
+    };
+    let scheme = &url[..scheme_end];
+    let after = &url[scheme_end + 3..];
+    let host_port = after.split('/').next().unwrap_or("");
+    let host = host_port.rsplit('@').next().unwrap_or(host_port);
+    format!("{scheme}://{host}")
 }
 
 pub(crate) fn make_forwarder(
