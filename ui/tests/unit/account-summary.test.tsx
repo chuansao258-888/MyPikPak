@@ -189,4 +189,29 @@ describe("ACC-Q03 partial quota refresh keeps displayed figures", () => {
     expect(result.current.summary?.quota?.transfer).toBeNull();
     expect(getSecuritySummary).toHaveBeenCalledTimes(2);
   });
+
+  it("STU-B04 restores cached account summary synchronously on restart and isolates accounts", async () => {
+    localStorage.clear();
+    const firstPort: AccountPort = {
+      getSecuritySummary: vi.fn().mockResolvedValue(summaryWithStorage(256 * GIB)),
+    };
+    const first = renderHook(() => useAccountSummary(firstPort, "s1", true, "acct-a"));
+    await act(async () => { await flushMicrotasks(); });
+    expect(shownStorage(first.result.current)).toBe(256 * GIB);
+    first.unmount();
+
+    // Restart with a pending network request: cached snapshot is available on the very first render.
+    const neverResolvingPort: AccountPort = {
+      getSecuritySummary: vi.fn(() => new Promise<AccountSecuritySummary>(() => undefined)),
+    };
+    const second = renderHook(() => useAccountSummary(neverResolvingPort, "s2", true, "acct-a"));
+    expect(shownStorage(second.result.current)).toBe(256 * GIB);
+    second.unmount();
+
+    // Different account must not see acct-a's cached snapshot.
+    const other = renderHook(() => useAccountSummary(neverResolvingPort, "s3", true, "acct-b"));
+    expect(other.result.current.summary).toBeNull();
+    other.unmount();
+    localStorage.clear();
+  });
 });

@@ -16,9 +16,9 @@ import type { AppRoute } from "./routes";
 // FE-P2-04: dialogs that are not needed for first paint load on demand.
 // ShareCreateDialog stays eager because a synchronous unit test asserts its
 // initial render (fe-audit-nav-bugs FE-NAV-01); the rest are lazy.
+import { AccountDialog } from "../features/account";
 const CloudCreateDialog = lazy(() => import("../features/cloud-downloads").then((m) => ({ default: m.CloudCreateDialog })));
 const SettingsModal = lazy(() => import("../features/settings").then((m) => ({ default: m.SettingsModal })));
-const AccountDialog = lazy(() => import("../features/account").then((m) => ({ default: m.AccountDialog })));
 const UploadConfirmDialog = lazy(() => import("../features/uploads").then((m) => ({ default: m.UploadConfirmDialog })));
 
 const uploadLabels = zhCN.uploads;
@@ -232,7 +232,7 @@ export function WorkspaceDialogs({
         /></Suspense>
       ) : null}
       {accountPort && preferences.accountOpen ? (
-        <Suspense fallback={null}><AccountDialog
+        <AccountDialog
           open
           sessionId={sessionId}
           accountLabel={accountLabel}
@@ -249,7 +249,7 @@ export function WorkspaceDialogs({
             preferences.setAccountOpen(false);
             logoutGuard.requestLogout(origin);
           }}
-        /></Suspense>
+        />
       ) : null}
     </>
   );

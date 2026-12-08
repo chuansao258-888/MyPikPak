@@ -31,12 +31,43 @@ function mergeSummary(
   return quota === next.quota ? next : { ...next, quota };
 }
 
-export function useAccountSummary(port: AccountPort | undefined, sessionId: string, enabled = true) {
-  const [summary, setSummary] = useState<AccountSecuritySummary | null>(null);
+const CACHE_PREFIX = "mypikpak:account-summary:v1:";
+
+function readCachedSummary(cacheKey?: string): AccountSecuritySummary | null {
+  if (!cacheKey || typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(`${CACHE_PREFIX}${cacheKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AccountSecuritySummary> | null;
+    if (!parsed || typeof parsed !== "object" || typeof parsed.accountLabel !== "string") return null;
+    return parsed as AccountSecuritySummary;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSummary(cacheKey: string | undefined, summary: AccountSecuritySummary) {
+  if (!cacheKey || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(`${CACHE_PREFIX}${cacheKey}`, JSON.stringify(summary));
+  } catch {
+    // Storage quota or restricted webview — ignore safely.
+  }
+}
+
+export function useAccountSummary(
+  port: AccountPort | undefined,
+  sessionId: string,
+  enabled = true,
+  cacheKey?: string,
+) {
+  const [summary, setSummary] = useState<AccountSecuritySummary | null>(() => readCachedSummary(cacheKey));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
+  const cacheKeyRef = useRef(cacheKey);
+  cacheKeyRef.current = cacheKey;
   const inFlightRef = useRef<InFlight | null>(null);
   const fencedSessionRef = useRef(sessionId);
 
@@ -55,7 +86,11 @@ export function useAccountSummary(port: AccountPort | undefined, sessionId: stri
         if (!port) return;
         const result = await port.getSecuritySummary({ expectedSessionId: expected });
         if (activeSessionRef.current !== expected) return;
-        setSummary((previous) => mergeSummary(previous, result));
+        setSummary((previous) => {
+          const merged = mergeSummary(previous, result);
+          writeCachedSummary(cacheKeyRef.current, merged);
+          return merged;
+        });
       } catch {
         if (activeSessionRef.current === expected) setError(true);
       }
@@ -71,10 +106,10 @@ export function useAccountSummary(port: AccountPort | undefined, sessionId: stri
     if (fencedSessionRef.current === sessionId) return;
     fencedSessionRef.current = sessionId;
     inFlightRef.current = null;
-    setSummary(null);
+    setSummary(readCachedSummary(cacheKey));
     setError(false);
     setLoading(false);
-  }, [sessionId]);
+  }, [cacheKey, sessionId]);
 
   useEffect(() => {
     if (enabled && port) void loadSummary();

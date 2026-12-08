@@ -106,7 +106,12 @@ export function App({
     feedback.publishFeedback,
   );
   const restoringHint = restoreRetrying ? zhCN.account.restoringSessionRetrying : zhCN.account.restoringSession;
-  const sidebarAccount = useAccountSummary(accountPort, sessionId ?? "", Boolean(accountPort && sessionId && !isRestoring));
+  const sidebarAccount = useAccountSummary(
+    accountPort,
+    sessionId ?? "",
+    Boolean(accountPort && sessionId && !isRestoring),
+    session?.accountLabel,
+  );
   // ACC-Q02: one summary per session — the account dialog reads this same app-level state.
   const accountSummaryState: AccountSummaryState = {
     summary: sidebarAccount.summary,
