@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Sidebar, type SidebarNavEntry, type SidebarToolEntry } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
 import { PinnedHeaderSlotProvider, usePinnedHeaderController } from "./PinnedHeaderSlot";
@@ -66,7 +66,9 @@ export function AppShell({
   const prevKeyRef = useRef<string>(transitionKey);
   const pinnedHeader = usePinnedHeaderController();
 
-  useEffect(() => {
+  // Start the page-switch entrance before first paint so frame 0 never flashes
+  // at full opacity / x=0 before snapping to opacity:0 + translateX(8px) ("afterimage").
+  useLayoutEffect(() => {
     if (prevKeyRef.current === transitionKey) {
       return;
     }

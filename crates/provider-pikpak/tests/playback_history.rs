@@ -20,7 +20,7 @@ impl ApiTransport for FixtureTransport {
         request: ApiRequest,
     ) -> mypikpak_provider_pikpak::transport::TransportFuture<'a> {
         self.requests.lock().unwrap().push(request.clone());
-        let body = if request.path == "/events" {
+        let body = if request.path == "/drive/v1/events" {
             json!({"events":[{
                 "id":"event-fixture-1","type":"TYPE_PLAY","file_id":"file-fixture-1",
                 "updated_time":"2026-12-06T00:00:00Z",
@@ -75,7 +75,7 @@ async fn hs_01_history_lists_server_play_events_without_audio() {
     );
     let request = &transport.requests.lock().unwrap()[0];
     assert_eq!(request.method, "GET");
-    assert_eq!(request.path, "/events");
+    assert_eq!(request.path, "/drive/v1/events");
     let query: Value = serde_json::from_str(
         &request
             .query

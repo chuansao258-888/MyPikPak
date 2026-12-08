@@ -23,12 +23,14 @@ pub(crate) fn list<'a, T: ApiTransport, S: Sleeper>(
         if let Some(token) = token {
             add_query(&mut query, "page_token", token);
         }
-        let response = client.read(request("GET", "/events", query, None)).await?;
-        let events = response
-            .body
-            .get("events")
-            .and_then(Value::as_array)
-            .ok_or(DomainError::DriveInvalidResponse)?;
+        let response = client
+            .read(request("GET", "/drive/v1/events", query, None))
+            .await?;
+        let events = match response.body.get("events") {
+            Some(Value::Array(items)) => items.as_slice(),
+            Some(Value::Null) | None if response.body.is_object() => &[],
+            _ => return Err(DomainError::DriveInvalidResponse),
+        };
         Ok(ServerPlayPage {
             events: events
                 .iter()

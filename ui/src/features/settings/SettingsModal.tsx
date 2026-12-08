@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Dialog, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
 import {
   runInterruptibleAnimation,
@@ -60,7 +60,7 @@ export function SettingsModal({
     }
   }, [categories, activeCategory]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
       prevTransitionKeyRef.current = transitionKey;
       prevCategoryRef.current = activeCategory;

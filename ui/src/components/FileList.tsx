@@ -168,7 +168,8 @@ export function FileList({
     listBodyRef,
   });
 
-  useEffect(() => {
+  // Start view-switch entrance before first paint to avoid a 1-frame full-opacity flash.
+  useLayoutEffect(() => {
     const scopeChanged = prevMotionScopeKeyRef.current !== scopeKey;
     const viewChanged = prevViewModeRef.current !== viewMode;
     prevMotionScopeKeyRef.current = scopeKey;
