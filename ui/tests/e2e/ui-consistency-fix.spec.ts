@@ -260,7 +260,7 @@ test("page-level empty states keep their active chip rows clickable", async ({ p
   await expect(chip).toHaveAttribute("aria-pressed", "true");
 });
 
-test("settings category switch runs the M-05 140ms opacity fade on the content slot", async ({ page }) => {
+test("settings category switch runs the shared 200ms view-switch entrance on the content slot", async ({ page }) => {
   await page.addInitScript(() => {
     const log: { cls: string; duration: unknown; keyframes: string }[] = [];
     (window as unknown as { __fadeLog: typeof log }).__fadeLog = log;
@@ -278,20 +278,23 @@ test("settings category switch runs the M-05 140ms opacity fade on the content s
   await page.getByRole("button", { name: "设置" }).click();
   const dialog = page.getByRole("dialog", { name: "设置" });
   await expect(dialog).toBeVisible();
+  const initialCount = await page.evaluate(() => (window as unknown as { __fadeLog: { cls: string }[] })
+    .__fadeLog.filter((entry) => entry.cls.includes("mp-settings-scroll")).length);
 
   await dialog.getByRole("button", { name: "外观" }).click();
   await expect(dialog.locator(".mp-settings-category-heading")).toHaveText("外观");
   const fades = await page.evaluate(() => (window as unknown as { __fadeLog: { cls: string; duration: number; keyframes: string }[] })
     .__fadeLog.filter((entry) => entry.cls.includes("mp-settings-scroll")));
-  expect(fades.length).toBe(1);
-  expect(fades[0]!.duration).toBe(140);
-  expect(fades[0]!.keyframes).toBe('[{"opacity":0},{"opacity":1}]');
+  expect(fades.length).toBe(initialCount + 1);
+  expect(fades.at(-1)!.duration).toBe(200);
+  expect(fades.at(-1)!.keyframes).toContain('"opacity":0');
+  expect(fades.at(-1)!.keyframes).toContain('"opacity":1');
 
   // Rapid second switch continues through the same interruptible helper.
   await dialog.getByRole("button", { name: "传输" }).click();
   const second = await page.evaluate(() => (window as unknown as { __fadeLog: { cls: string }[] })
     .__fadeLog.filter((entry) => entry.cls.includes("mp-settings-scroll")).length);
-  expect(second).toBe(2);
+  expect(second).toBe(initialCount + 2);
 });
 
 test("settings category fade respects reduced motion like AppShell", async ({ page }) => {

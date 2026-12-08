@@ -6,6 +6,28 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.0-beta.3] - 2026-12-08
+
+### Added
+
+- Duplicate finder entry points inside Account & Security and Quota dialogs (zero main-window chrome disruption), plus parallel 8-way backend verification.
+- Batch rename presets ("Clear brackets", "Episode S01E01", "Find & Replace"), auto-expanding added rules, character-level diff highlights, per-row exclude checkboxes, double-click inline manual editing, and chain-safe topological ordering.
+- Per-account persisted summary snapshot cache for Account & Security and sidebar storage quota (`STU-B04`), eliminating first-open stutter.
+- Instant player window open with immediate window-scoped thumbnail cover before network stream resolution (`VWR-B17a`), plus a fix for hidden warm-window `requestAnimationFrame` throttling.
+
+### Changed
+
+- Restyled Duplicates page to full-width workspace layout with Liquid Glass cards, floating centered cleanup pill, shared `PageHeader`, `FilterChips`, `SegmentedControl`, `Select`, and `IconButton` controls.
+- Restyled Batch Rename dialog with shared `Checkbox` and `SegmentedControl` controls, single-row 5-button add bar, subtle preset chips, hover-revealed row reorder buttons, and theme design tokens (`UI-R67`).
+- Player bottom bar now keeps the volume slider permanently visible and shows a dark glass buffering indicator during seek/cache stalls; round-trip quality switches handle longer timeouts cleanly.
+- Settings modal now shows a loading skeleton on first open and uses the shared non-overshooting view-switch entrance animation.
+
+### Fixed
+
+- Windows clipboard monitoring heap corruption crash (`0xc0000374` in `wtdccm.dll`) by dispatching clipboard reads on a dedicated STA thread with serialization and sequence-number short-circuiting.
+- Clicking the clear (`×`) button in the search bar did not reliably return to the All Files home root when inside a subfolder or after opening a search hit.
+- Thumbnails could stop loading after browsing folders and switching to/from search due to stale retry/query flags, cross-view cancellation of cached handles, reused error handles, and non-fatal `prepare_batch` link-refresh failures aborting the batch.
+
 ## [0.6.0-beta.2] - 2026-12-07
 
 ### Changed
