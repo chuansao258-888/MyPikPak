@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.2-beta.1] - 2026-12-08
+
+### Changed
+
+- Added a soft `24px` Liquid Glass top fade mask (`mask-image`) when scrolling under the pinned title row across all 12 workspace pages (All files, Recently added, Starred, Pinned, Search results, Trash, My shares, Playback history, Cloud tasks, Transfers, Duplicates, and Collections), eliminating the harsh horizontal clip edge while keeping `scrollTop = 0` untouched.
+
 ## [0.6.1-beta.1] - 2026-12-08
 
 ### Added
