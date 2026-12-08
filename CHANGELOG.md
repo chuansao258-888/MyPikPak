@@ -6,6 +6,14 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.8-beta.1] - 2026-12-08
+
+### Fixed
+
+- Contrast and legibility on glass surfaces (`UIA-R1`, `UIA-R2`, `UIA-R6`): switched glass panel links and clipboard badges to `--color-accent-link` (`#0066cc`) with underlines on detail links; raised the minimum opacity floor of content, card, and elevated glass surfaces from `0.30` to `0.64` so text remains readable over dark custom wallpapers even at maximum transparency; migrated hardcoded context menu, clipboard badge, and collection poster scrim surfaces to design tokens with darkened scrim contrast.
+- Confirmation dialog hierarchy and backdrop (`UIA-R3`, `UIA-R4`, `UIA-R5`): gave the Empty Trash / permanent delete confirmation button the destructive `.mp-btn--danger-tint` style matching other destructive alerts; hid the redundant top-right `✕` close button on `.mp-dialog-panel--alert` dialogs so Cancel and Escape are the sole exits; switched the default modal mask from a bright 3% white veil to a darkened `rgba(15, 23, 42, 0.22)` blurred backdrop and removed overridden dead mask rules.
+- High-contrast mode, typography scale, hit targets, and motion polish (`UIA-R8`..`UIA-R12`): hid the background wallpaper (`--surface-wall-image-opacity: 0`) under both `prefers-contrast: more` and `data-high-contrast="true"`; normalized all `12.5px`/`13.5px` half-step font sizes to `12px`/`13px`; increased `.mp-view-toggle-btn` height from `26px` to `28px`; refined login error shake to 3 damped reversals with standard easing, unified portal and native dialog exit durations to `154ms`, replaced `clip-path` animation on the blurred selection bar with `translate + opacity`, and removed unused spring easing exports.
+
 ## [0.6.7-beta.1] - 2026-12-08
 
 ### Added
