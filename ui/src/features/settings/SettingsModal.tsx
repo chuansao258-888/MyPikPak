@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, InlineNotice, NavIndicator, useNavIndicator } from "../../components";
-import { runInterruptibleAnimation } from "../../components/motion";
+import {
+  runInterruptibleAnimation,
+  VIEW_SWITCH_KEYFRAMES,
+  VIEW_SWITCH_OPTIONS,
+  VIEW_SWITCH_REDUCED_KEYFRAMES,
+} from "../../components/motion";
 import { zhCN } from "../../locales/zh-CN";
 import type { useSettings } from "./hooks/useSettings";
 import { AboutSection } from "./sections/AboutSection";
@@ -39,7 +44,10 @@ export function SettingsModal({
   const { categories, snapshot, values, loading, loadError } = settings;
   const contentRef = useRef<HTMLDivElement>(null);
   const fadeAnimRef = useRef<Animation | null>(null);
+  const contentPhase = loading && !values ? "loading" : loadError || !snapshot || !values ? "error" : "ready";
+  const transitionKey = `${activeCategory}:${contentPhase}`;
   const prevCategoryRef = useRef<SettingsCategoryId>(activeCategory);
+  const prevTransitionKeyRef = useRef<string>(transitionKey);
   const { listRef: settingsNavRef, indicatorRef } = useNavIndicator({
     activeKey: activeCategory,
     itemCount: categories.length,
@@ -53,20 +61,33 @@ export function SettingsModal({
   }, [categories, activeCategory]);
 
   useEffect(() => {
-    if (prevCategoryRef.current === activeCategory) {
+    if (!open) {
+      prevTransitionKeyRef.current = transitionKey;
+      prevCategoryRef.current = activeCategory;
       return;
     }
+    if (prevTransitionKeyRef.current === transitionKey) {
+      return;
+    }
+    const categoryChanged = prevCategoryRef.current !== activeCategory;
+    prevTransitionKeyRef.current = transitionKey;
     prevCategoryRef.current = activeCategory;
-    // M-05 (same contract as AppShell's content slot): 140 ms opacity fade-in,
-    // interruptible from the current opacity; reduced motion handled by the shared helper.
+    if (categoryChanged && contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+    if (contentPhase === "loading") {
+      return;
+    }
+    // Shared non-overshooting view-switch motion (200 ms opacity + translateY(6px)),
+    // triggered both when settings finish loading and when switching categories.
     runInterruptibleAnimation(
       contentRef.current,
       fadeAnimRef,
-      [{ opacity: 0 }, { opacity: 1 }],
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      VIEW_SWITCH_KEYFRAMES,
+      VIEW_SWITCH_REDUCED_KEYFRAMES,
+      VIEW_SWITCH_OPTIONS,
     );
-  }, [activeCategory]);
+  }, [activeCategory, contentPhase, open, transitionKey]);
 
   useEffect(() => {
     return () => {
@@ -78,7 +99,23 @@ export function SettingsModal({
 
   const renderSection = () => {
     if (loading && !values) {
-      return <p className="mp-settings-loading">{t.loading}</p>;
+      return (
+        <div className="mp-settings-loading" role="status" aria-live="polite">
+          <span className="mp-settings-loading-sr">{t.loading}</span>
+          <div className="mp-settings-skeleton-group" aria-hidden="true" />
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className="mp-setting-row mp-settings-skeleton-row" aria-hidden="true">
+              <div className="mp-setting-row-main">
+                <div className="mp-setting-row-text mp-settings-skeleton-text">
+                  <span className="mp-settings-skeleton-bar mp-settings-skeleton-bar--title" />
+                  <span className="mp-settings-skeleton-bar mp-settings-skeleton-bar--desc" />
+                </div>
+                <span className="mp-settings-skeleton-pill" />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
     }
     if (loadError || !snapshot || !values) {
       return (
@@ -182,7 +219,11 @@ export function SettingsModal({
     <Dialog
       open={open}
       labelledBy="mp-settings-title"
-      title={<h2 className="mp-settings-category-heading">{t.categories[activeCategory]}</h2>}
+      title={
+        <h2 key={activeCategory} className="mp-settings-category-heading mp-settings-category-heading--enter">
+          {t.categories[activeCategory]}
+        </h2>
+      }
       className="mp-settings-dialog"
       headerClassName="mp-settings-content-header mp-settings-dialog-header"
       originElement={originElement}

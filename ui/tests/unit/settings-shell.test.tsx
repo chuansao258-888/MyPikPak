@@ -174,4 +174,65 @@ describe("Settings shell", () => {
     });
     expect(screen.getByTestId("val")).toHaveTextContent("true");
   });
+
+  it("renders a loading skeleton while pending and animates content on load-ready and category switch", async () => {
+    const base = createSyntheticSettingsPort("default");
+    let resolveGet!: (v: SettingsSnapshot) => void;
+    const port: SettingsPort = {
+      ...base,
+      get: () => new Promise((r) => { resolveGet = r; }),
+    };
+
+    const animateSpy = vi.fn(
+      (_keyframes: Keyframe[] | PropertyIndexedKeyframes | null, _options?: number | KeyframeAnimationOptions) => ({
+        cancel: vi.fn(),
+        commitStyles: vi.fn(),
+        onfinish: null,
+        oncancel: null,
+      }),
+    );
+    const prevAnimate = HTMLElement.prototype.animate;
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      writable: true,
+      value: animateSpy,
+    });
+
+    try {
+      render(<Harness port={port} open={true} />);
+      const status = await screen.findByRole("status");
+      expect(status).toHaveTextContent(zhCN.settings.loading);
+      expect(status.querySelectorAll(".mp-settings-skeleton-row")).toHaveLength(4);
+
+      animateSpy.mockClear();
+      const snap = await base.get({ expectedSessionId: "s1" });
+      await act(async () => {
+        resolveGet(snap);
+      });
+      await screen.findByRole("switch", { name: "开机自动启动" });
+
+      const scrollEl = document.querySelector<HTMLElement>(".mp-settings-scroll");
+      expect(scrollEl).not.toBeNull();
+      expect(animateSpy).toHaveBeenCalled();
+      const readyCall = animateSpy.mock.calls.find(
+        ([keyframes]) => Array.isArray(keyframes) && (keyframes[0] as Keyframe)?.transform === "translateY(6px)",
+      );
+      expect(readyCall).toBeDefined();
+
+      animateSpy.mockClear();
+      scrollEl!.scrollTop = 120;
+      fireEvent.click(screen.getByRole("button", { name: "外观" }));
+      expect(scrollEl!.scrollTop).toBe(0);
+      const switchCall = animateSpy.mock.calls.find(
+        ([keyframes]) => Array.isArray(keyframes) && (keyframes[0] as Keyframe)?.transform === "translateY(6px)",
+      );
+      expect(switchCall).toBeDefined();
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "animate", {
+        configurable: true,
+        writable: true,
+        value: prevAnimate,
+      });
+    }
+  });
 });
