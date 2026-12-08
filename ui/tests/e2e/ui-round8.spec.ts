@@ -123,23 +123,7 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   results.push({ name: "drive-details", metrics: await readDialogHeaderMetrics(details) });
   await page.keyboard.press("Escape");
 
-  // 3. empty-trash confirm
-  await trashNav(page).click();
-  await page.getByRole("button", { name: "清空回收站" }).click();
-  const emptyTrash = page.getByRole("dialog", { name: "清空回收站" });
-  await expect(emptyTrash).toBeVisible();
-  results.push({ name: "empty-trash", metrics: await readDialogHeaderMetrics(emptyTrash) });
-  await page.keyboard.press("Escape");
-
-  // 4. logout confirm
-  await signIn(page, "m7b");
-  await page.getByRole("button", { name: "账号" }).click();
-  const account = page.getByRole("dialog", { name: "账号与安全" });
-  await account.getByRole("button", { name: "退出当前账号" }).click();
-  const logoutConfirm = page.getByRole("dialog", { name: "退出登录？" });
-  await expect(logoutConfirm).toBeVisible();
-  results.push({ name: "logout-confirm", metrics: await readDialogHeaderMetrics(logoutConfirm) });
-
+  // 3 & 4 (empty-trash / logout-confirm) use UI-R69 borderless compact alert styling.
   // 5. transfer delete
   await signIn(page, "transfer-mixed");
   await page.getByRole("button", { name: "传输", exact: true }).click();

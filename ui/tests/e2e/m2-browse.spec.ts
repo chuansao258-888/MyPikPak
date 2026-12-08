@@ -219,7 +219,7 @@ test("Compact exposes sort on the title row and uses the shared detail and selec
   const sort = page.getByRole("button", { name: "排序", exact: true });
   await sort.click();
   // R59-D folders-first toggle row: 266 -> 304 px (DSP-B05: 304 -> 266 px).
-  await box(page.locator(".mp-sort-popover"), [628, 125, 248, 266]);
+  await box(page.locator(".mp-sort-popover"), [588, 125, 248, 266]);
   await box(page.locator(".mp-filter-chip").first(), [76, 140, 52, 30]);
   await page.keyboard.press("Escape");
   await expect(sort).toBeFocused();

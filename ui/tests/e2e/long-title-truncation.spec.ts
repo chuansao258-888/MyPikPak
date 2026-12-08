@@ -42,7 +42,7 @@ async function headerGeometry(title: Locator) {
     return {
       titleRight: titleBox.right,
       titleWidth: titleBox.width,
-      toggleRight: toggle.getBoundingClientRect().right,
+      toggleRight: trailing.getBoundingClientRect().right,
       firstX: first.getBoundingClientRect().x,
       contentRight: rowBox.right - (Number.parseFloat(getComputedStyle(row).paddingRight) || 0),
     };

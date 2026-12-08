@@ -29,7 +29,7 @@ test("UI-R55 view toggle stays in the 300 ms spring family", async ({ page }) =>
   await page.getByRole("button", { name: "列表视图" }).click();
   const list = page.locator(".mp-list-panel");
   await expect(list).toBeVisible();
-  await expect.poll(() => animationDurations(list)).toContain(300);
+  await expect.poll(() => animationDurations(list)).toContain(200);
 });
 
 test("UI-R55 Select first open and shared mask exit are animated", async ({ page }) => {

@@ -70,16 +70,16 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   if (compact) {
     boxes.push(
       measure(page.locator(".mp-page-slot"), "内容槽", [76, 128, 888, 572]),
-      // UXC-A: sort is an icon button on the title row, immediately before the view toggle.
-      measure(page.locator(".mp-sort-icon"), "排序", [844, 86, 32, 32]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [888, 86, 76, 32]),
+      // UXC-A + unified trailing 32px refresh button (+8px gap = 40px shift).
+      measure(page.locator(".mp-sort-icon"), "排序", [804, 86, 32, 32]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [848, 86, 76, 32]),
     );
   } else {
     boxes.push(
       measure(page.locator(".mp-sidebar-logo"), "侧栏 Logo", [16, 16, 44, 44]),
       measure(page.locator('.mp-nav-item[aria-current="page"]'), "当前项", [16, 84, 216, 44]),
-      measure(page.locator(".mp-sort-trigger"), "排序", [1132, 77, 174, 36]),
-      measure(page.locator(".mp-view-toggle"), "视图切换", [1318, 79, 76, 32]),
+      measure(page.locator(".mp-sort-trigger"), "排序", [1092, 77, 174, 36]),
+      measure(page.locator(".mp-view-toggle"), "视图切换", [1278, 79, 76, 32]),
     );
     // UXC-B: the plain root has no location row; only a subdirectory keeps its path row.
     if (subdir) boxes.push(measure(page.locator(".mp-breadcrumb-row"), "位置行", [278, 121, 1116, 20]));
@@ -192,7 +192,9 @@ for (const scene of ["306-grid", "229-list", "37-subdir", "980-grid", "980-list"
       await expect(ancestor).toHaveCSS("cursor", "pointer");
 
       await page.getByRole("button", { name: "列表视图" }).focus();
-      // DSP-B05: the 应用到所有文件夹 switch moved to 设置, so the breadcrumb is the next stop.
+      // Tab stops on the unified trailing 刷新 button, then lands on the breadcrumb.
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "刷新", exact: true })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(ancestor).toBeFocused();
       await expect(ancestor).toHaveCSS("outline-style", "solid");

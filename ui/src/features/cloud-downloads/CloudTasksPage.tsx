@@ -184,7 +184,7 @@ export function CloudTasksPage({
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
-              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} disabled={status === "loading"}
+              <IconButton size="md" className="mp-glass mp-lit mp-press" label={labels.refresh} disabled={status === "loading"}
                 onClick={() => void loadFirst()}>
                 <Icon name="refresh" size={15} />
               </IconButton>

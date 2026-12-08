@@ -6,6 +6,30 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.0-beta.4] - 2026-12-08
+
+### Added
+
+- Cloud drive search inside the Collections import dialog (powered by the local search index with debounce, pagination, folder location subtitles, cross-search selection retention, direct folder entry, and `Esc` to clear search first).
+- Floating transfer bubble safe clear flow (`BUB-3`): hover-revealed single-row remove (`×`) and tab-scoped bulk `Clear…` with inline confirmation that distinguishes whether to also delete downloaded local files (never offered for upload-only queues per `TRF-D04`) or cloud files.
+
+### Changed
+
+- Overhauled the floating transfer bubble card (`BUB-3`) into a 376px 4-tab Liquid Glass summary (`Download | Upload | Cloud | Completed`) with active count badges, automatic active-tab selection on open, lightweight rows, and a single aggregated failure strip.
+- Unified the `32px` frosted glass refresh button across all cloud-backed pages (All files, Recently added, Starred, History, Shares, Trash, Cloud tasks, Duplicates) and restyled the Cloud Tasks page to match workspace glass cards.
+- Collections internal navigation (switching collections, entering sub-collections, returning via breadcrumbs, opening works/folders) now uses the shared `140ms` directional horizontal slide transition (`useLayoutEffect`).
+
+### Removed
+
+- Removed the technical "Stop watching" (`停止观察`) button from the Cloud Tasks page header.
+
+### Fixed
+
+- Playback history failing to load due to calling `GET /events` instead of `GET /drive/v1/events` and mishandling empty `{}`/`null` response payloads.
+- One-frame page-switch afterimage ("残影") across workspace pages, file lists, settings, and collections by starting entrance animations in `useLayoutEffect` before first paint.
+- Collections parent view showing the "This collection is still empty" placeholder and `0 items` even when sub-collections already exist; it now hides the empty state and displays the sub-collection count.
+- Duplicates page "All types" (`全部类型`) filter chip text clipping, header control height alignment (`32px`), and blank-area right-click context menu now covering the full `.mp-content-scroll` canvas.
+
 ## [0.6.0-beta.3] - 2026-12-08
 
 ### Added

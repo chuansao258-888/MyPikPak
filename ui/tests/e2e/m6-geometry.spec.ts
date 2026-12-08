@@ -47,7 +47,8 @@ test("share table, detail and revoke geometry", async ({ page }) => {
   const detail = page.getByRole("dialog", { name: "分享详情" });
   await box(detail, 560, 623.6, 566, 138);
   await detail.getByRole("button", { name: "取消分享" }).click();
-  await box(page.getByRole("dialog", { name: "撤销这个分享？" }), 620, 266.6, 410, 317);
+  // UI-R69: compact macOS-style confirmation alert (380px wide, auto height).
+  await expect.poll(async () => Math.abs((await page.getByRole("dialog", { name: "撤销这个分享？" }).boundingBox())!.width - 380)).toBeLessThanOrEqual(5);
 });
 
 test("155 primary action geometry", async ({ page }) => {

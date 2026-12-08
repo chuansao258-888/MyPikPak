@@ -196,7 +196,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
 
   return <div className="mp-shares-page mp-page" ref={page}>
     <PageHeader className="mp-share-page-header" title="我的分享"
-      controls={<IconButton size="sm" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
+      controls={<IconButton size="md" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" size={15} />
       </IconButton>} />
     <div className="mp-page-canvas">

@@ -40,7 +40,8 @@ test("HIST-UX grouped list, row actions, clear confirmation, and empty state at 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/此操作会同步清除 PikPak 播放历史，不影响云盘文件。/)).toBeVisible();
   const dialogBox = await dialog.boundingBox();
-  expect(Math.round(dialogBox!.width)).toBe(620);
+  // UI-R69: compact confirmation alert uses 380px width.
+  expect(Math.round(dialogBox!.width)).toBe(380);
 
   await dialog.getByRole("button", { name: "确认清除" }).click();
   await expect(page.getByText("暂无播放历史")).toBeVisible();
