@@ -105,8 +105,10 @@ impl MemLruCache {
 
     fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>> {
         let bytes = Arc::clone(&self.entries.get(key)?.bytes);
-        self.detach(key);
-        self.attach_newest(key);
+        if self.newest.as_ref() != Some(key) {
+            self.detach(key);
+            self.attach_newest(key);
+        }
         Some(bytes)
     }
 
@@ -131,7 +133,9 @@ impl MemLruCache {
         self.total_bytes = self.total_bytes.saturating_add(bytes.len());
         let previous = self.newest.clone();
         if let Some(previous) = previous.as_ref() {
-            self.entries.get_mut(previous).unwrap().next = Some(key.clone());
+            if let Some(prev_entry) = self.entries.get_mut(previous) {
+                prev_entry.next = Some(key.clone());
+            }
         } else {
             self.oldest = Some(key.clone());
         }
@@ -169,22 +173,33 @@ impl MemLruCache {
             return;
         };
         if let Some(previous) = previous.as_ref() {
-            self.entries.get_mut(previous).unwrap().next = next.clone();
+            if let Some(prev_entry) = self.entries.get_mut(previous) {
+                prev_entry.next = next.clone();
+            }
         } else {
             self.oldest = next.clone();
         }
         if let Some(next) = next.as_ref() {
-            self.entries.get_mut(next).unwrap().previous = previous.clone();
+            if let Some(next_entry) = self.entries.get_mut(next) {
+                next_entry.previous = previous;
+            }
         } else {
             self.newest = previous;
         }
     }
 
     fn attach_newest(&mut self, key: &CacheKey) {
-        if let Some(newest) = self.newest.as_ref() {
-            self.entries.get_mut(newest).unwrap().next = Some(key.clone());
+        let previous = self.newest.clone();
+        if let Some(prev) = previous.as_ref() {
+            if let Some(prev_entry) = self.entries.get_mut(prev) {
+                prev_entry.next = Some(key.clone());
+            }
         } else {
             self.oldest = Some(key.clone());
+        }
+        if let Some(entry) = self.entries.get_mut(key) {
+            entry.previous = previous;
+            entry.next = None;
         }
         self.newest = Some(key.clone());
     }
@@ -616,5 +631,80 @@ impl Drop for TokenCleanup<'_> {
                 active.remove(&key);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod mem_lru_tests {
+    use super::*;
+
+    fn key(id: &str) -> CacheKey {
+        CacheKey {
+            account_id: "acct-1".to_owned(),
+            entry_id: id.to_owned(),
+            modified_at: None,
+        }
+    }
+
+    fn assert_list_invariants(cache: &MemLruCache) {
+        if cache.entries.is_empty() {
+            assert!(cache.oldest.is_none());
+            assert!(cache.newest.is_none());
+            assert_eq!(cache.total_bytes, 0);
+            return;
+        }
+        let mut forward = Vec::new();
+        let mut cursor = cache.oldest.clone();
+        let mut prev: Option<CacheKey> = None;
+        while let Some(k) = cursor {
+            let entry = cache
+                .entries
+                .get(&k)
+                .expect("oldest->next chain must point to live entry");
+            assert_eq!(
+                entry.previous, prev,
+                "back-pointer mismatch at {}",
+                k.entry_id
+            );
+            forward.push(k.clone());
+            prev = Some(k);
+            cursor = entry.next.clone();
+            assert!(
+                forward.len() <= cache.entries.len(),
+                "cycle detected in LRU list"
+            );
+        }
+        assert_eq!(forward.len(), cache.entries.len());
+        assert_eq!(prev, cache.newest);
+    }
+
+    #[test]
+    fn mem_lru_get_and_eviction_preserve_doubly_linked_list() {
+        let mut cache = MemLruCache::new(40, 4);
+        let payload = Arc::<[u8]>::from([1u8; 10].as_slice());
+
+        cache.insert(key("a"), Arc::clone(&payload));
+        cache.insert(key("b"), Arc::clone(&payload));
+        cache.insert(key("c"), Arc::clone(&payload));
+        cache.insert(key("d"), Arc::clone(&payload));
+        assert_list_invariants(&cache);
+
+        // Promote oldest ("a") and middle ("c"), then newest ("c") again.
+        assert!(cache.get(&key("a")).is_some());
+        assert_list_invariants(&cache);
+        assert!(cache.get(&key("c")).is_some());
+        assert_list_invariants(&cache);
+        assert!(cache.get(&key("c")).is_some());
+        assert_list_invariants(&cache);
+
+        // Order is now oldest -> newest: b, d, a, c.
+        // Inserting e, f, g, h must evict b, d, a, c without panicking or corrupting links.
+        for id in ["e", "f", "g", "h", "i", "j"] {
+            cache.insert(key(id), Arc::clone(&payload));
+            assert_list_invariants(&cache);
+        }
+        assert!(cache.get(&key("b")).is_none());
+        assert!(cache.get(&key("g")).is_some());
+        assert_list_invariants(&cache);
     }
 }
