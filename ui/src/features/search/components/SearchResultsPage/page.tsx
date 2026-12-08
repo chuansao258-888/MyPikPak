@@ -88,7 +88,7 @@ export function SearchResultsPage({
     initialEntry: DriveEntry | null;
   } | null>(null);
   const detailRequest = useRef(0);
-  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
+  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: query.token });
   const onVisibleSearchEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
   useEffect(() => {

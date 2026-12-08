@@ -142,6 +142,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.timer = undefined;
       s.key = currentKey;
       s.sent = false;
+      s.retried.clear();
+      s.queried.clear();
     }
     s.visible = visibleItems;
     const port = portRef.current;
@@ -174,7 +176,9 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
             );
             rerunRef.current(s.visible);
           })
-          .catch(() => {});
+          .catch(() => {
+            for (const id of ids) s.queried.delete(id);
+          });
       }
     }
 
@@ -195,10 +199,14 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     const away: string[] = [];
     for (const id of s.pending.keys()) {
       if (!targets.has(id)) {
-        away.push(id);
+        if (!thumbnailUrlCache.hasUrl(session, id, s.targets.get(id))) {
+          away.push(id);
+        }
         s.pending.delete(id);
-        s.retried.delete(id);
       }
+    }
+    for (const id of s.retried) {
+      if (!targets.has(id)) s.retried.delete(id);
     }
     s.targets = targets;
     if (away.length) {
@@ -237,6 +245,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
       s.retried.add(entryId);
       s.pending.delete(entryId);
+      void portRef.current.cancelThumbnails?.({ expectedSessionId: session, entryIds: [entryId] }).catch(() => {});
       dispatch([{ entryId, modifiedAt: normalized(s.targets.get(entryId)) }]);
     },
     [dispatch],

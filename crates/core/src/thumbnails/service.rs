@@ -330,8 +330,11 @@ impl ThumbnailService {
                 .map(|(entry_id, _)| entry_id)
                 .collect(),
         };
-        if !misses.is_empty() {
-            remote.refresh_thumbnail_links(&account, &misses).await?;
+        if !misses.is_empty()
+            && let Err(error) = remote.refresh_thumbnail_links(&account, &misses).await
+            && matches!(error, DomainError::SessionChanged | DomainError::AuthDenied)
+        {
+            return Err(error);
         }
         Ok(account)
     }

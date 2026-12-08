@@ -106,6 +106,7 @@ impl ThumbnailHandleRegistry {
                 && entry.session_id == session_id
                 && entry.entry_id == entry_id
                 && entry.modified_at == modified_at
+                && !entry.cancel_token.is_cancelled()
         }) {
             let entry = entries.remove(pos).expect("position from iter");
             let handle = entry.handle.clone();

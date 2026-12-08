@@ -189,3 +189,46 @@ it("thc_b11_image_error_calls_owner_drop", () => {
   expect(onThumbnailError).toHaveBeenCalledWith("img", "url://broken");
   expect(container.querySelector("img.mp-file-card-thumb-img")).toBeNull();
 });
+
+it("thc_b11_retry_resets_across_folder_revisit", async () => {
+  let seq = 0;
+  const cancelThumbnails = vi.fn(async () => {});
+  const requestThumbnailHandles = vi.fn(async ({ entries }: { entries: { entryId: string }[] }) =>
+    entries.map((entry) => ({ entryId: entry.entryId, url: `url://${entry.entryId}/${++seq}` })),
+  );
+  const port = { requestThumbnailHandles, cancelThumbnails };
+  const { result, rerender } = renderHook(
+    ({ scope }) => useThumbnails({ sessionId: "revisit", drivePort: port, scope }),
+    { initialProps: { scope: 1 } },
+  );
+  await act(async () => {
+    result.current.onVisibleEntriesChange([image("photo")]);
+    await Promise.resolve();
+  });
+  expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/1");
+
+  // First failure triggers one retry (and cancels the old handle so Rust issues a fresh one).
+  act(() => result.current.onThumbnailError("photo", "url://photo/1"));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(cancelThumbnails).toHaveBeenCalledWith({ expectedSessionId: "revisit", entryIds: ["photo"] });
+  expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/2");
+
+  // Second failure in the same folder visit does not loop.
+  act(() => result.current.onThumbnailError("photo", "url://photo/2"));
+  expect(result.current.thumbnailUrls.has("photo")).toBe(false);
+
+  // Leaving and re-entering the folder (new scope) resets retry bookkeeping and loads again.
+  rerender({ scope: 2 });
+  await act(async () => {
+    result.current.onVisibleEntriesChange([image("other")]);
+    await Promise.resolve();
+  });
+  rerender({ scope: 3 });
+  await act(async () => {
+    result.current.onVisibleEntriesChange([image("photo")]);
+    await Promise.resolve();
+  });
+  expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/4");
+});
