@@ -229,7 +229,7 @@ test("menus, anchored popovers, tabs, fullscreen, keyboard path, and focus order
   await page.goto("/viewer.html?scenario=player-sound-tab");
   await page.getByRole("button", { name: "播放设置" }).click();
   await expect(page.getByRole("radiogroup", { name: "音轨" })).toBeVisible();
-  const volSlider = page.getByRole("slider", { name: "音量" });
+  const volSlider = page.getByRole("tabpanel", { name: "声音" }).getByRole("slider", { name: "音量" });
   const volBox = await volSlider.boundingBox();
   expect(volBox!.width).toBeGreaterThan(240);
   await page.screenshot({ path: path.join(SHOTS_DIR, "player-sound-tab.png") });

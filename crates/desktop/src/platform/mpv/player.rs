@@ -198,6 +198,7 @@ impl Player {
             ("duration", MPV_FORMAT_DOUBLE),
             ("pause", MPV_FORMAT_FLAG),
             ("paused-for-cache", MPV_FORMAT_FLAG),
+            ("seeking", MPV_FORMAT_FLAG),
             ("eof-reached", MPV_FORMAT_FLAG),
             ("track-list", MPV_FORMAT_NODE),
         ] {

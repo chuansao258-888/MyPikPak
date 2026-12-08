@@ -232,6 +232,8 @@ pub(crate) struct EventTrackState {
     position_ms: u64,
     duration_ms: u64,
     paused: bool,
+    paused_for_cache: bool,
+    seeking: bool,
     eof_reached: bool,
     last_tick_at: Option<Instant>,
     tracks: Vec<MediaTrack>,
@@ -248,6 +250,8 @@ impl Default for EventTrackState {
             position_ms: 0,
             duration_ms: 0,
             paused: false,
+            paused_for_cache: false,
+            seeking: false,
             eof_reached: false,
             last_tick_at: None,
             tracks: Vec::new(),
@@ -269,12 +273,18 @@ impl EventTrackState {
         self.position_ms
     }
 
+    fn is_buffering(&self) -> bool {
+        self.paused_for_cache || self.seeking
+    }
+
     fn current_phase(&self) -> PlaybackPhase {
         if !self.started {
             return self.not_started_phase;
         }
         if self.eof_reached && self.paused {
             PlaybackPhase::Ended
+        } else if self.is_buffering() {
+            PlaybackPhase::Buffering
         } else if self.paused {
             PlaybackPhase::Paused
         } else {
@@ -373,31 +383,40 @@ pub(crate) fn translate_event(
                     }
                 }
             }
-            "paused-for-cache" => {
-                if let MpvValue::Flag(buffering) = value
-                    && st.started
-                {
-                    if buffering {
-                        out.push(PlaybackEvent {
-                            session: key.clone(),
-                            kind: PlaybackEventKind::Buffering,
-                            state: None,
-                            position_ms: Some(st.position_ms),
-                            tracks: None,
-                            film: None,
-                        });
+            "paused-for-cache" | "seeking" => {
+                if let MpvValue::Flag(flag) = value {
+                    let was_buffering = st.is_buffering();
+                    if name == "paused-for-cache" {
+                        st.paused_for_cache = flag;
                     } else {
-                        let phase = if st.paused {
-                            PlaybackPhase::Paused
+                        st.seeking = flag;
+                    }
+                    let now_buffering = st.is_buffering();
+                    if st.started && was_buffering != now_buffering {
+                        if now_buffering {
+                            out.push(PlaybackEvent {
+                                session: key.clone(),
+                                kind: PlaybackEventKind::Buffering,
+                                state: None,
+                                position_ms: Some(st.position_ms),
+                                tracks: None,
+                                film: None,
+                            });
                         } else {
-                            PlaybackPhase::Playing
-                        };
-                        out.push(state_changed_event(
-                            key,
-                            phase,
-                            st.position_ms,
-                            st.duration_ms,
-                        ));
+                            let phase = if st.eof_reached && st.paused {
+                                PlaybackPhase::Ended
+                            } else if st.paused {
+                                PlaybackPhase::Paused
+                            } else {
+                                PlaybackPhase::Playing
+                            };
+                            out.push(state_changed_event(
+                                key,
+                                phase,
+                                st.position_ms,
+                                st.duration_ms,
+                            ));
+                        }
                     }
                 }
             }
@@ -478,6 +497,7 @@ pub(crate) fn translate_event(
         }
         MpvDecodedEvent::PlaybackRestart => {
             st.started = true;
+            st.seeking = false;
             st.last_tick_at = None;
             out.push(state_changed_event(
                 key,
@@ -598,5 +618,36 @@ mod tests {
             phase(events),
             PlaybackPhase::Failed(PlaybackFailure::LinkExpired)
         );
+    }
+
+    #[test]
+    fn seeking_and_cache_stall_emit_buffering_and_restore_phase() {
+        let key = key();
+        let state = Mutex::new(EventTrackState::default());
+        let _ = translate_event(&key, &state, false, MpvDecodedEvent::PlaybackRestart);
+
+        let seeking_on = translate_event(
+            &key,
+            &state,
+            false,
+            MpvDecodedEvent::Property("seeking".into(), MpvValue::Flag(true)),
+        );
+        assert_eq!(seeking_on.len(), 1);
+        assert_eq!(seeking_on[0].kind, PlaybackEventKind::Buffering);
+
+        // A track-list refresh while buffering keeps Buffering phase.
+        let tracks_mid = translate_event(
+            &key,
+            &state,
+            false,
+            MpvDecodedEvent::Property("track-list".into(), MpvValue::Array(Vec::new())),
+        );
+        assert_eq!(
+            tracks_mid[0].state.as_ref().unwrap().phase,
+            PlaybackPhase::Buffering
+        );
+
+        let restarted = translate_event(&key, &state, false, MpvDecodedEvent::PlaybackRestart);
+        assert_eq!(phase(restarted), PlaybackPhase::Playing);
     }
 }

@@ -230,7 +230,9 @@ pub(crate) fn handoff_older_sync(
 }
 
 pub(crate) const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
-pub(crate) const SWITCH_READY_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const SWITCH_READY_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const SWITCH_SEEK_TIMEOUT: Duration = Duration::from_secs(15);
+const SWITCH_SEEK_SKIP_DRIFT_MS: u64 = 500;
 
 pub(crate) type BuiltPlayer = (
     Arc<Player>,
@@ -421,7 +423,15 @@ pub(crate) fn switch_candidate_sync(
         return Err(DomainError::NetworkFailed);
     }
     let pos_ms = old_ts.lock().unwrap().position_ms();
-    if pos_ms > 0 && cand.seek_exact(pos_ms, COMMAND_TIMEOUT).is_err() {
+    // `apply_start_properties` already positioned the candidate via `start=+pos`;
+    // only issue a follow-up seek when the old stream moved meaningfully while
+    // loading. If the candidate already loaded at a non-zero `start.position_ms`,
+    // keep that position rather than aborting the whole switch on a slow seek.
+    if pos_ms > 0
+        && pos_ms.abs_diff(start.position_ms) > SWITCH_SEEK_SKIP_DRIFT_MS
+        && cand.seek_exact(pos_ms, SWITCH_SEEK_TIMEOUT).is_err()
+        && start.position_ms == 0
+    {
         let _ = cand.close();
         cleanup_temp_files(&mut subs);
         return Err(DomainError::NetworkFailed);

@@ -435,3 +435,48 @@ fn candidate_failure_is_an_error_not_an_event() {
         ctrl.release_once(&k1).await.unwrap();
     });
 }
+
+#[test]
+fn round_trip_variant_switch_skips_redundant_seek_and_succeeds() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let api = Arc::new(FakeMpvApi::default());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let ctrl = MpvController::new(
+            api.clone(),
+            Arc::new(StaticResolver),
+            Arc::new(|_| Some(0x10b)),
+            false,
+            tx,
+        );
+
+        let k1 = make_key(1);
+        ctrl.start(&k1, make_start("g1", false, false))
+            .await
+            .unwrap();
+        api.push_event(
+            0,
+            QueuedEvent::PropertyDouble {
+                name: CString::new("time-pos").unwrap(),
+                val: 24.0,
+            },
+        );
+        let _ = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+
+        let mut to_720 = make_start("g2", false, false);
+        to_720.position_ms = 24_000;
+        ctrl.switch_variant(&k1, to_720).await.unwrap();
+
+        let mut back_orig = make_start("g1", false, false);
+        back_orig.position_ms = 24_000;
+        ctrl.switch_variant(&k1, back_orig).await.unwrap();
+
+        ctrl.release_once(&k1).await.unwrap();
+    });
+}

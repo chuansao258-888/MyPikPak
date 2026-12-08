@@ -40,8 +40,15 @@ html.mp-player-transparent #root {
 .mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-player-loading-cover--leaving { opacity: 0; }
 .mp-player-loading-cover--loading { background: var(--color-ink-primary); }
-/* M8-R96c: mid-play buffering keeps the video visible; only the indicator shows. */
+/* M8-R96c: mid-play buffering keeps the video visible; a subtle dark glass pill keeps the spinner legible on bright frames. */
 .mp-player-loading-cover--buffering { background: transparent; }
+.mp-player-loading-cover--buffering .mp-player-loading-status {
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.58);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 /* VWR-B16: the switch target's thumbnail sits behind the spinner, dimmed with
    opacity only (no new colours); static, so reduced motion needs no variant. */
 .mp-player-loading-cover-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.5; }
@@ -195,29 +202,16 @@ html.mp-player-transparent #root {
 .mp-player-volume-group {
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: 4px;
   min-width: 44px;
 }
 .mp-player-volume-slider-wrap {
   display: flex;
   align-items: center;
-  width: 0;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    width 160ms var(--motion-ease-standard),
-    opacity 160ms var(--motion-ease-standard),
-    visibility 0ms linear 160ms;
-}
-.mp-player-volume-group--expanded .mp-player-volume-slider-wrap {
   width: 88px;
+  overflow: visible;
   opacity: 1;
   visibility: visible;
-  transition:
-    width 160ms var(--motion-ease-standard),
-    opacity 160ms var(--motion-ease-standard),
-    visibility 0ms linear 0ms;
 }
 .mp-player-bottom-volume-slider {
   flex: 0 0 88px;
@@ -246,6 +240,11 @@ html.mp-player-transparent #root {
   .mp-player-volume-btn {
     width: 29px;
     height: 32px;
+  }
+  .mp-player-volume-slider-wrap,
+  .mp-player-bottom-volume-slider {
+    width: 68px;
+    flex-basis: 68px;
   }
 }
 /* glass-el Popovers (32 Quality, 33 Rate, 34/35 Settings) */

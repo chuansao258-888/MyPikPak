@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlayerVolumeControl } from "../../src/features/player/components/PlayerVolumeControl";
 import { zhCN } from "../../src/locales/zh-CN";
@@ -93,8 +93,7 @@ describe("M8-R97 PlayerVolumeControl", () => {
     expect(container.querySelector('[data-icon="volume-high"]')).toBeInTheDocument();
   });
 
-  it("expands on hover or focus, collapses 600 ms after pointer leaves, and stays open while dragging", () => {
-    vi.useFakeTimers();
+  it("keeps the volume slider permanently visible and reports drag state", () => {
     const onDragChange = vi.fn();
     const { container } = render(
       <PlayerVolumeControl
@@ -106,51 +105,18 @@ describe("M8-R97 PlayerVolumeControl", () => {
     );
 
     const group = container.querySelector(".mp-player-volume-group") as HTMLElement;
-    const btn = screen.getByRole("button", { name: zhCN.player.mute });
-    expect(group).not.toHaveClass("mp-player-volume-group--expanded");
-
-    // Hover expands and collapses 600 ms after leave
-    fireEvent.pointerEnter(group);
     expect(group).toHaveClass("mp-player-volume-group--expanded");
+    const slider = screen.getByRole("slider", { name: zhCN.player.volumeLabel });
+    expect(slider).toBeVisible();
 
     fireEvent.pointerLeave(group);
-    act(() => {
-      vi.advanceTimersByTime(599);
-    });
     expect(group).toHaveClass("mp-player-volume-group--expanded");
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(group).not.toHaveClass("mp-player-volume-group--expanded");
 
-    // Focus expands and blur collapses after 600 ms
-    fireEvent.focus(btn);
-    expect(group).toHaveClass("mp-player-volume-group--expanded");
-    fireEvent.blur(btn, { relatedTarget: null });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    expect(group).not.toHaveClass("mp-player-volume-group--expanded");
-
-    // Dragging prevents collapse even after pointer leaves; release schedules 600 ms collapse
-    fireEvent.pointerEnter(group);
-    const slider = screen.getByRole("slider", { name: zhCN.player.volumeLabel });
     fireEvent.pointerDown(slider);
     expect(onDragChange).toHaveBeenCalledWith(true);
-
-    fireEvent.pointerLeave(group);
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
-    expect(group).toHaveClass("mp-player-volume-group--expanded");
-
     fireEvent.pointerUp(slider);
     expect(onDragChange).toHaveBeenCalledWith(false);
     expect(group).toHaveClass("mp-player-volume-group--expanded");
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    expect(group).not.toHaveClass("mp-player-volume-group--expanded");
   });
 
   it("wheel adjusts volume by ±5 clamped to 0-100", () => {
