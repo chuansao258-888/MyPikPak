@@ -6,6 +6,12 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## [未发布]
 
+## [0.6.5-beta.1] - 2026-12-08
+
+### 修复
+
+- 彻底修复浏览或打开图片查看器后，主窗口与查看器底部胶片条的所有缩略图永久停止加载的严重 Bug：修复 `MemLruCache::attach_newest`（`crates/core/src/thumbnails/service.rs`）在缓存命中提升节点时漏更新 `entry.previous` 导致的双向链表断裂问题（此前 64 MB 内存缓存满容淘汰时会触发 panic 并永久毒化 `mem_cache` 互斥锁，导致后续全部缩略图请求失败直至重启）。
+
 ## [0.6.4-beta.1] - 2026-12-08
 
 ### 新增

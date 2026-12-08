@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.5-beta.1] - 2026-12-08
+
+### Fixed
+
+- Permanent thumbnail failure across the main workspace and image viewer filmstrip after browsing or opening the image viewer: fixed a doubly-linked list corruption bug in `MemLruCache::attach_newest` (`crates/core/src/thumbnails/service.rs`) where cache-hit promotion omitted updating `entry.previous`, causing eviction to panic and poison the `mem_cache` mutex (`PoisonError`) until app restart.
+
 ## [0.6.4-beta.1] - 2026-12-08
 
 ### Added

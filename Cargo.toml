@@ -3,7 +3,7 @@ members = ["crates/domain", "crates/core", "crates/provider-fake", "crates/provi
 resolver = "3"
 
 [workspace.package]
-version = "0.6.4-beta.1"
+version = "0.6.5-beta.1"
 edition = "2024"
 
 [workspace.dependencies]
