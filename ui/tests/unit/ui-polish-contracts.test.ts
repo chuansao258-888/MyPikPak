@@ -158,3 +158,23 @@ it("ru_03_features_reuse_shared_form_controls", () => {
   }
   expect(violations, "Feature views must reuse shared Select/Checkbox/Radio/SegmentedControl instead of raw form controls").toEqual([]);
 });
+
+it("ui_r67_audited_feature_css_uses_theme_tokens", () => {
+  // UI-R67: audited feature stylesheets must use --surface-* / --color-* / --glass-* tokens,
+  // never hardcoded #hex / rgb() / rgba() colors.
+  const auditedCssFiles = [
+    "features/duplicates/duplicates.css",
+    "components/styles/features/batch-rename.css",
+  ];
+  const rawColorPattern = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(/;
+  const violations: string[] = [];
+  for (const relativeFile of auditedCssFiles) {
+    const lines = readFileSync(path.join(sourceRoot, relativeFile), "utf8").split(/\r?\n/);
+    lines.forEach((line, index) => {
+      if (rawColorPattern.test(line)) {
+        violations.push(`${relativeFile}:${index + 1}: ${line.trim()}`);
+      }
+    });
+  }
+  expect(violations, "Audited feature CSS must use design tokens instead of hardcoded colors (UI-R67)").toEqual([]);
+});
