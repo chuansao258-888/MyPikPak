@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, IconButton, InlineNotice, type BreadcrumbItem } from "../../components";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../components/motion";
-import { formatByteSize, formatDetailTime, formatListTime } from "../../domain/format";
+import { formatByteSize, formatDetailTime } from "../../domain/format";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { DriveEntry, DriveEntryDetail, DrivePortError } from "./state/types";
 
@@ -12,21 +12,13 @@ function buildSubtitle(
   entry: DriveEntry,
   detail: DriveEntryDetail | null,
   loading: boolean,
-  now: Date,
 ): string | null {
-  if (entry.kind === "folder") {
-    if (loading || !detail) return "统计中…";
-    if (!detail.folderStats) return null;
-    const { folderCount, fileCount, partial } = detail.folderStats;
-    const count = folderCount + fileCount;
-    return `${partial ? "约 " : ""}${count}${partial ? "+" : ""} 个项目`;
-  }
-  // UI-R70d: the file subtitle is permanent (size • time) so the hero keeps one
-  // height across loading and loaded; the values come from the local entry first.
-  const parts: string[] = [];
-  if (entry.sizeBytes !== null) parts.push(formatByteSize(entry.sizeBytes, "file", ""));
-  if (entry.modifiedAt !== null) parts.push(formatListTime(Date.parse(entry.modifiedAt), now.getTime()));
-  return parts.length > 0 ? parts.join(" • ") : null;
+  if (entry.kind !== "folder") return null;
+  if (loading || !detail) return "统计中…";
+  if (!detail.folderStats) return null;
+  const { folderCount, fileCount, partial } = detail.folderStats;
+  const count = folderCount + fileCount;
+  return `${partial ? "约 " : ""}${count}${partial ? "+" : ""} 个项目`;
 }
 
 function DetailSkeleton({ width }: { width: number }) {
@@ -55,7 +47,6 @@ export function DriveDetails({
   thumbnailUrl,
   previewUrl,
   onNotify,
-  now,
   close,
   retry,
   navigate,
@@ -65,7 +56,6 @@ export function DriveDetails({
   thumbnailUrl?: string | null;
   previewUrl?: string | null;
   onNotify?: (message: string, icon?: "check" | "alert") => void;
-  now: () => Date;
   close: () => void;
   retry: () => void;
   navigate: (path: BreadcrumbItem[]) => void;
@@ -133,7 +123,7 @@ export function DriveDetails({
   const displayEntry = data ?? initialEntry ?? null;
   const isError = Boolean(result && "error" in result);
   const loading = result === null;
-  const subtitle = displayEntry ? buildSubtitle(displayEntry, data, loading, now()) : null;
+  const subtitle = displayEntry ? buildSubtitle(displayEntry, data, loading) : null;
   const locationTarget = data ? resolveLocationTarget(data.locationPath) : null;
   const createdText = data?.createdAt ? formatDetailTime(Date.parse(data.createdAt)) : null;
   const modifiedText = displayEntry?.modifiedAt ? formatDetailTime(Date.parse(displayEntry.modifiedAt)) : "—";
@@ -142,6 +132,7 @@ export function DriveDetails({
   const folderStats = data?.folderStats ?? null;
 
   const activeMediaUrl = displayEntry?.kind === "folder" ? previewUrl : thumbnailUrl;
+  const fileThumb = displayEntry?.kind === "file" && Boolean(activeMediaUrl) && !thumbFailed;
 
   return createPortal(
     <dialog
@@ -183,7 +174,7 @@ export function DriveDetails({
           ) : null}
           {displayEntry ? (
             <div className="mp-detail-hero">
-              <div className={`mp-detail-thumb mp-cat-${displayEntry.category}`} data-detail-kind={displayEntry.kind}>
+              <div className={`mp-detail-thumb ${fileThumb ? "mp-detail-thumb--media" : "mp-detail-thumb--icon"} mp-cat-${displayEntry.category}`} data-detail-kind={displayEntry.kind}>
                 {displayEntry.kind === "folder" ? (
                   <div className="mp-detail-folder-art">
                     <Icon name="folder" size={44} />

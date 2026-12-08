@@ -565,7 +565,6 @@ export function FilesPage({
               : null
           }
           onNotify={showToast}
-          now={now}
           close={() => nav.closeDetails(true)}
           retry={() => nav.requestDetails(detail.entryId, detail.anchor)}
           navigate={(path) => {

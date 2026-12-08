@@ -27,7 +27,6 @@ interface SearchResultsOverlaysProps extends Pick<SearchResultsPageProps,
   contextHit: SearchHit | null;
   details: { entryId: string; anchor: HTMLElement; epoch: number; result: DetailResult | null; initialEntry: DriveEntry | null } | null;
   thumbnailUrls: ReadonlyMap<string, string>;
-  now: () => Date;
   closeDetails(): void;
   retryDetails(): void;
   navigateDetails(path: BreadcrumbItem[]): void;
@@ -61,7 +60,6 @@ export function SearchResultsOverlays({
   contextHit,
   details,
   thumbnailUrls,
-  now,
   closeDetails,
   retryDetails,
   navigateDetails,
@@ -120,7 +118,6 @@ export function SearchResultsOverlays({
           result={details.result}
           initialEntry={details.initialEntry}
           thumbnailUrl={details.initialEntry?.kind === "file" ? thumbnailUrls.get(details.entryId) ?? null : null}
-          now={now}
           close={closeDetails}
           retry={retryDetails}
           navigate={navigateDetails}

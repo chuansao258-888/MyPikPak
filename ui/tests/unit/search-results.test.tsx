@@ -587,7 +587,7 @@ describe("search results page (M7-AC-06)", () => {
     // DRV-04 is still pending, yet the dialog already shows the local hit fields.
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("拍摄清单.pdf")).toBeInTheDocument();
-    expect(within(dialog).getByText(/^10 B •/)).toBeInTheDocument();
+    expect(within(dialog).getByText("10 B")).toBeInTheDocument();
     expect(within(dialog).queryByText("正在读取详细信息…")).not.toBeInTheDocument();
     // UI-R70: the location row is part of the fixed template (skeleton while pending);
     // its navigable link only appears once DRV-04 resolves.

@@ -17,7 +17,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NOW = () => new Date("2026-11-28T15:00:00Z");
 
 function makeFolderEntry(overrides: Partial<DriveEntry> = {}): DriveEntry {
   return {
@@ -52,7 +51,6 @@ it("r70_folder_details_template_and_aggregate_size renders fixed core rows while
       result={null}
       initialEntry={initial}
       previewUrl="blob:folder-preview"
-      now={NOW}
       close={vi.fn()}
       retry={vi.fn()}
       navigate={vi.fn()}
@@ -92,7 +90,6 @@ it("r70_folder_details_template_and_aggregate_size renders fixed core rows while
       result={{ data: detail }}
       initialEntry={initial}
       previewUrl="blob:folder-preview"
-      now={NOW}
       close={vi.fn()}
       retry={vi.fn()}
       navigate={vi.fn()}
@@ -128,7 +125,6 @@ it("r70_folder_size_partial_prefix marks an incomplete index sum with 约", () =
     <DriveDetails
       result={{ data: detail }}
       initialEntry={initial}
-      now={NOW}
       close={vi.fn()}
       retry={vi.fn()}
       navigate={vi.fn()}
@@ -144,7 +140,6 @@ it("r70_file_template_fills_known_values_instantly and keeps optional rows hidde
     <DriveDetails
       result={null}
       initialEntry={initial}
-      now={NOW}
       close={vi.fn()}
       retry={vi.fn()}
       navigate={vi.fn()}
@@ -186,7 +181,6 @@ it("renders file layout with source rows, omits empty rows, navigates location, 
       result={{ data: detail }}
       thumbnailUrl="blob:file-thumb"
       onNotify={onNotify}
-      now={NOW}
       close={close}
       retry={vi.fn()}
       navigate={navigate}

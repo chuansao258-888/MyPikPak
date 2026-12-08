@@ -331,7 +331,7 @@ export function SearchResultsPage({
         openDetails={openDetails}
         onAddToCollectionsSelected={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined}
         onOpenTarDialog={() => undefined} contextMenu={contextMenu} contextHit={contextHit}
-        details={details} thumbnailUrls={thumbnailUrls} now={now}
+        details={details} thumbnailUrls={thumbnailUrls}
         closeDetails={() => { detailRequest.current += 1; setDetails(null); }}
         retryDetails={() => openDetails(details!.entryId, details!.anchor)}
         navigateDetails={(path) => {

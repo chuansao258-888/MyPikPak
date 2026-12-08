@@ -57,7 +57,7 @@ it("UI-R54 native DriveDetails closes only for an outside primary down/up pair",
   const showModal = vi.fn();
   (HTMLDialogElement.prototype as unknown as { showModal: typeof showModal }).showModal = showModal;
   const close = vi.fn();
-  render(<DriveDetails result={null} now={() => new Date()} close={close} retry={vi.fn()} navigate={vi.fn()} />);
+  render(<DriveDetails result={null} close={close} retry={vi.fn()} navigate={vi.fn()} />);
   const nativeDialog = document.querySelector<HTMLDialogElement>("[data-dialog=file-detail]")!;
   const panel = document.querySelector<HTMLElement>(".mp-detail-content")!;
   panel.getBoundingClientRect = () => new DOMRect(100, 100, 200, 200);
