@@ -8,6 +8,11 @@ pub use wiring::power as wiring_power;
 
 use tauri::{Emitter, Manager};
 
+/// Cross-origin header carried by every wallpaper-protocol response (200, 404 and
+/// the early 400), so the UI's wallpaper-luminance sampler can read the pixels.
+const WALLPAPER_CORS_ALLOW_ORIGIN: &str = "Access-Control-Allow-Origin";
+const WALLPAPER_CORS_ALLOW_ORIGIN_VALUE: &str = "*";
+
 pub fn extract_wallpaper_token(uri: &tauri::http::Uri) -> Option<&str> {
     if uri.query().is_some() {
         return None;
@@ -38,6 +43,10 @@ pub fn wallpaper_http_response(
         return tauri::http::Response::builder()
             .status(400)
             .header("Cache-Control", "no-store")
+            .header(
+                WALLPAPER_CORS_ALLOW_ORIGIN,
+                WALLPAPER_CORS_ALLOW_ORIGIN_VALUE,
+            )
             .body(Vec::new())
             .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
     };
@@ -52,6 +61,10 @@ pub async fn wallpaper_http_response_async(
         return tauri::http::Response::builder()
             .status(400)
             .header("Cache-Control", "no-store")
+            .header(
+                WALLPAPER_CORS_ALLOW_ORIGIN,
+                WALLPAPER_CORS_ALLOW_ORIGIN_VALUE,
+            )
             .body(Vec::new())
             .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()));
     };
@@ -61,7 +74,20 @@ pub async fn wallpaper_http_response_async(
 fn build_wallpaper_response(
     loaded: Result<Option<(Vec<u8>, &'static str)>, mypikpak_domain::error::DomainError>,
 ) -> tauri::http::Response<Vec<u8>> {
-    let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
+    // The app origin (http://tauri.localhost on Windows) differs from the wallpaper
+    // origin (http://mypikpak-wallpaper.localhost/<token>), so the response is
+    // cross-origin. Without `Access-Control-Allow-Origin` the image is opaque, drawing
+    // it to a canvas taints it and `getImageData` throws, which breaks the
+    // wallpaper-luminance sampler in the UI. `*` is deliberate: the protocol serves
+    // only user-picked wallpaper images addressed by an opaque token, no credentials
+    // or cookies are involved, and the webview CSP (`default-src 'self'`) means only
+    // this app can load in the webview.
+    let builder = tauri::http::Response::builder()
+        .header("Cache-Control", "no-store")
+        .header(
+            WALLPAPER_CORS_ALLOW_ORIGIN,
+            WALLPAPER_CORS_ALLOW_ORIGIN_VALUE,
+        );
     match loaded {
         Ok(Some((bytes, mime))) => builder
             .status(200)

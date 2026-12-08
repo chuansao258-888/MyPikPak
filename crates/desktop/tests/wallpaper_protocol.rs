@@ -4,7 +4,7 @@ use mypikpak_core::settings::WallpaperStore;
 use mypikpak_desktop::{
     extract_wallpaper_token,
     platform::{credentials::FakeCredentialStore, wallpaper::WindowsWallpaperStore},
-    wallpaper_http_response,
+    wallpaper_http_response, wallpaper_http_response_async,
     wiring::{AppState, SearchAssembly, SettingsAssembly, settings::InMemoryPreferenceStore},
 };
 
@@ -201,5 +201,144 @@ fn wallpaper_store_validates_format_magic_size_and_protocol_rejects_traversal() 
         assert!(!tmp_file.exists());
         assert!(foreign_file.exists());
         assert!(store.resolve(&picked_webp.token).await.unwrap().is_some());
+    });
+}
+
+/// Case-insensitive header lookup: `tauri::http` header names are case-insensitive,
+/// so the CORS header must be found whatever casing a caller (or the webview) uses.
+fn header_value_ci(response: &tauri::http::Response<Vec<u8>>, name: &str) -> Option<String> {
+    response
+        .headers()
+        .iter()
+        .find(|(header, _)| header.as_str().eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.to_str().unwrap_or_default().to_owned())
+}
+
+fn cors_allow_origin(response: &tauri::http::Response<Vec<u8>>) -> Option<String> {
+    header_value_ci(response, "aCCess-cOntrol-alLow-orIgin")
+}
+
+#[test]
+fn wallpaper_protocol_responses_carry_cors_allow_origin() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().join("app-data");
+
+        let png_src = dir.path().join("valid.png");
+        std::fs::write(&png_src, b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR").unwrap();
+
+        let store = Arc::new(WindowsWallpaperStore::with_disabled_picker(
+            data_dir.clone(),
+        ));
+        let picked = store.import_from_path(&png_src).unwrap();
+
+        let state = AppState::with_settings_services(
+            "wallpaper-cors-test".into(),
+            Arc::new(FakeCredentialStore::default()),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: None,
+                login_item: None,
+                magnet_protocol: None,
+                notifications: None,
+                wallpaper: Some(store.clone()),
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            Some(store.clone()),
+            None,
+        )
+        .unwrap();
+
+        // 200 path: both accepted origin forms, sync and async entry points.
+        for uri_str in [
+            format!("mypikpak-wallpaper://localhost/{}", picked.token),
+            format!("http://mypikpak-wallpaper.localhost/{}", picked.token),
+        ] {
+            let uri: tauri::http::Uri = uri_str.parse().unwrap();
+            for resp in [
+                wallpaper_http_response(&state, &uri),
+                wallpaper_http_response_async(&state, &uri).await,
+            ] {
+                assert_eq!(resp.status(), 200, "uri={uri_str}");
+                assert_eq!(
+                    cors_allow_origin(&resp).as_deref(),
+                    Some("*"),
+                    "uri={uri_str}"
+                );
+                // Mixed-case `get` must resolve too (HeaderMap names are case-insensitive).
+                assert_eq!(
+                    resp.headers().get("Access-Control-Allow-Origin").unwrap(),
+                    "*"
+                );
+                // The CORS header must not disturb the existing contract.
+                assert_eq!(
+                    header_value_ci(&resp, "cache-control").as_deref(),
+                    Some("no-store")
+                );
+                assert_eq!(
+                    header_value_ci(&resp, "content-type").as_deref(),
+                    Some("image/png")
+                );
+                assert!(!resp.body().is_empty());
+            }
+        }
+
+        // Rejection cases keep their current status and empty body, and now also
+        // carry the CORS header.
+        let rejection_cases: [(&str, u16); 7] = [
+            // extract_wallpaper_token -> None (early 400).
+            ("mypikpak-wallpaper://localhost/../secret", 400),
+            ("mypikpak-wallpaper://localhost/C:/Windows/win.ini", 400),
+            (
+                "mypikpak-wallpaper://localhost/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef?x=1",
+                400,
+            ),
+            ("mypikpak-wallpaper://localhost/a..b", 400),
+            ("http://other.localhost/unknown-token", 400),
+            // Token shape is valid but nothing is stored (build_wallpaper_response 404).
+            ("mypikpak-wallpaper://localhost/unknown-token", 404),
+            (
+                "http://mypikpak-wallpaper.localhost/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                404,
+            ),
+        ];
+        for (bad, expected_status) in rejection_cases {
+            let uri: tauri::http::Uri = bad.parse().unwrap();
+            for resp in [
+                wallpaper_http_response(&state, &uri),
+                wallpaper_http_response_async(&state, &uri).await,
+            ] {
+                assert_eq!(resp.status(), expected_status, "uri={bad}");
+                assert!(resp.body().is_empty(), "uri={bad}");
+                assert_eq!(cors_allow_origin(&resp).as_deref(), Some("*"), "uri={bad}");
+                assert_eq!(
+                    header_value_ci(&resp, "cache-control").as_deref(),
+                    Some("no-store"),
+                    "uri={bad}"
+                );
+            }
+        }
+
+        // Discarding the token turns a previously 200 URL into the 404 path, still with CORS.
+        store.discard(&picked.token).await.unwrap();
+        let uri: tauri::http::Uri =
+            format!("mypikpak-wallpaper://localhost/{}", picked.token)
+                .parse()
+                .unwrap();
+        for resp in [
+            wallpaper_http_response(&state, &uri),
+            wallpaper_http_response_async(&state, &uri).await,
+        ] {
+            assert_eq!(resp.status(), 404);
+            assert!(resp.body().is_empty());
+            assert_eq!(cors_allow_origin(&resp).as_deref(), Some("*"));
+        }
     });
 }
