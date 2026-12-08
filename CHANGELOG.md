@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.3-beta.1] - 2026-12-08
+
+### Fixed
+
+- Thumbnails stalling in Search (and Files) after switching to another sidebar page and returning: serialized `cancelThumbnails` before retry `dispatch` to prevent async Tokio IPC from cancelling newly issued retry handles, reset per-view `pending`/`retried`/`queried` bookkeeping on tab re-activation (`activationEpoch`), and wired `folderPreviews` into Search result folder cards.
+
 ## [0.6.2-beta.1] - 2026-12-08
 
 ### Changed

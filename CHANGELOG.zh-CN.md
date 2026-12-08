@@ -6,6 +6,12 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## [未发布]
 
+## [0.6.3-beta.1] - 2026-12-08
+
+### 修复
+
+- 修复在搜索结果（及全部文件）切换到其他侧栏页面再切回后缩略图停止加载的问题：将失败重试时的 `cancelThumbnails` 串行在重新请求之前以杜绝异步 Tokio 竞态杀掉新句柄、切回保活视图时通过 `activationEpoch` 重置 `pending`/`retried`/`queried` 状态立即补拉缺失缩略图，并补齐搜索结果中文件夹卡片的 3 图预览拼贴。
+
 ## [0.6.2-beta.1] - 2026-12-08
 
 ### 变更
