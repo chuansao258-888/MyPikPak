@@ -9,7 +9,7 @@
   flex-direction: column;
   border-radius: var(--radius-card);
   padding: 6px;
-  background: var(--surface-menu-bg);
+  background: rgb(248 249 252 / 96%);
 }
 
 .mp-drive-menu button {
@@ -103,7 +103,7 @@
   height: 32px;
   padding: 0 10px;
   border-radius: var(--radius-inner);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .mp-context-menu button svg {

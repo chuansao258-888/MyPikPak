@@ -18,7 +18,6 @@ import type {
   SessionStartCallbacks,
 } from "./state/types";
 import { MainLogin } from "./pages/MainLogin";
-import { isWallpaperProtocolSrc } from "../../components/wallpaperCrossOrigin";
 import { PhoneLogin } from "./pages/PhoneLogin";
 import { EmailLogin } from "./pages/EmailLogin";
 import { QrLogin } from "./pages/QrLogin";
@@ -220,7 +219,7 @@ export function LoginPage({
   return (
     <div className="mp-login-screen" data-login-motion={motion.entrance}>
       <div className="mp-wallpaper" aria-hidden="true">
-        <img className="mp-wallpaper-img" crossOrigin={isWallpaperProtocolSrc(wallpaperImg) ? "anonymous" : undefined} src={wallpaperImg} alt="" />
+        <img className="mp-wallpaper-img" src={wallpaperImg} alt="" />
       </div>
 
       <header className="mp-login-topbar" ref={motion.topbarRef}>

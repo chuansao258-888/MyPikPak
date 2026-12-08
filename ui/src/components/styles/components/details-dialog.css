@@ -3,17 +3,6 @@
   width: min(460px, calc(100vw - 32px));
   height: auto;
   max-height: calc(100vh - 32px);
-  /* UIA-R15: this is a text-heavy surface (labels, values, links), so it takes the regular elevated
-     glass variant instead of the thin `.mp-glass` tier, exactly like the transfer dialogs
-     (`transfers.css`) and `.mp-dialog-panel.mp-glass`. On the thin tier only 42% of the panel colour
-     was opaque, so the blurred file grid behind it (thumbnails) showed through and pushed the link
-     below 4.5:1. `--surface-elevated-bg` keeps its 0.64 floor and already collapses to an opaque
-     surface under reduced transparency / high contrast / forced colors. */
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: var(--surface-elevated-shadow);
 }
 
 .mp-dialog.mp-dialog--details[open] {
@@ -23,17 +12,6 @@
 .mp-dialog--details .mp-dialog-surface {
   min-height: 0;
   max-height: calc(100vh - 32px);
-}
-
-/* UIA-R15: the elevated panel alone leaves the link at 4.42:1 (measured) because 20% of the blurred
-   file grid still shows through the panel, so this text-heavy panel also takes the darker accent
-   text ink (#004c9e, 6.6:1 measured at default and 5.3:1 at transparency 100). `.mp-detail-link` /
-   `.mp-detail-source-link` keep `color: var(--color-accent-link)` (UIA-R1); only the token value is
-   scoped to this dialog, and only when the OS is not forcing system colours. */
-@media (forced-colors: none) {
-  .mp-dialog.mp-dialog--details {
-    --color-accent-link: var(--color-accent-text);
-  }
 }
 
 .mp-dialog--details .mp-dialog-surface .mp-dialog-body {
@@ -111,7 +89,7 @@
   margin: 0;
   padding-top: 14px;
   border-top: 1px solid rgba(15, 23, 42, 0.08);
-  font-size: 13px;
+  font-size: 13.5px;
   align-items: baseline;
 }
 
@@ -123,12 +101,11 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-accent-link);
+  color: var(--color-accent);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
 }
 
 .mp-detail-link:hover,
@@ -150,9 +127,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-accent-link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  color: var(--color-accent);
+  text-decoration: none;
 }
 
 .mp-detail-copy-btn {
@@ -175,7 +151,7 @@
 
 .mp-detail-local-status {
   margin: 10px 0 0;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--color-ink-secondary);
   text-align: center;
 }

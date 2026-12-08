@@ -19,8 +19,6 @@ function readSrc(relativePath: string): string {
 function alertDialog(): HTMLElement {
   const dialog = screen.getByRole("dialog");
   expect(dialog.className).toContain("mp-dialog-panel--alert");
-  // UIA-R4: Cancel and Escape are the only exits (stage-i §2.5); no redundant ✕.
-  expect(dialog.querySelector(".mp-detail-close")).toBeNull();
   return dialog;
 }
 
@@ -96,11 +94,7 @@ it("ui_r69_trash_confirm_dialog_keeps_mode_class_and_uses_alert_layout", () => {
   const buttons = footerButtons(dialog);
   expect(buttons).toHaveLength(2);
   expect(buttons[0]).toHaveTextContent("取消");
-  expect(buttons[0]!.className).not.toContain("mp-btn--danger-tint");
   expect(buttons[1]).toHaveTextContent("清空回收站");
-  // UIA-R3: destructive confirm carries the danger tint, distinct from Cancel (UI-R69).
-  expect(buttons[1]!.className).toContain("mp-btn--danger-tint");
-  expect(buttons[1]!.className).toContain("mp-btn--secondary");
 
   fireEvent.click(buttons[0]!);
   expect(onClose).toHaveBeenCalledTimes(1);

@@ -15,8 +15,6 @@ export interface DialogProps {
   footer?: ReactNode;
   labelledBy?: string;
   className?: string;
-  /** UIA-R4: alert-style confirms exit via Cancel/Escape only (stage-i §2.5); defaults to hidden for `mp-dialog-panel--alert`. */
-  hideCloseButton?: boolean;
   headerClassName?: string;
   footerClassName?: string;
   /** @deprecated Dialogs light-dismiss by default; retained for compatibility with older callers. */
@@ -82,7 +80,6 @@ export function Dialog({
   closeDisabled = false,
   labelledBy,
   className = "",
-  hideCloseButton,
   pending = false,
   dirty = false,
   title,
@@ -121,7 +118,7 @@ export function Dialog({
     }
     closedRef.current = true;
     const reduced = isReducedMotionActive();
-    const duration = reduced ? 120 : 154;
+    const duration = reduced ? 120 : 160;
     maskRef.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
       duration,
       easing: MASK_EASING,
@@ -251,8 +248,6 @@ export function Dialog({
 
   if (!open) return null;
 
-  const showCloseButton = !(hideCloseButton ?? className.includes("mp-dialog-panel--alert"));
-
   return createPortal(
     <div
       ref={maskRef}
@@ -289,12 +284,10 @@ export function Dialog({
             <div className="mp-dialog-heading">
               <div id={labelledBy ? undefined : generatedTitleId} className="mp-dialog-title">{title}</div>
             </div>
-            {showCloseButton ? (
-              <button type="button" className="mp-detail-close" aria-label="关闭" disabled={closeDisabled}
-                onClick={requestClose}>
-                <Icon name="x" size={16} />
-              </button>
-            ) : null}
+            <button type="button" className="mp-detail-close" aria-label="关闭" disabled={closeDisabled}
+              onClick={requestClose}>
+              <Icon name="x" size={16} />
+            </button>
           </header>
         ) : null}
         {description ? <div id={generatedDescriptionId} className="mp-dialog-description">{description}</div> : null}

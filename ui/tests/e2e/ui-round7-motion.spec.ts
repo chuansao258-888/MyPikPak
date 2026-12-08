@@ -49,7 +49,7 @@ test("UI-R55 Select first open and shared mask exit are animated", async ({ page
   await expect(list).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __round7MotionLog: { cls: string; duration: unknown }[] })
-    .__round7MotionLog.some((entry) => entry.cls.includes("mp-dialog-mask") && [120, 154].includes(Number(entry.duration))))).toBe(true);
+    .__round7MotionLog.some((entry) => entry.cls.includes("mp-dialog-mask") && [120, 160].includes(Number(entry.duration))))).toBe(true);
 });
 
 test("UI-R55 reduced motion disables chevron transform transitions and quota fill transitions transform", async ({ page }) => {
@@ -75,7 +75,7 @@ test("UI-R55 native DriveDetails close does not swallow an immediate search subm
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __round7MotionLog: { cls: string; duration: unknown }[] })
-    .__round7MotionLog.some((entry) => entry.cls.includes("mp-dialog") && entry.duration === 154))).toBe(true);
+    .__round7MotionLog.some((entry) => entry.cls.includes("mp-dialog") && entry.duration === 160))).toBe(true);
   const searchField = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
   await searchField.focus();
   await searchField.fill("灯塔");

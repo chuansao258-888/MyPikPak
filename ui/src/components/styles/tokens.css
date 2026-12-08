@@ -58,7 +58,7 @@
   --surface-glass-bg: rgb(255 255 255 / clamp(0, calc(0.07 * var(--glass-alpha-scale)), 0.98));
   --surface-toolbar-bg: rgb(255 255 255 / clamp(0, calc(0.04 * var(--glass-alpha-scale)), 0.98));
   --surface-login-bg: rgb(255 255 255 / clamp(0, calc(0.37 * var(--glass-alpha-scale)), 0.98));
-  --surface-card-bg: rgb(255 255 255 / max(0.64, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+  --surface-card-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
   --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.32 * var(--glass-alpha-scale)))));
   --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
   --surface-panel-bg: rgb(255 255 255 / clamp(0, calc(0.23 * var(--glass-alpha-scale)), 0.98));
@@ -237,47 +237,7 @@
     --surface-toolbar-action-border: #1a2230;
     --surface-row-separator: rgba(15, 23, 42, 0.36);
     --surface-highlight-shadow: 0 0 transparent;
-    --surface-wall-image-opacity: 0;
     --fx-specular-display: none;
-  }
-}
-
-/* UIA-R16: the OS high-contrast block above is a bare `:root` (0,1,0), and `shell.css` re-declares
-   most of the same tokens in its own bare `:root` further down the load order — equal specificity,
-   later source, so the OS overrides were silently dropped (the sidebar kept its 0.147 glass alpha and
-   `--surface-content-bg` kept its translucent formula). `html:root` is (0,1,1): it outranks every bare
-   `:root` in a later stylesheet while still losing to every `:root[data-*]` attribute path (0,2,0), so
-   `data-high-contrast` / `data-reduced-transparency` / `data-glass-thin` / `data-wall-tone` keep the
-   precedence they have today, and nothing changes at default (no media query matches). Only the tokens
-   a later bare `:root` re-declares are repeated; `tests/unit/uia-r16-high-contrast-cascade.test.tsx`
-   recomputes that set from the stylesheets and fails when a new one is missed. */
-@media (prefers-contrast: more) {
-  html:root {
-    --color-ink-primary: #0b1017;
-    --color-ink-strong: #0b1017;
-    --color-primary-bg: #004999;
-    --color-primary-hover: #003a7a;
-    --color-primary-press: #002c5c;
-    --surface-glass-bg: #ffffff;
-    --surface-toolbar-bg: var(--surface-glass-bg);
-    --surface-login-bg: var(--surface-glass-bg);
-    --surface-menu-bg: #ffffff;
-    --surface-card-hover-bg: #f1f5f9;
-    --surface-card-selected-bg: #dbeafe;
-    --surface-panel-bg: #ffffff;
-    --surface-content-bg: #ffffff;
-    --surface-secondary-btn-bg: #edf0f5;
-    --surface-secondary-btn-hover: #dce3ec;
-    --surface-secondary-btn-press: #cfd8e4;
-    --surface-backdrop-filter: none;
-    --surface-elevated-bg: #ffffff;
-    --surface-elevated-filter: none;
-    --surface-border-color: #1a2230;
-    --surface-card-border-color: #1a2230;
-    --surface-card-stroke: none;
-    --surface-hair-color: #1a2230;
-    --surface-row-separator: rgba(15, 23, 42, 0.36);
-    --surface-highlight-shadow: 0 0 transparent;
   }
 }
 
@@ -328,7 +288,6 @@
   --surface-toolbar-action-border: #1a2230;
   --surface-row-separator: rgba(15, 23, 42, 0.36);
   --surface-highlight-shadow: 0 0 transparent;
-  --surface-wall-image-opacity: 0;
   --fx-specular-display: none;
 }
 
@@ -355,7 +314,7 @@
 
 /* Forced colors */
 @media (forced-colors: active) {
-  html:root {
+  :root {
     --scrollbar-thumb-bg: ButtonText;
     --scrollbar-thumb-hover-bg: Highlight;
     --scrollbar-thumb-active-bg: Highlight;

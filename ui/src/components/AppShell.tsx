@@ -3,7 +3,6 @@ import { Sidebar, type SidebarNavEntry, type SidebarToolEntry } from "./Sidebar"
 import { Toolbar } from "./Toolbar";
 import { PinnedHeaderSlotProvider, usePinnedHeaderController } from "./PinnedHeaderSlot";
 import { runInterruptibleAnimation } from "./motion";
-import { isWallpaperProtocolSrc } from "./wallpaperCrossOrigin";
 
 function isHiddenInTree(element: HTMLElement): boolean {
   let node: HTMLElement | null = element;
@@ -116,7 +115,7 @@ export function AppShell({
   return (
     <div className="mp-shell" style={wallpaperStyle}>
       <div className="mp-wallpaper" aria-hidden="true">
-        <img className="mp-wallpaper-img" crossOrigin={isWallpaperProtocolSrc(wallpaperSrc) ? "anonymous" : undefined} src={wallpaperSrc} alt="" onError={onWallpaperError} />
+        <img className="mp-wallpaper-img" src={wallpaperSrc} alt="" onError={onWallpaperError} />
       </div>
 
       <div className="mp-shell-layout">

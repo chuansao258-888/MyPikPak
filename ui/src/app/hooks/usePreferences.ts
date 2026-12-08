@@ -5,7 +5,6 @@ import { useSettings, type LiveAppearance, type SettingsPort } from "../../featu
 import { transparencyToGlassAlphaScale } from "../../features/settings";
 import type { AccountPort } from "../../features/account";
 import { zhCN } from "../../locales/zh-CN";
-import { useWallpaperTone } from "./useWallpaperTone";
 
 interface UsePreferencesOptions {
   sessionId: string | undefined;
@@ -121,14 +120,6 @@ export function usePreferences({
       "--wallpaper-filter": `blur(${liveAppearance.blur}px) brightness(${liveAppearance.brightness}%)`,
     } as CSSProperties;
   }, [liveAppearance.blur, liveAppearance.brightness]);
-
-  // UIA-R14: declared after the `--glass-alpha-scale` effect so the tone is resolved against the
-  // glass tier this render actually paints.
-  useWallpaperTone({
-    wallpaperSrc,
-    brightness: liveAppearance.brightness,
-    transparency: liveAppearance.transparency,
-  });
 
   const sidebarFooterItems = useMemo(() => {
     const items: { id: string; label: string; icon: IconName; onSelect: (origin: HTMLElement | null) => void }[] = [];

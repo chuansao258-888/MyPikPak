@@ -86,7 +86,7 @@ export function useLoginMotion(state: LoginState) {
     if (state.phase !== "failed" || state.method?.kind !== "password" || !["auth_denied", "invalid_account_or_password"].includes(state.error?.code ?? "") || lastShake.current === state.launchSeq) return;
     lastShake.current = state.launchSeq;
     if (isReducedMotionActive()) cardRef.current?.animate?.([{ opacity: .8 }, { opacity: 1 }], { duration: 120 });
-    else cardRef.current?.animate?.([0, -6, 6, -4, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    else cardRef.current?.animate?.([0, -6, 6, -6, 6, -6, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300 });
   }, [state.phase, state.method, state.error, state.launchSeq]);
 
   useLayoutEffect(() => {

@@ -25,17 +25,19 @@
 .mp-selection-action-group { display: inline-flex; align-items: center; gap: 2px; }
 
 .mp-selection-bar {
+  clip-path: inset(0 40% round 28px);
   translate: 0 20px;
   opacity: 0;
   visibility: hidden;
-  transition: translate var(--motion-duration-exit) var(--motion-ease-standard), opacity var(--motion-duration-exit) var(--motion-ease-standard), visibility var(--motion-duration-exit) var(--motion-ease-standard);
+  transition: clip-path var(--motion-duration-exit) var(--motion-ease-standard), translate var(--motion-duration-exit) var(--motion-ease-standard), opacity var(--motion-duration-exit) var(--motion-ease-standard), visibility var(--motion-duration-exit) var(--motion-ease-standard);
 }
 
 .mp-selection-bar[data-open="true"] {
+  clip-path: inset(0 round 28px);
   translate: 0 0;
   opacity: 1;
   visibility: visible;
-  transition: translate var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
+  transition: clip-path var(--motion-duration-normal) var(--motion-ease-standard), translate var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .mp-selection-bar > button { opacity: 0; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
@@ -44,12 +46,14 @@
 @media (prefers-reduced-motion: reduce) {
   .mp-selection-bar,
   .mp-selection-bar[data-open="true"] {
+    clip-path: none;
     translate: none;
     transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
   }
 }
 
 :root[data-reduced-motion="true"] .mp-selection-bar {
+  clip-path: none;
   translate: none;
   transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
 }
