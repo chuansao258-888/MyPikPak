@@ -1,13 +1,13 @@
 /* BRN-02: batch rename dialog. Width is capped so a 980 viewport keeps a
-   ≥24 px margin on both sides. */
+   >= 24 px margin on both sides. All colors use theme tokens (UI-R67). */
 .mp-batch-rename {
-  width: min(880px, calc(100vw - 48px));
-  max-width: min(880px, calc(100vw - 48px));
+  width: min(920px, calc(100vw - 48px));
+  max-width: min(920px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
 }
 
 .mp-batch-rename .mp-dialog-body {
-  padding: 16px 20px 4px;
+  padding: 12px 20px 8px;
 }
 
 .mp-batch-desc {
@@ -16,24 +16,47 @@
   font-size: var(--font-size-body);
 }
 
+/* Subtle preset strip without a heavy container box */
 .mp-batch-presets {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-control);
-  background: var(--glass-surface-subtle);
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--surface-hair-color);
 }
 
 .mp-batch-presets-label {
   font-size: var(--font-size-meta);
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.mp-batch-presets-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mp-batch-preset-chip {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-hair-color);
+  background: var(--surface-card-bg);
   color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
+}
+
+.mp-batch-preset-chip:hover {
+  border-color: var(--surface-border-color);
+  color: var(--color-ink-primary);
 }
 
 .mp-batch-row--excluded {
-  opacity: 0.48;
+  opacity: 0.45;
 }
 
 .mp-batch-diff-del {
@@ -69,9 +92,9 @@
 
 .mp-batch-columns {
   display: grid;
-  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
   gap: 16px;
-  min-height: 300px;
+  min-height: 320px;
 }
 
 .mp-batch-rules,
@@ -87,34 +110,55 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .mp-batch-rules-head h3 {
   margin: 0;
   font-size: var(--font-size-body);
   font-weight: 600;
+  color: var(--color-ink-primary);
 }
 
 .mp-batch-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-size-control);
+  font-size: var(--font-size-meta);
   color: var(--color-ink-secondary);
 }
 
-.mp-batch-add-row {
+.mp-batch-check-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 100%;
+}
+
+/* Single neat 5-button row so the 5th button never orphans onto a second line */
+.mp-batch-add-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.mp-batch-add-btn {
+  min-width: 0;
+  padding: 0 6px;
+  height: 30px;
+  gap: 3px;
+  font-size: 12px;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .mp-batch-empty-rules {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
+  padding: 18px 14px;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--surface-hair-color);
   color: var(--color-ink-muted);
   font-size: var(--font-size-meta);
+  text-align: center;
 }
 
 .mp-batch-rule-list {
@@ -123,29 +167,30 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   overflow-y: auto;
 }
 
 .mp-batch-rule {
-  border: 1px solid rgb(15 23 42 / 8%);
+  border: 1px solid var(--surface-hair-color);
   border-radius: var(--radius-control);
-  background: rgb(255 255 255 / 62%);
+  background: var(--surface-card-bg);
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .mp-batch-rule.is-selected {
-  border-color: rgb(0 102 204 / 42%);
+  border-color: var(--color-accent);
 }
 
 .mp-batch-rule.is-invalid {
-  border-color: rgb(204 51 48 / 55%);
+  border-color: var(--color-danger);
 }
 
 .mp-batch-rule-row {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 4px 2px 0;
+  padding: 3px 4px 3px 0;
 }
 
 .mp-batch-rule-title {
@@ -153,12 +198,13 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 6px 8px;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--color-ink-primary);
   font: inherit;
+  font-size: var(--font-size-control);
   text-align: left;
   cursor: pointer;
 }
@@ -168,11 +214,13 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgb(0 102 204 / 12%);
-  color: var(--color-accent-text);
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
   font-size: 11px;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .mp-batch-rule-flag,
@@ -193,9 +241,9 @@
 .mp-batch-rule-editor {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
-  border-top: 1px solid rgb(15 23 42 / 6%);
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid var(--surface-hair-color);
 }
 
 .mp-batch-field {
@@ -204,7 +252,7 @@
   gap: 4px;
   flex: 1 1 120px;
   min-width: 0;
-  font-size: var(--font-size-control);
+  font-size: var(--font-size-meta);
   color: var(--color-ink-secondary);
 }
 
@@ -214,26 +262,17 @@
   flex: 1 1 auto;
 }
 
-.mp-batch-radios {
+.mp-batch-segment-field {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
   flex: 1 1 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: var(--font-size-control);
 }
 
-.mp-batch-radios legend {
-  padding: 0;
+.mp-batch-segment-label {
+  font-size: var(--font-size-meta);
   color: var(--color-ink-secondary);
-}
-
-.mp-batch-radios label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .mp-batch-preview-scroll {
@@ -241,9 +280,9 @@
   min-height: 0;
   max-height: 46vh;
   overflow: auto;
-  border: 1px solid rgb(15 23 42 / 8%);
+  border: 1px solid var(--surface-hair-color);
   border-radius: var(--radius-control);
-  background: rgb(255 255 255 / 62%);
+  background: var(--surface-card-bg);
 }
 
 .mp-batch-grid {
@@ -257,42 +296,61 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 8px;
+  padding: 9px 10px;
   text-align: left;
   font-weight: 600;
   color: var(--color-ink-secondary);
-  background: rgb(246 248 251 / 96%);
-  border-bottom: 1px solid rgb(15 23 42 / 8%);
+  background: var(--surface-elevated-bg, var(--surface-card-bg));
+  border-bottom: 1px solid var(--surface-hair-color);
 }
 
 .mp-batch-grid td {
-  padding: 6px 8px;
-  border-bottom: 1px solid rgb(15 23 42 / 5%);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--surface-hair-color);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
 }
 
+.mp-batch-grid tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .mp-batch-row {
-  background: rgb(255 255 255 / 32%);
+  background: transparent;
 }
 
 .mp-batch-row > td {
   background: transparent;
 }
 
-.mp-batch-grid th:nth-child(1) { width: 74px; }
-.mp-batch-grid th:nth-child(4) { width: 34%; }
+.mp-batch-grid th:nth-child(1) { width: 96px; }
+.mp-batch-grid th:nth-child(4) { width: 22%; }
 
 .mp-batch-order-cell {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
 
+.mp-batch-order {
+  min-width: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-secondary);
+}
+
+/* Reveal reorder buttons on hover/focus to reduce visual clutter */
 .mp-batch-order-actions {
   display: inline-flex;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-batch-row:hover .mp-batch-order-actions,
+.mp-batch-row:focus-within .mp-batch-order-actions {
+  opacity: 1;
 }
 
 .mp-batch-row--error .mp-batch-status-cell { color: var(--color-danger-text); }
@@ -368,7 +426,7 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius-control);
-  background: rgb(204 51 48 / 6%);
+  background: var(--color-danger-tint);
 }
 
 .mp-batch-failed-name {

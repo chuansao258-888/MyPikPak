@@ -1,4 +1,4 @@
-import { Button, Icon } from "../../../components";
+import { Button, Checkbox, Icon } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { ruleSummary, type RenameRule, type RenameRuleKind } from "../domain/rules";
 import { RuleEditor } from "./RuleEditor";
@@ -33,15 +33,17 @@ export function RuleList({
     <section className="mp-batch-rules" aria-label={t.rulesLabel}>
       <header className="mp-batch-rules-head">
         <h3>{t.rulesLabel}</h3>
-        <label className="mp-batch-check">
-          <input type="checkbox" checked={keepExtension} onChange={(event) => onKeepExtension(event.target.checked)} />
-          <span>{t.keepExtensionLabel}</span>
-        </label>
+        <Checkbox
+          label={t.keepExtensionLabel}
+          checked={keepExtension}
+          onChange={onKeepExtension}
+          className="mp-batch-check"
+        />
       </header>
       <div className="mp-batch-add-row">
         {ADD_ORDER.map((item) => (
-          <Button key={item.kind} variant="secondary" size="sm" onClick={() => onAdd(item.kind)}>
-            <Icon name="plus" size={14} />
+          <Button key={item.kind} variant="secondary" size="sm" className="mp-batch-add-btn" onClick={() => onAdd(item.kind)}>
+            <Icon name="plus" size={12} />
             <span>{item.label}</span>
           </Button>
         ))}

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   EmptyState,
+  FilterChips,
   FolderPickerDialog,
+  Icon,
+  IconButton,
   InlineNotice,
   PageHeader,
   ProgressBar,
@@ -23,6 +26,16 @@ import "./duplicates.css";
 
 const t = zhCN.duplicates;
 const PAGE_STEP = 40;
+
+const CATEGORY_CHIPS: readonly { value: DuplicateCategory | ""; label: string }[] = [
+  { value: "", label: t.allCategories },
+  { value: "video", label: t.categoryVideo },
+  { value: "image", label: t.categoryImage },
+  { value: "audio", label: t.categoryAudio },
+  { value: "doc", label: t.categoryDoc },
+  { value: "archive", label: t.categoryArchive },
+  { value: "other", label: t.categoryOther },
+];
 
 const duplicateGroupKey = (group: { contentHash: string; sizeBytes: number }) => `${group.contentHash}:${group.sizeBytes}`;
 const EMPTY_GROUPS: readonly DuplicateGroup[] = [];
@@ -112,7 +125,6 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       setManualKeep((prev) => ({ ...prev, [key]: currentKeep.filter((id) => id !== entryId) }));
       return;
     }
-    // 2-entry group: single click swaps the kept copy immediately; 3+ entries allow multi-keep.
     if (group.entries.length === 2) {
       setManualKeep((prev) => ({ ...prev, [key]: [...new Set([...protectedIds, entryId])] }));
     } else {
@@ -146,39 +158,57 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
     : null;
 
   return (
-    <section className="mp-duplicates-page" aria-label={t.title}>
+    <section className="mp-duplicates-page mp-page" aria-label={t.title}>
       <PageHeader
         title={t.title}
-        leading={<Button variant="ghost" onClick={onBack}>{t.back}</Button>}
+        leading={
+          <IconButton label={t.back} className="mp-files-back-btn mp-lit mp-press" onClick={onBack}>
+            <Icon name="chevron-left" size={16} />
+          </IconButton>
+        }
         meta={scopeLabel}
         tools={
           <div className="mp-duplicates-header-actions">
             {groups.length > 1 ? (
               <Button
-                variant="secondary"
+                variant="glass"
                 size="sm"
                 onClick={() => setSkippedGroups(allIncluded ? new Set(groups.map(duplicateGroupKey)) : new Set())}
               >
                 {allIncluded ? t.clearAllGroups : t.selectAllGroups}
               </Button>
             ) : null}
-            <Button variant="secondary" size="sm" disabled={query.loading} onClick={query.reload}>
-              {t.rescan}
-            </Button>
+            <IconButton label={t.rescan} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
+              <Icon name="refresh" size={16} />
+            </IconButton>
           </div>
         }
-      />
-
-      <DuplicatesToolbar
-        scope={viewScope}
-        folderScope={initialFolderScopeRef.current}
-        onScope={(next) => { setViewScope(next); setVisibleLimit(PAGE_STEP); }}
-        category={category}
-        onCategory={(value) => { setCategory(value as DuplicateCategory | ""); setVisibleLimit(PAGE_STEP); }}
-        minSize={minSize}
-        onMinSize={(next) => { setMinSize(next); setVisibleLimit(PAGE_STEP); }}
-        strategy={strategy}
-        onStrategy={(next) => { setStrategy(next); if (next === "preferred-folder") setFolderPickerOpen(true); }}
+        filters={
+          <FilterChips ariaLabel={t.categoryLabel}>
+            {CATEGORY_CHIPS.map((chip) => (
+              <button
+                key={chip.value || "all"}
+                type="button"
+                className="mp-filter-chip"
+                aria-pressed={category === chip.value}
+                onClick={() => { setCategory(chip.value); setVisibleLimit(PAGE_STEP); }}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </FilterChips>
+        }
+        controls={
+          <DuplicatesToolbar
+            scope={viewScope}
+            folderScope={initialFolderScopeRef.current}
+            onScope={(next) => { setViewScope(next); setVisibleLimit(PAGE_STEP); }}
+            minSize={minSize}
+            onMinSize={(next) => { setMinSize(next); setVisibleLimit(PAGE_STEP); }}
+            strategy={strategy}
+            onStrategy={(next) => { setStrategy(next); if (next === "preferred-folder") setFolderPickerOpen(true); }}
+          />
+        }
       />
 
       {strategy === "preferred-folder" && preferredFolder ? (
@@ -242,7 +272,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
           })}
           {groups.length > visibleLimit ? (
             <div className="mp-duplicates-load-more">
-              <Button variant="secondary" onClick={() => setVisibleLimit((n) => n + PAGE_STEP)}>
+              <Button variant="glass" onClick={() => setVisibleLimit((n) => n + PAGE_STEP)}>
                 {t.loadMore(groups.length - visibleLimit)}
               </Button>
             </div>
@@ -272,7 +302,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       ) : null}
 
       {deleteIds.length || cleanup.progress ? (
-        <div className="mp-duplicates-cleanup-bar">
+        <div className="mp-duplicates-cleanup-bar mp-glass mp-lit">
           <div className="mp-duplicates-cleanup-info">
             <span>{t.cleanupBar(deleteIds.length, formatByteSize(deleteBytes, "file", "", { compact: true }))}</span>
             {cleanup.progress && progressLabel ? (

@@ -306,6 +306,12 @@ export function App({
         clipboardSharePrefill={clipboard.shareCodePrefill}
         canDownload={Boolean(transferPort && canDownload)}
         onNavigate={setActivePage}
+        onClearSearch={() => {
+          const shouldResetRoot = currentFilesFolderId !== null || filesSearchOrigin !== null;
+          setFilesSearchOrigin(null);
+          if (shouldResetRoot) filesNav.setRootResetSignal((n) => n + 1);
+          setActivePage("files");
+        }}
         onRegisterSidebarSearchClear={registerSidebarSearchClear}
         onOpenFolder={(folderId, folderName) => {
           setFilesSearchOrigin({ folderId });

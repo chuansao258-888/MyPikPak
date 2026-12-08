@@ -50,7 +50,9 @@ describe("duplicate finder UI", () => {
   it("dup_05_empty_state", async () => { renderView(port({ find: vi.fn(async () => result([])) })); expect(await screen.findByText("没有找到重复文件")).toBeVisible(); });
   it("dup_06_manual_choice_survives_strategy_change", async () => {
     renderView(port({ find: vi.fn(async () => result([group([entry("a"), entry("b")])])) })); const rows = await screen.findAllByRole("button", { name: "保留这一份" });
-    fireEvent.click(rows[1]!); fireEvent.change(screen.getByLabelText("保留策略"), { target: { value: "newest" } });
+    fireEvent.click(rows[1]!);
+    fireEvent.click(screen.getByRole("combobox", { name: "保留策略" }));
+    fireEvent.click(await screen.findByRole("option", { name: "最近上传" }));
     expect(rows[1]).toHaveAttribute("aria-pressed", "true"); expect(screen.getByText(/已标记 1 个/)).toBeVisible();
   });
   it("dup_07_reverify_drops_changed_items", async () => {
@@ -110,7 +112,7 @@ describe("duplicate finder UI", () => {
   it("dup_08_error_keeps_results", async () => {
     const p = port({ find: vi.fn().mockResolvedValueOnce(result()).mockRejectedValueOnce(new Error("offline")) });
     const view = renderView(p); expect(await screen.findByText("remove")).toBeVisible();
-    fireEvent.change(screen.getByLabelText("类型"), { target: { value: "image" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "类型" })).getByRole("button", { name: "图片" }));
     expect(await screen.findByText("查找重复文件失败")).toBeVisible(); expect(screen.getByText("remove")).toBeVisible();
     view.unmount();
   });

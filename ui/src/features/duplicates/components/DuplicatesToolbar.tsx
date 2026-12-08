@@ -1,23 +1,14 @@
+import { useId } from "react";
+import { SegmentedControl, Select } from "../../../components";
 import type { DuplicateScope, KeepStrategy } from "../../../domain/duplicates";
 import { zhCN } from "../../../locales/zh-CN";
 
 const t = zhCN.duplicates;
 
-const categoryOptions = [
-  ["video", t.categoryVideo],
-  ["image", t.categoryImage],
-  ["audio", t.categoryAudio],
-  ["doc", t.categoryDoc],
-  ["archive", t.categoryArchive],
-  ["other", t.categoryOther],
-] as const;
-
 export function DuplicatesToolbar({
   scope,
   folderScope,
   onScope,
-  category,
-  onCategory,
   minSize,
   onMinSize,
   strategy,
@@ -26,67 +17,49 @@ export function DuplicatesToolbar({
   scope: DuplicateScope;
   folderScope: DuplicateScope | null;
   onScope: (scope: DuplicateScope) => void;
-  category: string;
-  onCategory: (value: string) => void;
   minSize: number;
   onMinSize: (value: number) => void;
   strategy: KeepStrategy;
   onStrategy: (value: KeepStrategy) => void;
 }) {
+  const minSizeId = useId();
+  const strategyId = useId();
+
   return (
-    <div className="mp-duplicates-toolbar" aria-label={t.filterAriaLabel}>
-      <div className="mp-duplicates-toolbar-group">
-        {folderScope ? (
-          <div className="mp-duplicates-seg" role="group" aria-label={t.scopeLabel}>
-            <button
-              type="button"
-              className={scope.kind === "folder" ? "is-active" : ""}
-              aria-pressed={scope.kind === "folder"}
-              onClick={() => onScope(folderScope)}
-            >
-              {t.currentFolder}
-            </button>
-            <button
-              type="button"
-              className={scope.kind === "all" ? "is-active" : ""}
-              aria-pressed={scope.kind === "all"}
-              onClick={() => onScope({ kind: "all" })}
-            >
-              {t.scopeAll}
-            </button>
-          </div>
-        ) : null}
-        <label className="mp-duplicates-field">
-          <span>{t.categoryLabel}</span>
-          <select value={category} onChange={(e) => onCategory(e.target.value)}>
-            <option value="">{t.allCategories}</option>
-            {categoryOptions.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="mp-duplicates-field">
-          <span>{t.minSizeLabel}</span>
-          <select value={minSize} onChange={(e) => onMinSize(Number(e.target.value))}>
-            <option value={0}>{t.minSizeUnlimited}</option>
-            <option value={1_048_576}>1 MB</option>
-            <option value={10_485_760}>10 MB</option>
-            <option value={104_857_600}>100 MB</option>
-            <option value={1_073_741_824}>1 GB</option>
-          </select>
-        </label>
-      </div>
-      <div className="mp-duplicates-toolbar-group">
-        <label className="mp-duplicates-field">
-          <span>{t.strategyLabel}</span>
-          <select value={strategy} onChange={(e) => onStrategy(e.target.value as KeepStrategy)}>
+    <div className="mp-duplicates-controls" aria-label={t.filterAriaLabel}>
+      {folderScope ? (
+        <SegmentedControl
+          className="mp-lit"
+          ariaLabel={t.scopeLabel}
+          value={scope.kind === "folder" ? "folder" : "all"}
+          onChange={(next) => onScope(next === "folder" ? folderScope : { kind: "all" })}
+          options={[
+            { value: "folder", label: t.currentFolder },
+            { value: "all", label: t.scopeAll },
+          ]}
+        />
+      ) : null}
+      <div className="mp-duplicates-selects">
+        <div className="mp-duplicates-select-field">
+          <label htmlFor={minSizeId}>{t.minSizeLabel}</label>
+          <Select id={minSizeId} value={String(minSize)} onChange={(val) => onMinSize(Number(val))}>
+            <option value="0">{t.minSizeUnlimited}</option>
+            <option value="1048576">1 MB</option>
+            <option value="10485760">10 MB</option>
+            <option value="104857600">100 MB</option>
+            <option value="1073741824">1 GB</option>
+          </Select>
+        </div>
+        <div className="mp-duplicates-select-field">
+          <label htmlFor={strategyId}>{t.strategyLabel}</label>
+          <Select id={strategyId} value={strategy} onChange={(val) => onStrategy(val as KeepStrategy)}>
             <option value="oldest">{t.strategyOldest}</option>
             <option value="newest">{t.strategyNewest}</option>
             <option value="shortest-path">{t.strategyShortestPath}</option>
             <option value="preferred-folder">{t.strategyPreferredFolder}</option>
             <option value="clean-name">{t.strategyCleanName}</option>
-          </select>
-        </label>
+          </Select>
+        </div>
       </div>
     </div>
   );

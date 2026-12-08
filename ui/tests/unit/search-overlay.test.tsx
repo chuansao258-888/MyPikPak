@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { SearchOverlay, SearchToolbarField } from "../../src/features/search";
+import { useSearchWorkspace } from "../../src/features/search/hooks/useSearchWorkspace";
 
 function makeAnchor(): HTMLElement {
   const element = document.createElement("div");
@@ -122,5 +123,41 @@ describe("search toolbar field and in-place overlay (M7-D03, M7-AC-06)", () => {
     expect(screen.getByText("查看分享码")).toBeInTheDocument();
     fireEvent.click(subtitle.closest("button")!);
     expect(onOpenShareCode).toHaveBeenCalledTimes(1);
+  });
+
+  it("clearing search returns to All Files root from both search results and a folder opened from search", () => {
+    const onNavigate = vi.fn();
+    const onClearSearch = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ activePage }: { activePage: string }) => useSearchWorkspace({
+        activePage,
+        onNavigate,
+        onClearSearch,
+        onOpenFolder: vi.fn(),
+        sessionId: "s1",
+      }),
+      { initialProps: { activePage: "files" } },
+    );
+
+    // Unsubmitted draft on another page: clear only resets the draft.
+    rerender({ activePage: "collections" });
+    act(() => result.current.setSearchDraft("draft"));
+    act(() => result.current.clearSearchDraft());
+    expect(result.current.searchDraft).toBe("");
+    expect(onClearSearch).not.toHaveBeenCalled();
+
+    // Submitted search: clearing from search results triggers onClearSearch.
+    act(() => result.current.submitSearch("海边", null));
+    rerender({ activePage: "search" });
+    act(() => result.current.clearSearchDraft());
+    expect(onClearSearch).toHaveBeenCalledTimes(1);
+
+    // Opened a folder from search results (activePage is now "files", searchQuery still set):
+    // clearing still triggers onClearSearch so Files resets back to root.
+    act(() => result.current.submitSearch("旅行", null));
+    rerender({ activePage: "files" });
+    act(() => result.current.clearSearchDraft());
+    expect(onClearSearch).toHaveBeenCalledTimes(2);
+    expect(result.current.searchQuery).toBeNull();
   });
 });

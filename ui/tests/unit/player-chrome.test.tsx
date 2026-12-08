@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -110,7 +110,7 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     const { opened, playbackPort, playerPort } = createChromePorts({ omitInitialState: true });
     render(<PlayerPage port={playbackPort} playerPort={playerPort} entryId="e-1" sessionId="s1" initialOpened={{ ...opened, volume: 37, muted: false }} />);
     fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
-    await waitFor(() => expect(screen.getByRole("slider", { name: "音量" })).toHaveValue("37"));
+    await waitFor(() => expect(within(screen.getByRole("tabpanel", { name: "声音" })).getByRole("slider", { name: "音量" })).toHaveValue("37"));
   });
   it("player opens for video and audio and not for images", async () => {
     for (const cat of ["video", "audio", "image"] as const) {
@@ -187,7 +187,7 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     expect(rateBtn).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "播放设置" }));
-    expect(screen.getByRole("slider", { name: "音量" })).toBeDisabled();
+    expect(within(screen.getByRole("tabpanel", { name: "声音" })).getByRole("slider", { name: "音量" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "静音" })).toBeDisabled();
   });
 

@@ -18,6 +18,7 @@ interface SearchShellProps {
   shareResolve?: (input: { shareCode: string; passcode?: string | null; expectedSessionId: string }) => Promise<ShareResolveOutcome>;
   canDownload: boolean;
   onNavigate: (page: SearchNavigationTarget) => void;
+  onClearSearch?: () => void;
   onRegisterSidebarSearchClear?: (clear: () => void) => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   onOpenLocation?: (hit: import("../state/types").SearchHit) => void;
@@ -64,6 +65,7 @@ export function SearchShell({
   shareResolve,
   canDownload,
   onNavigate,
+  onClearSearch,
   onRegisterSidebarSearchClear,
   onOpenFolder,
   onOpenLocation,
@@ -95,6 +97,7 @@ export function SearchShell({
   const workspace = useSearchWorkspace({
     activePage,
     onNavigate,
+    onClearSearch,
     onOpenFolder,
     searchPort,
     sessionId,

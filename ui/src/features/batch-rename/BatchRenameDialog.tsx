@@ -75,15 +75,17 @@ function DraftView({
         {draft.indexUnavailable ? <InlineNotice tone="warning" message={t.indexUnavailable} /> : null}
         <div className="mp-batch-presets" role="group" aria-label={t.presetsLabel}>
           <span className="mp-batch-presets-label">{t.presetsLabel}</span>
-          <Button variant="secondary" size="sm" onClick={() => setSelectedRuleId(draft.applyPreset("clear-brackets"))}>
-            {t.presetClearBrackets}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => setSelectedRuleId(draft.applyPreset("episode-number"))}>
-            {t.presetEpisodeNumber}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => setSelectedRuleId(draft.applyPreset("find-replace"))}>
-            {t.presetFindReplace}
-          </Button>
+          <div className="mp-batch-presets-list">
+            <Button variant="ghost" size="sm" className="mp-batch-preset-chip" onClick={() => setSelectedRuleId(draft.applyPreset("clear-brackets"))}>
+              {t.presetClearBrackets}
+            </Button>
+            <Button variant="ghost" size="sm" className="mp-batch-preset-chip" onClick={() => setSelectedRuleId(draft.applyPreset("episode-number"))}>
+              {t.presetEpisodeNumber}
+            </Button>
+            <Button variant="ghost" size="sm" className="mp-batch-preset-chip" onClick={() => setSelectedRuleId(draft.applyPreset("find-replace"))}>
+              {t.presetFindReplace}
+            </Button>
+          </div>
         </div>
         <div className="mp-batch-columns">
           <RuleList rules={draft.rules} issues={draft.ruleIssues} selectedId={selectedRuleId}

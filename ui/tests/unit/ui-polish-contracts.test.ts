@@ -135,3 +135,26 @@ it("mo_01_css_uses_motion_tokens", () => {
   expect(viewerCss).toMatch(/\/\* VWR-B04 requires an exact 120 ms cross-fade and image entrance\. \*\/\r?\n  transition: opacity 120ms var\(--motion-ease-standard\);/);
   expect(viewerCss).toContain("animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;");
 });
+
+it("ru_03_features_reuse_shared_form_controls", () => {
+  // Shrink-only legacy allowlist: never add new feature files here.
+  // All new/updated feature views must reuse shared Select / Checkbox / Radio / SegmentedControl.
+  const legacyAllowlist = new Set([
+    "features/collections/components/CollectionMoveDialog.tsx",
+    "features/collections/components/CollectionPageHeader.tsx",
+    "features/collections/components/CollectionPickerDialog.tsx",
+    "features/settings/sections/ProxySection.tsx",
+  ]);
+  const rawControlPattern = /<select\b|type\s*=\s*["'](?:checkbox|radio)["']/;
+  const featureFiles = filesUnder(path.join(sourceRoot, "features"), ".tsx");
+  const violations: string[] = [];
+  for (const file of featureFiles) {
+    const relativeFile = path.relative(sourceRoot, file).replaceAll("\\", "/");
+    if (legacyAllowlist.has(relativeFile)) continue;
+    const source = readFileSync(file, "utf8");
+    if (rawControlPattern.test(source)) {
+      violations.push(relativeFile);
+    }
+  }
+  expect(violations, "Feature views must reuse shared Select/Checkbox/Radio/SegmentedControl instead of raw form controls").toEqual([]);
+});

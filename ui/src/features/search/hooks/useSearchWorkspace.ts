@@ -21,6 +21,7 @@ export type SearchNavigationTarget =
 interface UseSearchWorkspaceOptions {
   activePage: string;
   onNavigate: (page: SearchNavigationTarget) => void;
+  onClearSearch?: () => void;
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   searchPort?: SearchPort;
   sessionId?: string;
@@ -30,6 +31,7 @@ interface UseSearchWorkspaceOptions {
 export function useSearchWorkspace({
   activePage,
   onNavigate,
+  onClearSearch,
   onOpenFolder,
   searchPort,
   sessionId,
@@ -192,11 +194,18 @@ export function useSearchWorkspace({
   }, [bumpSearchQuery, displayModes]);
 
   const clearSearchDraft = useCallback(() => {
+    const hadSearch = activePage === "search" || searchQuery !== null;
     setSearchDraft("");
     setSearchFilter(null);
     setSearchQuery(null);
-    if (activePage === "search") onNavigate("files");
-  }, [activePage, onNavigate]);
+    if (hadSearch) {
+      if (onClearSearch) {
+        onClearSearch();
+      } else if (activePage === "search") {
+        onNavigate("files");
+      }
+    }
+  }, [activePage, onClearSearch, onNavigate, searchQuery]);
 
   const clearSearchForSidebarNavigation = useCallback(() => {
     if (!searchDraft && !searchQuery && !overlayOpen) return;

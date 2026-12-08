@@ -1,4 +1,4 @@
-import { Input } from "../../../components";
+import { Checkbox, Input, SegmentedControl } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { RenameRule } from "../domain/rules";
 
@@ -24,27 +24,38 @@ export function RuleEditor({ rule, issue, onChange }: RuleEditorProps) {
             <span>{t.replaceWithLabel}</span>
             <Input value={rule.replacement} onChange={(event) => onChange({ replacement: event.target.value })} />
           </label>
-          <label className="mp-batch-check">
-            <input type="checkbox" checked={rule.regex} onChange={(event) => onChange({ regex: event.target.checked })} />
-            <span>{t.regexLabel}</span>
-          </label>
-          <label className="mp-batch-check">
-            <input type="checkbox" checked={rule.caseSensitive}
-              onChange={(event) => onChange({ caseSensitive: event.target.checked })} />
-            <span>{t.caseSensitiveLabel}</span>
-          </label>
+          <div className="mp-batch-check-row">
+            <Checkbox
+              label={t.regexLabel}
+              checked={rule.regex}
+              onChange={(regex) => onChange({ regex })}
+              className="mp-batch-check"
+            />
+            <Checkbox
+              label={t.caseSensitiveLabel}
+              checked={rule.caseSensitive}
+              onChange={(caseSensitive) => onChange({ caseSensitive })}
+              className="mp-batch-check"
+            />
+          </div>
         </>
       ) : null}
 
       {rule.kind === "add" ? (
         <>
-          <fieldset className="mp-batch-radios">
-            <legend>{t.positionLabel}</legend>
-            <label><input type="radio" name={`${rule.id}-position`} checked={rule.position === "prefix"}
-              onChange={() => onChange({ position: "prefix" })} />{t.prefixLabel}</label>
-            <label><input type="radio" name={`${rule.id}-position`} checked={rule.position === "suffix"}
-              onChange={() => onChange({ position: "suffix" })} />{t.suffixLabel}</label>
-          </fieldset>
+          <div className="mp-batch-segment-field">
+            <span className="mp-batch-segment-label">{t.positionLabel}</span>
+            <SegmentedControl
+              className="mp-lit"
+              ariaLabel={t.positionLabel}
+              value={rule.position}
+              onChange={(position) => onChange({ position })}
+              options={[
+                { value: "prefix", label: t.prefixLabel },
+                { value: "suffix", label: t.suffixLabel },
+              ]}
+            />
+          </div>
           <label className="mp-batch-field">
             <span>{t.textLabel}</span>
             <Input value={rule.text} onChange={(event) => onChange({ text: event.target.value })} />
@@ -76,15 +87,20 @@ export function RuleEditor({ rule, issue, onChange }: RuleEditorProps) {
 
       {rule.kind === "delete" ? (
         <>
-          <fieldset className="mp-batch-radios">
-            <legend>{t.deleteModeLabel}</legend>
-            <label><input type="radio" name={`${rule.id}-delete`} checked={rule.mode === "start"}
-              onChange={() => onChange({ mode: "start" })} />{t.deleteStartLabel}</label>
-            <label><input type="radio" name={`${rule.id}-delete`} checked={rule.mode === "end"}
-              onChange={() => onChange({ mode: "end" })} />{t.deleteEndLabel}</label>
-            <label><input type="radio" name={`${rule.id}-delete`} checked={rule.mode === "brackets"}
-              onChange={() => onChange({ mode: "brackets" })} />{t.deleteBracketsLabel}</label>
-          </fieldset>
+          <div className="mp-batch-segment-field">
+            <span className="mp-batch-segment-label">{t.deleteModeLabel}</span>
+            <SegmentedControl
+              className="mp-lit"
+              ariaLabel={t.deleteModeLabel}
+              value={rule.mode}
+              onChange={(mode) => onChange({ mode })}
+              options={[
+                { value: "start", label: t.deleteStartLabel },
+                { value: "end", label: t.deleteEndLabel },
+                { value: "brackets", label: t.deleteBracketsLabel },
+              ]}
+            />
+          </div>
           {rule.mode !== "brackets" ? (
             <label className="mp-batch-field">
               <span>{t.countLabel}</span>
@@ -96,15 +112,20 @@ export function RuleEditor({ rule, issue, onChange }: RuleEditorProps) {
       ) : null}
 
       {rule.kind === "case" ? (
-        <fieldset className="mp-batch-radios">
-          <legend>{t.caseModeLabel}</legend>
-          <label><input type="radio" name={`${rule.id}-case`} checked={rule.mode === "upper"}
-            onChange={() => onChange({ mode: "upper" })} />{t.upperLabel}</label>
-          <label><input type="radio" name={`${rule.id}-case`} checked={rule.mode === "lower"}
-            onChange={() => onChange({ mode: "lower" })} />{t.lowerLabel}</label>
-          <label><input type="radio" name={`${rule.id}-case`} checked={rule.mode === "capitalize"}
-            onChange={() => onChange({ mode: "capitalize" })} />{t.capitalizeLabel}</label>
-        </fieldset>
+        <div className="mp-batch-segment-field">
+          <span className="mp-batch-segment-label">{t.caseModeLabel}</span>
+          <SegmentedControl
+            className="mp-lit"
+            ariaLabel={t.caseModeLabel}
+            value={rule.mode}
+            onChange={(mode) => onChange({ mode })}
+            options={[
+              { value: "upper", label: t.upperLabel },
+              { value: "lower", label: t.lowerLabel },
+              { value: "capitalize", label: t.capitalizeLabel },
+            ]}
+          />
+        </div>
       ) : null}
 
       {issue ? <p className="mp-batch-rule-error" role="alert">{issue}</p> : null}
