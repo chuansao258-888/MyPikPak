@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.6-beta.1] - 2026-12-08
+
+### Added
+
+- Redacted `libmpv` playback diagnostics in the local rolling log: records stream host (`scheme://host` only, never path/query/tokens), start position, `file_loaded`, `playback_restart`, `end_file` reason/error codes, and `paused_for_cache` buffering stalls.
+
 ## [0.6.5-beta.1] - 2026-12-08
 
 ### Fixed

@@ -6,6 +6,12 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## [未发布]
 
+## [0.6.6-beta.1] - 2026-12-08
+
+### 新增
+
+- 将 `libmpv` 播放器核心事件接入本地诊断日志：记录脱敏视频流主机名（仅 `scheme://host`，绝不含路径与签名参数）、起播位置、`file_loaded`、`playback_restart`、`end_file` 原因与错误码，以及 `paused_for_cache` 缓冲卡顿状态。
+
 ## [0.6.5-beta.1] - 2026-12-08
 
 ### 修复
