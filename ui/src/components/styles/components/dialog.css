@@ -33,9 +33,6 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgb(25 42 65 / 18%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
 .mp-dialog-panel {
@@ -298,20 +295,6 @@
   align-self: flex-start;
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .mp-dialog-mask {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: rgb(25 42 65 / 32%);
-  }
-}
-
-:root[data-reduced-transparency="true"] .mp-dialog-mask {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgb(25 42 65 / 32%);
-}
-
 .mp-upload-confirm,
 .mp-upload-remove {
   width: min(620px, calc(100vw - 40px));
@@ -426,9 +409,9 @@
   box-shadow: var(--surface-elevated-shadow);
 }
 
-/* Prototype backdrop: a very light veil with blur, not a dark tint */
+/* UIA-R5: darkened veil with blur so the modal reads as a layer above the page. */
 .mp-dialog-mask {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(15, 23, 42, 0.22);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }

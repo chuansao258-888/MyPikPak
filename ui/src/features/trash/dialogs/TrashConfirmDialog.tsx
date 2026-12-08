@@ -18,7 +18,7 @@ export function TrashConfirmDialog({ confirm, onSubmit, onClose }: TrashConfirmD
       </h2>}
       footer={<>
         <Button variant="secondary" data-dialog-cancel>{zhCN.files.cancelLabel}</Button>
-        <Button variant="secondary" onClick={onSubmit}>
+        <Button variant="secondary" className="mp-btn--danger-tint" onClick={onSubmit}>
           {confirm.mode === "delete_selected" ? zhCN.trash.confirmPermanentDeleteLabel : zhCN.trash.confirmEmptyLabel}
         </Button>
       </>}

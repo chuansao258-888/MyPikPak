@@ -101,11 +101,12 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-accent);
+  color: var(--color-accent-link);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .mp-detail-link:hover,
@@ -127,8 +128,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-accent);
-  text-decoration: none;
+  color: var(--color-accent-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .mp-detail-copy-btn {

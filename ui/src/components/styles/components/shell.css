@@ -403,7 +403,7 @@ a:focus-visible,
   --tint-folder: #e3f1f6;
   --hue-folder: #1f7fa3;
   --color-ok-icon: #1f8a5b;
-  --surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+  --surface-content-bg: rgb(255 255 255 / max(0.64, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
   --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
 }
 
@@ -413,7 +413,7 @@ a:focus-visible,
   --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
   --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
   --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
-  --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
+  --glass-el-alpha: max(0.64, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
 }
 /* OS high-contrast / forced-colors: elevated surfaces drop glass blur (matches the
    token overrides; declared after the default elevation so source order wins). */
