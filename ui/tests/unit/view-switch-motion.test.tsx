@@ -349,6 +349,12 @@ describe("UI-R68c cross-scope view switching", () => {
     await screen.findByRole("option", { name: /说明\.txt/ });
     expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
     expect(findViewSwitchCalls(calls)).toHaveLength(0);
+    // Horizontal collection navigation still runs the 140ms slide-in transition.
+    const horizontalNavCalls = calls.filter(
+      (call) => call.options.duration === 140
+        && call.keyframes.some((frame) => frame.transform === "translateX(0)"),
+    );
+    expect(horizontalNavCalls).toHaveLength(1);
 
     calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "网格视图" }));

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CollectionsPort } from "../../src/domain/collections";
 import type { DriveEntry } from "../../src/domain/drive";
 import { CollectionImportHost } from "../../src/features/collections/components/import/CollectionImportHost";
-import type { DriveListInput, DriveListOutput } from "../../src/features/collections/components/import/useImportBrowser";
+import type { DriveListInput, DriveListOutput, ImportSearchInput, ImportSearchOutput } from "../../src/features/collections/components/import/useImportBrowser";
 
 const entry = (id: string, name = id, kind: DriveEntry["kind"] = "file"): DriveEntry => ({
   id, name, kind, category: kind === "folder" ? "folder" : "video", sizeBytes: 1024, modifiedAt: null, starred: false,
@@ -17,10 +17,11 @@ const deferred = <T,>() => {
 };
 
 function Harness({
-  listDirectory, memberships = [], write, sessionId = "session-a", onImported = vi.fn(),
+  listDirectory, searchDrive, memberships = [], write, sessionId = "session-a", onImported = vi.fn(),
   membershipQuery = vi.fn(async () => memberships),
 }: {
   listDirectory: (input: DriveListInput) => Promise<DriveListOutput>;
+  searchDrive?: (input: ImportSearchInput) => Promise<ImportSearchOutput>;
   memberships?: { entryId: string; collectionIds: string[] }[];
   write?: CollectionsPort["setMemberships"];
   sessionId?: string;
@@ -41,7 +42,7 @@ function Harness({
   const publishFeedback = (message: string, _icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => { setFeedback(message); setFeedbackAction(action ?? null); };
   return <>
     <button ref={trigger} onClick={() => setOpen(true)}>导入…</button>
-    <CollectionImportHost open={open} port={port} listDirectory={listDirectory} sessionId={sessionId} accountKey="account-a"
+    <CollectionImportHost open={open} port={port} listDirectory={listDirectory} searchDrive={searchDrive} sessionId={sessionId} accountKey="account-a"
       collection={{ id: "collection-a", name: "电影" }} originElement={trigger.current}
       onClose={() => setOpen(false)} onImported={onImported} publishFeedback={publishFeedback} />
     <output>{feedback}</output>{feedbackAction ? <button onClick={feedbackAction.onClick}>{feedbackAction.label}</button> : null}
@@ -201,5 +202,30 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     fireEvent.click(screen.getByRole("button", { name: "导入 1 项" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByText("合集已不存在")).toBeInTheDocument();
+  });
+
+  it("searches cloud drive inside import dialog and keeps selections across search and browse", async () => {
+    const listDirectory = vi.fn(async () => page(entry("root-file", "根目录文件.mp4")));
+    const searchDrive = vi.fn(async ({ keyword }: ImportSearchInput): Promise<ImportSearchOutput> => ({
+      items: keyword === "海边"
+        ? [{ ...entry("deep-1", "海边纪录片.mkv"), parentId: "folder-9", locationLabel: "旅行照片 / 2026" }]
+        : [],
+      nextCursor: null,
+    }));
+    render(<Harness listDirectory={listDirectory} searchDrive={searchDrive} />);
+    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    await screen.findByRole("option", { name: /根目录文件\.mp4/ });
+
+    const input = screen.getByRole("searchbox", { name: "搜索云盘文件或文件夹" });
+    fireEvent.change(input, { target: { value: "海边" } });
+    const hit = await screen.findByRole("option", { name: /海边纪录片\.mkv/ });
+    expect(hit).toHaveTextContent("旅行照片 / 2026");
+    fireEvent.click(hit);
+    expect(screen.getByLabelText("已选 1 项，来自 1 个文件夹")).toBeInTheDocument();
+
+    // Pressing Escape in non-empty search clears search without closing the dialog.
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(await screen.findByRole("option", { name: /根目录文件\.mp4/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("已选 1 项，来自 1 个文件夹")).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CollectionsPort } from "../../../../domain/collections";
-import type { DriveListInput, DriveListOutput } from "./useImportBrowser";
+import type { DriveListInput, DriveListOutput, ImportSearchInput, ImportSearchOutput } from "./useImportBrowser";
 import { useImportBrowser } from "./useImportBrowser";
 import { CollectionImportDialog } from "./CollectionImportDialog";
 import { dispatchCollectionMembershipChanged } from "../../../../components/collectionMembershipEvents";
@@ -9,6 +9,7 @@ export interface CollectionImportHostProps {
   open: boolean;
   port: Pick<CollectionsPort, "entryMemberships" | "setMemberships">;
   listDirectory: (input: DriveListInput) => Promise<DriveListOutput>;
+  searchDrive?: (input: ImportSearchInput) => Promise<ImportSearchOutput>;
   sessionId: string;
   accountKey: string;
   collection: { id: string; name: string };
@@ -23,8 +24,8 @@ function isDeletedCollection(error: unknown): boolean {
   return /collection[^\n]*(not.?found|missing|deleted)|not.?found|invalid_input/i.test(value);
 }
 
-export function CollectionImportHost({ open, port, listDirectory, sessionId, accountKey, collection, originElement, onClose, onImported, publishFeedback }: CollectionImportHostProps) {
-  const browser = useImportBrowser({ open, port, listDirectory, sessionId, accountKey, collectionId: collection.id });
+export function CollectionImportHost({ open, port, listDirectory, searchDrive, sessionId, accountKey, collection, originElement, onClose, onImported, publishFeedback }: CollectionImportHostProps) {
+  const browser = useImportBrowser({ open, port, listDirectory, searchDrive, sessionId, accountKey, collectionId: collection.id });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const sessionAtOpen = useRef({ sessionId, accountKey, collectionId: collection.id });

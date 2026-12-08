@@ -391,6 +391,7 @@ export function App({
           openCollectionPicker={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
           localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
+          searchDrive={searchPort ? (input) => searchPort.query(input) : undefined}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
           uploadPort={uploadPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}

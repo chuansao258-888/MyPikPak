@@ -10,12 +10,34 @@ export interface DriveListInput {
 }
 export interface DriveListOutput { items: DriveEntry[]; nextCursor: string | null }
 
+export interface ImportSearchHit {
+  id: string;
+  name: string;
+  kind: "folder" | "file";
+  category: DriveEntry["category"];
+  sizeBytes: number | null;
+  modifiedAt: string | null;
+  starred: boolean;
+  parentId: string | null;
+  locationLabel?: string;
+}
+export interface ImportSearchInput {
+  keyword: string;
+  cursor?: string | null;
+  expectedSessionId: string;
+}
+export interface ImportSearchOutput {
+  items: ImportSearchHit[];
+  nextCursor: string | null;
+}
+
 export interface ImportFolder { id: string | null; name: string }
-export interface ImportRow extends DriveEntry { member: boolean }
+export interface ImportRow extends DriveEntry { member: boolean; locationLabel?: string; parentId?: string | null }
 export interface ImportBrowserOptions {
   open: boolean;
   port: Pick<CollectionsPort, "entryMemberships">;
   listDirectory: (input: DriveListInput) => Promise<DriveListOutput>;
+  searchDrive?: (input: ImportSearchInput) => Promise<ImportSearchOutput>;
   sessionId: string;
   accountKey: string;
   collectionId: string;
@@ -24,7 +46,7 @@ export interface ImportBrowserOptions {
 
 type LoadStatus = "loading" | "ready" | "error";
 
-export function useImportBrowser({ open, port, listDirectory, sessionId, accountKey, collectionId, rootLabel = "全部文件" }: ImportBrowserOptions) {
+export function useImportBrowser({ open, port, listDirectory, searchDrive, sessionId, accountKey, collectionId, rootLabel = "全部文件" }: ImportBrowserOptions) {
   const [path, setPath] = useState<ImportFolder[]>([{ id: null, name: rootLabel }]);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [selected, setSelected] = useState<Map<string, DriveEntry>>(() => new Map());
@@ -32,6 +54,8 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
   const [notice, setNotice] = useState("");
   const [epoch, setEpoch] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [searchQuery, setSearchQueryState] = useState("");
+  const [committedQuery, setCommittedQuery] = useState("");
   const activeScopeRef = useRef("");
   const executedRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
@@ -40,7 +64,9 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
   const selectedOriginRef = useRef(new Map<string, string | null>());
   const networkIdsRef = useRef(new Map<string, Set<string>>());
   const current = path.at(-1) ?? { id: null, name: rootLabel };
-  const scopeKey = JSON.stringify([open, sessionId, accountKey, collectionId, current.id, epoch]);
+  const trimmedQuery = committedQuery.trim();
+  const isRemoteSearching = Boolean(searchDrive && trimmedQuery);
+  const scopeKey = JSON.stringify([open, sessionId, accountKey, collectionId, isRemoteSearching ? `search:${trimmedQuery}` : current.id, epoch]);
   activeScopeRef.current = scopeKey;
   const {
     nextCursor,
@@ -63,12 +89,47 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
     setRows([]); resetPagination(); setLoadStatus("loading"); setNotice("");
   }, [resetPagination]);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setCommittedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => setCommittedQuery(trimmed), 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const setSearchQuery = useCallback((value: string) => {
+    setSearchQueryState(value);
+    if (!value.trim()) setCommittedQuery("");
+  }, []);
+
   const readPage = useCallback(async (parentId: string | null, cursor?: string | null, localOnly?: boolean) => {
     const page = await listDirectory({ parentId, cursor, expectedSessionId: sessionId, localOnly, sortField: "name", sortDirection: "asc", foldersFirst: true });
     return page;
   }, [listDirectory, sessionId]);
 
-  const mergeRows = useCallback(async (page: DriveListOutput, scope: string, append: boolean, revalidated: boolean) => {
+  const readSearchPage = useCallback(async (keyword: string, cursor?: string | null) => {
+    if (!searchDrive) return { items: [] as ImportRow[], nextCursor: null };
+    const page = await searchDrive({ keyword, cursor, expectedSessionId: sessionId });
+    return {
+      items: page.items.map((hit) => ({
+        id: hit.id,
+        name: hit.name,
+        kind: hit.kind,
+        category: hit.category,
+        sizeBytes: hit.sizeBytes,
+        modifiedAt: hit.modifiedAt,
+        starred: hit.starred,
+        member: false,
+        locationLabel: hit.locationLabel,
+        parentId: hit.parentId,
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }, [searchDrive, sessionId]);
+
+  const mergeRows = useCallback(async (page: { items: Array<DriveEntry & { locationLabel?: string; parentId?: string | null }>; nextCursor: string | null }, scope: string, append: boolean, revalidated: boolean) => {
     const ids = page.items.map((entry) => entry.id);
     if (!mountedRef.current || activeScopeRef.current !== scope) return;
     // Publish directory rows before the membership lookup so the local-first paint is not
@@ -106,6 +167,23 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
     if (!open || executedRef.current === scopeKey) return;
     executedRef.current = scopeKey;
     const scope = scopeKey;
+    if (isRemoteSearching) {
+      setRows([]);
+      resetPagination();
+      setLoadStatus("loading");
+      void runFirst(
+        () => readSearchPage(trimmedQuery, undefined),
+        {
+          onPage: (page) => {
+            void mergeRows(page, scope, false, false);
+          },
+          onError: () => {
+            if (activeScopeRef.current === scope) setLoadStatus("error");
+          },
+        },
+      );
+      return;
+    }
     const parentId = current.id;
     void runFirst(
       async () => {
@@ -128,11 +206,22 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
         },
       },
     );
-  }, [open, scopeKey, current.id, readPage, mergeRows, rows.length, runFirst]);
+  }, [open, scopeKey, isRemoteSearching, trimmedQuery, current.id, readPage, readSearchPage, mergeRows, resetPagination, rows.length, runFirst]);
 
   const loadMore = useCallback(() => {
     if (appendStatus !== "idle") return;
     const scope = scopeKey;
+    if (isRemoteSearching) {
+      void loadMorePage(
+        (cursor) => readSearchPage(trimmedQuery, cursor),
+        {
+          onPage: (page) => {
+            void mergeRows(page, scope, true, false);
+          },
+        },
+      );
+      return;
+    }
     void loadMorePage(
       (cursor) => readPage(current.id, cursor, false),
       {
@@ -141,21 +230,32 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
         },
       },
     );
-  }, [appendStatus, current.id, mergeRows, readPage, loadMorePage, scopeKey]);
+  }, [appendStatus, current.id, isRemoteSearching, trimmedQuery, mergeRows, readPage, readSearchPage, loadMorePage, scopeKey]);
 
-  const toggle = useCallback((entry: DriveEntry) => {
+  const toggle = useCallback((entry: ImportRow) => {
     setSelected((old) => {
       const next = new Map(old);
       if (next.has(entry.id)) { next.delete(entry.id); selectedOriginRef.current.delete(entry.id); }
-      else { next.set(entry.id, entry); selectedOriginRef.current.set(entry.id, current.id); }
+      else { next.set(entry.id, entry); selectedOriginRef.current.set(entry.id, entry.parentId ?? current.id); }
       return next;
     });
   }, [current.id]);
 
   const enter = useCallback((folder: DriveEntry) => {
-    setFocusId(folder.id); setPath((old) => [...old, { id: folder.id, name: folder.name }]); clearFolderState(); setEpoch((old) => old + 1);
-  }, [clearFolderState]);
+    setFocusId(folder.id);
+    if (searchQuery.trim()) {
+      setSearchQueryState("");
+      setCommittedQuery("");
+      setPath([{ id: null, name: rootLabel }, { id: folder.id, name: folder.name }]);
+    } else {
+      setPath((old) => [...old, { id: folder.id, name: folder.name }]);
+    }
+    clearFolderState();
+    setEpoch((old) => old + 1);
+  }, [clearFolderState, rootLabel, searchQuery]);
   const back = useCallback((toIndex?: number) => {
+    setSearchQueryState("");
+    setCommittedQuery("");
     setPath((old) => {
       const target = toIndex === undefined ? Math.max(0, old.length - 2) : toIndex;
       const returnFocus = old[target + 1]?.id ?? null;
@@ -164,12 +264,21 @@ export function useImportBrowser({ open, port, listDirectory, sessionId, account
   }, [clearFolderState]);
   const retry = useCallback(() => { setLoadStatus("loading"); executedRef.current = null; setEpoch((old) => old + 1); }, []);
   const reset = useCallback(() => {
+    setSearchQueryState(""); setCommittedQuery("");
     setPath([{ id: null, name: rootLabel }]); setSelected(new Map()); selectedOriginRef.current.clear();
     setFocusId(null); clearFolderState(); networkIdsRef.current.clear(); setEpoch((old) => old + 1); executedRef.current = null;
   }, [clearFolderState, rootLabel]);
 
   useEffect(() => { if (!open) reset(); }, [open, reset]);
 
+  const isSearching = Boolean(searchQuery.trim());
+  const visibleRows = !searchDrive && searchQuery.trim()
+    ? rows.filter((row) => row.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : rows;
   const selectedParent = useCallback((entryId: string) => selectedOriginRef.current.get(entryId) ?? null, [selected]);
-  return { path, rows, selected, nextCursor, loadStatus, appendStatus, notice, setNotice, focusId, setFocusId, loadMore, toggle, enter, back, reset, retry, selectedParent, scopeKey };
+  return {
+    path, rows: visibleRows, selected, nextCursor, loadStatus, appendStatus, notice, setNotice,
+    focusId, setFocusId, searchQuery, setSearchQuery, isSearching,
+    loadMore, toggle, enter, back, reset, retry, selectedParent, scopeKey,
+  };
 }

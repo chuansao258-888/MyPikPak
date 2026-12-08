@@ -37,6 +37,7 @@ export interface WorkspacePagesProps {
   isRestoring?: boolean;
   now?: () => Date;
   drivePort: DrivePort;
+  searchDrive?: (input: { keyword: string; cursor?: string | null; expectedSessionId: string }) => Promise<{ items: Array<{ id: string; name: string; kind: "folder" | "file"; category: DriveEntry["category"]; sizeBytes: number | null; modifiedAt: string | null; starred: boolean; parentId: string | null; locationLabel?: string }>; nextCursor: string | null }>;
   canListDrive: boolean;
   transferPort?: TransferPort;
   canDownload: boolean;

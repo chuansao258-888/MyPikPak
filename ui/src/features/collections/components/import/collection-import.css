@@ -15,7 +15,53 @@
 }
 .mp-collection-import-header .mp-dialog-back { flex: 0 0 auto; }
 .mp-collection-import-header h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-import-crumbs { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 42px; padding: 0 24px; color: var(--color-ink-secondary); font-size: 13px; }
+.mp-import-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 34px;
+  margin: 4px 20px 2px;
+  padding: 0 10px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--radius-control);
+  background: var(--surface-card-bg);
+  color: var(--color-ink-secondary);
+}
+.mp-import-search:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-ring);
+}
+.mp-import-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-primary);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.mp-import-search input::-webkit-search-cancel-button { display: none; }
+.mp-import-search-clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+.mp-import-search-clear:hover {
+  background: var(--surface-card-hover-bg);
+  color: var(--color-ink-primary);
+}
+.mp-import-search-label { color: var(--color-ink-primary); font-weight: 500; }
+.mp-import-crumbs { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 36px; padding: 0 24px; color: var(--color-ink-secondary); font-size: 13px; }
 .mp-import-crumbs > span { display: inline-flex; align-items: center; gap: 8px; }
 .mp-import-crumbs button { border: 0; padding: 4px 0; background: transparent; color: var(--color-accent-link); font: inherit; cursor: pointer; }
 .mp-import-crumbs button[aria-current="page"] { color: var(--color-ink-primary); font-weight: 600; cursor: default; }

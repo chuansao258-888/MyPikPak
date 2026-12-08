@@ -197,4 +197,21 @@ describe("COL-2.2 collection hierarchy", () => {
     const shiftedDrop = new Event("drop", { bubbles: true, cancelable: true }); Object.defineProperty(shiftedDrop, "dataTransfer", { value: dataTransfer }); Object.defineProperty(shiftedDrop, "shiftKey", { value: true }); act(() => { item.dispatchEvent(shiftedDrop); });
     expect(props.onMembershipDrop).toHaveBeenCalledWith(["file-1"], "child", true);
   });
+
+  it("hides empty-collection banner when sub-collections exist and shows child count", async () => {
+    localStorage.clear();
+    const port = { ...pagePort(), listItems: vi.fn(async () => []) };
+    render(<CollectionsPage port={port} sessionId="s" accountLabel="acct" drivePort={{}} onPublishFeedback={vi.fn()} />);
+    const tree = await screen.findByRole("tree", { name: "合集树" });
+    fireEvent.click(tree.querySelector(".mp-collection-tree-name")!);
+    await waitFor(() => expect(screen.getByRole("region", { name: "子合集" })).toBeVisible());
+    expect(screen.queryByText("这个合集还是空的")).not.toBeInTheDocument();
+    expect(screen.getByText("1 个子合集")).toBeVisible();
+    // Navigating into a leaf sub-collection with 0 items and 0 children still shows the empty state.
+    fireEvent.click(screen.getByRole("button", { name: /子合集/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /孙合集/ })).toBeVisible());
+    expect(screen.queryByText("这个合集还是空的")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /孙合集/ }));
+    await waitFor(() => expect(screen.getByText("这个合集还是空的")).toBeVisible());
+  });
 });

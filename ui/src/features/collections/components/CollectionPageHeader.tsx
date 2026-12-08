@@ -29,11 +29,14 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
   const showControls = Boolean(activeId && !trail.length && !workOpen);
   const showViewToggle = Boolean(activeId && !trail.length && !workOpen);
   const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? "我的影库";
+  const childNodes = activeId ? tree.filter((node) => node.parentId === activeId) : [];
   const meta = !activeId
     ? `${tree.filter((node) => node.parentId === null).length} 个合集，${workCount} 部作品`
     : trail.length
       ? `${folderCount} 个项目`
-      : `${workCount} 项`;
+      : workCount === 0 && childNodes.length > 0
+        ? `${childNodes.length} 个子合集`
+        : `${workCount} 项`;
   return <header className="mp-cinema-header">
     {selectionSummary}
     <div className="mp-work-route-bar">
