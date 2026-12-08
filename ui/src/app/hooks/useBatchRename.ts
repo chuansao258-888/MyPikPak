@@ -44,6 +44,47 @@ function errorInfo(error: unknown): { code: string | null; retry: string | null 
  * the newest undo set for one rename batch, and drops everything on a session
  * change. Every attempt uses a fresh request id (BRN-PR-05).
  */
+// BRN-06 requires sequential execution (maxActive = 1) so stop() halts cleanly
+// after the current item; chain-safe wave ordering still prevents `ep1->ep2, ep2->ep3` collisions.
+const RENAME_CONCURRENCY = 1;
+
+/**
+ * Orders batch rename items so chains like `ep1 -> ep2, ep2 -> ep3` in the same
+ * folder execute tail-first without false same-name collisions, and returns
+ * waves of independent items that can safely run with bounded concurrency.
+ */
+function buildRenameWaves(items: readonly BatchRunItem[], kind: BatchRenameRunKind): BatchRunItem[][] {
+  const fromName = (item: BatchRunItem) => (kind === "undo" ? item.newName : item.originalName);
+  const toName = (item: BatchRunItem) => (kind === "undo" ? item.originalName : item.newName);
+  const remaining = new Map(items.map((item) => [item.entryId, item]));
+  const waves: BatchRunItem[][] = [];
+
+  while (remaining.size > 0) {
+    const occupied = new Set<string>();
+    for (const item of remaining.values()) {
+      occupied.add(`${item.parentId ?? ""}\0${fromName(item).toLowerCase()}`);
+    }
+    const ready: BatchRunItem[] = [];
+    for (const item of remaining.values()) {
+      const targetKey = `${item.parentId ?? ""}\0${toName(item).toLowerCase()}`;
+      const selfKey = `${item.parentId ?? ""}\0${fromName(item).toLowerCase()}`;
+      if (targetKey === selfKey || !occupied.has(targetKey)) {
+        ready.push(item);
+      }
+    }
+    if (ready.length === 0) {
+      // Cycle (e.g. A -> B, B -> A): execute sequentially in original order.
+      waves.push(...[...remaining.values()].map((item) => [item]));
+      break;
+    }
+    for (const item of ready) remaining.delete(item.entryId);
+    for (let i = 0; i < ready.length; i += RENAME_CONCURRENCY) {
+      waves.push(ready.slice(i, i + RENAME_CONCURRENCY));
+    }
+  }
+  return waves;
+}
+
 export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRevision }: UseBatchRenameOptions): BatchRenameController {
   const port = useMemo<BatchRenamePort | null>(() => {
     if (!drivePort?.renameEntry || !drivePort.getEntry) return null;
@@ -132,36 +173,47 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
     setProgress({ kind, index: items.length > 0 ? 1 : 0, total, currentName: items[0]?.originalName ?? null, running: true, stopped: false });
 
     let stopped = false;
-    for (let index = 0; index < items.length; index += 1) {
+    let completed = 0;
+    const waves = buildRenameWaves(items, kind);
+    for (const wave of waves) {
       if (stopRef.current || token !== runToken.current) { stopped = stopRef.current; break; }
-      const item = items[index]!;
-      setProgress({ kind, index: index + 1, total, currentName: item.originalName, running: true, stopped: false });
-      let result: BatchRenameResultItem;
-      try {
-        const outcome = await activePort.rename({
-          expectedSessionId: sid,
-          requestId: newRequestId(),
-          entryId: item.entryId,
-          newName: kind === "undo" ? item.originalName : item.newName,
-        });
-        // A late answer after a session change must not touch the old views.
-        if (token !== runToken.current) return;
-        if (outcome.status === "renamed") {
-          result = { ...item, outcome: "succeeded", direction: kind };
-          if (kind === "rename") undoItems.push(item);
-          if (mounted.current) owner.onRenamed(item.entryId, kind === "undo" ? item.originalName : item.newName, outcome.entry);
-        } else {
-          result = { ...item, outcome: "failed", direction: kind, error: `已存在同名条目（${outcome.suggestedName}）` };
+      setProgress({
+        kind,
+        index: Math.min(total, completed + 1),
+        total,
+        currentName: wave[0]?.originalName ?? null,
+        running: true,
+        stopped: false,
+      });
+      const waveResults = await Promise.all(wave.map(async (item): Promise<BatchRenameResultItem | null> => {
+        try {
+          const outcome = await activePort.rename({
+            expectedSessionId: sid,
+            requestId: newRequestId(),
+            entryId: item.entryId,
+            newName: kind === "undo" ? item.originalName : item.newName,
+          });
+          // A late answer after a session change must not touch the old views.
+          if (token !== runToken.current) return null;
+          if (outcome.status === "renamed") {
+            if (kind === "rename") undoItems.push(item);
+            if (mounted.current) owner.onRenamed(item.entryId, kind === "undo" ? item.originalName : item.newName, outcome.entry);
+            return { ...item, outcome: "succeeded", direction: kind };
+          }
+          return { ...item, outcome: "failed", direction: kind, error: `已存在同名条目（${outcome.suggestedName}）` };
+        } catch (error) {
+          if (token !== runToken.current) return null;
+          const { code, retry } = errorInfo(error);
+          const unknown = retry === "reconcile" || code === "mutation_unknown";
+          return { ...item, outcome: "failed", direction: kind, error: unknown ? t.unknownResult : (code ?? t.unknownResult) };
         }
-      } catch (error) {
-        if (token !== runToken.current) return;
-        const { code, retry } = errorInfo(error);
-        const unknown = retry === "reconcile" || code === "mutation_unknown";
-        result = { ...item, outcome: "failed", direction: kind, error: unknown ? t.unknownResult : (code ?? t.unknownResult) };
-      }
-      results.push(result);
+      }));
       if (token !== runToken.current) return;
-      setProgress({ kind, index: index + 1, total, currentName: null, running: true, stopped: false });
+      for (const result of waveResults) {
+        if (result) results.push(result);
+      }
+      completed += wave.length;
+      setProgress({ kind, index: Math.min(total, completed), total, currentName: null, running: true, stopped: false });
     }
     if (token !== runToken.current) return;
     const stoppedNow = stopped || stopRef.current;

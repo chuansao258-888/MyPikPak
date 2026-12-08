@@ -16,6 +16,57 @@
   font-size: var(--font-size-body);
 }
 
+.mp-batch-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--glass-surface-subtle);
+}
+
+.mp-batch-presets-label {
+  font-size: var(--font-size-meta);
+  color: var(--color-ink-secondary);
+}
+
+.mp-batch-row--excluded {
+  opacity: 0.48;
+}
+
+.mp-batch-diff-del {
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+  text-decoration: line-through;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+
+.mp-batch-diff-add {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
+  font-weight: 600;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+
+.mp-batch-name--editable {
+  cursor: text;
+}
+
+.mp-batch-inline-input {
+  width: 100%;
+  min-width: 120px;
+  padding: 3px 6px;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--surface-card-bg);
+  color: var(--color-ink-primary);
+  font: inherit;
+}
+
 .mp-batch-columns {
   display: grid;
   grid-template-columns: minmax(0, 320px) minmax(0, 1fr);

@@ -19,9 +19,10 @@ export function BatchRenameDialog({ controller, port, sessionId }: BatchRenameDi
   const request = controller.request;
   if (!request) return null;
   return (
-    <Dialog open={controller.dialogOpen} labelledBy="batch-rename-title" className="mp-batch-rename"
+    <Dialog open={controller.dialogOpen} labelledBy="batch-rename-title"
+      title={<h2 id="batch-rename-title">{t.title}</h2>}
+      className="mp-batch-rename"
       closeDisabled={false} onClose={controller.closeDialog}>
-      <header className="mp-dialog-header"><h2 id="batch-rename-title">{t.title}</h2></header>
       {controller.progress?.running && controller.progress.kind === "rename" ? (
         <div className="mp-dialog-body">
           <ProgressView progress={controller.progress} onStop={controller.stop} />
@@ -72,14 +73,36 @@ function DraftView({
       <div className="mp-dialog-body mp-batch-body">
         {draft.tooLarge ? <InlineNotice tone="warning" message={t.tooManyItems} /> : null}
         {draft.indexUnavailable ? <InlineNotice tone="warning" message={t.indexUnavailable} /> : null}
+        <div className="mp-batch-presets" role="group" aria-label={t.presetsLabel}>
+          <span className="mp-batch-presets-label">{t.presetsLabel}</span>
+          <Button variant="secondary" size="sm" onClick={() => setSelectedRuleId(draft.applyPreset("clear-brackets"))}>
+            {t.presetClearBrackets}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setSelectedRuleId(draft.applyPreset("episode-number"))}>
+            {t.presetEpisodeNumber}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setSelectedRuleId(draft.applyPreset("find-replace"))}>
+            {t.presetFindReplace}
+          </Button>
+        </div>
         <div className="mp-batch-columns">
           <RuleList rules={draft.rules} issues={draft.ruleIssues} selectedId={selectedRuleId}
             keepExtension={draft.keepExtension}
             onSelect={(id) => setSelectedRuleId((current) => (current === id ? null : id))}
-            onAdd={(kind) => { draft.addRule(kind); }}
+            onAdd={(kind) => {
+              const id = draft.addRule(kind);
+              if (id) setSelectedRuleId(id);
+            }}
             onMove={draft.moveRule} onReorder={draft.reorderRule} onRemove={draft.removeRule} onUpdate={draft.updateRule}
             onKeepExtension={draft.setKeepExtension} />
-          <PreviewTable rows={draft.rows} onMove={draft.moveEntry} onReorder={draft.reorderEntry} />
+          <PreviewTable
+            rows={draft.rows}
+            excludedIds={draft.excludedIds}
+            onToggleExclude={draft.toggleExclude}
+            onEditManualName={draft.setManualName}
+            onMove={draft.moveEntry}
+            onReorder={draft.reorderEntry}
+          />
         </div>
       </div>
       <footer className="mp-dialog-footer mp-batch-footer">

@@ -13,10 +13,14 @@ import {
 import { evaluateRegexInWorker, RegexEvaluationError, type RegexEvaluator } from "../domain/regexEvaluator";
 import { validateBatch, type SiblingLookup, type ValidatedRow } from "../domain/validate";
 
+export type BatchRenamePreset = "clear-brackets" | "episode-number" | "find-replace";
+
 export interface BatchRenameDraft {
   rules: RenameRule[];
   keepExtension: boolean;
   rows: ValidatedRow[];
+  excludedIds: ReadonlySet<string>;
+  manualNames: Readonly<Record<string, string>>;
   runItems: BatchRunItem[];
   errorCount: number;
   warningCount: number;
@@ -28,10 +32,13 @@ export interface BatchRenameDraft {
   evaluatingRules: boolean;
   moveRule(id: string, direction: -1 | 1): void;
   reorderRule(fromIndex: number, toIndex: number): void;
-  addRule(kind: RenameRuleKind): void;
+  addRule(kind: RenameRuleKind): string | null;
+  applyPreset(preset: BatchRenamePreset): string | null;
   updateRule(id: string, patch: Partial<RenameRule>): void;
   removeRule(id: string): void;
   setKeepExtension(value: boolean): void;
+  toggleExclude(entryId: string): void;
+  setManualName(entryId: string, name: string | null): void;
   moveEntry(entryId: string, direction: -1 | 1): void;
   reorderEntry(fromIndex: number, toIndex: number): void;
 }
@@ -49,6 +56,8 @@ export function useBatchRenameDraft({ request, port, sessionId, regexEvaluator =
   const [rules, setRules] = useState<RenameRule[]>([]);
   const [keepExtension, setKeepExtension] = useState(true);
   const [order, setOrder] = useState<string[]>(() => request.entries.map((entry) => entry.id));
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+  const [manualNames, setManualNames] = useState<Record<string, string>>({});
   const [siblings, setSiblings] = useState<{ loading: boolean; map: Map<string, SiblingLookup> | null }>({
     loading: false,
     map: null,
@@ -63,6 +72,8 @@ export function useBatchRenameDraft({ request, port, sessionId, regexEvaluator =
     setRules([]);
     setKeepExtension(true);
     setOrder(request.entries.map((entry) => entry.id));
+    setExcludedIds(new Set());
+    setManualNames({});
   }, [request]);
 
   const tooLarge = request.entries.length > MAX_BATCH_ITEMS;
@@ -137,30 +148,37 @@ export function useBatchRenameDraft({ request, port, sessionId, regexEvaluator =
   const ruleIssues = evaluated.issues;
 
   const validation = useMemo(() => validateBatch(
-    orderedEntries.map((entry) => ({
-      entry,
-      originalName: entry.name,
-      newName: evaluated.names.get(entry.id) ?? entry.name,
-      parentId: entry.parentId,
-    })),
+    orderedEntries.map((entry) => {
+      const excluded = excludedIds.has(entry.id);
+      const manual = manualNames[entry.id];
+      const targetName = excluded ? entry.name : (manual ?? evaluated.names.get(entry.id) ?? entry.name);
+      return {
+        entry,
+        originalName: entry.name,
+        newName: targetName,
+        parentId: entry.parentId,
+      };
+    }),
     siblings.map,
     siblings.loading,
-  ), [orderedEntries, evaluated.names, siblings.map, siblings.loading]);
+  ), [orderedEntries, excludedIds, manualNames, evaluated.names, siblings.map, siblings.loading]);
   const rows: ValidatedRow[] = validation.rows;
 
   const runItems = useMemo<BatchRunItem[]>(() => validation.rows
-    .filter((row) => row.status === "ready")
+    .filter((row) => row.status === "ready" && !excludedIds.has(row.entry.id))
     .map((row) => ({
       entryId: row.entry.id,
       originalName: row.originalName,
       newName: row.newName,
       parentId: row.parentId,
-    })), [validation.rows]);
+    })), [validation.rows, excludedIds]);
 
   return {
     rules,
     keepExtension,
     rows,
+    excludedIds,
+    manualNames,
     runItems,
     errorCount: validation.errorCount,
     warningCount: validation.warningCount,
@@ -190,7 +208,23 @@ export function useBatchRenameDraft({ request, port, sessionId, regexEvaluator =
       });
     },
     addRule(kind) {
-      setRules((current) => current.length >= MAX_RULES ? current : [...current, defaultRule(nextRuleId(), kind)]);
+      if (rules.length >= MAX_RULES) return null;
+      const id = nextRuleId();
+      setRules((current) => current.length >= MAX_RULES ? current : [...current, defaultRule(id, kind)]);
+      return id;
+    },
+    applyPreset(preset) {
+      const id = nextRuleId();
+      if (preset === "clear-brackets") {
+        setRules([{ id, kind: "delete", mode: "brackets", count: 0 }]);
+        return id;
+      }
+      if (preset === "episode-number") {
+        setRules([{ id, kind: "number", template: "S01E{n:2} - {name}", start: 1, step: 1 }]);
+        return id;
+      }
+      setRules([defaultRule(id, "replace")]);
+      return id;
     },
     updateRule(id, patch) {
       setRules((current) => current.map((rule) => (rule.id === id ? { ...rule, ...patch } as RenameRule : rule)));
@@ -199,6 +233,22 @@ export function useBatchRenameDraft({ request, port, sessionId, regexEvaluator =
       setRules((current) => current.filter((rule) => rule.id !== id));
     },
     setKeepExtension,
+    toggleExclude(entryId) {
+      setExcludedIds((current) => {
+        const next = new Set(current);
+        if (next.has(entryId)) next.delete(entryId);
+        else next.add(entryId);
+        return next;
+      });
+    },
+    setManualName(entryId, name) {
+      setManualNames((current) => {
+        const next = { ...current };
+        if (name === null || name.trim().length === 0) delete next[entryId];
+        else next[entryId] = name;
+        return next;
+      });
+    },
     moveEntry(entryId, direction) {
       setOrder((current) => {
         const index = current.indexOf(entryId);

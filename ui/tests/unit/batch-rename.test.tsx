@@ -164,7 +164,6 @@ it("brn_05_index_unavailable_warns", async () => {
     controller={controller({ port: unavailable, request: request(entries), startRename })} />);
   expect(await screen.findByText("无法检查与现有文件重名，仍可继续。")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "添加" }));
-  fireEvent.click(screen.getByRole("button", { name: /添加后缀/ }));
   fireEvent.change(screen.getByLabelText("文本"), { target: { value: "-x" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /重命名/ })).toBeEnabled());
 });
@@ -175,7 +174,6 @@ it("brn_09_keyboard_and_status_text", async () => {
   render(<BatchRenameDialog sessionId="s" port={null}
     controller={controller({ request: request(entries), closeDialog })} />);
   fireEvent.click(screen.getByRole("button", { name: "添加" }));
-  fireEvent.click(screen.getByRole("button", { name: /添加后缀/ }));
   fireEvent.change(screen.getByLabelText("文本"), { target: { value: "-x" } });
   expect(await screen.findAllByText(/可执行/)).toHaveLength(3);
   const grid = screen.getByRole("grid");

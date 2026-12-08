@@ -1,5 +1,12 @@
 export const batchRename = {
   title: "批量重命名",
+  presetsLabel: "快捷预设：",
+  presetClearBrackets: "清除括号标签",
+  presetEpisodeNumber: "剧集 S01E01",
+  presetFindReplace: "查找替换",
+  excludeRowLabel: "启用此行",
+  statusExcluded: "已跳过",
+  doubleClickEditHint: "双击可手动微调此行名称",
   rulesLabel: "规则",
   keepExtensionLabel: "保留扩展名",
   addReplace: "替换",
