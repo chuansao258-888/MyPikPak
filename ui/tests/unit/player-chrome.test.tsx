@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AUTO_HIDE_DELAY_MS,
   formatPlayerTime,
   PlayerPage,
   type PlayerEvent,
@@ -230,7 +231,7 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
       }
 
       act(() => {
-        vi.advanceTimersByTime(2500);
+        vi.advanceTimersByTime(AUTO_HIDE_DELAY_MS);
       });
 
       expect(root.classList.contains("mp-player-root--controls-hidden"), sc.name).toBe(sc.expectedHidden);
@@ -252,7 +253,7 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(2500);
+      vi.advanceTimersByTime(AUTO_HIDE_DELAY_MS);
     });
 
     const playBtn = screen.getByRole("button", { name: "暂停", hidden: true });
@@ -274,7 +275,7 @@ describe("M8b Player chrome, auto-hide, lifecycle, and state honesty", () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(2500);
+      vi.advanceTimersByTime(AUTO_HIDE_DELAY_MS);
     });
     const root = screen.getByRole("main");
     expect(root.classList.contains("mp-player-root--controls-hidden")).toBe(true);

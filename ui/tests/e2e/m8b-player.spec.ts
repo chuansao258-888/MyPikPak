@@ -355,3 +355,15 @@ test("bottom bar volume control expands on hover, drags to change preview volume
     }
   }
 });
+
+test("clicking the video surface toggles playback", async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.goto("/viewer.html?scenario=player-landscape-playing");
+  await expect(page.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+
+  await page.mouse.click(660, 400);
+  await expect(page.getByRole("button", { name: "播放", exact: true })).toBeVisible();
+
+  await page.mouse.click(660, 400);
+  await expect(page.getByRole("button", { name: "暂停", exact: true })).toBeVisible();
+});

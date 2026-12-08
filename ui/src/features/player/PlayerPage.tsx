@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type MouseEvent } from "react";
 import { Icon, IconButton, MediaStepButton } from "../../components";
 import "../../components/styles/features/player.css";
 import { zhCN } from "../../locales/zh-CN";
@@ -175,6 +175,18 @@ export function PlayerPage({
     [isDraggingRef],
   );
 
+  // Click on the video surface toggles playback; clicks on controls (step buttons,
+  // notices, popovers) are left to their own handlers.
+  const handleSurfaceClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement;
+      if (target.closest("button, a, input, select, textarea, [role='menu'], [role='menuitem'], [role='dialog'], [role='alert'], [role='status'], .mp-player-popover")) return;
+      revealControls();
+      void togglePlayPause();
+    },
+    [revealControls, togglePlayPause],
+  );
+
   const handleMoreSelect = useCallback(
     async (action: ViewerHostAction) => {
       const res = await triggerHostAction(action);
@@ -220,7 +232,7 @@ export function PlayerPage({
       onFocusCapture={handleControlsFocusCapture}
       onBlurCapture={(e) => handleControlsBlurCapture(e.relatedTarget, rootRef.current)}
     >
-      <div className="mp-viewer-stage mp-player-stage">
+      <div className="mp-viewer-stage mp-player-stage" onClick={handleSurfaceClick}>
         <div className="mp-player-surface" data-testid="player-native-surface" />
         <PlayerLoadingCover
           phase={playerState.phase}

@@ -145,6 +145,33 @@ describe("M8b Player seek coalescing, keyboard, and fullscreen", () => {
     await waitFor(() => expect(seekCalls).toEqual([125_000, 0]));
   });
 
+  it("clicking the video surface toggles play/pause", async () => {
+    const { opened, playbackPort, playerPort, emitPlayerEvent } = createInputPorts();
+    render(
+      <PlayerPage
+        port={playbackPort}
+        playerPort={playerPort}
+        entryId="e-1"
+        sessionId="s1"
+        initialOpened={opened}
+      />,
+    );
+    const stage = document.querySelector(".mp-player-stage")!;
+
+    fireEvent.click(stage);
+    await waitFor(() =>
+      expect(playbackPort.control).toHaveBeenCalledWith(expect.objectContaining({ action: "pause" })),
+    );
+
+    act(() => {
+      emitPlayerEvent({ kind: "state", playbackId: "pb-1", windowId: "viewer-1", generation: 1, phase: "paused" });
+    });
+    fireEvent.click(stage);
+    await waitFor(() =>
+      expect(playbackPort.control).toHaveBeenCalledWith(expect.objectContaining({ action: "play" })),
+    );
+  });
+
   it("repeated arrow keys accumulate from pending seek target", async () => {
     let resolveFirst!: (val: { positionMs: number }) => void;
     const seekCalls: number[] = [];

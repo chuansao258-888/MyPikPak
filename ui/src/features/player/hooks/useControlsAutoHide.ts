@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PlayerPhase } from "../state/types";
 
-export const AUTO_HIDE_DELAY_MS = 2500;
+export const AUTO_HIDE_DELAY_MS = 1200;
 
 export interface UseControlsAutoHideOptions {
   phase: PlayerPhase;
