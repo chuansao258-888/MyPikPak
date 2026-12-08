@@ -149,6 +149,7 @@ export function AppShell({
                 ref={scrollRef}
                 className="mp-content-scroll"
                 data-testid="content-scroll"
+                data-scrolled={scrolled ? "true" : "false"}
                 onScroll={handleScroll}
               >
                 <main ref={slotRef} className="mp-page-slot" tabIndex={-1}>

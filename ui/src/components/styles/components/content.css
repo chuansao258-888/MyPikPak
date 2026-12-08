@@ -60,6 +60,12 @@
   scroll-padding-top: var(--pinned-content-gap);
 }
 
+/* Soft Liquid Glass top edge fade when scrolled under the pinned title row. */
+.mp-scroll-wrap--pinned .mp-content-scroll[data-scrolled="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
+}
+
 .mp-scroll-wrap--pinned .mp-scroll-edge {
   display: none;
 }
