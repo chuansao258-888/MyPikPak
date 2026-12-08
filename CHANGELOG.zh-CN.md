@@ -6,6 +6,14 @@ English: [CHANGELOG.md](CHANGELOG.md)
 
 ## [未发布]
 
+## [0.6.4-beta.1] - 2026-12-08
+
+### 新增
+
+- 本地滚动诊断日志系统（`%APPDATA%\com.mypikpak.client.v2\logs\mypikpak.log`，单份 ≤ 5 MB、最多轮转保留 5 份），内置敏感信息自动脱敏（剥离 URL query 参数及 `Bearer`、`token`、`password`、`cookie`、`authorization` 等字段）与 Panic 崩溃栈捕获。
+- 前端异常与诊断事件桥接（`diagnostics_log_ui`）：自动捕获主窗口与独立查看器/播放器窗口的 `window.error`、`unhandledrejection`、IPC 调用失败以及缩略图 `<img> onError`，按统一时间线写入本地日志。
+- **设置 → 关于与更新**新增 **「诊断与日志」** 分组，提供 **「打开日志文件夹」** 一键入口与可持久化的 **「详细调试日志」** 开关（开启后按需记录全部成功 IPC 耗时与缩略图句柄批处理明细）。
+
 ## [0.6.3-beta.1] - 2026-12-08
 
 ### 修复

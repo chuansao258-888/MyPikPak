@@ -6,6 +6,14 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.4-beta.1] - 2026-12-08
+
+### Added
+
+- Local diagnostic rolling file logger (`%APPDATA%\com.mypikpak.client.v2\logs\mypikpak.log`, ≤ 5 MB per file, up to 5 rotated files) with automatic secret redaction (URL query strings, `Bearer`, `token`, `password`, `cookie`, `authorization`) and a panic hook.
+- Frontend-to-backend diagnostic bridge (`diagnostics_log_ui`) capturing unhandled `window.error`, `unhandledrejection`, IPC failures, and thumbnail `<img> onError` events from both workspace and viewer windows into the same timeline.
+- New **Diagnostics & Logs** section in **Settings → About & Updates** with an **Open logs folder** button and a persistent **Verbose debug logging** toggle (records successful IPC latencies and thumbnail handle batch details on demand).
+
 ## [0.6.3-beta.1] - 2026-12-08
 
 ### Fixed
