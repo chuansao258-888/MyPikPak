@@ -525,13 +525,20 @@ export function FilesPage({
       ) : null}
       {openBlankContext ? (
         <DriveMenu className="mp-context-menu" label="空白处操作" anchor={openBlankContext.anchor} dismissOnAnchorClick
-          position={{ left: Math.max(8, Math.min(openBlankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(openBlankContext.y, window.innerHeight - 100)) }}
+          position={{ left: Math.max(8, Math.min(openBlankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(openBlankContext.y, window.innerHeight - 134)) }}
           onClose={(restore) => { if (restore) openBlankContext.anchor.focus({ preventScroll: true }); nav.setBlankContext(null); }}>
-          {drivePort.createFolder ? (
+          {!facetList && drivePort.createFolder ? (
             <button type="button" role="menuitem" onClick={() => {
               nav.setBlankContext(null); nameDlg.openNameDialog("create", undefined, openBlankContext.anchor);
             }}><Icon name="plus" size={16} />{zhCN.files.newFolder}</button>
           ) : null}
+          <button type="button" role="menuitem" onClick={() => {
+            nav.setBlankContext(null);
+            nav.handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid");
+          }}>
+            <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />
+            {state.viewMode === "grid" ? "切换为列表视图" : "切换为网格视图"}
+          </button>
           <button type="button" role="menuitem" onClick={() => {
             nav.setBlankContext(null);
             void drivePort.forceSync?.({ expectedSessionId: sessionId });

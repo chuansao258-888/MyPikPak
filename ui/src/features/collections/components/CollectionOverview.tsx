@@ -25,7 +25,7 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, onOpe
       const childCount = (allNodes ?? roots).filter((child) => child.parentId === node.collectionId).length;
       const posters = shelf?.posters.slice(0, 3) ?? [];
       const counts = countLabel(childCount, shelf?.count ?? 0);
-      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={`${node.name} 合集${counts ? ` ${counts}` : ""}`} onClick={() => onOpen(node.collectionId)}>
+      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={`${node.name} 合集${counts ? ` ${counts}` : ""}`} onDoubleClick={() => onOpen(node.collectionId)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onOpen(node.collectionId); } }}>
         <span className="mp-cinema-fan" aria-hidden="true">
           {[0, 1, 2].map((index) => {
             const poster = posters[index];

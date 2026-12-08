@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
 import type { CollectionNode, CollectionsPort } from "../../../domain/collections";
 import type { CollectionWorksPort, WorkSummary } from "../../../domain/collectionWorks";
+import type { DrivePort } from "../../files";
 import { toCollectionEntry } from "../collectionItems";
+import { resolveFolderCoverRecursive } from "./useRecursiveFolderCovers";
 
 export type CinemaShelf = { count: number; posters: ReturnType<typeof toCollectionEntry>[]; workIds?: readonly string[] };
 
-export function useCinemaOverview(port: CollectionsPort, works: CollectionWorksPort | undefined, sessionId: string, roots: CollectionNode[], enabled: boolean) {
+export function useCinemaOverview(
+  port: CollectionsPort,
+  works: CollectionWorksPort | undefined,
+  sessionId: string,
+  roots: CollectionNode[],
+  enabled: boolean,
+  listDirectory?: DrivePort["listDirectory"],
+) {
   const [shelves, setShelves] = useState<ReadonlyMap<string, CinemaShelf>>(new Map());
   useEffect(() => {
     if (!enabled || !works) return;
@@ -34,9 +43,17 @@ export function useCinemaOverview(port: CollectionsPort, works: CollectionWorksP
           }
         }
       }
+      if (posters.length < 3 && listDirectory) {
+        const uncovered = folders.filter((item) => !covers.has(item.entryId)).slice(0, 3 - posters.length);
+        for (const item of uncovered) {
+          if (!live || posters.length >= 3) break;
+          const found = await resolveFolderCoverRecursive(listDirectory, sessionId, item.entryId, () => !live);
+          if (found) posters.push(toCollectionEntry(found));
+        }
+      }
       return [collectionId, { count: summaries.size, posters, workIds: [...summaries.keys()] }] as const;
     })).then((rows) => { if (live) setShelves(new Map(rows)); }).catch(() => {});
     return () => { live = false; };
-  }, [port, works, sessionId, roots, enabled]);
+  }, [port, works, sessionId, roots, enabled, listDirectory]);
   return shelves;
 }

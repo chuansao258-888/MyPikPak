@@ -89,6 +89,18 @@ export function ViewerBootstrapShell({
   const bootstrapSeq = useRef(0);
   const initialPosterUrl = posterUrlFor(posterHandle);
 
+  useEffect(() => {
+    const suppressNativeContextMenu = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea"))) {
+        return;
+      }
+      event.preventDefault();
+    };
+    document.addEventListener("contextmenu", suppressNativeContextMenu);
+    return () => document.removeEventListener("contextmenu", suppressNativeContextMenu);
+  }, []);
+
   const runBootstrap = useCallback(
     (isCancelled: () => boolean) => {
       const seq = ++bootstrapSeq.current;

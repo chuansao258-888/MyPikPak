@@ -100,7 +100,7 @@ describe("COL-3 cinema", () => {
     expect(card).toBeVisible();
     expect([...card.querySelectorAll(".mp-cinema-fan .mp-cover-foreground")].map((image) => image.getAttribute("src"))).toEqual([...thumbnails.values()]);
     expect(screen.getAllByRole("button")).toEqual([card]);
-    fireEvent.click(card);
+    fireEvent.doubleClick(card);
     expect(onOpen).toHaveBeenCalledWith("library");
   });
 
@@ -232,7 +232,7 @@ describe("COL-3 cinema", () => {
   it("col_3f_loose_video_card_plays", () => {
     const play = vi.fn();
     render(<PosterCard entry={video} selected={false} onOpen={() => {}} onPlay={play} onSelect={() => {}} onContext={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "打开第一集.mp4" }));
+    fireEvent.doubleClick(screen.getByRole("button", { name: "打开第一集.mp4" }));
     expect(play).toHaveBeenCalledOnce();
   });
 });

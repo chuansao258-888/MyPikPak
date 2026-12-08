@@ -208,10 +208,10 @@ describe("COL-2.2 collection hierarchy", () => {
     expect(screen.queryByText("这个合集还是空的")).not.toBeInTheDocument();
     expect(screen.getByText("1 个子合集")).toBeVisible();
     // Navigating into a leaf sub-collection with 0 items and 0 children still shows the empty state.
-    fireEvent.click(screen.getByRole("button", { name: /子合集/ }));
+    fireEvent.doubleClick(screen.getByRole("button", { name: /子合集/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: /孙合集/ })).toBeVisible());
     expect(screen.queryByText("这个合集还是空的")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /孙合集/ }));
+    fireEvent.doubleClick(screen.getByRole("button", { name: /孙合集/ }));
     await waitFor(() => expect(screen.getByText("这个合集还是空的")).toBeVisible());
   });
 });

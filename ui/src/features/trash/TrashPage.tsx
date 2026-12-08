@@ -14,6 +14,7 @@ import {
   ViewToggle,
 } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
+import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { IconButton } from "../../components/IconButton";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { toTrashCollectionEntry } from "./state/format";
@@ -143,6 +144,11 @@ export function TrashPage({
     }
     return undefined;
   };
+
+  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
+  useBlankContextMenu(page, active && canList, (anchor, x, y) => {
+    setBlankContext({ anchor, x, y });
+  });
 
   return (
     <div ref={page} className="mp-page">
@@ -315,6 +321,24 @@ export function TrashPage({
           onReconcile={batch.receipt ? reconcileBatch : undefined}
           onClose={() => setBatch(null)}
         />
+      ) : null}
+
+      {blankContext ? (
+        <DriveMenu className="mp-context-menu" label="回收站空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
+          position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}
+          onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
+          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid"); }}>
+            <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />{state.viewMode === "grid" ? "切换为列表视图" : "切换为网格视图"}
+          </button>
+          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); handleRefresh(); }}>
+            <Icon name="refresh" size={16} />{zhCN.trash.refreshLabel}
+          </button>
+          {canEmpty && canEmptyNow ? (
+            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setBlankContext(null); startEmpty(blankContext.anchor); }}>
+              <Icon name="trash" size={16} />{zhCN.trash.emptyTrashLabel}
+            </button>
+          ) : null}
+        </DriveMenu>
       ) : null}
 
     </div>

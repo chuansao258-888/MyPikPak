@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { DriveMenu } from "../../components/DriveMenu";
+import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
@@ -160,6 +162,11 @@ export function HistoryPage({
   const openClearItem = (entry: HistoryEntry, origin: HTMLButtonElement) =>
     openClearConfirm({ kind: "item", entryId: entry.entryId }, origin, entry.name);
 
+  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
+  useBlankContextMenu(pageRef, active, (anchor, x, y) => {
+    setBlankContext({ anchor, x, y });
+  });
+
   return (
     <div className="mp-page mp-history-page" ref={pageRef}>
       <PageHeader className="mp-history-header" title={zhCN.history.title}
@@ -234,7 +241,11 @@ export function HistoryPage({
                 const percent = entry.durationMs > 0
                   ? Math.min(100, Math.round((entry.positionMs / entry.durationMs) * 100))
                   : 0;
-                const imageUrl = entry.thumbnailUrl || thumbnailUrls.get(entry.entryId);
+                const localThumb = thumbnailUrls.get(entry.entryId);
+                const safeDirect = entry.thumbnailUrl && !/^https?:\/\//i.test(entry.thumbnailUrl)
+                  ? entry.thumbnailUrl
+                  : undefined;
+                const imageUrl = localThumb || safeDirect;
                 return (
                   <div
                     key={entry.entryId}
@@ -316,6 +327,20 @@ export function HistoryPage({
         onCancel={cancelClearConfirm}
         onConfirm={() => void submitClearConfirm()}
       />
+      {blankContext ? (
+        <DriveMenu className="mp-context-menu" label="播放历史空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
+          position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}
+          onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
+          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); retryLoad(); }}>
+            <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}
+          </button>
+          {loadStatus === "ready" && entries.length > 0 ? (
+            <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setBlankContext(null); openClearConfirm({ kind: "all" }, blankContext.anchor); }}>
+              <Icon name="trash" size={16} />{zhCN.history.clearAll}…
+            </button>
+          ) : null}
+        </DriveMenu>
+      ) : null}
     </div>
   );
 }

@@ -6,6 +6,23 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.1-beta.1] - 2026-12-08
+
+### Added
+
+- Per-page context-aware blank-area right-click menus across every workspace page: Files (new folder / toggle view / refresh), Facets (toggle view / refresh), Collections (new collection / import from drive / toggle view / refresh), Trash (toggle view / refresh / empty trash), Cloud tasks (new cloud download / refresh), My shares (refresh), and Playback history (refresh / clear history).
+- Recursive fallback cover resolution (`useRecursiveFolderCovers`) for collection folders whose nested subfolders have not yet been indexed in local `search_index_entries`, automatically populating local cache so outermost collection cards and nested container folders display covers.
+
+### Changed
+
+- Upgraded the single Work page to a widescreen cinema hero layout (`min(100%, 760px)` 16:9 cover on desktop, `640px` at 980px) with title, actions, video reels, and stills cleanly below.
+- Unified all Collections main-canvas cards (overview collection cards, sub-collection cards, poster wall works/folders/loose videos) to desktop double-click (or `Enter`) to open/play and single-click to select/focus (sidebar tree, breadcrumbs, and hover play button remain single-click).
+- Globally suppressed native browser/WebView2 right-click context menus across both the main window and standalone viewer/player window (preserving Cut/Copy/Paste inside editable inputs and textareas).
+
+### Fixed
+
+- Playback history thumbnails not rendering in desktop builds because raw `https://` `thumbnailUrl` values from PikPak events were blocked by WebView2 CSP before falling back to authenticated `mypikpak-thumb` handles.
+
 ## [0.6.0-beta.5] - 2026-12-08
 
 ### Changed

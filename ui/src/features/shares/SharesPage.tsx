@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
+import { DriveMenu } from "../../components/DriveMenu";
+import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
 import { formatByteSize, formatListTime } from "../../domain/format";
 import { IconButton } from "../../components/IconButton";
@@ -194,6 +196,11 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     };
   }), [visible, selected, canRevoke, now, selectRow, issue]);
 
+  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
+  useBlankContextMenu(page, active, (anchor, x, y) => {
+    setBlankContext({ anchor, x, y });
+  });
+
   return <div className="mp-shares-page mp-page" ref={page}>
     <PageHeader className="mp-share-page-header" title="我的分享"
       controls={<IconButton size="md" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
@@ -251,5 +258,14 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       reconcileLabel={zhCN.files.reconcileLabel} closeLabel="关闭" onClose={() => { setBatch([]); setBatchError(null); }}
       onReconcile={receipt && !pending ? () => void reconcile() : undefined} /> : null}
     <ShareFeedback error={batchError} onReload={() => { reload(); setBatchError(null); setBatch([]); }} />
+    {blankContext ? (
+      <DriveMenu className="mp-context-menu" label="分享空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
+        position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 80)) }}
+        onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
+        <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void refresh(); }}>
+          <Icon name="refresh" size={16} />刷新
+        </button>
+      </DriveMenu>
+    ) : null}
   </div>;
 }

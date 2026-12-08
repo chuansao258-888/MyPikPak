@@ -14,6 +14,7 @@ import {
   type IconName,
 } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
+import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type {
   CloudPort,
@@ -173,8 +174,15 @@ export function CloudTasksPage({
       ? { icon: "check" as const, title: labels.emptyCompletedTitle, description: labels.emptyCompletedDesc }
       : { icon: "alert" as const, title: labels.emptyFailedTitle, description: labels.emptyFailedDesc };
 
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
+  useBlankContextMenu(pageRef, true, (anchor, x, y) => {
+    setRemoveMenu(null);
+    setBlankContext({ anchor, x, y });
+  });
+
   return (
-    <div className="mp-cloud-page mp-page">
+    <div className="mp-cloud-page mp-page" ref={pageRef}>
       <PageHeader
         title={labels.tasksTitle}
         meta={labels.tasksSubtitle}
@@ -355,6 +363,21 @@ export function CloudTasksPage({
           <Button variant="primary" disabled={busyRemove} onClick={() => void confirmRemove()}>{labels.removeConfirm}</Button>
         </footer>
       </Dialog>
+
+      {blankContext ? (
+        <DriveMenu className="mp-context-menu" label="云任务空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
+          position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}
+          onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
+          {canCreate ? (
+            <button type="button" role="menuitem" onClick={() => { setBlankContext(null); onNewTask(blankContext.anchor); }}>
+              <Icon name="plus" size={16} />{labels.newTask}
+            </button>
+          ) : null}
+          <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void loadFirst(); }}>
+            <Icon name="refresh" size={16} />{labels.refresh}
+          </button>
+        </DriveMenu>
+      ) : null}
 
       {!onPublishFeedback && toast ? (
         <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />

@@ -29,7 +29,7 @@ export function PosterCard({ entry, summary, thumbnailUrl, selected, onOpen, onP
     onContextMenu={(event) => { event.preventDefault(); onContext(event.currentTarget, event.clientX, event.clientY); }}>
     <div className="mp-work-poster-frame">
       <button type="button" className={`mp-work-poster${darkFrame ? " mp-work-poster--frame" : ""}${folderTint ? " mp-work-poster--folder" : ""}${categoryTint ? " mp-work-poster--tint" : ""}`} style={tintStyle} aria-label={`打开${entry.name}`}
-        onClick={(event) => { if (looseVideo) onPlay(); else onSelect(event.ctrlKey || event.metaKey || event.shiftKey); }}
+        onClick={(event) => onSelect(event.ctrlKey || event.metaKey || event.shiftKey)}
         onDoubleClick={(event) => { event.stopPropagation(); open(); }}>
         {thumbnailUrl
           ? <CoverImage src={thumbnailUrl} placeholder={<Icon name={isFolder ? "folder" : entry.category} size={32} />} />

@@ -75,6 +75,19 @@ export function App({
   const [collectionPickerRequest, setCollectionPickerRequest] = useState<{ sessionId: string; entryIds: string[] } | null>(null);
   const canUpload = Boolean(uploadPort && transferPort);
 
+  // Suppress native browser/WebView2 context menus everywhere outside editable text fields.
+  useEffect(() => {
+    const suppressNativeContextMenu = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea"))) {
+        return;
+      }
+      event.preventDefault();
+    };
+    document.addEventListener("contextmenu", suppressNativeContextMenu);
+    return () => document.removeEventListener("contextmenu", suppressNativeContextMenu);
+  }, []);
+
   const clearTrashUndoRef = useRef<() => void>(() => undefined);
   const onBeforeLogoutRef = useRef<() => void>(() => undefined);
   const onSessionResetRef = useRef<() => void>(() => undefined);
