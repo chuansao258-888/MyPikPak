@@ -1,8 +1,8 @@
-export type Tab = "cloud" | "upload" | "completed";
+export type Tab = "download" | "upload" | "cloud" | "completed";
 export type FailedKind = "cloud" | "upload" | "download";
 
-export const TAB_ORDER: readonly Tab[] = ["cloud", "upload", "completed"];
-export const PANEL_WIDTH = 340;
+export const TAB_ORDER: readonly Tab[] = ["download", "upload", "cloud", "completed"];
+export const PANEL_WIDTH = 376;
 export const PANEL_HEIGHT = 266.4;
 export const BALL = 56;
 export const MARGIN = 8;

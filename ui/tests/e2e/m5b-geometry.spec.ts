@@ -29,7 +29,7 @@ test("bubble 334 geometry, keyboard move, drag clamp, 980x700 re-clamp and free 
   await bubble.hover();
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
-  await expectBoxNear(panel, { x: 1064, y: 533.3, width: 340, height: 266.4 });
+  await expectBoxNear(panel, { x: 1028, y: 533.3, width: 376, height: 266.4 });
 
   await bubble.focus();
   await expect(panel).toBeVisible();

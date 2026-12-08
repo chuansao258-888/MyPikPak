@@ -24,7 +24,7 @@
 }
 
 .mp-bubble-ring-track {
-  stroke: rgba(0, 122, 255, 0.15);
+  stroke: var(--color-accent-tint-strong);
 }
 
 .mp-bubble-ring-fill {
@@ -36,7 +36,7 @@
 .mp-bubble-badge {
   background: var(--color-danger);
   color: var(--color-primary-fg);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 2px var(--surface-border-color);
 }
 
 /* Bubble summary card = elevated glass (prototype .ballcard) */
@@ -44,7 +44,7 @@
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 24px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--radius-shell);
   box-shadow: var(--surface-elevated-shadow);
 }

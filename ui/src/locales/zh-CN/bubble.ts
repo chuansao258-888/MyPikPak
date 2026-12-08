@@ -3,32 +3,50 @@ export const bubble = {
   panelAria: "传输摘要",
   panelTitle: "传输",
   tabsAria: "传输摘要分类",
-  tabs: { cloud: "云下载", upload: "本地上传", completed: "已完成" },
-  downloadHistory: "下载历史",
+  tabs: { download: "下载", upload: "上传", cloud: "云端", completed: "完成" },
   fullTransfers: "完整传输",
   collapse: "收起",
+  cloudCreate: "+ 云下载",
   activeCount: (count: number) => `${count} 个进行中`,
   completedCount: (count: number) => `${count} 个已完成`,
   failedCount: (count: number) => `${count} 项失败`,
+  failedSummary: (count: number) => `${count} 项任务失败`,
+  goView: "去查看",
   unresolvedCount: (count: number) => `${count} 项待确认`,
+  emptyDownload: "暂无本地下载任务",
   emptyCloud: "暂无云下载任务",
   emptyUpload: "暂无本地上传任务",
   emptyCompleted: "暂无已完成任务",
-  // BUB-2a: the source badge on a merged 已完成 row.
-  source: { cloud: "云下载", upload: "本地上传", download: "本地下载" },
+  // BUB-3-02: the source badge on a merged 完成 row.
+  source: { cloud: "云端", upload: "上传", download: "下载" },
+  // BUB-2b: selection affordances (still shared by list pages).
   rowAria: (name: string) => `选择任务 ${name}`,
-  // BUB-2b: selection affordances.
   selectAll: "全选",
   clearSelection: "取消选择",
   selectedCount: (count: number) => `已选 ${count} 项`,
-  // BUB-2c/2d: the action bar and its confirmations.
+  // BUB-3: lightweight rows, footer and inline confirmation.
+  removeItem: (name: string) => `移除任务 ${name}`,
+  summaryCount: (count: number) => `共 ${count} 项任务`,
+  clearAction: "清除…",
+  deleteConfirmTitle: "删除任务？",
+  clearConfirmTitle: (tab: string) => `清除${tab}任务？`,
+  deleteConfirmHint: (count: number) => `将移除 ${count} 项任务记录。`,
+  clearConfirmHint: "将清除该分类下的全部任务记录。",
+  confirmBreakdown: (download: number, upload: number, cloud: number) => {
+    const parts: string[] = [];
+    if (download > 0) parts.push(`${download} 条下载`);
+    if (upload > 0) parts.push(`${upload} 条上传`);
+    if (cloud > 0) parts.push(`${cloud} 条云端`);
+    return parts.length > 0 ? `含 ${parts.join("、")}任务。` : "";
+  },
   deleteTasks: "删除任务",
   clearAll: "全部清除",
-  deleteConfirmTitle: "删除所选任务？",
-  clearConfirmTitle: (tab: string) => `清除${tab}任务？`,
-  deleteConfirmHint: (count: number) => `将删除 ${count} 项任务记录。`,
-  clearConfirmHint: "将清除该分类下的全部任务记录。",
   deleteFilesTogether: "同时删除云盘文件",
+  // BUB-3-03 / TRF-D04: download-only local cleanup, never for upload sources.
+  deleteLocalFiles: (count: number) => `同时删除已下载到本地的文件（${count} 个）`,
+  deleteLocalFilesHint: "仅删除由 MyPikPak 下载到本地的文件，不会删除云盘与上传源文件",
+  deleteCloudFiles: "同时删除云盘文件",
+  confirmDestructive: (mode: "delete" | "clear") => (mode === "delete" ? "删除并清理文件" : "清除并删除文件"),
   localFileNote: (count: number) => `其中 ${count} 项为本地任务，仅移除记录。`,
   confirm: "确定",
   cancel: "取消",

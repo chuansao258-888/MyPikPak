@@ -20,19 +20,20 @@ test("summary tabs, failed jump, full transfers and click opens cloud create", a
   await bubble.hover();
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole("tab", { name: "云下载", exact: true })).toHaveAttribute("aria-selected", "true");
+  // BUB-3-01: cloud is the only queue with active work in this scenario.
+  await expect(panel.getByRole("tab", { name: "云端", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(panel.getByText("2 个进行中", { exact: true })).toBeVisible();
   await expect(panel.getByText("海边纪录片.mkv", { exact: true })).toBeVisible();
   await expect(panel.getByText("资料包.zip", { exact: true })).toBeVisible();
 
-  await panel.getByRole("tab", { name: "云下载", exact: true }).focus();
+  await panel.getByRole("tab", { name: "云端", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(panel.getByRole("tab", { name: "本地上传", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(panel.getByText("暂无本地上传任务", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("tab", { name: "完成", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
-  await expect(panel.getByRole("tab", { name: "已完成", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(panel.getByText("1 个已完成", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "1 项失败", exact: true }).click();
+  await expect(panel.getByRole("tab", { name: "完成", exact: true })).toHaveAttribute("aria-selected", "true");
+  // BUB-3-02: one aggregated failure strip, no static 已完成 rows.
+  await expect(panel.locator(".mp-bubble-completed-row")).toHaveCount(0);
+  await panel.getByRole("button", { name: /1 项任务失败/ }).click();
 
   await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "失败", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -43,7 +44,7 @@ test("summary tabs, failed jump, full transfers and click opens cloud create", a
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await bubble.hover();
   await expect(panel).toBeVisible();
-  await panel.getByRole("tab", { name: "云下载", exact: true }).click();
+  await panel.getByRole("tab", { name: "云端", exact: true }).click();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "进行中", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -62,7 +63,7 @@ test("full transfers opens the upload queue from the upload tab", async ({ page 
   await ball(page).hover();
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
-  await panel.getByRole("tab", { name: "本地上传", exact: true }).click();
+  await panel.getByRole("tab", { name: "上传", exact: true }).click();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "本地上传", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -107,38 +108,32 @@ test("bubble lists every task and scrolls without moving the page", async ({ pag
   expect(box.height).toBeCloseTo(266.4, 1);
 });
 
-// BUB-2b/2c: multi-select, delete and the 同时删除云盘文件 checkbox.
-test("bubble multi-select deletes with the 同时删除云盘文件 choice", async ({ page }) => {
+// BUB-3-02/03: a hover-revealed row remove opens the inline confirmation.
+test("bubble removes one row with the 同时删除云盘文件 choice", async ({ page }) => {
   await signIn(page, "/?scenario=m5b&chrome=hidden&delayMs=0&bubbleRows=6");
   await anyBall(page).hover();
   const panel = page.getByRole("region", { name: "传输摘要" });
-  await panel.getByRole("checkbox", { name: "选择任务 滚动任务 1.mkv" }).check();
-  await panel.getByRole("checkbox", { name: "选择任务 滚动任务 2.mkv" }).check();
-  await expect(panel).toContainText("已选 2 项");
-
-  // BUB-2b: the panel stays pinned while a selection exists.
-  await page.mouse.move(40, 40);
-  await expect(panel).toBeVisible();
-
-  await panel.getByRole("button", { name: "删除任务", exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: "删除所选任务？" });
+  const row = panel.locator(".mp-bubble-recent-row").filter({ hasText: "滚动任务 1.mkv" });
+  await row.hover();
+  await panel.getByRole("button", { name: "移除任务 滚动任务 1.mkv" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "删除任务？" });
   await expect(confirm).toBeVisible();
   const files = confirm.getByRole("checkbox", { name: "同时删除云盘文件" });
   await expect(files).not.toBeChecked();
   await files.check();
-  await confirm.getByRole("button", { name: "确定", exact: true }).click();
+  await confirm.getByRole("button", { name: "删除并清理文件", exact: true }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(panel.getByRole("checkbox", { name: "选择任务 滚动任务 1.mkv" })).toHaveCount(0);
+  await expect(panel.getByText("滚动任务 1.mkv", { exact: true })).toHaveCount(0);
 });
 
-// BUB-2d: 全部清除 with the same cloud-file choice.
+// BUB-3-02/03: 清除… clears the tab and offers the cloud-file choice.
 test("bubble clears the whole tab", async ({ page }) => {
   await signIn(page, "/?scenario=m5b&chrome=hidden&delayMs=0&bubbleRows=6");
   await anyBall(page).hover();
   const panel = page.getByRole("region", { name: "传输摘要" });
-  await expect(panel.getByRole("button", { name: "全部清除", exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "全部清除", exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: "清除云下载任务？" });
+  await expect(panel.getByRole("button", { name: "清除…", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "清除…", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "清除云端任务？" });
   await expect(confirm.getByRole("checkbox", { name: "同时删除云盘文件" })).not.toBeChecked();
   await confirm.getByRole("button", { name: "确定", exact: true }).click();
   await expect(confirm).toHaveCount(0);

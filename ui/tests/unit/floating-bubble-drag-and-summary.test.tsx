@@ -47,37 +47,34 @@ function drag(pointerId: number, from: [number, number], to: [number, number]) {
   fireEvent.pointerUp(ball(), { pointerId, clientX: to[0], clientY: to[1] });
 }
 
-it("summarizes the three queues, opens full pages and failed filters from the panel", async () => {
+it("summarizes the three queues, opens full pages and the aggregated failure jump from the panel", async () => {
   const { onOpenFull, onOpenFailed } = renderBubble();
   const user = userEvent.setup();
   expect(ball()).toHaveAccessibleName("云下载，3 个活动任务");
   expect(ball()).toHaveAttribute("data-badge", "true");
-  ball().focus();
+  act(() => { ball().focus(); });
   const panel = await screen.findByRole("region", { name: "传输摘要" });
-  expect(within(panel).getByRole("tab", { name: "云下载" })).toHaveAttribute("aria-selected", "true");
+  // BUB-3-01: download has no active work, upload has one, so opening selects 上传.
+  expect(within(panel).getByRole("tab", { name: "上传" })).toHaveAttribute("aria-selected", "true");
+  expect(within(panel).getByText("1 个进行中")).toBeVisible();
+  expect(within(panel).getByText("会议记录.pdf")).toBeVisible();
+  const uploadTab = within(panel).getByRole("tab", { name: "上传" });
+  uploadTab.focus();
+  fireEvent.keyDown(uploadTab, { key: "ArrowRight" });
+  expect(within(panel).getByRole("tab", { name: "云端" })).toHaveAttribute("aria-selected", "true");
   expect(within(panel).getByText("2 个进行中")).toBeVisible();
   expect(within(panel).getByText("512 B / 2.0 KB")).toBeVisible();
   expect(within(panel).getByText("1 项待确认")).toBeVisible();
   expect(within(panel).getByText("纪录片.mkv")).toBeVisible();
-  const cloudTab = within(panel).getByRole("tab", { name: "云下载" });
-  cloudTab.focus();
-  fireEvent.keyDown(cloudTab, { key: "ArrowRight" });
-  expect(within(panel).getByRole("tab", { name: "本地上传" })).toHaveAttribute("aria-selected", "true");
-  expect(within(panel).getByText("会议记录.pdf")).toBeVisible();
-  await user.click(within(panel).getByRole("tab", { name: "已完成" }));
-  expect(within(panel).getByText("下载历史")).toBeVisible();
-  expect(within(panel).getByText("4 个已完成")).toBeVisible();
-  expect(within(panel).getByText("2 个已完成")).toBeVisible();
-  expect(within(panel).getByText("5 个已完成")).toBeVisible();
-  const failed = within(panel).getAllByRole("button", { name: "1 项失败" });
-  await user.click(failed[0]!);
-  expect(onOpenFailed).toHaveBeenCalledWith("cloud");
-  await user.click(failed[1]!);
-  expect(onOpenFailed).toHaveBeenCalledWith("upload");
-  await user.click(within(panel).getByRole("button", { name: "2 项失败" }));
+  await user.click(within(panel).getByRole("tab", { name: "完成" }));
+  // BUB-3-02: no static 已完成 rows; one aggregated alert covers all queues.
+  expect(panel.querySelectorAll(".mp-bubble-completed-row")).toHaveLength(0);
+  const alert = within(panel).getByRole("button", { name: /4 项任务失败/ });
+  fireEvent.click(alert);
   expect(onOpenFailed).toHaveBeenCalledWith("download");
+  await user.click(within(panel).getByRole("tab", { name: "云端" }));
   await user.click(within(panel).getByRole("button", { name: "完整传输" }));
-  expect(onOpenFull).toHaveBeenCalledWith("completed");
+  expect(onOpenFull).toHaveBeenCalledWith("cloud");
   await user.click(within(panel).getByRole("button", { name: "收起" }));
   expect(screen.queryByRole("region", { name: "传输摘要" })).toBeNull();
   expect(ball()).toHaveFocus();
@@ -111,7 +108,7 @@ it("click under 5px opens the create dialog while deeper moves drag and clamp pe
   expect(anchor().style.right).toBe("952px");
   expect(ball()).toHaveAttribute("data-ball-x", "8");
   expect(anchor().style.bottom).toBe("0px");
-  ball().focus();
+  act(() => { ball().focus(); });
   fireEvent.keyDown(ball(), { key: "ArrowRight" });
   expect(anchor().style.right).toBe("936px");
   fireEvent.keyDown(ball(), { key: "ArrowUp", shiftKey: true });

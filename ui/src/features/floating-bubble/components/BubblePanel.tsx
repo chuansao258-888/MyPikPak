@@ -1,5 +1,5 @@
-import { type CSSProperties, type KeyboardEvent, type MutableRefObject } from "react";
-import { Button, Checkbox, ProgressBar } from "../../../components";
+import { type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { Button, Icon, IconButton, ProgressBar, type IconName } from "../../../components";
 import { formatByteSize } from "../../../domain/format";
 import type { QueueKind, QueueSectionSummary, QueueSummaryItem } from "../../../domain/queues";
 import { zhCN } from "../../../locales/zh-CN";
@@ -7,13 +7,32 @@ import { TAB_ORDER, type FailedKind, type Tab } from "../state/types";
 
 const labels = zhCN.bubble;
 
+const ACTIVE_STATES = new Set(["queued", "running", "pausing", "paused"]);
+
+const CATEGORY_ICON: ReadonlyArray<readonly [string, IconName]> = [
+  [".mp4", "video"], [".mkv", "video"], [".mov", "video"], [".avi", "video"], [".webm", "video"],
+  [".jpg", "image"], [".jpeg", "image"], [".png", "image"], [".gif", "image"], [".webp", "image"], [".heic", "image"],
+  [".mp3", "audio"], [".m4a", "audio"], [".aac", "audio"], [".flac", "audio"], [".wav", "audio"],
+  [".zip", "archive"], [".rar", "archive"], [".7z", "archive"], [".tar", "archive"], [".gz", "archive"],
+  [".pdf", "doc"], [".doc", "doc"], [".docx", "doc"], [".txt", "doc"], [".xls", "doc"], [".xlsx", "doc"], [".ppt", "doc"], [".pptx", "doc"],
+];
+
+function categoryIcon(name: string): IconName {
+  const lower = name.toLowerCase();
+  return CATEGORY_ICON.find(([suffix]) => lower.endsWith(suffix))?.[1] ?? "other";
+}
+
+function tileCategory(icon: IconName): string {
+  return icon === "video" || icon === "image" || icon === "audio"
+    || icon === "archive" || icon === "doc" ? icon : "other";
+}
+
 export interface BubblePanelProps {
   tab: Tab;
   cloud: QueueSectionSummary | undefined;
   upload: QueueSectionSummary | undefined;
   download: QueueSectionSummary | undefined;
   completedRows: QueueSummaryItem[];
-  selected: ReadonlySet<string>;
   busy: boolean;
   style: CSSProperties;
   canMutate: boolean;
@@ -21,17 +40,16 @@ export interface BubblePanelProps {
   onTabChange: (tab: Tab) => void;
   tabRefs: MutableRefObject<Array<HTMLButtonElement | null>>;
   onOpenFull: (tab: Tab) => void;
+  onOpenCreate: (origin: HTMLElement | null) => void;
   onClose: () => void;
   onOpenFailed: (kind: FailedKind) => void;
-  onToggle: (key: string, source: QueueKind) => void;
-  onSelectAll: (rows: QueueSummaryItem[]) => void;
-  onClearSelection: () => void;
-  onRequestDelete: () => void;
+  onRequestRemove: (row: QueueSummaryItem) => void;
   onRequestClear: () => void;
+  confirmOverlay?: ReactNode;
 }
 
 /** A row is addressed by (source, id): cloud task ids and transfer ids are
- *  separate namespaces, so the pair is the only stable selection key. */
+ *  separate namespaces, so the pair is the only stable key. */
 export function rowKey(source: QueueKind, taskId: string): string {
   return `${source}\u0000${taskId}`;
 }
@@ -42,7 +60,6 @@ export function BubblePanel({
   upload,
   download,
   completedRows,
-  selected,
   busy,
   style,
   canMutate,
@@ -50,19 +67,31 @@ export function BubblePanel({
   onTabChange,
   tabRefs,
   onOpenFull,
+  onOpenCreate,
   onClose,
   onOpenFailed,
-  onToggle,
-  onSelectAll,
-  onClearSelection,
-  onRequestDelete,
+  onRequestRemove,
   onRequestClear,
+  confirmOverlay,
 }: BubblePanelProps) {
   const rowsFor = (section: QueueSectionSummary | undefined): QueueSummaryItem[] =>
     section?.recent ?? [];
 
-  const activeRows = tab === "cloud" ? rowsFor(cloud)
-    : tab === "upload" ? rowsFor(upload) : completedRows;
+  const activeRows = tab === "download" ? rowsFor(download)
+    : tab === "upload" ? rowsFor(upload)
+    : tab === "cloud" ? rowsFor(cloud) : completedRows;
+
+  const activeCounts: Record<Tab, number> = {
+    download: download?.activeCount ?? 0,
+    upload: upload?.activeCount ?? 0,
+    cloud: cloud?.activeCount ?? 0,
+    completed: 0,
+  };
+
+  const failedTotal = (download?.failedCount ?? 0) + (upload?.failedCount ?? 0) + (cloud?.failedCount ?? 0);
+  const firstFailedKind: FailedKind | null = failedTotal === 0 ? null
+    : (download?.failedCount ?? 0) > 0 ? "download"
+    : (upload?.failedCount ?? 0) > 0 ? "upload" : "cloud";
 
   const renderList = (rows: QueueSummaryItem[], empty: string) => {
     if (rows.length === 0) return <p className="mp-bubble-empty">{empty}</p>;
@@ -70,29 +99,45 @@ export function BubblePanel({
       <ul className="mp-bubble-list mp-bubble-recent">
         {rows.map((item) => {
           const key = rowKey(item.source, item.taskId);
-          const checked = selected.has(key);
+          const icon = categoryIcon(item.name);
+          const active = ACTIVE_STATES.has(item.state);
+          const meta = tab !== "completed" && item.progressPercent !== undefined
+            ? `${item.progressPercent}%`
+            : (labels.state as Record<string, string>)[item.state] ?? item.state;
           return (
-            <li key={key} className="mp-bubble-recent-row" data-selected={checked ? "true" : "false"}>
-              <Checkbox
-                className="mp-bubble-check"
-                checked={checked}
-                disabled={busy}
-                hideLabel
-                label={labels.rowAria(item.name)}
-                onChange={() => onToggle(key, item.source)}
-              />
-              <span className="mp-bubble-dot" data-state={item.state} aria-hidden="true" />
-              <span className="mp-bubble-recent-name" title={item.name}>{item.name}</span>
-              {tab === "completed" ? (
-                <span className="mp-bubble-source" data-source={item.source}>
-                  {labels.source[item.source]}
-                </span>
-              ) : null}
-              <small>
-                {tab !== "completed" && item.progressPercent !== undefined
-                  ? `${item.progressPercent}%`
-                  : (labels.state as Record<string, string>)[item.state] ?? item.state}
-              </small>
+            <li key={key} className="mp-bubble-recent-row" data-state={item.state}>
+              <span className="mp-bubble-row-tile" data-category={tileCategory(icon)} aria-hidden="true">
+                <Icon name={icon} size={16} />
+              </span>
+              <div className="mp-bubble-row-main">
+                <div className="mp-bubble-row-top">
+                  <span className="mp-bubble-recent-name" title={item.name}>{item.name}</span>
+                  {tab === "completed" ? (
+                    <span className="mp-bubble-source" data-source={item.source}>
+                      {labels.source[item.source]}
+                    </span>
+                  ) : null}
+                  <small className="mp-bubble-row-meta">{meta}</small>
+                </div>
+                {tab !== "completed" && active ? (
+                  <ProgressBar
+                    className="mp-bubble-row-progress"
+                    value={item.progressPercent !== undefined ? item.progressPercent / 100 : null}
+                    label={labels.tabs[tab]}
+                  />
+                ) : null}
+              </div>
+              {canMutate ? (
+                <IconButton
+                  size="sm"
+                  className="mp-bubble-row-remove"
+                  label={labels.removeItem(item.name)}
+                  disabled={busy}
+                  onClick={() => onRequestRemove(item)}
+                >
+                  <Icon name="x" size={14} />
+                </IconButton>
+              ) : <span className="mp-bubble-row-spacer" aria-hidden="true" />}
             </li>
           );
         })}
@@ -100,26 +145,9 @@ export function BubblePanel({
     );
   };
 
-  const completedRow = (kind: FailedKind, section: QueueSectionSummary | undefined, title: string) => {
-    const failed = section?.failedCount ?? 0;
-    return (
-      <div className="mp-bubble-completed-row" key={kind}>
-        <span className="mp-bubble-completed-title">{title}</span>
-        <span>{labels.completedCount(section?.completedCount ?? 0)}</span>
-        {failed > 0 ? (
-          <button type="button" className="mp-bubble-failed mp-press"
-            onClick={() => onOpenFailed(kind)}>{labels.failedCount(failed)}</button>
-        ) : (
-          <span className="mp-bubble-nofail">{labels.failedCount(0)}</span>
-        )}
-      </div>
-    );
-  };
-
-  const selectedCount = activeRows.filter((row) => selected.has(rowKey(row.source, row.taskId))).length;
-  const allSelected = activeRows.length > 0 && selectedCount === activeRows.length;
-  const hasClearable = activeRows.length > 0
+  const clearable = activeRows.length > 0
     || (tab === "completed" && ((cloud?.completedCount ?? 0) + (cloud?.failedCount ?? 0) > 0));
+  const footerCount = tab === "completed" ? activeRows.length + failedTotal : activeRows.length;
 
   return (
     <section
@@ -130,11 +158,16 @@ export function BubblePanel({
       <header className="mp-bubble-titlebar">
         <strong>{labels.panelTitle}</strong>
         <div className="mp-bubble-title-actions">
+          {tab === "cloud" ? (
+            <Button variant="ghost" size="sm" onClick={(event) => onOpenCreate(event.currentTarget)}>
+              {labels.cloudCreate}
+            </Button>
+          ) : null}
           <Button variant="ghost" size="sm" onClick={() => onOpenFull(tab)}>{labels.fullTransfers}</Button>
           <Button variant="ghost" size="sm" onClick={onClose}>{labels.collapse}</Button>
         </div>
       </header>
-      <div className="mp-bubble-tabs" role="tablist" aria-label={labels.tabsAria}
+      <div className="mp-bubble-tabs mp-segmented" role="tablist" aria-label={labels.tabsAria}
         onKeyDown={onTabKeyDown}>
         {TAB_ORDER.map((item, index) => (
           <button
@@ -146,9 +179,14 @@ export function BubblePanel({
             aria-selected={tab === item}
             aria-controls={`mp-bubble-panel-${item}`}
             tabIndex={tab === item ? 0 : -1}
-            className="mp-bubble-tab mp-press"
+            className="mp-bubble-tab mp-segmented-item mp-lit mp-press"
             onClick={() => onTabChange(item)}>
-            {labels.tabs[item]}
+            <span>{labels.tabs[item]}</span>
+            {activeCounts[item] > 0 ? (
+              <span className="mp-bubble-tab-badge" aria-hidden="true">
+                {activeCounts[item] > 99 ? "99+" : activeCounts[item]}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -179,42 +217,38 @@ export function BubblePanel({
             </div>
             {renderList(rowsFor(upload), labels.emptyUpload)}
           </div>
+        ) : tab === "download" ? (
+          <div className="mp-bubble-section">
+            <div className="mp-bubble-metrics">
+              <span>{labels.activeCount(download?.activeCount ?? 0)}</span>
+            </div>
+            {renderList(rowsFor(download), labels.emptyDownload)}
+          </div>
         ) : (
           <div className="mp-bubble-section mp-bubble-completed">
-            {completedRow("cloud", cloud, labels.tabs.cloud)}
-            {completedRow("upload", upload, labels.tabs.upload)}
-            {completedRow("download", download, labels.downloadHistory)}
+            {firstFailedKind ? (
+              <button type="button" className="mp-bubble-alert mp-press"
+                onClick={() => onOpenFailed(firstFailedKind)}>
+                <Icon name="alert" size={14} />
+                <span className="mp-bubble-alert-text">{labels.failedSummary(failedTotal)}</span>
+                <span className="mp-bubble-alert-action">{labels.goView}</span>
+              </button>
+            ) : null}
             {renderList(completedRows, labels.emptyCompleted)}
           </div>
         )}
-        {canMutate && hasClearable ? (
-          <div className="mp-bubble-actions">
-            {selectedCount > 0 ? (
-              <>
-                <span className="mp-bubble-actions-count">{labels.selectedCount(selectedCount)}</span>
-                <Button variant="ghost" size="sm" disabled={busy}
-                  onClick={allSelected ? onClearSelection : () => onSelectAll(activeRows)}>
-                  {allSelected ? labels.clearSelection : labels.selectAll}
-                </Button>
-                <Button variant="secondary" size="sm" disabled={busy} onClick={onRequestDelete}>
-                  {labels.deleteTasks}
-                </Button>
-              </>
-            ) : (
-              <>
-                {activeRows.length > 0 ? (
-                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => onSelectAll(activeRows)}>
-                    {labels.selectAll}
-                  </Button>
-                ) : null}
-                <Button variant="ghost" size="sm" disabled={busy} onClick={onRequestClear}>
-                  {labels.clearAll}
-                </Button>
-              </>
-            )}
-          </div>
+        {activeRows.length > 0 || (canMutate && clearable) ? (
+          <footer className="mp-bubble-actions">
+            <span className="mp-bubble-actions-count">{labels.summaryCount(footerCount)}</span>
+            {canMutate && clearable ? (
+              <Button variant="ghost" size="sm" className="mp-bubble-clear" disabled={busy} onClick={onRequestClear}>
+                {labels.clearAction}
+              </Button>
+            ) : null}
+          </footer>
         ) : null}
       </div>
+      {confirmOverlay}
     </section>
   );
 }

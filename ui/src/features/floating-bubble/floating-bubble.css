@@ -1,4 +1,4 @@
-/* M5b floating cloud-download bubble (334/346/707:112155/707:112407). */
+/* M5b floating transfer bubble. BUB-3: 4-tab Liquid Glass card, lightweight rows. */
 
 .mp-bubble-layer {
   position: fixed;
@@ -14,7 +14,7 @@
   pointer-events: auto;
 }
 
-.mp-bubble-ball {
+.mp-bubble-anchor .mp-bubble-ball {
   position: absolute;
   display: grid;
   place-items: center;
@@ -23,9 +23,9 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(120% 120% at 30% 22%, var(--color-accent-hover) 0%, var(--color-accent-hover) 55%, var(--color-primary-hover) 100%);
-  color: var(--color-primary-fg);
-  box-shadow: 0 10px 24px rgba(0, 84, 173, 0.32), 0 2px 6px rgba(0, 45, 95, 0.22);
+  background: var(--surface-glass-bg);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
   cursor: grab;
   touch-action: none;
   transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
@@ -42,7 +42,7 @@
   outline-offset: 3px;
 }
 
-.mp-bubble-layer[data-dragging="true"] .mp-bubble-ball {
+.mp-bubble-layer[data-dragging="true"] .mp-bubble-anchor .mp-bubble-ball {
   cursor: grabbing;
   transform: none;
 }
@@ -56,12 +56,12 @@
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
   background: var(--color-danger);
   color: var(--color-primary-fg);
   font-size: 11px;
   line-height: 1;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 2px 6px var(--surface-hair-color);
 }
 
 .mp-bubble-bridge {
@@ -74,14 +74,16 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   box-sizing: border-box;
-  width: 340px;
+  width: 376px;
   height: 266.4px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--surface-menu-bg);
-  box-shadow: var(--surface-panel-shadow), 0 18px 36px rgba(35, 62, 88, 0.16);
+  padding: 10px 10px 8px;
+  border-radius: var(--radius-shell);
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid var(--surface-border-color);
+  box-shadow: var(--surface-elevated-shadow);
   animation: mp-bubble-panel-in var(--motion-duration-normal) var(--motion-ease-standard) both;
 }
 
@@ -100,11 +102,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 30px;
   gap: 8px;
+  padding: 0 4px;
 }
 
 .mp-bubble-titlebar strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--color-ink-strong);
 }
 
 .mp-bubble-title-actions {
@@ -115,48 +121,66 @@
 .mp-bubble-title-actions .mp-btn {
   height: 26px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
-.mp-bubble-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: rgba(15, 23, 42, 0.06);
+/* BUB-3-01: shared SegmentedControl surface, four compact tabs. */
+.mp-bubble-tabs.mp-segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  height: 30px;
+  margin-top: 4px;
+  border-radius: var(--radius-control);
+  background: var(--glass-surface-subtle);
+  box-shadow: none;
 }
 
-.mp-bubble-tab {
-  flex: 1;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
+.mp-bubble-tabs .mp-segmented-item {
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px;
+  gap: 4px;
+  border-radius: var(--radius-inner);
   color: var(--color-ink-secondary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
+  font-size: var(--font-size-meta);
+  font-weight: 500;
 }
 
-.mp-bubble-tab[aria-selected="true"] {
-  background: var(--surface-panel-bg);
-  color: var(--color-ink-primary);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+.mp-bubble-tabs .mp-segmented-item[aria-selected="true"] {
+  background: var(--surface-secondary-btn-bg);
+  color: var(--color-ink-strong);
+  box-shadow: 0 1px 2px var(--surface-hair-color);
 }
 
 .mp-bubble-tab:focus-visible {
   outline: 2px solid var(--color-accent-ring);
-  outline-offset: 1px;
+  outline-offset: -2px;
+}
+
+.mp-bubble-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .mp-bubble-body {
-  flex: 1 1 auto;
-  min-height: 0;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  overflow-y: auto;
+  min-height: 0;
+  margin-top: 6px;
 }
 
 .mp-bubble-section {
@@ -164,7 +188,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  gap: 8px;
+  gap: 6px;
 }
 
 .mp-bubble-metrics {
@@ -172,7 +196,10 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  padding: 0 4px;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .mp-bubble-metrics small {
@@ -181,133 +208,19 @@
 
 .mp-bubble-unresolved {
   margin: 0;
-  font-size: 12px;
+  padding: 0 4px;
+  font-size: var(--font-size-meta);
   color: var(--color-warning);
 }
 
-.mp-bubble-recent {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.mp-bubble-recent-row {
-  display: grid;
-  grid-template-columns: 6px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.mp-bubble-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-accent);
-}
-
-.mp-bubble-dot[data-state="failed"],
-.mp-bubble-dot[data-state="outcome_unknown"] {
-  background: var(--color-warning);
-}
-
-.mp-bubble-dot[data-state="completed"] {
-  background: var(--color-success);
-}
-
-.mp-bubble-recent-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mp-bubble-recent-row small {
-  color: var(--color-ink-secondary);
-}
-
-.mp-bubble-empty {
-  margin: 0;
-  font-size: 12px;
-  color: var(--color-ink-secondary);
-}
-
-.mp-bubble-completed {
-  gap: 6px;
-}
-
-.mp-bubble-completed-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.35);
-  font-size: 12px;
-}
-
-.mp-bubble-completed-title {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.mp-bubble-failed {
-  padding: 2px 5px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-danger);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.mp-bubble-failed:hover {
-  background: var(--color-danger-tint);
-}
-
-.mp-bubble-nofail {
-  color: var(--color-ink-secondary);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-bubble-panel {
-    animation: none;
-  }
-
-  .mp-bubble-ball {
-    transition: none;
-  }
-
-  .mp-bubble-ball:hover {
-    transform: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-bubble-panel {
-  animation: none;
-}
-
-:root[data-reduced-motion="true"] .mp-bubble-ball {
-  transition: none;
-}
-
-:root[data-reduced-motion="true"] .mp-bubble-ball:hover {
-  transform: none;
-}
-
-/* BUB-2a: the full task list scrolls inside the panel. `overscroll-behavior`
-   keeps the wheel from dragging the page behind it, and `min-height: 0` is what
-   lets a flex child scroll instead of growing the panel. */
+/* BUB-3-02: the full task list scrolls inside the panel. */
 .mp-bubble-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(15, 23, 42, 0.22) transparent;
+  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
   padding-right: 2px;
 }
 
@@ -321,120 +234,250 @@
 
 .mp-bubble-list::-webkit-scrollbar-thumb {
   border-radius: 3px;
-  background: rgba(15, 23, 42, 0.22);
+  background: var(--scrollbar-thumb-bg);
 }
 
 .mp-bubble-list::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.34);
+  background: var(--scrollbar-thumb-hover-bg);
 }
 
-/* BUB-2b: a compact Apple checkbox on every row. */
-.mp-bubble-recent-row {
-  grid-template-columns: 20px 6px minmax(0, 1fr) auto;
-  min-height: 28px;
-}
-
-.mp-bubble-recent-row:has(.mp-bubble-source) {
-  grid-template-columns: 20px 6px minmax(0, 1fr) auto auto;
-}
-
-.mp-bubble-recent-row .mp-bubble-check {
-  width: 20px;
-  min-height: 20px;
+.mp-bubble-recent {
+  list-style: none;
   margin: 0;
-  gap: 0;
-  justify-content: center;
+  padding: 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.mp-bubble-recent-row .mp-bubble-check .mp-checkbox-box {
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
+.mp-bubble-recent-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-meta);
 }
 
-.mp-bubble-recent-row .mp-bubble-check svg {
-  width: 11px;
-  height: 11px;
+.mp-bubble-recent-row:hover,
+.mp-bubble-recent-row:focus-within {
+  background: var(--glass-surface-subtle);
 }
 
-.mp-bubble-recent-row[data-selected="true"] {
-  border-radius: 7px;
-  background: rgba(0, 113, 227, 0.10);
+.mp-bubble-row-tile {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-inner);
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
 }
 
-.mp-bubble-source {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(15, 23, 42, 0.06);
+.mp-bubble-row-tile[data-category="image"] {
+  background: var(--color-success-tint);
+  color: var(--color-success);
+}
+
+.mp-bubble-row-tile[data-category="archive"] {
+  background: var(--color-warning-tint);
+  color: var(--color-warning);
+}
+
+.mp-bubble-row-tile[data-category="doc"],
+.mp-bubble-row-tile[data-category="audio"] {
+  background: var(--color-info-tint);
+  color: var(--color-accent-link);
+}
+
+.mp-bubble-row-tile[data-category="other"] {
+  background: var(--glass-surface-subtle);
   color: var(--color-ink-secondary);
-  font-size: 12px;
+}
+
+.mp-bubble-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mp-bubble-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mp-bubble-recent-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-control);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mp-bubble-row-meta {
+  flex: none;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* BUB-2c/2d: the action bar under the list. */
+.mp-bubble-row-progress {
+  height: 4px;
+}
+
+.mp-bubble-source {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-surface-subtle);
+  color: var(--color-ink-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mp-bubble-source[data-source="download"] {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-link);
+}
+
+.mp-bubble-source[data-source="upload"] {
+  background: var(--color-success-tint);
+  color: var(--color-success);
+}
+
+.mp-bubble-source[data-source="cloud"] {
+  background: var(--color-warning-tint);
+  color: var(--color-warning);
+}
+
+/* BUB-3-02: a single-item remove button revealed on hover/focus. */
+.mp-bubble-row-remove {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  color: var(--color-ink-secondary);
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-bubble-recent-row:hover .mp-bubble-row-remove,
+.mp-bubble-recent-row:focus-within .mp-bubble-row-remove,
+.mp-bubble-row-remove:focus-visible {
+  opacity: 1;
+}
+
+.mp-bubble-row-spacer {
+  width: 26px;
+}
+
+.mp-bubble-empty {
+  margin: 0;
+  padding: 4px;
+  font-size: var(--font-size-meta);
+  color: var(--color-ink-secondary);
+}
+
+/* BUB-3-02: one aggregated failure strip replaces the three static rows. */
+.mp-bubble-completed {
+  gap: 6px;
+}
+
+.mp-bubble-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+  font: inherit;
+  font-size: var(--font-size-meta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mp-bubble-alert-text {
+  flex: 1 1 auto;
+}
+
+.mp-bubble-alert-action {
+  font-weight: 600;
+}
+
+/* Footer: item summary + one subtle clear action. */
 .mp-bubble-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  padding-top: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 4px;
   border-top: 1px solid var(--surface-hair-color);
 }
 
 .mp-bubble-actions-count {
-  margin-right: auto;
-  color: var(--color-ink-secondary);
-  font-size: 12px;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-meta);
   font-variant-numeric: tabular-nums;
 }
 
 .mp-bubble-actions .mp-btn {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12px;
+  height: 24px;
+  padding: 0 6px;
+  font-size: var(--font-size-meta);
 }
 
-.mp-bubble-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-/* BUB-2c/2d: the inline confirmation sits over the list, inside the panel. */
+/* BUB-3-03: the inline confirmation sits over the list, inside the panel. */
 .mp-bubble-confirm {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 14px;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
   z-index: 2;
   display: grid;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-panel);
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--surface-border-color);
   box-shadow: var(--surface-elevated-shadow);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   color: var(--color-ink-primary);
 }
 
 .mp-bubble-confirm strong {
-  font-size: 13px;
+  font-size: var(--font-size-body);
+  color: var(--color-ink-strong);
 }
 
-.mp-bubble-confirm-hint,
-.mp-bubble-confirm-note {
+.mp-bubble-confirm-hint {
   margin: 0;
   color: var(--color-ink-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.mp-bubble-confirm-note {
-  font-size: 12px;
+.mp-bubble-confirm-breakdown {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-bubble-confirm-files {
+  min-height: 0;
 }
 
 .mp-bubble-confirm-actions {
@@ -444,32 +487,35 @@
 }
 
 .mp-bubble-confirm-actions .mp-btn {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: 28px;
+  padding: 0 12px;
+  font-size: var(--font-size-meta);
 }
 
-/* Stage I surface ownership: floating-ball glass and progress presentation. */
-.mp-bubble-anchor .mp-bubble-ball {
-  background: var(--surface-glass-bg);
-  -webkit-backdrop-filter: var(--surface-backdrop-filter);
-  backdrop-filter: var(--surface-backdrop-filter);
-  border: 1px solid var(--surface-border-color);
-  color: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow), var(--surface-highlight-shadow);
+@media (prefers-reduced-motion: reduce) {
+  .mp-bubble-panel {
+    animation: none;
+  }
+
+  .mp-bubble-ball,
+  .mp-bubble-row-remove {
+    transition: none;
+  }
+
+  .mp-bubble-ball:hover {
+    transform: none;
+  }
 }
 
-.mp-bubble-layer .mp-bubble-panel.mp-glass {
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 24px;
-  box-shadow: var(--surface-elevated-shadow);
+:root[data-reduced-motion="true"] .mp-bubble-panel {
+  animation: none;
 }
 
-.mp-bubble-layer .mp-bubble-tabs {
-  background: rgba(15, 23, 42, 0.06);
-  border-radius: 10px;
-  padding: 2px;
+:root[data-reduced-motion="true"] .mp-bubble-ball,
+:root[data-reduced-motion="true"] .mp-bubble-row-remove {
+  transition: none;
+}
+
+:root[data-reduced-motion="true"] .mp-bubble-ball:hover {
+  transform: none;
 }

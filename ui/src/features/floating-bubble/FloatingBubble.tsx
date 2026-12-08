@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { Icon } from "../../components";
 import type { QueueSummary, QueueSummaryItem } from "../../domain/queues";
 import { zhCN } from "../../locales/zh-CN";
-import { BubblePanel, rowKey } from "./components/BubblePanel";
-import { BubbleConfirm } from "./components/BubbleConfirm";
+import { BubblePanel } from "./components/BubblePanel";
+import { BubbleConfirm, type BubbleConfirmValues } from "./components/BubbleConfirm";
 import {
   BALL,
   DRAG_THRESHOLD,
@@ -56,6 +56,11 @@ export function selectionBarTop(): number | null {
   return null;
 }
 
+interface ConfirmRequest {
+  mode: "delete" | "clear";
+  rows: QueueSummaryItem[];
+}
+
 export function FloatingBubble({
   sessionId, summary, cloudPort, transferPort, canRemoveCloud = false,
   onOpenCreate, onOpenFull, onOpenFailed, onChanged,
@@ -77,9 +82,8 @@ export function FloatingBubble({
   const [dismissed, setDismissed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tab, setTab] = useState<Tab>("cloud");
-  // BUB-2b/2c: selection and the open confirmation both pin the panel open.
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
-  const [confirm, setConfirm] = useState<"delete" | "clear" | null>(null);
+  // BUB-3: an open confirmation pins the panel; selection no longer exists.
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const ballRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{
@@ -122,6 +126,22 @@ export function FloatingBubble({
     if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
   }, []);
 
+  // BUB-3-01: on each closed → open transition pick the first queue with
+  // active work; otherwise fall back to 完成 when it has rows, else stay put.
+  const openPanel = () => {
+    // Only the closed → open transition chooses a default tab; a focus move
+    // inside an already-open panel must never undo the user's tab choice.
+    if (open) return;
+    setTab((previous) => {
+      if ((download?.activeCount ?? 0) > 0) return "download";
+      if ((upload?.activeCount ?? 0) > 0) return "upload";
+      if ((cloud?.activeCount ?? 0) > 0) return "cloud";
+      if (completedRows.length > 0) return "completed";
+      return previous;
+    });
+    setOpen(true);
+  };
+
   const cancelHoverTimer = () => {
     if (hoverTimer.current !== null) {
       window.clearTimeout(hoverTimer.current);
@@ -129,9 +149,8 @@ export function FloatingBubble({
     }
   };
 
-  // BUB-2b: a live selection or an open confirmation pins the panel, so moving
-  // the mouse to the checkbox row never drops the work in progress.
-  const pinned = selected.size > 0 || confirm !== null;
+  // BUB-3: an open confirmation pins the panel so the pointer can travel to it.
+  const pinned = confirm !== null;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
 
@@ -145,86 +164,97 @@ export function FloatingBubble({
   };
 
   const closePanel = (refocus: boolean) => {
-    setSelected(new Set());
     setConfirm(null);
     setOpen(false);
     setDismissed(true);
     if (refocus) ballRef.current?.focus({ preventScroll: true });
   };
 
-  // The rows the active tab shows; selection and actions are always tab-scoped.
-  const tabRows: QueueSummaryItem[] = tab === "cloud" ? (cloud?.recent ?? [])
-    : tab === "upload" ? (upload?.recent ?? []) : completedRows;
+  // The rows the active tab shows; remove/clear actions are always tab-scoped.
+  const tabRows: QueueSummaryItem[] = tab === "download" ? (download?.recent ?? [])
+    : tab === "upload" ? (upload?.recent ?? [])
+    : tab === "cloud" ? (cloud?.recent ?? []) : completedRows;
 
   const changeTab = useCallback((next: Tab) => {
-    setSelected(new Set());
     setConfirm(null);
     setTab(next);
   }, []);
 
-  const toggleRow = useCallback((key: string) => {
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
-
-  const selectAll = useCallback((rows: QueueSummaryItem[]) => {
-    setSelected((previous) => {
-      const all = rows.every((row) => previous.has(rowKey(row.source, row.taskId)));
-      if (all) return new Set();
-      return new Set(rows.map((row) => rowKey(row.source, row.taskId)));
-    });
-  }, []);
-
-  const selectedRows = tabRows.filter((row) => selected.has(rowKey(row.source, row.taskId)));
-
-  /** BUB-2c/2d: cloud rows go through the task ports, local rows through the
-   *  transfer record port. `deleteFiles` is the user's cloud-file choice. */
-  const runMutation = useCallback(async (mode: "delete" | "clear", deleteFiles: boolean) => {
+  /** BUB-3-03: cloud rows go through the task ports, download rows through the
+   *  transfer record port with the user's local-file choice, and upload rows
+   *  never delete source files (TRF-D04). */
+  const runMutation = useCallback(async (request: ConfirmRequest, values: BubbleConfirmValues) => {
+    const { mode, rows } = request;
+    const { deleteLocalFiles, deleteCloudFiles } = values;
     setBusy(true);
     try {
       if (mode === "clear") {
-        if (tab !== "upload" && cloudPort?.clearTasks) {
-          await cloudPort.clearTasks({
-            expectedSessionId: sessionId,
-            scope: tab === "cloud" ? "active" : "completed",
-            deleteFiles,
-          });
-        }
-        const localIds = (tab === "upload" ? upload?.recent ?? [] : completedRows)
-          .filter((row) => row.source !== "cloud")
-          .map((row) => row.taskId);
-        if (localIds.length > 0 && transferPort) {
-          await transferPort.removeRecords({
-            transferIds: localIds, deleteLocalFiles: false, expectedSessionId: sessionId,
-          });
-        }
-      } else {
-        const cloudIds = selectedRows.filter((row) => row.source === "cloud");
-        const localIds = selectedRows.filter((row) => row.source !== "cloud").map((row) => row.taskId);
-        if (cloudPort && canRemoveCloud) {
-          for (const row of cloudIds) {
-            await cloudPort.removeTask({
-              expectedSessionId: sessionId, taskId: row.taskId, deleteFiles,
+        if (tab === "cloud") {
+          if (cloudPort?.clearTasks) {
+            await cloudPort.clearTasks({
+              expectedSessionId: sessionId, scope: "active", deleteFiles: deleteCloudFiles,
+            });
+          }
+        } else if (tab === "completed") {
+          if (cloudPort?.clearTasks) {
+            await cloudPort.clearTasks({
+              expectedSessionId: sessionId, scope: "completed", deleteFiles: deleteCloudFiles,
+            });
+          }
+          const downloadIds = rows.filter((row) => row.source === "download").map((row) => row.taskId);
+          const uploadIds = rows.filter((row) => row.source === "upload").map((row) => row.taskId);
+          if (transferPort) {
+            if (downloadIds.length > 0) {
+              await transferPort.removeRecords({
+                transferIds: downloadIds, deleteLocalFiles, expectedSessionId: sessionId,
+              });
+            }
+            if (uploadIds.length > 0) {
+              await transferPort.removeRecords({
+                transferIds: uploadIds, deleteLocalFiles: false, expectedSessionId: sessionId,
+              });
+            }
+          }
+        } else {
+          const ids = rows.map((row) => row.taskId);
+          if (ids.length > 0 && transferPort) {
+            await transferPort.removeRecords({
+              transferIds: ids,
+              deleteLocalFiles: tab === "upload" ? false : deleteLocalFiles,
+              expectedSessionId: sessionId,
             });
           }
         }
-        if (localIds.length > 0 && transferPort) {
-          await transferPort.removeRecords({
-            transferIds: localIds, deleteLocalFiles: false, expectedSessionId: sessionId,
-          });
+      } else {
+        const cloudIds = rows.filter((row) => row.source === "cloud").map((row) => row.taskId);
+        const downloadIds = rows.filter((row) => row.source === "download").map((row) => row.taskId);
+        const uploadIds = rows.filter((row) => row.source === "upload").map((row) => row.taskId);
+        if (cloudPort && canRemoveCloud) {
+          for (const taskId of cloudIds) {
+            await cloudPort.removeTask({
+              expectedSessionId: sessionId, taskId, deleteFiles: deleteCloudFiles,
+            });
+          }
+        }
+        if (transferPort) {
+          if (downloadIds.length > 0) {
+            await transferPort.removeRecords({
+              transferIds: downloadIds, deleteLocalFiles, expectedSessionId: sessionId,
+            });
+          }
+          if (uploadIds.length > 0) {
+            await transferPort.removeRecords({
+              transferIds: uploadIds, deleteLocalFiles: false, expectedSessionId: sessionId,
+            });
+          }
         }
       }
     } finally {
       setBusy(false);
       setConfirm(null);
-      setSelected(new Set());
       onChanged?.();
     }
-  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, selectedRows, upload?.recent, completedRows, onChanged]);
+  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, onChanged]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -248,6 +278,7 @@ export function FloatingBubble({
       if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
       state.active = true;
       setDragging(true);
+      setConfirm(null);
       setOpen(false);
       setDismissed(true);
     }
@@ -341,13 +372,13 @@ export function FloatingBubble({
         }}
         onPointerEnter={(event) => {
           cancelHoverTimer();
-          if (!dragging && !dismissed && event.pointerType !== "touch") setOpen(true);
+          if (!dragging && !dismissed && event.pointerType !== "touch") openPanel();
         }}
         onPointerLeave={scheduleClose}
         onFocus={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
             cancelHoverTimer();
-            if (!dragging && !dismissed) setOpen(true);
+            if (!dragging && !dismissed) openPanel();
           }
         }}
         onBlur={(event) => {
@@ -355,11 +386,10 @@ export function FloatingBubble({
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && open) {
-            // BUB-2b: Escape steps back out of the confirmation before it
+            // BUB-3: Escape steps back out of the confirmation before it
             // drops the whole panel, so a mis-click is recoverable.
             event.preventDefault();
             if (confirm) { setConfirm(null); return; }
-            if (selected.size > 0) { setSelected(new Set()); return; }
             closePanel(true);
           }
         }}
@@ -374,7 +404,6 @@ export function FloatingBubble({
               upload={upload}
               download={download}
               completedRows={completedRows}
-              selected={selected}
               busy={busy}
               canMutate={Boolean(cloudPort || transferPort) && !confirm}
               style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN) }}
@@ -382,24 +411,22 @@ export function FloatingBubble({
               onTabChange={changeTab}
               tabRefs={tabRefs}
               onOpenFull={onOpenFull}
+              onOpenCreate={onOpenCreate}
               onClose={() => closePanel(true)}
               onOpenFailed={onOpenFailed}
-              onToggle={(key) => { void toggleRow(key); }}
-              onSelectAll={selectAll}
-              onClearSelection={() => setSelected(new Set())}
-              onRequestDelete={() => setConfirm("delete")}
-              onRequestClear={() => setConfirm("clear")}
+              onRequestRemove={(row) => setConfirm({ mode: "delete", rows: [row] })}
+              onRequestClear={() => setConfirm({ mode: "clear", rows: tabRows })}
+              confirmOverlay={confirm ? (
+                <BubbleConfirm
+                  mode={confirm.mode}
+                  tab={tab}
+                  rows={confirm.rows}
+                  busy={busy}
+                  onCancel={() => setConfirm(null)}
+                  onConfirm={(values) => { void runMutation(confirm, values); }}
+                />
+              ) : null}
             />
-            {confirm ? (
-              <BubbleConfirm
-                mode={confirm}
-                tab={tab}
-                rows={confirm === "delete" ? selectedRows : tabRows}
-                busy={busy}
-                onCancel={() => setConfirm(null)}
-                onConfirm={(deleteFiles) => { void runMutation(confirm, deleteFiles); }}
-              />
-            ) : null}
           </>
         ) : null}
         <button

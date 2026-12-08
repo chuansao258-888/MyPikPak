@@ -59,12 +59,13 @@ export function useAppNavigationActions({
     if (cloudPort && canCreateCloud) { cloud.openCloudCreate(origin); return; }
     if (!cloud.openCloudTasks()) setActivePage("transfers");
   }, [cloudPort, canCreateCloud, cloud, setActivePage]);
-  const handleBubbleOpenFull = useCallback((tab: "cloud" | "upload" | "completed") => {
+  const handleBubbleOpenFull = useCallback((tab: "download" | "upload" | "cloud" | "completed") => {
     if (tab === "cloud") { if (!cloud.openCloudTasks()) setActivePage("transfers"); return; }
     if (tab === "upload") {
       if (canUpload && transferPort) transfers.setQueueKind("upload");
       transfers.setTransferFilter("active"); transfers.setTransferEpoch((n) => n + 1); setActivePage("transfers"); return;
     }
+    // BUB-3-01: 下载 opens the Transfers download queue; 完成 falls back to it too.
     if (transferPort || cloudPort) transfers.openTransfersQueue("download", "active");
   }, [cloud, setActivePage, canUpload, transferPort, transfers, cloudPort]);
   const handleBubbleOpenFailed = useCallback((kind: "cloud" | "upload" | "download") => {

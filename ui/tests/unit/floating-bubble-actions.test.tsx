@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { FloatingBubble } from "../../src/features/floating-bubble";
 import type {
   QueueSectionSummary,
@@ -14,35 +14,28 @@ const row = (
   taskId: string,
   name: string,
   state: string,
-): QueueSummaryItem => ({ source, taskId, name, state });
+  progressPercent?: number,
+): QueueSummaryItem => ({ source, taskId, name, state, progressPercent });
 
 const section = (overrides: Partial<QueueSectionSummary> = {}): QueueSectionSummary => ({
   activeCount: 0, completedCount: 0, failedCount: 0, recent: [], ...overrides,
 });
 
-/** A summary whose every tab carries far more than the old 3-row cap. */
-function bigSummary(overrides: Partial<QueueSummary> = {}): QueueSummary {
+function summary(overrides: Partial<QueueSummary> = {}): QueueSummary {
   return {
     sessionId,
-    cloud: section({
-      activeCount: 6, completedCount: 4, failedCount: 1, unresolvedCount: 1,
-      transferredBytes: 512, totalBytes: 2048,
-      recent: Array.from({ length: 6 }, (_, i) =>
-        row("cloud", `c${i}`, `云下载任务-${i}.mkv`, "running")),
-    }),
-    upload: section({
-      activeCount: 5, completedCount: 2, failedCount: 3,
-      recent: Array.from({ length: 5 }, (_, i) =>
-        row("upload", `u${i}`, `上传任务-${i}.pdf`, "queued")),
-    }),
-    download: section({ activeCount: 0, completedCount: 5, failedCount: 2 }),
-    completedRows: [
-      row("cloud", "c-done", "已完成云任务.zip", "completed"),
-      row("upload", "u-done", "已完成上传.pdf", "completed"),
-      row("download", "d-done", "已完成下载.mkv", "failed"),
-    ],
+    cloud: section(),
+    upload: section(),
+    download: section(),
+    completedRows: [],
     ...overrides,
   };
+}
+
+function activeRows(kind: "download" | "upload" | "cloud", count: number, state = "running") {
+  const prefix = kind === "download" ? "d" : kind === "upload" ? "u" : "c";
+  return Array.from({ length: count }, (_, index) =>
+    row(kind, `${prefix}${index}`, `${kind}任务-${index}.bin`, state, 40));
 }
 
 function ports() {
@@ -57,240 +50,227 @@ function ports() {
   };
 }
 
-function openBubble(summary = bigSummary(), extra: Record<string, unknown> = {}) {
+function mount(value: QueueSummary = summary()) {
   const handlers = ports();
-  render(
-    <FloatingBubble sessionId={sessionId} summary={summary} canRemoveCloud
-      onOpenCreate={vi.fn()} onOpenFull={vi.fn()} onOpenFailed={vi.fn()}
-      {...handlers} {...extra} />,
+  const onOpenCreate = vi.fn();
+  const onOpenFull = vi.fn();
+  const onOpenFailed = vi.fn();
+  const onChanged = vi.fn();
+  const view = render(
+    <FloatingBubble sessionId={sessionId} summary={value} canRemoveCloud
+      onOpenCreate={onOpenCreate} onOpenFull={onOpenFull} onOpenFailed={onOpenFailed}
+      onChanged={onChanged} {...handlers} />,
   );
-  const ball = screen.getByRole("button", { name: "云下载，11 个活动任务" });
+  const ball = screen.getByRole("button", { name: /云下载，\d+ 个活动任务/ });
   fireEvent.pointerEnter(ball.closest(".mp-bubble-anchor")!);
   const panel = screen.getByRole("region", { name: "传输摘要" });
-  return { panel, ball, onChanged: extra.onChanged, ...handlers };
+  return { view, panel, ball, onOpenCreate, onOpenFull, onOpenFailed, onChanged, ...handlers };
 }
 
-const checkboxFor = (name: string) =>
-  screen.getByRole("checkbox", { name: `选择任务 ${name}` });
+const tab = (panel: HTMLElement, name: string) => within(panel).getByRole("tab", { name });
 
-describe("BUB-2a full scrollable lists", () => {
-  it("renders every cloud row instead of only the first three", () => {
-    const { panel } = openBubble();
-    const list = panel.querySelector(".mp-bubble-list");
-    expect(list).not.toBeNull();
-    for (let i = 0; i < 6; i += 1) {
-      expect(panel).toHaveTextContent(`云下载任务-${i}.mkv`);
-    }
-    expect(panel.querySelectorAll(".mp-bubble-recent-row")).toHaveLength(6);
-  });
+const expectSelected = async (panel: HTMLElement, name: string) => {
+  await waitFor(() => expect(tab(panel, name)).toHaveAttribute("aria-selected", "true"));
+};
 
-  it("lists the full upload queue too", () => {
-    const { panel } = openBubble();
-    fireEvent.click(within(panel).getByRole("tab", { name: "本地上传" }));
-    expect(panel.querySelectorAll(".mp-bubble-recent-row")).toHaveLength(5);
-  });
-
-  it("merges completed/failed rows across all three queues with source badges", async () => {
-    const { panel } = openBubble();
-    // The panel's MutationObserver reacts to its own DOM, so settle it inside
-    // act() before asserting.
-    await act(async () => {
-      fireEvent.click(within(panel).getByRole("tab", { name: "已完成" }));
-    });
-    // The failed-count quick jumps survive the new list.
-    expect(within(panel).getByRole("button", { name: "1 项失败" })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "3 项失败" })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "2 项失败" })).toBeInTheDocument();
-    expect(panel).toHaveTextContent("已完成云任务.zip");
-    expect(panel).toHaveTextContent("已完成上传.pdf");
-    expect(panel).toHaveTextContent("已完成下载.mkv");
-    const badges = [...panel.querySelectorAll(".mp-bubble-source")];
-    expect(badges.map((badge) => badge.textContent)).toEqual(["云下载", "本地上传", "本地下载"]);
-  });
-});
-
-describe("BUB-2b multi-select", () => {
-  it("selects rows individually and counts them", () => {
-    const { panel } = openBubble();
-    fireEvent.click(checkboxFor("云下载任务-0.mkv"));
-    fireEvent.click(checkboxFor("云下载任务-2.mkv"));
-    expect(checkboxFor("云下载任务-0.mkv")).toBeChecked();
-    expect(checkboxFor("云下载任务-1.mkv")).not.toBeChecked();
-    expect(panel).toHaveTextContent("已选 2 项");
-    expect(within(panel).getByRole("button", { name: "删除任务" })).toBeEnabled();
-  });
-
-  it("select-all then clear-selection round-trips", () => {
-    const { panel } = openBubble();
-    fireEvent.click(within(panel).getByRole("button", { name: "全选" }));
-    expect(panel.querySelectorAll(".mp-bubble-recent-row[data-selected='true']")).toHaveLength(6);
-    fireEvent.click(within(panel).getByRole("button", { name: "取消选择" }));
-    expect(panel.querySelectorAll(".mp-bubble-recent-row[data-selected='true']")).toHaveLength(0);
-  });
-
-  it("keeps the panel open on mouseleave while a row is selected", () => {
-    vi.useFakeTimers();
-    try {
-      const { panel, ball } = openBubble();
-      fireEvent.click(checkboxFor("云下载任务-1.mkv"));
-      const anchor = ball.closest(".mp-bubble-anchor")!;
-      act(() => { fireEvent.pointerLeave(anchor); });
-      act(() => { vi.advanceTimersByTime(1_000); });
-      expect(screen.queryByRole("region", { name: "传输摘要" })).toBe(panel);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("still auto-closes on mouseleave with nothing selected", () => {
-    vi.useFakeTimers();
-    try {
-      const { ball } = openBubble();
-      const anchor = ball.closest(".mp-bubble-anchor")!;
-      act(() => { fireEvent.pointerLeave(anchor); });
-      act(() => { vi.advanceTimersByTime(1_000); });
-      expect(screen.queryByRole("region", { name: "传输摘要" })).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("clears the selection when the tab changes", () => {
-    const { panel } = openBubble();
-    fireEvent.click(checkboxFor("云下载任务-0.mkv"));
-    fireEvent.click(within(panel).getByRole("tab", { name: "本地上传" }));
-    expect(panel).not.toHaveTextContent("已选 1 项");
-    expect(panel.querySelectorAll("[data-selected='true']")).toHaveLength(0);
-  });
-});
-
-describe("BUB-2c delete with 同时删除云盘文件", () => {
-  beforeEach(() => { vi.clearAllMocks(); });
-
-  it("asks for confirmation with the checkbox unchecked by default", () => {
-    const { panel } = openBubble();
-    fireEvent.click(checkboxFor("云下载任务-0.mkv"));
-    fireEvent.click(within(panel).getByRole("button", { name: "删除任务" }));
-    const confirm = screen.getByRole("alertdialog", { name: "删除所选任务？" });
-    const files = within(confirm).getByRole("checkbox", { name: "同时删除云盘文件" });
-    expect(files).not.toBeChecked();
-    // The panel stays pinned while the confirmation is open.
-    expect(panel).toBeInTheDocument();
-  });
-
-  it("forwards deleteFiles:false for the default cloud delete", async () => {
-    const { panel, cloudPort, transferPort } = openBubble();
-    fireEvent.click(checkboxFor("云下载任务-0.mkv"));
-    fireEvent.click(within(panel).getByRole("button", { name: "删除任务" }));
-    const confirm = screen.getByRole("alertdialog", { name: "删除所选任务？" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledTimes(1));
-    expect(cloudPort.removeTask).toHaveBeenCalledWith({
-      expectedSessionId: sessionId, taskId: "c0", deleteFiles: false,
-    });
-    expect(transferPort.removeRecords).not.toHaveBeenCalled();
-  });
-
-  it("forwards deleteFiles:true when「同时删除云盘文件」is ticked", async () => {
-    const { panel, cloudPort } = openBubble();
-    fireEvent.click(checkboxFor("云下载任务-0.mkv"));
-    fireEvent.click(checkboxFor("云下载任务-3.mkv"));
-    fireEvent.click(within(panel).getByRole("button", { name: "删除任务" }));
-    const confirm = screen.getByRole("alertdialog", { name: "删除所选任务？" });
-    fireEvent.click(within(confirm).getByRole("checkbox", { name: "同时删除云盘文件" }));
-    fireEvent.click(within(confirm).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledTimes(2));
-    expect(cloudPort.removeTask.mock.calls.map(([input]) => input)).toEqual([
-      { expectedSessionId: sessionId, taskId: "c0", deleteFiles: true },
-      { expectedSessionId: sessionId, taskId: "c3", deleteFiles: true },
+describe("BUB-3-01 four tabs and smart default", () => {
+  it("bub_3_01_four_tabs_and_smart_default_active_tab", async () => {
+    const first = mount(summary({
+      download: section({ activeCount: 2, recent: activeRows("download", 2) }),
+      upload: section({ activeCount: 1, recent: activeRows("upload", 1) }),
+      cloud: section({ activeCount: 3, recent: activeRows("cloud", 3) }),
+      completedRows: [row("download", "done", "已完成记录.mkv", "completed")],
+    }));
+    const tabs = within(first.panel).getAllByRole("tab");
+    expect(tabs).toHaveLength(4);
+    expect(tabs.map((item) => item.textContent?.replace(/\d+/g, ""))).toEqual([
+      "下载", "上传", "云端", "完成",
     ]);
-  });
+    // Highest-priority active queue wins on open.
+    await expectSelected(first.panel, "下载");
+    expect(tab(first.panel, "下载")).toHaveTextContent("2");
+    expect(tab(first.panel, "上传")).toHaveTextContent("1");
+    expect(tab(first.panel, "云端")).toHaveTextContent("3");
+    // Arrow keys still walk the tablist in order.
+    tab(first.panel, "下载").focus();
+    fireEvent.keyDown(tab(first.panel, "下载"), { key: "ArrowRight" });
+    await expectSelected(first.panel, "上传");
+    fireEvent.keyDown(tab(first.panel, "上传"), { key: "ArrowRight" });
+    await expectSelected(first.panel, "云端");
+    fireEvent.keyDown(tab(first.panel, "云端"), { key: "ArrowRight" });
+    await expectSelected(first.panel, "完成");
+    fireEvent.keyDown(tab(first.panel, "完成"), { key: "ArrowRight" });
+    await expectSelected(first.panel, "下载");
+    first.view.unmount();
 
-  it("routes local rows through removeRecords without touching local files", async () => {
-    const { panel, cloudPort, transferPort } = openBubble();
-    fireEvent.click(within(panel).getByRole("tab", { name: "已完成" }));
-    fireEvent.click(checkboxFor("已完成上传.pdf"));
-    fireEvent.click(checkboxFor("已完成下载.mkv"));
-    fireEvent.click(within(panel).getByRole("button", { name: "删除任务" }));
-    const confirm = screen.getByRole("alertdialog", { name: "删除所选任务？" });
-    expect(confirm).toHaveTextContent("其中 2 项为本地任务，仅移除记录。");
-    fireEvent.click(within(confirm).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(1));
-    expect(transferPort.removeRecords).toHaveBeenCalledWith({
-      transferIds: ["u-done", "d-done"], deleteLocalFiles: false, expectedSessionId: sessionId,
-    });
-    expect(cloudPort.removeTask).not.toHaveBeenCalled();
-  });
+    const uploadOnly = mount(summary({
+      download: section({ activeCount: 0 }),
+      upload: section({ activeCount: 2, recent: activeRows("upload", 2) }),
+      cloud: section({ activeCount: 1, recent: activeRows("cloud", 1) }),
+    }));
+    await expectSelected(uploadOnly.panel, "上传");
+    uploadOnly.view.unmount();
 
-  it("mixes both sources for a merged selection", async () => {
-    const { panel, cloudPort, transferPort } = openBubble();
-    fireEvent.click(within(panel).getByRole("tab", { name: "已完成" }));
-    fireEvent.click(checkboxFor("已完成云任务.zip"));
-    fireEvent.click(checkboxFor("已完成下载.mkv"));
-    fireEvent.click(within(panel).getByRole("button", { name: "删除任务" }));
-    const confirm = screen.getByRole("alertdialog", { name: "删除所选任务？" });
-    fireEvent.click(within(confirm).getByRole("checkbox", { name: "同时删除云盘文件" }));
-    fireEvent.click(within(confirm).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledTimes(1));
-    expect(cloudPort.removeTask).toHaveBeenCalledWith({
-      expectedSessionId: sessionId, taskId: "c-done", deleteFiles: true,
-    });
-    expect(transferPort.removeRecords).toHaveBeenCalledWith({
-      transferIds: ["d-done"], deleteLocalFiles: false, expectedSessionId: sessionId,
-    });
-  });
+    const cloudOnly = mount(summary({
+      cloud: section({ activeCount: 2, recent: activeRows("cloud", 2) }),
+    }));
+    await expectSelected(cloudOnly.panel, "云端");
+    cloudOnly.view.unmount();
 
-  it("cancel closes the confirmation without calling any port", () => {
-    const { panel, cloudPort, transferPort } = openBubble();
-    fireEvent.click(checkboxFor("云下载任务-0.mkv"));
-    fireEvent.click(within(panel).getByRole("button", { name: "删除任务" }));
-    const confirm = screen.getByRole("alertdialog", { name: "删除所选任务？" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(cloudPort.removeTask).not.toHaveBeenCalled();
-    expect(transferPort.removeRecords).not.toHaveBeenCalled();
-    // Selection survived, so the panel is still pinned and ready to retry.
-    expect(panel).toHaveTextContent("已选 1 项");
+    const completedOnly = mount(summary({
+      completedRows: [row("upload", "u-done", "已完成上传.pdf", "completed")],
+    }));
+    await expectSelected(completedOnly.panel, "完成");
+    completedOnly.view.unmount();
+
+    const idle = mount(summary());
+    await expectSelected(idle.panel, "云端");
+    idle.view.unmount();
   });
 });
 
-describe("BUB-2d 全部清除", () => {
-  it("clears the cloud tab through clearTasks with the active scope", async () => {
-    const { panel, cloudPort, onChanged } = openBubble(bigSummary(), {
-      onChanged: vi.fn(),
-    });
-    fireEvent.click(within(panel).getByRole("button", { name: "全部清除" }));
-    const confirm = screen.getByRole("alertdialog", { name: "清除云下载任务？" });
-    const files = within(confirm).getByRole("checkbox", { name: "同时删除云盘文件" });
-    expect(files).not.toBeChecked();
-    fireEvent.click(within(confirm).getByRole("checkbox", { name: "同时删除云盘文件" }));
-    fireEvent.click(within(confirm).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(cloudPort.clearTasks).toHaveBeenCalledTimes(1));
-    expect(cloudPort.clearTasks).toHaveBeenCalledWith({
-      expectedSessionId: sessionId, scope: "active", deleteFiles: true,
-    });
-    expect(onChanged).toHaveBeenCalledTimes(1);
-  });
-
-  it("clears the completed tab through the completed scope plus local records", async () => {
-    const { panel, cloudPort, transferPort } = openBubble();
-    fireEvent.click(within(panel).getByRole("tab", { name: "已完成" }));
-    fireEvent.click(within(panel).getByRole("button", { name: "全部清除" }));
-    const confirm = screen.getByRole("alertdialog", { name: "清除已完成任务？" });
-    fireEvent.click(within(confirm).getByRole("button", { name: "确定" }));
-    await waitFor(() => expect(cloudPort.clearTasks).toHaveBeenCalledTimes(1));
-    expect(cloudPort.clearTasks).toHaveBeenCalledWith({
-      expectedSessionId: sessionId, scope: "completed", deleteFiles: false,
-    });
-    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(1));
-    expect(transferPort.removeRecords).toHaveBeenCalledWith({
-      transferIds: ["u-done", "d-done"], deleteLocalFiles: false, expectedSessionId: sessionId,
-    });
-  });
-
-  it("keeps 全部清除 read-only when no port is wired", () => {
-    const { panel } = openBubble(bigSummary(), { cloudPort: undefined, transferPort: undefined });
-    expect(within(panel).queryByRole("button", { name: "全部清除" })).toBeNull();
+describe("BUB-3-02 lightweight rows", () => {
+  it("hides checkboxes, reveals one remove action per row and keeps a footer summary", () => {
+    const { panel } = mount(summary({
+      cloud: section({ activeCount: 2, recent: activeRows("cloud", 2) }),
+    }));
+    expect(within(panel).queryAllByRole("checkbox")).toHaveLength(0);
     expect(within(panel).queryByRole("button", { name: "全选" })).toBeNull();
+    expect(panel.querySelectorAll(".mp-bubble-recent-row")).toHaveLength(2);
+    expect(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" })).toBeInTheDocument();
+    expect(panel).toHaveTextContent("共 2 项任务");
+    expect(within(panel).getByRole("button", { name: "清除…" })).toBeInTheDocument();
+  });
+
+  it("bub_3_02_completed_tab_hides_zero_failures_and_shows_aggregated_alert_when_failed", () => {
+    const failed = mount(summary({
+      cloud: section({ failedCount: 1 }),
+      upload: section({ failedCount: 3 }),
+      download: section({ failedCount: 2 }),
+      completedRows: [
+        row("download", "d-done", "已完成下载.mkv", "failed"),
+        row("upload", "u-done", "已完成上传.pdf", "completed"),
+        row("cloud", "c-done", "已完成云端.zip", "completed"),
+      ],
+    }));
+    fireEvent.click(tab(failed.panel, "完成"));
+    // The three static 已完成 X · 失败 0 rows are gone.
+    expect(failed.panel.querySelectorAll(".mp-bubble-completed-row")).toHaveLength(0);
+    expect(failed.panel.querySelectorAll(".mp-bubble-source")).toHaveLength(3);
+    const alert = within(failed.panel).getByRole("button", { name: /6 项任务失败/ });
+    expect(alert).toBeInTheDocument();
+    fireEvent.click(alert);
+    expect(failed.onOpenFailed).toHaveBeenCalledWith("download");
+    failed.view.unmount();
+
+    const healthy = mount(summary({
+      completedRows: [row("upload", "u-done", "已完成上传.pdf", "completed")],
+    }));
+    fireEvent.click(tab(healthy.panel, "完成"));
+    expect(within(healthy.panel).queryByRole("button", { name: /项任务失败/ })).toBeNull();
+    expect(within(healthy.panel).getByRole("tab", { name: "完成" })).toHaveAttribute("aria-selected", "true");
+    healthy.view.unmount();
+  });
+});
+
+describe("BUB-3-03 destructive confirmations", () => {
+  it("bub_3_03_clear_download_passes_delete_local_files_when_checked_and_false_by_default", async () => {
+    const { panel, transferPort, cloudPort, view } = mount(summary({
+      download: section({ activeCount: 2, recent: activeRows("download", 2) }),
+    }));
+    await expectSelected(panel, "下载");
+
+    fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
+    let dialog = screen.getByRole("alertdialog", { name: "清除下载任务？" });
+    const local = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件（2 个）/ });
+    expect(local).not.toBeChecked();
+    expect(within(dialog).queryByRole("checkbox", { name: "同时删除云盘文件" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(1));
+    expect(transferPort.removeRecords).toHaveBeenLastCalledWith({
+      transferIds: ["d0", "d1"], deleteLocalFiles: false, expectedSessionId: sessionId,
+    });
+    expect(cloudPort.clearTasks).not.toHaveBeenCalled();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
+    dialog = screen.getByRole("alertdialog", { name: "清除下载任务？" });
+    const checked = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件/ });
+    fireEvent.click(checked);
+    const destructive = within(dialog).getByRole("button", { name: "清除并删除文件" });
+    expect(destructive).toHaveClass("mp-btn-danger-solid");
+    fireEvent.click(destructive);
+    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(2));
+    expect(transferPort.removeRecords).toHaveBeenLastCalledWith({
+      transferIds: ["d0", "d1"], deleteLocalFiles: true, expectedSessionId: sessionId,
+    });
+    view.unmount();
+  });
+
+  it("bub_3_03_upload_only_clear_never_shows_delete_local_files_option", async () => {
+    const { panel, transferPort, view } = mount(summary({
+      upload: section({ activeCount: 2, recent: activeRows("upload", 2) }),
+    }));
+    await expectSelected(panel, "上传");
+    fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
+    const dialog = screen.getByRole("alertdialog", { name: "清除上传任务？" });
+    expect(within(dialog).queryAllByRole("checkbox")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledWith({
+      transferIds: ["u0", "u1"], deleteLocalFiles: false, expectedSessionId: sessionId,
+    }));
+    view.unmount();
+  });
+
+  it("routes a single cloud row through removeTask with the cloud-file choice", async () => {
+    const { panel, cloudPort, view } = mount(summary({
+      cloud: section({ activeCount: 1, recent: activeRows("cloud", 1) }),
+    }));
+    fireEvent.click(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" }));
+    const dialog = screen.getByRole("alertdialog", { name: "删除任务？" });
+    expect(within(dialog).queryByRole("checkbox", { name: /已下载到本地/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "同时删除云盘文件" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除并清理文件" }));
+    await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledWith({
+      expectedSessionId: sessionId, taskId: "c0", deleteFiles: true,
+    }));
+    view.unmount();
+  });
+
+  it("never deletes upload source files when removing a completed upload row", async () => {
+    const { panel, transferPort, view } = mount(summary({
+      completedRows: [row("upload", "u-done", "已完成上传.pdf", "completed")],
+    }));
+    await expectSelected(panel, "完成");
+    fireEvent.click(within(panel).getByRole("button", { name: "移除任务 已完成上传.pdf" }));
+    const dialog = screen.getByRole("alertdialog", { name: "删除任务？" });
+    expect(within(dialog).queryAllByRole("checkbox")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledWith({
+      transferIds: ["u-done"], deleteLocalFiles: false, expectedSessionId: sessionId,
+    }));
+    view.unmount();
+  });
+
+  it("keeps the panel open on mouseleave while a confirmation is visible", () => {
+    vi.useFakeTimers();
+    try {
+      const view = render(
+        <FloatingBubble sessionId={sessionId} summary={summary({
+          cloud: section({ activeCount: 1, recent: activeRows("cloud", 1) }),
+        })} canRemoveCloud {...ports()} onOpenCreate={vi.fn()} onOpenFull={vi.fn()} onOpenFailed={vi.fn()} />,
+      );
+      const ball = screen.getByRole("button", { name: /云下载，1 个活动任务/ });
+      const anchor = ball.closest(".mp-bubble-anchor")!;
+      fireEvent.pointerEnter(anchor);
+      const panel = screen.getByRole("region", { name: "传输摘要" });
+      fireEvent.click(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" }));
+      fireEvent.pointerLeave(anchor);
+      vi.advanceTimersByTime(1_000);
+      expect(screen.getByRole("alertdialog", { name: "删除任务？" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "传输摘要" })).toBe(panel);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
