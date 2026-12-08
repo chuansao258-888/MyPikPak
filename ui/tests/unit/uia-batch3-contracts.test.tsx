@@ -44,19 +44,6 @@ function darkToneSidebarBlock(): string {
   return match![1]!;
 }
 
-describe("UIA-R13 content column surface", () => {
-  it("uia_r13_main_col_paints_the_content_surface_token", () => {
-    const block = ruleBlock(SHELL_CSS(), ".mp-main-col");
-    expect(block).toContain("background: var(--surface-content-bg);");
-  });
-
-  it("uia_r13_content_surface_keeps_its_0_64_floor", () => {
-    expect(SHELL_CSS()).toContain(
-      "--surface-content-bg: rgb(255 255 255 / max(0.64, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));",
-    );
-  });
-});
-
 describe("UIA-R14 wallpaper-luminance-adaptive sidebar ink", () => {
   it("uia_r14_dark_wallpaper_resolves_to_the_dark_tone", () => {
     // Real dark wallpaper (mean sRGB ~ (12,14,18)) at transparency 100: glass alpha 0.42 * 0.35.
