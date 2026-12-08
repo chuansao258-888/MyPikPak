@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.6.7-beta.1] - 2026-12-08
+
+### Added
+
+- Local multi-connection HTTP Range stream proxy (`127.0.0.1` loopback with opaque tokens) for `libmpv` direct video streams: uses a fast 1-byte `Content-Range` probe for instant startup, dedicated demand slots plus 5-way parallel 2 MiB sliding-window prefetching, immediate cancellation of stale prefetches on seek, strict `206` / `Content-Range` / length validation with retry, and automatic reuse of the app's pooled `ContentTransport` (including system/HTTP/SOCKS5 proxy rules), overcoming single-connection CDN throttling on high-bitrate original videos.
+
 ## [0.6.6-beta.1] - 2026-12-08
 
 ### Added
