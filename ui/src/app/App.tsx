@@ -429,6 +429,7 @@ export function App({
           displayModes={displayModes}
           upload={upload} cloud={cloud} logoutGuard={logoutGuard}
           closeGuard={closeGuard}
+          onFindDuplicates={duplicatesPort && !isRestoring ? () => duplicatesFlow.open({ kind: "all" }) : undefined}
         />
         {collectionsPort && !isRestoring && collectionPickerRequest && collectionPickerRequest.sessionId === session.sessionId ? (
           <CollectionPickerHost

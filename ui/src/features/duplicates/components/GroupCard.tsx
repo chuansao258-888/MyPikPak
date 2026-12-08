@@ -1,18 +1,103 @@
 import { useState } from "react";
+import { Button, Checkbox } from "../../../components";
 import type { DuplicateEntry, DuplicateGroup } from "../../../domain/duplicates";
 import { formatByteSize } from "../../../domain/format";
+import { zhCN } from "../../../locales/zh-CN";
 import { GroupRow } from "./GroupRow";
 
-export function GroupCard({ group, keepId, keepIds, thumbnailUrl, onKeep, onOpenFolder }: {
-  group: DuplicateGroup; keepId: string; keepIds: ReadonlySet<string>; thumbnailUrl?: string | null; onKeep: (id: string) => void; onOpenFolder?: (entry: DuplicateEntry) => void;
+const t = zhCN.duplicates;
+const DEFAULT_VISIBLE_ROWS = 4;
+
+export function GroupCard({
+  group,
+  included,
+  keepId,
+  keepIds,
+  thumbnailUrl,
+  pending,
+  onToggleInclude,
+  onKeep,
+  onCleanGroup,
+  onOpenFolder,
+}: {
+  group: DuplicateGroup;
+  included: boolean;
+  keepId: string;
+  keepIds: ReadonlySet<string>;
+  thumbnailUrl?: string | null;
+  pending?: boolean;
+  onToggleInclude: (checked: boolean) => void;
+  onKeep: (id: string) => void;
+  onCleanGroup?: () => void;
+  onOpenFolder?: (entry: DuplicateEntry) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const entries = expanded ? group.entries : group.entries.slice(0, 2);
+  const entries = expanded ? group.entries : group.entries.slice(0, DEFAULT_VISIBLE_ROWS);
   const protectedCount = group.entries.filter((entry) => entry.starred || entry.inCollections > 0).length;
-  return <article className="mp-duplicate-card">
-    <header>{thumbnailUrl ? <img width="36" height="36" src={thumbnailUrl} alt="" /> : null}<div><strong>{formatByteSize(group.sizeBytes, "file", "", { compact: true })} × {group.entries.length}</strong><span>可释放 {formatByteSize(group.sizeBytes * Math.max(0, group.entries.length - 1), "file", "", { compact: true })}</span></div>
-      {protectedCount > 1 ? <span role="status">多份受保护，请手动选择</span> : null}</header>
-    <div className="mp-duplicate-rows">{entries.map((entry) => <GroupRow key={entry.id} entry={entry} keep={keepIds.has(entry.id) || (!keepIds.size && entry.id === keepId)} onKeep={() => onKeep(entry.id)} onOpenFolder={onOpenFolder} />)}</div>
-    {group.entries.length > 2 ? <button type="button" className="mp-duplicate-expand" onClick={() => setExpanded((value) => !value)}>{expanded ? "收起" : `显示其余 ${group.entries.length - 2} 份`}</button> : null}
-  </article>;
+  const effectiveKeepCount = group.entries.filter((entry) => keepIds.has(entry.id) || (!keepIds.size && entry.id === keepId)).length;
+  const deleteCount = Math.max(0, group.entries.length - effectiveKeepCount);
+  const primaryName = group.entries[0]?.name ?? "";
+  const ext = primaryName.includes(".") ? primaryName.split(".").pop()?.slice(0, 4).toUpperCase() : "FILE";
+
+  return (
+    <article className={`mp-duplicate-card${included ? "" : " is-skipped"}`}>
+      <header className="mp-duplicate-card-head">
+        <div className="mp-duplicate-card-head-left">
+          <Checkbox
+            checked={included}
+            onChange={onToggleInclude}
+            label={t.groupIncludeLabel}
+            hideLabel
+          />
+          {thumbnailUrl ? (
+            <img className="mp-duplicate-thumb" width="44" height="32" src={thumbnailUrl} alt="" />
+          ) : (
+            <span className="mp-duplicate-thumb-fallback" aria-hidden="true">{ext}</span>
+          )}
+          <div className="mp-duplicate-card-meta">
+            <strong className="mp-duplicate-card-title">
+              {formatByteSize(group.sizeBytes, "file", "", { compact: true })} × {group.entries.length}
+            </strong>
+            <span className="mp-duplicate-card-sub">
+              可释放 {formatByteSize(group.sizeBytes * deleteCount, "file", "", { compact: true })}
+            </span>
+          </div>
+        </div>
+        <div className="mp-duplicate-card-head-right">
+          {protectedCount > 1 ? (
+            <span className="mp-duplicate-protect-warn" role="status">{t.needsManualChoice}</span>
+          ) : null}
+          {onCleanGroup && deleteCount > 0 ? (
+            <Button variant="secondary" size="sm" disabled={pending} onClick={onCleanGroup}>
+              {t.cleanThisGroup}
+            </Button>
+          ) : null}
+        </div>
+      </header>
+      <div className="mp-duplicate-rows">
+        {entries.map((entry) => {
+          const isKeep = keepIds.has(entry.id) || (!keepIds.size && entry.id === keepId);
+          return (
+            <GroupRow
+              key={entry.id}
+              entry={entry}
+              keep={isKeep}
+              canToggleOff={effectiveKeepCount > 1}
+              onKeep={() => onKeep(entry.id)}
+              onOpenFolder={onOpenFolder}
+            />
+          );
+        })}
+      </div>
+      {group.entries.length > DEFAULT_VISIBLE_ROWS ? (
+        <button
+          type="button"
+          className="mp-duplicate-expand"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "收起" : `显示其余 ${group.entries.length - DEFAULT_VISIBLE_ROWS} 份`}
+        </button>
+      ) : null}
+    </article>
+  );
 }

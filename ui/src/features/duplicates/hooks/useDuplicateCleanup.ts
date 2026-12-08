@@ -4,9 +4,16 @@ import type { DuplicateGroup, DuplicateVerification, DuplicatesPort } from "../.
 
 const chunks = <T,>(items: readonly T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 
+export interface DuplicateCleanupProgress {
+  phase: "verifying" | "trashing" | "restoring";
+  done: number;
+  total: number;
+}
+
 export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void) {
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
+  const [progress, setProgress] = useState<DuplicateCleanupProgress | null>(null);
   const [notice, setNotice] = useState<{ succeeded: string[]; failed: number; unknown: number; retryIds: string[] } | null>(null);
   const cleanup = async (groups: readonly DuplicateGroup[], keepIds: ReadonlySet<string>, markedIds: readonly string[]) => {
     if (!markedIds.length || pending) return;
@@ -19,9 +26,13 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
     try {
       const verifications = new Map<string, DuplicateVerification>();
       const ids = [...new Set(pairs.flatMap(({ keep, entry }) => [keep.id, entry.id]))];
+      setProgress({ phase: "verifying", done: 0, total: ids.length });
+      let verifiedCount = 0;
       for (const batch of chunks(ids, 8)) {
         const result = await port.verify({ expectedSessionId: sessionId, entryIds: batch });
         result.forEach((item) => verifications.set(item.entryId, item));
+        verifiedCount += batch.length;
+        setProgress({ phase: "verifying", done: verifiedCount, total: ids.length });
       }
       const valid = pairs.filter(({ group, keep, entry }) => {
         const keeper = verifications.get(keep.id);
@@ -30,21 +41,25 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
           && duplicate?.exists && !duplicate.trashed && duplicate.contentHash === group.contentHash && duplicate.sizeBytes === group.sizeBytes;
       });
       const retryIds = pairs.filter((pair) => !valid.includes(pair)).map(({ entry }) => entry.id);
-      const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds: valid.map(({ entry }) => entry.id) });
-      const membershipByEntry = new Map(memberships.map((item) => [item.entryId, item.collectionIds]));
-      const validCollections = new Set(await port.listCollectionIds({ expectedSessionId: sessionId }));
-      const additions = new Map<string, Set<string>>();
-      for (const { keep, entry } of valid) {
-        const target = additions.get(keep.id) ?? new Set<string>();
-        membershipByEntry.get(entry.id)?.forEach((id) => { if (validCollections.has(id)) target.add(id); });
-        additions.set(keep.id, target);
-      }
-      for (const [entryId, collectionIds] of additions) {
-        if (collectionIds.size) await port.setMemberships({ expectedSessionId: sessionId, entryIds: [entryId], addCollectionIds: [...collectionIds], removeCollectionIds: [] });
+      if (valid.length) {
+        const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds: valid.map(({ entry }) => entry.id) });
+        const membershipByEntry = new Map(memberships.map((item) => [item.entryId, item.collectionIds]));
+        const validCollections = new Set(await port.listCollectionIds({ expectedSessionId: sessionId }));
+        const additions = new Map<string, Set<string>>();
+        for (const { keep, entry } of valid) {
+          const target = additions.get(keep.id) ?? new Set<string>();
+          membershipByEntry.get(entry.id)?.forEach((id) => { if (validCollections.has(id)) target.add(id); });
+          additions.set(keep.id, target);
+        }
+        for (const [entryId, collectionIds] of additions) {
+          if (collectionIds.size) await port.setMemberships({ expectedSessionId: sessionId, entryIds: [entryId], addCollectionIds: [...collectionIds], removeCollectionIds: [] });
+        }
       }
       const succeeded: string[] = [];
       let failed = pairs.length - valid.length;
       let unknown = 0;
+      let trashedCount = 0;
+      if (valid.length) setProgress({ phase: "trashing", done: 0, total: valid.length });
       for (const batch of chunks(valid.map(({ entry }) => entry.id), 128)) {
         const results = await port.moveToTrash({ expectedSessionId: sessionId, entryIds: batch, requestId: newRequestId() });
         for (const result of results) {
@@ -60,6 +75,8 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
             } else unknown++;
           } else unknown++;
         }
+        trashedCount += batch.length;
+        setProgress({ phase: "trashing", done: trashedCount, total: valid.length });
       }
       const previousSucceeded = notice?.succeeded ?? [];
       setNotice({ succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, retryIds: [...new Set(retryIds)] });
@@ -67,14 +84,17 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
     } catch {
       setNotice({ succeeded: notice?.succeeded ?? [], failed: markedIds.length, unknown: 0, retryIds: [...markedIds] });
     } finally {
+      setProgress(null);
       setPending(false);
     }
   };
   const undo = async () => {
     if (!notice?.succeeded.length || pending) return;
     setPending(true);
+    setProgress({ phase: "restoring", done: 0, total: notice.succeeded.length });
     try {
       const restored = new Set<string>();
+      let processed = 0;
       for (const batch of chunks(notice.succeeded, 128)) {
         const result = await port.restore({ expectedSessionId: sessionId, entryIds: batch, requestId: newRequestId() });
         if (result.status !== "restored") continue;
@@ -89,12 +109,17 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
             }
           }
         }
+        processed += batch.length;
+        setProgress({ phase: "restoring", done: processed, total: notice.succeeded.length });
       }
       const remaining = notice.succeeded.filter((id) => !restored.has(id));
       if (remaining.length) setNotice({ ...notice, succeeded: remaining });
       else setNotice(null);
       if (restored.size) onFinished();
-    } finally { setPending(false); }
+    } finally {
+      setProgress(null);
+      setPending(false);
+    }
   };
-  return { pending, confirmation, setConfirmation, notice, cleanup, undo };
+  return { pending, progress, confirmation, setConfirmation, notice, cleanup, undo };
 }

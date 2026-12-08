@@ -8,13 +8,14 @@ export interface QuotaDialogProps {
   quota: AccountQuotaSummary | null;
   originElement?: HTMLElement | null;
   onClose: () => void;
+  onFindDuplicates?: () => void;
 }
 
 function usageFraction(usage: QuotaUsage): number {
   return quotaFraction(usage.usedBytes, usage.totalBytes);
 }
 
-export function QuotaDialog({ open, quota, originElement, onClose }: QuotaDialogProps) {
+export function QuotaDialog({ open, quota, originElement, onClose, onFindDuplicates }: QuotaDialogProps) {
   const t = zhCN.account.quotaDialog;
   const unavailable = zhCN.account.unavailable;
 
@@ -43,7 +44,14 @@ export function QuotaDialog({ open, quota, originElement, onClose }: QuotaDialog
       labelledBy="mp-quota-dialog-title"
       title={<h2 id="mp-quota-dialog-title">{t.title}</h2>}
       headerClassName="mp-account-subdialog-header"
-      footer={<Button variant="secondary" onClick={onClose}>{t.closeLabel}</Button>}
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>{t.closeLabel}</Button>
+        {onFindDuplicates ? (
+          <Button variant="primary" onClick={onFindDuplicates}>
+            {zhCN.duplicates.findAction}
+          </Button>
+        ) : null}
+      </>}
       className="mp-account-subdialog"
       originElement={originElement}
       onClose={onClose}

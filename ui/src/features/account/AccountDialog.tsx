@@ -14,6 +14,7 @@ export interface AccountDialogProps {
   originElement?: HTMLElement | null;
   logoutPending?: boolean;
   onClose: () => void;
+  onFindDuplicates?: () => void;
   onRequestLogout: (origin: HTMLElement | null) => void;
 }
 
@@ -38,6 +39,7 @@ export function AccountDialog({
   originElement,
   logoutPending = false,
   onClose,
+  onFindDuplicates,
   onRequestLogout,
 }: AccountDialogProps) {
   const [quotaOpen, setQuotaOpen] = useState(false);
@@ -76,6 +78,11 @@ export function AccountDialog({
             quotaBtnRef.current = event.currentTarget;
             setQuotaOpen(true);
           }}>{t.viewQuotaDetail}</Button>
+          {onFindDuplicates ? (
+            <Button variant="secondary" onClick={onFindDuplicates}>
+              {zhCN.duplicates.findAction}
+            </Button>
+          ) : null}
           {port.openWebManagement ? <Button variant="secondary"
             onClick={() => void port.openWebManagement?.({ expectedSessionId: sessionId })}>
             {t.webManagementAction}
@@ -145,6 +152,10 @@ export function AccountDialog({
           quota={summary?.quota ?? null}
           originElement={quotaBtnRef.current}
           onClose={() => setQuotaOpen(false)}
+          onFindDuplicates={onFindDuplicates ? () => {
+            setQuotaOpen(false);
+            onFindDuplicates();
+          } : undefined}
         />
       ) : null}
 

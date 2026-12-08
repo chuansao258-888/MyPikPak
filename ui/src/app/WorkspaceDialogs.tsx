@@ -58,6 +58,7 @@ export interface WorkspaceDialogsProps {
   cloud: ReturnType<typeof useCloudFeed>;
   logoutGuard: ReturnType<typeof useLogoutGuard>;
   closeGuard: ReturnType<typeof useCloseGuard>;
+  onFindDuplicates?: () => void;
 }
 
 export function WorkspaceDialogs({
@@ -82,6 +83,7 @@ export function WorkspaceDialogs({
   cloud,
   logoutGuard,
   closeGuard,
+  onFindDuplicates,
 }: WorkspaceDialogsProps) {
   const { draft } = upload;
   const { logoutConfirm } = logoutGuard;
@@ -239,6 +241,10 @@ export function WorkspaceDialogs({
           originElement={preferences.accountOrigin}
           logoutPending={logoutGuard.logoutPending}
           onClose={() => preferences.setAccountOpen(false)}
+          onFindDuplicates={onFindDuplicates ? () => {
+            preferences.setAccountOpen(false);
+            onFindDuplicates();
+          } : undefined}
           onRequestLogout={(origin) => {
             preferences.setAccountOpen(false);
             logoutGuard.requestLogout(origin);

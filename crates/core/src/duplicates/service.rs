@@ -69,26 +69,45 @@ impl DuplicatesService {
         let mut results = Vec::with_capacity(entry_ids.len());
         for batch in entry_ids.chunks(VERIFY_BATCH_SIZE) {
             self.ensure_live(expected_session_id, epoch, &account)?;
-            for id in batch {
-                self.ensure_live(expected_session_id, epoch, &account)?;
-                match self.remote.get_entry(&account, id).await {
-                    Ok(detail) => results.push(DuplicateVerification {
-                        entry_id: id.clone(),
-                        exists: true,
-                        trashed: false,
-                        content_hash: detail.entry.content_hash,
-                        size_bytes: detail.entry.size_bytes,
-                    }),
-                    Err(DomainError::DriveNotFound) => results.push(DuplicateVerification {
-                        entry_id: id.clone(),
-                        exists: false,
-                        trashed: true,
-                        content_hash: None,
-                        size_bytes: None,
-                    }),
-                    Err(error) => return Err(error),
+            let mut join_set = tokio::task::JoinSet::new();
+            for (index, id) in batch.iter().enumerate() {
+                let remote = self.remote.clone();
+                let account = account.clone();
+                let id = id.clone();
+                join_set.spawn(async move {
+                    let outcome = match remote.get_entry(&account, &id).await {
+                        Ok(detail) => Ok(DuplicateVerification {
+                            entry_id: id,
+                            exists: true,
+                            trashed: false,
+                            content_hash: detail.entry.content_hash,
+                            size_bytes: detail.entry.size_bytes,
+                        }),
+                        Err(DomainError::DriveNotFound) => Ok(DuplicateVerification {
+                            entry_id: id,
+                            exists: false,
+                            trashed: true,
+                            content_hash: None,
+                            size_bytes: None,
+                        }),
+                        Err(error) => Err(error),
+                    };
+                    (index, outcome)
+                });
+            }
+            let mut ordered: Vec<Option<DuplicateVerification>> = vec![None; batch.len()];
+            while let Some(joined) = join_set.join_next().await {
+                let (index, outcome) = joined.map_err(|_| DomainError::OutcomeUnknown)?;
+                match outcome {
+                    Ok(item) => ordered[index] = Some(item),
+                    Err(error) => {
+                        join_set.abort_all();
+                        return Err(error);
+                    }
                 }
             }
+            self.ensure_live(expected_session_id, epoch, &account)?;
+            results.extend(ordered.into_iter().flatten());
         }
         self.ensure_live(expected_session_id, epoch, &account)?;
         Ok(results)
