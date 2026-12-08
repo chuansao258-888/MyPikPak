@@ -7,7 +7,6 @@ import "./components/styles/components/slider.css";
 import "./components/styles/components/radio.css";
 import "./components/styles/features/viewer-filmstrip.css";
 import "./components/styles/features/viewer.css";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerPage, type PlayerPort } from "./features/player";
@@ -119,56 +118,22 @@ export function ViewerBootstrapShell({
     let cancelled = false;
     runBootstrap(() => cancelled);
     const unsubscribe = subscribeViewerLifecycleEvents(
-      (reopenAttempt) => {
-        // PV2-P02: a reopen is a new attempt; readiness de-dup keys on it.
+      (reopenAttempt, reopenPoster) => {
+        // PV2-P02 / VWR-B17a-3: a reopen is a new attempt and may carry a new opaque poster token.
         setAttempt(reopenAttempt);
+        setPosterHandle(sanitizePosterToken(reopenPoster));
         runBootstrap(() => cancelled);
       },
-      () => setState({ status: "loading" }),
+      () => {
+        setPosterHandle(null);
+        setState({ status: "loading" });
+      },
     );
     return () => {
       cancelled = true;
       unsubscribe();
     };
   }, [runBootstrap]);
-
-  // VWR-B17a-3: the warm-reopen event carries the same opaque poster token as
-  // the cold URL. A reset clears it so a different entry never shows a stale
-  // thumbnail.
-  useEffect(() => {
-    let cancelled = false;
-    let unlistenReopen: (() => void) | undefined;
-    let unlistenReset: (() => void) | undefined;
-    try {
-      const win = getCurrentWebviewWindow();
-      void win
-        .listen("viewer:reopen", (event) => {
-          const payload = event.payload as { poster?: unknown } | null;
-          if (!cancelled) setPosterHandle(sanitizePosterToken(payload?.poster));
-        })
-        .then((unlisten) => {
-          if (cancelled) unlisten();
-          else unlistenReopen = unlisten;
-        })
-        .catch(() => undefined);
-      void win
-        .listen("viewer:reset", () => {
-          if (!cancelled) setPosterHandle(null);
-        })
-        .then((unlisten) => {
-          if (cancelled) unlisten();
-          else unlistenReset = unlisten;
-        })
-        .catch(() => undefined);
-    } catch {
-      // Non-Tauri unit test environments have no current webview window.
-    }
-    return () => {
-      cancelled = true;
-      unlistenReopen?.();
-      unlistenReset?.();
-    };
-  }, []);
 
   const isMediaPlayer =
     state.status === "ready" &&
