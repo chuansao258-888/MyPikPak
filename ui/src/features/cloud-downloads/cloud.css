@@ -226,19 +226,37 @@
   gap: 12px;
 }
 
+.mp-cloud-page .mp-filter-chip,
+.mp-cloud-page .mp-filter-chip:nth-of-type(2) {
+  width: auto;
+  min-width: 62px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
 .mp-cloud-task-list {
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
+  border: var(--surface-border-width) solid var(--surface-border-color);
+  background: var(--surface-card-bg);
+  -webkit-backdrop-filter: var(--surface-backdrop-filter);
+  backdrop-filter: var(--surface-backdrop-filter);
+  box-shadow: var(--surface-panel-shadow);
 }
 
 .mp-cloud-task {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) minmax(90px, 150px) auto;
+  grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 150px) auto;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
-  padding: 8px 12px;
+  min-height: 62px;
+  padding: 10px 16px;
   border-top: 1px solid var(--surface-row-separator);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-cloud-task:hover {
+  background: var(--surface-card-hover-bg);
 }
 
 .mp-cloud-task-list--windowed .mp-cloud-task { height: 80px; }

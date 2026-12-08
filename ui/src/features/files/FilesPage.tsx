@@ -14,7 +14,7 @@ import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
-import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, PageHeader, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
@@ -356,16 +356,32 @@ export function FilesPage({
           : parentCrumb ? <BackUpButton onBack={() => nav.handleNavigateCrumb(parentCrumb)} /> : undefined}
         title={title}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
-        tools={<ContentHeaderTools
-          sortControl={canList ? <DriveSort compact={isCompactViewport} query={state.query} onChange={listing.changeQuery} /> : undefined}
-          viewMode={state.viewMode}
-          labels={{
-            title, breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
-            collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
-            gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
-          }}
-          onChangeViewMode={nav.handleChangeViewMode}
-        />}
+        tools={<>
+          <ContentHeaderTools
+            sortControl={canList ? <DriveSort compact={isCompactViewport} query={state.query} onChange={listing.changeQuery} /> : undefined}
+            viewMode={state.viewMode}
+            labels={{
+              title, breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
+              collapsedAncestorsLabel: zhCN.files.collapsedAncestorsLabel, collapsedMenuLabel: zhCN.files.collapsedMenuLabel,
+              gridViewLabel: zhCN.files.gridViewLabel, listViewLabel: zhCN.files.listViewLabel,
+            }}
+            onChangeViewMode={nav.handleChangeViewMode}
+          />
+          {canList ? (
+            <IconButton
+              size="sm"
+              className="mp-glass mp-lit mp-press"
+              label={zhCN.files.refreshLabel}
+              disabled={state.loadStatus === "loading"}
+              onClick={() => {
+                void drivePort.forceSync?.({ expectedSessionId: sessionId });
+                listing.handleRetryInitial();
+              }}
+            >
+              <Icon name="refresh" size={15} />
+            </IconButton>
+          ) : null}
+        </>}
         rightSlot={<SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
           clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />}
       >

@@ -113,15 +113,6 @@ export function CloudTasksPage({
   const windowed = useWindowedList(visible.length, 80);
   const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
 
-  const stopWatching = async () => {
-    try {
-      await port.setPolling({ expectedSessionId: sessionId, enabled: false });
-      showToast(labels.watchStopped, "pause");
-    } catch (raw) {
-      setNotice({ tone: "error", message: resolveMessage(handleFailure(raw).messageKey) });
-    }
-  };
-
   const resumeWatching = async () => {
     try {
       await port.setPolling({ expectedSessionId: sessionId, enabled: true });
@@ -188,20 +179,15 @@ export function CloudTasksPage({
         title={labels.tasksTitle}
         meta={labels.tasksSubtitle}
         controls={<div className="mp-transfers-actions" role="group" aria-label={labels.actionsAria}>
-              <IconButton size="md" label={labels.refresh} disabled={status === "loading"}
-                onClick={() => void loadFirst()}>
-                <Icon name="refresh" size={16} />
-              </IconButton>
               {canCreate ? (
                 <Button variant="primary" size="sm" onClick={(event) => onNewTask(event.currentTarget)}>
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
-              {snapshot?.polling ? (
-                <Button variant="secondary" size="sm" onClick={() => void stopWatching()}>{labels.stopWatching}</Button>
-              ) : snapshot && !snapshot.polling ? (
-                <Button variant="secondary" size="sm" onClick={() => void resumeWatching()}>{labels.resumeWatching}</Button>
-              ) : null}
+              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} disabled={status === "loading"}
+                onClick={() => void loadFirst()}>
+                <Icon name="refresh" size={15} />
+              </IconButton>
             </div>}
       />
 

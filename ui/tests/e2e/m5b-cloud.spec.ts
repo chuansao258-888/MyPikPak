@@ -103,18 +103,13 @@ test("lost receipts reconcile by original submission and stay pending in the tas
   await expect(pending).toHaveCount(0);
 });
 
-test("stop watching, failed resubmit and local-only record removal", async ({ page }) => {
+test("paging, failed resubmit and local-only record removal", async ({ page }) => {
   await signIn(page);
   await openTasksFromBubble(page);
   await expect(page.getByRole("button", { name: "进行中", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "加载更多", exact: true }).click();
   await expect(page.getByText("已加载 4 项", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "停止观察", exact: true }).click();
-  await expect(page.getByText("已停止自动刷新，任务仍在云端运行。", { exact: true })).toBeVisible();
-  await expect(page.getByText("已停止自动刷新。", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "恢复自动刷新", exact: true }).first().click();
-  await expect(page.getByText("已恢复自动刷新。", { exact: true })).toBeVisible();
-  await expect(page.getByText("已停止自动刷新。", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止观察", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "失败", exact: true }).click();
   const failedRow = page.getByRole("listitem").filter({ hasText: "失效链接.bin" });

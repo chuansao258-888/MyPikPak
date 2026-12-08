@@ -114,10 +114,7 @@ it("appends cursor pages and keeps stop watching separate from removal", async (
   expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
   expect(listTasks).toHaveBeenLastCalledWith({ expectedSessionId: sessionId, cursor: "3" });
   expect(port.setPolling).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "停止观察" }));
-  expect(port.setPolling).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: sessionId, enabled: false });
-  expect(publishFeedback).toHaveBeenCalledExactlyOnceWith("已停止自动刷新，任务仍在云端运行。", "pause");
-  expect(screen.queryByText("已停止自动刷新，任务仍在云端运行。")).toBeNull();
+  expect(screen.queryByRole("button", { name: "停止观察" })).toBeNull();
   view.rerender(
     <CloudTasksPage sessionId={sessionId} port={port} snapshot={snapshot(2, { polling: false })}
       snapshotError={null} canCreate canRemove canReconcile refreshToken={0}

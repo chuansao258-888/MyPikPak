@@ -177,16 +177,27 @@ export function HistoryPage({
               ))}
             </FilterChips>}
         tools={
-          <Button
-            variant="ghost"
-            className="mp-history-clear-all-btn"
-            disabled={loadStatus !== "ready" || entries.length === 0}
-            onClick={(event: React.MouseEvent<HTMLButtonElement>) =>
-              openClearConfirm({ kind: "all" }, event.currentTarget)
-            }
-          >
-            {zhCN.history.clearAll}…
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              className="mp-history-clear-all-btn"
+              disabled={loadStatus !== "ready" || entries.length === 0}
+              onClick={(event: React.MouseEvent<HTMLButtonElement>) =>
+                openClearConfirm({ kind: "all" }, event.currentTarget)
+              }
+            >
+              {zhCN.history.clearAll}…
+            </Button>
+            <IconButton
+              size="sm"
+              className="mp-glass mp-lit mp-press"
+              label={zhCN.files.refreshLabel}
+              disabled={loadStatus === "loading"}
+              onClick={retryLoad}
+            >
+              <Icon name="refresh" size={15} />
+            </IconButton>
+          </>
         }
       />
 

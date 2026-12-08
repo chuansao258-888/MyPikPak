@@ -28,7 +28,7 @@ export function TrashHeaderTools({
     <div className="mp-trash-header-tools">
       <div className="mp-trash-header-tools-group">
         <span className="mp-trash-count">{countText}</span>
-        <IconButton size="md" className="mp-trash-refresh" label={refreshLabel}
+        <IconButton size="md" className="mp-trash-refresh mp-glass mp-lit mp-press" label={refreshLabel}
           disabled={refreshDisabled} onClick={onRefresh}>
           <Icon name="refresh" size={16} />
         </IconButton>
