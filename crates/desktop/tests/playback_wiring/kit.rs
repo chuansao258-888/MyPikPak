@@ -29,6 +29,8 @@ pub use crate::ipc_common::*;
 pub struct RecordingViewerWindows {
     pub created: Mutex<HashMap<String, String>>,
     pub created_transparent: Mutex<HashMap<String, bool>>,
+    pub created_poster: Mutex<HashMap<String, Option<String>>>,
+    pub revealed_on_error: Mutex<Vec<String>>,
     pub closed: Mutex<Vec<String>>,
     pub hidden: Mutex<Vec<String>>,
     pub warm_media: Mutex<Option<String>>,
@@ -59,6 +61,7 @@ impl ViewerWindows for RecordingViewerWindows {
         title: &str,
         transparent: bool,
         _attempt: u64,
+        poster_handle: Option<&str>,
     ) -> Result<(), IpcError> {
         if self.fail_next.swap(false, Ordering::AcqRel) {
             return Err(IpcError::window_failed());
@@ -81,7 +84,18 @@ impl ViewerWindows for RecordingViewerWindows {
             .lock()
             .unwrap()
             .insert(label.to_owned(), transparent);
+        self.created_poster
+            .lock()
+            .unwrap()
+            .insert(label.to_owned(), poster_handle.map(str::to_owned));
         Ok(())
+    }
+
+    fn reveal_on_open_error(&self, label: &str) {
+        self.revealed_on_error
+            .lock()
+            .unwrap()
+            .push(label.to_owned());
     }
 
     fn exists(&self, label: &str) -> bool {

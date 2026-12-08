@@ -28,6 +28,8 @@ export interface PlayerPageProps {
   sessionId: string;
   initialOpened?: OpenedPlayback;
   initialPlayerState?: PlayerState;
+  /** VWR-B17a-3: the early poster handle's URL, shown until the first frame. */
+  initialPosterUrl?: string | null;
   portrait?: boolean;
   capabilities?: Partial<Record<ViewerHostAction, boolean>>;
   onClose?: () => void;
@@ -41,6 +43,7 @@ export function PlayerPage({
   sessionId,
   initialOpened,
   initialPlayerState,
+  initialPosterUrl = null,
   portrait = false,
   capabilities,
   onClose,
@@ -222,7 +225,7 @@ export function PlayerPage({
         <PlayerLoadingCover
           phase={playerState.phase}
           forcedVisible={pendingNav !== null}
-          posterUrl={switchPosterUrl}
+          posterUrl={switchPosterUrl ?? (pendingNav ? null : initialPosterUrl)}
           onCoverHidden={() => playerPort?.notifyCoverHidden?.()}
         />
 

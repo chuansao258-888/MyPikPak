@@ -85,18 +85,25 @@ impl WarmSlots {
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ViewerReopenEvent {
     pub attempt: u64,
+    /// VWR-B17a-3: opaque `mypikpak-thumb` token for the target entry's
+    /// thumbnail. The page rebuilds the window-scoped URL; raw URLs never
+    /// travel here (VWR-B10).
+    pub poster: Option<String>,
 }
 
 pub trait ViewerWindows: Send + Sync {
     /// Builds or warm-reuses the window for one open attempt. `attempt` is the
     /// token returned by [`ViewerWindows::arm_reveal_for_open`] for this open;
     /// it reaches the page via the URL (cold build) or `viewer:reopen` (warm).
+    /// `poster_handle` is the optional opaque thumbnail token for the entry
+    /// being opened (VWR-B17a-3, VWR-B10).
     fn create(
         &self,
         label: &str,
         title: &str,
         transparent: bool,
         attempt: u64,
+        poster_handle: Option<&str>,
     ) -> Result<(), IpcError>;
     fn exists(&self, label: &str) -> bool;
     fn hwnd(&self, _label: &str) -> Option<u64> {
@@ -141,6 +148,7 @@ impl ViewerWindows for DisabledViewerWindows {
         _title: &str,
         _transparent: bool,
         _attempt: u64,
+        _poster_handle: Option<&str>,
     ) -> Result<(), IpcError> {
         Err(IpcError::window_failed())
     }
@@ -183,6 +191,10 @@ pub fn on_window_close_requested<R: Runtime>(
         state.playback.close_window(&label).await;
         state.media_handles.remove_window(&label);
         state.streams.remove_window(&label);
+        // VWR-B17a-4: the early poster handle and any pending open barrier are
+        // window-scoped and must be released exactly once on close.
+        state.thumbnail_handles.remove_window(&label);
+        state.pending_viewer_opens.cancel(&label);
         state.viewer_windows.hide_or_close(&label);
     });
 }
@@ -191,6 +203,8 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let state = app.state::<AppState>();
     state.streams.remove_window(label);
     state.media_handles.remove_window(label);
+    state.thumbnail_handles.remove_window(label);
+    state.pending_viewer_opens.cancel(label);
     if label == "workspace" {
         state.viewer_windows.destroy_all();
         return;
@@ -209,6 +223,8 @@ pub async fn on_window_destroyed_async<R: Runtime>(app: &AppHandle<R>, label: &s
     let state = app.state::<AppState>();
     state.streams.remove_window(label);
     state.media_handles.remove_window(label);
+    state.thumbnail_handles.remove_window(label);
+    state.pending_viewer_opens.cancel(label);
     if access::is_valid_viewer_label(label) {
         state.playback.close_window(label).await;
     }

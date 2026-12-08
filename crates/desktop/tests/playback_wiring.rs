@@ -25,3 +25,6 @@ mod history_and_safety;
 
 #[path = "playback_wiring/development_assembly.rs"]
 mod development_assembly;
+
+#[path = "playback_wiring/vwr_b17a.rs"]
+mod vwr_b17a;

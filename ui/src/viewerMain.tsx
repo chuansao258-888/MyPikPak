@@ -7,6 +7,7 @@ import "./components/styles/components/slider.css";
 import "./components/styles/components/radio.css";
 import "./components/styles/features/viewer-filmstrip.css";
 import "./components/styles/features/viewer.css";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerPage, type PlayerPort } from "./features/player";
@@ -31,6 +32,22 @@ import {
 } from "./ipc/viewerWindowControls";
 import { zhCN } from "./locales/zh-CN";
 
+/** VWR-B17a-3: an opaque `mypikpak-thumb` token, never a URL (VWR-B10). */
+const OPAQUE_POSTER_TOKEN = /^[A-Za-z0-9_-]{8,128}$/;
+
+function sanitizePosterToken(value: unknown): string | null {
+  return typeof value === "string" && OPAQUE_POSTER_TOKEN.test(value) ? value : null;
+}
+
+/** Rebuilds the window-scoped thumbnail URL from the opaque handle. */
+function posterUrlFor(handle: string | null): string | null {
+  if (!handle) return null;
+  const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
+  return protocol === "http:" || protocol === "https:"
+    ? `http://mypikpak-thumb.localhost/${handle}`
+    : `mypikpak-thumb://localhost/${handle}`;
+}
+
 export interface ViewerBootstrapShellProps {
   bootstrap: () => Promise<PlaybackBootstrapResult>;
   port: PlaybackPort;
@@ -41,6 +58,8 @@ export interface ViewerBootstrapShellProps {
   /** VWR-B17 / PV2-P02: this open attempt's reveal token (URL `attempt`,
    * updated by every `viewer:reopen`). */
   initialAttempt?: number;
+  /** VWR-B17a-3: opaque early-poster token from the URL or `viewer:reopen`. */
+  initialPoster?: string | null;
 }
 
 export function ViewerBootstrapShell({
@@ -51,6 +70,7 @@ export function ViewerBootstrapShell({
   onStageReady,
   kindHint = "media",
   initialAttempt = 0,
+  initialPoster = null,
 }: ViewerBootstrapShellProps) {
   const [state, setState] = useState<
     | { status: "loading" }
@@ -63,8 +83,12 @@ export function ViewerBootstrapShell({
     | { status: "closed"; code: string }
   >({ status: "loading" });
   const [attempt, setAttempt] = useState(initialAttempt);
+  const [posterHandle, setPosterHandle] = useState<string | null>(() =>
+    sanitizePosterToken(initialPoster),
+  );
   const announcedAttemptRef = useRef<number | null>(null);
   const bootstrapSeq = useRef(0);
+  const initialPosterUrl = posterUrlFor(posterHandle);
 
   const runBootstrap = useCallback(
     (isCancelled: () => boolean) => {
@@ -108,6 +132,44 @@ export function ViewerBootstrapShell({
     };
   }, [runBootstrap]);
 
+  // VWR-B17a-3: the warm-reopen event carries the same opaque poster token as
+  // the cold URL. A reset clears it so a different entry never shows a stale
+  // thumbnail.
+  useEffect(() => {
+    let cancelled = false;
+    let unlistenReopen: (() => void) | undefined;
+    let unlistenReset: (() => void) | undefined;
+    try {
+      const win = getCurrentWebviewWindow();
+      void win
+        .listen("viewer:reopen", (event) => {
+          const payload = event.payload as { poster?: unknown } | null;
+          if (!cancelled) setPosterHandle(sanitizePosterToken(payload?.poster));
+        })
+        .then((unlisten) => {
+          if (cancelled) unlisten();
+          else unlistenReopen = unlisten;
+        })
+        .catch(() => undefined);
+      void win
+        .listen("viewer:reset", () => {
+          if (!cancelled) setPosterHandle(null);
+        })
+        .then((unlisten) => {
+          if (cancelled) unlisten();
+          else unlistenReset = unlisten;
+        })
+        .catch(() => undefined);
+    } catch {
+      // Non-Tauri unit test environments have no current webview window.
+    }
+    return () => {
+      cancelled = true;
+      unlistenReopen?.();
+      unlistenReset?.();
+    };
+  }, []);
+
   const isMediaPlayer =
     state.status === "ready" &&
     (() => {
@@ -125,9 +187,10 @@ export function ViewerBootstrapShell({
   }, [isMediaPlayer]);
 
   // VWR-B17 / PV2-P02 readiness: exactly one `playback_viewer_ready` per open
-  // attempt, announced after the double rAF of the painted shell. A player
-  // window already painted the loading cover while bootstrap is still
-  // loading; image/text keep waiting for the ready content (M8-R95).
+  // attempt, announced after the double rAF of the painted shell (a hidden
+  // player window uses the next task instead; VWR-B17a-2). A player window
+  // already painted the loading cover while bootstrap is still loading;
+  // image/text keep waiting for the ready content (M8-R95).
   useEffect(() => {
     const paintedForSignal =
       kindHint === "player" ? state.status !== "closed" : state.status === "ready";
@@ -136,13 +199,25 @@ export function ViewerBootstrapShell({
     if (announcedAttemptRef.current === openAttempt) return;
 
     let cancelled = false;
+    const announce = () => {
+      if (cancelled || announcedAttemptRef.current === openAttempt) return;
+      announcedAttemptRef.current = openAttempt;
+      void onStageReady?.(openAttempt);
+    };
+    // VWR-B17a-2: hidden WebView2 windows throttle requestAnimationFrame to
+    // ~1 fps, which delayed a warm player reopen by up to the 1.5 s fallback.
+    // A player window has already painted its loading cover, so signal
+    // readiness on the next task instead of waiting for frames.
+    if (kindHint === "player" && typeof document !== "undefined" && document.hidden) {
+      const timer = window.setTimeout(announce, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
     let secondFrame: number | undefined;
     const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => {
-        if (cancelled || announcedAttemptRef.current === openAttempt) return;
-        announcedAttemptRef.current = openAttempt;
-        void onStageReady?.(openAttempt);
-      });
+      secondFrame = requestAnimationFrame(announce);
       if (cancelled && secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     });
     return () => {
@@ -157,7 +232,7 @@ export function ViewerBootstrapShell({
       return (
         <main className="mp-viewer-root mp-player-root" aria-label={zhCN.viewer.regionLabel}>
           <div className="mp-viewer-stage mp-player-stage">
-            <PlayerLoadingCover phase="loading" />
+            <PlayerLoadingCover phase="loading" posterUrl={initialPosterUrl} />
           </div>
         </main>
       );
@@ -206,6 +281,7 @@ export function ViewerBootstrapShell({
         entryId={state.opened.entryId}
         sessionId={state.expectedSessionId}
         initialOpened={state.opened}
+        initialPosterUrl={initialPosterUrl}
         capabilities={state.capabilities}
         onClose={onCloseWindow}
         onSessionChanged={(err) => {
@@ -266,6 +342,7 @@ if (typeof document !== "undefined") {
         onStageReady={notifyViewerStageReady}
         kindHint={params.get("kind") === "player" ? "player" : "media"}
         initialAttempt={Number(params.get("attempt")) || 0}
+        initialPoster={sanitizePosterToken(params.get("poster"))}
       />,
     );
   }

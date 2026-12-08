@@ -273,6 +273,7 @@ impl AppState {
             preview_images: None,
             feedback_hub,
             viewer_windows,
+            pending_viewer_opens: Default::default(),
             mpv_controller,
             viewer_window_seq: Default::default(),
             workspace_open_seq: Default::default(),

@@ -115,6 +115,9 @@ pub struct AppState {
     pub(super) preview_images: Option<Arc<dyn PreviewImageSource>>,
     pub feedback_hub: Arc<WorkspaceFeedbackHub>,
     pub viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows>,
+    /// VWR-B17a-4: per-window barriers for player windows created before the
+    /// network stream resolve settles.
+    pub pending_viewer_opens: crate::windows::viewer::PendingViewerOpens,
     pub mpv_controller: Option<Arc<crate::platform::mpv::MpvController>>,
     pub viewer_window_seq: AtomicU64,
     /// Monotonic workspace intent fence for VWR-B02 media opens.

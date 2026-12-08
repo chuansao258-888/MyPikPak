@@ -463,7 +463,7 @@ fn viewer_window_builder_disables_decorations() {
     let app = mock_builder().build(tauri::generate_context!()).unwrap();
     let windows = TauriViewerWindows::new(app.handle().clone());
     windows
-        .create("viewer-1", "Test Viewer", false, 0)
+        .create("viewer-1", "Test Viewer", false, 0, None)
         .expect("mock viewer window creation");
     let win = app
         .get_webview_window("viewer-1")
@@ -480,7 +480,7 @@ fn destroyed_warm_viewer_window_is_not_reused() {
 
     let app = mock_builder().build(tauri::generate_context!()).unwrap();
     let windows = TauriViewerWindows::new(app.handle().clone());
-    windows.create("viewer-1", "Warm", false, 0).unwrap();
+    windows.create("viewer-1", "Warm", false, 0, None).unwrap();
     windows.hide_or_close("viewer-1");
     app.get_webview_window("viewer-1")
         .unwrap()
@@ -488,6 +488,6 @@ fn destroyed_warm_viewer_window_is_not_reused() {
         .unwrap();
 
     assert_eq!(windows.take_warm(ViewerKind::Media), None);
-    windows.create("viewer-2", "Fresh", false, 0).unwrap();
+    windows.create("viewer-2", "Fresh", false, 0, None).unwrap();
     assert!(windows.exists("viewer-2"));
 }

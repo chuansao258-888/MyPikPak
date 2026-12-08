@@ -541,6 +541,57 @@ impl super::state::AppState {
         )
     }
 
+    /// Test/assembly constructor: playback ports plus a real search store, so
+    /// `playback_open` can probe the local index before the network resolve
+    /// (VWR-B17a).
+    pub fn with_playback_and_search_services(
+        instance: String,
+        remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>,
+        store: Arc<dyn mypikpak_core::session::CredentialStore>,
+        drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>,
+        search: super::assemblies::SearchAssembly,
+        playback: PlaybackAssembly,
+    ) -> Result<Self, mypikpak_core::capability::CatalogError> {
+        Self::with_all_services(
+            instance,
+            remote,
+            store,
+            true,
+            drive,
+            super::assemblies::TransferAssembly::disabled(),
+            super::assembly::ServiceAssemblies {
+                adapter_kind: mypikpak_core::capability::AdapterKind::Fake,
+                trash: None,
+                token_source: None,
+                share: None,
+                uploads: None,
+                cloud: None,
+                archive: None,
+                search,
+                page_snapshots: None,
+                settings: super::settings::SettingsAssembly {
+                    store: Arc::new(super::settings::InMemoryPreferenceStore::default()),
+                    secrets: None,
+                    login_item: None,
+                    magnet_protocol: None,
+                    notifications: None,
+                    wallpaper: None,
+                    proxy_tester: None,
+                    proxy_consumer: None,
+                    update_feed: None,
+                },
+                wallpaper_store: None,
+                account_remote: None,
+                playback,
+                display_store: None,
+                pin_store: None,
+                collection_store: None,
+                thumbnail_remote: None,
+                thumbnail_data_dir: None,
+            },
+        )
+    }
+
     pub fn with_playback_and_host_services(
         instance: String,
         remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>,

@@ -109,6 +109,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         title: &str,
         transparent: bool,
         attempt: u64,
+        poster_handle: Option<&str>,
     ) -> Result<(), IpcError> {
         access::require_viewer_window(label)?;
         let kind = if transparent {
@@ -130,17 +131,27 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             // answers with this attempt's token.
             let _ = existing.set_title(title);
             let _ = existing.unminimize();
-            let _ = existing.emit("viewer:reopen", ViewerReopenEvent { attempt });
+            // VWR-B17a-3: hand the early poster token to the warm page too; the
+            // opaque handle rebuilds a window-scoped URL on the UI side.
+            let _ = existing.emit(
+                "viewer:reopen",
+                ViewerReopenEvent {
+                    attempt,
+                    poster: poster_handle.map(str::to_owned),
+                },
+            );
             return Ok(());
         }
         let options = viewer_window_build_options();
         // VWR-B17: player windows get the `kind=player` hint so the page can
         // paint the loading cover before bootstrap; both kinds get the
         // attempt token echoed back in `playback_viewer_ready`.
-        let url = if transparent {
-            format!("viewer.html?kind=player&attempt={attempt}")
-        } else {
-            format!("viewer.html?attempt={attempt}")
+        let url = match (transparent, poster_handle) {
+            (true, Some(poster)) => {
+                format!("viewer.html?kind=player&attempt={attempt}&poster={poster}")
+            }
+            (true, None) => format!("viewer.html?kind=player&attempt={attempt}"),
+            (false, _) => format!("viewer.html?attempt={attempt}"),
         };
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App(url.into()))
             .title(title)

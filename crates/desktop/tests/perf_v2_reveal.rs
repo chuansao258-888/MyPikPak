@@ -28,7 +28,7 @@ fn open_attempts_flow_fresh_reveal_tokens_through_the_window_layer() {
     let attempt_1 = windows.arm_reveal_for_open("viewer-1", true);
     assert!(attempt_1 > 0, "every attempt carries a token");
     windows
-        .create("viewer-1", "movie.mp4", true, attempt_1)
+        .create("viewer-1", "movie.mp4", true, attempt_1, None)
         .expect("mock player window");
     assert!(app.get_webview_window("viewer-1").is_some());
     windows.show_when_ready_attempt("viewer-1", attempt_1.wrapping_add(50));
@@ -51,13 +51,13 @@ fn warm_player_reopen_reuses_the_window_without_hiding() {
     let windows = TauriViewerWindows::new(app.handle().clone());
     let attempt_1 = windows.arm_reveal_for_open("viewer-1", true);
     windows
-        .create("viewer-1", "movie.mp4", true, attempt_1)
+        .create("viewer-1", "movie.mp4", true, attempt_1, None)
         .unwrap();
     windows.show_when_ready_attempt("viewer-1", attempt_1);
 
     let attempt_2 = windows.arm_reveal_for_open("viewer-1", true);
     windows
-        .create("viewer-1", "movie-2.mp4", true, attempt_2)
+        .create("viewer-1", "movie-2.mp4", true, attempt_2, None)
         .unwrap();
     assert!(
         app.get_webview_window("viewer-1").is_some(),
