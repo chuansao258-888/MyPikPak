@@ -21,13 +21,16 @@ function buildSubtitle(
     const count = folderCount + fileCount;
     return `${partial ? "约 " : ""}${count}${partial ? "+" : ""} 个项目`;
   }
-  if (loading && !detail) {
-    const parts: string[] = [];
-    if (entry.sizeBytes !== null) parts.push(formatByteSize(entry.sizeBytes, "file", ""));
-    if (entry.modifiedAt !== null) parts.push(formatListTime(Date.parse(entry.modifiedAt), now.getTime()));
-    return parts.length > 0 ? parts.join(" • ") : null;
-  }
-  return null;
+  // UI-R70d: the file subtitle is permanent (size • time) so the hero keeps one
+  // height across loading and loaded; the values come from the local entry first.
+  const parts: string[] = [];
+  if (entry.sizeBytes !== null) parts.push(formatByteSize(entry.sizeBytes, "file", ""));
+  if (entry.modifiedAt !== null) parts.push(formatListTime(Date.parse(entry.modifiedAt), now.getTime()));
+  return parts.length > 0 ? parts.join(" • ") : null;
+}
+
+function DetailSkeleton({ width }: { width: number }) {
+  return <span className="mp-detail-skeleton" style={{ width }} aria-hidden="true" />;
 }
 
 function resolveLocationTarget(locationPath: BreadcrumbItem[]): { label: string; path: BreadcrumbItem[] } | null {
@@ -132,10 +135,11 @@ export function DriveDetails({
   const loading = result === null;
   const subtitle = displayEntry ? buildSubtitle(displayEntry, data, loading, now()) : null;
   const locationTarget = data ? resolveLocationTarget(data.locationPath) : null;
-  const createdText = data?.createdAt ? formatDetailTime(Date.parse(data.createdAt)) : "—";
-  const modifiedText = data?.modifiedAt ? formatDetailTime(Date.parse(data.modifiedAt)) : "—";
+  const createdText = data?.createdAt ? formatDetailTime(Date.parse(data.createdAt)) : null;
+  const modifiedText = displayEntry?.modifiedAt ? formatDetailTime(Date.parse(displayEntry.modifiedAt)) : "—";
   const addSource = data?.addSource?.trim() ? data.addSource.trim() : null;
   const sourceLink = data?.sourceLink?.trim() ? data.sourceLink.trim() : null;
+  const folderStats = data?.folderStats ?? null;
 
   const activeMediaUrl = displayEntry?.kind === "folder" ? previewUrl : thumbnailUrl;
 
@@ -213,42 +217,43 @@ export function DriveDetails({
               ) : null}
             </div>
           ) : null}
-          {data && displayEntry ? (
+          {displayEntry ? (
             <dl className="mp-detail-meta">
-              {locationTarget ? (
-                <>
-                  <dt>文件位置</dt>
-                  <dd>
-                    <button
-                      type="button"
-                      className="mp-detail-link"
-                      onClick={() => {
-                        navigate(locationTarget.path);
-                        requestClose();
-                      }}
-                    >
-                      {locationTarget.label}
-                    </button>
-                  </dd>
-                </>
-              ) : null}
-              <>
-                <dt>类型</dt>
-                <dd>{displayEntry.kind === "folder" ? "文件夹" : "文件"}</dd>
-              </>
-              {createdText ? (
-                <>
-                  <dt>创建时间</dt>
-                  <dd>{createdText}</dd>
-                </>
-              ) : null}
-              {modifiedText ? (
-                <>
-                  <dt>修改时间</dt>
-                  <dd>{modifiedText}</dd>
-                </>
-              ) : null}
-              {displayEntry.kind === "file" ? <><dt>大小</dt><dd>{formatByteSize(displayEntry.sizeBytes, "file", zhCN.unknownMeta)}</dd></> : null}
+              <dt>文件位置</dt>
+              <dd>
+                {locationTarget ? (
+                  <button
+                    type="button"
+                    className="mp-detail-link"
+                    onClick={() => {
+                      navigate(locationTarget.path);
+                      requestClose();
+                    }}
+                  >
+                    {locationTarget.label}
+                  </button>
+                ) : loading ? (
+                  <DetailSkeleton width={96} />
+                ) : (
+                  "—"
+                )}
+              </dd>
+              <dt>类型</dt>
+              <dd>{displayEntry.kind === "folder" ? "文件夹" : "文件"}</dd>
+              <dt>大小</dt>
+              <dd>
+                {displayEntry.kind === "folder"
+                  ? (!data
+                      ? "统计中…"
+                      : folderStats
+                        ? `${folderStats.partial ? "约 " : ""}${formatByteSize(folderStats.totalSizeBytes, "file", zhCN.unknownMeta)}`
+                        : zhCN.unknownMeta)
+                  : formatByteSize(displayEntry.sizeBytes, "file", zhCN.unknownMeta)}
+              </dd>
+              <dt>创建时间</dt>
+              <dd>{createdText ?? (loading ? <DetailSkeleton width={120} /> : "—")}</dd>
+              <dt>修改时间</dt>
+              <dd>{modifiedText}</dd>
               {addSource ? (
                 <>
                   <dt>添加来源</dt>

@@ -589,7 +589,10 @@ describe("search results page (M7-AC-06)", () => {
     expect(within(dialog).getByText("拍摄清单.pdf")).toBeInTheDocument();
     expect(within(dialog).getByText(/^10 B •/)).toBeInTheDocument();
     expect(within(dialog).queryByText("正在读取详细信息…")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("文件位置")).not.toBeInTheDocument();
+    // UI-R70: the location row is part of the fixed template (skeleton while pending);
+    // its navigable link only appears once DRV-04 resolves.
+    expect(within(dialog).getByText("文件位置")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "根目录" })).not.toBeInTheDocument();
 
     resolveDetail({
       id: "d1", name: "拍摄清单.pdf", kind: "file", category: "doc",

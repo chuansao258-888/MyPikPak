@@ -45,7 +45,7 @@ function makeFileEntry(overrides: Partial<DriveEntry> = {}): DriveEntry {
   };
 }
 
-it("ux_09_folder_details_no_byte_size renders item count, metadata, and no folder bytes", () => {
+it("r70_folder_details_template_and_aggregate_size renders fixed core rows while loading, then fills the descendant size", () => {
   const initial = makeFolderEntry();
   const { rerender } = render(
     <DriveDetails
@@ -59,7 +59,15 @@ it("ux_09_folder_details_no_byte_size renders item count, metadata, and no folde
     />,
   );
   expect(screen.getByText("旅行照片")).toBeTruthy();
-  expect(screen.getByText("统计中…")).toBeTruthy();
+  // UI-R70a: the core row template is present before the detail resolves.
+  expect(screen.getByText("文件位置")).toBeTruthy();
+  expect(screen.getByText("类型")).toBeTruthy();
+  expect(screen.getByText("大小")).toBeTruthy();
+  expect(screen.getByText("创建时间")).toBeTruthy();
+  expect(screen.getByText("修改时间")).toBeTruthy();
+  // Subtitle and the folder size row both read 统计中… while pending.
+  expect(screen.getAllByText("统计中…").length).toBe(2);
+  expect(document.querySelectorAll(".mp-detail-skeleton").length).toBe(2);
   expect(document.querySelector(".mp-detail-folder-preview")?.getAttribute("src")).toBe("blob:folder-preview");
 
   const detail: DriveEntryDetail = {
@@ -95,13 +103,63 @@ it("ux_09_folder_details_no_byte_size renders item count, metadata, and no folde
   expect(screen.getByText("类型")).toBeTruthy();
   expect(screen.getByText("创建时间")).toBeTruthy();
   expect(screen.getByText("2026/11/01 16:15")).toBeTruthy();
-  expect(screen.queryByText("大小")).toBeNull();
+  // UI-R70b: the folder size row shows the descendant aggregate (2048 B), not the
+  // meaningless directory metadata size that UX-09 removed.
+  expect(screen.getByText("大小")).toBeTruthy();
+  expect(screen.getByText("2.0 KB")).toBeTruthy();
+  expect(document.querySelectorAll(".mp-detail-skeleton").length).toBe(0);
   expect(screen.getByText("文件位置")).toBeTruthy();
   expect(screen.getByRole("button", { name: "相册" })).toBeTruthy();
   expect(screen.queryByText("添加来源")).toBeNull();
   expect(screen.queryByText("资源链接")).toBeNull();
-  expect(screen.queryByText("未知")).toBeNull();
-  expect(screen.queryByText("2.0 KB • 5 个文件")).toBeNull();
+});
+
+it("r70_folder_size_partial_prefix marks an incomplete index sum with 约", () => {
+  const initial = makeFolderEntry();
+  const detail: DriveEntryDetail = {
+    ...initial,
+    locationPath: [{ id: null, name: "全部文件" }],
+    createdAt: null,
+    folderStats: { folderCount: 0, fileCount: 3, totalSizeBytes: 1536, partial: true },
+    addSource: null,
+    sourceLink: null,
+  };
+  render(
+    <DriveDetails
+      result={{ data: detail }}
+      initialEntry={initial}
+      now={NOW}
+      close={vi.fn()}
+      retry={vi.fn()}
+      navigate={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("约 1.5 KB")).toBeTruthy();
+  expect(screen.getByText("约 3+ 个项目")).toBeTruthy();
+});
+
+it("r70_file_template_fills_known_values_instantly and keeps optional rows hidden while loading", () => {
+  const initial = makeFileEntry();
+  render(
+    <DriveDetails
+      result={null}
+      initialEntry={initial}
+      now={NOW}
+      close={vi.fn()}
+      retry={vi.fn()}
+      navigate={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("文件位置")).toBeTruthy();
+  expect(screen.getByText("类型")).toBeTruthy();
+  expect(screen.getByText("文件")).toBeTruthy();
+  // File size and modified time come from the local entry immediately.
+  expect(screen.getByText("1.5 KB")).toBeTruthy();
+  expect(screen.getByText("修改时间")).toBeTruthy();
+  // Location and created time are still pending → skeletons; optional rows absent.
+  expect(document.querySelectorAll(".mp-detail-skeleton").length).toBe(2);
+  expect(screen.queryByText("添加来源")).toBeNull();
+  expect(screen.queryByText("资源链接")).toBeNull();
 });
 
 it("renders file layout with source rows, omits empty rows, navigates location, and copies link", async () => {

@@ -161,3 +161,26 @@
   width: 56px;
   height: 56px;
 }
+
+/* UI-R70a: pending-value placeholder; same line box as text so rows never resize. */
+.mp-detail-skeleton {
+  display: inline-block;
+  height: 12px;
+  border-radius: 6px;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
+  animation: mp-detail-skeleton-pulse 1.35s linear infinite;
+}
+
+@keyframes mp-detail-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-detail-skeleton { animation: none; }
+}
+
+:root[data-reduced-motion="true"] .mp-detail-skeleton {
+  animation: none;
+}
