@@ -178,8 +178,8 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
                 {allIncluded ? t.clearAllGroups : t.selectAllGroups}
               </Button>
             ) : null}
-            <IconButton label={t.rescan} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
-              <Icon name="refresh" size={16} />
+            <IconButton size="sm" label={t.rescan} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
+              <Icon name="refresh" size={15} />
             </IconButton>
           </div>
         }
@@ -189,7 +189,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
               <button
                 key={chip.value || "all"}
                 type="button"
-                className="mp-filter-chip"
+                className="mp-filter-chip mp-press"
                 aria-pressed={category === chip.value}
                 onClick={() => { setCategory(chip.value); setVisibleLimit(PAGE_STEP); }}
               >

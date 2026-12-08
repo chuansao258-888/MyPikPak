@@ -110,3 +110,39 @@ export function useBlankClickClear(containerRef: RefObject<HTMLDivElement | null
     }
   };
 }
+
+const NON_BLANK_CONTEXT_SELECTOR = `${NON_BLANK_SELECTOR}, .mp-page-header, .mp-filter-chips, .mp-sidebar, .mp-toolbar`;
+
+/**
+ * Listens for blank-area right-clicks across the full `.mp-content-scroll` canvas
+ * (including empty space below short lists, empty folders, and page margins) so the
+ * folder blank-area context menu is always reachable without hunting for the list box.
+ */
+export function useBlankContextMenu(
+  pageRef: RefObject<HTMLElement | null>,
+  enabled: boolean,
+  onBlankContext?: (anchor: HTMLElement, x: number, y: number) => void,
+) {
+  const handlerRef = useRef(onBlankContext);
+  handlerRef.current = onBlankContext;
+  useEffect(() => {
+    if (!enabled) return;
+    const page = pageRef.current;
+    if (!page) return;
+    const canvas = page.closest<HTMLElement>(".mp-content-scroll") ?? page;
+    const onContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (document.querySelector('[role="menu"], dialog[open], [role="dialog"]')) return;
+      if (isScrollbarClick(target, event)) return;
+      if (target.closest(NON_BLANK_CONTEXT_SELECTOR)) return;
+      event.preventDefault();
+      handlerRef.current?.(canvas, event.clientX, event.clientY);
+    };
+    canvas.addEventListener("contextmenu", onContextMenu);
+    return () => {
+      canvas.removeEventListener("contextmenu", onContextMenu);
+    };
+  }, [enabled, pageRef]);
+}

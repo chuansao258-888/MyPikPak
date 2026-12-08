@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FilterChips } from "../../components/FilterChips";
+import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { DriveDetails } from "./DriveDetails";
 import { DriveMenu, DriveMenuSeparator } from "./DriveMenu";
 import { DriveSort } from "./DriveSort";
@@ -257,6 +258,14 @@ export function FilesPage({
   const togglePin = () => { if (!localPins) return; if (allSelectedPinned) void localPins.unpinEntries(selectedEntries.map((entry) => entry.id)); else void localPins.pinEntries(selectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId); };
   const compact = isCompactViewport && compactToolbar;
   const filters = getAvailableFilters(state.parentId);
+  useBlankContextMenu(
+    page,
+    active && Boolean(drivePort.createFolder || canList),
+    (anchor, x, y) => {
+      nav.setBlankContext({ sessionId, anchor, x, y });
+    },
+  );
+
   const isRoot = state.parentId === null;
   // BRW-B16: the facet tab is only a facet LIST while at root; a folder opened inside
   // a facet gets the normal folder header (back button, folder title) under the facet tab.
@@ -500,7 +509,7 @@ export function FilesPage({
       ) : null}
       {openBlankContext ? (
         <DriveMenu className="mp-context-menu" label="空白处操作" anchor={openBlankContext.anchor}
-          position={{ left: Math.min(openBlankContext.x, window.innerWidth - 223), top: Math.min(openBlankContext.y, window.innerHeight - 100) }}
+          position={{ left: Math.max(8, Math.min(openBlankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(openBlankContext.y, window.innerHeight - 100)) }}
           onClose={(restore) => { if (restore) openBlankContext.anchor.focus({ preventScroll: true }); nav.setBlankContext(null); }}>
           {drivePort.createFolder ? (
             <button type="button" role="menuitem" onClick={() => {
