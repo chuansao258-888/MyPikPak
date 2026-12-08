@@ -103,7 +103,7 @@
   height: 32px;
   padding: 0 10px;
   border-radius: var(--radius-inner);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .mp-context-menu button svg {

@@ -89,7 +89,7 @@
   margin: 0;
   padding-top: 14px;
   border-top: 1px solid rgba(15, 23, 42, 0.08);
-  font-size: 13.5px;
+  font-size: 13px;
   align-items: baseline;
 }
 
@@ -153,7 +153,7 @@
 
 .mp-detail-local-status {
   margin: 10px 0 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--color-ink-secondary);
   text-align: center;
 }

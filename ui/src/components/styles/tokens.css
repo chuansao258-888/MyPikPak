@@ -237,6 +237,7 @@
     --surface-toolbar-action-border: #1a2230;
     --surface-row-separator: rgba(15, 23, 42, 0.36);
     --surface-highlight-shadow: 0 0 transparent;
+    --surface-wall-image-opacity: 0;
     --fx-specular-display: none;
   }
 }
@@ -288,6 +289,7 @@
   --surface-toolbar-action-border: #1a2230;
   --surface-row-separator: rgba(15, 23, 42, 0.36);
   --surface-highlight-shadow: 0 0 transparent;
+  --surface-wall-image-opacity: 0;
   --fx-specular-display: none;
 }
 

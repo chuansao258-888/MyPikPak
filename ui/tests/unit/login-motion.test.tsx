@@ -97,7 +97,11 @@ it("M-13d password AuthDenied triggers one shake", async () => {
   fireEvent.change(screen.getByLabelText("密码"), { target: { value: "secret" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "登录" })); });
   await act(async () => callbacks.onResult({ ok: false, attemptId: "a", error: { code: "auth_denied", messageKey: "auth.rejected", retry: "manual" } }));
-  expect(calls.filter(call => call.frames.length === 8)).toHaveLength(1);
+  const shakes = calls.filter(call => call.frames.length === 6 && call.frames.every(frame => String(frame.transform).startsWith("translateX")));
+  expect(shakes).toHaveLength(1);
+  expect(shakes[0]!.frames.map(frame => frame.transform)).toEqual([
+    "translateX(0px)", "translateX(-6px)", "translateX(6px)", "translateX(-4px)", "translateX(4px)", "translateX(0px)",
+  ]);
 });
 
 it("M-13e authenticated exit does not delay onAuthenticated", async () => {

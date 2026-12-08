@@ -109,7 +109,7 @@
   min-height: 40px; min-width: 0; max-width: 100%;
 }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
-.mp-share-status-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12.5px; }
+.mp-share-status-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; }
 .mp-share-status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mp-share-status-pill[data-status=active] { color: var(--color-success); background: var(--color-success-tint); }
 .mp-share-status-pill[data-status=expired], .mp-share-status-pill[data-status=revoked] { color: var(--color-ink-secondary); background: rgb(64 84 98 / 8%); }
