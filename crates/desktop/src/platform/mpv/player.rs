@@ -44,12 +44,12 @@ pub fn fixed_options(allow_file_in_debug: bool) -> Vec<(&'static str, &'static s
     let whitelist = if allow_file_in_debug {
         "protocol_whitelist=file"
     } else {
-        r#"protocol_whitelist="https,tls,tcp,httpproxy""#
+        r#"protocol_whitelist="http,https,tls,tcp,httpproxy""#
     };
     #[cfg(not(debug_assertions))]
     let whitelist = {
         let _ = allow_file_in_debug;
-        r#"protocol_whitelist="https,tls,tcp,httpproxy""#
+        r#"protocol_whitelist="http,https,tls,tcp,httpproxy""#
     };
 
     vec![

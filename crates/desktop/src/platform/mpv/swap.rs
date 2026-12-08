@@ -257,6 +257,10 @@ pub(crate) fn is_local_url(url: &SecretText) -> bool {
     !(raw.starts_with("http://") || raw.starts_with("https://"))
 }
 
+fn is_loopback_http_url(url: &str) -> bool {
+    url.starts_with("http://127.0.0.1:")
+}
+
 /// Extracts only `scheme://host` for diagnostics; never logs path, query, or credentials.
 fn redacted_stream_host(url: &str) -> String {
     let Some(scheme_end) = url.find("://") else {
@@ -316,7 +320,12 @@ pub(crate) fn build_player_sync(
     proxy_option: &str,
 ) -> Result<BuiltPlayer, DomainError> {
     let mut options = fixed_options(allow_file_in_debug);
-    options.push(("http-proxy", proxy_option));
+    // Never route the local 127.0.0.1 stream proxy URL through an external HTTP proxy.
+    if is_loopback_http_url(resolved_url.expose()) {
+        options.push(("http-proxy", ""));
+    } else {
+        options.push(("http-proxy", proxy_option));
+    }
     if ao_null {
         options.push(("ao", "null"));
     }

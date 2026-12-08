@@ -40,7 +40,7 @@ tauri = { version = "=2.12.7", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["typescript"] }
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-single-instance = "=2.5.5"
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "net", "io-util"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [

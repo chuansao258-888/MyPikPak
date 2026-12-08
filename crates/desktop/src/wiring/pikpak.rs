@@ -44,7 +44,10 @@ impl std::fmt::Debug for PikPakPorts {
     }
 }
 
-struct PikPakGrantResolver<T: ApiTransport>(Arc<PikPakPlayback<T>>);
+struct PikPakGrantResolver<T: ApiTransport> {
+    playback: Arc<PikPakPlayback<T>>,
+    proxy: Option<Arc<super::stream_proxy::StreamProxy>>,
+}
 
 impl<T: ApiTransport> crate::platform::mpv::GrantResolver for PikPakGrantResolver<T> {
     fn resolve(
@@ -52,7 +55,13 @@ impl<T: ApiTransport> crate::platform::mpv::GrantResolver for PikPakGrantResolve
         account: &str,
         grant: &mypikpak_domain::playback::StreamGrant,
     ) -> Result<crate::platform::mpv::SecretText, mypikpak_domain::error::DomainError> {
-        let secret = self.0.resolve_grant(account, grant)?;
+        let secret = self.playback.resolve_grant(account, grant)?;
+        if let Some(proxy) = &self.proxy
+            && super::stream_proxy::StreamProxy::should_proxy(secret.expose())
+            && let Some(local_url) = proxy.register(secret.clone())
+        {
+            return Ok(crate::platform::mpv::SecretText::new(local_url));
+        }
         Ok(crate::platform::mpv::SecretText::new(secret.expose()))
     }
 }
@@ -112,6 +121,7 @@ pub fn build_pikpak_state_with_catalog(
         ContentLinkReader(ports.content.clone()),
     )));
     let playback = Arc::new(PikPakPlayback::new(api.clone(), token_source.clone()));
+    let stream_proxy = super::stream_proxy::StreamProxy::start(ports.content.clone());
     let media_content =
         Arc::new(PikPakMediaContent::new(api, ports.content).with_grant_resolver(playback.clone()));
 
@@ -157,7 +167,10 @@ pub fn build_pikpak_state_with_catalog(
             subtitle_picker: host.subtitle_picker,
             subtitle_fetcher: Some(subtitle_fetcher),
             external_launcher: None,
-            grant_resolver: Some(Arc::new(PikPakGrantResolver(playback))),
+            grant_resolver: Some(Arc::new(PikPakGrantResolver {
+                playback,
+                proxy: stream_proxy,
+            })),
             allow_file_in_debug: false,
             controller_events: None,
             proxy_option: host.mpv_proxy_option.clone(),

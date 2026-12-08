@@ -77,7 +77,8 @@ fn options_are_exactly_the_registered_set() {
 fn production_protocol_whitelist_has_no_file() {
     let opts: BTreeMap<&str, &str> = fixed_options(false).into_iter().collect();
     let wl = opts["demuxer-lavf-o"];
-    assert_eq!(wl, r#"protocol_whitelist="https,tls,tcp,httpproxy""#);
+    // `http` is permitted alongside `https` for the loopback 127.0.0.1 multi-connection stream proxy.
+    assert_eq!(wl, r#"protocol_whitelist="http,https,tls,tcp,httpproxy""#);
     assert!(!wl.contains("file"));
 }
 
@@ -96,7 +97,7 @@ fn dev_whitelist_only_in_debug_builds() {
     } else {
         assert_eq!(
             opts["demuxer-lavf-o"],
-            r#"protocol_whitelist="https,tls,tcp,httpproxy""#
+            r#"protocol_whitelist="http,https,tls,tcp,httpproxy""#
         );
     }
 }

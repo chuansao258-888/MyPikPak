@@ -22,6 +22,7 @@ pub mod settings;
 mod setup;
 pub mod startup;
 mod state;
+mod stream_proxy;
 mod streams;
 mod subtitle_link;
 mod thumb_assembly;
