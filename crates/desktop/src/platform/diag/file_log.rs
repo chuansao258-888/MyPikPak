@@ -1,0 +1,441 @@
+use std::{
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex, Once, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use mypikpak_domain::error::DomainError;
+
+const LOG_FILE_NAME: &str = "mypikpak.log";
+const DEBUG_MARKER_FILE: &str = ".debug_enabled";
+const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
+const MAX_BACKUP_FILES: usize = 4;
+const MAX_MESSAGE_BYTES: usize = 512;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LogLevel {
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+impl LogLevel {
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Debug => "DEBUG",
+            Self::Info => "INFO",
+            Self::Warn => "WARN",
+            Self::Error => "ERROR",
+        }
+    }
+}
+
+struct RollingFile {
+    dir: PathBuf,
+    max_bytes: u64,
+    max_backups: usize,
+    file: Option<File>,
+    current_size: u64,
+}
+
+impl RollingFile {
+    fn open(dir: PathBuf, max_bytes: u64, max_backups: usize) -> Self {
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join(LOG_FILE_NAME);
+        let current_size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .ok();
+        Self {
+            dir,
+            max_bytes,
+            max_backups,
+            file,
+            current_size,
+        }
+    }
+
+    fn write_line(&mut self, line: &str) {
+        let bytes = line.as_bytes();
+        if self.current_size.saturating_add(bytes.len() as u64) > self.max_bytes {
+            self.rotate();
+        }
+        if self.file.is_none() {
+            let _ = fs::create_dir_all(&self.dir);
+            let path = self.dir.join(LOG_FILE_NAME);
+            self.file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .ok();
+            self.current_size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        }
+        if let Some(file) = self.file.as_mut()
+            && file.write_all(bytes).is_ok()
+        {
+            let _ = file.flush();
+            self.current_size = self.current_size.saturating_add(bytes.len() as u64);
+        }
+    }
+
+    fn rotate(&mut self) {
+        self.file = None;
+        if self.max_backups == 0 {
+            let _ = fs::remove_file(self.dir.join(LOG_FILE_NAME));
+        } else {
+            let oldest = self
+                .dir
+                .join(format!("{LOG_FILE_NAME}.{}", self.max_backups));
+            let _ = fs::remove_file(&oldest);
+            for index in (1..self.max_backups).rev() {
+                let from = self.dir.join(format!("{LOG_FILE_NAME}.{index}"));
+                let to = self.dir.join(format!("{LOG_FILE_NAME}.{}", index + 1));
+                if from.exists() {
+                    let _ = fs::rename(&from, &to);
+                }
+            }
+            let current = self.dir.join(LOG_FILE_NAME);
+            if current.exists() {
+                let _ = fs::rename(&current, self.dir.join(format!("{LOG_FILE_NAME}.1")));
+            }
+        }
+        let path = self.dir.join(LOG_FILE_NAME);
+        self.file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .ok();
+        self.current_size = 0;
+    }
+}
+
+static LOGGER: OnceLock<Mutex<RollingFile>> = OnceLock::new();
+static LOGS_DIR: OnceLock<PathBuf> = OnceLock::new();
+static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
+static PANIC_HOOK_ONCE: Once = Once::new();
+
+pub fn init_file_logger(data_dir: &Path) {
+    let dir = data_dir.join("logs");
+    let _ = fs::create_dir_all(&dir);
+    let debug_on = dir.join(DEBUG_MARKER_FILE).exists();
+    DEBUG_ENABLED.store(debug_on, Ordering::Relaxed);
+    let _ = LOGS_DIR.set(dir.clone());
+    let _ = LOGGER.set(Mutex::new(RollingFile::open(
+        dir,
+        MAX_LOG_BYTES,
+        MAX_BACKUP_FILES,
+    )));
+    install_panic_hook();
+}
+
+fn install_panic_hook() {
+    PANIC_HOOK_ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let location = info
+                .location()
+                .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+                .unwrap_or_else(|| "unknown".to_owned());
+            let payload = if let Some(text) = info.payload().downcast_ref::<&str>() {
+                *text
+            } else if let Some(text) = info.payload().downcast_ref::<String>() {
+                text.as_str()
+            } else {
+                "non-string panic payload"
+            };
+            log_line(
+                LogLevel::Error,
+                "panic",
+                &format!("location={location} payload={payload}"),
+            );
+            previous(info);
+        }));
+    });
+}
+
+pub fn is_debug_enabled() -> bool {
+    DEBUG_ENABLED.load(Ordering::Relaxed)
+}
+
+pub fn set_debug_enabled(enabled: bool) -> bool {
+    DEBUG_ENABLED.store(enabled, Ordering::Relaxed);
+    if let Some(dir) = LOGS_DIR.get() {
+        let marker = dir.join(DEBUG_MARKER_FILE);
+        if enabled {
+            let _ = fs::create_dir_all(dir);
+            let _ = fs::write(&marker, b"1\n");
+        } else {
+            let _ = fs::remove_file(&marker);
+        }
+    }
+    log_line(
+        LogLevel::Info,
+        "diag",
+        &format!("debug_logging enabled={enabled}"),
+    );
+    enabled
+}
+
+pub fn logs_dir() -> Option<PathBuf> {
+    LOGS_DIR.get().cloned()
+}
+
+pub fn log_line(level: LogLevel, target: &str, message: &str) {
+    if level == LogLevel::Debug && !is_debug_enabled() {
+        return;
+    }
+    let Some(logger) = LOGGER.get() else {
+        return;
+    };
+    let timestamp = utc_timestamp_now();
+    let clean_target = sanitize_target(target);
+    let clean_message = sanitize_log_text(message);
+    let line = format!(
+        "{timestamp} [{}] [{clean_target}] {clean_message}\n",
+        level.tag()
+    );
+    if let Ok(mut guard) = logger.lock() {
+        guard.write_line(&line);
+    }
+}
+
+pub fn open_logs_dir() -> Result<(), DomainError> {
+    let dir = logs_dir().ok_or(DomainError::FileFailed)?;
+    fs::create_dir_all(&dir).map_err(|_| DomainError::FileFailed)?;
+    open_folder_in_os(&dir)
+}
+
+#[cfg(windows)]
+fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::{
+        System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    };
+
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    let path: Vec<u16> = dir
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let initialized = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            path.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if initialized >= 0 {
+        unsafe { CoUninitialize() };
+    }
+    if (result as isize) > 32 {
+        Ok(())
+    } else {
+        Err(DomainError::FileFailed)
+    }
+}
+
+#[cfg(not(windows))]
+fn open_folder_in_os(_dir: &Path) -> Result<(), DomainError> {
+    Err(DomainError::UnsupportedCapability)
+}
+
+fn sanitize_target(target: &str) -> String {
+    let mut out = String::with_capacity(target.len().min(32));
+    for ch in target.chars() {
+        if out.len() >= 32 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | ':') {
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    if out.is_empty() {
+        "app".to_owned()
+    } else {
+        out
+    }
+}
+
+/// Redacts query strings, bearer tokens, and common secret key/value pairs,
+/// collapses control characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
+pub fn sanitize_log_text(raw: &str) -> String {
+    let collapsed: String = raw
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let mut redacted = redact_query_strings(&collapsed);
+    redacted = redact_sensitive_tokens(&redacted);
+    truncate_utf8(&redacted, MAX_MESSAGE_BYTES)
+}
+
+fn redact_query_strings(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(scheme_pos) = find_url_scheme(rest) {
+        out.push_str(&rest[..scheme_pos]);
+        let after_scheme = &rest[scheme_pos..];
+        let end = after_scheme
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']'))
+            .unwrap_or(after_scheme.len());
+        let url = &after_scheme[..end];
+        if let Some(q) = url.find('?') {
+            out.push_str(&url[..q]);
+            out.push_str("?[REDACTED]");
+        } else {
+            out.push_str(url);
+        }
+        rest = &after_scheme[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn find_url_scheme(s: &str) -> Option<usize> {
+    const SCHEMES: [&str; 4] = [
+        "https://",
+        "http://",
+        "mypikpak-thumb://",
+        "mypikpak-media://",
+    ];
+    SCHEMES.iter().filter_map(|scheme| s.find(scheme)).min()
+}
+
+fn redact_sensitive_tokens(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let lower = input.to_ascii_lowercase();
+    let mut i = 0;
+    const PREFIXES: [&str; 9] = [
+        "bearer ",
+        "access_token=",
+        "refresh_token=",
+        "captcha_token=",
+        "token=",
+        "password=",
+        "passwd=",
+        "cookie=",
+        "authorization=",
+    ];
+    while i < bytes.len() {
+        if let Some(matched) = PREFIXES
+            .iter()
+            .find(|prefix| lower[i..].starts_with(*prefix))
+        {
+            out.push_str(&input[i..i + matched.len()]);
+            out.push_str("[REDACTED]");
+            i += matched.len();
+            while i < bytes.len()
+                && !matches!(
+                    bytes[i],
+                    b' ' | b'&' | b';' | b',' | b'"' | b'\'' | b')' | b']'
+                )
+            {
+                i += 1;
+            }
+        } else {
+            let ch = input[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+    if input.len() <= max_bytes {
+        return input.to_owned();
+    }
+    let mut end = max_bytes.saturating_sub(3);
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &input[..end])
+}
+
+fn utc_timestamp_now() -> String {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    format_utc_millis(dur.as_secs(), dur.subsec_millis())
+}
+
+fn format_utc_millis(total_secs: u64, millis: u32) -> String {
+    let days = (total_secs / 86_400) as i64;
+    let rem = total_secs % 86_400;
+    let hour = rem / 3_600;
+    let minute = (rem % 3_600) / 60;
+    let second = rem % 60;
+    let (year, month, day) = civil_from_days(days);
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
+}
+
+/// Howard Hinnant's civil-from-days algorithm (UTC proleptic Gregorian calendar).
+fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
+    let z = days_since_epoch + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+    (year, m as u32, d as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rolling_file_rotates_and_caps_backups() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut rolling = RollingFile::open(temp.path().to_path_buf(), 64, 2);
+        for index in 0..10 {
+            rolling.write_line(&format!("line-{index:02}-padding-for-rotation-test\n"));
+        }
+        assert!(temp.path().join(LOG_FILE_NAME).exists());
+        assert!(temp.path().join(format!("{LOG_FILE_NAME}.1")).exists());
+        assert!(temp.path().join(format!("{LOG_FILE_NAME}.2")).exists());
+        assert!(!temp.path().join(format!("{LOG_FILE_NAME}.3")).exists());
+    }
+
+    #[test]
+    fn sanitize_redacts_query_strings_tokens_and_newlines() {
+        let raw = "fetch https://cdn.example.com/thumb.jpg?sig=secret123&exp=999\nBearer abc.def.ghi token=xyz123 password=hunter2";
+        let clean = sanitize_log_text(raw);
+        assert!(!clean.contains("secret123"));
+        assert!(!clean.contains("abc.def.ghi"));
+        assert!(!clean.contains("xyz123"));
+        assert!(!clean.contains("hunter2"));
+        assert!(!clean.contains('\n'));
+        assert!(clean.contains("https://cdn.example.com/thumb.jpg?[REDACTED]"));
+        assert!(clean.contains("Bearer [REDACTED]"));
+    }
+
+    #[test]
+    fn format_utc_millis_matches_known_epoch_dates() {
+        assert_eq!(format_utc_millis(0, 0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(
+            format_utc_millis(1_733_659_200, 42),
+            "2024-12-08T12:00:00.042Z"
+        );
+    }
+}

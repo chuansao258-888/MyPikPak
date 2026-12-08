@@ -141,6 +141,10 @@ export const commands = {
 	settingsTestProxy: (input: SettingsTestProxyInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ProxyTestResultDto_Serialize>("settings_test_proxy", { input }, options),
 	settingsClearCache: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<ClearCacheResultDto>("settings_clear_cache", { input }, options),
 	desktopCheckUpdate: (input: SettingsSessionInputDto, options?: InvokeOptions) => __TAURI_INVOKE<UpdateCheckResult_Serialize>("desktop_check_update", { input }, options),
+	diagnosticsLogUi: (input: DiagnosticsLogUiInputDto, options?: InvokeOptions) => __TAURI_INVOKE<null>("diagnostics_log_ui", { input }, options),
+	diagnosticsGetStatus: (options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsStatusDto>("diagnostics_get_status", undefined, options),
+	diagnosticsSetDebugLogging: (input: DiagnosticsSetDebugInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsStatusDto>("diagnostics_set_debug_logging", { input }, options),
+	diagnosticsOpenLogsDir: (options?: InvokeOptions) => __TAURI_INVOKE<null>("diagnostics_open_logs_dir", undefined, options),
 	accountGetSecuritySummary: (input: AccountSummaryInputDto, options?: InvokeOptions) => __TAURI_INVOKE<AccountSecuritySummaryDto_Serialize>("account_get_security_summary", { input }, options),
 	/**
 	 *  DSK-START-01 (PV2-P06): the login/workspace page reports its first paint.
@@ -1017,6 +1021,23 @@ export type DeletedCollectionSnapshotDto_Serialize = {
 export type DestinationDescriptorDto = {
 	destinationGrant: string,
 	destinationLabel: string,
+};
+
+export type DiagnosticsLogLevelDto = "debug" | "info" | "warn" | "error";
+
+export type DiagnosticsLogUiInputDto = {
+	level: DiagnosticsLogLevelDto,
+	source: string,
+	message: string,
+};
+
+export type DiagnosticsSetDebugInputDto = {
+	enabled: boolean,
+};
+
+export type DiagnosticsStatusDto = {
+	debugEnabled: boolean,
+	logDirLabel: string,
 };
 
 export type DirectoryValue = DirectoryValue_Serialize | DirectoryValue_Deserialize;

@@ -234,6 +234,7 @@ fn capabilities_files_match_the_command_list() {
         "allow-playback-list-external-players",
         "allow-playback-launch-external",
         "allow-playback-set-fullscreen",
+        "allow-diagnostics-log-ui",
         "core:event:allow-listen",
         "core:event:allow-unlisten",
         "core:window:allow-minimize",

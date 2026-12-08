@@ -171,5 +171,13 @@ export const settings = {
     upToDate: (ver: string) => `已是最新版本（${ver}）。`,
     updateAvailable: (latest: string) => `发现新版本 ${latest}。`,
     updateError: "检查更新失败，请检查网络后重试。",
+    sectionDiagnostics: "诊断与日志",
+    openLogsTitle: "本地运行日志",
+    openLogsDesc: "自动脱敏并按大小轮转（单份 ≤ 5 MB，最多保留 5 份），反馈问题时可打开查看或发送给开发者。",
+    openLogsButton: "打开日志文件夹",
+    openLogsError: "无法打开日志文件夹，请稍后重试。",
+    debugLoggingTitle: "详细调试日志",
+    debugLoggingDesc: "开启后额外记录缩略图、搜索与接口耗时明细；排查偶发问题时开启，平时建议关闭。",
+    debugLoggingError: "切换调试日志状态失败。",
   },
 } as const;

@@ -9,6 +9,7 @@
     "allow-session-submit-login-code",
     "allow-session-cancel-login",
     "allow-session-logout",
-    "allow-session-subscribe"
+    "allow-session-subscribe",
+    "allow-diagnostics-log-ui"
   ]
 }

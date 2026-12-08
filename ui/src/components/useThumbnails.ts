@@ -243,6 +243,17 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       const s = state.current;
       const session = sessionRef.current;
       if (!session) return;
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("mypikpak:diag", {
+            detail: {
+              level: "warn",
+              source: "thumb",
+              message: `img_error entry=${entryId} retried=${s.retried.has(entryId)} in_targets=${s.targets.has(entryId)}`,
+            },
+          }),
+        );
+      }
       thumbnailUrlCache.dropUrl(session, entryId);
       if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
       s.retried.add(entryId);

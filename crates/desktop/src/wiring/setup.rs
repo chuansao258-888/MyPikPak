@@ -338,6 +338,17 @@ pub fn setup<R: Runtime>(
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or(data_dir);
+    diag::init_file_logger(&data_dir);
+    diag::log_line(
+        diag::LogLevel::Info,
+        "app",
+        &format!(
+            "startup version={} identifier={} debug_logging={}",
+            env!("CARGO_PKG_VERSION"),
+            APP_IDENTIFIER,
+            diag::is_debug_enabled()
+        ),
+    );
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let instance = format!("{:x}-{timestamp:x}", std::process::id());
     // Tauri invokes setup on the Windows UI thread. The core transfer actors
@@ -409,6 +420,15 @@ pub fn setup<R: Runtime>(
             // switch must drop them so a stale URL can never answer a lookup
             // for the next account.
             if active != active_session.as_deref() || account != active_account.as_deref() {
+                diag::log_line(
+                    diag::LogLevel::Info,
+                    "session",
+                    &format!(
+                        "transition phase={:?} has_session={}",
+                        event.projection.phase,
+                        active.is_some()
+                    ),
+                );
                 active_session = active.map(str::to_owned);
                 active_account = account.map(str::to_owned);
                 search_signed_in = None;

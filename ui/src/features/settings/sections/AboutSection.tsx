@@ -1,6 +1,6 @@
-import { Button, InlineNotice } from "../../../components";
+import { Button, InlineNotice, Toggle } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
-import type { UpdateCheckResult } from "../state/types";
+import type { DiagnosticsStatus, UpdateCheckResult } from "../state/types";
 import { SettingRow } from "../components/SettingRow";
 
 export interface AboutSectionProps {
@@ -10,6 +10,13 @@ export interface AboutSectionProps {
   checkingUpdate: boolean;
   updateResult: UpdateCheckResult | null;
   onCheckUpdate: () => void;
+  canOpenLogs?: boolean;
+  canToggleDebugLogging?: boolean;
+  diagnosticsStatus?: DiagnosticsStatus | null;
+  diagnosticsBusy?: boolean;
+  diagnosticsError?: string | null;
+  onOpenLogsDir?: () => void;
+  onToggleDebugLogging?: (enabled: boolean) => void;
 }
 
 export function AboutSection({
@@ -19,9 +26,17 @@ export function AboutSection({
   checkingUpdate,
   updateResult,
   onCheckUpdate,
+  canOpenLogs = false,
+  canToggleDebugLogging = false,
+  diagnosticsStatus = null,
+  diagnosticsBusy = false,
+  diagnosticsError = null,
+  onOpenLogsDir,
+  onToggleDebugLogging,
 }: AboutSectionProps) {
   const t = zhCN.settings.about;
   const showButton = canCheckUpdate && updateResult?.status !== "unavailable";
+  const showDiagnostics = canOpenLogs || canToggleDebugLogging;
 
   return (
     <div className="mp-settings-section">
@@ -50,6 +65,42 @@ export function AboutSection({
             }
           />
         </div>
+      ) : null}
+
+      {showDiagnostics ? (
+        <>
+          <h3 className="mp-settings-group-title">{t.sectionDiagnostics}</h3>
+          {canOpenLogs ? (
+            <SettingRow
+              title={t.openLogsTitle}
+              description={t.openLogsDesc}
+              control={() => (
+                <Button variant="secondary" size="sm" onClick={onOpenLogsDir}>
+                  {t.openLogsButton}
+                </Button>
+              )}
+            />
+          ) : null}
+          {canToggleDebugLogging ? (
+            <SettingRow
+              title={t.debugLoggingTitle}
+              description={t.debugLoggingDesc}
+              control={(labelId) => (
+                <Toggle
+                  labelledBy={labelId}
+                  checked={Boolean(diagnosticsStatus?.debugEnabled)}
+                  busy={diagnosticsBusy}
+                  onChange={(next) => onToggleDebugLogging?.(next)}
+                />
+              )}
+            />
+          ) : null}
+          {diagnosticsError ? (
+            <div className="mp-settings-top-notice">
+              <InlineNotice tone="error" message={diagnosticsError} />
+            </div>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

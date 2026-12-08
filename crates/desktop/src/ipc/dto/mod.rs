@@ -4,6 +4,7 @@ pub mod capability;
 pub mod cloud;
 pub mod collections;
 pub mod common;
+pub mod diagnostics;
 pub mod drive;
 pub mod duplicates;
 pub mod play_history;
@@ -42,6 +43,10 @@ pub use cloud::{
 };
 pub use common::{
     BatchItemResultDto, BatchResultsDto, ReconcileInputDto, ReconcileResultDto, batch_results,
+};
+pub use diagnostics::{
+    DiagnosticsLogLevelDto, DiagnosticsLogUiInputDto, DiagnosticsSetDebugInputDto,
+    DiagnosticsStatusDto,
 };
 pub use drive::{
     CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCancelThumbnailsInputDto,

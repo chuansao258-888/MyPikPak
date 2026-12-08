@@ -29,7 +29,10 @@ import {
   subscribeViewerLifecycleEvents,
   toggleMaximizeCurrentViewerWindow,
 } from "./ipc/viewerWindowControls";
+import { installGlobalDiagnosticsListeners } from "./ipc/diagnostics";
 import { zhCN } from "./locales/zh-CN";
+
+installGlobalDiagnosticsListeners("viewer");
 
 /** VWR-B17a-3: an opaque `mypikpak-thumb` token, never a URL (VWR-B10). */
 const OPAQUE_POSTER_TOKEN = /^[A-Za-z0-9_-]{8,128}$/;

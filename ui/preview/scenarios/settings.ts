@@ -54,6 +54,7 @@ function createDefaultValues(): SettingsValues {
 export function createSyntheticSettingsPort(mode: PreviewSettingsMode = "default"): SettingsPort {
   let values = createDefaultValues();
   let cacheBytes = 12 * 1024 * 1024;
+  let debugEnabled = false;
 
   return {
     async get(): Promise<SettingsSnapshot> {
@@ -138,5 +139,13 @@ export function createSyntheticSettingsPort(mode: PreviewSettingsMode = "default
     async checkUpdate() {
       return { status: "up_to_date", currentVersion: "0.7.0" };
     },
+    async getDiagnosticsStatus() {
+      return { debugEnabled, logDirLabel: "%APPDATA%\\com.mypikpak.client.v2\\logs" };
+    },
+    async setDebugLogging(enabled) {
+      debugEnabled = enabled;
+      return { debugEnabled, logDirLabel: "%APPDATA%\\com.mypikpak.client.v2\\logs" };
+    },
+    async openLogsDir() {},
   };
 }

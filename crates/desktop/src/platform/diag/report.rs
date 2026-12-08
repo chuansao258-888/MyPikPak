@@ -3,6 +3,7 @@ use std::{
     time::Instant,
 };
 
+use super::file_log::{LogLevel, log_line};
 use crate::ipc::error::IpcError;
 
 const OPERATIONS: [&str; 10] = [
@@ -25,12 +26,35 @@ pub fn record(operation: &str, code: &str, elapsed_ms: u64) {
     if let Some(index) = OPERATIONS.iter().position(|op| *op == operation) {
         COUNTS[index].fetch_add(1, Ordering::Relaxed);
     }
+    if code == "ok" {
+        log_line(
+            LogLevel::Debug,
+            "ipc",
+            &format!("op={operation} code=ok elapsed_ms={elapsed_ms}"),
+        );
+    } else {
+        log_line(
+            LogLevel::Warn,
+            "ipc",
+            &format!("op={operation} code={code} elapsed_ms={elapsed_ms}"),
+        );
+    }
     if cfg!(debug_assertions) {
         eprintln!("mypikpak-diag op={operation} code={code} elapsed_ms={elapsed_ms}");
     }
 }
 
 pub fn record_detail(operation: &str, code: &str, detail: &str) {
+    let level = if code == "ok" {
+        LogLevel::Info
+    } else {
+        LogLevel::Warn
+    };
+    log_line(
+        level,
+        "diag",
+        &format!("op={operation} code={code} detail={detail}"),
+    );
     if cfg!(debug_assertions) {
         eprintln!("mypikpak-diag op={operation} code={code} detail={detail}");
     }

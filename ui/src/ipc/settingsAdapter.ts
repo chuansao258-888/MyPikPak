@@ -358,6 +358,18 @@ export function createSettingsAdapter(
     async clearCache({ expectedSessionId }) {
       return callIpc(() => commands.settingsClearCache({ expectedSessionId }));
     },
+
+    async getDiagnosticsStatus() {
+      return callIpc(() => commands.diagnosticsGetStatus());
+    },
+
+    async setDebugLogging(enabled) {
+      return callIpc(() => commands.diagnosticsSetDebugLogging({ enabled }));
+    },
+
+    async openLogsDir() {
+      await callIpc(() => commands.diagnosticsOpenLogsDir());
+    },
   };
 
   if (allowProxy) {

@@ -13,6 +13,7 @@ import {
 } from "../state/helpers";
 import type {
   ClearCacheResult,
+  DiagnosticsStatus,
   PreferenceKey,
   ProxyPreference,
   SettingsApplyStatus,
@@ -51,6 +52,9 @@ export function useSettings({
   const [cacheClearedMsg, setCacheClearedMsg] = useState<string | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [diagnosticsStatus, setDiagnosticsStatus] = useState<DiagnosticsStatus | null>(null);
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
 
   const activeSessionRef = useRef<string | null>(sessionId ?? null);
   activeSessionRef.current = sessionId ?? null;
@@ -128,6 +132,13 @@ export function useSettings({
       onAskRef.current?.(nextValues["transfer.ask_before_download"]);
       onClipboardShareRef.current?.(nextValues["general.clipboard_share"]);
       onClipboardMagnetRef.current?.(nextValues["general.clipboard_magnet"]);
+      if (port.getDiagnosticsStatus) {
+        void port.getDiagnosticsStatus().then((status) => {
+          if (activeSessionRef.current === expected) {
+            setDiagnosticsStatus(status);
+          }
+        }).catch(() => {});
+      }
     } catch {
       if (activeSessionRef.current !== expected) return;
       failedRef.current = true;
@@ -158,6 +169,9 @@ export function useSettings({
     setCacheClearedMsg(null);
     setUpdateChecking(false);
     setUpdateResult(null);
+    setDiagnosticsStatus(null);
+    setDiagnosticsBusy(false);
+    setDiagnosticsError(null);
     if (port && sessionId) {
       void load();
     }
@@ -385,6 +399,33 @@ export function useSettings({
     }
   }, [port, sessionId, updateChecking]);
 
+  const openLogsDir = useCallback(async () => {
+    if (!port?.openLogsDir) return;
+    setDiagnosticsError(null);
+    try {
+      await port.openLogsDir();
+    } catch {
+      setDiagnosticsError(zhCN.settings.about.openLogsError);
+    }
+  }, [port]);
+
+  const setDebugLogging = useCallback(
+    async (enabled: boolean) => {
+      if (!port?.setDebugLogging || diagnosticsBusy) return;
+      setDiagnosticsBusy(true);
+      setDiagnosticsError(null);
+      try {
+        const next = await port.setDebugLogging(enabled);
+        setDiagnosticsStatus(next);
+      } catch {
+        setDiagnosticsError(zhCN.settings.about.debugLoggingError);
+      } finally {
+        setDiagnosticsBusy(false);
+      }
+    },
+    [port, diagnosticsBusy],
+  );
+
   const categories = port && snapshot ? filterCategories(snapshot.categories, port, snapshot) : [];
 
   return {
@@ -399,6 +440,9 @@ export function useSettings({
     cacheClearedMsg,
     updateChecking,
     updateResult,
+    diagnosticsStatus,
+    diagnosticsBusy,
+    diagnosticsError,
     reload: load,
     updatePreference,
     previewAppearance,
@@ -407,5 +451,7 @@ export function useSettings({
     testAndSaveProxy,
     clearCache,
     checkUpdate,
+    openLogsDir,
+    setDebugLogging,
   };
 }

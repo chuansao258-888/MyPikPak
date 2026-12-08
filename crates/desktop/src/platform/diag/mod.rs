@@ -1,9 +1,14 @@
-//! Diagnostics: stable operation counters/reports plus the debug-only
-//! playback timelines (M8-R98 cold open, VWR-B13 switch).
+//! Diagnostics: stable operation counters/reports, rolling file logs, plus
+//! the debug-only playback timelines (M8-R98 cold open, VWR-B13 switch).
 
+mod file_log;
 mod report;
 mod timeline;
 
+pub use file_log::{
+    LogLevel, init_file_logger, is_debug_enabled, log_line, logs_dir, open_logs_dir,
+    sanitize_log_text, set_debug_enabled,
+};
 pub use report::{count, record, record_detail, report};
 pub use timeline::{
     PlaybackSwitchDiag, PlaybackTimelineOnce, playback_switch_bind, playback_switch_instance_id,

@@ -70,11 +70,19 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
         .iter()
         .map(|item| (EntryId(item.entry_id.clone()), item.modified_at.clone()))
         .collect();
+    let requested = items.len();
     let account = state
         .thumbnails
         .prepare_batch(&input.expected_session_id, &items)
         .await
-        .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
+        .map_err(|error| {
+            crate::wiring::diag_log(
+                crate::wiring::DiagLogLevel::Warn,
+                "thumb",
+                &format!("prepare_batch_err count={requested} err={error:?}"),
+            );
+            IpcError::drive(error, DriveContext::Initial, LIST_OPERATION)
+        })?;
     let mut out = Vec::with_capacity(items.len());
     for (entry_id, modified_at) in items {
         let cancel_token = ThumbnailCancelToken::default();
@@ -92,6 +100,11 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
             });
         }
     }
+    crate::wiring::diag_log(
+        crate::wiring::DiagLogLevel::Debug,
+        "thumb",
+        &format!("handles_issued requested={requested} issued={}", out.len()),
+    );
     Ok(out)
 }
 
@@ -103,8 +116,14 @@ pub async fn drive_cancel_thumbnails<R: Runtime>(
     input: DriveCancelThumbnailsInputDto,
 ) -> Result<(), IpcError> {
     access::require_window(window.label(), &["workspace"])?;
+    let count = input.entry_ids.len();
     let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
     state.thumbnail_handles.cancel_entries(window.label(), &ids);
+    crate::wiring::diag_log(
+        crate::wiring::DiagLogLevel::Debug,
+        "thumb",
+        &format!("handles_cancelled count={count}"),
+    );
     state
         .thumbnails
         .cancel_entries(&input.expected_session_id, &ids)

@@ -30,9 +30,33 @@ mod thumbnail_handles;
 pub(crate) use proxy::read_boot_preferences;
 
 pub use crate::platform::diag::{
-    playback_switch_return, playback_switch_start, playback_timeline_mark,
-    playback_timeline_open_start,
+    LogLevel as DiagLogLevel, playback_switch_return, playback_switch_start,
+    playback_timeline_mark, playback_timeline_open_start,
 };
+
+/// Layer bridge (code-layout): `ipc`/`commands`/`lib` reach the rolling file
+/// logger through `wiring` only.
+pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
+    crate::platform::diag::log_line(level, target, message);
+}
+
+pub(crate) fn diag_is_debug_enabled() -> bool {
+    crate::platform::diag::is_debug_enabled()
+}
+
+pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {
+    crate::platform::diag::set_debug_enabled(enabled)
+}
+
+pub(crate) fn diag_logs_dir_label() -> String {
+    crate::platform::diag::logs_dir()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError> {
+    crate::platform::diag::open_logs_dir()
+}
 
 /// Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so
 /// the QR SVG renderer reaches the login event DTO through `wiring` only.

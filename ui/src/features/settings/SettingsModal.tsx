@@ -210,6 +210,13 @@ export function SettingsModal({
             checkingUpdate={settings.updateChecking}
             updateResult={settings.updateResult}
             onCheckUpdate={() => void settings.checkUpdate()}
+            canOpenLogs={Boolean(port.openLogsDir)}
+            canToggleDebugLogging={Boolean(port.setDebugLogging)}
+            diagnosticsStatus={settings.diagnosticsStatus}
+            diagnosticsBusy={settings.diagnosticsBusy}
+            diagnosticsError={settings.diagnosticsError}
+            onOpenLogsDir={() => void settings.openLogsDir()}
+            onToggleDebugLogging={(next) => void settings.setDebugLogging(next)}
           />
         );
     }

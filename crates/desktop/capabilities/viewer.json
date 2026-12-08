@@ -31,6 +31,7 @@
     "allow-playback-list-external-players",
     "allow-playback-launch-external",
     "allow-playback-set-fullscreen",
+    "allow-diagnostics-log-ui",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",

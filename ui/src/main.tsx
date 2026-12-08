@@ -20,8 +20,11 @@ import { createWorkspacePlaybackAdapter } from "./ipc/playbackAdapter";
 import { createCollectionsAdapter } from "./ipc/collectionsAdapter";
 import { createCollectionWorksAdapter } from "./ipc/collectionWorksAdapter";
 import { createDuplicatesAdapter } from "./ipc/duplicatesAdapter";
+import { installGlobalDiagnosticsListeners } from "./ipc/diagnostics";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
+
+installGlobalDiagnosticsListeners("workspace");
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");

@@ -1,4 +1,5 @@
 import { newRequestId as domainNewRequestId } from "../domain/id";
+import { logUiDiagnostic } from "./diagnostics";
 import { commands, type IpcError_Serialize } from "./generated/bindings";
 
 export function normalizeIpcError(value: unknown): IpcError_Serialize {
@@ -48,7 +49,13 @@ export async function callIpc<T>(invoke: () => Promise<T>): Promise<T> {
   try {
     return await invoke();
   } catch (error) {
-    throw normalizeIpcError(error);
+    const normalized = normalizeIpcError(error);
+    logUiDiagnostic(
+      "warn",
+      "ipc",
+      `code=${normalized.code} op=${normalized.operationId ?? "-"} key=${normalized.messageKey}`,
+    );
+    throw normalized;
   }
 }
 

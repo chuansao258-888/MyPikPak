@@ -129,6 +129,11 @@ export type UpdateCheckResult =
   | { status: "unavailable" }
   | { status: "error"; code: string; retry: "manual" };
 
+export interface DiagnosticsStatus {
+  debugEnabled: boolean;
+  logDirLabel: string;
+}
+
 export interface SettingsPort {
   get(input: { expectedSessionId: string }): Promise<SettingsSnapshot>;
   update(input: {
@@ -141,4 +146,7 @@ export interface SettingsPort {
   testProxy?(input: { expectedSessionId: string; proxy: ProxyPreference }): Promise<ProxyTestResult>;
   clearCache?(input: { expectedSessionId: string }): Promise<ClearCacheResult>;
   checkUpdate?(input: { expectedSessionId: string }): Promise<UpdateCheckResult>;
+  getDiagnosticsStatus?(): Promise<DiagnosticsStatus>;
+  setDebugLogging?(enabled: boolean): Promise<DiagnosticsStatus>;
+  openLogsDir?(): Promise<void>;
 }
