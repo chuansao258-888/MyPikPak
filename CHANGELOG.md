@@ -6,6 +6,18 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.8.0-beta.1] - 2026-12-10
+
+### Changed
+
+- Thumbnails of a folder you open now appear much sooner. The client no longer waits for a fresh thumbnail link before showing anything: thumbnails already on disk render at once, and the others wait only for their own link instead of the whole visible batch.
+- Thumbnail links are remembered locally (like the official client), so reopening a folder after a restart usually needs no extra link request before images start loading. Links are cleared on sign-out and by "Clear local index cache", and never leave the local database.
+- Missing thumbnail links are now requested in parallel batches instead of one batch after another.
+
+### Fixed
+
+- Restored a static architecture check that was failing because a test helper lived in the stream-proxy source file (tests moved to their own file; no behaviour change).
+
 ## [0.7.0-beta.3] - 2026-12-09
 
 ### Fixed
