@@ -314,7 +314,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         add_query(&mut query, "parent_id", parent);
         add_query(&mut query, "limit", limit.to_string());
         add_query(&mut query, "filters", filter_json);
-        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
+        add_query(&mut query, "thumbnail_size", "SIZE_SMALL");
         if let Some(token) = cursor {
             add_query(&mut query, "page_token", token);
         }
@@ -365,7 +365,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         for id in ids {
             add_query(&mut query, "ids", &id.0);
         }
-        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
+        add_query(&mut query, "thumbnail_size", "SIZE_SMALL");
         let response = self
             .read(request("GET", "/drive/v1/files:batchGet", query, None))
             .await?;
