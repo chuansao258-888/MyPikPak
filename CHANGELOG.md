@@ -6,6 +6,27 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.7.0-beta.1] - 2026-12-09
+
+### Added
+
+- Folder size in the details card: folders now show the total size of their descendants, summed from the local index (the same approach the official client uses), with an "约" prefix when the index coverage is partial.
+- Click the video surface to toggle play/pause in the player (matching the space bar); clicks on controls are unaffected.
+- Filmstrip `< >` arrows in both the image viewer and video player page through thumbnail groups without changing the current item; disabled at the ends and hidden when there is only one group. Drag-to-pan and wheel scroll are retained.
+
+### Changed
+
+- Details card no longer jumps in height while loading: the metadata rows (location / type / size / created / modified) render immediately from local data with skeleton placeholders, then fill in place. The preview tile is sized to its content (a compact square for folders and files without a thumbnail, a wide cover only for a real media thumbnail), the redundant file size/time subtitle was removed, and the metadata table is tighter and fully theme-token based.
+- Player controls auto-hide delay shortened from 2500 ms to 1200 ms after the pointer stops.
+
+### Fixed
+
+- Details dialog height instability between the loading and loaded states.
+
+### Removed
+
+- Orphaned UIA-R1..R16 contract tests whose code was reverted; the UIA contrast/surface experiments described under 0.6.8-beta.1 were reverted before this release and are not included.
+
 ## [0.6.8-beta.1] - 2026-12-08
 
 ### Fixed
