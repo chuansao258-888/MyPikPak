@@ -15,7 +15,8 @@ use mypikpak_core::{
     search::{IndexPatch, IndexedEntry},
     session::SessionService,
     thumbnails::{
-        ThumbnailCacheStore, ThumbnailCancelToken, ThumbnailService, normalize_modified_at,
+        THUMBNAIL_CONCURRENCY, ThumbnailCacheStore, ThumbnailCancelToken, ThumbnailService,
+        normalize_modified_at,
     },
 };
 use mypikpak_domain::{
@@ -133,7 +134,7 @@ impl ThumbnailCacheStore for MemPersistentStore {
 }
 
 #[tokio::test]
-async fn concurrency_is_capped_at_8() {
+async fn concurrency_is_capped_at_the_configured_limit() {
     let (cap, session, _sid) = make_session("acct-1").await;
     let remote = Arc::new(CountingRemote::default());
     remote.hold.store(true, Ordering::SeqCst);
@@ -145,7 +146,7 @@ async fn concurrency_is_capped_at_8() {
     ));
 
     let mut handles = Vec::new();
-    for i in 0..20 {
+    for i in 0..(THUMBNAIL_CONCURRENCY + 12) {
         let svc = svc.clone();
         handles.push(tokio::spawn(async move {
             let acct = AccountScope::from("acct-1");
@@ -154,13 +155,16 @@ async fn concurrency_is_capped_at_8() {
         }));
     }
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(remote.max_in_flight.load(Ordering::SeqCst), 8);
+    assert_eq!(
+        remote.max_in_flight.load(Ordering::SeqCst),
+        THUMBNAIL_CONCURRENCY
+    );
     remote.hold.store(false, Ordering::SeqCst);
     remote.release.notify_waiters();
     for h in handles {
         assert!(h.await.unwrap().is_ok());
     }
-    assert!(remote.max_in_flight.load(Ordering::SeqCst) <= 8);
+    assert!(remote.max_in_flight.load(Ordering::SeqCst) <= THUMBNAIL_CONCURRENCY);
 }
 
 #[tokio::test]
@@ -309,7 +313,7 @@ async fn same_instant_in_zulu_and_offset_spelling_shares_one_key_across_restart(
 }
 
 #[tokio::test]
-async fn cancelled_row_aborts_in_flight_fetch() {
+async fn cancelled_row_completes_and_caches_in_flight_fetch() {
     let (cap, session, sid) = make_session("acct-1").await;
     let remote = Arc::new(CountingRemote::default());
     remote.hold.store(true, Ordering::SeqCst);
@@ -331,7 +335,30 @@ async fn cancelled_row_aborts_in_flight_fetch() {
         .unwrap();
     let res = task.await.unwrap();
     assert_eq!(res, Err(DomainError::Cancelled));
-    assert_eq!(remote.dropped_while_waiting.load(Ordering::SeqCst), 1);
+    // THC-B09c: a caller that scrolls away mid-download is NOT dropped — the
+    // started fetch keeps running (browser-like), so the bytes are not wasted.
+    assert_eq!(remote.dropped_while_waiting.load(Ordering::SeqCst), 0);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+    // Let the detached worker finish; it must populate the memory cache.
+    remote.hold.store(false, Ordering::SeqCst);
+    remote.release.notify_waiters();
+    wait_until("the detached worker to finish", || {
+        remote.in_flight.load(Ordering::SeqCst) == 0
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    // Returning to the tile is a cache hit, not a second download.
+    let acct = AccountScope::from("acct-1");
+    let again = svc
+        .fetch_thumbnail(&acct, &EntryId("f-cancel".into()), Some("t1"), None)
+        .await
+        .unwrap();
+    assert_eq!(again, b"png-f-cancel");
+    assert_eq!(
+        remote.calls.load(Ordering::SeqCst),
+        1,
+        "a scrolled-away row must not be re-downloaded once cached"
+    );
 }
 
 #[tokio::test]
@@ -836,7 +863,7 @@ async fn perf_l08_cancelled_queued_entry_skips_remote_fetch() {
         None,
     ));
     let mut tasks = Vec::new();
-    for i in 0..8 {
+    for i in 0..THUMBNAIL_CONCURRENCY {
         let service = service.clone();
         tasks.push(tokio::spawn(async move {
             service
@@ -850,7 +877,7 @@ async fn perf_l08_cancelled_queued_entry_skips_remote_fetch() {
         }));
     }
     tokio::time::timeout(Duration::from_secs(5), async {
-        while remote.calls.load(Ordering::SeqCst) < 8 {
+        while remote.calls.load(Ordering::SeqCst) < THUMBNAIL_CONCURRENCY {
             tokio::task::yield_now().await;
         }
     })
@@ -884,7 +911,7 @@ async fn perf_l08_cancelled_queued_entry_skips_remote_fetch() {
             .unwrap(),
         Err(DomainError::Cancelled)
     );
-    assert_eq!(remote.calls.load(Ordering::SeqCst), 8);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), THUMBNAIL_CONCURRENCY);
     for task in tasks {
         task.abort();
     }

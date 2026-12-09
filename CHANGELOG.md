@@ -15,6 +15,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 ### Changed
 
 - Thumbnail fetch failures now record the real content-plane reason (CDN host, byte range, and whether it was a connect failure / read timeout / reset) in the diagnostics log, so a stuck tile can be told apart from a genuinely missing image.
+- Thumbnails now load up to 16 at a time (was 8), and a download that is already in progress finishes and is cached even when you scroll it off-screen — so returning to a tile shows it at once instead of re-downloading it. A request that was only queued (not yet downloading) when you scroll away is still skipped, so off-screen images do not waste bandwidth.
 
 ## [0.7.0-beta.2] - 2026-12-09
 

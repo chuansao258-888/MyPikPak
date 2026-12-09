@@ -9,7 +9,7 @@ use std::{
 use mypikpak_domain::{
     drive::EntryId, error::DomainError, session::AccountScope, time::parse_rfc3339_utc_ms,
 };
-use tokio::sync::{Notify, Semaphore};
+use tokio::sync::{Notify, Semaphore, oneshot};
 
 use crate::{
     capability::CapabilityService,
@@ -28,7 +28,7 @@ pub fn normalize_modified_at(value: Option<&str>) -> Option<String> {
     })
 }
 
-pub const THUMBNAIL_CONCURRENCY: usize = 8;
+pub const THUMBNAIL_CONCURRENCY: usize = 16;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048;
 pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
@@ -225,7 +225,7 @@ pub struct ThumbnailService {
     capability: Arc<CapabilityService>,
     session: Arc<SessionService>,
     remote: Option<Arc<dyn ThumbnailContentRemote>>,
-    mem_cache: Mutex<MemLruCache>,
+    mem_cache: Arc<Mutex<MemLruCache>>,
     disk_cache: Option<Arc<dyn ThumbnailCacheStore>>,
     semaphore: Arc<Semaphore>,
     active_tokens: Mutex<HashMap<(String, String), TokenRegistrations>>,
@@ -260,10 +260,10 @@ impl ThumbnailService {
             capability,
             session,
             remote,
-            mem_cache: Mutex::new(MemLruCache::new(
+            mem_cache: Arc::new(Mutex::new(MemLruCache::new(
                 mem_cap_bytes,
                 DEFAULT_THUMBNAIL_MEM_CAP_ITEMS,
-            )),
+            ))),
             disk_cache,
             semaphore: Arc::new(Semaphore::new(THUMBNAIL_CONCURRENCY)),
             active_tokens: Mutex::new(HashMap::new()),
@@ -372,7 +372,7 @@ impl ThumbnailService {
     }
 
     /// Fetches thumbnail bytes from memory LRU, disk LRU, or the provider CDN
-    /// (bounded to `THUMBNAIL_CONCURRENCY = 8` concurrent fetches).
+    /// (bounded to `THUMBNAIL_CONCURRENCY = 16` concurrent fetches).
     pub async fn fetch_thumbnail(
         &self,
         account: &AccountScope,
@@ -437,10 +437,14 @@ impl ThumbnailService {
             registration,
         };
 
+        // Bounded queue: a request cancelled before it obtains a permit never
+        // reaches the CDN (perf_l08), so tiles scrolled past off-screen do not
+        // start network work.
+        let sem = Arc::clone(&self.semaphore);
         let permit = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(DomainError::Cancelled),
-            acquired = self.semaphore.acquire() => {
+            acquired = sem.acquire_owned() => {
                 acquired.map_err(|_| DomainError::Cancelled)?
             }
         };
@@ -449,32 +453,56 @@ impl ThumbnailService {
             return Ok(hit.as_ref().to_vec());
         }
 
-        let bytes = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => return Err(DomainError::Cancelled),
-            fetched = remote.thumbnail_bytes(account, entry_id) => fetched?,
-        };
-        drop(permit);
+        // THC-B09c (browser-like completion): once the fetch holds a permit it is
+        // handed to a detached task that runs to completion and fills both
+        // caches even if the requesting caller scrolls away and cancels, so a
+        // half-viewed thumbnail is not re-downloaded on return. The caller still
+        // returns `Cancelled` at once — only the network work outlives it. This
+        // deliberately reverses the old abort-in-flight behaviour while keeping
+        // the perf_l08 queued-before-permit skip above.
+        let worker_key = key.clone();
+        let mem_cache = Arc::clone(&self.mem_cache);
+        let disk = self.disk_cache.clone();
+        let account = account.clone();
+        let entry = entry_id.clone();
+        let modified = modified_key.clone();
+        let remote_owned = Arc::clone(remote);
+        let (tx, rx) = oneshot::channel();
+        tokio::spawn(async move {
+            let result = match remote_owned.thumbnail_bytes(&account, &entry).await {
+                Ok(bytes) => {
+                    if !bytes.is_empty() {
+                        let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
+                        mem_cache.lock().unwrap().insert(worker_key, Arc::clone(&shared));
+                        if let Some(disk) = disk {
+                            // THC-B09: disk write is blocking I/O on a worker; the
+                            // response never waits for it.
+                            let account_id = account.clone();
+                            let disk_entry = entry.0.clone();
+                            let disk_modified = modified.clone();
+                            drop(tokio::task::spawn_blocking(move || {
+                                disk.put(
+                                    &account_id,
+                                    &disk_entry,
+                                    disk_modified.as_deref(),
+                                    &shared,
+                                );
+                            }));
+                        }
+                    }
+                    Ok(bytes)
+                }
+                Err(error) => Err(error),
+            };
+            drop(permit);
+            let _ = tx.send(result);
+        });
 
-        if !bytes.is_empty() {
-            let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
-            self.mem_cache
-                .lock()
-                .unwrap()
-                .insert(key, Arc::clone(&shared));
-            if let Some(disk) = self.disk_cache.as_ref().map(Arc::clone) {
-                // THC-B09: writing the disk cache is blocking file I/O, so the
-                // service hands it to a blocking worker and does not await it;
-                // the response never waits for the cache write.
-                let account_id = account.clone();
-                let entry = entry_id.0.clone();
-                let modified = modified_key.clone();
-                drop(tokio::task::spawn_blocking(move || {
-                    disk.put(&account_id, &entry, modified.as_deref(), &shared);
-                }));
-            }
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(DomainError::Cancelled),
+            settled = rx => settled.map_err(|_| DomainError::Cancelled)?,
         }
-        Ok(bytes)
     }
 
     pub fn cancel_entries(
