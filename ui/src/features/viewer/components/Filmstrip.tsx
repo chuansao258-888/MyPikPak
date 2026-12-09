@@ -340,8 +340,23 @@ export const Filmstrip = memo(function Filmstrip({
     items.length,
   );
 
+  const showGroupNav = totalGroups > 1;
+  const canPrevGroup = clampedGroup > 0;
+  const canNextGroup = clampedGroup < totalGroups - 1;
+
   const trackRow = !collapsed ? (
     <div className="mp-viewer-filmstrip-track-row">
+      {showGroupNav ? (
+        <button
+          type="button"
+          className="mp-viewer-filmstrip-group-btn"
+          aria-label={zhCN.viewer.prevGroup}
+          disabled={!canPrevGroup}
+          onClick={() => setGroupIndex(clampedGroup - 1)}
+        >
+          <Icon name="chevron-left" size={18} />
+        </button>
+      ) : null}
       <div
         ref={trackRef}
         className="mp-viewer-filmstrip-items"
@@ -376,6 +391,17 @@ export const Filmstrip = memo(function Filmstrip({
           );
         })}
       </div>
+      {showGroupNav ? (
+        <button
+          type="button"
+          className="mp-viewer-filmstrip-group-btn"
+          aria-label={zhCN.viewer.nextGroup}
+          disabled={!canNextGroup}
+          onClick={() => setGroupIndex(clampedGroup + 1)}
+        >
+          <Icon name="chevron-right" size={18} />
+        </button>
+      ) : null}
     </div>
   ) : null;
 

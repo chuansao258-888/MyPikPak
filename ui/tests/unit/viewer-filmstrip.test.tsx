@@ -246,4 +246,69 @@ describe("FilmstripThumbnailCache and windowing", () => {
     fireEvent.click(thumb);
     expect(onSelectEntry).toHaveBeenCalledWith("item-0");
   });
+
+  it("UI-R72: group arrows page the thumbnail window and disable at the ends", async () => {
+    const items: FilmItem[] = Array.from({ length: 30 }, (_, idx) => ({
+      entryId: `item-${idx}`,
+      name: `img-${idx}.jpg`,
+      category: "image",
+    }));
+    const port = {
+      readThumbnail: vi.fn(async ({ entryId }: { entryId: string }) => ({ blobUrl: `blob:${entryId}`, byteSize: 256 })),
+      release: vi.fn(),
+    } as unknown as PlaybackPort;
+
+    render(
+      <Filmstrip
+        items={items}
+        currentIndex={0}
+        sessionId="s-1"
+        sessionKey={{ playbackId: "pb-1", windowId: "viewer", generation: 1 }}
+        port={port}
+        collapsed={false}
+        onToggleCollapse={() => undefined}
+      />,
+    );
+
+    const prev = screen.getByRole("button", { name: "上一组" });
+    const next = screen.getByRole("button", { name: "下一组" });
+    expect(prev).toBeDisabled();
+    expect(next).not.toBeDisabled();
+    expect(screen.getByRole("listitem", { name: "img-0.jpg" })).toBeTruthy();
+
+    fireEvent.click(next);
+    await waitFor(() => expect(screen.getByRole("listitem", { name: "img-20.jpg" })).toBeTruthy());
+    expect(prev).not.toBeDisabled();
+
+    fireEvent.click(next);
+    await waitFor(() => expect(next).toBeDisabled());
+
+    fireEvent.click(prev);
+    await waitFor(() => expect(next).not.toBeDisabled());
+  });
+
+  it("UI-R72: a single group hides the arrows", () => {
+    const items: FilmItem[] = Array.from({ length: 4 }, (_, idx) => ({
+      entryId: `item-${idx}`,
+      name: `img-${idx}.jpg`,
+      category: "image",
+    }));
+    const port = {
+      readThumbnail: vi.fn(async ({ entryId }: { entryId: string }) => ({ blobUrl: `blob:${entryId}`, byteSize: 256 })),
+      release: vi.fn(),
+    } as unknown as PlaybackPort;
+    render(
+      <Filmstrip
+        items={items}
+        currentIndex={0}
+        sessionId="s-1"
+        sessionKey={{ playbackId: "pb-1", windowId: "viewer", generation: 1 }}
+        port={port}
+        collapsed={false}
+        onToggleCollapse={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "上一组" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "下一组" })).toBeNull();
+  });
 });
