@@ -209,6 +209,8 @@ export interface RequestScope {
   preserveVisible?: boolean;
   /** BRW-B15: keep the painted snapshot without showing an error notice on failure. */
   silent?: boolean;
+  /** BRW-B18-R2: on settle, keep loaded rows beyond the response's coverage instead of collapsing to it. */
+  keepTailPages?: boolean;
 }
 
 export interface FilesState {

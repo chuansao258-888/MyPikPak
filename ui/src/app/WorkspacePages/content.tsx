@@ -34,8 +34,10 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
     setCollectionFolderTarget({ id: folderId, breadcrumbs });
     collectionFolderListing.updateFiles((state) => beginDirectoryNavigation(state, { parentId: folderId, breadcrumbs }));
   }, [collectionFolderListing.updateFiles]);
+  // BRW-B18-R6: the collection folder view shares the listing, so restore tints must reach it too.
   const collectionFolderListingBridge = {
     entries: collectionFolderListing.state.items,
+    restoringIds: collectionFolderListing.restoringIds,
     pageRef: collectionFolderPageRef,
     tailRef: collectionFolderTailRef,
     onNavigate: navigateCollectionFolder,

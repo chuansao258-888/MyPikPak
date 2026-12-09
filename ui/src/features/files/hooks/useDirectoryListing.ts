@@ -7,6 +7,7 @@ import {
   beginRetryInitial,
   changeDriveQuery,
   createInitialFilesState,
+  markRestoredEntries,
   reinsertRestoredEntries,
   restoreDriveRootList,
   restoreFacetList,
@@ -15,8 +16,6 @@ import {
 } from "../state/reducer";
 import { pendingRestoreEntries, sameRestoreScope } from "../state/restoreRecords";
 import { measureRestoreSnapshot, playRestoreMotion, RESTORE_FLAG_MS } from "../motion/restoreMotion";
-
-const EMPTY_RESTORE_IDS: ReadonlySet<string> = new Set();
 import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
 import type {
@@ -30,6 +29,8 @@ import type {
 } from "../state/types";
 import { useFacetScope } from "./useFacetScope";
 import { peekFacetSnapshot, readFacetSnapshot, saveFacetSnapshot, updateFacetSnapshot } from "../state/facetSnapshots";
+
+const EMPTY_RESTORE_IDS: ReadonlySet<string> = new Set();
 
 /** R59-F C6: answers painted within this window count as "from the local cache". */
 export const FAST_PAINT_MS = 200;
@@ -107,6 +108,9 @@ export function useDirectoryListing({
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
   const pendingScrollRestoreRef = useRef<{ top: number; rows: number } | null>(null);
   const pendingChangeScopeRef = useRef<string | null>(null);
+  // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
+  // revalidation must run with the restore's own options once the slot frees.
+  const pendingRestoreRevalidationRef = useRef<{ localOnly: boolean; silent: boolean; keepTailPages: boolean } | null>(null);
   // FE-PERF-04: raw scroll only captures the position; the snapshot clone runs
   // at most once per frame (or on unmount).
   const pendingFacetScrollRef = useRef<{ state: FilesState; top: number } | null>(null);
@@ -220,6 +224,8 @@ export function useDirectoryListing({
     const signal = trashRestore;
     if (!signal || lastRestoreSignalKeyRef.current === signal.key) return;
     lastRestoreSignalKeyRef.current = signal.key;
+    // BRW-B18-R10: one duration source — the JS flag owns the tint length and hands it to CSS.
+    pageRef.current?.style.setProperty("--mp-restore-tint-duration", `${RESTORE_FLAG_MS}ms`);
     const restoredIds = new Set(signal.restoredIds);
     const snapshot = pageRef.current ? measureRestoreSnapshot(pageRef.current) : new Map<string, number>();
     // Compute synchronously from the current state: setViewState updaters run in the render
@@ -229,12 +235,19 @@ export function useDirectoryListing({
     const entries = current.restorableTrash && sameRestoreScope(current.restorableTrash.scope, scope)
       ? pendingRestoreEntries(current.restorableTrash, restoredIds)
       : [];
-    updateFiles((prev) => {
-      const reinserted = reinsertRestoredEntries(prev, entries);
-      const refreshed = beginLocalRefresh(reinserted, { localOnly: false, silent: true });
-      return refreshed.restorableTrash ? { ...refreshed, restorableTrash: null } : refreshed;
-    });
     const inserted = entries.map((item) => item.entry.id);
+    // BRW-B18-R1: with a request in flight, beginLocalRefresh would be a no-op. The re-inserted
+    // rows and the restore record (with its claims) survive the settle; the one silent
+    // revalidation is deferred through pendingChangeScopeRef and tail-preserving as scheduled.
+    const deferred = current.inFlight !== null;
+    updateFiles((prev) => {
+      const marked = markRestoredEntries(reinsertRestoredEntries(prev, entries), inserted);
+      return beginLocalRefresh(marked, { localOnly: false, silent: true, keepTailPages: true });
+    });
+    if (deferred) {
+      pendingChangeScopeRef.current = currentScopeKey();
+      pendingRestoreRevalidationRef.current = { localOnly: false, silent: true, keepTailPages: true };
+    }
     if (inserted.length > 0) {
       pendingRestoreRef.current = { key: signal.key, ids: inserted, snapshot };
       setRestoringIds(new Set(inserted));
@@ -242,6 +255,8 @@ export function useDirectoryListing({
       restoreFlagTimerRef.current = window.setTimeout(() => {
         restoreFlagTimerRef.current = null;
         setRestoringIds(EMPTY_RESTORE_IDS);
+        // BRW-B18-R7: a pending FLIP whose rows never painted expires with the flag.
+        if (pendingRestoreRef.current?.key === signal.key) pendingRestoreRef.current = null;
       }, RESTORE_FLAG_MS);
     }
   }, [trashRestore, pageRef, updateFiles]);
@@ -410,7 +425,9 @@ export function useDirectoryListing({
   useEffect(() => {
     if (state.inFlight !== null || pendingChangeScopeRef.current !== currentScopeKey()) return;
     pendingChangeScopeRef.current = null;
-    updateFiles((prev) => beginLocalRefresh(prev));
+    const restoreRefresh = pendingRestoreRevalidationRef.current;
+    pendingRestoreRevalidationRef.current = null;
+    updateFiles((prev) => beginLocalRefresh(prev, restoreRefresh ?? undefined));
   }, [state.inFlight, state.sessionId, state.parentId, state.facet, updateFiles]);
 
   // Execute the active inFlight request exactly once per scope key

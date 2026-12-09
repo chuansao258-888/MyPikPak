@@ -58,20 +58,23 @@
   background: var(--color-accent-tint-row);
 }
 
-/* BRW-B18c: a restored row carries the theme's selection tint fading out, so the user can find
-   it without being selected. The tint reuses the existing selected-row token (no new colour);
-   the duration is a local variable so the row's motion token rule stays clean. */
-.mp-file-row {
-  --mp-restore-tint-duration: 1200ms;
-}
-
-.mp-file-row[data-restoring="true"] {
-  animation: mp-file-restore-tint var(--mp-restore-tint-duration) var(--motion-ease-standard) both;
+/* BRW-B18c/R3: the restore tint is an ::after overlay fading out — never the row's own
+   background — so selected/hover styling stays visible for the whole run. The token is the
+   existing selected-row colour (no new palette); the duration is the single JS-owned custom
+   property (--mp-restore-tint-duration; absent means no tint, not a stuck one). */
+.mp-file-row[data-restoring="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--color-accent-tint-row);
+  animation: mp-file-restore-tint var(--mp-restore-tint-duration, 0ms) var(--motion-ease-standard) both;
 }
 
 @keyframes mp-file-restore-tint {
-  from { background: var(--color-accent-tint-row); }
-  to { background: transparent; }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .mp-file-row-name-cell {

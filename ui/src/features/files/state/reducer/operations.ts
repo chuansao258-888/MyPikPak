@@ -85,6 +85,23 @@ export function recordTrashedEntries(state: FilesState, record: RestoreRecord | 
 }
 
 /**
+ * BRW-B18-R5: claims ids for a completed restore. The rows are re-inserted, any still-pending
+ * optimistic remove for them is dropped (the restore wins over the late settle), and the record
+ * keeps the claimed ids so a trash settle arriving afterwards cannot remove them again.
+ */
+export function markRestoredEntries(state: FilesState, entryIds: readonly string[]): FilesState {
+  if (entryIds.length === 0) return state;
+  const claimed = new Set(entryIds);
+  const pendingOverlay = state.pendingOverlay.filter(
+    (operation) => !(operation.kind === "remove" && claimed.has(operation.entry.id)),
+  );
+  const restorableTrash = state.restorableTrash
+    ? { ...state.restorableTrash, restoredIds: [...new Set([...state.restorableTrash.restoredIds, ...entryIds])] }
+    : state.restorableTrash;
+  return { ...state, pendingOverlay, restorableTrash };
+}
+
+/**
  * BRW-B18b: re-inserts restored rows at their pre-delete index (clamped to the current length),
  * in their original relative order, skipping ids the list already has. Pure; the silent
  * revalidation that follows settles the authoritative order.

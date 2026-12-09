@@ -17,6 +17,8 @@ export interface RestoreScope {
 export interface RestoreRecord {
   scope: RestoreScope;
   entries: RestorableEntry[];
+  /** BRW-B18-R5: ids a completed restore already re-inserted; a late trash settle must not remove them. */
+  restoredIds: readonly string[];
 }
 
 /** Cap the retained rows so a huge batch cannot grow the record without bound. */
@@ -28,13 +30,31 @@ export const sameRestoreScope = (a: RestoreScope, b: RestoreScope): boolean =>
 /** A single trashed batch is one undo target, so the newest batch replaces the prior record. */
 export function buildRestoreRecord(scope: RestoreScope, entries: readonly RestorableEntry[]): RestoreRecord | null {
   if (entries.length === 0) return null;
-  return { scope, entries: entries.slice(-RESTORE_RECORD_LIMIT) };
+  return { scope, entries: entries.slice(-RESTORE_RECORD_LIMIT), restoredIds: [] };
+}
+
+/**
+ * BRW-B18-R4: a retry of failed trash items merges its rows into the existing record of the
+ * same scope (keeping earlier rows and restore claims); a batch from another scope starts fresh.
+ */
+export function mergeRestoreRecord(
+  existing: RestoreRecord | null,
+  scope: RestoreScope,
+  entries: readonly RestorableEntry[],
+): RestoreRecord | null {
+  if (entries.length === 0) return existing;
+  if (!existing || !sameRestoreScope(existing.scope, scope)) return buildRestoreRecord(scope, entries);
+  const byId = new Map(existing.entries.map((item) => [item.entry.id, item]));
+  for (const item of entries) byId.set(item.entry.id, item);
+  const merged = [...byId.values()].sort((left, right) => left.snapshotIndex - right.snapshotIndex);
+  return { scope, entries: merged.slice(-RESTORE_RECORD_LIMIT), restoredIds: existing.restoredIds };
 }
 
 /** Keep only the still-unrestored rows, at the index they had before they were removed. */
 export function pendingRestoreEntries(record: RestoreRecord | null, ids: ReadonlySet<string>): RestorableEntry[] {
   if (!record) return [];
+  const claimed = new Set(record.restoredIds);
   return record.entries
-    .filter((item) => ids.has(item.entry.id))
+    .filter((item) => ids.has(item.entry.id) && !claimed.has(item.entry.id))
     .sort((left, right) => left.snapshotIndex - right.snapshotIndex);
 }

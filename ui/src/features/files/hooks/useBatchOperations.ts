@@ -5,7 +5,7 @@ import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import type { BatchKind, BatchPanelState, ConfirmState, PickerState } from "../dialogs/BatchDialogs";
 import { beginOptimisticFilesOperation, beginRetryInitial, parseDrivePortError, recordTrashedEntries, rollbackOptimisticFilesOperation, settleOptimisticFilesOperation } from "../state/reducer";
 import { applyBatchStateChange } from "../state/selectors";
-import { buildRestoreRecord } from "../state/restoreRecords";
+import { buildRestoreRecord, mergeRestoreRecord, type RestorableEntry } from "../state/restoreRecords";
 import { markPendingUnknown } from "../../../domain/pendingOverlay";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError, FilesState } from "../state/types";
 
@@ -47,7 +47,13 @@ export function useBatchOperations({
       const succeededCount = succeededIds.length;
       const current = stateRef.current;
       if (mountedRef.current && current.parentId === currentParentId && current.sessionId === sessionId) {
-        updateFiles((prev) => applyBatchStateChange(prev, kind, results, targetFolderId, starred));
+        updateFiles((prev) => {
+          // BRW-B18-R5: a trash settle arriving after a restore must not remove the rows that
+          // the completed restore already claimed (they were re-inserted by the restore signal).
+          const claimed = kind === "trash" ? prev.restorableTrash?.restoredIds ?? [] : [];
+          const effective = claimed.length > 0 ? results.filter((item) => !claimed.includes(item.entryId)) : results;
+          return applyBatchStateChange(prev, kind, effective, targetFolderId, starred);
+        });
       }
       if (failed.length === 0 && unknown.length === 0) {
         setBatch(null);
@@ -79,19 +85,18 @@ export function useBatchOperations({
       const entries = new Map(stateRef.current.items.map((item) => [item.id, item]));
       const indexes = new Map(stateRef.current.items.map((item, index) => [item.id, index]));
       const operationIds = new Map(entryIds.map((entryId) => [entryId, `${input.requestId}:${entryId}`]));
-      // BRW-B18b: the newest trash batch is the single undo target, so its removed rows (with the
-      // index they had before the optimistic remove) replace any earlier restore record.
-      const restoreRecord = kind === "trash"
-        ? buildRestoreRecord(
-            { sessionId, parentId: stateRef.current.parentId, facet: stateRef.current.facet },
-            entryIds
-              .map((entryId) => {
-                const entry = entries.get(entryId);
-                return entry ? { entry, snapshotIndex: indexes.get(entryId) ?? 0 } : null;
-              })
-              .filter((item): item is import("../state/restoreRecords").RestorableEntry => item !== null),
-          )
-        : null;
+      // BRW-B18b/R4: only a trash batch owns the restore record. A fresh batch (the single undo
+      // target) replaces it with its rows at their pre-remove index; a retry of failed items
+      // merges into the existing same-scope record; other kinds leave the record untouched.
+      const restoreEntries: RestorableEntry[] = kind === "trash"
+        ? entryIds
+            .map((entryId) => {
+              const entry = entries.get(entryId);
+              return entry ? { entry, snapshotIndex: indexes.get(entryId) ?? 0 } : null;
+            })
+            .filter((item): item is RestorableEntry => item !== null)
+        : [];
+      const restoreScope = { sessionId, parentId: stateRef.current.parentId, facet: stateRef.current.facet };
       updateFiles((prev) => recordTrashedEntries(
         entryIds.reduce((next, entryId) => {
           const entry = entries.get(entryId);
@@ -106,7 +111,11 @@ export function useBatchOperations({
           if (kind === "copy") return next;
           return beginOptimisticFilesOperation(next, id, { id, kind: "remove", entry, snapshotIndex });
         }, prev),
-        restoreRecord,
+        kind !== "trash"
+          ? prev.restorableTrash
+          : previous
+            ? mergeRestoreRecord(prev.restorableTrash, restoreScope, restoreEntries)
+            : buildRestoreRecord(restoreScope, restoreEntries),
       ));
       if (kind === "trash") onTrashSucceeded?.(entryIds, { toast: true });
       if (kind === "star") announce(zhCN.files.starredAnnouncement(starred, entryIds.length));

@@ -52,6 +52,9 @@ export function useTrashUndo({
   useEffect(() => {
     setTrashUndo(null);
     setTrashRestoreNotice(null);
+    // BRW-B18-R9: a session change invalidates the restore signal too; the next session must
+    // never re-insert the previous account's rows.
+    setTrashRestore(null);
   }, [sessionId]);
 
   // §2.7: App is the only owner of the undo target; every new T2/session switch/logout clears it.

@@ -60,7 +60,7 @@ export function beginRetryInitial(state: FilesState): FilesState {
 /** BRW-B12/B15: refresh an open scope without clearing UI state. */
 export function beginLocalRefresh(
   state: FilesState,
-  options?: { localOnly?: boolean; silent?: boolean },
+  options?: { localOnly?: boolean; silent?: boolean; keepTailPages?: boolean },
 ): FilesState {
   if (state.inFlight !== null) return state;
   const nextEpoch = state.requestEpoch + 1;
@@ -74,6 +74,8 @@ export function beginLocalRefresh(
       localOnly: options?.localOnly ?? true,
       preserveVisible: true,
       silent: options?.silent ?? false,
+      // BRW-B18-R2: a restore revalidation must not collapse already-loaded tail pages.
+      keepTailPages: options?.keepTailPages,
     },
     error: null,
   };

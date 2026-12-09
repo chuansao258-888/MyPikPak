@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   beginLocalRefresh,
   createInitialFilesState,
+  markRestoredEntries,
   reinsertRestoredEntries,
+  settleFilesRequest,
 } from "../../src/features/files/state/reducer";
 import {
   buildRestoreRecord,
+  mergeRestoreRecord,
   pendingRestoreEntries,
-  sameRestoreScope,
 } from "../../src/features/files/state/restoreRecords";
 import type { DriveEntry, FilesState } from "../../src/features/files/state/types";
 
@@ -33,13 +35,14 @@ const twoPage = (): FilesState => {
 describe("brw_b18a_undo_keeps_items_scroll_and_pages", () => {
   it("silent revalidation keeps items, nextCursor and selection without a loading state", () => {
     const start = { ...twoPage(), selectedIds: ["c"] };
-    const next = beginLocalRefresh(start, { localOnly: false, silent: true });
+    const next = beginLocalRefresh(start, { localOnly: false, silent: true, keepTailPages: true });
     expect(next.loadStatus).not.toBe("loading");
     expect(next.items.map((item) => item.id)).toEqual(["a", "b", "c", "d"]);
     expect(next.nextCursor).toBe("cursor-2");
     expect(next.selectedIds).toEqual(["c"]);
-    // The revalidation is issued with the restore's localOnly:false + silent:true + preserveVisible.
-    expect(next.inFlight).toMatchObject({ localOnly: false, silent: true, preserveVisible: true, kind: "initial" });
+    // The revalidation is issued with the restore's localOnly:false + silent:true + preserveVisible
+    // + keepTailPages (BRW-B18-R2: its settle must not collapse loaded pages).
+    expect(next.inFlight).toMatchObject({ localOnly: false, silent: true, preserveVisible: true, kind: "initial", keepTailPages: true });
   });
 
   it("reinserting restored rows does not clear the loaded pages or flip to loading", () => {
@@ -76,21 +79,96 @@ describe("brw_b18b_restored_rows_reinsert_at_snapshot_index", () => {
 
 });
 
-// BRW-B18b: when the listing is no longer the scope that deleted the rows, nothing is inserted;
-// the restore signal only triggers the silent revalidation.
-describe("brw_b18b_scope_changed_only_silent_refresh", () => {
-  it("scope changed: no re-insertion, only the silent refresh", () => {
-    // The rows were removed in the root scope; the listing has since moved to another folder.
-    const record = buildRestoreRecord({ sessionId: "s", parentId: null, facet: null }, [{ entry: entry("b"), snapshotIndex: 1 }])!;
-    const current = { ...twoPage(), parentId: "other-folder", restorableTrash: record };
-    const scope = { sessionId: current.sessionId, parentId: current.parentId, facet: current.facet };
-    const matching = current.restorableTrash && sameRestoreScope(current.restorableTrash.scope, scope)
-      ? pendingRestoreEntries(current.restorableTrash, new Set(["b"]))
-      : [];
-    const reinserted = reinsertRestoredEntries(current, matching);
-    const next = beginLocalRefresh(reinserted, { localOnly: false, silent: true });
-    expect(next.items.map((item) => item.id)).toEqual(["a", "b", "c", "d"]); // unchanged, "b" not inserted
-    expect(next.inFlight).toMatchObject({ localOnly: false, silent: true }); // but revalidated
+// BRW-B18-R2 (adversarial review): a restore revalidation's settle merges the response into the
+// loaded pages instead of replacing them. In-range rows the server dropped are removed; rows past
+// the response's coverage (the response still has a nextCursor) stay in order with the current
+// cursor, so a fully-browsed folder never collapses to page one.
+describe("brw_b18a_revalidation_keeps_tail_pages", () => {
+  const six = (): FilesState => ({
+    ...twoPage(),
+    items: [entry("a"), entry("b"), entry("c"), entry("d"), entry("e"), entry("f")],
+    nextCursor: null,
+    paginationStatus: "exhausted",
+    selectedIds: ["b"],
+  });
+
+  const pageOneSettle = (state: FilesState, keepTailPages: boolean) => {
+    const refreshed = beginLocalRefresh(state, { localOnly: false, silent: true, keepTailPages });
+    return settleFilesRequest(refreshed, refreshed.inFlight!, {
+      ok: true,
+      data: { items: [entry("a"), entry("b"), entry("d"), entry("e")], nextCursor: "4" },
+    }).state;
+  };
+
+  it("keeps beyond-coverage tail rows and drops only the in-range removal", () => {
+    const settled = pageOneSettle(six(), true);
+    expect(settled.items.map((item) => item.id)).toEqual(["a", "b", "d", "e", "f"]);
+    expect(settled.nextCursor).toBeNull();
+    expect(settled.paginationStatus).toBe("exhausted");
+    expect(settled.selectedIds).toEqual(["b"]);
+    expect(settled.inFlight).toBeNull();
+  });
+
+  it("without keepTailPages the settle still follows the response alone", () => {
+    const settled = pageOneSettle(six(), false);
+    expect(settled.items.map((item) => item.id)).toEqual(["a", "b", "d", "e"]);
+    expect(settled.nextCursor).toBe("4");
+    expect(settled.paginationStatus).toBe("has_more");
+  });
+
+  it("a response covering everything (no nextCursor) drops every server-side removal", () => {
+    const refreshed = beginLocalRefresh(six(), { localOnly: false, silent: true, keepTailPages: true });
+    const settled = settleFilesRequest(refreshed, refreshed.inFlight!, {
+      ok: true,
+      data: { items: [entry("a"), entry("b")], nextCursor: null },
+    }).state;
+    expect(settled.items.map((item) => item.id)).toEqual(["a", "b"]);
+  });
+});
+
+// BRW-B18-R4/R5 (adversarial review): the restore record outlives non-trash batches, a retry
+// merges into the same-scope record, and a completed restore claims its ids permanently.
+describe("brw_b18_restore_record_claims_and_merge", () => {
+  it("buildRestoreRecord starts with no claims; claimed ids are never re-inserted again", () => {
+    const record = buildRestoreRecord({ sessionId: "s", parentId: null, facet: null }, [
+      { entry: entry("b"), snapshotIndex: 1 },
+    ])!;
+    expect(record.restoredIds).toEqual([]);
+    const claimed = { ...record, restoredIds: ["b"] };
+    expect(pendingRestoreEntries(claimed, new Set(["b"]))).toEqual([]);
+  });
+
+  it("markRestoredEntries claims the ids and drops their still-pending remove overlay", () => {
+    const start = { ...twoPage() };
+    const trashed = { ...start, restorableTrash: buildRestoreRecord({ sessionId: "s", parentId: null, facet: null }, [{ entry: entry("a"), snapshotIndex: 0 }]) };
+    const withRemove = markRestoredEntries(
+      { ...trashed, pendingOverlay: [{ id: "op-a", kind: "remove", entry: entry("a"), collection: { parentId: null, facet: null }, index: 0 }] as unknown as FilesState["pendingOverlay"] },
+      ["a"],
+    );
+    expect(withRemove.pendingOverlay).toEqual([]);
+    expect(withRemove.restorableTrash?.restoredIds).toEqual(["a"]);
+  });
+
+  it("mergeRestoreRecord keeps earlier rows and claims when a retry merges into the same scope", () => {
+    const existing = {
+      scope: { sessionId: "s", parentId: null, facet: null },
+      entries: [{ entry: entry("a"), snapshotIndex: 0 }],
+      restoredIds: ["a"],
+    };
+    const merged = mergeRestoreRecord(existing, { sessionId: "s", parentId: null, facet: null }, [
+      { entry: entry("b"), snapshotIndex: 1 },
+    ])!;
+    expect(merged.entries.map((item) => item.entry.id)).toEqual(["a", "b"]);
+    expect(merged.restoredIds).toEqual(["a"]);
+  });
+
+  it("mergeRestoreRecord starts a fresh record when the scope differs", () => {
+    const existing = buildRestoreRecord({ sessionId: "s", parentId: null, facet: null }, [{ entry: entry("a"), snapshotIndex: 0 }])!;
+    const merged = mergeRestoreRecord(existing, { sessionId: "s", parentId: "other", facet: null }, [
+      { entry: entry("b"), snapshotIndex: 0 },
+    ])!;
+    expect(merged.scope.parentId).toBe("other");
+    expect(merged.entries.map((item) => item.entry.id)).toEqual(["b"]);
   });
 });
 

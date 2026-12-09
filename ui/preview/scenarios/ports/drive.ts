@@ -65,12 +65,6 @@ export function createSyntheticDrivePort(
         return { items: entries.slice(0, 100), nextCursor: "lr1:preview" };
       }
       const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
-      // BRW-B18 harness: a silent revalidation (localOnly:false, first page) of the restore demo
-      // folder returns the full view at once, as the server cache for a fully-browsed folder does,
-      // so revalidation never collapses the already-loaded pages.
-      if (input.parentId === "brw18-folder" && input.localOnly === false && !input.cursor) {
-        return { items: entries.map((entry) => ({ ...entry })), nextCursor: null };
-      }
       const start = input.cursor ? Number(input.cursor) : 0;
       const end = start + width;
       const repeated = input.parentId === "fixture-folder-dup" && start > 0;

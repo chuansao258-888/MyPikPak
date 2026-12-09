@@ -12,11 +12,18 @@ export const RESTORE_FLAG_MS = 1200;
 
 const SCROLL_SELECTOR = ".mp-content-scroll";
 
-interface Cell { id: string; el: HTMLElement; top: number }
+interface Cell { id: string; el: HTMLElement; top: number; contentTop: number }
 
 function readCells(container: HTMLElement): Cell[] {
+  // BRW-B18-R7: positions are content-relative (viewport top + scrollTop), so a FLIP delta
+  // stays correct even if the user scrolls between the snapshot and the playback.
+  const scroll = container.closest<HTMLElement>(SCROLL_SELECTOR) ?? container;
+  const scrollTop = scroll.scrollTop;
   return Array.from(container.querySelectorAll<HTMLElement>("[data-entry-id]"))
-    .map((el) => ({ id: el.dataset.entryId!, el, top: el.getBoundingClientRect().top }));
+    .map((el) => {
+      const top = el.getBoundingClientRect().top;
+      return { id: el.dataset.entryId!, el, top, contentTop: top + scrollTop };
+    });
 }
 
 function isInViewport(container: HTMLElement, top: number): boolean {
@@ -32,8 +39,9 @@ function animate(el: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimat
 
 /**
  * Plays the entrance over the re-inserted rows and the FLIP over the visible neighbours they
- * pushed aside. `snapshot` holds each still-present row's top *before* the insertion, so a
- * neighbour FLIPs from its old slot into the new one instead of jumping.
+ * pushed aside. `snapshot` holds each still-present row's content-relative top (see
+ * measureRestoreSnapshot) *before* the insertion, so a neighbour FLIPs from its old slot into
+ * the new one instead of jumping, even if the view scrolled in between.
  */
 export function playRestoreMotion(
   container: HTMLElement,
@@ -45,7 +53,7 @@ export function playRestoreMotion(
   const grid = Boolean(container.querySelector(".mp-file-grid")) || cells.some(({ el }) => el.classList.contains("mp-file-card"));
   const reduced = isReducedMotionActive();
 
-  for (const { id, el, top } of cells) {
+  for (const { id, el, top, contentTop } of cells) {
     if (restored.has(id)) {
       if (reduced) {
         animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: RESTORE_REDUCED_MS, easing: "ease-out" });
@@ -63,7 +71,7 @@ export function playRestoreMotion(
     if (reduced) continue;
     const old = snapshot.get(id);
     if (old === undefined) continue;
-    const delta = old - top;
+    const delta = old - contentTop;
     if (Math.abs(delta) < 1 || !isInViewport(container, top)) continue;
     animate(el, [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], {
       duration: RESTORE_ENTRANCE_MS, easing: SPRING_SNAPPY_EASING,
@@ -71,9 +79,10 @@ export function playRestoreMotion(
   }
 }
 
-/** Snapshot the top of every row so a later insertion can FLIP the neighbours it displaces. */
+/** Snapshot every row's content-relative position so a later insertion can FLIP the neighbours
+ *  it displaces even after the container scrolled (BRW-B18-R7). */
 export function measureRestoreSnapshot(container: HTMLElement): Map<string, number> {
   const map = new Map<string, number>();
-  for (const { id, top } of readCells(container)) map.set(id, top);
+  for (const { id, contentTop } of readCells(container)) map.set(id, contentTop);
   return map;
 }
