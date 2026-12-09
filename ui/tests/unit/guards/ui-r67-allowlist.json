@@ -246,20 +246,6 @@
   },
   {
     "file": "components/styles/components/file-grid.css",
-    "pattern": "rgba(15, 23, 42, 0.35)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "components/styles/components/file-grid.css",
-    "pattern": "rgba(255, 255, 255, 0.85)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "components/styles/components/file-grid.css",
     "pattern": "rgba(255, 255, 255, 0.9)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
