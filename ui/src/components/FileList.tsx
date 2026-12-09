@@ -61,6 +61,8 @@ export interface FileListProps {
   onThumbnailError?: (entryId: string, url: string) => void;
   /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
   openingIds?: ReadonlySet<string>;
+  /** BRW-B18c: ids re-inserted by a trash undo; their row/card shows the restore tint. */
+  restoringIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
@@ -90,6 +92,7 @@ export function FileList({
   thumbnailUrls,
   onThumbnailError,
   openingIds,
+  restoringIds,
   onVisibleEntriesChange,
   collectionMemberships,
   onItemDragStart,
@@ -513,6 +516,7 @@ export function FileList({
               onArrowNav={handleArrowNav}
               itemRef={getItemRef(entry.id)}
               opening={openingIds?.has(entry.id)}
+              restoring={restoringIds?.has(entry.id)}
               openingLabel={labels.openingLabel}
               onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
             />
@@ -562,6 +566,7 @@ export function FileList({
             itemRef={getItemRef(entry.id)}
             actions={rowActions?.(entry)}
             opening={openingIds?.has(entry.id)}
+            restoring={restoringIds?.has(entry.id)}
             openingLabel={labels.openingLabel}
             onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
           />

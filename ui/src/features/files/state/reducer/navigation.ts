@@ -43,6 +43,7 @@ export function beginRetryInitial(state: FilesState): FilesState {
     ...state,
     items: [],
     localRefreshItems: undefined,
+    restorableTrash: null,
     selectedIds: [],
     selectionAnchorId: null,
     requestEpoch: nextEpoch,

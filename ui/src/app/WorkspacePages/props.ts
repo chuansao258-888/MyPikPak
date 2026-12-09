@@ -71,6 +71,8 @@ export interface WorkspacePagesProps {
   contentRevision: number;
   trashRevision: number;
   canUndoTrash: boolean;
+  /** BRW-B18a: a completed trash restore; every listing handles it with one silent revalidation. */
+  trashRestore: { key: number; restoredIds: string[] } | null;
   archiveRequest: { fileId: string; name: string } | null;
   transfers: ReturnType<typeof useTransferHub>;
   cloud: ReturnType<typeof useCloudFeed>;

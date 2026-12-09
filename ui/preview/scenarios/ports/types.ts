@@ -88,6 +88,8 @@ export interface PreviewPortsOptions {
   searchDelayMs?: number;
   /** BRW-B16 preview harness: seed a low-position folder with children into both facets, scrolled lists included. */
   facetDrill?: boolean;
+  /** BRW-B18 preview harness: seed a root folder with this many file children so it paginates and scrolls. */
+  restoreRows?: number;
   writeFailure?: "trash" | "rename" | "star";
   /** CLIP-1 preview harness: "share" seeds a synthetic clipboard share hit. */
   clipboardShare?: string;

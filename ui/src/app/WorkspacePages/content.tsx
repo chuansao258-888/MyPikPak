@@ -22,12 +22,12 @@ import { DuplicatesView } from "../../features/duplicates";
 import { zhCN } from "../../locales/zh-CN";
 
 export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
+  const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, openingEntryIds, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
-  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
   useEffect(() => { setCollectionFolderTarget(null); }, [sessionId]);
   const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
     if (!folderId) { setCollectionFolderTarget(null); return; }
@@ -103,6 +103,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             onShare={sharePort?.create && !isRestoring ? onShare : undefined}
             toolbarActionsHost={inFilesGroup ? toolbarActionsHost : null}
             contentRevision={contentRevision}
+            trashRestore={trashRestore}
             moveToTrash={!isRestoring ? trashPort?.moveToTrash : undefined}
             onTrashSucceeded={trashPort?.restore && !isRestoring ? onTrashSucceeded : undefined}
             onUndoTrash={trashPort?.restore && !isRestoring ? onUndoTrash : undefined}

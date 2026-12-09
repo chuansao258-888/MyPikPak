@@ -54,6 +54,20 @@
   box-shadow: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);
 }
 
+/* BRW-B18c: a restored card fades the theme's selected-card tint out (no new colour). */
+.mp-file-card {
+  --mp-restore-tint-duration: 1200ms;
+}
+
+.mp-file-card[data-restoring="true"] {
+  animation: mp-file-card-restore-tint var(--mp-restore-tint-duration) var(--motion-ease-standard) both;
+}
+
+@keyframes mp-file-card-restore-tint {
+  from { background: var(--surface-card-selected-bg); }
+  to { background: transparent; }
+}
+
 .mp-file-card-thumb {
   position: relative;
   flex: 0 0 118px;

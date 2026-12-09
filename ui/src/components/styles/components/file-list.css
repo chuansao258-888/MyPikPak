@@ -58,6 +58,22 @@
   background: var(--color-accent-tint-row);
 }
 
+/* BRW-B18c: a restored row carries the theme's selection tint fading out, so the user can find
+   it without being selected. The tint reuses the existing selected-row token (no new colour);
+   the duration is a local variable so the row's motion token rule stays clean. */
+.mp-file-row {
+  --mp-restore-tint-duration: 1200ms;
+}
+
+.mp-file-row[data-restoring="true"] {
+  animation: mp-file-restore-tint var(--mp-restore-tint-duration) var(--motion-ease-standard) both;
+}
+
+@keyframes mp-file-restore-tint {
+  from { background: var(--color-accent-tint-row); }
+  to { background: transparent; }
+}
+
 .mp-file-row-name-cell {
   display: flex;
   align-items: center;

@@ -32,6 +32,8 @@ interface FilesBodyProps {
   onThumbnailError?: (entryId: string, url: string) => void;
   /** M8-R98b-2: entries whose player open has not been revealed yet. */
   openingIds?: ReadonlySet<string>;
+  /** BRW-B18c: rows/cards re-inserted by a trash undo; they carry the restore tint. */
+  restoringIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
@@ -56,6 +58,7 @@ export function FilesBody({
   thumbnailUrls,
   onThumbnailError,
   openingIds,
+  restoringIds,
   onVisibleEntriesChange,
   collectionMemberships,
   onItemDragStart,
@@ -165,6 +168,7 @@ export function FilesBody({
         thumbnailUrls={thumbnailUrls}
         onThumbnailError={onThumbnailError}
         openingIds={openingIds}
+        restoringIds={restoringIds}
         onVisibleEntriesChange={onVisibleEntriesChange}
         collectionMemberships={collectionMemberships}
         onItemDragStart={onItemDragStart}

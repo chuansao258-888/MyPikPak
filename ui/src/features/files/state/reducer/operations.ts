@@ -1,5 +1,6 @@
 import type { CollectionViewMode } from "../../../../components";
 import type { DriveEntry, FilesState } from "../types";
+import type { RestoreRecord, RestorableEntry } from "../restoreRecords";
 import { applyPendingOverlay, optimisticOverlay, settlePendingOverlay } from "../../../../domain/pendingOverlay";
 import { collectionOf } from "./helpers";
 
@@ -72,6 +73,32 @@ export function rollbackOptimisticFilesOperation(state: FilesState, operationIds
     pendingOverlay,
     items: applyPendingOverlay(items, pendingOverlay, collectionOf(state)),
   };
+}
+
+/**
+ * BRW-B18b: remembers the rows a successful move-to-trash removed so a later undo can put them
+ * back. App owns the single undo target, so the newest batch replaces the previous record.
+ */
+export function recordTrashedEntries(state: FilesState, record: RestoreRecord | null): FilesState {
+  if (state.restorableTrash === record) return state;
+  return { ...state, restorableTrash: record };
+}
+
+/**
+ * BRW-B18b: re-inserts restored rows at their pre-delete index (clamped to the current length),
+ * in their original relative order, skipping ids the list already has. Pure; the silent
+ * revalidation that follows settles the authoritative order.
+ */
+export function reinsertRestoredEntries(state: FilesState, entries: readonly RestorableEntry[]): FilesState {
+  const present = new Set(state.items.map((item) => item.id));
+  const wanted = entries.filter((item) => !present.has(item.entry.id));
+  if (wanted.length === 0) return state;
+  const items = [...state.items];
+  for (const { entry, snapshotIndex } of wanted) {
+    const at = Math.min(Math.max(snapshotIndex, 0), items.length);
+    items.splice(at, 0, entry);
+  }
+  return { ...state, items };
 }
 
 /** Applies per-item final names for same-directory moves/copies without dropping entries. */

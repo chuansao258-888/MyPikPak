@@ -60,6 +60,8 @@ export interface FilesPageProps {
   onCloudCreate?: (origin: HTMLElement | null) => void;
   /** Bumped when another page changed the drive (e.g. trash restore); re-reads the current directory first page. */
   contentRevision?: number;
+  /** BRW-B18a: a completed trash restore; the listing re-inserts (same scope) and silently revalidates. */
+  trashRestore?: { key: number; restoredIds: string[] } | null;
   /**
    * OQ-03/§2.7: App owns `{sessionId, confirmedIds}`. FilesPage reports the succeeded subset;
    * `toast` is true only for an all-success batch (partial batches show one persistent T3).
@@ -108,7 +110,7 @@ export function FilesPage({
   collectionMemberships,
   onVisibleCollectionEntriesChange,
   active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
-  rootResetSignal, onCloudCreate, contentRevision = 0, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
+  rootResetSignal, onCloudCreate, contentRevision = 0, trashRestore, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
   onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
@@ -138,7 +140,7 @@ export function FilesPage({
   const { announcement, announce, showToast } = useFilesAnnouncements({ onPublishFeedback });
   useFacetSnapshotPrefetch({ sessionId, drivePort, canList, displayModes });
   const listing = useDirectoryListing({
-    sessionId, drivePort, canList, facet, rootResetSignal, contentRevision,
+    sessionId, drivePort, canList, facet, rootResetSignal, contentRevision, trashRestore,
     pageRef: page, tailRef: tail, onSessionChanged,
     displayModes,
   });
@@ -422,6 +424,7 @@ export function FilesPage({
           onItemDragStart={onAddToCollections ? (event, entryId) => { event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({ kind: "entries", entryIds: state.selectedIds.includes(entryId) ? state.selectedIds : [entryId] })); event.dataTransfer.effectAllowed = "copy"; } : undefined}
           onThumbnailError={onThumbnailError}
           openingIds={openingEntryIds}
+          restoringIds={listing.restoringIds}
           suppressArrivalFade={listing.suppressArrivalFade}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
