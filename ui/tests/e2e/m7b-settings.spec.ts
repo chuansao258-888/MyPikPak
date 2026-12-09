@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectDialogCentred } from "./helpers/dialog";
 
 async function signInM7b(page: Page, query = "") {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -15,6 +16,7 @@ test("fb_1b_settings_height_484 and settings interactions", async ({ page }) => 
 
   const dialog = page.getByRole("dialog", { name: "设置" });
   await expect(dialog).toBeVisible();
+  await expectDialogCentred(page, dialog);
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
   expect(Math.round(box!.width)).toBe(1200);
@@ -51,6 +53,7 @@ test("fb_1b_settings_height_484 and settings interactions", async ({ page }) => 
   await settingsBtn.click();
   await page.setViewportSize({ width: 980, height: 700 });
   const compactDialog = page.getByRole("dialog", { name: "设置" });
+  await expectDialogCentred(page, compactDialog);
   const compactBox = await compactDialog.boundingBox();
   expect(compactBox).not.toBeNull();
   expect(compactBox!.x).toBeGreaterThanOrEqual(0);
@@ -64,6 +67,7 @@ test("SettingsModal handles write-fail rollback, os-denied, restart-required, an
   await signInM7b(page, "&settingsMode=write-fail");
   await page.getByRole("button", { name: "设置" }).click();
   const dialog = page.getByRole("dialog", { name: "设置" });
+  await expectDialogCentred(page, dialog);
   const sleepToggle = dialog.getByRole("switch", { name: "传输期间阻止系统休眠" });
   await expect(sleepToggle).toHaveAttribute("aria-checked", "true");
   await sleepToggle.click();
@@ -96,6 +100,7 @@ test("Interface transparency slider scales glass alphas, enforces floor & contra
   await signInM7b(page);
   await page.getByRole("button", { name: "设置" }).click();
   const dialog = page.getByRole("dialog", { name: "设置" });
+  await expectDialogCentred(page, dialog);
   await dialog.getByRole("button", { name: "外观" }).click();
 
   const slider = dialog.getByRole("slider", { name: "界面透明度" });

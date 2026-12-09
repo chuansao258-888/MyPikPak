@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openM4, trashNav } from "./m4-helpers";
+import { expectDialogCentred } from "./helpers/dialog";
 
 for (const width of [1440, 980]) {
   test(`ux_04 trash icon bar, header summary, and deliberate empty action at ${width}px`, async ({ page }) => {
@@ -35,6 +36,7 @@ for (const width of [1440, 980]) {
       await row.getByRole("button", { name: /^更多操作/ }).click();
       await page.getByRole("menuitem", { name: "删除", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "永久删除" });
+      await expectDialogCentred(page, dialog);
       await dialog.getByRole("button", { name: "永久删除" }).click();
       await expect(rows).toHaveCount(countBefore - 1);
     }
@@ -59,6 +61,7 @@ for (const width of [1440, 980]) {
       await row.getByRole("button", { name: /^更多操作/ }).click();
       await page.getByRole("menuitem", { name: "删除", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "永久删除" });
+      await expectDialogCentred(page, dialog);
       await dialog.getByRole("button", { name: "永久删除" }).click();
       await expect(rows).toHaveCount(countBefore - 1);
     }
@@ -90,7 +93,9 @@ test("grid, original restore, missing-parent reselect, and one permanent delete"
   await row("旧项目").hover();
   await row("旧项目").getByRole("button", { name: "更多操作 旧项目" }).click();
   await page.getByRole("menuitem", { name: "删除", exact: true }).click();
-  await page.getByRole("dialog", { name: "永久删除" }).getByRole("button", { name: "永久删除" }).click();
+  const permanent = page.getByRole("dialog", { name: "永久删除" });
+  await expectDialogCentred(page, permanent);
+  await permanent.getByRole("button", { name: "永久删除" }).click();
   await expect(row("旧项目")).toHaveCount(0);
 });
 
@@ -99,6 +104,7 @@ test("empty binds seven items and requires a second decision after scope changes
   await trashNav(page).click();
   await page.getByRole("button", { name: "清空回收站", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "清空回收站" });
+  await expectDialogCentred(page, dialog);
   await expect(dialog).toContainText("全部 7 项（包括尚未显示的项目），此操作无法撤销。");
   const submit = dialog.getByRole("button", { name: "清空回收站", exact: true });
   await submit.click();
