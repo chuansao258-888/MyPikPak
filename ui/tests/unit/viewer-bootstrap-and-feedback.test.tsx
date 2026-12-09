@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ViewerBootstrapShell } from "../../src/viewerMain";
+import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
 import { useWorkspaceFeedback } from "../../src/app/hooks/useWorkspaceFeedback";
 import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
 import type { DrivePort } from "../../src/features/files";

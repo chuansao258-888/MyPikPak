@@ -13,6 +13,8 @@ html.mp-player-transparent #root {
   overflow: hidden;
 }
 .mp-player-root--controls-hidden { cursor: none; }
+/* VWR-B21: the root only holds focus as the picture-side shortcut target after pointer use. */
+.mp-viewer-root.mp-player-root:focus { outline: none; }
 .mp-viewer-stage.mp-player-stage {
   position: absolute;
   inset: 0;

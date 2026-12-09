@@ -1,0 +1,158 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpenedPlayback, PlaybackBootstrapResult, PlaybackPort } from "../../src/features/viewer";
+import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
+
+let nextFrame = 1;
+let frames = new Map<number, FrameRequestCallback>();
+
+function flushAnimationFrames(): void {
+  const queued = [...frames.entries()];
+  frames.clear();
+  for (const [, callback] of queued) callback(performance.now());
+}
+
+const ENTRY_NAME = "展览记录_1.mp4";
+
+const videoOpened: OpenedPlayback = {
+  playbackId: "pb-1",
+  windowId: "viewer-1",
+  generation: 1,
+  entryId: "vid-1",
+  name: ENTRY_NAME,
+  state: "playing",
+  film: { items: [{ entryId: "vid-1", name: "展览记录_1.mp4", category: "video" }], currentIndex: 0 },
+};
+
+const port: PlaybackPort = {
+  control: vi.fn(async () => videoOpened),
+  minimizeWindow: vi.fn(async () => undefined),
+  close: vi.fn(async () => ({ closed: true as const })),
+  requestHostAction: vi.fn(async () => ({ accepted: true, route: "viewer" as const })),
+  subscribeEvents: vi.fn(() => () => undefined),
+  readImage: vi.fn(async () => ({ blobUrl: "blob:image", width: 1280, height: 720 })),
+  readThumbnail: vi.fn(async () => ({ blobUrl: "blob:thumb" })),
+  release: vi.fn(),
+};
+
+beforeEach(() => {
+  nextFrame = 1;
+  frames = new Map();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    const id = nextFrame++;
+    frames.set(id, callback);
+    return id;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("VWR-B22 closing the player while it is still loading", () => {
+  it("vwr_b22a_bootstrap_loading_shows_window_bar", () => {
+    render(
+      <ViewerBootstrapShell
+        bootstrap={() => new Promise(() => undefined)}
+        port={port}
+        onCloseWindow={vi.fn()}
+        kindHint="player"
+        initialTitle={ENTRY_NAME}
+      />,
+    );
+
+    // The same bar as PlayerPage: same component, classes, position, window buttons.
+    const bar = screen.getByRole("banner");
+    expect(bar).toHaveClass("mp-viewer-topbar", "mp-player-topbar", "mp-player-chrome");
+    expect(bar.parentElement).toHaveClass("mp-viewer-root", "mp-player-root");
+    expect(bar).toHaveAttribute("data-tauri-drag-region");
+    // VWR-B22a: always visible while loading (no auto-hide before playback).
+    expect(bar).not.toHaveAttribute("inert");
+    expect(bar).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByRole("button", { name: "最小化窗口" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "最大化或还原窗口" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "关闭窗口" })).toBeInTheDocument();
+    expect(screen.getByText(ENTRY_NAME)).toBeInTheDocument();
+    // VWR-B22a: the window buttons work during loading.
+    fireEvent.click(screen.getByRole("button", { name: "最小化窗口" }));
+    expect(port.minimizeWindow).toHaveBeenCalledTimes(1);
+    // The loading cover is untouched.
+    expect(screen.getByRole("status", { name: "正在加载" })).toBeInTheDocument();
+
+    cleanup();
+    render(
+      <ViewerBootstrapShell
+        bootstrap={() => new Promise(() => undefined)}
+        port={port}
+        onCloseWindow={vi.fn()}
+        kindHint="player"
+      />,
+    );
+    // No early local-index name yet -> empty title, bar still there.
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "关闭窗口" })).toBeInTheDocument();
+    expect(document.querySelector(".mp-viewer-title")?.textContent).toBe("");
+  });
+
+  it("vwr_b22b_close_during_bootstrap_cancels_open", async () => {
+    let resolveBootstrap!: (result: PlaybackBootstrapResult) => void;
+    const bootstrap = () =>
+      new Promise<PlaybackBootstrapResult>((res) => {
+        resolveBootstrap = res;
+      });
+    const onCloseWindow = vi.fn();
+    const onStageReady = vi.fn();
+    render(
+      <ViewerBootstrapShell
+        bootstrap={bootstrap}
+        port={port}
+        onCloseWindow={onCloseWindow}
+        onStageReady={onStageReady}
+        kindHint="player"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+    expect(onCloseWindow).toHaveBeenCalledTimes(1);
+
+    // The pending open lands afterwards: it must not start the player.
+    await act(async () => {
+      resolveBootstrap({ opened: videoOpened, expectedSessionId: "sess-1" });
+    });
+    // ...and no reveal/ready signal is left pending behind the closed window.
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+
+    expect(screen.queryByTestId("player-native-surface")).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "正在加载" })).toBeInTheDocument();
+    expect(onStageReady).not.toHaveBeenCalled();
+    expect(port.control).not.toHaveBeenCalled();
+  });
+
+  it("vwr_b22b_escape_during_bootstrap_closes_the_window_too", () => {
+    const onCloseWindow = vi.fn();
+    const onStageReady = vi.fn();
+    render(
+      <ViewerBootstrapShell
+        bootstrap={() => new Promise(() => undefined)}
+        port={port}
+        onCloseWindow={onCloseWindow}
+        onStageReady={onStageReady}
+        kindHint="player"
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onCloseWindow).toHaveBeenCalledTimes(1);
+
+    flushAnimationFrames();
+    flushAnimationFrames();
+    expect(onStageReady).not.toHaveBeenCalled();
+  });
+});

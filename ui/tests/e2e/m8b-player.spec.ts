@@ -356,6 +356,102 @@ test("bottom bar volume control expands on hover, drags to change preview volume
   }
 });
 
+// VWR-B21: a pointer visit to the volume slider must not pin the chrome, and the
+// picture must own focus again so the playback shortcuts keep working.
+test("VWR-B21 pointer volume change then idle hides chrome and keeps shortcuts", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  for (const [width, height] of [[1440, 900], [980, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/viewer.html?scenario=player-landscape-playing");
+
+    const root = page.getByRole("main", { name: "视频播放器" });
+    await expect(root).toBeVisible();
+
+    const volumeSlider = page.locator(".mp-player-bottom-volume-slider");
+    await page.locator(".mp-player-volume-group").hover();
+    await expect(volumeSlider).toBeVisible();
+    const before = await volumeSlider.inputValue();
+
+    const box = await volumeSlider.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.click(box!.x + box!.width * 0.3, box!.y + box!.height / 2);
+    await expect(volumeSlider).not.toHaveValue(before);
+
+    // Park the pointer over the picture and outlive the 1 200 ms idle timer.
+    await page.mouse.move(Math.round(width / 2), Math.round(height * 0.45), { steps: 4 });
+    await page.waitForTimeout(1_400);
+
+    await expect(root, `chrome hides at ${width}`).toHaveClass(/mp-player-root--controls-hidden/);
+    await expect(page.locator(".mp-player-bottom-bar")).toHaveCSS("opacity", "0");
+    expect(
+      await page.evaluate(() => document.activeElement === document.querySelector("main.mp-player-root")),
+      `focus returns to the player root at ${width}`,
+    ).toBe(true);
+
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "播放", exact: true })).toBeVisible();
+    await page.screenshot({ path: path.join(SHOTS_DIR, `vwr-b21-pointer-focus-${width}.png`) });
+  }
+  expect(errors).toEqual([]);
+});
+
+// VWR-B22: the window bar is painted during bootstrap loading, and closing then
+// cancels the pending open (no later start) instead of waiting for playback.
+test("VWR-B22 loading window bar, close during bootstrap, no later start", async ({ page }) => {
+  const shotsDir = path.resolve(import.meta.dirname, "../../dist/playwright/vwr-b22");
+  fs.mkdirSync(shotsDir, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  for (const [width, height] of [[1440, 900], [980, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/viewer.html?scenario=player-bootstrap-loading");
+
+    const signals = page.getByTestId("preview-bootstrap-signals");
+    const topbar = page.locator(".mp-player-topbar");
+    const closeBtn = page.getByRole("button", { name: "关闭窗口" });
+
+    // VWR-B22a: bootstrap is still pending, the bar and its buttons are already there.
+    await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
+    await expect(topbar).toBeVisible();
+    await expect(closeBtn).toBeVisible();
+    await expect(page.getByRole("button", { name: "最小化窗口" })).toBeVisible();
+    await page.screenshot({ path: path.join(shotsDir, `loading-frame-${width}.png`) });
+
+    // VWR-B22c: the loading bar sits exactly where PlayerPage paints its bar.
+    const loadingBox = await topbar.boundingBox();
+    expect(loadingBox).not.toBeNull();
+
+    await closeBtn.click();
+    await expect(signals).toHaveAttribute("data-close-requested", "1");
+
+    // VWR-B22b: the held bootstrap resolves ~800 ms later and must not start anything.
+    await page.waitForTimeout(1_500);
+    await expect(page.getByTestId("player-native-surface")).toHaveCount(0);
+    await expect(page.getByRole("main", { name: "视频播放器" })).toHaveCount(0);
+    await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
+    const readyAfterClose = await signals.getAttribute("data-stage-ready");
+    await page.waitForTimeout(500);
+    await expect(signals).toHaveAttribute("data-stage-ready", readyAfterClose ?? "0");
+
+    await page.goto("/viewer.html?scenario=player-landscape-playing");
+    const playerBox = await page.locator(".mp-player-topbar").boundingBox();
+    expect(playerBox, `top bar position at ${width}`).toEqual(loadingBox);
+    await page.screenshot({ path: path.join(shotsDir, `handoff-frame-${width}.png`) });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("clicking the video surface toggles playback", async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 860 });
   await page.goto("/viewer.html?scenario=player-landscape-playing");

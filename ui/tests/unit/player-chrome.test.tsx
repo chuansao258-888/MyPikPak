@@ -14,7 +14,7 @@ import {
 import type { OpenedPlayback, PlaybackPort } from "../../src/features/viewer";
 import { zhCN } from "../../src/locales/zh-CN";
 import { useSwitchPoster } from "../../src/features/player/hooks/useSwitchPoster";
-import { ViewerBootstrapShell } from "../../src/viewerMain";
+import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
 
 afterEach(() => {
   cleanup();
