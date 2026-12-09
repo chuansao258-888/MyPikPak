@@ -8,6 +8,7 @@ import {
   changeDriveQuery,
   createInitialFilesState,
   reinsertRestoredEntries,
+  restoreDriveRootList,
   restoreFacetList,
   setFilesViewMode,
   settleFilesRequest,
@@ -158,6 +159,21 @@ export function useDirectoryListing({
       } : undefined));
       return;
     }
+    // BRW-B21a: a root re-click or reset repaints the scope's session snapshot (facets and
+    // the drive root alike) and reissues page 1 as one silent revalidation, so the sidebar
+    // never renders an empty frame. Without a snapshot it re-issues as before (R59-C / BRW-B10).
+    const rootSnapshot = readFacetSnapshot(sessionId, scope.facet);
+    if (rootSnapshot) {
+      restoreFacetScroll(scope.facet ? rootSnapshot.scrollTop : 0, rootSnapshot.state.items.length);
+      const resolved = displayModes?.resolve(folderDisplayKey(null, scope.facet));
+      updateFiles((prev) => scope.facet
+        ? restoreFacetList(prev, rootSnapshot.state, resolved ? {
+          query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
+          viewMode: resolved.viewMode,
+        } : undefined)
+        : restoreDriveRootList({ ...prev, facet: null, parentId: null }, rootSnapshot.state));
+      return;
+    }
     updateFiles((prev) => {
       if (prev.facet || prev.parentId === null) {
         // R59-C / BRW-B10: re-clicking the active sidebar entry (全部文件 / 最近添加 / 已加星标)
@@ -294,8 +310,8 @@ export function useDirectoryListing({
     };
   }, [pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
 
+  // BRW-B21a: the drive root keeps a snapshot too; BRW-B16 keeps drilled folders out of it.
   useEffect(() => {
-    if (!state.facet) return;
     const pending = pendingFacetScrollRef.current;
     if (pending) {
       pendingFacetScrollRef.current = null;

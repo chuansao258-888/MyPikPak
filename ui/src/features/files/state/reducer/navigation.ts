@@ -111,6 +111,26 @@ export function restoreFacetList(
   });
 }
 
+/**
+ * BRW-B21a: re-clicking/resetting to the drive root paints its session snapshot and
+ * runs one silent revalidation (same contract as restoreFacetList), so the sidebar
+ * switch never renders an empty frame.
+ */
+export function restoreDriveRootList(current: FilesState, snapshot: FilesState): FilesState {
+  const epochBase = Math.max(current.requestEpoch, snapshot.requestEpoch);
+  return beginLocalRefresh(
+    {
+      ...snapshot,
+      selectedIds: [],
+      selectionAnchorId: null,
+      inFlight: null,
+      requestEpoch: epochBase,
+      collectionEpoch: Math.max(current.collectionEpoch, snapshot.collectionEpoch, epochBase) + 1,
+    },
+    { localOnly: false, silent: true },
+  );
+}
+
 export function beginLoadMore(state: FilesState, retry = false): FilesState {
   if (
     state.inFlight !== null ||

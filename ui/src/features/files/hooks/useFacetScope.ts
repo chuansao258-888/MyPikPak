@@ -40,7 +40,7 @@ export function useFacetScope({
     lastExecutedScopeRef.current = null;
     // A session transition must not evict another account's warm facet paints.
     clearFacetSnapshots(previousSessionId);
-    const snapshot = facet ? readFacetSnapshot(sessionId, facet) : null;
+    const snapshot = readFacetSnapshot(sessionId, facet);
     if (snapshot) {
       restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
       setViewState({
@@ -68,7 +68,9 @@ export function useFacetScope({
     lastFacetPropRef.current = facet;
     lastSessionPropRef.current = sessionId;
     lastExecutedScopeRef.current = null;
-    const snapshot = facet ? readFacetSnapshot(sessionId, facet) : null;
+    // BRW-B21a: every sidebar destination paints its snapshot while switching —
+    // the drive root included — so a page switch never renders an empty frame.
+    const snapshot = readFacetSnapshot(sessionId, facet);
     if (snapshot) {
       restoreScrollTop?.(snapshot.scrollTop, snapshot.state.items.length);
       setViewState({

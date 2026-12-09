@@ -1,5 +1,6 @@
 import { memo, useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
+import { SelectionCircle } from "./SelectionCircle";
 import { useThumbImageState } from "./useThumbImageState";
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
@@ -135,9 +136,7 @@ export const FileCard = memo(function FileCard({
       onKeyDown={handleKeyDown}
     >
       <div className={`mp-file-card-thumb mp-cat-${entry.category}`}>
-        <span className="mp-file-card-check" aria-hidden="true">
-          <Icon name="check" size={14} />
-        </span>
+        <SelectionCircle entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
         {activePreviewThumbs.length > 0 ? (
           <div
             className={`mp-folder-preview mp-folder-preview--${activePreviewThumbs.length}`}

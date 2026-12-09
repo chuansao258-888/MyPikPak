@@ -156,14 +156,16 @@ export function TrashPage({
         title={zhCN.trash.title}
         controls={<ViewToggle viewMode={state.viewMode} gridLabel={zhCN.files.gridViewLabel}
           listLabel={zhCN.files.listViewLabel} onChange={handleChangeViewMode} />}
-        rightSlot={state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
+        // BRW-B22b: page tools stay available in selection mode (refresh and 清空回收站);
+        // the summary joins the header row instead of replacing them.
+        rightSlot={<>{state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
           text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
-          onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} /> : canList ? <TrashHeaderTools
+          onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} /> : null}{canList ? <TrashHeaderTools
             countText="" refreshLabel={zhCN.trash.refreshLabel}
             refreshDisabled={state.inFlight !== null}
             emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
             onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
-          /> : undefined}
+          /> : null}</>}
       />
 
       {canList ? (

@@ -79,33 +79,6 @@
   overflow: hidden;
 }
 
-.mp-file-card-check {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  border: 1.5px solid rgba(15, 23, 42, 0.35);
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--color-primary-fg);
-  opacity: 0;
-  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-.mp-file-card:hover .mp-file-card-check,
-.mp-file-card:focus-visible .mp-file-card-check,
-.mp-file-card[aria-selected="true"] .mp-file-card-check {
-  opacity: 1;
-}
-
-.mp-file-card[aria-selected="true"] .mp-file-card-check {
-  background: var(--color-accent);
-  border-color: var(--color-primary-fg);
-}
-
 .mp-file-card-name {
   margin: 0;
   font-size: 14px;
@@ -149,12 +122,6 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-}
-
-/* TD-UI-01: card/hover/selected/thumb/check restyles merged into the base rules above; the selected-check restyle below stays an override (equal-specificity .mp-file-card[aria-selected="true"] .mp-file-card-check precedes it). */
-.mp-file-card[aria-selected="true"] .mp-file-card-check {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
 }
 
 /* Category: tinted ground + coloured glyph for every thumb/tile surface */
@@ -231,7 +198,6 @@
 
 .mp-star-mark--inline { flex: 0 0 auto; }
 
-.mp-file-card-check,
 .mp-file-card-thumb .mp-file-card-status-badge {
   z-index: 2;
 }
