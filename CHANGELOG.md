@@ -6,6 +6,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.7.0-beta.3] - 2026-12-09
+
 ### Fixed
 
 - Thumbnails that fail transiently (the CDN drops a connection during a heavy load burst) now retry a couple of times with a short back-off instead of staying blank until you scroll away and back.
