@@ -157,6 +157,23 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         persist: bool,
     ) {
         let now = self.clock.now_secs();
+        // DIAG-2 (TL-R4): per harvest site, how many rows are media and how many
+        // of those carry no usable link. Counted off the link-cache lock.
+        let mut media = 0usize;
+        let mut empty_media = 0usize;
+        for file in files {
+            if matches!(category(file), EntryCategory::Image | EntryCategory::Video) {
+                media += 1;
+                if file.thumbnail_link.as_deref().unwrap_or("").is_empty() {
+                    empty_media += 1;
+                }
+            }
+        }
+        thumb_diag::record(format!(
+            "harvest persist={} rows={} media={media} empty_media={empty_media}",
+            persist,
+            files.len()
+        ));
         let mut rows: Vec<StoredThumbnailLink> = Vec::new();
         let mut ttls: Vec<u64> = Vec::new();
         {

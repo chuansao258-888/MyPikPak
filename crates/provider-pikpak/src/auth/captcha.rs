@@ -30,6 +30,24 @@ pub fn action(method: &str, path: &str) -> String {
     }
 }
 
+/// DIAG-2: records one captcha line per token that was not served from cache.
+/// The action id is a code-authored `METHOD:path` pair (see [`action`]); a value
+/// that is not a plain method/path token degrades to its method alone.
+fn record_wait(action: &str, lock_wait_ms: u64, init_ms: u64, hit_after_lock: bool) {
+    let plain = action.len() <= 128
+        && action
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ':' | '/' | '.' | '_' | '-'));
+    let label = if plain {
+        action.to_owned()
+    } else {
+        action.split(':').next().unwrap_or_default().to_owned()
+    };
+    crate::api_diag::record(format!(
+        "api captcha action={label} lock_wait_ms={lock_wait_ms} init_ms={init_ms} hit_after_lock={hit_after_lock}"
+    ));
+}
+
 pub fn build_init_body(
     identity: &Identity,
     device_id: &str,
@@ -257,9 +275,14 @@ impl CaptchaService {
         if let Some(token) = self.cached_token(&key) {
             return Ok(token);
         }
+        // DIAG-2: reaching here means no cached token served this call, so its
+        // single-flight wait and init cost are recorded (never the token).
+        let waited = std::time::Instant::now();
         let flight = self.flight_lock(&key);
         let _guard = flight.lock().await;
+        let lock_wait_ms = waited.elapsed().as_millis() as u64;
         if let Some(token) = self.cached_token(&key) {
+            record_wait(action, lock_wait_ms, 0, true);
             return Ok(token);
         }
         let previous = self
@@ -270,7 +293,15 @@ impl CaptchaService {
             .map(|entry| entry.token.clone())
             .unwrap_or_default();
         let generation = self.generation.load(Ordering::Acquire);
-        let (token, expires_in) = match self.init(action, access_token, &previous, meta).await {
+        let init_started = std::time::Instant::now();
+        let initiated = self.init(action, access_token, &previous, meta).await;
+        record_wait(
+            action,
+            lock_wait_ms,
+            init_started.elapsed().as_millis() as u64,
+            false,
+        );
+        let (token, expires_in) = match initiated {
             Ok(result) => result,
             Err(error) => {
                 self.entries

@@ -1282,3 +1282,71 @@ async fn thl_b_registered_but_not_refreshed_id_self_refreshes() {
     remote.release.store(true, Ordering::SeqCst);
     svc.wait_prepares_idle_for_test().await;
 }
+
+/// DIAG-2: the background prepare and a fetch that reaches the remote each emit
+/// one phase line; a memory hit emits nothing.
+#[tokio::test]
+async fn diag2_prepare_and_remote_fetch_emit_phase_lines() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(CountingRemote::default());
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink: Arc<dyn Fn(String) + Send + Sync> = {
+        let lines = Arc::clone(&lines);
+        Arc::new(move |line: String| lines.lock().unwrap().push(line))
+    };
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), None).with_diag(sink);
+    let acct = AccountScope::from("acct-1");
+    let collected = |prefix: &str| -> Vec<String> {
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.starts_with(prefix))
+            .cloned()
+            .collect()
+    };
+
+    svc.prepare_batch(
+        &sid,
+        &[
+            (EntryId("diag2-a".into()), None),
+            (EntryId("diag2-b".into()), None),
+        ],
+    )
+    .await
+    .unwrap();
+    svc.wait_prepares_idle_for_test().await;
+
+    let prepare = collected("thumb prepare ");
+    assert_eq!(prepare.len(), 1, "{:?}", lines.lock().unwrap());
+    for token in [
+        "ids=2",
+        "misses=2",
+        "probe_ms=",
+        "refresh_ms=",
+        "refresh=ok",
+    ] {
+        assert!(prepare[0].contains(token), "{}", prepare[0]);
+    }
+
+    svc.fetch_thumbnail(&acct, &EntryId("diag2-a".into()), None, None)
+        .await
+        .unwrap();
+    let fetch = collected("thumb fetch ");
+    assert_eq!(fetch.len(), 1, "{:?}", lines.lock().unwrap());
+    for token in [
+        "wait_prepare_ms=",
+        "permit_wait_ms=",
+        "remote_ms=",
+        "outcome=ok",
+    ] {
+        assert!(fetch[0].contains(token), "{}", fetch[0]);
+    }
+
+    // A memory hit never reaches the remote, so it emits no fetch line.
+    svc.fetch_thumbnail(&acct, &EntryId("diag2-a".into()), None, None)
+        .await
+        .unwrap();
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(collected("thumb fetch ").len(), 1);
+}

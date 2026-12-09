@@ -473,3 +473,45 @@ async fn thl_c_chunks_run_concurrently() {
         api.max_in_flight.load(Ordering::SeqCst)
     );
 }
+
+/// DIAG-2: one harvest line per site with the media and empty-link counts, and
+/// no URL, host or query in it (the TL-R4 SIZE_MEDIUM comparison).
+#[tokio::test]
+async fn diag2_harvest_counts_empty_media_links() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    api.push(json!({
+        "files": [
+            image_file("diag2-img", "https://cdn.invalid/diag2-img?expire=2000"),
+            image_file("diag2-neg", ""),
+            json!({"id": "diag2-vid", "name": "v.mp4", "kind": "drive#file", "mime_type": "video/mp4", "size": "10"}),
+            json!({"id": "diag2-vid2", "name": "v2.mp4", "kind": "drive#file", "mime_type": "video/mp4", "size": "10", "thumbnail_link": ""}),
+            json!({"id": "diag2-aud", "name": "a.mp3", "kind": "drive#file", "mime_type": "audio/mpeg", "size": "10", "thumbnail_link": ""}),
+            json!({"id": "diag2-doc", "name": "a.pdf", "kind": "drive#file", "mime_type": "application/pdf", "size": "10", "thumbnail_link": ""}),
+            json!({"id": "diag2-fld", "name": "photos", "kind": "drive#folder"}),
+        ],
+        "next_page_token": ""
+    }));
+    let drive = drive(&api)
+        .with_content(Arc::new(RecordingContent {
+            calls: AtomicUsize::new(0),
+        }))
+        .with_link_store(Some(store as Arc<dyn ThumbnailLinkStore>));
+
+    drive
+        .list_directory(&AccountScope::from(ACCT), &DriveListQuery::default())
+        .await
+        .unwrap();
+
+    let lines: Vec<String> = mypikpak_provider_pikpak::thumb_diag::drain()
+        .into_iter()
+        .filter(|line| line.starts_with("harvest ") && line.contains("rows=7"))
+        .collect();
+    assert_eq!(lines.len(), 1, "one line per harvest call: {lines:?}");
+    let line = &lines[0];
+    assert!(line.contains("persist=true"), "{line}");
+    assert!(line.contains("media=4"), "{line}");
+    assert!(line.contains("empty_media=3"), "{line}");
+    assert!(!line.contains("cdn.invalid"), "{line}");
+    assert!(!line.contains('?'), "{line}");
+}

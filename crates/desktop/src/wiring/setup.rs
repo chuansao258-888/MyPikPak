@@ -415,6 +415,9 @@ pub fn setup<R: Runtime>(
     }
     #[cfg(debug_assertions)]
     diag::playback_timeline_attach(app.handle());
+    // DIAG-2: pump the provider's redacted API/thumb timing rings into the log
+    // while debug logging is on; nothing is written otherwise.
+    super::start_diag_pump();
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut prewarm_scheduled = false;

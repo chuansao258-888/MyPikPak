@@ -1,0 +1,157 @@
+//! Throwaway API-leg timing diagnostics (DIAG-2).
+//!
+//! A browse or batchGet thumbnail batch is slow exactly when the API leg is
+//! slow (server time, 429/5xx back-off, captcha single-flight) and nothing in
+//! the release log measures that leg. `Client::read_detailed` and the captcha
+//! single-flight record one redacted line each into this ring; the desktop host
+//! drains it into the rolling file log under the `api` target.
+//!
+//! SECURITY: only the HTTP method, the code-authored request path (never the
+//! query), the final status and durations are stored. Tokens, headers, id lists
+//! and URLs are dropped at the call site.
+//!
+//! Remove this module once the API leg is understood.
+
+use std::sync::{Mutex, OnceLock};
+
+const CAP: usize = 256;
+
+fn ring() -> &'static Mutex<std::collections::VecDeque<String>> {
+    static RING: OnceLock<Mutex<std::collections::VecDeque<String>>> = OnceLock::new();
+    RING.get_or_init(|| Mutex::new(std::collections::VecDeque::new()))
+}
+
+/// Records one redacted diagnostic line, keeping the newest `CAP` entries.
+pub fn record(line: String) {
+    let Ok(mut q) = ring().lock() else {
+        return;
+    };
+    if q.len() == CAP {
+        q.pop_front();
+    }
+    q.push_back(line);
+}
+
+/// Takes and returns all buffered lines.
+pub fn drain() -> Vec<String> {
+    let Ok(mut q) = ring().lock() else {
+        return Vec::new();
+    };
+    q.drain(..).collect()
+}
+
+#[cfg(test)]
+mod diag2_tests {
+    use super::*;
+    use crate::ops::client::{Client, request};
+    use crate::transport::{
+        ApiRequest, ApiResponse, ApiTransport, SecretText, Sleeper, TokioSleeper, TransportFuture,
+    };
+    use serde_json::Value;
+    use std::future::Future;
+
+    /// Succeeds with `status` on every attempt.
+    struct FixedStatus(u16);
+    impl ApiTransport for FixedStatus {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                Ok(ApiResponse {
+                    status: self.0,
+                    body: Value::Null,
+                })
+            })
+        }
+    }
+
+    /// 429 on the first attempt, 200 afterwards.
+    #[derive(Default)]
+    struct ThrottledOnce {
+        sends: std::sync::atomic::AtomicUsize,
+    }
+    impl ApiTransport for ThrottledOnce {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                let first = self.sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+                Ok(ApiResponse {
+                    status: if first { 429 } else { 200 },
+                    body: Value::Null,
+                })
+            })
+        }
+    }
+
+    struct NoWait;
+    impl Sleeper for NoWait {
+        fn sleep<'a>(
+            &'a self,
+            _millis: u64,
+        ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+            Box::pin(async {})
+        }
+    }
+
+    fn lines_for(path: &str) -> Vec<String> {
+        drain()
+            .into_iter()
+            .filter(|line| line.contains(path))
+            .collect()
+    }
+
+    /// DIAG-2: one read records method/path/status/attempts/elapsed only — the
+    /// query values and headers never reach the ring.
+    #[tokio::test]
+    async fn diag2_api_line_has_no_query_or_secret() {
+        let mut request = request(
+            "GET",
+            "/diag2/noquery",
+            vec![("ids".to_owned(), "secret123".to_owned())],
+            None,
+        );
+        request.headers.push((
+            "authorization".to_owned(),
+            SecretText::new("Bearer secret-token"),
+        ));
+        let client: Client<_, TokioSleeper> = Client::new(FixedStatus(200));
+        client.read(request).await.unwrap();
+
+        let lines = lines_for("/diag2/noquery");
+        assert_eq!(lines.len(), 1, "one line per read: {lines:?}");
+        let line = &lines[0];
+        assert!(line.contains("method=GET"), "{line}");
+        assert!(line.contains("path=/diag2/noquery"), "{line}");
+        assert!(line.contains("status=200"), "{line}");
+        assert!(line.contains("attempts=1"), "{line}");
+        assert!(line.contains("backoff_ms="), "{line}");
+        assert!(line.contains("elapsed_ms="), "{line}");
+        assert!(!line.contains("secret123"), "{line}");
+        assert!(!line.contains("token"), "{line}");
+        assert!(!line.contains('?'), "{line}");
+    }
+
+    /// DIAG-2: a 429 retry is one line with the attempt count and the slept
+    /// back-off; the final status is the one the call returned.
+    #[tokio::test]
+    async fn diag2_api_line_counts_retries_and_backoff() {
+        let client = Client::with_sleeper(ThrottledOnce::default(), NoWait);
+        client
+            .read(request("GET", "/diag2/retry", vec![], None))
+            .await
+            .unwrap();
+
+        let lines = lines_for("/diag2/retry");
+        assert_eq!(lines.len(), 1, "one line per read: {lines:?}");
+        let line = &lines[0];
+        assert!(line.contains("status=200"), "{line}");
+        assert!(line.contains("attempts=2"), "{line}");
+        let backoff = line
+            .split("backoff_ms=")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or_else(|| panic!("backoff_ms missing: {line}"));
+        assert!(
+            backoff < 1_000,
+            "no-wait sleeper must not bill back-off: {line}"
+        );
+    }
+}

@@ -3,6 +3,9 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "capability_get",
             "drive_list",
+            "drive_subscribe_changes",
+            "drive_force_sync",
+            "play_history_snapshot",
             "duplicates_find",
             "duplicates_verify",
             "drive_folder_previews",

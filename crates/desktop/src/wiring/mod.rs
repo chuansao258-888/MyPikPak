@@ -60,6 +60,31 @@ pub(crate) fn diag_is_debug_enabled() -> bool {
     crate::platform::diag::is_debug_enabled()
 }
 
+/// DIAG-2: drains the provider's API-leg ring (per-read timings, captcha
+/// single-flight waits) into the rolling log under the `api` target.
+pub(crate) fn drain_api_diag() {
+    for line in mypikpak_provider_pikpak::api_diag::drain() {
+        diag_log(DiagLogLevel::Debug, "api", &line);
+    }
+}
+
+/// DIAG-2: pumps both diagnostic rings into the log every 2 s while debug
+/// logging is enabled, so a slow API leg is visible without a failed request.
+/// Runs on the app's own async runtime; one task, started from `wiring::setup`.
+pub(crate) fn start_diag_pump() {
+    tauri::async_runtime::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            tick.tick().await;
+            if !diag_is_debug_enabled() {
+                continue;
+            }
+            drain_thumb_diag();
+            drain_api_diag();
+        }
+    });
+}
+
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {
     crate::platform::diag::set_debug_enabled(enabled)
 }

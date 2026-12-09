@@ -33,7 +33,7 @@ async fn list_requests_medium_thumbnails_and_harvests_links_privately() {
         fake.0.requests.lock().unwrap()[0]
             .query
             .iter()
-            .any(|(key, value)| key == "thumbnail_size" && value == "SIZE_SMALL")
+            .any(|(key, value)| key == "thumbnail_size" && value == "SIZE_MEDIUM")
     );
     let renderer_shape = serde_json::to_value(&mypikpak_provider_pikpak::wire::FileWire {
         id: Some("thumb-1".into()),
@@ -99,7 +99,7 @@ async fn directory_returns_first_page_before_requesting_500_row_continuation() {
         request
             .query
             .iter()
-            .any(|(k, v)| k == "thumbnail_size" && v == "SIZE_SMALL")
+            .any(|(k, v)| k == "thumbnail_size" && v == "SIZE_MEDIUM")
     }));
     assert_eq!(
         requests[0]
@@ -468,7 +468,7 @@ async fn uncovered_directory_uses_100_then_500_and_harvests_thumbnail_links() {
             .find(|(k, _)| k == "thumbnail_size")
             .unwrap()
             .1,
-        "SIZE_SMALL"
+        "SIZE_MEDIUM"
     );
     assert_eq!(
         drive.harvested_thumbnail_for_test("f1"),

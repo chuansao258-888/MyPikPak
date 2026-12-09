@@ -1,3 +1,4 @@
+pub mod api_diag;
 pub mod auth;
 pub mod http_port;
 pub mod identity;

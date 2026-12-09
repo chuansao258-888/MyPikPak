@@ -217,12 +217,19 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         &self,
         request: ApiRequest,
     ) -> Result<ApiResponse, (DomainError, Option<WireError>)> {
+        // DIAG-2: one redacted timing line per read (guard records on drop).
+        let mut diag = ReadDiag::new(&request);
         let mut delay = RETRY_INITIAL_DELAY_MS;
         for attempt in 0..MAX_READ_ATTEMPTS {
+            diag.attempts = attempt + 1;
             let response = match self.transport.send(request.clone()).await {
-                Ok(response) => response,
+                Ok(response) => {
+                    diag.status = Some(response.status);
+                    response
+                }
                 Err(_) if attempt + 1 < MAX_READ_ATTEMPTS => {
-                    self.sleeper.sleep(jittered_delay(delay, attempt)).await;
+                    diag.timed(self.sleeper.sleep(jittered_delay(delay, attempt)))
+                        .await;
                     delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
                     continue;
                 }
@@ -242,7 +249,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 .get(RETRY_AFTER_MS_FIELD)
                 .and_then(Value::as_u64)
                 .unwrap_or_default();
-            self.sleeper.sleep(delay.max(retry_after)).await;
+            diag.timed(self.sleeper.sleep(delay.max(retry_after))).await;
             delay = (delay * 2).min(RETRY_MAX_DELAY_MS);
         }
         Err((DomainError::NetworkFailed, None))
@@ -314,7 +321,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         add_query(&mut query, "parent_id", parent);
         add_query(&mut query, "limit", limit.to_string());
         add_query(&mut query, "filters", filter_json);
-        add_query(&mut query, "thumbnail_size", "SIZE_SMALL");
+        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
         if let Some(token) = cursor {
             add_query(&mut query, "page_token", token);
         }
@@ -365,7 +372,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         for id in ids {
             add_query(&mut query, "ids", &id.0);
         }
-        add_query(&mut query, "thumbnail_size", "SIZE_SMALL");
+        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
         let response = self
             .read(request("GET", "/drive/v1/files:batchGet", query, None))
             .await?;
@@ -458,6 +465,54 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
             })
         })
         .await
+    }
+}
+
+/// DIAG-2: the redacted timing record of one `read_detailed` call; the line is
+/// written to `api_diag` when the call returns, on every exit path.
+struct ReadDiag {
+    method: String,
+    path: String,
+    started: std::time::Instant,
+    attempts: u8,
+    backoff_ms: u64,
+    /// `None` while no response has arrived, so the line says `neterr`.
+    status: Option<u16>,
+}
+
+impl ReadDiag {
+    fn new(request: &ApiRequest) -> Self {
+        Self {
+            method: request.method.clone(),
+            path: request.path.clone(),
+            started: std::time::Instant::now(),
+            attempts: 0,
+            backoff_ms: 0,
+            status: None,
+        }
+    }
+
+    /// Awaits one retry sleep, billing its wall time to `backoff_ms`.
+    async fn timed(&mut self, wait: impl Future) {
+        let started = std::time::Instant::now();
+        wait.await;
+        self.backoff_ms = self
+            .backoff_ms
+            .saturating_add(started.elapsed().as_millis() as u64);
+    }
+}
+
+impl Drop for ReadDiag {
+    fn drop(&mut self) {
+        crate::api_diag::record(format!(
+            "api method={} path={} status={} attempts={} backoff_ms={} elapsed_ms={}",
+            self.method,
+            self.path,
+            self.status.map_or("neterr".to_owned(), |s| s.to_string()),
+            self.attempts,
+            self.backoff_ms,
+            self.started.elapsed().as_millis(),
+        ));
     }
 }
 

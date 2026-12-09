@@ -249,6 +249,9 @@ pub struct ThumbnailService {
     /// THC-B12: persisted signed links; used to clear an account's rows
     /// (THC-B07, logout). Harvesting and reads stay on the provider side.
     link_store: Option<Arc<dyn ThumbnailLinkStore>>,
+    /// DIAG-2: optional redacted phase-timing sink (the desktop host wires it to
+    /// its file logger; core has no logger of its own).
+    diag: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 impl ThumbnailService {
@@ -290,7 +293,16 @@ impl ThumbnailService {
             link_prepares: Arc::new(Mutex::new(HashMap::new())),
             next_prepare_ticket: AtomicU64::new(1),
             link_store: None,
+            diag: None,
         }
+    }
+
+    /// DIAG-2: installs the redacted phase-timing sink (one line per background
+    /// prepare and per fetch that reaches the remote). Without it the service
+    /// measures nothing.
+    pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self {
+        self.diag = Some(sink);
+        self
     }
 
     pub fn has_remote(&self) -> bool {
@@ -378,6 +390,7 @@ impl ThumbnailService {
         let account_id = account.clone();
         let ids: Vec<String> = own.iter().map(|(id, _)| id.clone()).collect();
         let registry = Arc::clone(&self.link_prepares);
+        let diag = self.diag.clone();
         tokio::spawn(async move {
             let _guard = PrepareGuard {
                 registry,
@@ -386,6 +399,9 @@ impl ThumbnailService {
                 ids,
                 tx,
             };
+            // DIAG-2: phase 1 (re-probe memory, one batched blocking disk probe)
+            // and phase 2 (the DRV-05 batch) are timed separately.
+            let probed = tokio::time::Instant::now();
             // Phase 1: re-probe memory (a fetch may have filled entries since
             // registration), then one batched blocking disk probe.
             let live: Vec<(String, Option<String>)> = {
@@ -421,15 +437,30 @@ impl ThumbnailService {
                 }
                 None => live.iter().map(|(id, _)| id.clone()).collect(),
             };
+            let probe_ms = probed.elapsed().as_millis();
             let miss_set: Arc<HashSet<String>> = Arc::new(misses.iter().cloned().collect());
             _guard.tx_send(Some(Arc::clone(&miss_set)));
             // Phase 2: batch refresh; errors never propagate — an unresolved
             // id self-refreshes in the provider on fetch (THC-B13).
+            let refreshed = tokio::time::Instant::now();
+            let mut refresh = "ok".to_owned();
             if !misses.is_empty() {
                 let entry_ids: Vec<EntryId> = misses.iter().map(|id| EntryId(id.clone())).collect();
-                let _ = remote
+                if let Err(error) = remote
                     .refresh_thumbnail_links(&account_id, &entry_ids)
-                    .await;
+                    .await
+                {
+                    refresh = format!("err:{error:?}");
+                }
+            }
+            if let Some(sink) = &diag {
+                sink(format!(
+                    "thumb prepare ids={} misses={} probe_ms={} refresh_ms={} refresh={refresh}",
+                    _guard.ids.len(),
+                    misses.len(),
+                    probe_ms,
+                    refreshed.elapsed().as_millis(),
+                ));
             }
         });
         Ok(account)
@@ -528,11 +559,13 @@ impl ThumbnailService {
             .unwrap()
             .get(&(account.clone(), entry_id.0.clone()))
             .map(|(_, rx)| rx.clone());
+        let prepared = tokio::time::Instant::now();
         if let Some(rx) = ticket
             && wait_for_prepare(rx, entry_id.0.clone(), &cancel).await
         {
             return Err(DomainError::Cancelled);
         }
+        let wait_prepare_ms = prepared.elapsed().as_millis();
 
         // TL-PR-3: the foreground gate is entered only once real fetch work
         // starts, after the prepare wait.
@@ -542,6 +575,7 @@ impl ThumbnailService {
         // reaches the CDN (perf_l08), so tiles scrolled past off-screen do not
         // start network work.
         let sem = Arc::clone(&self.semaphore);
+        let permitted = tokio::time::Instant::now();
         let permit = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(DomainError::Cancelled),
@@ -549,6 +583,7 @@ impl ThumbnailService {
                 acquired.map_err(|_| DomainError::Cancelled)?
             }
         };
+        let permit_wait_ms = permitted.elapsed().as_millis();
 
         if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {
             return Ok(hit.as_ref().to_vec());
@@ -568,8 +603,13 @@ impl ThumbnailService {
         let entry = entry_id.clone();
         let modified = modified_key.clone();
         let remote_owned = Arc::clone(remote);
+        let diag = self.diag.clone();
         let (tx, rx) = oneshot::channel();
         tokio::spawn(async move {
+            // DIAG-2: the waits are the caller's, the remote leg and its
+            // outcome are measured here, so the line appears even when the
+            // caller scrolled away and cancelled while the fetch ran.
+            let remote_started = tokio::time::Instant::now();
             let result = match remote_owned.thumbnail_bytes(&account, &entry).await {
                 Ok(bytes) => {
                     if !bytes.is_empty() {
@@ -598,6 +638,16 @@ impl ThumbnailService {
                 }
                 Err(error) => Err(error),
             };
+            if let Some(sink) = &diag {
+                sink(format!(
+                    "thumb fetch wait_prepare_ms={wait_prepare_ms} permit_wait_ms={permit_wait_ms} remote_ms={} outcome={}",
+                    remote_started.elapsed().as_millis(),
+                    match &result {
+                        Ok(_) => "ok".to_owned(),
+                        Err(error) => format!("err:{error:?}"),
+                    },
+                ));
+            }
             drop(permit);
             let _ = tx.send(result);
         });

@@ -180,7 +180,11 @@ impl AppState {
             )
             .with_foreground_gate(foreground_gate.clone())
             // THC-B12: lets clear_account (THC-B07) and logout drop the rows.
-            .with_link_store(thumbnail_link_store),
+            .with_link_store(thumbnail_link_store)
+            // DIAG-2: prepare/fetch phase timings go to the rolling log at Debug.
+            .with_diag(Arc::new(|line| {
+                crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "thumb", &line)
+            })),
         );
         let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);
         let (playback, play_history, feedback_hub, mpv_controller) =
