@@ -2,7 +2,7 @@
 .mp-share-create { height: min(419.6px, calc(100vh - 32px)); }
 .mp-share-success { height: min(470.6px, calc(100vh - 32px)); }
 .mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
-.mp-share-details { left: clamp(0px, calc((100vw - 1000px) / 2), 126px); height: min(623.6px, calc(100vh - 32px)); }
+.mp-share-details { height: min(623.6px, calc(100vh - 32px)); }
 .mp-share-revoke { width: min(620px, calc(100vw - 32px)); height: min(266.6px, calc(100vh - 32px)); }
 .mp-share-dialog .mp-dialog-footer { min-height: 77px; }
 .mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: 14px; padding-inline: 28px 48px; }

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { chooseExpiration, openM6, sharesNav } from "./m6-helpers";
+import { expectDialogCentred } from "./helpers/dialog";
 
 test("fb_1a_no_item_count_under_titles; list, details edit and renewed revoke confirmation", async ({ page }) => {
   await openM6(page, "reconfirm");
@@ -17,12 +18,14 @@ test("fb_1a_no_item_count_under_titles; list, details edit and renewed revoke co
   await expect(name).toHaveAttribute("aria-pressed", "true");
   await name.click();
   const detail = page.getByRole("dialog", { name: "分享详情" });
+  await expectDialogCentred(page, detail);
   await chooseExpiration(page, detail, "14天");
   await detail.getByRole("button", { name: "保存有效期" }).click();
   await expect(detail.getByRole("combobox", { name: "有效期" })).toHaveText("14 天");
   await expect(detail.getByText("已更新有效期")).toBeVisible();
   await detail.getByRole("button", { name: "取消分享" }).click();
   const confirm = page.getByRole("dialog", { name: "撤销这个分享？" });
+  await expectDialogCentred(page, confirm);
   await expect(confirm.getByText("撤销后原链接失效；源文件不受影响。")).toBeVisible();
   await confirm.getByRole("button", { name: "确认撤销" }).click();
   await expect(confirm.getByText("撤销确认已失效，请重新确认。")).toBeVisible();

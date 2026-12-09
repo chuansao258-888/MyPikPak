@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectDialogCentred } from "./helpers/dialog";
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -68,6 +69,7 @@ for (const vp of VIEWPORTS) {
     await openSettings(page, vp);
     const dialog = page.getByRole("dialog", { name: "设置" });
     await expect(dialog).toBeVisible();
+    await expectDialogCentred(page, dialog);
 
     const orderGlobal = dialog.getByRole("radio", { name: "全部文件夹使用相同的排序" });
     const viewGlobal = dialog.getByRole("radio", { name: "全部文件夹使用相同的视图模式" });

@@ -1,0 +1,79 @@
+[
+  {
+    "file": "features/account/AccountDialog.tsx",
+    "instance": "AccountDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/account/dialogs/QuotaDialog.tsx",
+    "instance": "QuotaDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/archive/dialogs/ArchivePasswordDialog.tsx",
+    "instance": "ArchivePasswordDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "stage-i §2.5: archive password keeps shared Dialog header ✕ (single aria-label 关闭)"
+  },
+  {
+    "file": "features/batch-rename/BatchRenameDialog.tsx",
+    "instance": "BatchRenameDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
+    "instance": "CloudCreateDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "stage-i §2.5: CloudCreate keeps shared Dialog header ✕ (single aria-label 关闭)"
+  },
+  {
+    "file": "features/files/DriveDetails.tsx",
+    "instance": "DriveDetails",
+    "close": "header ✕",
+    "via": "native close button",
+    "ruling": "stage-i §2.5: native dialog keeps its existing header ✕ and ✕ first focus"
+  },
+  {
+    "file": "features/settings/SettingsModal.tsx",
+    "instance": "SettingsModal",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/transfers/dialogs/DownloadConfirmDialog.tsx",
+    "instance": "DownloadConfirmDialog",
+    "close": "header ✕",
+    "via": "native close button",
+    "ruling": "stage-i §2.5: download confirm keeps header ✕ and ✕ first focus"
+  },
+  {
+    "file": "features/transfers/dialogs/TransferDeleteDialog.tsx",
+    "instance": "TransferDeleteDialog",
+    "close": "header ✕",
+    "via": "native close button",
+    "ruling": "stage-i §2.5: upload and download transfer-delete keep header ✕"
+  },
+  {
+    "file": "features/trash/dialogs/TrashConfirmDialog.tsx",
+    "instance": "TrashConfirmDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "UI-R31 deviation: §2.5 gives short confirms no ✕, but code passes title so the shared Dialog renders one; frozen baseline 2026-12-10, may only lose the ✕"
+  },
+  {
+    "file": "features/uploads/dialogs/UploadConfirmDialog.tsx",
+    "instance": "UploadConfirmDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "stage-i §2.5: UploadConfirm keeps shared Dialog header ✕ (single aria-label 关闭)"
+  }
+]

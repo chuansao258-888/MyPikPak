@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expectDialogCentred } from "./helpers/dialog";
 
 async function signIn(page: Page, scenario = "normal", width = 1440) {
   await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
@@ -52,6 +53,7 @@ test("select, choose a destination, pause, resume, and remove the completed reco
   await trigger.focus();
   await trigger.press("Enter");
   const dialog = page.getByRole("dialog", { name: "下载到 PC" });
+  await expectDialogCentred(page, dialog);
   await expect(dialog.getByRole("status")).toHaveText("下载");
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -70,6 +72,7 @@ test("select, choose a destination, pause, resume, and remove the completed reco
   await expect(row).toHaveAttribute("data-state", "completed");
   await openRemoveMenu(page, row);
   const removal = page.getByRole("dialog", { name: "移除下载记录" });
+  await expectDialogCentred(page, removal);
   await expect(removal.getByRole("checkbox")).not.toBeChecked();
   await removal.getByRole("button", { name: "仅移除记录" }).click();
   await expect(page.getByText("暂无已完成的下载")).toBeVisible();

@@ -1,0 +1,1871 @@
+[
+  {
+    "file": "components/styles/components/chips.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/chips.css",
+    "pattern": "rgba(255, 255, 255, 0.75)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "pattern": "#000",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 6
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "pattern": "rgb(255 255 255 / 60%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "pattern": "rgb(255 255 255 / 90.98%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "#c9d1db",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "blur(18px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 4
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "blur(8px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgb(25 42 65 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgb(25 42 65 / 32%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgb(26 26 26 / 32%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(0, 122, 255, 0.18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(15, 23, 42, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(15, 23, 42, 0.24)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(204, 51, 48, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(255, 255, 255, 0.03)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(255, 255, 255, 0.46)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "pattern": "rgba(81, 106, 129, 0.2)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "#000",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "#174c87",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "#c27a00",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgb(19 51 79 / 7.733%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgb(50 79 104 / 8.188%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(0, 122, 255, 0.1)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(0, 122, 255, 0.55)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(15, 23, 42, 0.05)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(15, 23, 42, 0.35)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "pattern": "rgba(255, 255, 255, 0.9)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "pattern": "rgb(255 255 255 / 28%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "pattern": "rgb(255 255 255 / 9.41%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "pattern": "rgba(15, 23, 42, 0.04)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/menu.css",
+    "pattern": "rgb(248 249 252 / 96%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "pattern": "#3c3c435c",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "pattern": "#fff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "pattern": "rgb(255 255 255 / 28%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/radio.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/segmented.css",
+    "pattern": "rgb(255 255 255 / 60%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/segmented.css",
+    "pattern": "rgb(255 255 255 / 90.98%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/segmented.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "pattern": "#c9d1db",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "pattern": "rgba(0, 122, 255, 0.18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "pattern": "rgba(15, 23, 42, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "pattern": "#fff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "pattern": "rgb(0 0 0 / 28%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "pattern": "rgb(0 0 0 / 55%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "pattern": "rgb(20 32 48 / 8%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "pattern": "rgb(255 255 255 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#004c9e",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#0058b8",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#0066cc",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#1a7a50",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#1d2430",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#1f7fa3",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#1f8a5b",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#202124",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#2e7d55",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#4f5bb0",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#5f6b7a",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#6b5bd6",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#932522",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#a2651a",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#b02b28",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#b52d29",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#c2523b",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#cc33301f",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#d7dee8",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#e2e7ef",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#e3f1f6",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#e4f2ea",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#e8f3fd",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#eaecf8",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#eceafb",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#edf0f4",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#edf0f5",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#eef1f4",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#f4f6f9",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#f6efe3",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#f6f8fa",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#f8fafc",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#fbede8",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#fff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 10
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgb(234 244 251 / max(0.30, min(0.98, calc(1 * var(--glass-alpha-scale)))))",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgb(246 248 251 / var(--glass-el-alpha))",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))))",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgb(255 255 255 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))))",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgb(255 255 255 / var(--glass-alpha))",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 4
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 41, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.05)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.07)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.1)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 42, 0.18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(15, 23, 43, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.52)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.62)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.72)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.78)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.8)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.82)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0.9)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "pattern": "rgba(255, 255, 255, 0)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "#000",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "#5aa9ff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "#7c6cf0",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "#fff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgb(255 255 255 / 55%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgb(255 255 255 / 70%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgb(255 255 255 / 75%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgb(64 84 98 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgba(0, 122, 255, 0.1)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgba(0, 122, 255, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "pattern": "#c9d1db",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 4
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "pattern": "rgba(0, 0, 0, 0.22)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "pattern": "rgba(120, 120, 128, 0.24)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "pattern": "rgba(15, 23, 42, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "pattern": "#1f8a5b",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "pattern": "rgba(0, 122, 255, 0.1)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "pattern": "rgba(204, 51, 48, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "pattern": "rgba(31, 138, 91, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/toggle.css",
+    "pattern": "#d0d7e2",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/components/toggle.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toggle.css",
+    "pattern": "rgba(0, 0, 0, 0.22)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toggle.css",
+    "pattern": "rgba(120, 120, 128, 0.24)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "pattern": "#000",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 4
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "pattern": "#f6f8fa",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/components/wallpaper-tile.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/components/wallpaper-tile.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "pattern": "rgba(15, 23, 42, 0.1)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "blur(15px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "blur(6px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(0, 113, 227, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(16, 19, 31, 0.66)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(24, 32, 54, 0)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(245, 246, 248, 0.72)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(245, 246, 248, 0.82)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.10)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.92)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(39, 132, 72, 0.90)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(8, 10, 18, 0.55)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(8, 10, 18, 0.92)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(8, 10, 18, 0)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "pattern": "rgba(88, 148, 255, 0.34)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "#000",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 8
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "#e6e9ee",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "blur(18px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "blur(64px)",
+    "reason": "poster glow halo under glass (UI-R67c)",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "rgba(0, 0, 0, .35)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "rgba(0, 40, 90, .35)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "rgba(15, 23, 42, .18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "rgba(15, 23, 42, .28)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "pattern": "rgba(15, 23, 42, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "pattern": "#1f8a5b",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "pattern": "rgb(0 0 0 / 35%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "pattern": "rgb(0 0 0 / 6%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "pattern": "rgb(0 0 0 / 62%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "pattern": "rgb(15 23 42 / 8%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "pattern": "rgb(250 250 250 / 96%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "pattern": "rgb(255 255 255 / 82%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/login.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "blur(8px)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgb(255 255 255 / 28%)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(0, 0, 0, 0.35)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(12, 16, 22, 0.62)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(15, 23, 42, 0.1)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(15, 23, 42, 0.2)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(15, 23, 42, 0.58)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(255, 255, 255, 0.16)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(255, 255, 255, 0.18)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(255, 255, 255, 0.28)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "pattern": "rgba(255, 255, 255, 0.9)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "pattern": "rgba(15, 23, 42, 0.05)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "pattern": "rgba(15, 23, 42, 0.1)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 4
+  },
+  {
+    "file": "components/styles/features/shares.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/shares.css",
+    "pattern": "rgb(19 51 79 / 7.733%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/shares.css",
+    "pattern": "rgba(204, 51, 48, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "pattern": "rgba(0, 122, 255, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "pattern": "rgba(15, 23, 42, 0.07)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "pattern": "rgba(204, 51, 48, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 3
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/trash.css",
+    "pattern": "rgb(64 84 98 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/trash.css",
+    "pattern": "rgba(0, 122, 255, 0.16)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/trash.css",
+    "pattern": "rgba(204, 51, 48, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.1)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.12)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.14)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.72)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "blur(28px)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "blur(44px)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(0, 122, 255, 0.36)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(12, 16, 22, 0.86)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(15, 23, 42, 0.16)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(20, 24, 32, 0.55)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(20, 24, 32, 0.78)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(20, 24, 32, 0.92)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(246, 248, 251, 0.8)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.1)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.14)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.16)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.22)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.3)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  },
+  {
+    "file": "features/archive/archive.css",
+    "pattern": "rgba(15, 23, 42, 0.035)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/archive/archive.css",
+    "pattern": "rgba(39, 132, 72, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "pattern": "rgba(255, 255, 255, 0.35)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "rgba(0, 0, 0, .18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "rgba(0, 0, 0, .32)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "rgba(0, 122, 255, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "rgba(15, 23, 42, 0.05)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "rgba(15, 23, 42, 0.055)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "features/collections/collections.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "pattern": "rgba(15, 23, 42, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "pattern": "rgba(255, 255, 255, 0.9)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "pattern": "rgba(255, 255, 255, 0.94)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgb(142 142 147 / 90%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgb(170 179 190 / 60%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgb(244 246 248 / 90%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgb(89 89 89 / 35%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgb(89 89 89 / 50%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgba(0, 122, 255, 0.16)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgba(0, 122, 255, 0.18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgba(255, 255, 255, 0.75)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/search/search.css",
+    "pattern": "rgba(255, 255, 255, 0.84)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(0 122 255 / 12%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(0 122 255 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(0 122 255 / 8%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(127 127 127 / 25%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(127 127 127 / 40%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(255 255 255 / 50%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(255 255 255 / 9.41%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(64 84 98 / 8%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgba(15, 23, 42, 0.04)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  }
+]
