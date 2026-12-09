@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use futures_util::StreamExt as _;
 use mypikpak_core::drive::{DriveFuture, ThumbnailContentRemote};
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
@@ -6,8 +9,10 @@ use crate::ops::drive_read::{OP_BATCH_GET, PikPakDrive};
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
 
 const BATCH_GET_MAX_IDS: usize = 50;
+/// THC-B14: batchGet chunks of one refresh run up to 4 at a time.
+const REFRESH_CHUNK_CONCURRENCY: usize = 4;
 const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
-const EXPIRY_SKEW_SECS: u64 = 5;
+pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
 
 // diag/thumb-fetch: a transient content-plane fetch (connection reset / read
 // timeout under a load burst) surfaces as `NetworkFailed`. Unlike an expired
@@ -42,7 +47,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         account: &AccountScope,
         entry_ids: &[EntryId],
     ) -> Result<(), DomainError> {
-        let missing: Vec<EntryId> = entry_ids
+        let mut missing: Vec<EntryId> = entry_ids
             .iter()
             .filter(|id| {
                 !id.0.trim().is_empty() && self.valid_thumbnail_url(account, &id.0).is_none()
@@ -52,12 +57,67 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         if missing.is_empty() {
             return Ok(());
         }
-        for chunk in missing.chunks(BATCH_GET_MAX_IDS) {
-            let (files, rejected) = self.client.batch_get_rows(chunk).await?;
-            self.row_skips.record(OP_BATCH_GET, &rejected);
-            self.harvest_thumbnail_links(account, &files);
+        // THC-B12: consult the persisted links before DRV-05. One blocking
+        // load (read pool); a load error is treated as all-missing.
+        // TL-PR-8: rows must be fresher than now + skew; memory is seeded
+        // with the stored expiry.
+        if let Some(store) = self.link_store.as_ref().map(Arc::clone) {
+            let ids: Vec<String> = missing.iter().map(|id| id.0.clone()).collect();
+            let account_id = account.clone();
+            let now = self.clock.now_secs().saturating_add(EXPIRY_SKEW_SECS);
+            if let Ok(Ok(rows)) =
+                tokio::task::spawn_blocking(move || store.load(&account_id, &ids, now)).await
+            {
+                let mut cache = self.thumbnail_links.lock().unwrap();
+                for row in rows {
+                    self.remember_link(
+                        &mut cache,
+                        account,
+                        &row.entry_id,
+                        &row.url,
+                        Some(row.expires_at.to_string()),
+                    );
+                }
+            }
+            missing.retain(|id| self.valid_thumbnail_url(account, &id.0).is_none());
+            if missing.is_empty() {
+                return Ok(());
+            }
         }
-        Ok(())
+        // THC-B14: the 50-id chunks run up to 4 at a time, each harvested as
+        // it lands. (Owned chunks: a slice-borrowing map closure is not
+        // general enough for `buffer_unordered`'s HRTB.)
+        let chunks: Vec<Vec<EntryId>> = missing
+            .chunks(BATCH_GET_MAX_IDS)
+            .map(<[EntryId]>::to_vec)
+            .collect();
+        let results: Vec<Result<(), DomainError>> =
+            futures_util::stream::iter(chunks.into_iter().map(|chunk| async move {
+                match self.client.batch_get_rows(&chunk).await {
+                    Ok((files, rejected)) => {
+                        self.row_skips.record(OP_BATCH_GET, &rejected);
+                        self.harvest_thumbnail_links(account, &files, true);
+                        Ok(())
+                    }
+                    Err(error) => Err(error),
+                }
+            }))
+            .buffer_unordered(REFRESH_CHUNK_CONCURRENCY)
+            .collect()
+            .await;
+        // Error precedence: a session or auth break wins over any chunk error.
+        let mut first_other: Option<DomainError> = None;
+        for result in results {
+            if let Err(error) = result {
+                if matches!(error, DomainError::SessionChanged | DomainError::AuthDenied) {
+                    return Err(error);
+                }
+                if first_other.is_none() {
+                    first_other = Some(error);
+                }
+            }
+        }
+        first_other.map_or(Ok(()), Err)
     }
 
     async fn fetch_thumbnail_bytes_once(
@@ -171,5 +231,17 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         entry_ids: &'a [EntryId],
     ) -> DriveFuture<'a, ()> {
         Box::pin(async move { self.refresh_missing_links(account, entry_ids).await })
+    }
+
+    /// THC-B12 (TL-PR-10): logout / cache clear drops the account's harvested
+    /// links in memory and on disk (the store bumps its write epoch first).
+    fn clear_links(&self, account: &AccountScope) {
+        self.thumbnail_links
+            .lock()
+            .unwrap()
+            .retain(|(acct, _), _| acct != account);
+        if let Some(store) = &self.link_store {
+            let _ = store.clear_account(account);
+        }
     }
 }

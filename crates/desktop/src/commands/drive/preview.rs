@@ -65,11 +65,22 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
     if !state.thumbnails.has_remote() {
         return Ok(Vec::new());
     }
+    // TL-PR-9: one call registers at most 500 tickets; the excess is ignored.
+    const HANDLES_MAX_ENTRIES: usize = 500;
+    let dropped = input.entries.len().saturating_sub(HANDLES_MAX_ENTRIES);
     let items: Vec<(EntryId, Option<String>)> = input
         .entries
         .iter()
+        .take(HANDLES_MAX_ENTRIES)
         .map(|item| (EntryId(item.entry_id.clone()), item.modified_at.clone()))
         .collect();
+    if dropped > 0 {
+        crate::wiring::diag_log(
+            crate::wiring::DiagLogLevel::Warn,
+            "thumb",
+            &format!("handles_capped dropped={dropped} max={HANDLES_MAX_ENTRIES}"),
+        );
+    }
     let requested = items.len();
     let account = state
         .thumbnails

@@ -355,6 +355,9 @@ pub fn build_real_state(
         },
         wallpaper_store: None,
         subtitle_choice_store: Some(db.clone()),
+        thumbnail_link_store: Some(
+            db.clone() as Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>
+        ),
         viewer_windows: None,
         subtitle_picker: None,
         data_dir: None,

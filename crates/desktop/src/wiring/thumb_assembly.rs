@@ -26,6 +26,7 @@ impl AppState {
         drive: Arc<dyn DriveRemote>,
         thumbnail_remote: Option<Arc<dyn ThumbnailContentRemote>>,
         thumbnail_data_dir: Option<PathBuf>,
+        thumbnail_link_store: Option<Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>>,
     ) -> Result<Self, CatalogError> {
         Self::with_all_services(
             instance,
@@ -62,6 +63,7 @@ impl AppState {
                 pin_store: None,
                 collection_store: None,
                 thumbnail_remote,
+                thumbnail_link_store,
                 thumbnail_data_dir,
             },
         )

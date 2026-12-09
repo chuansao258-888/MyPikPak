@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex,
@@ -28,6 +28,7 @@ mod rows;
 mod search;
 mod staging_cleanup;
 mod subtitle_choice;
+mod thumbnail_links;
 mod transfers;
 mod uploads;
 mod vacuum;
@@ -234,6 +235,10 @@ pub struct SqliteTransferStore {
     idle_checkpoint_ms: Arc<AtomicU64>,
     idle_checkpoint_attempts: Arc<AtomicU64>,
     compact_after_clear_count: Arc<AtomicU64>,
+    /// THC-B12 / TL-PR-1: per-account write epoch. `clear_account` bumps it
+    /// before enqueuing its delete so a write-behind batch captured earlier is
+    /// dropped inside the writer job instead of resurrecting cleared links.
+    thumbnail_link_epochs: Arc<Mutex<HashMap<String, u64>>>,
 }
 
 impl Drop for SqliteTransferStore {
@@ -385,6 +390,7 @@ impl SqliteTransferStore {
             idle_checkpoint_ms,
             idle_checkpoint_attempts,
             compact_after_clear_count: Arc::new(AtomicU64::new(0)),
+            thumbnail_link_epochs: Arc::new(Mutex::new(HashMap::new())),
         };
         // Resume any retiring/failed-entry cleanup left over from a prior run.
         store.notify_purge();

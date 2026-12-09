@@ -96,7 +96,9 @@ pub fn build_pikpak_state_with_catalog(
     let drive = Arc::new(
         PikPakDrive::new(api.clone())
             .with_local_offset(Arc::new(PikPakLocalOffset))
-            .with_content(ports.content.clone()),
+            .with_content(ports.content.clone())
+            // THC-B12: harvest-persist and store read-through (plan A).
+            .with_link_store(host.thumbnail_link_store.clone()),
     );
     let download = Arc::new(PikPakDownload::new(
         api.clone(),
@@ -179,6 +181,7 @@ pub fn build_pikpak_state_with_catalog(
         pin_store: host.pin_store,
         collection_store: host.collection_store,
         thumbnail_remote: Some(drive.clone()),
+        thumbnail_link_store: host.thumbnail_link_store,
         thumbnail_data_dir: host.data_dir,
     };
 

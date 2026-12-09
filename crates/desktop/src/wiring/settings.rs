@@ -473,6 +473,7 @@ impl super::state::AppState {
                 pin_store: None,
                 collection_store: None,
                 thumbnail_remote: None,
+                thumbnail_link_store: None,
                 thumbnail_data_dir: None,
             },
         )

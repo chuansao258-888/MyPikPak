@@ -100,6 +100,10 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 23,
         sql: include_str!("../migrations/0023_drop_redundant_indexes.sql"),
     },
+    Migration {
+        version: 24,
+        sql: include_str!("../migrations/0024_thumbnail_links.sql"),
+    },
 ];
 
 pub fn checksum(sql: &str) -> String {

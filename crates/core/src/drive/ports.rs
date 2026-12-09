@@ -38,6 +38,10 @@ pub trait ThumbnailContentRemote: Send + Sync {
     ) -> DriveFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
+
+    /// THC-B12 (TL-PR-10): drop every harvested/persisted link for the
+    /// account (logout, cache clear). Providers with no link memory no-op.
+    fn clear_links(&self, _account: &AccountScope) {}
 }
 
 pub trait DriveRemote: Send + Sync {

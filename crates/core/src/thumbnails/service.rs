@@ -1,20 +1,22 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use mypikpak_domain::{
     drive::EntryId, error::DomainError, session::AccountScope, time::parse_rfc3339_utc_ms,
 };
-use tokio::sync::{Notify, Semaphore, oneshot};
+use tokio::sync::{Notify, Semaphore, oneshot, watch};
 
 use crate::{
     capability::CapabilityService,
     drive::{LIST_OPERATION, ThumbnailContentRemote},
     session::SessionService,
+    thumbnails::link_store::ThumbnailLinkStore,
 };
 
 /// R59-F C1: cache keys store the modified time as UTC epoch milliseconds so
@@ -32,6 +34,16 @@ pub const THUMBNAIL_CONCURRENCY: usize = 32;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048;
 pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
+
+/// THC-B13 (TL-PR-7): the longest a fetch waits on a background link prepare
+/// before falling back to the provider's own single-id self-refresh.
+const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);
+
+/// One live background prepare: `(ticket, misses)`. The receiver carries
+/// `None` until phase 1 (mem+disk probe) published the miss set, and yields
+/// `Err(_)` (sender dropped) once the whole prepare settled.
+type PrepareTicket = (u64, watch::Receiver<Option<Arc<HashSet<String>>>>);
+type PrepareRegistry = Mutex<HashMap<(AccountScope, String), PrepareTicket>>;
 
 /// Persistent account-scoped thumbnail cache port (implemented in desktop/platform).
 pub trait ThumbnailCacheStore: Send + Sync {
@@ -230,6 +242,13 @@ pub struct ThumbnailService {
     semaphore: Arc<Semaphore>,
     active_tokens: Mutex<HashMap<(String, String), TokenRegistrations>>,
     next_token_registration: AtomicU64,
+    /// THC-B13: ids a background prepare currently owns (TL-PR-9: shared so
+    /// the spawned task's drop guard can retire its own ticket).
+    link_prepares: Arc<PrepareRegistry>,
+    next_prepare_ticket: AtomicU64,
+    /// THC-B12: persisted signed links; used to clear an account's rows
+    /// (THC-B07, logout). Harvesting and reads stay on the provider side.
+    link_store: Option<Arc<dyn ThumbnailLinkStore>>,
 }
 
 impl ThumbnailService {
@@ -268,6 +287,9 @@ impl ThumbnailService {
             semaphore: Arc::new(Semaphore::new(THUMBNAIL_CONCURRENCY)),
             active_tokens: Mutex::new(HashMap::new()),
             next_token_registration: AtomicU64::new(1),
+            link_prepares: Arc::new(Mutex::new(HashMap::new())),
+            next_prepare_ticket: AtomicU64::new(1),
+            link_store: None,
         }
     }
 
@@ -275,13 +297,21 @@ impl ThumbnailService {
         self.remote.is_some()
     }
 
+    pub fn with_link_store(mut self, store: Option<Arc<dyn ThumbnailLinkStore>>) -> Self {
+        self.link_store = store;
+        self
+    }
+
     pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self {
         self.foreground_gate = gate;
         self
     }
 
-    /// Pre-refreshes missing/expired thumbnail links in batch via DRV-05 for
-    /// entries that are not already cached in memory or on disk.
+    /// Registers a background link prepare for the entries that miss the
+    /// memory LRU and returns without awaiting any I/O (THC-B13): the spawned
+    /// task probes the disk, publishes its miss set, then refreshes those
+    /// links in batch via DRV-05. Fetches of registered ids wait on the
+    /// ticket instead of the caller.
     pub async fn prepare_batch(
         &self,
         expected_session_id: &str,
@@ -293,15 +323,16 @@ impl ThumbnailService {
                 .with_committed_account(expected_session_id, None, |_, account| {
                     Ok(AccountScope::from(account))
                 })?;
-        let Some(remote) = &self.remote else {
+        let Some(remote) = self.remote.as_ref().map(Arc::clone) else {
             return Ok(account);
         };
         // THC-B09a: memory is probed synchronously; the disk probe for the
-        // remaining candidates runs as one batch on a blocking worker.
+        // remaining candidates runs as one batch on a blocking worker inside
+        // the prepare task.
         let mut candidates: Vec<(EntryId, Option<String>)> = Vec::new();
         {
-            // The guard must end its lexical scope before the blocking probe's
-            // await (clippy `await_holding_lock` is lexical).
+            // The guard must end its lexical scope before any await
+            // (clippy `await_holding_lock` is lexical).
             let mut mem_cache = self.mem_cache.lock().unwrap();
             for (entry_id, modified_at) in items {
                 if entry_id.0.trim().is_empty() {
@@ -319,38 +350,88 @@ impl ThumbnailService {
                 candidates.push((entry_id.clone(), modified_key));
             }
         }
-        let misses = match self.disk_cache.as_ref().map(Arc::clone) {
-            Some(disk) => {
-                let account_id = account.clone();
-                let unreadable: Vec<EntryId> = candidates
-                    .iter()
-                    .map(|(entry_id, _)| entry_id.clone())
-                    .collect();
-                // A failed blocking probe proves nothing about the cache, so
-                // every candidate is treated as a miss and gets its link refreshed.
-                tokio::task::spawn_blocking(move || {
-                    candidates
-                        .into_iter()
-                        .filter(|(entry_id, modified_key)| {
-                            !disk.contains(&account_id, &entry_id.0, modified_key.as_deref())
-                        })
-                        .map(|(entry_id, _)| entry_id)
-                        .collect()
-                })
-                .await
-                .unwrap_or(unreadable)
-            }
-            None => candidates
-                .into_iter()
-                .map(|(entry_id, _)| entry_id)
-                .collect(),
-        };
-        if !misses.is_empty()
-            && let Err(error) = remote.refresh_thumbnail_links(&account, &misses).await
-            && matches!(error, DomainError::SessionChanged | DomainError::AuthDenied)
-        {
-            return Err(error);
+        if candidates.is_empty() {
+            return Ok(account);
         }
+        let ticket = self.next_prepare_ticket.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = watch::channel::<Option<Arc<HashSet<String>>>>(None);
+        let mut own: Vec<(String, Option<String>)> = Vec::with_capacity(candidates.len());
+        {
+            let mut prepares = self.link_prepares.lock().unwrap();
+            for (entry_id, modified_key) in candidates {
+                let key = (account.clone(), entry_id.0.clone());
+                // R2: an overlapping prepare already owns this id; the fetch
+                // waits on the first ticket instead of stacking a second one.
+                if prepares.contains_key(&key) {
+                    continue;
+                }
+                prepares.insert(key, (ticket, rx.clone()));
+                own.push((entry_id.0, modified_key));
+            }
+        }
+        if own.is_empty() {
+            return Ok(account);
+        }
+        drop(rx);
+        let disk = self.disk_cache.clone();
+        let mem_cache = Arc::clone(&self.mem_cache);
+        let account_id = account.clone();
+        let ids: Vec<String> = own.iter().map(|(id, _)| id.clone()).collect();
+        let registry = Arc::clone(&self.link_prepares);
+        tokio::spawn(async move {
+            let _guard = PrepareGuard {
+                registry,
+                account_id: account_id.clone(),
+                ticket,
+                ids,
+                tx,
+            };
+            // Phase 1: re-probe memory (a fetch may have filled entries since
+            // registration), then one batched blocking disk probe.
+            let live: Vec<(String, Option<String>)> = {
+                let mut mem_cache = mem_cache.lock().unwrap();
+                own.into_iter()
+                    .filter(|(entry_id, modified_key)| {
+                        mem_cache
+                            .get(&CacheKey {
+                                account_id: account_id.clone(),
+                                entry_id: entry_id.clone(),
+                                modified_at: modified_key.clone(),
+                            })
+                            .is_none()
+                    })
+                    .collect()
+            };
+            let misses: Vec<String> = match disk.as_ref().map(Arc::clone) {
+                Some(disk) => {
+                    let account_probe = account_id.clone();
+                    let all: Vec<String> = live.iter().map(|(id, _)| id.clone()).collect();
+                    // A failed blocking probe proves nothing about the cache,
+                    // so every candidate is treated as a miss.
+                    tokio::task::spawn_blocking(move || {
+                        live.into_iter()
+                            .filter(|(entry_id, modified_key)| {
+                                !disk.contains(&account_probe, entry_id, modified_key.as_deref())
+                            })
+                            .map(|(entry_id, _)| entry_id)
+                            .collect()
+                    })
+                    .await
+                    .unwrap_or(all)
+                }
+                None => live.iter().map(|(id, _)| id.clone()).collect(),
+            };
+            let miss_set: Arc<HashSet<String>> = Arc::new(misses.iter().cloned().collect());
+            _guard.tx_send(Some(Arc::clone(&miss_set)));
+            // Phase 2: batch refresh; errors never propagate — an unresolved
+            // id self-refreshes in the provider on fetch (THC-B13).
+            if !misses.is_empty() {
+                let entry_ids: Vec<EntryId> = misses.iter().map(|id| EntryId(id.clone())).collect();
+                let _ = remote
+                    .refresh_thumbnail_links(&account_id, &entry_ids)
+                    .await;
+            }
+        });
         Ok(account)
     }
 
@@ -380,7 +461,6 @@ impl ThumbnailService {
         modified_at: Option<&str>,
         external_cancel: Option<&ThumbnailCancelToken>,
     ) -> Result<Vec<u8>, DomainError> {
-        let _fg = self.foreground_gate.enter();
         if entry_id.0.trim().is_empty() {
             return Err(DomainError::InvalidInput);
         }
@@ -436,6 +516,27 @@ impl ThumbnailService {
             entry_id: entry_id.0.clone(),
             registration,
         };
+
+        // THC-B13 (TL-PR-7): if a background prepare owns this id's link
+        // resolution, wait on its ticket — outside the foreground gate and
+        // without a concurrency permit. Ids outside the published misses go
+        // at once (they self-refresh in the provider if evicted meanwhile);
+        // a settled, dropped or 10 s-timed-out prepare also continues.
+        let ticket = self
+            .link_prepares
+            .lock()
+            .unwrap()
+            .get(&(account.clone(), entry_id.0.clone()))
+            .map(|(_, rx)| rx.clone());
+        if let Some(rx) = ticket
+            && wait_for_prepare(rx, entry_id.0.clone(), &cancel).await
+        {
+            return Err(DomainError::Cancelled);
+        }
+
+        // TL-PR-3: the foreground gate is entered only once real fetch work
+        // starts, after the prepare wait.
+        let _fg = self.foreground_gate.enter();
 
         // Bounded queue: a request cancelled before it obtains a permit never
         // reaches the CDN (perf_l08), so tiles scrolled past off-screen do not
@@ -530,7 +631,7 @@ impl ThumbnailService {
     }
 
     /// In-memory half of a cache clear: drop the LRU rows and retire the
-    /// account's in-flight requests.
+    /// account's in-flight requests and background prepares.
     fn clear_account_memory(&self, account_id: &str) {
         self.mem_cache.lock().unwrap().clear_account(account_id);
         {
@@ -548,10 +649,55 @@ impl ThumbnailService {
                 }
             }
         }
+        // THC-B13: forget the account's tickets; their tasks finish on their
+        // own, bounded by the fetch-side wait.
+        self.link_prepares
+            .lock()
+            .unwrap()
+            .retain(|(acct, _), _| acct != account_id);
+    }
+
+    /// THC-B12 (TL-PR-10): logout half of the clear — drop the account's
+    /// prepare tickets, the provider's harvested links and the persisted
+    /// rows. The store delete runs on the foreground writer (user action).
+    pub fn clear_links(&self, account_id: &str) {
+        self.link_prepares
+            .lock()
+            .unwrap()
+            .retain(|(acct, _), _| acct != account_id);
+        if let Some(remote) = &self.remote {
+            remote.clear_links(&account_id.to_owned());
+        }
+        if let Some(store) = &self.link_store {
+            let _ = store.clear_account(account_id);
+        }
+    }
+
+    /// THC-B09a: async variant of [`Self::clear_links`] for async callers
+    /// (logout, cache clear): the provider and store deletes are SQLite
+    /// writes, so they run on a blocking worker.
+    pub async fn clear_links_async(&self, account_id: &str) {
+        self.link_prepares
+            .lock()
+            .unwrap()
+            .retain(|(acct, _), _| acct != account_id);
+        let remote = self.remote.clone();
+        let store = self.link_store.clone();
+        let account = account_id.to_owned();
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Some(remote) = remote {
+                remote.clear_links(&account);
+            }
+            if let Some(store) = store {
+                let _ = store.clear_account(&account);
+            }
+        })
+        .await;
     }
 
     pub fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
         self.clear_account_memory(account_id);
+        self.clear_links(account_id);
         match &self.disk_cache {
             Some(disk) => disk.clear_account(account_id),
             None => Ok(0),
@@ -575,6 +721,7 @@ impl ThumbnailService {
             self.session
                 .with_committed_account(expected_session_id, None, |_, acct| Ok(acct.to_owned()))?;
         self.clear_account_memory(&account);
+        self.clear_links_async(&account).await;
         match self.disk_cache.as_ref().map(Arc::clone) {
             Some(disk) => {
                 let account_id = account.clone();
@@ -619,6 +766,35 @@ impl ThumbnailService {
             .map_or(0, |disk| disk.account_bytes(account_id))
     }
 
+    /// Test hook (TL-PR-6): wait until every live prepare ticket has settled
+    /// (its task finished and dropped the sender). Panics after 10 s so a
+    /// test can never hang (PK-008).
+    #[doc(hidden)]
+    pub async fn wait_prepares_idle_for_test(&self) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let pending: Vec<watch::Receiver<Option<Arc<HashSet<String>>>>> = self
+                .link_prepares
+                .lock()
+                .unwrap()
+                .values()
+                .map(|(_, rx)| rx.clone())
+                .collect();
+            if pending.is_empty() {
+                return;
+            }
+            for mut rx in pending {
+                loop {
+                    match tokio::time::timeout_at(deadline, rx.changed()).await {
+                        Err(_) => panic!("timed out waiting for background thumbnail prepares"),
+                        Ok(Err(_)) => break,
+                        Ok(Ok(())) => {}
+                    }
+                }
+            }
+        }
+    }
+
     /// THC-B10: registers one in-flight request and returns its unique
     /// registration id, so a finished request removes exactly itself.
     fn register_token(&self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken) -> u64 {
@@ -640,6 +816,69 @@ impl ThumbnailService {
             .unwrap()
             .get(&(account_id.to_owned(), entry_id.to_owned()))
             .map_or(0, Vec::len)
+    }
+}
+
+/// THC-B13 (TL-PR-7/9): the prepare task's ticket lives exactly as long as
+/// the task. On drop — success, error or panic — it removes only the map
+/// entries carrying its own ticket, then the sender goes with it and waiters
+/// learn the prepare settled.
+struct PrepareGuard {
+    registry: Arc<PrepareRegistry>,
+    account_id: AccountScope,
+    ticket: u64,
+    ids: Vec<String>,
+    tx: watch::Sender<Option<Arc<HashSet<String>>>>,
+}
+
+impl PrepareGuard {
+    fn tx_send(&self, value: Option<Arc<HashSet<String>>>) {
+        self.tx.send_replace(value);
+    }
+}
+
+impl Drop for PrepareGuard {
+    fn drop(&mut self) {
+        if let Ok(mut prepares) = self.registry.lock() {
+            for id in &self.ids {
+                let key = (self.account_id.clone(), id.clone());
+                if prepares
+                    .get(&key)
+                    .is_some_and(|(ticket, _)| *ticket == self.ticket)
+                {
+                    prepares.remove(&key);
+                }
+            }
+        }
+    }
+}
+
+/// THC-B13 (TL-PR-7): returns true only when the caller was cancelled.
+/// An id outside the published misses continues at once; a prepare that
+/// settled (sender dropped) or timed out (10 s) also continues — the
+/// provider fetch then self-refreshes the link.
+async fn wait_for_prepare(
+    mut rx: watch::Receiver<Option<Arc<HashSet<String>>>>,
+    entry: String,
+    cancel: &ThumbnailCancelToken,
+) -> bool {
+    let deadline = tokio::time::Instant::now() + PREPARE_WAIT_MAX;
+    loop {
+        match &*rx.borrow_and_update() {
+            None => {}
+            Some(misses) if !misses.contains(&entry) => return false,
+            Some(_) => {}
+        }
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return true,
+            changed = rx.changed() => {
+                if changed.is_err() {
+                    return false;
+                }
+            }
+            _ = tokio::time::sleep_until(deadline) => return false,
+        }
     }
 }
 

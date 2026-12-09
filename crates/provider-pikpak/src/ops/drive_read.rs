@@ -6,11 +6,12 @@ use std::{
 use mypikpak_core::{
     drive::DriveRemote,
     search::{AllPage, ChildPage, IndexedChild, ListedEntry, SearchFuture, SearchIndexSource},
+    thumbnails::{StoredThumbnailLink, ThumbnailLinkStore},
 };
 use mypikpak_domain::{
     drive::{
-        DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage, EntryId,
-        FolderCreateOutcome, RenameOutcome,
+        DriveEntryDetail, DriveFacet, DriveFacetQuery, DriveListQuery, DrivePage, EntryCategory,
+        EntryId, FolderCreateOutcome, RenameOutcome,
     },
     drive_sort::sort_entries,
     error::DomainError,
@@ -22,8 +23,19 @@ use crate::auth::{ClockSec, SystemClock};
 use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
 use crate::ops::row_skip::{RowSkips, entries_and_reasons};
 use crate::ops::share::{LocalOffset, UtcOffset};
+use crate::thumb_diag;
 use crate::transport::{ApiTransport, ContentTransport, SecretText, Sleeper, TokioSleeper};
+use crate::wire::file::category;
 use crate::wire::{FileWire, decode_detail_wire, decode_entry};
+
+/// THC-B12: store TTL for negative records (empty link), ruling TL-R3.
+pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = 3_600;
+/// THC-B12: store TTL for a link without a parseable `expire=` (TL-R3, TL-PR-8).
+pub(crate) const DEFAULT_LINK_TTL_SECS: u64 = 1_800;
+/// THL-A: per-account persisted-link cap; purge trims to 3/4 of it.
+pub(crate) const LINK_STORE_CAP: usize = 200_000;
+/// THL-A: the background purge runs at most once per 10 min per account.
+const LINK_PURGE_INTERVAL_SECS: u64 = 600;
 
 const DIRECTORY_FIRST_PAGE_SIZE: u32 = 100;
 const DIRECTORY_CONTINUATION_PAGE_SIZE: u32 = 500;
@@ -48,6 +60,10 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) content: Option<Arc<dyn ContentTransport>>,
     pub(crate) thumbnail_links: Mutex<HashMap<(AccountScope, String), CachedThumbnailLink>>,
     pub(crate) row_skips: RowSkips,
+    /// THC-B12: persisted signed links; `None` keeps the memory-only behaviour.
+    pub(crate) link_store: Option<Arc<dyn ThumbnailLinkStore>>,
+    /// THL-A: last background purge per account (≤ once per 10 min).
+    pub(crate) last_purge: Mutex<HashMap<AccountScope, u64>>,
 }
 
 pub(crate) struct CachedThumbnailLink {
@@ -64,6 +80,8 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             content: None,
             thumbnail_links: Mutex::new(HashMap::new()),
             row_skips: RowSkips::default(),
+            link_store: None,
+            last_purge: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -81,7 +99,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             content: None,
             thumbnail_links: Mutex::new(HashMap::new()),
             row_skips: RowSkips::default(),
+            link_store: None,
+            last_purge: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// THC-B12: attach the persisted-link store (wiring only).
+    pub fn with_link_store(mut self, store: Option<Arc<dyn ThumbnailLinkStore>>) -> Self {
+        self.link_store = store;
+        self
     }
 
     pub fn with_local_offset(mut self, local_offset: Arc<dyn LocalOffset>) -> Self {
@@ -94,31 +120,136 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         self
     }
 
-    pub(crate) fn harvest_thumbnail_links(&self, account: &AccountScope, files: &[FileWire]) {
+    pub(crate) fn remember_link(
+        &self,
+        cache: &mut HashMap<(AccountScope, String), CachedThumbnailLink>,
+        account: &AccountScope,
+        entry_id: &str,
+        url: &str,
+        expires_at: Option<String>,
+    ) {
         const LINK_CAP: usize = 2_048;
-        let mut cache = self.thumbnail_links.lock().unwrap();
-        for file in files {
-            let (Some(id), Some(url)) = (file.id.as_ref(), file.thumbnail_link.as_ref()) else {
-                continue;
-            };
-            let expires_at = url
-                .split(['?', '&'])
-                .find_map(|part| part.strip_prefix("expire="))
-                .map(str::to_owned);
-            let key = (account.clone(), id.clone());
-            if cache.len() >= LINK_CAP
-                && !cache.contains_key(&key)
-                && let Some(oldest) = cache.keys().next().cloned()
-            {
-                cache.remove(&oldest);
-            }
-            cache.insert(
-                key,
-                CachedThumbnailLink {
-                    url: SecretText::new(url),
+        let key = (account.clone(), entry_id.to_owned());
+        if cache.len() >= LINK_CAP
+            && !cache.contains_key(&key)
+            && let Some(oldest) = cache.keys().next().cloned()
+        {
+            cache.remove(&oldest);
+        }
+        cache.insert(
+            key,
+            CachedThumbnailLink {
+                url: SecretText::new(url),
+                expires_at,
+            },
+        );
+    }
+
+    /// THC-B12: insert harvested links into memory as before; when `persist`
+    /// (TL-PR-4: only the user-facing list sites and the DRV-05 refresh, never
+    /// an index crawl), also write the Image/Video rows — negatives included
+    /// — to the store behind: one fire-and-forget `spawn_blocking`, never
+    /// awaited on the list path (STU-B05).
+    pub(crate) fn harvest_thumbnail_links(
+        &self,
+        account: &AccountScope,
+        files: &[FileWire],
+        persist: bool,
+    ) {
+        let now = self.clock.now_secs();
+        let mut rows: Vec<StoredThumbnailLink> = Vec::new();
+        let mut ttls: Vec<u64> = Vec::new();
+        {
+            let mut cache = self.thumbnail_links.lock().unwrap();
+            for file in files {
+                let (Some(id), Some(url)) = (
+                    file.id.as_ref().filter(|id| !id.trim().is_empty()),
+                    file.thumbnail_link.as_ref(),
+                ) else {
+                    continue;
+                };
+                let expires_raw = url
+                    .split(['?', '&'])
+                    .find_map(|part| part.strip_prefix("expire="))
+                    .map(str::to_owned);
+                // TL-PR-8: harvested links keep `expires_at: None` in memory
+                // when the URL carries no parseable expiry (existing behaviour).
+                let expires_for_memory = expires_raw.clone();
+                self.remember_link(&mut cache, account, id, url, expires_for_memory);
+                if !persist || self.link_store.is_none() {
+                    continue;
+                }
+                // TL-PR-4: only Image/Video rows are persisted.
+                if !matches!(category(file), EntryCategory::Image | EntryCategory::Video) {
+                    continue;
+                }
+                let expires_at = if url.is_empty() {
+                    // Negative record (TL-R3): TTL 1 h.
+                    now.saturating_add(NEGATIVE_LINK_TTL_SECS)
+                } else {
+                    match expires_raw
+                        .as_deref()
+                        .and_then(|raw| raw.parse::<u64>().ok())
+                    {
+                        Some(expiry) => {
+                            if expiry > now {
+                                ttls.push(expiry - now);
+                            }
+                            expiry
+                        }
+                        None => now.saturating_add(DEFAULT_LINK_TTL_SECS),
+                    }
+                };
+                rows.push(StoredThumbnailLink {
+                    entry_id: id.clone(),
+                    url: url.clone(),
                     expires_at,
-                },
-            );
+                });
+            }
+        }
+        if !persist {
+            return;
+        }
+        if !ttls.is_empty() {
+            // R1: measure the real link lifetime — seconds until expiry only,
+            // never a URL, host or query (THC-B08).
+            ttls.sort_unstable();
+            thumb_diag::record(format!(
+                "link_ttl_s min={} p50={} n={}",
+                ttls[0],
+                ttls[ttls.len() / 2],
+                ttls.len()
+            ));
+        }
+        let Some(store) = self.link_store.as_ref().map(Arc::clone) else {
+            return;
+        };
+        if !rows.is_empty() {
+            // TL-PR-1: capture the epoch before spawn_blocking; the writer
+            // job drops the batch if a clear happened meanwhile.
+            let epoch = store.write_epoch(account);
+            let account = account.clone();
+            let put_store = Arc::clone(&store);
+            drop(tokio::task::spawn_blocking(move || {
+                let _ = put_store.put_many(&account, &rows, epoch);
+            }));
+        }
+        let purge_now = {
+            let mut last = self.last_purge.lock().unwrap();
+            if now.saturating_sub(last.get(account).copied().unwrap_or(0))
+                >= LINK_PURGE_INTERVAL_SECS
+            {
+                last.insert(account.clone(), now);
+                true
+            } else {
+                false
+            }
+        };
+        if purge_now {
+            let account = account.clone();
+            drop(tokio::task::spawn_blocking(move || {
+                let _ = store.purge(&account, now, LINK_STORE_CAP);
+            }));
         }
     }
 
@@ -158,7 +289,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 query.cursor.as_deref(),
             )
             .await?;
-        self.harvest_thumbnail_links(account, &rows.files);
+        // THC-B12: user-facing folder page → persist links (write-behind).
+        self.harvest_thumbnail_links(account, &rows.files, true);
         let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
         self.row_skips.record(OP_LIST, &rejected);
         let items = files
@@ -206,7 +338,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 server_token,
             )
             .await?;
-        self.harvest_thumbnail_links(account, &rows.files);
+        // THC-B12: user-facing facet page → persist links (write-behind).
+        self.harvest_thumbnail_links(account, &rows.files, true);
         let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
         self.row_skips.record(OP_FACET, &rejected);
         let mut items = files;
@@ -330,7 +463,8 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
                     query.cursor.as_deref(),
                 )
                 .await?;
-            self.harvest_thumbnail_links(account, &rows.files);
+            // TL-PR-4: this is the index folder-reconcile crawl → memory only.
+            self.harvest_thumbnail_links(account, &rows.files, false);
             let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
             self.row_skips.record(OP_LIST, &rejected);
             let mut items = files;
@@ -421,7 +555,8 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     cursor,
                 )
                 .await?;
-            self.harvest_thumbnail_links(scope, &rows.files);
+            // TL-R1: index crawls never persist links (memory only).
+            self.harvest_thumbnail_links(scope, &rows.files, false);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             for file in &rows.files {
@@ -457,7 +592,8 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
-            self.harvest_thumbnail_links(scope, &rows.files);
+            // TL-R1: index crawls never persist links (memory only).
+            self.harvest_thumbnail_links(scope, &rows.files, false);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;
@@ -495,7 +631,8 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
-            self.harvest_thumbnail_links(scope, &rows.files);
+            // TL-R1: index crawls never persist links (memory only).
+            self.harvest_thumbnail_links(scope, &rows.files, false);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;

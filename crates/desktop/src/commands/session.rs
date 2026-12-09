@@ -120,6 +120,9 @@ pub async fn session_logout<R: Runtime>(
     state.session.logout(logout_input).await?;
     if let Some(account) = logout_account {
         let _ = state.display_store.clear_account(&account);
+        // THC-B12 (TL-R2): logout must leave zero persisted links; this also
+        // retires the account's prepare tickets and the provider's links.
+        state.thumbnails.clear_links_async(&account).await;
     }
     // Server-side revoke (AUTH-05) is the real provider's concern; never
     // delays the local logout result.

@@ -14,9 +14,12 @@ use mypikpak_desktop::{
         bootstrap_database_path, prune_wallpapers, settings::InMemoryPreferenceStore,
     },
 };
-use mypikpak_domain::settings::{
-    LoginItemState, PreferenceKey, PreferenceScope, PreferenceValue, SettingsApplyStatus,
-    SettingsCategory, UpdateCheckResult,
+use mypikpak_domain::{
+    error::DomainError,
+    settings::{
+        LoginItemState, PreferenceKey, PreferenceScope, PreferenceValue, SettingsApplyStatus,
+        SettingsCategory, UpdateCheckResult,
+    },
 };
 use mypikpak_provider_fake::{
     auth::Account,
@@ -524,24 +527,74 @@ fn dsp_f1_logout_ipc_clears_folder_display_modes() {
         .enable_all()
         .build()
         .unwrap();
+    // THC-B12 (TL-PR-10): logout must clear the account's persisted links and
+    // the provider's links through ThumbnailService::clear_links — these
+    // recorders prove the command reaches both.
+    #[derive(Default)]
+    struct LinkStoreRecorder {
+        cleared_accounts: std::sync::Mutex<Vec<String>>,
+    }
+    impl mypikpak_core::thumbnails::ThumbnailLinkStore for LinkStoreRecorder {
+        fn load(
+            &self,
+            _account: &str,
+            _entry_ids: &[String],
+            _now_secs: u64,
+        ) -> Result<Vec<mypikpak_core::thumbnails::StoredThumbnailLink>, DomainError> {
+            Ok(Vec::new())
+        }
+        fn write_epoch(&self, _account: &str) -> u64 {
+            0
+        }
+        fn put_many(
+            &self,
+            _account: &str,
+            _links: &[mypikpak_core::thumbnails::StoredThumbnailLink],
+            _epoch: u64,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
+        fn purge(&self, _account: &str, _now_secs: u64, _cap: usize) -> Result<(), DomainError> {
+            Ok(())
+        }
+        fn clear_account(&self, account: &str) -> Result<(), DomainError> {
+            self.cleared_accounts
+                .lock()
+                .unwrap()
+                .push(account.to_owned());
+            Ok(())
+        }
+    }
+    #[derive(Default)]
+    struct LinkClearingRemote {
+        clear_links_calls: std::sync::atomic::AtomicUsize,
+    }
+    impl mypikpak_core::drive::ThumbnailContentRemote for LinkClearingRemote {
+        fn thumbnail_bytes<'a>(
+            &'a self,
+            _account: &'a mypikpak_domain::session::AccountScope,
+            _entry_id: &'a mypikpak_domain::drive::EntryId,
+        ) -> mypikpak_core::drive::DriveFuture<'a, Vec<u8>> {
+            Box::pin(async { Err(DomainError::UnsupportedCapability) })
+        }
+        fn clear_links(&self, _account: &mypikpak_domain::session::AccountScope) {
+            self.clear_links_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let link_store = Arc::new(LinkStoreRecorder::default());
+    let thumb_remote = Arc::new(LinkClearingRemote::default());
     let state = runtime.block_on(async {
-        AppState::with_settings_services(
+        AppState::with_thumbnail_services(
             "dsp-f1-logout".into(),
+            Some(Arc::new(mypikpak_provider_fake::auth::FakeAuth::default())),
             Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
-            SearchAssembly::new(None, None, None),
-            SettingsAssembly {
-                store: Arc::new(InMemoryPreferenceStore::default()),
-                secrets: None,
-                login_item: None,
-                magnet_protocol: None,
-                notifications: None,
-                wallpaper: None,
-                proxy_tester: None,
-                proxy_consumer: None,
-                update_feed: None,
-            },
+            Arc::new(mypikpak_provider_fake::drive::FakeDrive::new(
+                mypikpak_provider_fake::drive::DriveScenario::Normal,
+            )),
+            Some(thumb_remote.clone()),
             None,
-            None,
+            Some(link_store.clone() as Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>),
         )
         .unwrap()
     });
@@ -606,6 +659,18 @@ fn dsp_f1_logout_ipc_clears_folder_display_modes() {
     assert!(
         wired.display_store.list(&account).unwrap().is_empty(),
         "logout must clear the account's display modes"
+    );
+    assert_eq!(
+        link_store.cleared_accounts.lock().unwrap().as_slice(),
+        std::slice::from_ref(&account),
+        "THC-B12: session_logout must clear the account's persisted thumbnail links"
+    );
+    assert_eq!(
+        thumb_remote
+            .clear_links_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "THC-B12: session_logout must clear the provider's thumbnail links"
     );
 }
 

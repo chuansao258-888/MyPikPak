@@ -61,6 +61,7 @@ fn migrations_apply_in_order_and_are_idempotent() {
             (21, migrations::checksum(migrations::MIGRATIONS[20].sql)),
             (22, migrations::checksum(migrations::MIGRATIONS[21].sql)),
             (23, migrations::checksum(migrations::MIGRATIONS[22].sql)),
+            (24, migrations::checksum(migrations::MIGRATIONS[23].sql)),
         ]
     );
 }

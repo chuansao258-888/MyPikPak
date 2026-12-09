@@ -1,7 +1,7 @@
 mod search_common;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -36,6 +36,7 @@ async fn make_session(account: &str) -> (Arc<CapabilityService>, Arc<SessionServ
 #[derive(Default)]
 struct CountingRemote {
     calls: AtomicUsize,
+    refresh_calls: AtomicUsize,
     in_flight: AtomicUsize,
     max_in_flight: AtomicUsize,
     started: Notify,
@@ -45,6 +46,17 @@ struct CountingRemote {
 }
 
 impl ThumbnailContentRemote for CountingRemote {
+    fn refresh_thumbnail_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move {
+            self.refresh_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -79,6 +91,26 @@ type CacheMap = HashMap<(String, String, Option<String>), Vec<u8>>;
 
 #[derive(Default)]
 struct MemPersistentStore(Mutex<CacheMap>);
+
+impl MemPersistentStore {
+    fn seed(&self, account: &str, entry: &str, modified_at: Option<&str>, bytes: &[u8]) {
+        self.0.lock().unwrap().insert(
+            (
+                account.to_owned(),
+                entry.to_owned(),
+                modified_at.map(str::to_owned),
+            ),
+            bytes.to_vec(),
+        );
+    }
+    fn remove(&self, account: &str, entry: &str, modified_at: Option<&str>) {
+        self.0.lock().unwrap().remove(&(
+            account.to_owned(),
+            entry.to_owned(),
+            modified_at.map(str::to_owned),
+        ));
+    }
+}
 
 impl ThumbnailCacheStore for MemPersistentStore {
     fn get(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> Option<Vec<u8>> {
@@ -304,12 +336,21 @@ async fn same_instant_in_zulu_and_offset_spelling_shares_one_key_across_restart(
     assert_eq!(remote2.calls.load(Ordering::SeqCst), 0);
 
     // prepare_batch skips normalised hits instead of re-refreshing links.
+    // TL-PR-6: the prepare runs in the background now — wait for it to settle
+    // via the test hook (never a bare sleep) before asserting the skip.
     let remote3 = Arc::new(CountingRemote::default());
     let (cap3, session3, sid3) = make_session("acct-1").await;
-    let svc3 = ThumbnailService::new(cap3, session3, Some(remote3), Some(store));
+    let svc3 = ThumbnailService::new(cap3, session3, Some(remote3.clone()), Some(store));
     svc3.prepare_batch(&sid3, &[(EntryId("f-n".into()), Some(offset.to_owned()))])
         .await
         .unwrap();
+    svc3.wait_prepares_idle_for_test().await;
+    assert_eq!(
+        remote3.refresh_calls.load(Ordering::SeqCst),
+        0,
+        "the normalised disk hit must not trigger a link refresh"
+    );
+    assert_eq!(remote3.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -744,7 +785,9 @@ async fn thc_b09a_disk_get_and_prepare_batch_run_on_blocking_thread() {
     assert!(!store.threads("get").is_empty(), "disk.get never ran");
 
     // prepare_batch answers the memory hit without a disk probe and batches the
-    // remaining candidate(s) into one blocking call.
+    // remaining candidate(s) into one blocking call. TL-PR-6: the prepare is
+    // off the request path now, so the settle hook (not a sleep) gates the
+    // assertion; the meaning (exactly one disk batch) is unchanged.
     let before_probe = store.threads("contains").len();
     svc2.prepare_batch(
         &sid2,
@@ -755,6 +798,7 @@ async fn thc_b09a_disk_get_and_prepare_batch_run_on_blocking_thread() {
     )
     .await
     .unwrap();
+    svc2.wait_prepares_idle_for_test().await;
     assert_eq!(
         store.threads("contains").len() - before_probe,
         1,
@@ -915,4 +959,326 @@ async fn perf_l08_cancelled_queued_entry_skips_remote_fetch() {
     for task in tasks {
         task.abort();
     }
+}
+
+// --- THC-B13 (plan thumb-link B): non-blocking handle issue ----------------
+
+/// Remote with a controllable background link refresh: `hold` parks phase 2
+/// (the batch refresh) until the test raises `release`; byte fetches of
+/// unresolved ids record a provider self-refresh (one single-id batchGet).
+#[derive(Default)]
+struct PrepareProbe {
+    refresh_calls: AtomicUsize,
+    refresh_ids: Mutex<HashSet<String>>,
+    resolved: Mutex<HashSet<String>>,
+    bytes_calls: AtomicUsize,
+    self_refreshes: AtomicUsize,
+    hold: AtomicBool,
+    release: AtomicBool,
+}
+
+impl ThumbnailContentRemote for PrepareProbe {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            self.bytes_calls.fetch_add(1, Ordering::SeqCst);
+            let already_resolved = self.resolved.lock().unwrap().contains(&entry_id.0);
+            if !already_resolved {
+                self.self_refreshes.fetch_add(1, Ordering::SeqCst);
+                self.resolved.lock().unwrap().insert(entry_id.0.clone());
+            }
+            Ok(format!("png-{}", entry_id.0).into_bytes())
+        })
+    }
+
+    fn refresh_thumbnail_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move {
+            self.refresh_calls.fetch_add(1, Ordering::SeqCst);
+            self.refresh_ids
+                .lock()
+                .unwrap()
+                .extend(entry_ids.iter().map(|id| id.0.clone()));
+            if self.hold.load(Ordering::SeqCst) {
+                while !self.release.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            }
+            self.resolved
+                .lock()
+                .unwrap()
+                .extend(entry_ids.iter().map(|id| id.0.clone()));
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn thl_b_prepare_returns_while_refresh_blocked() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), None);
+    let items: Vec<(EntryId, Option<String>)> =
+        (0..50).map(|i| (EntryId(format!("p-{i}")), None)).collect();
+
+    // THC-B13: prepare awaits no I/O; it completes under the budget while the
+    // link refresh blocks in the background.
+    tokio::time::timeout(Duration::from_secs(1), svc.prepare_batch(&sid, &items))
+        .await
+        .expect("prepare_batch must not await the blocked link refresh")
+        .unwrap();
+    wait_until("the background refresh to start", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+    remote.release.store(true, Ordering::SeqCst);
+    svc.wait_prepares_idle_for_test().await;
+    assert_eq!(
+        remote.refresh_ids.lock().unwrap().len(),
+        50,
+        "the prepare refreshed exactly the batch misses"
+    );
+}
+
+#[tokio::test]
+async fn thl_b_disk_hit_not_blocked_by_pending_refresh() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let store = Arc::new(MemPersistentStore::default());
+    store.seed("acct-1", "f-cached", Some("t1"), b"disk-bytes");
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), Some(store.clone()));
+    let acct = AccountScope::from("acct-1");
+
+    svc.prepare_batch(
+        &sid,
+        &[
+            (EntryId("f-cached".into()), Some("t1".into())),
+            (EntryId("f-cold".into()), Some("t1".into())),
+        ],
+    )
+    .await
+    .unwrap();
+    wait_until("the background refresh to start", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+
+    // THC-B13: the disk-cached tile renders while the cold id's refresh is
+    // still in flight.
+    let got = tokio::time::timeout(
+        Duration::from_secs(2),
+        svc.fetch_thumbnail(&acct, &EntryId("f-cached".into()), Some("t1"), None),
+    )
+    .await
+    .expect("a disk hit must not wait for the pending refresh")
+    .unwrap();
+    assert_eq!(got, b"disk-bytes");
+    assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 0);
+
+    remote.release.store(true, Ordering::SeqCst);
+    svc.wait_prepares_idle_for_test().await;
+}
+
+#[tokio::test]
+async fn thl_b_fetch_waits_for_prepare_no_extra_batch_get() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let items: Vec<(EntryId, Option<String>)> = (0..100)
+        .map(|i| (EntryId(format!("w-{i}")), Some("t1".into())))
+        .collect();
+    svc.prepare_batch(&sid, &items).await.unwrap();
+    wait_until("the prepare to reach the batch refresh", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+
+    let mut tasks = Vec::new();
+    for i in 0..100 {
+        let svc = svc.clone();
+        let acct = AccountScope::from("acct-1");
+        tasks.push(tokio::spawn(async move {
+            svc.fetch_thumbnail(&acct, &EntryId(format!("w-{i}")), Some("t1"), None)
+                .await
+        }));
+    }
+    wait_until("the first fetch to register", || {
+        svc.active_token_registrations("acct-1", "w-0") == 1
+    })
+    .await;
+    remote.release.store(true, Ordering::SeqCst);
+
+    for task in tasks {
+        let result = tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("fetches finish after the prepare settles")
+            .unwrap();
+        assert!(result.is_ok());
+    }
+    assert_eq!(
+        remote.self_refreshes.load(Ordering::SeqCst),
+        0,
+        "a waited-for prepare costs no extra single-id batchGet"
+    );
+    assert_eq!(remote.refresh_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 100);
+}
+
+#[tokio::test(start_paused = true)]
+async fn thl_b_prepare_wait_times_out() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let acct = AccountScope::from("acct-1");
+    svc.prepare_batch(&sid, &[(EntryId("p-timeout".into()), None)])
+        .await
+        .unwrap();
+    wait_until("the background refresh to start", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+
+    let svc_task = svc.clone();
+    let acct_task = acct.clone();
+    let task = tokio::spawn(async move {
+        svc_task
+            .fetch_thumbnail(&acct_task, &EntryId("p-timeout".into()), None, None)
+            .await
+    });
+    wait_until("the fetch to register", || {
+        svc.active_token_registrations("acct-1", "p-timeout") == 1
+    })
+    .await;
+    // The refresh stays held: after the 10 s bound the fetch self-refreshes.
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    let result = tokio::time::timeout(Duration::from_secs(30), task)
+        .await
+        .expect("the fetch must give up waiting after PREPARE_WAIT_MAX")
+        .unwrap();
+    assert_eq!(result.unwrap(), b"png-p-timeout");
+    assert_eq!(remote.self_refreshes.load(Ordering::SeqCst), 1);
+    assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 1);
+
+    remote.release.store(true, Ordering::SeqCst);
+    svc.wait_prepares_idle_for_test().await;
+}
+
+#[tokio::test]
+async fn thl_b_cancel_while_waiting_for_prepare() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let acct = AccountScope::from("acct-1");
+    svc.prepare_batch(&sid, &[(EntryId("p-cancel".into()), Some("t1".into()))])
+        .await
+        .unwrap();
+    wait_until("the background refresh to start", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+
+    let token = ThumbnailCancelToken::default();
+    let svc_task = svc.clone();
+    let token_task = token.clone();
+    let task = tokio::spawn(async move {
+        svc_task
+            .fetch_thumbnail(
+                &acct,
+                &EntryId("p-cancel".into()),
+                Some("t1"),
+                Some(&token_task),
+            )
+            .await
+    });
+    wait_until("the fetch to wait on the ticket", || {
+        svc.active_token_registrations("acct-1", "p-cancel") == 1
+    })
+    .await;
+    token.cancel();
+    let result = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("the cancelled fetch returns promptly")
+        .unwrap();
+    assert_eq!(result, Err(DomainError::Cancelled));
+    assert_eq!(
+        remote.bytes_calls.load(Ordering::SeqCst),
+        0,
+        "a fetch cancelled while waiting never reaches the CDN"
+    );
+    assert_eq!(svc.active_token_registrations("acct-1", "p-cancel"), 0);
+
+    remote.release.store(true, Ordering::SeqCst);
+    svc.wait_prepares_idle_for_test().await;
+}
+
+#[tokio::test]
+async fn thl_b_registered_but_not_refreshed_id_self_refreshes() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let store = Arc::new(MemPersistentStore::default());
+    store.seed("acct-1", "r-a", Some("t1"), b"disk-a");
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), Some(store.clone()));
+    let acct = AccountScope::from("acct-1");
+
+    svc.prepare_batch(
+        &sid,
+        &[
+            (EntryId("r-a".into()), Some("t1".into())),
+            (EntryId("r-b".into()), Some("t1".into())),
+        ],
+    )
+    .await
+    .unwrap();
+    wait_until("the prepare to publish its misses", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+    assert!(
+        !remote.refresh_ids.lock().unwrap().contains("r-a"),
+        "r-a was a disk hit: it is outside the refresh misses"
+    );
+
+    // TL-PR-7: r-a leaves the disk cache after the miss set was published. Its
+    // fetch sees the ticket, finds the id outside the misses and goes straight
+    // to the provider (self-refresh), without waiting on the held refresh.
+    store.remove("acct-1", "r-a", Some("t1"));
+    let got = tokio::time::timeout(
+        Duration::from_secs(2),
+        svc.fetch_thumbnail(&acct, &EntryId("r-a".into()), Some("t1"), None),
+    )
+    .await
+    .expect("an id outside the misses is not blocked by the pending refresh")
+    .unwrap();
+    assert_eq!(got, b"png-r-a");
+    assert_eq!(remote.self_refreshes.load(Ordering::SeqCst), 1);
+
+    remote.release.store(true, Ordering::SeqCst);
+    svc.wait_prepares_idle_for_test().await;
 }

@@ -246,20 +246,20 @@ pub(super) fn development_state<R: Runtime>(
     }
     let pref_store = stored
         .as_ref()
-        .map(|(_, _, _, prefs, _, _, _, _, _, _)| prefs.clone())
+        .map(|(_, _, _, prefs, _, _, _, _, _, _, _)| prefs.clone())
         .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
     let display_store = stored
         .as_ref()
-        .map(|(_, _, _, _, display, _, _, _, _, _)| display.clone());
+        .map(|(_, _, _, _, display, _, _, _, _, _, _)| display.clone());
     let pin_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, pins, _, _, _, _)| pins.clone());
+        .map(|(_, _, _, _, _, pins, _, _, _, _, _)| pins.clone());
     let collection_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, collections, _, _, _)| collections.clone());
+        .map(|(_, _, _, _, _, _, collections, _, _, _, _)| collections.clone());
     let subtitle_choice_store = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, _, _, _, choices)| choices.clone());
+        .map(|(_, _, _, _, _, _, _, _, _, choices, _)| choices.clone());
     let viewer_windows: Arc<dyn crate::windows::viewer::ViewerWindows> = Arc::new(
         crate::windows::viewer::TauriViewerWindows::new(handle.clone()),
     );
@@ -351,7 +351,7 @@ pub(super) fn development_state<R: Runtime>(
     let fake_drive = Arc::new(FakeDrive::with_tree(tree.clone(), drive_scenario));
     let page_snapshots = stored
         .as_ref()
-        .map(|(_, _, _, _, _, _, _, snapshots, _, _)| snapshots.clone());
+        .map(|(_, _, _, _, _, _, _, snapshots, _, _, _)| snapshots.clone());
     let state = AppState::with_all_services(
         instance,
         Some(auth),
@@ -362,10 +362,10 @@ pub(super) fn development_state<R: Runtime>(
             remote: Some(fake),
             store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _, _, _)| ledger.clone()),
             fs,
             clock,
             picker,
@@ -383,10 +383,10 @@ pub(super) fn development_state<R: Runtime>(
                 source: Some(Arc::new(search_source)),
                 store: stored
                     .as_ref()
-                    .map(|(_, _, search, _, _, _, _, _, _, _)| search.clone()),
+                    .map(|(_, _, search, _, _, _, _, _, _, _, _)| search.clone()),
                 duplicates_store: stored
                     .as_ref()
-                    .map(|(_, _, _, _, _, _, _, _, duplicates, _)| duplicates.clone()),
+                    .map(|(_, _, _, _, _, _, _, _, duplicates, _, _)| duplicates.clone()),
                 // 服务端搜索仅在 P01 `PK-SEARCH` 证据后接入（M7-D01）：即使 debug
                 // 装配也不注入 remote，普通搜索始终走本地已激活代。
                 remote: None,
@@ -411,6 +411,8 @@ pub(super) fn development_state<R: Runtime>(
             pin_store,
             collection_store,
             thumbnail_remote: Some(fake_drive),
+            // THL wiring (TL-PR-5): the fake assembly keeps links in memory.
+            thumbnail_link_store: None,
             thumbnail_data_dir: Some(data_dir.to_path_buf()),
         },
     )?;

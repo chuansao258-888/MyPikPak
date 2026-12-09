@@ -119,6 +119,7 @@ fn host() -> HostServices {
         },
         wallpaper_store: None,
         subtitle_choice_store: None,
+        thumbnail_link_store: None,
         viewer_windows: None,
         subtitle_picker: None,
         data_dir: None,

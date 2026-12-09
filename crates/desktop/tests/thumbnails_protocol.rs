@@ -259,6 +259,7 @@ async fn thumb_protocol_serves_bytes_with_an_immutable_cache_header() {
         Arc::new(FakeDrive::new(DriveScenario::Normal)),
         Some(remote.clone()),
         Some(dir.path().to_path_buf()),
+        None,
     )
     .unwrap();
     let snap = state.session.restore_or_get_session().await.unwrap();
@@ -328,6 +329,7 @@ async fn thc_b07_settings_clear_local_index_cache_clears_index_disk_and_memory_c
         Arc::new(FakeDrive::new(DriveScenario::Normal)),
         Some(remote.clone()),
         Some(dir.path().to_path_buf()),
+        None,
     )
     .unwrap();
     let capability = Arc::new(
@@ -470,6 +472,7 @@ async fn dsp_f1_settings_clear_local_index_cache_keeps_folder_display_modes() {
         Arc::new(FakeDrive::new(DriveScenario::Normal)),
         Some(remote),
         Some(dir.path().to_path_buf()),
+        None,
     )
     .unwrap();
     let capability = Arc::new(

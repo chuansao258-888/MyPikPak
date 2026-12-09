@@ -82,7 +82,7 @@ fn is_office_mime(mime: &str) -> bool {
         || mime.starts_with("application/vnd.oasis.opendocument.")
 }
 
-fn category(f: &FileWire) -> EntryCategory {
+pub(crate) fn category(f: &FileWire) -> EntryCategory {
     if f.kind.as_deref() == Some("drive#folder") {
         return EntryCategory::Folder;
     }

@@ -47,7 +47,12 @@ pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
 /// here because `lib`/`commands` may not reach provider crates directly.
 pub(crate) fn drain_thumb_diag() {
     for line in mypikpak_provider_pikpak::thumb_diag::drain() {
-        diag_log(DiagLogLevel::Warn, "thumb", &line);
+        // THL-A: link-lifetime stats are debug-level and carry seconds only.
+        if line.starts_with("link_ttl_s") {
+            diag_log(DiagLogLevel::Debug, "thumb", &line);
+        } else {
+            diag_log(DiagLogLevel::Warn, "thumb", &line);
+        }
     }
 }
 

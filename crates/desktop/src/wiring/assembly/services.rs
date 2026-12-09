@@ -71,6 +71,7 @@ impl AppState {
             pin_store,
             collection_store,
             thumbnail_remote,
+            thumbnail_link_store,
             thumbnail_data_dir,
             ..
         } = services;
@@ -177,7 +178,9 @@ impl AppState {
                 thumbnail_remote,
                 disk_cache,
             )
-            .with_foreground_gate(foreground_gate.clone()),
+            .with_foreground_gate(foreground_gate.clone())
+            // THC-B12: lets clear_account (THC-B07) and logout drop the rows.
+            .with_link_store(thumbnail_link_store),
         );
         let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);
         let (playback, play_history, feedback_hub, mpv_controller) =
