@@ -1,6 +1,7 @@
 import type { BreadcrumbItem, CollectionViewMode } from "../../../components";
 
 import type { BatchItemResult, DriveEntry, DrivePortError, ReconcileResult } from "../../../domain/drive";
+import type { RestoreRecord } from "./restoreRecords";
 export type { BatchItemResult, DriveCategory, DriveEntry, DrivePortError, DrivePreviewChild, ReconcileResult } from "../../../domain/drive";
 
 export type DriveFilter = "all" | "folder" | "file" | "video";
@@ -208,6 +209,8 @@ export interface RequestScope {
   preserveVisible?: boolean;
   /** BRW-B15: keep the painted snapshot without showing an error notice on failure. */
   silent?: boolean;
+  /** BRW-B18-R2: on settle, keep loaded rows beyond the response's coverage instead of collapsing to it. */
+  keepTailPages?: boolean;
 }
 
 export interface FilesState {
@@ -222,6 +225,12 @@ export interface FilesState {
   items: DriveEntry[];
   localRefreshItems?: DriveEntry[];
   pendingOverlay: import("../../../domain/pendingOverlay").PendingOverlay<DriveEntry>;
+  /**
+   * BRW-B18b: the entries the last optimistic move-to-trash removed, at their pre-delete index,
+   * stamped with the scope that removed them, so a successful undo can put them back where they
+   * were. Cleared on scope/session change and when App's undo target is replaced.
+   */
+  restorableTrash: RestoreRecord | null;
   selectedIds: string[];
   selectionAnchorId: string | null;
   requestEpoch: number;

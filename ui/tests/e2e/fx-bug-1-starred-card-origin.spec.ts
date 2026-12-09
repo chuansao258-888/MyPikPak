@@ -35,7 +35,7 @@ for (const width of [1440, 980]) {
         const cards = Array.from(document.querySelectorAll<HTMLElement>(".mp-file-card"), (card) => ({
           rect: rectOf(card), id: card.dataset.entryId ?? "", className: card.className,
         }));
-        const checks = Array.from(document.querySelectorAll<HTMLElement>(".mp-file-card-check"), (check) => {
+        const checks = Array.from(document.querySelectorAll<HTMLElement>(".mp-file-card .mp-select-circle"), (check) => {
           const style = getComputedStyle(check);
           return {
             rect: rectOf(check), cardId: check.closest<HTMLElement>(".mp-file-card")?.dataset.entryId ?? "",

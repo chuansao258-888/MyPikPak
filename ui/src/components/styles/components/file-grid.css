@@ -54,6 +54,24 @@
   box-shadow: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);
 }
 
+/* BRW-B18c/R3: like the row tint — an ::after overlay fading the selected-card token out, so the
+   card keeps its base/hover/selected background underneath. Duration is JS-owned (see file-list). */
+.mp-file-card[data-restoring="true"]::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--surface-card-border-width));
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--surface-card-selected-bg);
+  animation: mp-file-card-restore-tint var(--mp-restore-tint-duration, 0ms) var(--motion-ease-standard) both;
+}
+
+@keyframes mp-file-card-restore-tint {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 .mp-file-card-thumb {
   position: relative;
   flex: 0 0 118px;
@@ -63,33 +81,6 @@
   place-items: center;
   color: var(--color-primary-fg);
   overflow: hidden;
-}
-
-.mp-file-card-check {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  border: 1.5px solid rgba(15, 23, 42, 0.35);
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--color-primary-fg);
-  opacity: 0;
-  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-.mp-file-card:hover .mp-file-card-check,
-.mp-file-card:focus-visible .mp-file-card-check,
-.mp-file-card[aria-selected="true"] .mp-file-card-check {
-  opacity: 1;
-}
-
-.mp-file-card[aria-selected="true"] .mp-file-card-check {
-  background: var(--color-accent);
-  border-color: var(--color-primary-fg);
 }
 
 .mp-file-card-name {
@@ -135,12 +126,6 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-}
-
-/* TD-UI-01: card/hover/selected/thumb/check restyles merged into the base rules above; the selected-check restyle below stays an override (equal-specificity .mp-file-card[aria-selected="true"] .mp-file-card-check precedes it). */
-.mp-file-card[aria-selected="true"] .mp-file-card-check {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
 }
 
 /* Category: tinted ground + coloured glyph for every thumb/tile surface */
@@ -217,7 +202,6 @@
 
 .mp-star-mark--inline { flex: 0 0 auto; }
 
-.mp-file-card-check,
 .mp-file-card-thumb .mp-file-card-status-badge {
   z-index: 2;
 }

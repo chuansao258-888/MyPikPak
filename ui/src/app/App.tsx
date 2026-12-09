@@ -147,7 +147,7 @@ export function App({
 
   const trash = useTrashUndo({
     sessionId, activeSessionIdRef, trashPort: quotaAwareTrashPort,
-    announceApp: feedback.announceApp, setContentRevision, clearAppToast: feedback.clearAppToast,
+    announceApp: feedback.announceApp, clearAppToast: feedback.clearAppToast,
   });
   clearTrashUndoRef.current = trash.clearTrashUndo;
 
@@ -421,6 +421,7 @@ export function App({
           onHostActionConsumed={mediaFeedback.consumeHostActionRequest}
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}
           contentRevision={contentRevision} trashRevision={trashRevision} canUndoTrash={Boolean(trash.trashUndo)}
+          trashRestore={trash.trashRestore}
           archiveRequest={archiveRequest} transfers={transfers} cloud={cloud} upload={upload} filesNav={filesNav}
           displayModes={displayModes}
           backToSearch={backToSearch}

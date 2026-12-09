@@ -8,6 +8,7 @@
 @import "./components/segmented.css";
 @import "./components/file-grid.css";
 @import "./components/file-list.css";
+@import "./components/selection-circle.css";
 @import "./components/chips.css";
 @import "./components/selection-bar.css";
 @import "./components/dialog.css";

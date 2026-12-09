@@ -1,6 +1,7 @@
 import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { renderEntryName, type CollectionEntry, type CollectionMembershipBadge } from "./FileCard";
+import { SelectionCircle } from "./SelectionCircle";
 import { useThumbImageState } from "./useThumbImageState";
 import { entryVisual } from "../domain/entryVisual";
 
@@ -22,6 +23,8 @@ export interface FileRowProps {
   /** M8-R98b-2: this media entry's player open has not been revealed yet. */
   opening?: boolean;
   openingLabel?: string;
+  /** BRW-B18c: this row was re-inserted by a trash undo; show the restore tint. */
+  restoring?: boolean;
   /** FE-PERF-01: stable `(event, entryId)` callback; the row supplies its own id. */
   onItemDragStart?: (event: React.DragEvent<HTMLDivElement>, entryId: string) => void;
   /** FE-PERF-01: separate badge prop so FileList never has to clone the entry. */
@@ -47,6 +50,7 @@ export const FileRow = memo(function FileRow({
   actions,
   opening,
   openingLabel,
+  restoring,
   onItemDragStart,
   collectionMembership,
 }: FileRowProps) {
@@ -84,6 +88,7 @@ export const FileRow = memo(function FileRow({
       aria-posinset={ariaPosInSet}
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
+      data-restoring={restoring ? "true" : undefined}
       className={`${actions === undefined ? "mp-file-row" : "mp-file-row mp-file-row--with-actions"}${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
       draggable={onItemDragStart ? true : undefined}
       onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
@@ -93,6 +98,7 @@ export const FileRow = memo(function FileRow({
       onKeyDown={handleKeyDown}
     >
       <div className="mp-file-row-name-cell">
+        <SelectionCircle entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
         <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
           <Icon name={visual.icon} size={18} />
           {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
@@ -109,11 +115,6 @@ export const FileRow = memo(function FileRow({
                 if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl);
               }}
             />
-          ) : null}
-          {selected ? (
-            <span className="mp-type-check-badge">
-              <Icon name="check" size={10} />
-            </span>
           ) : null}
           {opening ? (
             <span

@@ -115,6 +115,8 @@ function parseInitialParams() {
     facetFailRaw === "initial" || facetFailRaw === "append" ? facetFailRaw : undefined;
   const facetPaging = params.get("facetPaging") === "contract" ? "contract" as const : undefined;
   const facetDrill = params.get("facetDrill") === "1";
+  const restoreRowsRaw = Number(params.get("restoreRows") ?? "0");
+  const restoreRows = Number.isFinite(restoreRowsRaw) && restoreRowsRaw > 0 ? restoreRowsRaw : undefined;
   const persistDisplayModes = params.get("persistDisplayModes") === "1";
   const writeDelayRaw = Number(params.get("writeDelayMs") ?? "0");
   const writeDelayMs = Number.isFinite(writeDelayRaw) && writeDelayRaw > 0 ? writeDelayRaw : undefined;
@@ -146,6 +148,7 @@ function parseInitialParams() {
     facetFail,
     facetPaging,
     facetDrill,
+    restoreRows,
     persistDisplayModes,
     cinemaLarge: params.get("cinemaLarge") === "1",
     writeDelayMs,
@@ -269,6 +272,7 @@ export function PreviewHost() {
       facetFail: initial.facetFail,
       facetPaging: initial.facetPaging,
       facetDrill: initial.facetDrill,
+      restoreRows: initial.restoreRows,
       cinemaLarge: initial.cinemaLarge,
       persistDisplayModes: initial.persistDisplayModes,
       writeDelayMs: initial.writeDelayMs,
@@ -280,7 +284,7 @@ export function PreviewHost() {
       netSnapshotFail: initial.netSnapshotFail,
       netSnapshotDelayMs: initial.netSnapshotDelayMs,
     }),
-    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
+    [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
   );
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;

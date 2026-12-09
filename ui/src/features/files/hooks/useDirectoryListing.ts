@@ -7,10 +7,15 @@ import {
   beginRetryInitial,
   changeDriveQuery,
   createInitialFilesState,
+  markRestoredEntries,
+  reinsertRestoredEntries,
+  restoreDriveRootList,
   restoreFacetList,
   setFilesViewMode,
   settleFilesRequest,
 } from "../state/reducer";
+import { pendingRestoreEntries, sameRestoreScope } from "../state/restoreRecords";
+import { measureRestoreSnapshot, playRestoreMotion, RESTORE_FLAG_MS } from "../motion/restoreMotion";
 import { folderDisplayKey } from "../state/displayModeMemory";
 import type { DriveDisplayModesController } from "../state/displayModeMemory";
 import type {
@@ -24,6 +29,8 @@ import type {
 } from "../state/types";
 import { useFacetScope } from "./useFacetScope";
 import { peekFacetSnapshot, readFacetSnapshot, saveFacetSnapshot, updateFacetSnapshot } from "../state/facetSnapshots";
+
+const EMPTY_RESTORE_IDS: ReadonlySet<string> = new Set();
 
 /** R59-F C6: answers painted within this window count as "from the local cache". */
 export const FAST_PAINT_MS = 200;
@@ -39,6 +46,8 @@ interface UseDirectoryListingOptions {
   facet: DriveFacet | null;
   rootResetSignal: number;
   contentRevision: number;
+  /** BRW-B18a: a completed trash restore; re-insert same-scope rows and silently revalidate. */
+  trashRestore?: { key: number; restoredIds: string[] } | null;
   pageRef: MutableRefObject<HTMLDivElement | null>;
   tailRef: MutableRefObject<HTMLDivElement | null>;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
@@ -52,6 +61,7 @@ export function useDirectoryListing({
   facet,
   rootResetSignal,
   contentRevision,
+  trashRestore,
   pageRef,
   tailRef,
   onSessionChanged,
@@ -82,6 +92,14 @@ export function useDirectoryListing({
   const lastExecutedScopeRef = useRef<string | null>(null);
   const lastRootResetRef = useRef<number>(rootResetSignal);
   const lastContentRevisionRef = useRef<number>(contentRevision);
+  const lastRestoreSignalKeyRef = useRef<number>(-1);
+  const restoreFlagTimerRef = useRef<number | null>(null);
+  // BRW-B18c: ids currently showing the restore tint. React owns this so the flag survives the row
+  // being remounted by virtualisation; restoreMotion.ts only plays the transient entrance/FLIP.
+  const [restoringIds, setRestoringIds] = useState<ReadonlySet<string>>(() => new Set());
+  // BRW-B18c: rows re-inserted by the last restore signal, plus the pre-insert neighbour
+  // positions used for the FLIP. Cleared once the entrance has been painted.
+  const pendingRestoreRef = useRef<{ key: number; ids: string[]; snapshot: Map<string, number> } | null>(null);
   const lastSessionPropRef = useRef<string>(sessionId);
   const lastFacetPropRef = useRef<DriveFacet | null>(facet);
   // R59-F C6: an initial page painted within FAST_PAINT_MS is rendered without
@@ -90,6 +108,9 @@ export function useDirectoryListing({
   const initialRequestAtRef = useRef<{ scopeKey: string; at: number } | null>(null);
   const pendingScrollRestoreRef = useRef<{ top: number; rows: number } | null>(null);
   const pendingChangeScopeRef = useRef<string | null>(null);
+  // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
+  // revalidation must run with the restore's own options once the slot frees.
+  const pendingRestoreRevalidationRef = useRef<{ localOnly: boolean; silent: boolean; keepTailPages: boolean } | null>(null);
   // FE-PERF-04: raw scroll only captures the position; the snapshot clone runs
   // at most once per frame (or on unmount).
   const pendingFacetScrollRef = useRef<{ state: FilesState; top: number } | null>(null);
@@ -109,6 +130,7 @@ export function useDirectoryListing({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (restoreFlagTimerRef.current !== null) window.clearTimeout(restoreFlagTimerRef.current);
     };
   }, []);
 
@@ -139,6 +161,21 @@ export function useDirectoryListing({
         query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
         viewMode: resolved.viewMode,
       } : undefined));
+      return;
+    }
+    // BRW-B21a: a root re-click or reset repaints the scope's session snapshot (facets and
+    // the drive root alike) and reissues page 1 as one silent revalidation, so the sidebar
+    // never renders an empty frame. Without a snapshot it re-issues as before (R59-C / BRW-B10).
+    const rootSnapshot = readFacetSnapshot(sessionId, scope.facet);
+    if (rootSnapshot) {
+      restoreFacetScroll(scope.facet ? rootSnapshot.scrollTop : 0, rootSnapshot.state.items.length);
+      const resolved = displayModes?.resolve(folderDisplayKey(null, scope.facet));
+      updateFiles((prev) => scope.facet
+        ? restoreFacetList(prev, rootSnapshot.state, resolved ? {
+          query: { sortField: resolved.sortField, sortDirection: resolved.sortDirection, foldersFirst: resolved.foldersFirst },
+          viewMode: resolved.viewMode,
+        } : undefined)
+        : restoreDriveRootList({ ...prev, facet: null, parentId: null }, rootSnapshot.state));
       return;
     }
     updateFiles((prev) => {
@@ -180,6 +217,50 @@ export function useDirectoryListing({
     updateFiles((prev) => beginRetryInitial(prev));
   }, [contentRevision, updateFiles]);
 
+  // BRW-B18a/b: a trash restore never reloads like contentRevision does. Re-insert the rows the
+  // listing itself removed (same scope only, at their pre-delete index) and reconcile with one
+  // silent revalidation, so the pages, scroll position and selection of surviving rows survive.
+  useEffect(() => {
+    const signal = trashRestore;
+    if (!signal || lastRestoreSignalKeyRef.current === signal.key) return;
+    lastRestoreSignalKeyRef.current = signal.key;
+    // BRW-B18-R10: one duration source — the JS flag owns the tint length and hands it to CSS.
+    pageRef.current?.style.setProperty("--mp-restore-tint-duration", `${RESTORE_FLAG_MS}ms`);
+    const restoredIds = new Set(signal.restoredIds);
+    const snapshot = pageRef.current ? measureRestoreSnapshot(pageRef.current) : new Map<string, number>();
+    // Compute synchronously from the current state: setViewState updaters run in the render
+    // phase, so reading them back here would be empty.
+    const current = stateRef.current;
+    const scope = { sessionId: current.sessionId, parentId: current.parentId, facet: current.facet };
+    const entries = current.restorableTrash && sameRestoreScope(current.restorableTrash.scope, scope)
+      ? pendingRestoreEntries(current.restorableTrash, restoredIds)
+      : [];
+    const inserted = entries.map((item) => item.entry.id);
+    // BRW-B18-R1: with a request in flight, beginLocalRefresh would be a no-op. The re-inserted
+    // rows and the restore record (with its claims) survive the settle; the one silent
+    // revalidation is deferred through pendingChangeScopeRef and tail-preserving as scheduled.
+    const deferred = current.inFlight !== null;
+    updateFiles((prev) => {
+      const marked = markRestoredEntries(reinsertRestoredEntries(prev, entries), inserted);
+      return beginLocalRefresh(marked, { localOnly: false, silent: true, keepTailPages: true });
+    });
+    if (deferred) {
+      pendingChangeScopeRef.current = currentScopeKey();
+      pendingRestoreRevalidationRef.current = { localOnly: false, silent: true, keepTailPages: true };
+    }
+    if (inserted.length > 0) {
+      pendingRestoreRef.current = { key: signal.key, ids: inserted, snapshot };
+      setRestoringIds(new Set(inserted));
+      if (restoreFlagTimerRef.current !== null) window.clearTimeout(restoreFlagTimerRef.current);
+      restoreFlagTimerRef.current = window.setTimeout(() => {
+        restoreFlagTimerRef.current = null;
+        setRestoringIds(EMPTY_RESTORE_IDS);
+        // BRW-B18-R7: a pending FLIP whose rows never painted expires with the flag.
+        if (pendingRestoreRef.current?.key === signal.key) pendingRestoreRef.current = null;
+      }, RESTORE_FLAG_MS);
+    }
+  }, [trashRestore, pageRef, updateFiles]);
+
   useFacetScope({
     sessionId,
     facet,
@@ -190,6 +271,22 @@ export function useDirectoryListing({
     displayModes,
     restoreScrollTop: restoreFacetScroll,
   });
+
+  useLayoutEffect(() => {
+    const pending = pendingRestoreRef.current;
+    if (!pending) return;
+    const container = pageRef.current;
+    if (!container) {
+      pendingRestoreRef.current = null;
+      return;
+    }
+    // Wait for the re-inserted rows to actually paint, then run the entrance + neighbour FLIP once.
+    const present = pending.ids.some((id) =>
+      Array.from(container.querySelectorAll<HTMLElement>("[data-entry-id]")).some((el) => el.dataset.entryId === id));
+    if (!present) return;
+    pendingRestoreRef.current = null;
+    playRestoreMotion(container, pending.ids, pending.snapshot);
+  }, [state.items, state.viewMode, pageRef]);
 
   useLayoutEffect(() => {
     const request = pendingScrollRestoreRef.current;
@@ -228,8 +325,8 @@ export function useDirectoryListing({
     };
   }, [pageRef, state.facet, state.sessionId, state.loadStatus, state.inFlight]);
 
+  // BRW-B21a: the drive root keeps a snapshot too; BRW-B16 keeps drilled folders out of it.
   useEffect(() => {
-    if (!state.facet) return;
     const pending = pendingFacetScrollRef.current;
     if (pending) {
       pendingFacetScrollRef.current = null;
@@ -328,7 +425,9 @@ export function useDirectoryListing({
   useEffect(() => {
     if (state.inFlight !== null || pendingChangeScopeRef.current !== currentScopeKey()) return;
     pendingChangeScopeRef.current = null;
-    updateFiles((prev) => beginLocalRefresh(prev));
+    const restoreRefresh = pendingRestoreRevalidationRef.current;
+    pendingRestoreRevalidationRef.current = null;
+    updateFiles((prev) => beginLocalRefresh(prev, restoreRefresh ?? undefined));
   }, [state.inFlight, state.sessionId, state.parentId, state.facet, updateFiles]);
 
   // Execute the active inFlight request exactly once per scope key
@@ -498,5 +597,6 @@ export function useDirectoryListing({
     handleLoadMore,
     handleRetryAppend,
     suppressArrivalFade,
+    restoringIds,
   };
 }

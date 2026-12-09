@@ -1,16 +1,18 @@
-import type { FilesState } from "./types";
+import type { DriveFacet, FilesState } from "./types";
 
-/** BRW-B15 session-local facet paints. State is copied so reducers remain owner. */
+/** BRW-B15 session-local facet paints. State is copied so reducers remain owner.
+ *  BRW-B21a: the drive root (facet null) is snapshotted under "files" too, so a sidebar
+ *  switch back to 全部文件 paints its previous items instead of an empty frame. */
 const MAX_PER_SESSION = 4;
 type Snapshot = { state: FilesState; scrollTop: number };
 const sessions = new Map<string, Map<string, Snapshot>>();
 
-function key(facet: NonNullable<FilesState["facet"]>) { return facet; }
+function key(facet: DriveFacet | null) { return facet ?? "files"; }
 
 export function saveFacetSnapshot(state: FilesState, scrollTop?: number): void {
   // BRW-B16: only the facet LIST is snapshotted; a folder opened inside the facet
   // must not overwrite it (its scroll belongs to FolderScrollMemory).
-  if (!state.facet || state.parentId !== null) return;
+  if (state.parentId !== null) return;
   if (state.inFlight || (state.loadStatus !== "ready" && state.loadStatus !== "empty")) return;
   const perSession = sessions.get(state.sessionId) ?? new Map<string, Snapshot>();
   sessions.set(state.sessionId, perSession);
@@ -41,12 +43,12 @@ function copySnapshot(found: Snapshot): Snapshot {
   };
 }
 
-export function peekFacetSnapshot(sessionId: string, facet: NonNullable<FilesState["facet"]>): Snapshot | null {
+export function peekFacetSnapshot(sessionId: string, facet: DriveFacet | null): Snapshot | null {
   const found = sessions.get(sessionId)?.get(key(facet));
   return found ? copySnapshot(found) : null;
 }
 
-export function readFacetSnapshot(sessionId: string, facet: NonNullable<FilesState["facet"]>): Snapshot | null {
+export function readFacetSnapshot(sessionId: string, facet: DriveFacet | null): Snapshot | null {
   const perSession = sessions.get(sessionId);
   const found = perSession?.get(key(facet));
   if (!found || !perSession) return null;
@@ -57,7 +59,7 @@ export function readFacetSnapshot(sessionId: string, facet: NonNullable<FilesSta
 
 export function updateFacetSnapshot(
   sessionId: string,
-  facet: NonNullable<FilesState["facet"]>,
+  facet: DriveFacet | null,
   updater: (current: Snapshot) => FilesState,
 ): void {
   const perSession = sessions.get(sessionId);

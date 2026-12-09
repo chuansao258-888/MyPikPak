@@ -34,6 +34,7 @@ export function createInitialFilesState(
     items: [],
     localRefreshItems: undefined,
     pendingOverlay: EMPTY_PENDING_OVERLAY as import("../../../../domain/pendingOverlay").PendingOverlay<DriveEntry>,
+    restorableTrash: null,
     selectedIds: [],
     selectionAnchorId: null,
     requestEpoch: 1,

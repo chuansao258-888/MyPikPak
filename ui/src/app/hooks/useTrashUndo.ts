@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { BatchItemResult, TrashUndoResult } from "../../features/files";
 import type { TrashPort } from "../../features/trash";
 import { newRequestId } from "../../domain/id";
@@ -8,12 +8,22 @@ export type TrashRestoreNoticeState =
   | { kind: "missing" | "failed"; key: number }
   | { kind: "unknown"; key: number; results: BatchItemResult[]; receipt: string };
 
+/**
+ * BRW-B18a: a completed trash restore. `restoredIds` are the entries that actually came back;
+ * consumers re-insert them (same scope) and run one silent revalidation instead of the
+ * contentRevision bump that used to wipe the page. `key` is monotonic so a repeat of the same
+ * id set still re-fires the effect.
+ */
+export interface TrashRestoreSignal {
+  key: number;
+  restoredIds: string[];
+}
+
 interface UseTrashUndoOptions {
   sessionId: string | undefined;
   activeSessionIdRef: MutableRefObject<string | null>;
   trashPort?: TrashPort;
   announceApp: (text: string) => void;
-  setContentRevision: Dispatch<SetStateAction<number>>;
   clearAppToast: () => void;
 }
 
@@ -22,7 +32,6 @@ export function useTrashUndo({
   activeSessionIdRef,
   trashPort,
   announceApp,
-  setContentRevision,
   clearAppToast,
 }: UseTrashUndoOptions) {
   const [trashUndo, setTrashUndo] = useState<{
@@ -33,10 +42,19 @@ export function useTrashUndo({
   const trashUndoSeq = useRef(0);
   const [trashRestoreNotice, setTrashRestoreNotice] = useState<TrashRestoreNoticeState | null>(null);
   const trashRestoreSeq = useRef(0);
+  const trashRestoreSignalSeq = useRef(0);
+  const [trashRestore, setTrashRestore] = useState<TrashRestoreSignal | null>(null);
+
+  const publishTrashRestore = useCallback((restoredIds: string[]) => {
+    setTrashRestore({ key: ++trashRestoreSignalSeq.current, restoredIds });
+  }, []);
 
   useEffect(() => {
     setTrashUndo(null);
     setTrashRestoreNotice(null);
+    // BRW-B18-R9: a session change invalidates the restore signal too; the next session must
+    // never re-insert the previous account's rows.
+    setTrashRestore(null);
   }, [sessionId]);
 
   // §2.7: App is the only owner of the undo target; every new T2/session switch/logout clears it.
@@ -86,8 +104,9 @@ export function useTrashUndo({
         setTrashRestoreNotice({ kind: "missing", key: ++trashRestoreSeq.current });
         return { status: "failed" };
       }
-      const restored = result.results.filter((item) => item.outcome === "succeeded").length;
-      setContentRevision((value) => value + 1);
+      const restoredItems = result.results.filter((item) => item.outcome === "succeeded");
+      const restored = restoredItems.length;
+      publishTrashRestore(restoredItems.map((item) => item.entryId));
       if (result.results.every((item) => item.outcome === "succeeded")) {
         announceApp(zhCN.files.restoredAnnouncement(restored));
         return { status: "restored", count: restored };
@@ -105,7 +124,7 @@ export function useTrashUndo({
       setTrashRestoreNotice({ kind: "failed", key: ++trashRestoreSeq.current });
       return { status: "failed" };
     }
-  }, [activeSessionIdRef, announceApp, setContentRevision, trashPort]);
+  }, [activeSessionIdRef, announceApp, publishTrashRestore, trashPort]);
 
   const reconcileTrashRestore = useCallback(async () => {
     const notice = trashRestoreNotice;
@@ -125,8 +144,9 @@ export function useTrashUndo({
         setTrashRestoreNotice({ kind: "failed", key: ++trashRestoreSeq.current });
         return;
       }
-      const restored = results.filter((item) => item.outcome === "succeeded").length;
-      setContentRevision((value) => value + 1);
+      const restoredItems = results.filter((item) => item.outcome === "succeeded");
+      const restored = restoredItems.length;
+      publishTrashRestore(restoredItems.map((item) => item.entryId));
       announceApp(zhCN.files.restoredAnnouncement(restored));
       setTrashRestoreNotice(null);
     } catch {
@@ -134,11 +154,12 @@ export function useTrashUndo({
         setTrashRestoreNotice({ kind: "unknown", key: ++trashRestoreSeq.current, results: notice.results, receipt: notice.receipt });
       }
     }
-  }, [activeSessionIdRef, announceApp, setContentRevision, trashPort, trashRestoreNotice]);
+  }, [activeSessionIdRef, announceApp, publishTrashRestore, trashPort, trashRestoreNotice]);
 
   return {
     trashUndo,
     trashRestoreNotice,
+    trashRestore,
     handleTrashSucceeded,
     handleUndoTrash,
     reconcileTrashRestore,

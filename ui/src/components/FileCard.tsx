@@ -1,5 +1,6 @@
 import { memo, useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon, type IconName } from "./Icon";
+import { SelectionCircle } from "./SelectionCircle";
 import { useThumbImageState } from "./useThumbImageState";
 
 export type EntryCategory = "folder" | "video" | "image" | "audio" | "doc" | "archive" | "other";
@@ -54,6 +55,8 @@ export interface FileCardProps {
   /** M8-R98b-2: this media entry's player open has not been revealed yet. */
   opening?: boolean;
   openingLabel?: string;
+  /** BRW-B18c: this card was re-inserted by a trash undo; show the restore tint. */
+  restoring?: boolean;
   /** FE-PERF-01: stable `(event, entryId)` callback; the card supplies its own id. */
   onItemDragStart?: (event: React.DragEvent<HTMLDivElement>, entryId: string) => void;
   /** FE-PERF-01: separate badge prop so FileList never has to clone the entry. */
@@ -76,6 +79,7 @@ export const FileCard = memo(function FileCard({
   itemRef,
   opening,
   openingLabel,
+  restoring,
   onItemDragStart,
   collectionMembership,
 }: FileCardProps) {
@@ -122,6 +126,7 @@ export const FileCard = memo(function FileCard({
       aria-posinset={ariaPosInSet}
       aria-setsize={ariaSetSize}
       data-entry-id={entry.id}
+      data-restoring={restoring ? "true" : undefined}
       className={`mp-file-card${entry.changeHighlighted ? " mp-change-highlight" : ""}`}
       draggable={onItemDragStart ? true : undefined}
       onDragStart={onItemDragStart ? (event) => onItemDragStart(event, entry.id) : undefined}
@@ -131,9 +136,7 @@ export const FileCard = memo(function FileCard({
       onKeyDown={handleKeyDown}
     >
       <div className={`mp-file-card-thumb mp-cat-${entry.category}`}>
-        <span className="mp-file-card-check" aria-hidden="true">
-          <Icon name="check" size={14} />
-        </span>
+        <SelectionCircle entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
         {activePreviewThumbs.length > 0 ? (
           <div
             className={`mp-folder-preview mp-folder-preview--${activePreviewThumbs.length}`}

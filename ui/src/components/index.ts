@@ -54,6 +54,7 @@ export { AccountCard, type AccountCardProps } from "./AccountCard";
 export { Avatar } from "./Avatar";
 export { SelectionActionBar, SelectionActionMenuItems, type SelectionAction } from "./SelectionActionBar";
 export { SelectionSummary } from "./ContentHeader";
+export { SelectionCircle, type SelectionCircleProps } from "./SelectionCircle";
 export { Slider, type SliderProps } from "./Slider";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
 export { Toast, type ToastProps } from "./Toast";

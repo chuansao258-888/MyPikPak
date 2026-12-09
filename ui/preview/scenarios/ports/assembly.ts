@@ -104,6 +104,20 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       } });
     }
   }
+  // BRW-B18 e2e: a root folder with enough children to paginate and scroll on both view modes.
+  if (options.restoreRows) {
+    const n = options.restoreRows;
+    records.push({ account: "synthetic-a", parent: null, entry: {
+      id: "brw18-folder", name: "撤销演示夹", kind: "folder", category: "folder",
+      sizeBytes: null, modifiedAt: "2026-11-20T09:00:00+08:00", starred: false,
+    } });
+    for (let i = 0; i < n; i += 1) {
+      records.push({ account: "synthetic-a", parent: "brw18-folder", entry: {
+        id: `brw18-file-${String(i).padStart(2, "0")}`, name: `还原文件-${String(i).padStart(2, "0")}.doc`, kind: "file",
+        category: "doc", sizeBytes: 1024 + i, modifiedAt: `2026-11-${String((i % 28) + 1).padStart(2, "0")}T09:00:00+08:00`, starred: false,
+      } });
+    }
+  }
   const changeSubscribers = new Set<(event: { accountScope: string; parents: (string | null)[]; facets: never[] }) => void>();
   const driveSession = { current: "" };
 

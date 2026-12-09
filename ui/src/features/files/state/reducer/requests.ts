@@ -85,16 +85,33 @@ export function settleFilesRequest(
           seenCursors: [], nextCursor: parsed.nextCursor, paginationStatus: "has_more", error: null }, notifySessionChanged: false };
       }
       const reconciled = reconcileEntries(state.items, deduped);
-      const projected = projectPending(state, reconciled);
+      // BRW-B18-R2: a restore revalidation covers only the response's first page; rows the
+      // listing already has past that coverage stay (in order) with the current cursor, so
+      // loaded pages never collapse. Only in-range rows the server dropped are removed.
+      let merged = reconciled;
+      let mergedCursor = parsed.nextCursor;
+      if (scope.keepTailPages && parsed.nextCursor !== null) {
+        const responseIds = new Set(deduped.map((item) => item.id));
+        let coveredTo = -1;
+        state.items.forEach((item, index) => {
+          if (responseIds.has(item.id)) coveredTo = index;
+        });
+        const tail = state.items.slice(coveredTo + 1).filter((item) => !responseIds.has(item.id));
+        if (tail.length > 0) {
+          merged = [...reconciled, ...tail];
+          mergedCursor = state.nextCursor;
+        }
+      }
+      const projected = projectPending(state, merged);
       const visible = projected.items;
       const liveIds = new Set(visible.map((item) => item.id));
       return {
         state: {
           ...state, ...projected, inFlight: null, items: visible, localRefreshItems: undefined,
           selectedIds: state.selectedIds.filter((id) => liveIds.has(id)),
-          seenCursors: [], nextCursor: parsed.nextCursor,
-          loadStatus: reconciled.length === 0 && parsed.nextCursor === null ? "empty" : "ready",
-          paginationStatus: parsed.nextCursor === null ? "exhausted" : "has_more", error: null,
+          seenCursors: [], nextCursor: mergedCursor,
+          loadStatus: merged.length === 0 && mergedCursor === null ? "empty" : "ready",
+          paginationStatus: mergedCursor === null ? "exhausted" : "has_more", error: null,
         }, notifySessionChanged: false,
       };
     }

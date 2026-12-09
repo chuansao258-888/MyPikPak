@@ -61,6 +61,8 @@ export interface FileListProps {
   onThumbnailError?: (entryId: string, url: string) => void;
   /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
   openingIds?: ReadonlySet<string>;
+  /** BRW-B18c: ids re-inserted by a trash undo; their row/card shows the restore tint. */
+  restoringIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
@@ -90,6 +92,7 @@ export function FileList({
   thumbnailUrls,
   onThumbnailError,
   openingIds,
+  restoringIds,
   onVisibleEntriesChange,
   collectionMemberships,
   onItemDragStart,
@@ -147,6 +150,8 @@ export function FileList({
   itemsRef.current = items;
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  // BRW-B22a: once anything is selected, every row's check control shows (selection mode).
+  const selectionMode = selectedIds.length > 0;
   const entryLookup = useMemo(() => buildEntryLookup(items), [items]);
   const entryLookupRef = useRef(entryLookup);
   entryLookupRef.current = entryLookup;
@@ -482,7 +487,7 @@ export function FileList({
       <div
         key="grid"
         ref={containerRef}
-        className="mp-file-grid mp-file-content-motion"
+        className={`mp-file-grid mp-file-content-motion${selectionMode ? " mp-selecting" : ""}`}
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
@@ -513,6 +518,7 @@ export function FileList({
               onArrowNav={handleArrowNav}
               itemRef={getItemRef(entry.id)}
               opening={openingIds?.has(entry.id)}
+              restoring={restoringIds?.has(entry.id)}
               openingLabel={labels.openingLabel}
               onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
             />
@@ -523,7 +529,7 @@ export function FileList({
   }
 
   return (
-    <div key="list" ref={containerRef} className={`mp-list-panel mp-glass-panel mp-file-content-motion${labels.colAddedAt ? " mp-list-panel--with-added-at" : ""}`}>
+    <div key="list" ref={containerRef} className={`mp-list-panel mp-glass-panel mp-file-content-motion${labels.colAddedAt ? " mp-list-panel--with-added-at" : ""}${selectionMode ? " mp-selecting" : ""}`}>
       <div
         className={rowActions ? "mp-list-header mp-list-header--with-actions" : "mp-list-header"}
         aria-hidden="true"
@@ -562,6 +568,7 @@ export function FileList({
             itemRef={getItemRef(entry.id)}
             actions={rowActions?.(entry)}
             opening={openingIds?.has(entry.id)}
+            restoring={restoringIds?.has(entry.id)}
             openingLabel={labels.openingLabel}
             onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
           />

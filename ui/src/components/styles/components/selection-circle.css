@@ -1,0 +1,65 @@
+/* BRW-B22a: shared selection circle (20 px check, 28 px hit area).
+   Hidden at rest; visible on row hover/focus and on every row in selection mode
+   (.mp-selecting, set by FileList when at least one item is selected). Theme tokens only. */
+.mp-select-circle {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.mp-select-circle-ring {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  /* BRW-B22-R1: ink border so the unselected circle holds >= 3:1 non-text contrast on the
+     translucent fill over list rows and card tints (measured 5.91:1 worst case, 7.0:1 on
+     the solid surface-panel/card of data-reduced-transparency / transparency 0). */
+  border: 1.5px solid var(--color-ink-subtle);
+  background: var(--surface-notice-base-bg);
+  color: transparent;
+}
+
+.mp-select-circle[aria-checked="true"] .mp-select-circle-ring {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-primary-fg);
+}
+
+/* Grid: the circle sits in the card's top-left corner (official parity). */
+.mp-file-card .mp-select-circle {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+}
+
+.mp-file-row:hover .mp-select-circle,
+.mp-file-row:focus-within .mp-select-circle,
+.mp-file-row[aria-selected="true"] .mp-select-circle,
+.mp-file-card:hover .mp-select-circle,
+.mp-file-card:focus-within .mp-select-circle,
+.mp-file-card[aria-selected="true"] .mp-select-circle,
+.mp-selecting .mp-file-row .mp-select-circle,
+.mp-selecting .mp-file-card .mp-select-circle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (forced-colors: active) {
+  .mp-select-circle[aria-checked="true"] .mp-select-circle-ring {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}

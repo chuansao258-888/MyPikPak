@@ -48,6 +48,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.toolbarActionsHost !== next.toolbarActionsHost
     || prev.contentRevision !== next.contentRevision
     || prev.trashRevision !== next.trashRevision
+    || prev.trashRestore !== next.trashRestore
     || prev.canUndoTrash !== next.canUndoTrash
     || prev.archiveRequest !== next.archiveRequest
     || prev.backToSearch !== next.backToSearch
