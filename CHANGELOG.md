@@ -11,6 +11,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 ### Fixed
 
 - Thumbnails that fail transiently (the CDN drops a connection during a heavy load burst) now retry a couple of times with a short back-off instead of staying blank until you scroll away and back.
+- Files whose thumbnail link is empty or malformed (no thumbnail generated) now show the placeholder icon at once instead of being retried as a network failure, which previously left the tile blank and tied up a download slot for nothing.
 
 ### Changed
 

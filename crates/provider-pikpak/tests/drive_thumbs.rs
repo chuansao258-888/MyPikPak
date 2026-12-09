@@ -404,3 +404,54 @@ async fn a_persistent_network_failure_retries_a_bounded_number_of_times() {
     assert_eq!(content.calls.load(Ordering::SeqCst), 3);
     assert_eq!(api.requests().len(), api_before, "retries cost no API call");
 }
+
+#[tokio::test]
+async fn an_empty_thumbnail_link_is_unreadable_not_retried() {
+    let api = Arc::new(RecordingApi::default());
+    let content = Arc::new(RecordingContent {
+        calls: AtomicUsize::new(0),
+    });
+    // The API returns an empty thumbnail_link for a file with no generated
+    // thumbnail; it must not be fetched or retried as a transient failure.
+    api.push(json!({
+        "files": [
+            {
+                "id": "f1",
+                "name": "a.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "size": "10",
+                "thumbnail_link": ""
+            }
+        ],
+        "next_page_token": ""
+    }));
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        NoWait,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    let acct = AccountScope::from("acct-1");
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+    let api_before = api.requests().len();
+
+    let error = drive
+        .thumbnail_bytes(&acct, &EntryId("f1".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::SourceUnreadable);
+    assert_eq!(
+        content.calls.load(Ordering::SeqCst),
+        0,
+        "an unparseable link never reaches the content plane"
+    );
+    assert_eq!(
+        api.requests().len(),
+        api_before,
+        "no retry and no extra batchGet for a thumbnail-less file"
+    );
+}

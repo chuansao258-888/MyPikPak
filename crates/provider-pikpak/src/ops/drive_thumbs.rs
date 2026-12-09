@@ -78,6 +78,13 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     .ok_or(DomainError::DriveNotFound)?
             }
         };
+        // The API returns an empty thumbnail_link for files with no generated
+        // thumbnail. Such a link can never be fetched, so classify it as
+        // unreadable rather than a transient NetworkFailed: retrying it would
+        // blank the tile and hold a fetch permit through the back-off for nothing.
+        if reqwest::Url::parse(url.expose()).is_err() {
+            return Err(DomainError::SourceUnreadable);
+        }
         let response = content
             .get_range(&url, 0, THUMBNAIL_MAX_BYTES)
             .await
