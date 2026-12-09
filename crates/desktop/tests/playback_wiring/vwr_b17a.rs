@@ -502,3 +502,76 @@ fn vwr_b17a_superseded_early_open_cleans_window_and_handles() {
         );
     });
 }
+
+/// VWR-B22b (REV-1): a close while the early open is still pending must destroy
+/// the window, never park it warm. `RecordingViewerWindows` mirrors
+/// `TauriViewerWindows` here: `hide_or_close` hides but keeps the window alive
+/// (and warm-reusable), only `close` destroys it. The post-open guard then sees
+/// the label gone, closes the late-committed core session, and the open answers
+/// `stale_request` instead of Ok.
+#[test]
+fn vwr_b22b_close_during_pending_open_destroys_and_closes_session() {
+    scenario(async {
+        let fake = Arc::new(FakePlayback::new(PlaybackScenario::ImageOk));
+        let (remote, gate) = gated_remote(fake.clone(), "demo-video", false);
+        let app = build_app(
+            fake.clone(),
+            Some(remote),
+            &[("demo-video", "demo-video.mp4")],
+        )
+        .await;
+        let workspace = app.app.get_webview_window("workspace").unwrap();
+        let open_task = {
+            let workspace = workspace.clone();
+            let session_id = app.session_id.clone();
+            tokio::spawn(async move {
+                invoke(
+                    &workspace,
+                    "playback_open",
+                    open_input("demo-video", &session_id),
+                )
+                .await
+            })
+        };
+        wait_until(std::time::Duration::from_secs(2), || {
+            app.viewer_windows.exists("viewer-1") && gate.entered.load(Ordering::Acquire)
+        })
+        .await;
+
+        let viewer = window(&app.app, "viewer-1");
+        let closed = invoke(&viewer, "playback_close_window", json!({}))
+            .await
+            .expect("the close command answers");
+        assert_eq!(closed["closed"], true);
+        assert!(
+            !app.viewer_windows.exists("viewer-1"),
+            "a close during a pending open must not leave a live window behind"
+        );
+        assert!(
+            app.viewer_windows.hidden.lock().unwrap().is_empty(),
+            "the window must not be parked warm for a later reopen to attach to"
+        );
+        assert!(
+            app.viewer_windows
+                .closed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|label| label == "viewer-1"),
+            "the pending-open close takes the destroy path"
+        );
+
+        // The resolve settles afterwards: it must not report a live window.
+        gate.release.send(()).unwrap();
+        let late = open_task.await.expect("open task");
+        let err = late.expect_err("a destroyed early window cannot answer Ok");
+        assert_eq!(err["code"], "stale_request");
+        assert!(!app.state().playback.has_window("viewer-1"));
+        assert_eq!(app.state().playback.active_window_count(), 0);
+        assert_eq!(
+            fake.counts().start,
+            1,
+            "the late session was created and torn down again"
+        );
+    });
+}

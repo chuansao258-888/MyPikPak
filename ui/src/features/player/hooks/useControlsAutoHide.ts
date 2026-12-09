@@ -7,6 +7,10 @@ export interface UseControlsAutoHideOptions {
   phase: PlayerPhase;
   menuOpen: boolean;
   isDragging: boolean;
+  /** VWR-B21a: focus handed over by the pointer must not pin the chrome. */
+  isPointerOriginated?: () => boolean;
+  /** VWR-B21c: runs right before the chrome turns inert, so focus is never left inside it. */
+  onBeforeHide?: () => void;
 }
 
 export function canAutoHideControls(params: {
@@ -29,6 +33,8 @@ export function useControlsAutoHide({
   phase,
   menuOpen,
   isDragging,
+  isPointerOriginated,
+  onBeforeHide,
 }: UseControlsAutoHideOptions) {
   const [controlsHidden, setControlsHidden] = useState(false);
   const [controlsHovered, setControlsHovered] = useState(false);
@@ -55,9 +61,10 @@ export function useControlsAutoHide({
     if (!allowed) return;
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
+      onBeforeHide?.();
       setControlsHidden(true);
     }, AUTO_HIDE_DELAY_MS);
-  }, [allowed, clearTimer]);
+  }, [allowed, clearTimer, onBeforeHide]);
 
   const revealControls = useCallback(() => {
     setControlsHidden(false);
@@ -84,14 +91,26 @@ export function useControlsAutoHide({
     setControlsHovered(false);
   }, []);
 
-  const handleControlsFocusCapture = useCallback(() => {
+  const handleControlsFocusCapture = useCallback((target: EventTarget | null, container: HTMLElement | null) => {
+    // VWR-B21a: only keyboard focus pins the chrome. Focus the pointer handed to a
+    // control, or focus parked back on the picture, keeps the normal idle timer.
+    if (target === container || isPointerOriginated?.() === true) {
+      setControlsFocused(false);
+      revealControls();
+      return;
+    }
     setControlsFocused(true);
     setControlsHidden(false);
     clearTimer();
-  }, [clearTimer]);
+  }, [clearTimer, isPointerOriginated, revealControls]);
 
   const handleControlsBlurCapture = useCallback((relatedTarget: EventTarget | null, container: HTMLElement | null) => {
-    if (container && relatedTarget instanceof Node && container.contains(relatedTarget)) {
+    if (
+      container &&
+      relatedTarget instanceof Node &&
+      relatedTarget !== container &&
+      container.contains(relatedTarget)
+    ) {
       return;
     }
     setControlsFocused(false);

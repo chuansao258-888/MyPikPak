@@ -89,6 +89,9 @@ pub struct ViewerReopenEvent {
     /// thumbnail. The page rebuilds the window-scoped URL; raw URLs never
     /// travel here (VWR-B10).
     pub poster: Option<String>,
+    /// VWR-B22a: the target entry's name when the host knows it; the loading
+    /// bar shows it until bootstrap (and PlayerPage) take over.
+    pub name: Option<String>,
 }
 
 pub trait ViewerWindows: Send + Sync {
@@ -194,8 +197,13 @@ pub fn on_window_close_requested<R: Runtime>(
         // VWR-B17a-4: the early poster handle and any pending open barrier are
         // window-scoped and must be released exactly once on close.
         state.thumbnail_handles.remove_window(&label);
-        state.pending_viewer_opens.cancel(&label);
-        state.viewer_windows.hide_or_close(&label);
+        // VWR-B22b: a close with an open still in flight destroys the window
+        // (never warm), mirroring `playback_close_window`.
+        if state.pending_viewer_opens.cancel(&label) {
+            state.viewer_windows.close(&label);
+        } else {
+            state.viewer_windows.hide_or_close(&label);
+        }
     });
 }
 

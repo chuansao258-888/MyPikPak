@@ -9,14 +9,23 @@ import "../src/components/styles/features/viewer-filmstrip.css";
 import "../src/components/styles/features/viewer.css";
 import "./PreviewHost.css";
 import { createRoot } from "react-dom/client";
+import { useCallback, useState } from "react";
 import { PlayerPage } from "../src/features/player";
-import { TextReaderPage, ViewerPage } from "../src/features/viewer";
+import { TextReaderPage, ViewerPage, type PlaybackBootstrapResult } from "../src/features/viewer";
+import { ViewerBootstrapShell } from "../src/ViewerBootstrapShell";
 import {
   createSyntheticPlaybackPort,
   createSyntheticPlayerPorts,
   isPlayerScenario,
   type PreviewViewerScenario,
 } from "./scenarios";
+
+declare global {
+  interface Window {
+    /** VWR-B22b-R6: page-side release signal the e2e sets after clicking close. */
+    __releaseBootstrapProbe?: boolean;
+  }
+}
 
 const VALID_VIEWER_SCENARIOS: PreviewViewerScenario[] = [
   "viewer-image-ok",
@@ -34,7 +43,58 @@ const raw = params.get("scenario");
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing #root mount element");
 
-if (isPlayerScenario(raw)) {
+/**
+ * VWR-B22: the player window while `playback_bootstrap` is still in flight. The
+ * signal node records what the shell asked the host to do, so an e2e run can see
+ * a close request and prove the late bootstrap result never started playback.
+ * VWR-B22b-R6: the held bootstrap resolves only after the page-side release
+ * signal, which the e2e sets AFTER clicking close — never on a timer.
+ */
+function BootstrapLoadingProbe({ setup }: { setup: ReturnType<typeof createSyntheticPlayerPorts> }) {
+  const [signals, setSignals] = useState({ closeRequested: 0, stageReady: 0 });
+  const bump = (key: keyof typeof signals) =>
+    setSignals((prev) => ({ ...prev, [key]: prev[key] + 1 }));
+  const bootstrap = useCallback(
+    () =>
+      new Promise<PlaybackBootstrapResult>((resolve) => {
+        const wait = () => {
+          if (window.__releaseBootstrapProbe) {
+            resolve({ opened: setup.initialOpened, expectedSessionId: "preview-session" });
+          } else {
+            window.setTimeout(wait, 16);
+          }
+        };
+        window.setTimeout(wait, 16);
+      }),
+    [setup],
+  );
+
+  return (
+    <>
+      <div className="mp-preview-player-stage-bg" aria-hidden="true" />
+      <ViewerBootstrapShell
+        bootstrap={bootstrap}
+        port={setup.playbackPort}
+        playerPort={setup.playerPort}
+        onCloseWindow={() => bump("closeRequested")}
+        onStageReady={() => bump("stageReady")}
+        kindHint="player"
+        initialTitle={params.get("name")}
+      />
+      <div
+        data-testid="preview-bootstrap-signals"
+        data-close-requested={signals.closeRequested}
+        data-stage-ready={signals.stageReady}
+      />
+    </>
+  );
+}
+
+if (raw === "player-bootstrap-loading") {
+  createRoot(element).render(
+    <BootstrapLoadingProbe setup={createSyntheticPlayerPorts("player-landscape-playing")} />,
+  );
+} else if (isPlayerScenario(raw)) {
   const setup = createSyntheticPlayerPorts(raw, params.get("entryId") ?? undefined);
   createRoot(element).render(
     <>

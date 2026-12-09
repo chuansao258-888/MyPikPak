@@ -22,7 +22,7 @@ vi.mock("../../src/ipc/viewerWindowControls", () => ({
   },
 }));
 
-import { ViewerBootstrapShell } from "../../src/viewerMain";
+import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
 
 let nextFrame = 1;
 let frames = new Map<number, FrameRequestCallback>();

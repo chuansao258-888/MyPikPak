@@ -10,7 +10,7 @@ export async function toggleMaximizeCurrentViewerWindow(): Promise<void> {
 }
 
 export function subscribeViewerLifecycleEvents(
-  onReopen: (attempt: number, poster?: unknown) => void,
+  onReopen: (attempt: number, poster?: unknown, name?: unknown) => void,
   onReset: () => void,
 ): () => void {
   let cancelled = false;
@@ -21,9 +21,10 @@ export function subscribeViewerLifecycleEvents(
     void win
       .listen("viewer:reopen", (event) => {
         // PV2-P02 / VWR-B17a-3: the host hands this open's reveal token and optional poster token with the reopen.
-        const payload = event.payload as { attempt?: unknown; poster?: unknown } | null;
+        // VWR-B22a: the reopen may also carry the target entry name for the loading bar's title.
+        const payload = event.payload as { attempt?: unknown; poster?: unknown; name?: unknown } | null;
         const attempt = Number(payload?.attempt);
-        if (!cancelled) onReopen(Number.isFinite(attempt) ? attempt : 0, payload?.poster);
+        if (!cancelled) onReopen(Number.isFinite(attempt) ? attempt : 0, payload?.poster, payload?.name);
       })
       .then((unlisten) => {
         if (cancelled) unlisten();

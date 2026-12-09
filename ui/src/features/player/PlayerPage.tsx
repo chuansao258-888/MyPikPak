@@ -16,6 +16,7 @@ import { PlayerLoadingCover } from "./components/PlayerLoadingCover";
 import { PlayerOverlays } from "./components/PlayerOverlays";
 import { PlayerPopovers } from "./components/PlayerPopovers";
 import { useControlsAutoHide } from "./hooks/useControlsAutoHide";
+import { usePointerFocusReturn } from "./hooks/usePointerFocusReturn";
 import { usePlayerKeyboard } from "./hooks/usePlayerKeyboard";
 import { usePlayerSession } from "./hooks/usePlayerSession";
 import { useSwitchPoster } from "./hooks/useSwitchPoster";
@@ -119,6 +120,7 @@ export function PlayerPage({
   const switchPosterUrl = useSwitchPoster({ target: posterTarget, port, sessionId, opened });
 
   const rootRef = useRef<HTMLElement>(null);
+  const { isPointerOriginated, returnFocusToRoot, parkFocusOnRoot } = usePointerFocusReturn(rootRef);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const qualityBtnRef = useRef<HTMLButtonElement>(null);
   const rateBtnRef = useRef<HTMLButtonElement>(null);
@@ -146,7 +148,17 @@ export function PlayerPage({
     phase: playerState.phase,
     menuOpen: anyMenuOpen,
     isDragging: isSeeking,
+    isPointerOriginated,
+    onBeforeHide: parkFocusOnRoot,
   });
+
+  // VWR-B21b: when a pointer interaction with the chrome ends, focus goes back to
+  // the picture so playback shortcuts work at once. An open menu/popover keeps
+  // focus inside it until it closes; keyboard interaction keeps it on the control.
+  const handlePointerInteractionEnd = useCallback(() => {
+    if (anyMenuOpen) return;
+    returnFocusToRoot();
+  }, [anyMenuOpen, returnFocusToRoot]);
 
   const items = opened?.film.items ?? [];
   const currentIndex = opened?.film.currentIndex ?? 0;
@@ -228,8 +240,11 @@ export function PlayerPage({
       ref={rootRef}
       className={`mp-viewer-root mp-player-root${controlsHidden ? " mp-player-root--controls-hidden" : ""}`}
       aria-label={regionLabel}
+      tabIndex={-1}
       onPointerMove={revealControls}
-      onFocusCapture={handleControlsFocusCapture}
+      onPointerUpCapture={handlePointerInteractionEnd}
+      onPointerCancelCapture={handlePointerInteractionEnd}
+      onFocusCapture={(event) => handleControlsFocusCapture(event.target, rootRef.current)}
       onBlurCapture={(e) => handleControlsBlurCapture(e.relatedTarget, rootRef.current)}
     >
       <div className="mp-viewer-stage mp-player-stage" onClick={handleSurfaceClick}>

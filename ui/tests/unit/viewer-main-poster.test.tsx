@@ -13,7 +13,7 @@ import type {
   PlaybackBootstrapResult,
   PlaybackPort,
 } from "../../src/features/viewer";
-import { ViewerBootstrapShell } from "../../src/viewerMain";
+import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
 
 const tauriListeners = vi.hoisted(() => ({
   byEvent: {} as Record<string, Array<(event: { payload: unknown }) => void>>,
