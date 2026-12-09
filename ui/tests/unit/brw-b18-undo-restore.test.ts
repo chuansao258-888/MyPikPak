@@ -74,6 +74,11 @@ describe("brw_b18b_restored_rows_reinsert_at_snapshot_index", () => {
     expect(next.items.map((item) => item.id)).toEqual(["a", "z"]);
   });
 
+});
+
+// BRW-B18b: when the listing is no longer the scope that deleted the rows, nothing is inserted;
+// the restore signal only triggers the silent revalidation.
+describe("brw_b18b_scope_changed_only_silent_refresh", () => {
   it("scope changed: no re-insertion, only the silent refresh", () => {
     // The rows were removed in the root scope; the listing has since moved to another folder.
     const record = buildRestoreRecord({ sessionId: "s", parentId: null, facet: null }, [{ entry: entry("b"), snapshotIndex: 1 }])!;
