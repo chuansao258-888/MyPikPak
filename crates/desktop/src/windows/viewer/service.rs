@@ -89,6 +89,9 @@ pub struct ViewerReopenEvent {
     /// thumbnail. The page rebuilds the window-scoped URL; raw URLs never
     /// travel here (VWR-B10).
     pub poster: Option<String>,
+    /// VWR-B22a: the target entry's name when the host knows it; the loading
+    /// bar shows it until bootstrap (and PlayerPage) take over.
+    pub name: Option<String>,
 }
 
 pub trait ViewerWindows: Send + Sync {

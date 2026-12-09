@@ -16,6 +16,42 @@ use tauri::{
     webview::Color,
 };
 
+/// Percent-encodes a `viewer.html` query component (RFC 3986 unreserved set).
+/// Entry names travel free-form: `&`, `#`, `%`, spaces and CJK all need it.
+fn encode_query_component(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(*byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Cold-open URL for a viewer window. VWR-B22a: a player window also carries
+/// the early local-index entry name so the loading bar can show it before
+/// bootstrap resolves; media windows are unchanged.
+fn viewer_page_url(
+    transparent: bool,
+    attempt: u64,
+    poster_handle: Option<&str>,
+    title: &str,
+) -> String {
+    if !transparent {
+        return format!("viewer.html?attempt={attempt}");
+    }
+    let poster = poster_handle.map_or(String::new(), |p| format!("&poster={p}"));
+    let name = if title.is_empty() {
+        String::new()
+    } else {
+        format!("&name={}", encode_query_component(title))
+    };
+    format!("viewer.html?kind=player&attempt={attempt}{poster}{name}")
+}
+
 pub struct TauriViewerWindows<R: Runtime> {
     app: AppHandle<R>,
     warm: Mutex<WarmSlots>,
@@ -138,6 +174,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
                 ViewerReopenEvent {
                     attempt,
                     poster: poster_handle.map(str::to_owned),
+                    name: (!title.is_empty()).then(|| title.to_owned()),
                 },
             );
             return Ok(());
@@ -146,13 +183,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         // VWR-B17: player windows get the `kind=player` hint so the page can
         // paint the loading cover before bootstrap; both kinds get the
         // attempt token echoed back in `playback_viewer_ready`.
-        let url = match (transparent, poster_handle) {
-            (true, Some(poster)) => {
-                format!("viewer.html?kind=player&attempt={attempt}&poster={poster}")
-            }
-            (true, None) => format!("viewer.html?kind=player&attempt={attempt}"),
-            (false, _) => format!("viewer.html?attempt={attempt}"),
-        };
+        let url = viewer_page_url(transparent, attempt, poster_handle, title);
         WebviewWindowBuilder::new(&self.app, label, WebviewUrl::App(url.into()))
             .title(title)
             .inner_size(LANDSCAPE_SIZE.0, LANDSCAPE_SIZE.1)
@@ -362,5 +393,45 @@ fn show_and_focus<R: Runtime>(app: &AppHandle<R>, label: &str) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod url_tests {
+    use super::{encode_query_component, viewer_page_url};
+
+    #[test]
+    fn media_url_is_unchanged() {
+        assert_eq!(
+            viewer_page_url(false, 7, None, "x.mp4"),
+            "viewer.html?attempt=7"
+        );
+    }
+
+    #[test]
+    fn player_url_keeps_pre_b22_shape_without_name_or_poster() {
+        assert_eq!(
+            viewer_page_url(true, 3, None, ""),
+            "viewer.html?kind=player&attempt=3"
+        );
+        assert_eq!(
+            viewer_page_url(true, 3, Some("abCD_-1234"), ""),
+            "viewer.html?kind=player&attempt=3&poster=abCD_-1234"
+        );
+    }
+
+    #[test]
+    fn player_url_carries_encoded_entry_name() {
+        let url = viewer_page_url(true, 1, None, "展览 & 100%#v2.mkv");
+        assert_eq!(
+            url,
+            "viewer.html?kind=player&attempt=1&name=%E5%B1%95%E8%A7%88%20%26%20100%25%23v2.mkv"
+        );
+    }
+
+    #[test]
+    fn encoder_leaves_unreserved_and_escapes_the_rest() {
+        assert_eq!(encode_query_component("aZ09-._~"), "aZ09-._~");
+        assert_eq!(encode_query_component("a b+c?/d"), "a%20b%2Bc%3F%2Fd");
     }
 }

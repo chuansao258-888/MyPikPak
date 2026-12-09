@@ -3,6 +3,24 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenedPlayback, PlaybackBootstrapResult, PlaybackPort } from "../../src/features/viewer";
+
+const lifecycle = vi.hoisted(() => ({
+  reopen: undefined as undefined | ((attempt: number, poster?: unknown, name?: unknown) => void),
+}));
+
+vi.mock("../../src/ipc/viewerWindowControls", () => ({
+  minimizeCurrentViewerWindow: vi.fn(),
+  toggleMaximizeCurrentViewerWindow: vi.fn(),
+  subscribeViewerLifecycleEvents: (
+    reopen: (attempt: number, poster?: unknown, name?: unknown) => void,
+  ) => {
+    lifecycle.reopen = reopen;
+    return () => {
+      lifecycle.reopen = undefined;
+    };
+  },
+}));
+
 import { ViewerBootstrapShell } from "../../src/ViewerBootstrapShell";
 
 let nextFrame = 1;
@@ -154,5 +172,26 @@ describe("VWR-B22 closing the player while it is still loading", () => {
     flushAnimationFrames();
     flushAnimationFrames();
     expect(onStageReady).not.toHaveBeenCalled();
+  });
+
+  it("vwr_b22a_reopen_updates_the_loading_bar_title", () => {
+    render(
+      <ViewerBootstrapShell
+        bootstrap={() => new Promise(() => undefined)}
+        port={port}
+        onCloseWindow={vi.fn()}
+        kindHint="player"
+        initialTitle="旧文件.mp4"
+      />,
+    );
+    expect(document.querySelector(".mp-viewer-title")?.textContent).toBe("旧文件.mp4");
+
+    // Warm reopen for another entry: the bar follows the event's name ...
+    act(() => lifecycle.reopen?.(2, undefined, "新番 EP01.mkv"));
+    expect(document.querySelector(".mp-viewer-title")?.textContent).toBe("新番 EP01.mkv");
+
+    // ... and an open whose local probe knows nothing shows an empty title.
+    act(() => lifecycle.reopen?.(3));
+    expect(document.querySelector(".mp-viewer-title")?.textContent).toBe("");
   });
 });

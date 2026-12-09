@@ -415,7 +415,7 @@ test("VWR-B22 loading window bar, close during bootstrap, no later start", async
   for (const [width, height] of [[1440, 900], [980, 720]] as const) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/viewer.html?scenario=player-bootstrap-loading");
+    await page.goto("/viewer.html?scenario=player-bootstrap-loading&name=展览记录_1.mp4");
 
     const signals = page.getByTestId("preview-bootstrap-signals");
     const topbar = page.locator(".mp-player-topbar");
@@ -424,6 +424,7 @@ test("VWR-B22 loading window bar, close during bootstrap, no later start", async
     // VWR-B22a: bootstrap is still pending, the bar and its buttons are already there.
     await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
     await expect(topbar).toBeVisible();
+    await expect(topbar).toContainText("展览记录_1.mp4");
     await expect(closeBtn).toBeVisible();
     await expect(page.getByRole("button", { name: "最小化窗口" })).toBeVisible();
     await page.screenshot({ path: path.join(shotsDir, `loading-frame-${width}.png`) });

@@ -70,6 +70,8 @@ export function ViewerBootstrapShell({
   const [posterHandle, setPosterHandle] = useState<string | null>(() =>
     sanitizePosterToken(initialPoster),
   );
+  // VWR-B22a: live bar title; a reopen replaces it, an unknown name shows empty.
+  const [title, setTitle] = useState(initialTitle ?? "");
   const announcedAttemptRef = useRef<number | null>(null);
   const bootstrapSeq = useRef(0);
   const initialPosterUrl = posterUrlFor(posterHandle);
@@ -115,14 +117,16 @@ export function ViewerBootstrapShell({
     let cancelled = false;
     runBootstrap(() => cancelled);
     const unsubscribe = subscribeViewerLifecycleEvents(
-      (reopenAttempt, reopenPoster) => {
+      (reopenAttempt, reopenPoster, reopenName) => {
         // PV2-P02 / VWR-B17a-3: a reopen is a new attempt and may carry a new opaque poster token.
         setAttempt(reopenAttempt);
         setPosterHandle(sanitizePosterToken(reopenPoster));
+        setTitle(typeof reopenName === "string" ? reopenName : "");
         runBootstrap(() => cancelled);
       },
       () => {
         setPosterHandle(null);
+        setTitle("");
         setState({ status: "loading" });
       },
     );
@@ -221,7 +225,7 @@ export function ViewerBootstrapShell({
           </div>
           <div className="mp-viewer-top-reveal" aria-hidden="true" />
           <ViewerWindowTopBar
-            title={initialTitle ?? ""}
+            title={title}
             className="mp-player-topbar mp-player-chrome"
             onClose={requestClose}
             onMinimize={() => void port.minimizeWindow?.().catch(() => undefined)}
