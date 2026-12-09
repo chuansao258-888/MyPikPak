@@ -6,6 +6,14 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- Thumbnails that fail transiently (the CDN drops a connection during a heavy load burst) now retry a couple of times with a short back-off instead of staying blank until you scroll away and back.
+
+### Changed
+
+- Thumbnail fetch failures now record the real content-plane reason (CDN host, byte range, and whether it was a connect failure / read timeout / reset) in the diagnostics log, so a stuck tile can be told apart from a genuinely missing image.
+
 ## [0.7.0-beta.2] - 2026-12-09
 
 ### Fixed

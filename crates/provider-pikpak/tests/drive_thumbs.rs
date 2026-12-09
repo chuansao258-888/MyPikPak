@@ -17,6 +17,7 @@ use mypikpak_provider_pikpak::{
     ApiRequest, ApiResponse, ApiTransport, ContentBody, ContentBodyFuture, ContentFuture,
     ContentResponse, ContentTransport, PikPakDrive, SecretText, TokioSleeper, TransportError,
     auth::ClockSec,
+    transport::Sleeper,
 };
 use serde_json::json;
 
@@ -283,4 +284,121 @@ async fn a_fresh_link_that_still_reports_expiry_is_unreadable_not_retryable() {
     assert_eq!(error, DomainError::SourceUnreadable);
     assert_eq!(content.calls.load(Ordering::SeqCst), 2);
     assert_eq!(api.requests().len(), 2);
+}
+
+// --- transient NetworkFailed retry (diag/thumb-fetch) ---------------------
+
+/// Sleeper that returns immediately so the retry backoff does not slow tests.
+struct NoWait;
+impl Sleeper for NoWait {
+    fn sleep<'a>(&'a self, _millis: u64) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async {})
+    }
+}
+
+/// Content transport that fails the first `fail_first` `get_range` calls with
+/// a transport error (`NetworkFailed`), then serves a 200 body.
+struct FlakyContent {
+    calls: AtomicUsize,
+    fail_first: usize,
+}
+
+impl ContentTransport for FlakyContent {
+    fn get_range<'a>(
+        &'a self,
+        _url: &'a SecretText,
+        _start: u64,
+        _end_inclusive: u64,
+    ) -> ContentFuture<'a> {
+        let n = self.calls.fetch_add(1, Ordering::SeqCst);
+        let fail = n < self.fail_first;
+        Box::pin(async move {
+            if fail {
+                Err(TransportError)
+            } else {
+                Ok(ContentResponse {
+                    status: 200,
+                    content_length: Some(4),
+                    content_range: None,
+                    body: Box::new(VecBody(Some(Bytes::from_static(b"PNG!")))),
+                })
+            }
+        })
+    }
+}
+
+/// Seeds one drive entry with a valid (unexpired) thumbnail link so a fetch
+/// uses the cached link and only the content transport is under test.
+async fn list_with_valid_link(api: &Arc<RecordingApi>, drive: &PikPakDrive<ApiHandle, NoWait>) {
+    api.push(json!({
+        "files": [
+            {
+                "id": "f1",
+                "name": "a.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "size": "10",
+                "thumbnail_link": "https://cdn.invalid/f1?expire=2000"
+            }
+        ],
+        "next_page_token": ""
+    }));
+    drive
+        .list_directory(&AccountScope::from("acct-1"), &DriveListQuery::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_transient_network_failure_is_retried_and_recovers() {
+    let api = Arc::new(RecordingApi::default());
+    // First fetch hits a load-burst reset, the retry succeeds on the same link.
+    let content = Arc::new(FlakyContent {
+        calls: AtomicUsize::new(0),
+        fail_first: 1,
+    });
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        NoWait,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    list_with_valid_link(&api, &drive).await;
+    let api_before = api.requests().len();
+
+    let bytes = drive
+        .thumbnail_bytes(&AccountScope::from("acct-1"), &EntryId("f1".into()))
+        .await
+        .unwrap();
+    assert_eq!(bytes, b"PNG!");
+    assert_eq!(content.calls.load(Ordering::SeqCst), 2, "one retry");
+    // A transient failure must not trigger an extra batchGet: the signed link
+    // survives and is simply re-requested after a short delay.
+    assert_eq!(api.requests().len(), api_before, "retry costs no API call");
+}
+
+#[tokio::test]
+async fn a_persistent_network_failure_retries_a_bounded_number_of_times() {
+    let api = Arc::new(RecordingApi::default());
+    let content = Arc::new(FlakyContent {
+        calls: AtomicUsize::new(0),
+        fail_first: usize::MAX,
+    });
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        NoWait,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    list_with_valid_link(&api, &drive).await;
+    let api_before = api.requests().len();
+
+    let error = drive
+        .thumbnail_bytes(&AccountScope::from("acct-1"), &EntryId("f1".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::NetworkFailed);
+    // initial attempt + THUMB_TRANSIENT_RETRY_MAX (2) retries.
+    assert_eq!(content.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(api.requests().len(), api_before, "retries cost no API call");
 }

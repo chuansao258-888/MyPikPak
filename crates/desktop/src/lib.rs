@@ -244,6 +244,11 @@ pub async fn thumb_http_response_async(
                 "thumb",
                 &format!("status=404 entry={} err={error:?}", target.entry_id.0),
             );
+            // diag/thumb-fetch: surface the redacted content-plane reason the
+            // provider collapsed into a bare error (host + range + reqwest kind).
+            for line in mypikpak_provider_pikpak::thumb_diag::drain() {
+                wiring::diag_log(wiring::DiagLogLevel::Warn, "thumb", &line);
+            }
             builder
                 .status(404)
                 .body(Vec::new())

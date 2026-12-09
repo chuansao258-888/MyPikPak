@@ -5,6 +5,7 @@ pub mod ops;
 pub mod proxy_probe;
 pub mod redact;
 pub mod signing;
+pub mod thumb_diag;
 pub mod transport;
 pub mod wire;
 

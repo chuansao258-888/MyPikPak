@@ -49,18 +49,45 @@ impl ContentTransport for HttpContentTransport {
     ) -> crate::transport::ContentFuture<'a> {
         Box::pin(async move {
             let end = offset.saturating_add(max_len.saturating_sub(1));
-            let parsed = url
-                .expose()
-                .parse::<reqwest::Url>()
-                .map_err(|_| TransportError)?;
+            // diag/thumb-fetch: the fixed 2 MiB window is the thumbnail budget
+            // (drive_thumbs THUMBNAIL_MAX_BYTES); any other max_len is media
+            // streaming/download traffic, which must not be logged here.
+            let is_thumb = max_len == 2 * 1024 * 1024;
+            let parsed = match url.expose().parse::<reqwest::Url>() {
+                Ok(parsed) => parsed,
+                Err(_) => {
+                    if is_thumb {
+                        crate::thumb_diag::record("thumbdiag url_parse_failed".to_owned());
+                    }
+                    return Err(TransportError);
+                }
+            };
+            let host = parsed.host_str().unwrap_or("?").to_owned();
+            let range = format!("bytes={offset}-{end}");
             let client = self.planes.client(super::planes::Plane::Content);
-            let response = client
+            let response = match client
                 .get(parsed)
-                .header("range", format!("bytes={offset}-{end}"))
+                .header("range", range.clone())
                 .send()
                 .await
-                .map_err(|_| TransportError)?;
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    if is_thumb {
+                        crate::thumb_diag::record(format!(
+                            "thumbdiag send host={host} range={range} kind={}",
+                            crate::thumb_diag::kind(&error)
+                        ));
+                    }
+                    return Err(TransportError);
+                }
+            };
             let status = response.status().as_u16();
+            if is_thumb && !(200..300).contains(&status) {
+                crate::thumb_diag::record(format!(
+                    "thumbdiag http host={host} range={range} status={status}"
+                ));
+            }
             let content_range = response
                 .headers()
                 .get("content-range")
@@ -71,9 +98,21 @@ impl ContentTransport for HttpContentTransport {
                 .get("content-length")
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.parse().ok());
+            let diag_host = host.clone();
+            let diag_range = range.clone();
             let stream = response
                 .bytes_stream()
-                .map(|chunk| chunk.map_err(|_| TransportError))
+                .map(move |chunk| {
+                    chunk.map_err(|error| {
+                        if is_thumb {
+                            crate::thumb_diag::record(format!(
+                                "thumbdiag body host={diag_host} range={diag_range} kind={}",
+                                crate::thumb_diag::kind(&error)
+                            ));
+                        }
+                        TransportError
+                    })
+                })
                 .boxed();
             Ok(ContentResponse {
                 status,

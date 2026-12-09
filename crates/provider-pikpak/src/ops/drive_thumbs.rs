@@ -9,6 +9,13 @@ const BATCH_GET_MAX_IDS: usize = 50;
 const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
 const EXPIRY_SKEW_SECS: u64 = 5;
 
+// diag/thumb-fetch: a transient content-plane fetch (connection reset / read
+// timeout under a load burst) surfaces as `NetworkFailed`. Unlike an expired
+// link, the same signed URL usually succeeds on a short delay, so retry it a
+// bounded number of times before giving up and showing a placeholder.
+const THUMB_TRANSIENT_RETRY_MAX: u32 = 2;
+const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 600];
+
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     fn valid_thumbnail_url(&self, account: &AccountScope, entry_id: &str) -> Option<SecretText> {
         let now = self.clock.now_secs();
@@ -83,6 +90,27 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         }
         collect_thumbnail_body(response.body, THUMBNAIL_MAX_BYTES).await
     }
+
+    /// One logical thumbnail fetch: try once, and on an expired link re-resolve
+    /// a single time (PV-39). A link that still reports expiry after a fresh
+    /// resolution is genuinely unreadable, so it degrades to `SourceUnreadable`
+    /// instead of looping retries forever.
+    async fn fetch_with_expiry_fallback(
+        &self,
+        account: &AccountScope,
+        entry_id: &EntryId,
+    ) -> Result<Vec<u8>, DomainError> {
+        match self.fetch_thumbnail_bytes_once(account, entry_id).await {
+            Err(DomainError::TransferSourceExpired) => {
+                self.invalidate_thumbnail_url(account, &entry_id.0);
+                match self.fetch_thumbnail_bytes_once(account, entry_id).await {
+                    Err(DomainError::TransferSourceExpired) => Err(DomainError::SourceUnreadable),
+                    other => other,
+                }
+            }
+            other => other,
+        }
+    }
 }
 
 async fn collect_thumbnail_body(
@@ -113,21 +141,19 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         entry_id: &'a EntryId,
     ) -> DriveFuture<'a, Vec<u8>> {
         Box::pin(async move {
-            match self.fetch_thumbnail_bytes_once(account, entry_id).await {
-                Err(DomainError::TransferSourceExpired) => {
-                    self.invalidate_thumbnail_url(account, &entry_id.0);
-                    match self.fetch_thumbnail_bytes_once(account, entry_id).await {
-                        // PV-39 one re-resolution already failed on a fresh
-                        // link: the source itself is unreadable (e.g. the
-                        // CDN never has this thumbnail). Reporting another
-                        // expiry would make every caller retry forever.
-                        Err(DomainError::TransferSourceExpired) => {
-                            Err(DomainError::SourceUnreadable)
-                        }
-                        other => other,
+            // The signed thumbnail link is kept across transient failures (only
+            // an expired link is invalidated), so a retry re-GETs the same URL
+            // and costs no extra batchGet — it just rides out a load-burst reset.
+            let mut attempt = 0u32;
+            loop {
+                match self.fetch_with_expiry_fallback(account, entry_id).await {
+                    Err(DomainError::NetworkFailed) if attempt < THUMB_TRANSIENT_RETRY_MAX => {
+                        let backoff = THUMB_TRANSIENT_BACKOFF_MS[attempt as usize];
+                        attempt += 1;
+                        self.client.sleeper().sleep(backoff).await;
                     }
+                    other => return other,
                 }
-                other => other,
             }
         })
     }
