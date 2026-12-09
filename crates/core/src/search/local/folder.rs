@@ -29,6 +29,18 @@ pub struct FolderPreviewItem {
     pub modified_at: Option<String>,
 }
 
+/// BRW-B19a: why a guarded `reconcile_folder` commit did or did not land, so
+/// the caller can retry only a discard caused by an unrelated `mutation_epoch`
+/// bump (not a scope-epoch supersession, which never reaches this type).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReconcileCommit {
+    Committed,
+    /// An unrelated index write bumped `mutation_epoch` during the crawl.
+    MutationStale,
+    /// The patch did not land on the active generation (activation race).
+    NotApplied,
+}
+
 struct FolderChain {
     session: String,
     account: AccountScope,
@@ -176,7 +188,7 @@ impl SearchService {
         parent_id: Option<&EntryId>,
         entries: &[DriveEntry],
         epoch_before: u64,
-    ) -> Result<bool, DomainError> {
+    ) -> Result<ReconcileCommit, DomainError> {
         let indexed = entries
             .iter()
             .map(|entry| IndexedEntry {
@@ -226,7 +238,7 @@ impl SearchService {
                 // patch is still logged to the building generation below, so
                 // one that began before the crawl survives either ordering.
                 if state.mutation_epoch != epoch_before {
-                    return Ok(false);
+                    return Ok(ReconcileCommit::MutationStale);
                 }
             }
             let has_active = store.status(&account_for_commit)?.active.is_some();
@@ -274,12 +286,16 @@ impl SearchService {
                 true,
                 Some(now_ms),
             )?;
-            Ok::<bool, DomainError>(outcome.applied || !has_active)
+            Ok::<ReconcileCommit, DomainError>(if outcome.applied || !has_active {
+                ReconcileCommit::Committed
+            } else {
+                ReconcileCommit::NotApplied
+            })
         })
         .await
         .map_err(|_| DomainError::StorageFailed)??;
-        if !committed {
-            return Ok(false);
+        if committed != ReconcileCommit::Committed {
+            return Ok(committed);
         }
         if let Some(change) = drive_change {
             self.publish_drive_change(change);
@@ -288,7 +304,7 @@ impl SearchService {
         let mut state = self.state.lock().unwrap();
         if state.mutation_epoch != epoch_before.wrapping_add(2) || state.activations_in_flight != 0
         {
-            return Ok(true);
+            return Ok(ReconcileCommit::Committed);
         }
         if state.reconcile_cooldowns.len() >= 256 {
             state.reconcile_cooldowns.clear();
@@ -296,7 +312,7 @@ impl SearchService {
         state
             .reconcile_cooldowns
             .insert((account, parent), monotonic_ms);
-        Ok(true)
+        Ok(ReconcileCommit::Committed)
     }
 
     pub(crate) fn mark_folder_covered(

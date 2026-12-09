@@ -78,8 +78,9 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
       };
     },
     async snapshot({ filter, expectedSessionId }) {
-      const res = await callIpc(() =>
-        commands.playHistorySnapshot({ filter, expectedSessionId }),
+      const res = await callIpc(
+        () => commands.playHistorySnapshot({ filter, expectedSessionId }),
+        "play_history_snapshot",
       );
       return res ? { entries: res.entries.map(mapHistoryEntry), nextCursor: res.nextCursor, nextPageToken: res.nextPageToken } : null;
     },

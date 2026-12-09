@@ -2,7 +2,8 @@ mod search_common;
 
 use mypikpak_core::drive::DriveRemote;
 use mypikpak_core::search::{
-    ListedEntry, ObservedDriveRemote, ObservedTrashRemote, SearchIndexStore,
+    IndexPatch, IndexedEntry, ListedEntry, ObservedDriveRemote, ObservedTrashRemote,
+    SearchIndexStore,
 };
 use mypikpak_core::trash::TrashRemote;
 use mypikpak_domain::drive::{
@@ -10,10 +11,18 @@ use mypikpak_domain::drive::{
 };
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::search::SearchIndexPhase;
+use mypikpak_domain::session::AccountScope;
+use search_common::audit_a_remote::{
+    Recorded, doc, drive_query, folder, listed, remote, sorted_ids,
+};
 use search_common::incremental::{
     Harness, ProgrammableSource, StubDriveRemote, StubTrashRemote, make_entry,
 };
+use std::collections::VecDeque;
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, atomic::Ordering::Relaxed};
+use std::time::Duration;
+use tokio::sync::oneshot;
 
 #[tokio::test]
 async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree() {
@@ -586,4 +595,263 @@ async fn l1_write_through_for_each_write_and_l2_browse_diff() {
             .is_some(),
         "folder reconcile must persist provider created_time"
     );
+}
+
+// ---------------------------------------------------------------------------
+// BRW-B19a: a commit discarded by an unrelated `mutation_epoch` bump re-crawls
+// the folder with a fresh snapshot (up to 2 retries); a scope-epoch supersession
+// still returns at once without retrying.
+// ---------------------------------------------------------------------------
+
+/// `dir` indexes a child (`ghost`) the remote has already deleted; only a
+/// committed reconcile removes it from the index and the returned page.
+async fn b19_fixture(account: &str) -> (Harness, Arc<Recorded>) {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed(folder("dir", "Videos"), None),
+        listed(doc("doc-1", "notes.txt"), Some("dir")),
+        listed(doc("ghost", "ghost.txt"), Some("dir")),
+    ]);
+    let h = Harness::new(source);
+    let sid = h.login(account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    (h, Arc::new(Recorded::default()))
+}
+
+fn b19_page(items: &[(&str, &str)]) -> DrivePage {
+    DrivePage {
+        items: items.iter().map(|(id, name)| doc(id, name)).collect(),
+        next_cursor: None,
+    }
+}
+
+fn b19_upsert(id: &str, parent: &str) -> IndexPatch {
+    IndexPatch::Upsert(IndexedEntry {
+        width: None,
+        height: None,
+        entry_id: id.to_owned(),
+        parent_id: Some(parent.to_owned()),
+        display_name: format!("{id}.txt"),
+        folded_name: format!("{id}.txt"),
+        entry_kind: EntryKind::File,
+        category: EntryCategory::Doc,
+        size_bytes: None,
+        content_hash: None,
+        modified_at_ms: None,
+        created_at_ms: None,
+        starred: false,
+        shared: Some(false),
+        uploaded: Some(false),
+    })
+}
+
+async fn b19_spawn(
+    observed: &Arc<ObservedDriveRemote>,
+    account: &AccountScope,
+) -> (
+    tokio::task::JoinHandle<Result<DrivePage, DomainError>>,
+    String,
+) {
+    let first = observed
+        .list_directory(account, &drive_query("dir", FilterCategory::All, None))
+        .await
+        .unwrap();
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+    let running = {
+        let observed = Arc::clone(observed);
+        let account = account.clone();
+        let cursor2 = cursor.clone();
+        tokio::spawn(async move {
+            observed
+                .list_directory(
+                    &account,
+                    &drive_query("dir", FilterCategory::All, Some(cursor2)),
+                )
+                .await
+        })
+    };
+    (running, cursor)
+}
+
+async fn b19_wait_calls(calls: &AtomicUsize, expected: usize) {
+    for _ in 0..400 {
+        if calls.load(Relaxed) >= expected {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("the reconcile never reached remote call #{expected}");
+}
+
+async fn b19_join(running: tokio::task::JoinHandle<Result<DrivePage, DomainError>>) -> DrivePage {
+    tokio::time::timeout(Duration::from_secs(5), running)
+        .await
+        .expect("the reconcile finishes")
+        .expect("task")
+        .expect("reconcile read")
+}
+
+#[tokio::test]
+async fn brw_b19a_discarded_by_unrelated_mutation_recrawls_and_commits() {
+    let account: AccountScope = "acc-b19a-retry".to_owned();
+    let (h, inner) = b19_fixture("acc-b19a-retry").await;
+    // Both crawls answer with the remote truth: `ghost` was deleted elsewhere.
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    // An unrelated index write lands during crawl 1 (L3, another folder's
+    // reconcile commit): crawl 1's commit is discarded, and BRW-B19a retries.
+    h.service
+        .apply_changes(&account, vec![b19_upsert("elsewhere-1", "other-dir")]);
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert_eq!(
+        inner.reconcile_calls.load(Relaxed),
+        2,
+        "BRW-B19a: crawl 1 discarded by the mutation, crawl 2 commits"
+    );
+    assert!(
+        h.store.entry(&account, "ghost").unwrap().is_none(),
+        "BRW-B19a: the remote delete is visible without a folder reopen"
+    );
+    assert!(h.store.entry(&account, "doc-1").unwrap().is_some());
+    assert!(
+        h.store.entry(&account, "elsewhere-1").unwrap().is_some(),
+        "the unrelated mutation survives the retry"
+    );
+}
+
+#[tokio::test]
+async fn brw_b19a_scope_supersession_does_not_retry() {
+    let account: AccountScope = "acc-b19a-scope".to_owned();
+    let (h, inner) = b19_fixture("acc-b19a-scope").await;
+    // Committing this page would delete the still-shown ghost row.
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    // Reopen the same folder while the crawl is in flight: the scope epoch
+    // bumps, which is a silent cancellation — never a retryable discard.
+    let reopen = observed
+        .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
+        .await
+        .unwrap();
+    assert!(reopen.next_cursor.is_some());
+    let _ = gate_tx.send(());
+    let stale = b19_join(running).await;
+
+    assert_eq!(
+        sorted_ids(&stale.items),
+        vec!["doc-1".to_owned(), "ghost".to_owned()],
+        "a superseded crawl re-serves the current local rows"
+    );
+    assert_eq!(
+        inner.reconcile_calls.load(Relaxed),
+        1,
+        "BRW-B19a: a scope supersession returns at once without retrying"
+    );
+    assert!(
+        h.store.entry(&account, "ghost").unwrap().is_some(),
+        "the superseded page was never committed"
+    );
+}
+
+#[tokio::test]
+async fn brw_b19a_gives_up_after_two_retries() {
+    let account: AccountScope = "acc-b19a-giveup".to_owned();
+    let (h, inner) = b19_fixture("acc-b19a-giveup").await;
+    for _ in 0..3 {
+        inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    }
+    let (g1_tx, g1_rx) = oneshot::channel();
+    let (g2_tx, g2_rx) = oneshot::channel();
+    let (g3_tx, g3_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([g1_rx, g2_rx, g3_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+
+    for (attempt, tx) in [(1usize, g1_tx), (2, g2_tx), (3, g3_tx)] {
+        b19_wait_calls(&inner.reconcile_calls, attempt).await;
+        h.service.apply_changes(
+            &account,
+            vec![b19_upsert(&format!("elsewhere-{attempt}"), "other-dir")],
+        );
+        let _ = tx.send(());
+    }
+    let stale = b19_join(running).await;
+
+    assert_eq!(
+        inner.reconcile_calls.load(Relaxed),
+        3,
+        "BRW-B19a: one crawl plus at most two retries"
+    );
+    assert_eq!(
+        sorted_ids(&stale.items),
+        vec!["doc-1".to_owned(), "ghost".to_owned()],
+        "after the last failed attempt the local rows are returned as today"
+    );
+    assert!(
+        h.store.entry(&account, "ghost").unwrap().is_some(),
+        "BRW-B19a: nothing was committed after giving up"
+    );
+}
+
+#[tokio::test]
+async fn brw_b19a_concurrent_local_add_survives() {
+    let account: AccountScope = "acc-b19a-add".to_owned();
+    let (h, inner) = b19_fixture("acc-b19a-add").await;
+    // The provider has not caught up with the just-added child for the first two
+    // crawls; the third finally lists it (the write-through add mirrors a remote
+    // create that already succeeded).
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[
+        ("doc-1", "notes.txt"),
+        ("add-local", "Added.txt"),
+    ]));
+    let (g1_tx, g1_rx) = oneshot::channel();
+    let (g2_tx, g2_rx) = oneshot::channel();
+    let (g3_tx, g3_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([g1_rx, g2_rx, g3_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    h.service
+        .apply_changes(&account, vec![b19_upsert("elsewhere-1", "other-dir")]);
+    let _ = g1_tx.send(());
+
+    b19_wait_calls(&inner.reconcile_calls, 2).await;
+    // The user adds a child locally during the retry's own crawl window: the
+    // retry's epoch gate must still discard that commit.
+    h.service
+        .apply_changes(&account, vec![b19_upsert("add-local", "dir")]);
+    let _ = g2_tx.send(());
+
+    b19_wait_calls(&inner.reconcile_calls, 3).await;
+    let _ = g3_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(
+        sorted_ids(&page.items),
+        vec!["add-local".to_owned(), "doc-1".to_owned()],
+        "the final crawl lists the added child"
+    );
+    assert!(
+        h.store.entry(&account, "add-local").unwrap().is_some(),
+        "BRW-B19a: a child added locally during a crawl is not deleted by the retry"
+    );
+    assert!(
+        h.store.entry(&account, "ghost").unwrap().is_none(),
+        "the third attempt's commit landed (ghost removed); the add survived"
+    );
+    assert_eq!(inner.reconcile_calls.load(Relaxed), 3);
 }

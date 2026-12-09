@@ -3,6 +3,8 @@
 #[path = "ipc_common/mod.rs"]
 mod ipc_common;
 
+#[path = "ipc_permissions/acl1.rs"]
+mod acl1;
 #[path = "ipc_permissions/archive.rs"]
 mod archive;
 #[path = "ipc_permissions/capability.rs"]

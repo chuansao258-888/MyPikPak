@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex as StdMutex},
 };
 
@@ -58,7 +58,13 @@ pub struct ObservedDriveRemote {
     tracker: StdMutex<BrowseTracker>,
     scope_epochs: Mutex<ScopeEpochs>,
     starred_reconcile: Arc<StdMutex<HashSet<String>>>,
+    /// BRW-B20b: ids listed by the latest Recent server-fallback chain per
+    /// account, so continuation pages can drop descendants of added roots.
+    recent_server_chains: StdMutex<HashMap<String, HashSet<String>>>,
 }
+
+/// Upper bound per Recent chain; beyond it the root filter stops recording.
+const RECENT_SERVER_CHAIN_MAX: usize = 20_000;
 
 impl ObservedDriveRemote {
     pub fn new(inner: Arc<dyn DriveRemote>, search: Arc<SearchService>) -> Self {
@@ -68,7 +74,44 @@ impl ObservedDriveRemote {
             tracker: StdMutex::default(),
             scope_epochs: Mutex::new(ScopeEpochs::new()),
             starred_reconcile: Arc::new(StdMutex::new(HashSet::new())),
+            recent_server_chains: StdMutex::new(HashMap::new()),
         }
+    }
+
+    /// BRW-B20b: on the server fallback the listing itself is the only source
+    /// of window membership, so a row is dropped when its (index-known) parent
+    /// is already listed. Best effort by design; unknown parents are kept.
+    fn filter_recent_server_roots(&self, account: &str, first_page: bool, page: &mut DrivePage) {
+        let Ok(store) = self.search.store_ref() else {
+            return;
+        };
+        let ids: Vec<String> = page.items.iter().map(|entry| entry.id.0.clone()).collect();
+        let parents: HashMap<String, Option<String>> = match store.entries_by_ids(account, &ids) {
+            Ok(rows) => rows
+                .into_iter()
+                .map(|row| (row.entry_id, row.parent_id))
+                .collect(),
+            Err(_) => HashMap::new(),
+        };
+        let mut chains = self.recent_server_chains.lock().unwrap();
+        if first_page {
+            chains.remove(account);
+        }
+        let listed = chains.entry(account.to_owned()).or_default();
+        let mut kept = Vec::with_capacity(page.items.len());
+        for entry in page.items.drain(..) {
+            let descendant = parents
+                .get(&entry.id.0)
+                .and_then(|parent| parent.as_ref())
+                .is_some_and(|parent| listed.contains(parent.as_str()));
+            if listed.len() < RECENT_SERVER_CHAIN_MAX {
+                listed.insert(entry.id.0.clone());
+            }
+            if !descendant {
+                kept.push(entry);
+            }
+        }
+        page.items = kept;
     }
 
     /// R59-B-F1: the Starred page is served from the local index, so the remote
@@ -276,7 +319,15 @@ impl DriveRemote for ObservedDriveRemote {
                     }
                 }
             }
-            let result = self.inner.list_facet(account, query).await;
+            let mut result = self.inner.list_facet(account, query).await;
+            // Reached only when the local index could not answer, i.e. the server
+            // fallback (BRW-B20b). The snapshot persists the filtered list because
+            // filtering runs before it.
+            if query.facet == DriveFacet::Recent
+                && let Ok(page) = &mut result
+            {
+                self.filter_recent_server_roots(account, query.cursor.is_none(), page);
+            }
             if let Ok(page) = &result {
                 self.search.remember_facet_page(account, query, page);
                 if query.facet == DriveFacet::Recent {

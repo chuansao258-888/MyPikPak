@@ -310,6 +310,8 @@ pub struct StubDriveRemote {
     pub facet_calls: AtomicUsize,
     pub get_calls: AtomicUsize,
     pub list_gate: Mutex<Option<oneshot::Receiver<()>>>,
+    /// BRW-B19a: per-call gates consumed in order before each list call returns.
+    pub list_gates: Mutex<VecDeque<oneshot::Receiver<()>>>,
     pub facet_gate: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
@@ -331,7 +333,12 @@ impl DriveRemote for StubDriveRemote {
                     next_cursor: None,
                 })
             });
-        let gate = self.list_gate.lock().unwrap().take();
+        let gate = self
+            .list_gate
+            .lock()
+            .unwrap()
+            .take()
+            .or_else(|| self.list_gates.lock().unwrap().pop_front());
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;

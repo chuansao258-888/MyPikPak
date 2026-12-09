@@ -99,7 +99,11 @@ impl AppState {
                 search.clock,
             )
             .with_display_store(display_store.clone())
-            .with_foreground_gate(foreground_gate.clone()),
+            .with_foreground_gate(foreground_gate.clone())
+            // BRW-B19b: reconcile / L3 debug lines go to the rolling log.
+            .with_diag(Arc::new(|line| {
+                crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "search", &line)
+            })),
         );
         let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
         let duplicate_service = match (duplicates_store, drive.clone()) {

@@ -45,15 +45,18 @@ export function ipcError(
   return operationId ? { code, messageKey, retry, operationId } : { code, messageKey, retry };
 }
 
-export async function callIpc<T>(invoke: () => Promise<T>): Promise<T> {
+export async function callIpc<T>(invoke: () => Promise<T>, command?: string): Promise<T> {
   try {
     return await invoke();
   } catch (error) {
     const normalized = normalizeIpcError(error);
+    // ACL-1: ACL rejections carry no operationId, so callers that are fire-and-
+    // forget (subscriptions, forced sync, snapshot reads) pass the command name
+    // here; without it the log reads `op=-` and the rejection is unattributable.
     logUiDiagnostic(
       "warn",
       "ipc",
-      `code=${normalized.code} op=${normalized.operationId ?? "-"} key=${normalized.messageKey}`,
+      `code=${normalized.code} op=${normalized.operationId ?? command ?? "-"} key=${normalized.messageKey}`,
     );
     throw normalized;
   }

@@ -29,10 +29,14 @@ impl SqliteTransferStore {
             };
             let predicate = match facet {
                 mypikpak_domain::drive::DriveFacet::Starred => "starred = 1",
-                mypikpak_domain::drive::DriveFacet::Recent => "created_at >= ?3",
+                // BRW-B20a: Recent lists what was added, not its contents —
+                // a row is hidden when its parent is itself in the window.
+                mypikpak_domain::drive::DriveFacet::Recent => {
+                    "created_at >= ?3 AND NOT EXISTS (SELECT 1 FROM search_index_entries p WHERE p.account_scope = e.account_scope AND p.generation = e.generation AND p.entry_id = e.parent_id AND p.created_at >= ?3)"
+                }
             };
             let sql = format!(
-                "SELECT {ROW_COLUMNS} FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND {predicate}"
+                "SELECT {ROW_COLUMNS} FROM search_index_entries e WHERE account_scope=?1 AND generation=?2 AND {predicate}"
             );
             let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
             let raw = match facet {
@@ -86,7 +90,12 @@ impl SqliteTransferStore {
             match request.facet {
                 DriveFacet::Recent => {
                     values.push(Value::Integer(request.created_after_ms.unwrap_or(i64::MIN)));
-                    predicates.push(format!("created_at >= ?{}", values.len()));
+                    // BRW-B20a: roots only — hide rows whose parent is itself
+                    // in the Recent window (same cutoff placeholder).
+                    let cutoff = values.len();
+                    predicates.push(format!(
+                        "created_at >= ?{cutoff} AND NOT EXISTS (SELECT 1 FROM search_index_entries p WHERE p.account_scope = e.account_scope AND p.generation = e.generation AND p.entry_id = e.parent_id AND p.created_at >= ?{cutoff})"
+                    ));
                 }
                 DriveFacet::Starred => predicates.push("starred = 1".to_owned()),
             }
@@ -116,7 +125,7 @@ impl SqliteTransferStore {
             let limit_placeholder = values.len() + 1;
             let offset_placeholder = values.len() + 2;
             let sql = format!(
-                "SELECT {ROW_COLUMNS} FROM search_index_entries
+                "SELECT {ROW_COLUMNS} FROM search_index_entries e
                  WHERE {predicates}
                  ORDER BY (entry_kind = 'file') ASC, {primary}, \
                           {CATEGORY_RANK_SQL} ASC, \

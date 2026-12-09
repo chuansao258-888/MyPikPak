@@ -432,9 +432,11 @@ impl SearchService {
         advance_watermark: bool,
     ) -> Result<(), DomainError> {
         let (session_id, epoch, account) = session;
+        let started_ms = self.monotonic_ms();
         let mut page_token: Option<String> = None;
         let mut seen: HashSet<Option<String>> = HashSet::new();
         let mut patches: Vec<IndexPatch> = Vec::new();
+        let mut events: usize = 0;
         // Use the FIRST page's sync_time so changes made between pages are not
         // skipped by the next watermark (M7A-IR-14).
         let mut first_sync_time: Option<String> = None;
@@ -452,6 +454,7 @@ impl SearchService {
             if first_sync_time.is_none() {
                 first_sync_time = page.sync_time;
             }
+            events += page.items.len();
             for item in page.items {
                 if item.trashed {
                     patches.push(IndexPatch::Delete(item.entry.id.0));
@@ -487,13 +490,20 @@ impl SearchService {
         if !self.is_session_live(session_id, epoch, account) {
             return Err(DomainError::SessionChanged);
         }
-        self.apply_changes_with_sync(
+        let patches_len = patches.len();
+        let outcome = self.apply_changes_with_sync(
             account,
             patches,
             advance_watermark
                 .then_some(first_sync_time.as_deref())
                 .flatten(),
         )?;
+        // BRW-B19b: one debug line per L3 run, no names/ids.
+        self.diag_line(format!(
+            "l3 events={events} patches={patches_len} applied={} elapsed_ms={}",
+            outcome.applied,
+            self.monotonic_ms().saturating_sub(started_ms),
+        ));
         Ok(())
     }
 }

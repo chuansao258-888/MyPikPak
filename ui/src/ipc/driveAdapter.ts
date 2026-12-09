@@ -9,7 +9,8 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
     listPins: (input) => callIpc(() => commands.driveListPins(input)),
     pinEntry: (input) => callIpc(() => commands.drivePinEntry(input)).then(() => undefined),
     unpinEntry: (input) => callIpc(() => commands.driveUnpinEntry(input)).then(() => undefined),
-    forceSync: (input) => callIpc(() => commands.driveForceSync(input)).then(() => undefined),
+    forceSync: (input) =>
+      callIpc(() => commands.driveForceSync(input), "drive_force_sync").then(() => undefined),
     displayList: (input) => callIpc(() => commands.driveDisplayList(input)),
     displaySet: (input) => callIpc(() => commands.driveDisplaySet(input)),
     listDirectory: (input) => callIpc(() => commands.driveList(input)),
@@ -35,7 +36,10 @@ export function createDriveAdapter(capabilities: CapabilitySnapshotDto) {
       const channel = new Channel<DriveChangeDto>((event) => {
         if (active) onEvent(event);
       });
-      void callIpc(() => commands.driveSubscribeChanges(input, channel));
+      // The rejection is already bridged to the rolling log by callIpc (with the
+      // command name, ACL-1); consume it so it does not double-log as a rejection.
+      void callIpc(() => commands.driveSubscribeChanges(input, channel), "drive_subscribe_changes")
+        .catch(() => {});
       return () => { active = false; channel.onmessage = () => {}; };
     },
     folderPreviews: (input) => callIpc(() => commands.driveFolderPreviews(input)),

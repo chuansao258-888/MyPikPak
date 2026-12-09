@@ -44,6 +44,11 @@ pub struct MemStore {
     pub after_activate: ActivateHook,
     pub folder_coverage: Mutex<HashMap<(String, String), FolderCoverage>>,
     pub predates_0008: Mutex<HashMap<String, bool>>,
+    /// Persisted facet first pages, keyed by (account, facet). Only page 1
+    /// (no cursor) is stored, matching `remember_facet_page`.
+    pub facet_snapshots: Mutex<
+        std::collections::BTreeMap<(String, String), Vec<mypikpak_domain::drive::DriveEntry>>,
+    >,
 }
 
 impl MemStore {
@@ -662,5 +667,35 @@ impl SearchIndexStore for MemStore {
                     .sum()
             })
             .unwrap_or(0))
+    }
+
+    fn save_facet_page_snapshot(
+        &self,
+        account: &str,
+        query: &mypikpak_domain::drive::DriveFacetQuery,
+        entries: &[mypikpak_domain::drive::DriveEntry],
+    ) -> Result<(), DomainError> {
+        // Mirrors `remember_facet_page`: only the first page is persisted.
+        if query.cursor.is_some() {
+            return Ok(());
+        }
+        self.facet_snapshots.lock().unwrap().insert(
+            (account.to_owned(), format!("{:?}", query.facet)),
+            entries.to_vec(),
+        );
+        Ok(())
+    }
+
+    fn load_facet_page_snapshot(
+        &self,
+        account: &str,
+        query: &mypikpak_domain::drive::DriveFacetQuery,
+    ) -> Result<Option<Vec<mypikpak_domain::drive::DriveEntry>>, DomainError> {
+        Ok(self
+            .facet_snapshots
+            .lock()
+            .unwrap()
+            .get(&(account.to_owned(), format!("{:?}", query.facet)))
+            .cloned())
     }
 }

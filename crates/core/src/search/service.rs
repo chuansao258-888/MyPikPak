@@ -90,6 +90,9 @@ pub struct SearchService {
     pub(super) cache_bytes_debounce_ms: std::sync::atomic::AtomicU64,
     /// Wakes a pending cache-size debounce when a test overrides the delay.
     pub(super) cache_bytes_wake: tokio::sync::Notify,
+    /// BRW-B19b: optional diagnostics sink (same shape as `ThumbnailService`'s
+    /// DIAG-2 sink). Core has no logger; the host wires this to its log.
+    pub(super) diag: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 impl SearchService {
@@ -116,6 +119,20 @@ impl SearchService {
             cache_bytes_service: Mutex::new(Weak::new()),
             cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
             cache_bytes_wake: tokio::sync::Notify::new(),
+            diag: None,
+        }
+    }
+
+    /// BRW-B19b: installs the optional diagnostics sink (reconcile / L3 debug
+    /// lines). Without it nothing is measured or emitted.
+    pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self {
+        self.diag = Some(sink);
+        self
+    }
+
+    pub(super) fn diag_line(&self, message: impl Into<std::borrow::Cow<'static, str>>) {
+        if let Some(sink) = &self.diag {
+            sink(message.into().into_owned());
         }
     }
 
