@@ -41,6 +41,16 @@ pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
     crate::platform::diag::log_line(level, target, message);
 }
 
+/// diag/thumb-fetch: drains the redacted content-plane reasons (host + range +
+/// reqwest kind) the provider collapses into a bare error, so a stuck tile is
+/// distinguishable from a genuinely missing image. The provider import lives
+/// here because `lib`/`commands` may not reach provider crates directly.
+pub(crate) fn drain_thumb_diag() {
+    for line in mypikpak_provider_pikpak::thumb_diag::drain() {
+        diag_log(DiagLogLevel::Warn, "thumb", &line);
+    }
+}
+
 pub(crate) fn diag_is_debug_enabled() -> bool {
     crate::platform::diag::is_debug_enabled()
 }

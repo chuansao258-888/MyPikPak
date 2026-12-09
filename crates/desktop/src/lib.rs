@@ -246,9 +246,7 @@ pub async fn thumb_http_response_async(
             );
             // diag/thumb-fetch: surface the redacted content-plane reason the
             // provider collapsed into a bare error (host + range + reqwest kind).
-            for line in mypikpak_provider_pikpak::thumb_diag::drain() {
-                wiring::diag_log(wiring::DiagLogLevel::Warn, "thumb", &line);
-            }
+            wiring::drain_thumb_diag();
             builder
                 .status(404)
                 .body(Vec::new())

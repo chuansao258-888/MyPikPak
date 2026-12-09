@@ -28,7 +28,7 @@ pub fn normalize_modified_at(value: Option<&str>) -> Option<String> {
     })
 }
 
-pub const THUMBNAIL_CONCURRENCY: usize = 16;
+pub const THUMBNAIL_CONCURRENCY: usize = 32;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048;
 pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
@@ -372,7 +372,7 @@ impl ThumbnailService {
     }
 
     /// Fetches thumbnail bytes from memory LRU, disk LRU, or the provider CDN
-    /// (bounded to `THUMBNAIL_CONCURRENCY = 16` concurrent fetches).
+    /// (bounded to `THUMBNAIL_CONCURRENCY = 32` concurrent fetches).
     pub async fn fetch_thumbnail(
         &self,
         account: &AccountScope,
@@ -473,7 +473,10 @@ impl ThumbnailService {
                 Ok(bytes) => {
                     if !bytes.is_empty() {
                         let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
-                        mem_cache.lock().unwrap().insert(worker_key, Arc::clone(&shared));
+                        mem_cache
+                            .lock()
+                            .unwrap()
+                            .insert(worker_key, Arc::clone(&shared));
                         if let Some(disk) = disk {
                             // THC-B09: disk write is blocking I/O on a worker; the
                             // response never waits for it.

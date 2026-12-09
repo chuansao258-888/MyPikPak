@@ -16,8 +16,7 @@ use mypikpak_domain::{
 use mypikpak_provider_pikpak::{
     ApiRequest, ApiResponse, ApiTransport, ContentBody, ContentBodyFuture, ContentFuture,
     ContentResponse, ContentTransport, PikPakDrive, SecretText, TokioSleeper, TransportError,
-    auth::ClockSec,
-    transport::Sleeper,
+    auth::ClockSec, transport::Sleeper,
 };
 use serde_json::json;
 
@@ -291,7 +290,10 @@ async fn a_fresh_link_that_still_reports_expiry_is_unreadable_not_retryable() {
 /// Sleeper that returns immediately so the retry backoff does not slow tests.
 struct NoWait;
 impl Sleeper for NoWait {
-    fn sleep<'a>(&'a self, _millis: u64) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    fn sleep<'a>(
+        &'a self,
+        _millis: u64,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
         Box::pin(async {})
     }
 }
