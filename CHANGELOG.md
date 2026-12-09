@@ -6,6 +6,8 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.7.0-beta.2] - 2026-12-09
+
 ### Fixed
 
 - Files pages could stay stuck on "loading" indefinitely: two search-service paths held a shared lock across slow database writes (search-history recording and the end-of-rebuild patch replay), so every folder listing queued behind them until the write finished. Both now keep the lock off the storage I/O; a directory paints from the local index even while a large write or compaction runs.
