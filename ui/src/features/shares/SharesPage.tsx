@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { FilterChips } from "../../components/FilterChips";
-import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, Toast, type IconName } from "../../components";
+import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, SelectionActionBar, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
@@ -10,24 +10,17 @@ import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
+import { RowSelectionCircle } from "./components/RowSelectionCircle";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
 import { useSharePages } from "./hooks/useSharePages";
+import { emptySelection, selectSharesEntry, toggleSharesAll, type SharesSelection } from "./state/selection";
+import { shareStatusLabel } from "./state/shareStatus";
 import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./state/types";
 
-const columns = [
-  { heading: "名称", align: "start" }, { heading: "浏览", align: "center", width: 64, numeric: true },
-  { heading: "保存", align: "center", width: 64, numeric: true }, { heading: "关注人数", align: "center", width: 84, numeric: true, compactHidden: true },
-  { heading: "分享时间", align: "start", width: 108, numeric: true }, { heading: "分享状态", align: "start", width: 104 },
-  { heading: "大小", align: "end", width: 96, numeric: true, padEnd: 24 }, { heading: "修改时间", align: "start", width: 108, numeric: true, compactHidden: true },
-  // UXC-H: the action track is sized in CSS so compact widths give the freed
-  // space to the name column.
-  { heading: "", align: "end" },
-] satisfies readonly ShareTableColumn[];
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
-const statuses = { active: "有效", expired: "已过期", revoked: "已撤销" };
 const statistic = (value: number | null) => value ?? "—";
 interface Confirmation {
-  record: ShareRecord;
+  records: ShareRecord[];
   token: string | null;
   reconfirm: boolean;
   origin: HTMLElement | null;
@@ -39,7 +32,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   active?: boolean;
 }) {
   const [filter, setFilter] = useState<ShareFilter>("all");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selection, setSelection] = useState<SharesSelection>(emptySelection);
   const [detail, setDetail] = useState<{ id: string; origin: HTMLElement | null } | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
@@ -50,6 +43,17 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [revision, setRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const [isCompactTable, setIsCompactTable] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 1180 : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 1180px)");
+    const update = () => setIsCompactTable(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
   const busy = useRef(false);
   const { load, page, tail, fetch } = useSharePages(
     port.list,
@@ -97,27 +101,39 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const removeSucceeded = (results: BatchItemResult[]) => {
     const succeeded = results.filter((item) => item.outcome === "succeeded");
     if (!succeeded.length) return;
-    setSelected(null);
+    const ids = new Set(succeeded.map((item) => item.entryId));
+    setSelection((previous) => ({
+      selectedIds: previous.selectedIds.filter((id) => !ids.has(id)),
+      anchorId: previous.anchorId && ids.has(previous.anchorId) ? null : previous.anchorId,
+    }));
     setRemoved((previous) => new Set([...previous, ...succeeded.map((item) => item.entryId)]));
     if (onPublishFeedback) onPublishFeedback("已撤销分享");
     else setNotice("已撤销分享");
   };
 
-  const selectRow = useCallback((record: ShareRecord, origin: HTMLElement | null = null) => {
-    if (selected === record.id && port.get) setDetail({ id: record.id, origin });
-    else setSelected(record.id);
-  }, [selected, port]);
+  const activateRow = useCallback((record: ShareRecord, origin: HTMLElement, modifiers: { additive: boolean; range: boolean }) => {
+    if (modifiers.additive || modifiers.range) {
+      setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, record.id, modifiers));
+      return;
+    }
+    if (port.get) setDetail({ id: record.id, origin });
+    else setSelection({ selectedIds: [record.id], anchorId: record.id });
+  }, [port]);
 
-  const issue = useCallback(async (record: ShareRecord, reconfirm = false, origin: HTMLElement | null = null) => {
+  const toggleRow = useCallback((record: ShareRecord) => {
+    setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, record.id, { additive: true, range: false }));
+  }, []);
+
+  const issue = useCallback(async (records: ShareRecord[], reconfirm = false, origin: HTMLElement | null = null) => {
     if (!port.issueConfirmation || busy.current) return;
     busy.current = true;
     setPending(true);
     setDetail(null);
-    setConfirmation({ record, token: null, reconfirm, origin });
+    setConfirmation({ records, token: null, reconfirm, origin });
     setError(null);
     try {
-      const result = await port.issueConfirmation({ expectedSessionId: sessionId, shareIds: [record.id] });
-      setConfirmation({ record, token: result.confirmationToken, reconfirm, origin });
+      const result = await port.issueConfirmation({ expectedSessionId: sessionId, shareIds: records.map((record) => record.id) });
+      setConfirmation({ records, token: result.confirmationToken, reconfirm, origin });
     } catch (failure) {
       setError(shareError(failure, sessionId, onSessionChanged));
     } finally { busy.current = false; setPending(false); }
@@ -125,7 +141,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
 
   const revoke = async () => {
     if (!confirmation || !port.revoke || busy.current) return;
-    if (!confirmation.token) { void issue(confirmation.record, confirmation.reconfirm); return; }
+    if (!confirmation.token) { void issue(confirmation.records, confirmation.reconfirm); return; }
     busy.current = true;
     setPending(true);
     setError(null);
@@ -140,7 +156,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       const parsed = shareError(failure, sessionId, onSessionChanged);
       const invalidated = parsed.code === "confirmation_invalidated";
       setError(parsed);
-      setConfirmation({ record: confirmation.record, token: null, reconfirm: invalidated, origin: confirmation.origin });
+      setConfirmation({ records: confirmation.records, token: null, reconfirm: invalidated, origin: confirmation.origin });
       if (invalidated) reload();
     } finally { busy.current = false; setPending(false); }
   };
@@ -166,15 +182,61 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     () => load.page?.items.filter((record) => !removed.has(record.id)) ?? [],
     [load.page, removed],
   );
+  const visibleIdsRef = useRef<string[]>([]);
+  visibleIdsRef.current = visible.map((record) => record.id);
+  const selectedRecords = useMemo(
+    () => visible.filter((record) => selection.selectedIds.includes(record.id)),
+    [visible, selection.selectedIds],
+  );
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
+
+  // SHR-UI-R6: batch copy joins one link (and its password) per line through copyLink.
+  const batchCopy = async () => {
+    if (busy.current || !port.get) return;
+    busy.current = true;
+    setPending(true);
+    try {
+      const details = await Promise.all(selection.selectedIds
+        .map((shareId) => port.get!({ shareId, expectedSessionId: sessionId })));
+      const text = details.map((item) => (item.passcode ? `${item.shareUrl} 密码:${item.passcode}` : item.shareUrl)).join("\n");
+      const { copied } = await port.copyLink({ expectedSessionId: sessionId, shareUrl: text, passcode: null });
+      if (onPublishFeedback) onPublishFeedback(copied ? "已复制到剪贴板" : "未能写入剪贴板，请重试。", copied ? "check" : "alert");
+      else setNotice(copied ? "已复制到剪贴板" : "未能写入剪贴板，请重试。");
+    } catch (failure) {
+      if (onPublishFeedback) onPublishFeedback("未能写入剪贴板，请重试。", "alert");
+      else setNotice("未能写入剪贴板，请重试。");
+      setError(shareError(failure, sessionId, onSessionChanged));
+    } finally { busy.current = false; setPending(false); }
+  };
+
+  const clearSelection = () => setSelection(emptySelection);
+  const allSelected = visible.length > 0 && visibleIdsRef.current.every((id) => selection.selectedIds.includes(id));
+  const someSelected = selection.selectedIds.length > 0 && !allSelected;
+
+  const columns: ShareTableColumn[] = [
+    {
+      heading: "名称", align: "start",
+      header: <RowSelectionCircle label="全选" checked={allSelected} indeterminate={someSelected}
+        onToggle={() => setSelection((previous) => toggleSharesAll(visibleIdsRef.current, previous))} />,
+    },
+    { heading: "分享时间", align: "start", width: 108, numeric: true },
+    { heading: "浏览", align: "end", width: 64, numeric: true },
+    { heading: "转存", align: "end", width: 64, numeric: true },
+    { heading: "关注人数", align: "end", width: 84, numeric: true, compactHidden: true },
+    { heading: "大小", align: "end", width: isCompactTable ? 88 : 96, numeric: true },
+    { heading: "分享状态", align: "end", width: isCompactTable ? 96 : 108 },
+    // UXC-H: the action track is sized in CSS so compact widths give the freed
+    // space to the name column.
+    { heading: "", align: "end" },
+  ];
+
   const rows = useMemo(() => visible.map((record) => {
+    const isSelected = selection.selectedIds.includes(record.id);
     const visual = shareEntryVisual(record.name, record.fileCount, record.entryKind);
-    return {
-      id: record.id, selected: selected === record.id, onSelect: (origin: HTMLElement) => selectRow(record, origin),
-      cells: [
-        <button type="button" className="mp-share-row-name" title={record.name}
-          aria-pressed={selected === record.id}
-          onClick={(event) => { event.stopPropagation(); selectRow(record, event.currentTarget); }}>
+    const nameCell = (
+      <div className="mp-share-row-name-cell">
+        <RowSelectionCircle label={`选择 ${record.name}`} checked={isSelected} onToggle={() => toggleRow(record)} />
+        <button type="button" className="mp-share-row-name" title={record.name}>
           <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
             <Icon name={visual.icon} size={18} />
           </span>
@@ -182,22 +244,36 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
             <span className="mp-file-row-name" title={record.name}>{record.name}</span>
             {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
           </span>
-        </button>,
-        statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
+        </button>
+      </div>
+    ) as ReactNode;
+    return {
+      id: record.id, selected: isSelected,
+      onSelect: (event: MouseEvent<HTMLTableRowElement>) => activateRow(record, event.currentTarget, {
+        additive: event.ctrlKey || event.metaKey, range: event.shiftKey,
+      }),
+      cells: [
+        nameCell,
         formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
-        <span className="mp-share-status-pill" data-status={record.status}>{statuses[record.status]}</span>,
+        statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
         formatByteSize(record.sizeBytes, "file", "—"),
-        formatListTime(record.modifiedAt ? Date.parse(record.modifiedAt) : null, (now?.() ?? new Date()).getTime()),
+        <span className="mp-share-status" data-status={record.status}>{shareStatusLabel(record)}</span>,
         canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
-          label={`撤销分享 ${record.name}`} onClick={(event) => { event.stopPropagation(); void issue(record, false, event.currentTarget); }}>
+          label={`撤销分享 ${record.name}`} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>
           <Icon name="ellipsis" size={16} />
         </IconButton> : null,
       ],
     };
-  }), [visible, selected, canRevoke, now, selectRow, issue]);
+  }), [visible, selection.selectedIds, canRevoke, now, activateRow, toggleRow, issue]);
+
+  const selectionGroups: readonly (readonly SelectionAction[])[] = [
+    [{ id: "copy-links", icon: <Icon name="copy" />, label: "复制链接", onSelect: () => void batchCopy(), disabled: pending || !port.get }],
+    [{ id: "revoke-shares", icon: <Icon name="unlink" />, label: "取消分享", tone: "danger", onSelect: () => void issue(selectedRecords), disabled: pending || !canRevoke || !selectedRecords.some((record) => record.status === "active") }],
+  ];
 
   const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   useBlankContextMenu(page, active, (anchor, x, y) => {
+    clearSelection();
     setBlankContext({ anchor, x, y });
   });
 
@@ -205,11 +281,13 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     <PageHeader className="mp-share-page-header" title="我的分享"
       controls={<IconButton size="md" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" size={15} />
-      </IconButton>} />
+      </IconButton>}
+      rightSlot={<SelectionSummary count={selection.selectedIds.length} text={zhCN.files.selectionCountText(selection.selectedIds.length)}
+        clearLabel={zhCN.bubble.clearSelection} onClear={clearSelection} />} />
     <div className="mp-page-canvas">
     <FilterChips ariaLabel="分享状态筛选">
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
-        aria-pressed={filter === key} key={key} onClick={() => { setFilter(key); setSelected(null); }}>
+        aria-pressed={filter === key} key={key} onClick={() => { setFilter(key); clearSelection(); }}>
         {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
       </button>)}
     </FilterChips>
@@ -217,7 +295,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     {load.page ? <ShareTable columns={columns} rows={rows} /> : null}
     {load.status === "ready" && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}
     <div ref={tail} data-pagination-status={load.status} className="mp-share-tail">
-      {load.status === "appending" ? <p role="status">正在加载更多…</p> : null}
+      {load.status === "appending" && load.page?.nextCursor ? <p role="status">正在加载更多…</p> : null}
       {load.status === "duplicate" ? <InlineNotice tone="warning" message="已停止加载重复的分享分页。" /> : null}
       {load.error ? <InlineNotice tone="error" message={resolveMessage(load.error.messageKey)} action={
         load.status === "reload" || ((load.status === "initial_error" || load.status === "refresh_error") && load.error.retry === "manual")
@@ -232,17 +310,18 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       ) : null}
     </div>
     </div>
+    <SelectionActionBar open={selection.selectedIds.length > 0} groups={selectionGroups} />
     {detail ? <ShareDetailDialog key={detail.id} id={detail.id} sessionId={sessionId} port={port} now={now}
       originElement={detail.origin}
       onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
-      onRevoke={canRevoke ? (record) => void issue(record) : undefined} /> : null}
+      onRevoke={canRevoke ? (record) => void issue([record]) : undefined} /> : null}
     {confirmation ? <Dialog open closeDisabled={pending} onClose={() => setConfirmation(null)}
       className="mp-share-dialog mp-share-revoke mp-dialog-panel--alert" labelledBy="mp-share-revoke-title"
       originElement={confirmation.origin}>
-      <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">撤销这个分享？</h2></header>
+      <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">{confirmation.records.length > 1 ? "撤销这些分享？" : "撤销这个分享？"}</h2></header>
       <div className="mp-dialog-body">
         <p className="mp-dialog-desc">撤销后原链接失效；源文件不受影响。</p>
-        <ul><li>{confirmation.record.name}</li></ul>
+        <ul>{confirmation.records.map((record) => <li key={record.id}>{record.name}</li>)}</ul>
         {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
       </div>
       <footer className="mp-dialog-footer">

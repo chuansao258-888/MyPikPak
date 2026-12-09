@@ -33,7 +33,7 @@ test("shares list mirrors the files LIST visual language", async ({ page }) => {
       const rect = range.getBoundingClientRect();
       return { left: rect.left, right: rect.right, center: (rect.left + rect.right) / 2 };
     };
-    const alignedColumns = [2, 3, 4, 5, 6, 7, 8].map((index) => {
+    const alignedColumns = [2, 3, 4, 5, 6, 7].map((index) => {
       const headerCell = document.querySelector<HTMLElement>(`.mp-share-table thead th:nth-child(${index})`)!;
       const bodyCell = document.querySelector<HTMLElement>(`.mp-share-table tbody tr:first-child td:nth-child(${index})`)!;
       const headerStyle = getComputedStyle(headerCell);
@@ -59,7 +59,7 @@ test("shares list mirrors the files LIST visual language", async ({ page }) => {
       tile: box(".mp-share-row-name .mp-type-tile"),
       nameFontSize: name.fontSize,
       secondaryFontSize: secondary.fontSize,
-      rowPaddingLeft: box(".mp-share-row-name").left - box(".mp-share-table tbody tr").left,
+      rowPaddingLeft: box(".mp-share-row-name-cell").left - box(".mp-share-table tbody tr").left,
       alignedColumns,
       viewsCenterOffset,
     };
@@ -69,10 +69,10 @@ test("shares list mirrors the files LIST visual language", async ({ page }) => {
   expect(Math.abs(geometry.headerHeight - 36)).toBeLessThanOrEqual(1);
   expect(geometry.headerFontSize).toBe("13px");
   expect(geometry.headerColor).toBe("rgb(89, 89, 89)");
-  // Rows: same 56px height, 14px cells, 16px side padding, inset top separator.
+  // Rows: same 56px height, 14px cells, 30px side insets (SHR-UI-R8), inset top separator.
   expect(Math.abs(geometry.rowHeight - 56)).toBeLessThanOrEqual(2);
   expect(geometry.cellFontSize).toBe("14px");
-  expect(Math.abs(geometry.rowPaddingLeft - 16)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.rowPaddingLeft - 30)).toBeLessThanOrEqual(1);
   expect(geometry.separator).toContain("linear-gradient");
   // Panel surface mirrors .mp-list-panel (24px radius); name cell = tile + name + secondary.
   expect(geometry.wrapRadius).toBe("24px");
@@ -88,13 +88,13 @@ test("shares list mirrors the files LIST visual language", async ({ page }) => {
     expect(delta, `column ${column.index}`).toBeLessThanOrEqual(2);
   }
   expect(geometry.viewsCenterOffset).toBeGreaterThan(4);
-  expect(table.locator(".mp-share-status-pill").first().getByRole("button")).toHaveCount(0);
+  await expect(table.locator(".mp-share-status").first().getByRole("button")).toHaveCount(0);
 
-  // Hover / selected match .mp-file-row colors.
+  // Hover / selected match .mp-file-row colors; selection goes through the SHR-UI-R6 circle.
   const row = table.getByRole("row").nth(2);
   await row.hover();
   await expect.poll(() => row.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe("rgba(15, 23, 42, 0.04)");
-  await row.click();
+  await row.getByRole("checkbox").click();
   await page.mouse.move(5, 5);
   await expect.poll(() => row.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe("rgba(0, 122, 255, 0.1)");
 });
@@ -199,8 +199,8 @@ test("share headers and first-row cells have matching declared alignment", async
       const rect = range.getBoundingClientRect();
       return { left: rect.left, right: rect.right, center: (rect.left + rect.right) / 2 };
     };
-    const headers = Array.from(table.querySelectorAll<HTMLTableCellElement>("th")).slice(0, 8);
-    const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>("tbody tr:first-child td")).slice(0, 8);
+    const headers = Array.from(table.querySelectorAll<HTMLTableCellElement>("th")).slice(0, 7);
+    const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>("tbody tr:first-child td")).slice(0, 7);
     const deltas = headers.map((header, index) => {
       const cell = cells[index]!;
       const h = contentBox(header);
@@ -208,7 +208,7 @@ test("share headers and first-row cells have matching declared alignment", async
       const align = getComputedStyle(header).textAlign;
       return align === "center" ? Math.abs(h.center - c.center) : align === "right" ? Math.abs(h.right - c.right) : Math.abs(h.left - c.left);
     });
-    const viewsCell = cells[1]!;
+    const viewsCell = cells[2]!;
     const viewsCenterOffset = contentBox(viewsCell).center - (viewsCell.getBoundingClientRect().left + parseFloat(getComputedStyle(viewsCell).paddingLeft));
     const indicator = document.querySelector<HTMLElement>(".mp-sidebar .mp-nav-indicator")!.getBoundingClientRect();
     const activeItem = document.querySelector<HTMLElement>(".mp-sidebar [aria-current]")!.getBoundingClientRect();
@@ -217,7 +217,7 @@ test("share headers and first-row cells have matching declared alignment", async
   expect(deltas.every((delta) => delta <= 2)).toBe(true);
   expect(viewsCenterOffset).toBeGreaterThan(4);
   expect(navTopDelta).toBeLessThanOrEqual(1);
-  await expect(page.locator(".mp-share-status-pill").first().getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".mp-share-status").first().getByRole("button")).toHaveCount(0);
   if (process.env.ROUND5_CAPTURE === "1") await capture(page, "round5-shares.png");
 });
 

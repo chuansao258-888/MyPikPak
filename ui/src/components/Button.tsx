@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { usePointerSpecular } from "./usePointerSpecular";
 
 export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost";
@@ -9,6 +9,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   tone?: ButtonTone;
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 

@@ -4,20 +4,18 @@ import { SharesPage } from "../../src/features/shares";
 import type { SharePage } from "../../src/features/shares/state/types";
 import { detail, record, sharePort } from "./share-fixture";
 
-it("displays the aligned action column and no invented counts; second select opens details", async () => {
+it("displays the aligned action column and no invented counts; a row click opens details", async () => {
   const list = vi.fn().mockResolvedValue({ items: [record], counts: null, nextCursor: null });
   const get = vi.fn().mockResolvedValue(detail);
   render(<SharesPage sessionId="session" port={sharePort({ list, get })} contentRevision={0} onSessionChanged={vi.fn()} />);
   expect((await screen.findAllByRole("columnheader")).map((header) => header.textContent))
-    .toEqual(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间", "操作"]);
+    .toEqual(["名称", "分享时间", "浏览", "转存", "关注人数", "大小", "分享状态", "操作"]);
   expect(screen.getByRole("button", { name: "全部" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /全部 \d/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();
-  expect(screen.getAllByRole("cell", { name: "—" })).toHaveLength(4);
-  const name = screen.getByRole("button", { name: /测试文件/ });
-  fireEvent.click(name);
-  expect(get).not.toHaveBeenCalled();
-  fireEvent.click(name);
+  expect(screen.getAllByRole("cell", { name: "—" })).toHaveLength(3);
+  const row = (await screen.findAllByRole("row"))[1]!;
+  fireEvent.click(row);
   expect(await screen.findByRole("dialog", { name: "分享详情" })).toBeVisible();
   expect(get).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: "session", shareId: "share-a" });
 });

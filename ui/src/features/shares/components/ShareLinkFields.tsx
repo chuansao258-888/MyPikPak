@@ -9,7 +9,7 @@ export function ShareLinkFields({ detail, copy }: {
     <div className="mp-share-field">
       <span>分享链接</span>
       <div className="mp-share-value">
-        <input className="mp-share-link" aria-label="分享链接" title={detail.shareUrl} dir="rtl" readOnly
+        <input className="mp-share-link" aria-label="分享链接" title={detail.shareUrl} readOnly
           value={detail.shareUrl} onClick={(event) => event.currentTarget.select()} />
         <IconButton size="md" label="复制链接" onClick={() => copy("link")}><Icon name="copy" /></IconButton>
       </div>

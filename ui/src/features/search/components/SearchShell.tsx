@@ -1,6 +1,8 @@
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { type DriveDisplayModesController, type DrivePort, type DrivePortError } from "../../files";
+import { shareCodeFromMatchedUrl } from "../../../domain/clipboard";
+import { OPEN_EXTERNAL_SHARE_EVENT } from "../../../domain/shareView";
 import { SearchOverlay } from "./SearchOverlay";
 import { SearchResultsPage } from "./SearchResultsPage";
 import { SearchToolbarField } from "./SearchToolbarField";
@@ -107,6 +109,18 @@ export function SearchShell({
   useEffect(() => {
     onRegisterSidebarSearchClear?.(workspace.clearSearchForSidebarNavigation);
   }, [onRegisterSidebarSearchClear, workspace.clearSearchForSidebarNavigation]);
+
+  // SHR-UI-R2: the share detail's 查看分享文件 link enters the existing ExternalSharePage resolve flow.
+  useEffect(() => {
+    const openExternalShare = (event: Event) => {
+      if (!shareResolve) return;
+      const shareUrl = (event as CustomEvent<{ shareUrl?: string }>).detail?.shareUrl;
+      const code = shareUrl ? shareCodeFromMatchedUrl(shareUrl) : null;
+      if (code) workspace.acceptShareCode(code, null);
+    };
+    window.addEventListener(OPEN_EXTERNAL_SHARE_EVENT, openExternalShare);
+    return () => window.removeEventListener(OPEN_EXTERNAL_SHARE_EVENT, openExternalShare);
+  }, [shareResolve, workspace.acceptShareCode]);
 
   useLayoutEffect(() => {
     setToolbarHost(document.getElementById("mp-search-toolbar-slot"));

@@ -2,10 +2,14 @@
 .mp-share-create { height: min(419.6px, calc(100vh - 32px)); }
 .mp-share-success { height: min(470.6px, calc(100vh - 32px)); }
 .mp-share-success-compact { height: min(412.6px, calc(100vh - 32px)); }
-.mp-share-details { left: clamp(0px, calc((100vw - 1000px) / 2), 126px); height: min(623.6px, calc(100vh - 32px)); }
+/* SHR-UI-R1: centred on the window (no left shift), fit-content height, 52px header, no ✕. */
+.mp-share-details { width: min(520px, calc(100vw - 32px)); height: fit-content; max-height: calc(100vh - 32px); }
+.mp-share-details .mp-dialog-header { height: 52px; min-height: 52px; }
+.mp-share-details .mp-dialog-header h2 { width: 100%; text-align: center; }
 .mp-share-revoke { width: min(620px, calc(100vw - 32px)); height: min(266.6px, calc(100vh - 32px)); }
 .mp-share-dialog .mp-dialog-footer { min-height: 77px; }
 .mp-share-dialog .mp-share-body { display: flex; flex-direction: column; gap: 14px; padding-inline: 28px 48px; }
+.mp-share-dialog.mp-share-details .mp-share-body { padding: 24px; gap: 16px; }
 .mp-share-create .mp-share-body { padding-bottom: 0; }
 .mp-share-success .mp-share-body { padding-right: 53px; padding-bottom: 0; }
 .mp-share-success .mp-share-summary { min-height: 142px; }
@@ -67,6 +71,40 @@
 .mp-share-next-month-day { opacity: .35; }
 .mp-share-value { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 6px; }
 .mp-share-link { text-overflow: ellipsis; }
+/* SHR-UI-R2 Hero: centred column, preview + name + meta + status dot + text link. */
+.mp-share-hero { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.mp-share-hero-media { width: 160px; height: 96px; flex: none; display: grid; place-items: center; border-radius: var(--radius-control); color: white; }
+.mp-share-hero-name { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; margin: 2px 0 0; }
+.mp-share-hero-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--color-ink-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mp-share-hero-meta { font-size: 12px; color: var(--color-ink-secondary); }
+.mp-share-hero-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.mp-share-hero-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.mp-share-hero-status[data-status="active"] { color: var(--color-success); }
+.mp-share-hero-status[data-status="expired"] { color: var(--color-ink-secondary); }
+.mp-share-hero-status[data-status="revoked"] { color: var(--color-danger-text); }
+.mp-share-hero-link { border: 0; background: transparent; padding: 0; font-size: 13px; color: var(--color-accent-link); cursor: pointer; text-decoration: none; }
+.mp-share-hero-link:hover { text-decoration: underline; }
+/* SHR-UI-R3 Stats strip: three equal columns on a 10% card fill with hairlines. */
+.mp-share-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 64px; border: var(--surface-card-border-width) solid var(--surface-card-border-color); border-radius: var(--radius-control); background: var(--surface-card-bg); }
+.mp-share-stats > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; }
+.mp-share-stats > div + div { border-inline-start: 1px solid var(--surface-row-separator); }
+.mp-share-stat-value { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.mp-share-stat-label { font-size: 12px; color: var(--color-ink-secondary); }
+/* SHR-UI-R4 Field group: one inset group, 44px rows, grid 64px / value / control. */
+.mp-share-fields { display: flex; flex-direction: column; border: var(--surface-card-border-width) solid var(--surface-card-border-color); border-radius: var(--radius-control); background: var(--surface-card-bg); overflow: hidden; }
+.mp-share-fields:has(.mp-share-calendar-shell) { overflow: visible; }
+.mp-share-field-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 12px; }
+.mp-share-field-row + .mp-share-field-row { border-top: 1px solid var(--surface-row-separator); }
+.mp-share-field-label { font-size: 13px; color: var(--color-ink-secondary); }
+.mp-share-field-value { min-width: 0; font-size: 13px; color: var(--color-ink-primary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-share-link-text { direction: ltr; text-align: start; unicode-bidi: plaintext; }
+.mp-share-expiry-editor { min-width: 0; }
+.mp-share-expiry-editor .mp-share-field { grid-template-columns: minmax(0, 1fr); }
+/* SHR-UI-R5 Footer: destructive 取消分享 leads; 关闭 + primary trail. */
+.mp-share-revoke-lead { margin-inline-end: auto; }
+.mp-share-details .mp-dialog-footer .mp-btn--danger-tint { color: var(--color-danger-text); background: var(--color-danger-tint); border-color: var(--color-danger-border); }
+.mp-share-details .mp-dialog-footer .mp-btn--danger-tint:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 16%, var(--surface-secondary-btn-bg)); }
+.mp-share-notice { margin: 0; font-size: 13px; color: var(--color-ink-secondary); }
 .mp-share-page-header { min-height: 0; }
 .mp-share-page-header p { margin: 0; color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
 .mp-shares-page .mp-filter-chip { width: auto; min-width: 62px; padding-inline: 10px; }
@@ -77,8 +115,9 @@
    absorbs whatever width the hidden columns and the compact action track free. */
 .mp-share-table col:last-child { width: 100px; }
 .mp-share-table th, .mp-share-table td { box-sizing: border-box; text-align: left; padding-inline: 8px; }
-.mp-share-table th:first-child, .mp-share-table td:first-child { padding-left: 16px; }
-.mp-share-table th:last-child, .mp-share-table td:last-child { padding-right: 16px; }
+/* SHR-UI-R8: the card row insets match the title row (30px both sides). */
+.mp-share-table th:first-child, .mp-share-table td:first-child { padding-left: 30px; }
+.mp-share-table th:last-child, .mp-share-table td:last-child { padding-right: 30px; }
 .mp-share-table .mp-share-table-align--start { text-align: left; }
 .mp-share-table .mp-share-table-align--center { text-align: center; }
 .mp-share-table .mp-share-table-align--end { text-align: right; }
@@ -92,10 +131,10 @@
 }
 .mp-share-table tbody tr {
   height: 56px; cursor: pointer; user-select: none;
-  /* top inset separator, 16px side insets — same as .mp-file-row::before */
+  /* top inset separator, 30px side insets — matching the R8 table card frame. */
   background-image: linear-gradient(var(--surface-row-separator), var(--surface-row-separator));
-  background-position: 16px 0;
-  background-size: calc(100% - 32px) 1px;
+  background-position: 30px 0;
+  background-size: calc(100% - 60px) 1px;
   background-repeat: no-repeat;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
@@ -108,11 +147,22 @@
   text-align: left; color: inherit; font: inherit; padding: 4px 0; cursor: pointer;
   min-height: 40px; min-width: 0; max-width: 100%;
 }
+.mp-share-row-name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
-.mp-share-status-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12.5px; }
-.mp-share-status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.mp-share-status-pill[data-status=active] { color: var(--color-success); background: var(--color-success-tint); }
-.mp-share-status-pill[data-status=expired], .mp-share-status-pill[data-status=revoked] { color: var(--color-ink-secondary); background: rgb(64 84 98 / 8%); }
+/* SHR-UI-R6: 20px selection circle in a 28px hit area; role=checkbox. */
+.mp-share-select-circle { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; vertical-align: middle; }
+.mp-share-table th .mp-share-select-circle { margin-inline-end: 8px; }
+.mp-share-select-circle-dot { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--color-ink-muted); color: transparent; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard), border-color var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-share-select-circle[aria-checked="true"] .mp-share-select-circle-dot,
+.mp-share-select-circle[aria-checked="mixed"] .mp-share-select-circle-dot { background: var(--color-accent); border-color: var(--color-accent); color: white; }
+.mp-share-select-circle:disabled { opacity: .4; cursor: default; }
+.mp-share-select-circle-dash { width: 10px; height: 2px; border-radius: 1px; background: currentColor; }
+/* SHR-UI-R7 status wording with a leading dot (never colour alone). */
+.mp-share-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-ink-secondary); }
+.mp-share-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.mp-share-status[data-status="active"] { color: var(--color-success); }
+.mp-share-status[data-status="expired"] { color: var(--color-ink-secondary); }
+.mp-share-status[data-status="revoked"] { color: var(--color-danger-text); }
 .mp-share-tail { min-height: 1px; }
 .mp-share-back { padding-inline: 0; }
 .mp-external-save { width: 104px; height: 32px; white-space: nowrap; }
@@ -127,7 +177,9 @@
 @media (max-width: 1180px) {
   .mp-share-table { min-width: 0; }
   .mp-share-table .mp-share-table-col--compact-hidden { display: none; }
-  .mp-share-table col:last-child { width: 52px; }
+  /* SHR-UI-F4: the action track must fit padding(30)+28px button so the cell never
+     clips its content (a clipped cell renders a ghost text-overflow ellipsis). */
+  .mp-share-table col:last-child { width: 68px; }
 }
 
 /* Stage I surface ownership: share revoke action. */

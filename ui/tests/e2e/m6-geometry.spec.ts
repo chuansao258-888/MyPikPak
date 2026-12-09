@@ -39,13 +39,16 @@ test("share table, detail and revoke geometry", async ({ page }) => {
   await openM6(page);
   await sharesNav(page).click();
   const table = page.getByRole("table");
-  await expect(table.getByRole("columnheader")).toHaveText(["名称", "浏览", "保存", "关注人数", "分享时间", "分享状态", "大小", "修改时间", "操作"]);
+  await expect(table.getByRole("columnheader")).toHaveText(["名称", "分享时间", "浏览", "转存", "关注人数", "大小", "分享状态", "操作"]);
   await expect.poll(async () => Math.abs((await table.getByRole("row").nth(1).boundingBox())!.height - 56)).toBeLessThanOrEqual(2);
   const row = table.getByRole("button", { name: "海边日记.mp4 1 个文件", exact: true });
   await row.click();
-  await row.click();
   const detail = page.getByRole("dialog", { name: "分享详情" });
-  await box(detail, 560, 623.6, 566, 138);
+  // SHR-UI-R1: 520px wide, centred on the window, fit-content height.
+  await expect.poll(async () => {
+    const box = await detail.boundingBox();
+    return box ? Math.max(Math.abs(box.width - 520), Math.abs(box.x + box.width / 2 - 720)) : Infinity;
+  }).toBeLessThanOrEqual(5);
   await detail.getByRole("button", { name: "取消分享" }).click();
   // UI-R69: compact macOS-style confirmation alert (380px wide, auto height).
   await expect.poll(async () => Math.abs((await page.getByRole("dialog", { name: "撤销这个分享？" }).boundingBox())!.width - 380)).toBeLessThanOrEqual(5);

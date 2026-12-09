@@ -1,7 +1,7 @@
 import type { BatchItemResult, ReconcileResult } from "../../src/features/files";
 import type { ShareExpiration, SharePort, ShareRecord, SharedFile } from "../../src/features/shares/types";
 
-const presetLabel = { seven: "7 天", fourteen: "14 天", thirty: "30 天" } as const;
+const presetLabel = { seven: "7 天后过期", fourteen: "14 天后过期", thirty: "30 天后过期" } as const;
 function expirationLabel(expiration: ShareExpiration): string {
   if (expiration.kind === "forever") return "永久有效";
   if (expiration.kind === "preset") return presetLabel[expiration.days];
@@ -22,7 +22,7 @@ export function createSyntheticShare(
     return {
       id: `share-${id}`, name,
       status: id === 3 ? "revoked" : id % 3 === 1 ? "active" : "expired",
-      expirationDisplayLabel: id % 3 === 1 ? "永久有效" : "7 天",
+      expirationDisplayLabel: id === 4 ? "4 天后过期" : id % 3 === 1 ? "永久有效" : "7 天",
       createdAt: "2026-11-22T10:00:00+08:00", modifiedAt: id === 1 ? "2026-11-22T10:00:00+08:00" : null,
       sizeBytes: id === 1 ? 632291328 : null, viewCount: id === 1 ? 15 : null, saveCount: id === 1 ? 2 : null,
       followerCount: id === 1 ? 5 : null, fileCount: id === 1 ? 1 : null,

@@ -42,6 +42,7 @@ export type IconName =
   | "restore"
   | "search"
   | "link"
+  | "unlink"
   | "settings"
   | "user"
   | "lock"
@@ -327,6 +328,8 @@ function renderIconPaths(name: IconName) {
       );
     case "link":
       return <path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 6M14 10a5 5 0 0 0-7.1 0l-2.4 2.4a5 5 0 0 0 7.1 7.1L13 18" />;
+    case "unlink":
+      return <path d="M18.84 12.25l1.72-1.72a5 5 0 0 0-7.07-7.07l-1.72 1.72M5.16 11.75l-1.72 1.72a5 5 0 0 0 7.07 7.07l1.72-1.72M2 2l20 20" />;
     case "settings":
       return (
         <>
