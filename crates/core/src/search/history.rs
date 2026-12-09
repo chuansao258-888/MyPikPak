@@ -26,16 +26,39 @@ impl SearchService {
         let account = account.to_owned();
         let clock = Arc::clone(&self.clock);
         tokio::spawn(async move {
-            // The state lock spans the write so a concurrent clear either
-            // pre-dates this record (epoch mismatch: skip) or erases it
-            // afterwards. A late write can never resurrect cleared history
-            // (M7-D01), and a failed history write never changes results.
-            let guard = state.lock().unwrap();
-            let live = guard.history_epochs.get(&account).copied().unwrap_or(0);
+            // The shared state lock is never held across store I/O (STU: reads
+            // must not convoy on a jammed writer queue). M7-D01 is instead
+            // fenced by checking the epoch before and after the write: a clear
+            // that pre-dates this record skips it, and a clear that races the
+            // write has its resurrected row erased by the post-write check.
+            // A failed history write never changes results.
+            let used_at_ms = clock.now_ms();
+            let live = state
+                .lock()
+                .unwrap()
+                .history_epochs
+                .get(&account)
+                .copied()
+                .unwrap_or(0);
             if live != epoch {
                 return;
             }
-            let _ = store.history_record(&account, &folded, &submitted, clock.now_ms());
+            if store
+                .history_record(&account, &folded, &submitted, used_at_ms)
+                .is_err()
+            {
+                return;
+            }
+            let live = state
+                .lock()
+                .unwrap()
+                .history_epochs
+                .get(&account)
+                .copied()
+                .unwrap_or(0);
+            if live != epoch {
+                let _ = store.history_remove_if_used(&account, &folded, used_at_ms);
+            }
         });
     }
 

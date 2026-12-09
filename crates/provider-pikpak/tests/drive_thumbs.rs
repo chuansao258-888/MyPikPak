@@ -10,6 +10,7 @@ use bytes::Bytes;
 use mypikpak_core::drive::{DriveRemote, ThumbnailContentRemote};
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryId},
+    error::DomainError,
     session::AccountScope,
 };
 use mypikpak_provider_pikpak::{
@@ -199,4 +200,87 @@ async fn batch_get_refreshes_missing_and_expired_links_with_zero_drv04_calls() {
         .unwrap();
     assert_eq!(bytes, b"PNG!");
     assert_eq!(content.calls.load(Ordering::SeqCst), 1);
+}
+
+/// Content transport that always answers with a fixed status.
+struct FixedStatusContent {
+    status: u16,
+    calls: AtomicUsize,
+}
+
+impl ContentTransport for FixedStatusContent {
+    fn get_range<'a>(
+        &'a self,
+        _url: &'a SecretText,
+        _start: u64,
+        _end_inclusive: u64,
+    ) -> ContentFuture<'a> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(ContentResponse {
+                status: self.status,
+                content_length: Some(4),
+                content_range: None,
+                body: Box::new(VecBody(Some(Bytes::from_static(b"PNG!")))),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_fresh_link_that_still_reports_expiry_is_unreadable_not_retryable() {
+    let api = Arc::new(RecordingApi::default());
+    // The CDN never serves this entry: the harvest-time link and the
+    // re-resolved link both answer 404 (PV-20 counts it as expiry).
+    let content = Arc::new(FixedStatusContent {
+        status: 404,
+        calls: AtomicUsize::new(0),
+    });
+    api.push(json!({
+        "files": [
+            {
+                "id": "f1",
+                "name": "a.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "size": "10",
+                "thumbnail_link": "https://cdn.invalid/f1?expire=2000"
+            }
+        ],
+        "next_page_token": ""
+    }));
+    api.push(json!({
+        "files": [
+            {
+                "id": "f1",
+                "name": "a.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "thumbnail_link": "https://cdn.invalid/f1-fresh?expire=2000"
+            }
+        ]
+    }));
+
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        TokioSleeper,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    let acct = AccountScope::from("acct-1");
+
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+
+    // A second expiry on the freshly re-resolved link is the source itself,
+    // not a stale grant: it must not stay classified as retryable expiry.
+    let error = drive
+        .thumbnail_bytes(&acct, &EntryId("f1".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::SourceUnreadable);
+    assert_eq!(content.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(api.requests().len(), 2);
 }

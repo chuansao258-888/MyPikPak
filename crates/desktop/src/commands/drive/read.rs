@@ -7,6 +7,20 @@ pub async fn drive_list<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveListInputDto,
 ) -> Result<DrivePageDto, IpcError> {
+    // A hung list request was previously invisible in the logs (no drive_list
+    // instrumentation): absence of lines could not be told apart from "never
+    // requested". Report timing and error code on every call.
+    let started = std::time::Instant::now();
+    let result = drive_list_inner(window, &state, input).await;
+    state.diag_report("drive.list.children", started, &result);
+    result
+}
+
+async fn drive_list_inner<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: &AppState,
+    input: DriveListInputDto,
+) -> Result<DrivePageDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
     let context = if input.cursor.is_some() {
         DriveContext::Append
@@ -54,6 +68,17 @@ pub async fn drive_list<R: Runtime>(
 pub async fn drive_list_facet<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
+    input: DriveListFacetInputDto,
+) -> Result<DrivePageDto, IpcError> {
+    let started = std::time::Instant::now();
+    let result = drive_list_facet_inner(window, &state, input).await;
+    state.diag_report("drive.list.facet", started, &result);
+    result
+}
+
+async fn drive_list_facet_inner<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: &AppState,
     input: DriveListFacetInputDto,
 ) -> Result<DrivePageDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;

@@ -116,7 +116,16 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
             match self.fetch_thumbnail_bytes_once(account, entry_id).await {
                 Err(DomainError::TransferSourceExpired) => {
                     self.invalidate_thumbnail_url(account, &entry_id.0);
-                    self.fetch_thumbnail_bytes_once(account, entry_id).await
+                    match self.fetch_thumbnail_bytes_once(account, entry_id).await {
+                        // PV-39 one re-resolution already failed on a fresh
+                        // link: the source itself is unreadable (e.g. the
+                        // CDN never has this thumbnail). Reporting another
+                        // expiry would make every caller retry forever.
+                        Err(DomainError::TransferSourceExpired) => {
+                            Err(DomainError::SourceUnreadable)
+                        }
+                        other => other,
+                    }
                 }
                 other => other,
             }

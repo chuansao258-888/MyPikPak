@@ -6,6 +6,13 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- Files pages could stay stuck on "loading" indefinitely: two search-service paths held a shared lock across slow database writes (search-history recording and the end-of-rebuild patch replay), so every folder listing queued behind them until the write finished. Both now keep the lock off the storage I/O; a directory paints from the local index even while a large write or compaction runs.
+- A file-listing request that never returns can no longer freeze the page: a 30 s watchdog releases the pending slot and shows the normal retry prompt (previously one hung request blocked every later refresh and load-more silently, forever).
+- Thumbnails whose CDN source is genuinely missing no longer report a retryable "link expired" error forever: after one re-resolve the failure is classified as unreadable, so the grid shows the failed tile instead of looping retries.
+- Stalled folder-list requests are now visible in the diagnostics log (per-request timing and error codes for the directory/facet list operations).
+
 ## [0.7.0-beta.1] - 2026-12-09
 
 ### Added

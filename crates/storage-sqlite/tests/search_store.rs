@@ -334,6 +334,23 @@ fn history_dedupes_case_insensitively_and_is_account_scoped() {
 }
 
 #[test]
+fn history_remove_if_used_only_deletes_the_matching_timestamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(&dir);
+    store.history_record(A, "coastal", "Coastal", 10).unwrap();
+    // A stale guarded delete (timestamp 10) must not wipe a newer record of
+    // the same keyword (the M7-D01 post-write check race).
+    store.history_record(A, "coastal", "Coastal", 20).unwrap();
+    store.history_remove_if_used(A, "coastal", 10).unwrap();
+    assert_eq!(
+        store.history_list(A, 20).unwrap(),
+        vec![("Coastal".to_owned(), 20)]
+    );
+    store.history_remove_if_used(A, "coastal", 20).unwrap();
+    assert!(store.history_list(A, 20).unwrap().is_empty());
+}
+
+#[test]
 fn query_generations_dedupes_with_building_winning_over_active() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(&dir);

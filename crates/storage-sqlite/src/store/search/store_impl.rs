@@ -305,6 +305,15 @@ impl SearchIndexStore for SqliteTransferStore {
         self.store_history_remove(account, folded_keyword)
     }
 
+    fn history_remove_if_used(
+        &self,
+        account: &str,
+        folded_keyword: &str,
+        used_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        self.store_history_remove_if_used(account, folded_keyword, used_at_ms)
+    }
+
     fn history_clear(&self, account: &str) -> Result<(), DomainError> {
         self.store_history_clear(account)
     }

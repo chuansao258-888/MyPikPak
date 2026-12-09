@@ -28,6 +28,10 @@ import { peekFacetSnapshot, readFacetSnapshot, saveFacetSnapshot, updateFacetSna
 /** R59-F C6: answers painted within this window count as "from the local cache". */
 export const FAST_PAINT_MS = 200;
 
+/** Watchdog: a dispatched list request that never settles must not starve
+ * the single inFlight slot (json plane caps at 20 s; 30 s leaves headroom). */
+export const LISTING_STALL_TIMEOUT_MS = 30_000;
+
 interface UseDirectoryListingOptions {
   sessionId: string;
   drivePort: DrivePort;
@@ -402,10 +406,23 @@ export function useDirectoryListing({
             expectedSessionId: scope.sessionId,
             localOnly: scope.localOnly,
           });
+    const settle = (outcome: { ok: true; data: unknown } | { ok: false; error: unknown }) => {
+      window.clearTimeout(stallTimer);
+      applyOutcome(outcome);
+    };
+    // A never-settling request would hold the single inFlight slot forever,
+    // starving every later refresh/load-more (all gated on inFlight === null).
+    const stallTimer = window.setTimeout(() => {
+      settle({
+        ok: false,
+        error: { code: "ipc_timeout", messageKey: "drive.load_failed", retry: "manual" },
+      });
+    }, LISTING_STALL_TIMEOUT_MS);
     list.then(
-      (data) => applyOutcome({ ok: true, data }),
-      (error) => applyOutcome({ ok: false, error }),
+      (data) => settle({ ok: true, data }),
+      (error) => settle({ ok: false, error }),
     );
+    return () => window.clearTimeout(stallTimer);
   }, [state.inFlight, canList, sessionId]);
 
   const changeQuery = useCallback(

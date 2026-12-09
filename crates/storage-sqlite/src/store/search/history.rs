@@ -61,6 +61,21 @@ impl SqliteTransferStore {
         Ok(())
     }
 
+    fn search_history_remove_if_used(
+        conn: &rusqlite::Connection,
+        account: &str,
+        folded_keyword: &str,
+        used_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        conn.execute(
+            "DELETE FROM search_history
+             WHERE account_scope = ?1 AND folded_keyword = ?2 AND last_used_at = ?3",
+            params![account, folded_keyword, used_at_ms],
+        )
+        .map_err(|_| storage_error())?;
+        Ok(())
+    }
+
     fn search_history_clear(conn: &rusqlite::Connection, account: &str) -> Result<(), DomainError> {
         conn.execute(
             "DELETE FROM search_history WHERE account_scope = ?1",
@@ -104,6 +119,19 @@ impl SqliteTransferStore {
         let account = account.to_owned();
         let folded = folded_keyword.to_owned();
         self.call_search(move |conn| Self::search_history_remove(conn, &account, &folded))
+    }
+
+    pub(super) fn store_history_remove_if_used(
+        &self,
+        account: &str,
+        folded_keyword: &str,
+        used_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        let account = account.to_owned();
+        let folded = folded_keyword.to_owned();
+        self.call_search(move |conn| {
+            Self::search_history_remove_if_used(conn, &account, &folded, used_at_ms)
+        })
     }
 
     pub(super) fn store_history_clear(&self, account: &str) -> Result<(), DomainError> {

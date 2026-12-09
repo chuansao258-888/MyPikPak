@@ -320,6 +320,19 @@ pub trait SearchIndexStore: Send + Sync {
 
     fn history_remove(&self, account: &str, folded_keyword: &str) -> Result<(), DomainError>;
 
+    /// Deletes `folded_keyword`'s row only while its `last_used_at` still
+    /// equals `used_at_ms` (the record side fences M7-D01 with a post-write
+    /// check instead of a state lock spanning I/O). The default keeps the
+    /// unconditional semantics for stores without the timestamp guard.
+    fn history_remove_if_used(
+        &self,
+        account: &str,
+        folded_keyword: &str,
+        _used_at_ms: i64,
+    ) -> Result<(), DomainError> {
+        self.history_remove(account, folded_keyword)
+    }
+
     fn history_clear(&self, account: &str) -> Result<(), DomainError>;
 
     /// Deletes all generations and entries for `account` only (M7b cache clear).

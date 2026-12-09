@@ -182,30 +182,39 @@ impl SearchService {
         tokio::spawn(async move {
             let activated = service.run_build(build).await;
             let _gate = service.mutation_gate.lock().unwrap();
-            let mut state = service.state.lock().unwrap();
             let mut invalidated = false;
-            if activated {
-                // Replay late patches and clear `building` inside one state-lock
-                // section so an older logged patch can never overwrite a newer
-                // direct one (M7A-IR-18).
+            let late_outcome = if activated {
+                // M7A-IR-18 holds on the mutation gate: every direct-patch
+                // site takes this gate around its own apply, so replaying the
+                // logged patches here can never be overwritten by an older
+                // direct patch. The state lock stays out of the store call so
+                // directory reads never convoy on the writer queue.
                 let late_patches = std::mem::take(&mut *patch_log.lock().unwrap());
-                if !late_patches.is_empty() {
-                    let outcome = store.apply_active_patches(&account, &late_patches, None);
-                    state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
-                    state.stats_cache.clear();
-                    state
-                        .reconcile_cooldowns
-                        .retain(|(scope, _), _| scope != &account);
-                    if outcome.is_ok_and(|outcome| outcome.applied) {
-                        Self::invalidate_cache_bytes_locked(&mut state, &account);
-                        invalidated = true;
-                    }
+                if late_patches.is_empty() {
+                    None
+                } else {
+                    Some(store.apply_active_patches(&account, &late_patches, None))
                 }
-                state.l2_entries.remove(&account);
             } else {
                 // Failed/cancelled build: discard the log because those patches
                 // were already applied to the active generation.
                 patch_log.lock().unwrap().clear();
+                None
+            };
+            let mut state = service.state.lock().unwrap();
+            if let Some(outcome) = late_outcome {
+                state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                state.stats_cache.clear();
+                state
+                    .reconcile_cooldowns
+                    .retain(|(scope, _), _| scope != &account);
+                if outcome.is_ok_and(|outcome| outcome.applied) {
+                    Self::invalidate_cache_bytes_locked(&mut state, &account);
+                    invalidated = true;
+                }
+            }
+            if activated {
+                state.l2_entries.remove(&account);
             }
             if state
                 .building
