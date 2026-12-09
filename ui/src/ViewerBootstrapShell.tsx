@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon, IconButton } from "./components";
 import { PlayerPage, type PlayerPort } from "./features/player";
 import { PlayerLoadingCover } from "./features/player/components/PlayerLoadingCover";
 import {
@@ -66,7 +67,12 @@ export function ViewerBootstrapShell({
     | { status: "closed"; code: string }
   >({ status: "loading" });
   const [attempt, setAttempt] = useState(initialAttempt);
-  const [closing, setClosing] = useState(false);
+  // VWR-B22b-R2: the close suppression is attempt-scoped — only this attempt's
+  // ready/announce is suppressed; `viewer:reset`/`viewer:reopen` clear it so a
+  // warm window handed a NEW attempt signals immediately, without the 1.5 s
+  // host fallback. The ref mirrors the state for idempotency inside handlers.
+  const [closingAttempt, setClosingAttempt] = useState<number | null>(null);
+  const closingAttemptRef = useRef<number | null>(null);
   const [posterHandle, setPosterHandle] = useState<string | null>(() =>
     sanitizePosterToken(initialPoster),
   );
@@ -119,12 +125,19 @@ export function ViewerBootstrapShell({
     const unsubscribe = subscribeViewerLifecycleEvents(
       (reopenAttempt, reopenPoster, reopenName) => {
         // PV2-P02 / VWR-B17a-3: a reopen is a new attempt and may carry a new opaque poster token.
+        // VWR-B22b-R2: a new attempt is not under the close suppression.
+        closingAttemptRef.current = null;
+        setClosingAttempt(null);
         setAttempt(reopenAttempt);
         setPosterHandle(sanitizePosterToken(reopenPoster));
         setTitle(typeof reopenName === "string" ? reopenName : "");
         runBootstrap(() => cancelled);
       },
       () => {
+        // VWR-B22b-R2: the window went back to the warm pool; the closed
+        // attempt's suppression ends with it.
+        closingAttemptRef.current = null;
+        setClosingAttempt(null);
         setPosterHandle(null);
         setTitle("");
         setState({ status: "loading" });
@@ -139,10 +152,14 @@ export function ViewerBootstrapShell({
   const requestClose = useCallback(() => {
     // VWR-B22b: the pending open is cancelled (its result can no longer start
     // playback), the reveal signal is dropped, and the window closes at once.
+    // VWR-B22b-R2/R4: the suppression belongs to THIS attempt only, and a
+    // repeat close for the same attempt is a no-op (idempotent).
+    if (closingAttemptRef.current === attempt) return;
+    closingAttemptRef.current = attempt;
     bootstrapSeq.current += 1;
-    setClosing(true);
+    setClosingAttempt(attempt);
     void onCloseWindow();
-  }, [onCloseWindow]);
+  }, [attempt, onCloseWindow]);
 
   useEffect(() => {
     if (kindHint !== "player" || state.status !== "loading") return undefined;
@@ -177,7 +194,7 @@ export function ViewerBootstrapShell({
   // already painted the loading cover while bootstrap is still loading;
   // image/text keep waiting for the ready content (M8-R95).
   useEffect(() => {
-    if (closing) return;
+    if (closingAttempt === attempt) return;
     const paintedForSignal =
       kindHint === "player" ? state.status !== "closed" : state.status === "ready";
     if (!paintedForSignal) return;
@@ -211,7 +228,7 @@ export function ViewerBootstrapShell({
       cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     };
-  }, [closing, kindHint, onStageReady, state, attempt]);
+  }, [closingAttempt, kindHint, onStageReady, state, attempt]);
 
   if (state.status === "loading") {
     if (kindHint === "player") {
@@ -230,6 +247,21 @@ export function ViewerBootstrapShell({
             onClose={requestClose}
             onMinimize={() => void port.minimizeWindow?.().catch(() => undefined)}
             onToggleMaximize={() => void port.toggleMaximizeWindow?.().catch(() => undefined)}
+            extraActions={
+              // VWR-B22-R3: the same actions area as PlayerPage, so the
+              // hand-off shows no visual change; the menu is unknown (no
+              // capabilities yet) until bootstrap resolves, so it is disabled.
+              <IconButton
+                appearance="overlay"
+                label={zhCN.viewer.moreActions}
+                className="mp-viewer-icon-btn"
+                aria-haspopup="menu"
+                aria-expanded={false}
+                disabled
+              >
+                <Icon name="ellipsis" size={20} />
+              </IconButton>
+            }
           />
         </main>
       );

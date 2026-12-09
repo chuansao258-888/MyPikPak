@@ -6,6 +6,7 @@ import type { OpenedPlayback, PlaybackBootstrapResult, PlaybackPort } from "../.
 
 const lifecycle = vi.hoisted(() => ({
   reopen: undefined as undefined | ((attempt: number, poster?: unknown, name?: unknown) => void),
+  reset: undefined as undefined | (() => void),
 }));
 
 vi.mock("../../src/ipc/viewerWindowControls", () => ({
@@ -13,10 +14,13 @@ vi.mock("../../src/ipc/viewerWindowControls", () => ({
   toggleMaximizeCurrentViewerWindow: vi.fn(),
   subscribeViewerLifecycleEvents: (
     reopen: (attempt: number, poster?: unknown, name?: unknown) => void,
+    reset: () => void,
   ) => {
     lifecycle.reopen = reopen;
+    lifecycle.reset = reset;
     return () => {
       lifecycle.reopen = undefined;
+      lifecycle.reset = undefined;
     };
   },
 }));
@@ -94,6 +98,10 @@ describe("VWR-B22 closing the player while it is still loading", () => {
     expect(screen.getByRole("button", { name: "最小化窗口" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "最大化或还原窗口" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "关闭窗口" })).toBeInTheDocument();
+    // VWR-B22-R3: same actions area as PlayerPage — the ⋯ button is present,
+    // disabled until bootstrap hands out the capabilities.
+    expect(screen.getByRole("button", { name: "更多操作" })).toBeDisabled();
+    expect(document.querySelectorAll(".mp-viewer-topbar-actions button")).toHaveLength(4);
     expect(screen.getByText(ENTRY_NAME)).toBeInTheDocument();
     // VWR-B22a: the window buttons work during loading.
     fireEvent.click(screen.getByRole("button", { name: "最小化窗口" }));
@@ -135,6 +143,10 @@ describe("VWR-B22 closing the player while it is still loading", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+    expect(onCloseWindow).toHaveBeenCalledTimes(1);
+    // VWR-B22b-R4: repeat close requests (button, Escape) are idempotent.
+    fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(onCloseWindow).toHaveBeenCalledTimes(1);
 
     // The pending open lands afterwards: it must not start the player.
@@ -193,5 +205,42 @@ describe("VWR-B22 closing the player while it is still loading", () => {
     // ... and an open whose local probe knows nothing shows an empty title.
     act(() => lifecycle.reopen?.(3));
     expect(document.querySelector(".mp-viewer-title")?.textContent).toBe("");
+  });
+
+  it("vwr_b22b_reset_then_reopen_announces_the_new_attempt", async () => {
+    const bootstrap = () => new Promise<PlaybackBootstrapResult>(() => undefined);
+    const onCloseWindow = vi.fn();
+    const onStageReady = vi.fn();
+    render(
+      <ViewerBootstrapShell
+        bootstrap={bootstrap}
+        port={port}
+        onCloseWindow={onCloseWindow}
+        onStageReady={onStageReady}
+        kindHint="player"
+        initialAttempt={1}
+      />,
+    );
+
+    // Close during load: only attempt 1's ready signal is suppressed.
+    fireEvent.click(screen.getByRole("button", { name: "关闭窗口" }));
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).not.toHaveBeenCalled();
+
+    // The host parks the window (reset), then hands it a NEW attempt. The
+    // close must not suppress it: the ready signal is announced right away,
+    // without waiting on the host's 1.5 s reveal fallback.
+    act(() => lifecycle.reset?.());
+    act(() => lifecycle.reopen?.(2, undefined, ENTRY_NAME));
+    await act(async () => {
+      flushAnimationFrames();
+      flushAnimationFrames();
+    });
+    expect(onStageReady).toHaveBeenCalledTimes(1);
+    expect(onStageReady).toHaveBeenCalledWith(2);
+    expect(onCloseWindow).toHaveBeenCalledTimes(1);
   });
 });

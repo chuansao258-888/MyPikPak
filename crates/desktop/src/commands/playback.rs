@@ -702,8 +702,15 @@ pub async fn playback_close_window<R: Runtime>(
     state.streams.remove_window(&label);
     // VWR-B17a-4: window-scoped early poster handle and barrier release.
     state.thumbnail_handles.remove_window(&label);
-    state.pending_viewer_opens.cancel(&label);
-    state.viewer_windows.hide_or_close(&label);
+    // VWR-B22b: a close while this window's open is still pending must destroy
+    // the window, never park it warm: the post-open guard then sees the label
+    // gone, closes the late-committed core session, and the open answers
+    // `stale_request` instead of Ok.
+    if state.pending_viewer_opens.cancel(&label) {
+        state.viewer_windows.close(&label);
+    } else {
+        state.viewer_windows.hide_or_close(&label);
+    }
     let result = Ok(PlaybackCloseResultDto { closed: true });
     state.diag_report("playback_close_window", started, &result);
     result

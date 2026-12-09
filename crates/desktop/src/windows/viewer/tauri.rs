@@ -43,7 +43,11 @@ fn viewer_page_url(
     if !transparent {
         return format!("viewer.html?attempt={attempt}");
     }
-    let poster = poster_handle.map_or(String::new(), |p| format!("&poster={p}"));
+    // VWR-B22b-R5: the poster handle is escaped like the entry name, so no
+    // URL-significant character can ever reach the query from it.
+    let poster = poster_handle.map_or(String::new(), |p| {
+        format!("&poster={}", encode_query_component(p))
+    });
     let name = if title.is_empty() {
         String::new()
     } else {
@@ -426,6 +430,14 @@ mod url_tests {
         assert_eq!(
             url,
             "viewer.html?kind=player&attempt=1&name=%E5%B1%95%E8%A7%88%20%26%20100%25%23v2.mkv"
+        );
+    }
+
+    #[test]
+    fn player_url_encodes_the_poster_handle() {
+        assert_eq!(
+            viewer_page_url(true, 3, Some("a/b?%c#&="), ""),
+            "viewer.html?kind=player&attempt=3&poster=a%2Fb%3F%25c%23%26%3D"
         );
     }
 

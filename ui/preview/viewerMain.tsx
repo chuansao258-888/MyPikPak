@@ -20,6 +20,13 @@ import {
   type PreviewViewerScenario,
 } from "./scenarios";
 
+declare global {
+  interface Window {
+    /** VWR-B22b-R6: page-side release signal the e2e sets after clicking close. */
+    __releaseBootstrapProbe?: boolean;
+  }
+}
+
 const VALID_VIEWER_SCENARIOS: PreviewViewerScenario[] = [
   "viewer-image-ok",
   "viewer-load-fail",
@@ -40,6 +47,8 @@ if (!element) throw new Error("Missing #root mount element");
  * VWR-B22: the player window while `playback_bootstrap` is still in flight. The
  * signal node records what the shell asked the host to do, so an e2e run can see
  * a close request and prove the late bootstrap result never started playback.
+ * VWR-B22b-R6: the held bootstrap resolves only after the page-side release
+ * signal, which the e2e sets AFTER clicking close — never on a timer.
  */
 function BootstrapLoadingProbe({ setup }: { setup: ReturnType<typeof createSyntheticPlayerPorts> }) {
   const [signals, setSignals] = useState({ closeRequested: 0, stageReady: 0 });
@@ -48,10 +57,14 @@ function BootstrapLoadingProbe({ setup }: { setup: ReturnType<typeof createSynth
   const bootstrap = useCallback(
     () =>
       new Promise<PlaybackBootstrapResult>((resolve) => {
-        window.setTimeout(
-          () => resolve({ opened: setup.initialOpened, expectedSessionId: "preview-session" }),
-          800,
-        );
+        const wait = () => {
+          if (window.__releaseBootstrapProbe) {
+            resolve({ opened: setup.initialOpened, expectedSessionId: "preview-session" });
+          } else {
+            window.setTimeout(wait, 16);
+          }
+        };
+        window.setTimeout(wait, 16);
       }),
     [setup],
   );

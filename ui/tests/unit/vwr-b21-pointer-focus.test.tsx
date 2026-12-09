@@ -159,4 +159,55 @@ describe("VWR-B21 pointer use of the player controls", () => {
     expect(document.activeElement).toBe(playBtn);
     expect(root.classList.contains("mp-player-root--controls-hidden")).toBe(false);
   });
+
+  it("vwr_b21d_pointer_then_keyboard_move_keeps_focus_on_the_controls", () => {
+    vi.useFakeTimers();
+    const { root } = renderPlayer();
+    const playBtn = screen.getByRole("button", { name: "暂停" });
+    const volumeSlider = screen.getByRole("slider", { name: "音量" });
+
+    // The pointer grabs a control first ...
+    act(() => {
+      fireEvent.pointerDown(playBtn);
+      playBtn.focus();
+    });
+    // ... then the keyboard takes over and moves focus onward.
+    fireEvent.keyDown(playBtn, { key: "Tab" });
+    act(() => {
+      volumeSlider.focus();
+      fireEvent.pointerUp(playBtn);
+    });
+
+    // The pending pointer release must not yank focus back to the picture:
+    // the modality flipped to keyboard before it.
+    expect(volumeSlider).toHaveFocus();
+    // Keyboard focus pins the chrome (VWR-B21a, mirrored after the flip).
+    act(() => {
+      vi.advanceTimersByTime(AUTO_HIDE_DELAY_MS * 2);
+    });
+    expect(root.classList.contains("mp-player-root--controls-hidden")).toBe(false);
+    expect(volumeSlider).toHaveFocus();
+  });
+
+  it("vwr_b21d_pointercancel_returns_focus_to_the_picture", () => {
+    vi.useFakeTimers();
+    const { root } = renderPlayer();
+    const volumeSlider = screen.getByRole("slider", { name: "音量" });
+
+    // A cancelled pointer gesture (system takeover, pointercancel) ends the
+    // pointer interaction just like a release: the picture owns focus again.
+    act(() => {
+      fireEvent.pointerDown(volumeSlider);
+      volumeSlider.focus();
+      fireEvent.pointerCancel(volumeSlider);
+    });
+
+    expect(document.activeElement).toBe(root);
+    expect(volumeSlider).not.toHaveFocus();
+
+    act(() => {
+      vi.advanceTimersByTime(AUTO_HIDE_DELAY_MS);
+    });
+    expect(root.classList.contains("mp-player-root--controls-hidden")).toBe(true);
+  });
 });

@@ -49,7 +49,7 @@ impl PendingViewerOpens {
     pub fn register(&self, label: &str) {
         // A label has at most one open in flight: an older barrier is
         // cancelled (its bootstrap receives `stale`) before the new one.
-        self.cancel(label);
+        let _ = self.cancel(label);
         let (tx, _rx) = watch::channel(None);
         self.pending.lock().unwrap().insert(label.to_owned(), tx);
     }
@@ -65,10 +65,17 @@ impl PendingViewerOpens {
             .map(watch::Sender::subscribe)
     }
 
-    pub fn cancel(&self, label: &str) {
+    /// Settles `label`'s barrier as stale. Returns whether an open was actually
+    /// in flight: a close that finds one must destroy the window rather than
+    /// park it warm, so `playback_open`'s post-open guard sees the label gone
+    /// and tears down the late-committed core session (VWR-B22b).
+    pub fn cancel(&self, label: &str) -> bool {
         if let Some(tx) = self.pending.lock().unwrap().remove(label) {
             // Wake a waiting bootstrap; the window is closing or superseded.
             let _ = tx.send(Some(Err(PendingOpenFailure::Stale)));
+            true
+        } else {
+            false
         }
     }
 

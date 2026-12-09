@@ -427,27 +427,48 @@ test("VWR-B22 loading window bar, close during bootstrap, no later start", async
     await expect(topbar).toContainText("展览记录_1.mp4");
     await expect(closeBtn).toBeVisible();
     await expect(page.getByRole("button", { name: "最小化窗口" })).toBeVisible();
+    // VWR-B22-R3: the actions area matches PlayerPage; the ⋯ button is present
+    // but disabled until bootstrap hands out the capabilities.
+    await expect(page.getByRole("button", { name: "更多操作" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "更多操作" })).toBeDisabled();
     await page.screenshot({ path: path.join(shotsDir, `loading-frame-${width}.png`) });
 
     // VWR-B22c: the loading bar sits exactly where PlayerPage paints its bar.
     const loadingBox = await topbar.boundingBox();
     expect(loadingBox).not.toBeNull();
+    const actionsLabels = (bar: typeof topbar) =>
+      bar
+        .locator(".mp-viewer-topbar-actions button")
+        .evaluateAll((btns) => btns.map((btn) => btn.getAttribute("aria-label")));
+    const loadingActions = await actionsLabels(topbar);
 
     await closeBtn.click();
     await expect(signals).toHaveAttribute("data-close-requested", "1");
 
-    // VWR-B22b: the held bootstrap resolves ~800 ms later and must not start anything.
-    await page.waitForTimeout(1_500);
+    // VWR-B22b-R4: a repeat close request is idempotent.
+    await closeBtn.click();
+    await expect(signals).toHaveAttribute("data-close-requested", "1");
+
+    // VWR-B22b-R6: the held bootstrap is released only now; its late result
+    // must not start anything for the cancelled attempt.
+    const readyAfterClose = await signals.getAttribute("data-stage-ready");
+    await page.evaluate(() => {
+      window.__releaseBootstrapProbe = true;
+    });
+    await page.waitForTimeout(500);
     await expect(page.getByTestId("player-native-surface")).toHaveCount(0);
     await expect(page.getByRole("main", { name: "视频播放器" })).toHaveCount(0);
     await expect(page.getByRole("status", { name: "正在加载" })).toBeVisible();
-    const readyAfterClose = await signals.getAttribute("data-stage-ready");
-    await page.waitForTimeout(500);
     await expect(signals).toHaveAttribute("data-stage-ready", readyAfterClose ?? "0");
 
     await page.goto("/viewer.html?scenario=player-landscape-playing");
-    const playerBox = await page.locator(".mp-player-topbar").boundingBox();
+    const playingTopbar = page.locator(".mp-player-topbar");
+    const playerBox = await playingTopbar.boundingBox();
     expect(playerBox, `top bar position at ${width}`).toEqual(loadingBox);
+    // VWR-B22-R3: same actions-area buttons (count and labels) as the bar had while loading.
+    const playingActions = await actionsLabels(playingTopbar);
+    expect(playingActions).toEqual(loadingActions);
+    expect(playingActions).toContain("更多操作");
     await page.screenshot({ path: path.join(shotsDir, `handoff-frame-${width}.png`) });
   }
   expect(errors).toEqual([]);
