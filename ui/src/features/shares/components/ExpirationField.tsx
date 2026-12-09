@@ -33,8 +33,9 @@ export function asExpiration(draft: ExpirationDraft, today: number): ShareExpira
   return null;
 }
 
-export function ExpirationField({ draft, today, onChange, current }: {
+export function ExpirationField({ draft, today, onChange, current, hideLabel }: {
   draft: ExpirationDraft; today: number; onChange: (value: ExpirationDraft) => void; current?: string | null;
+  hideLabel?: boolean;
 }) {
   const id = useId();
   const trigger = useRef<HTMLDivElement>(null);
@@ -44,7 +45,7 @@ export function ExpirationField({ draft, today, onChange, current }: {
     trigger.current?.querySelector<HTMLElement>("[role=\"combobox\"]")?.focus();
   };
   return <div className="mp-share-field">
-    <label htmlFor={id}>有效期</label>
+    <label htmlFor={id} className={hideLabel ? "mp-sr-only" : undefined}>有效期</label>
     <div className="mp-share-expiration" ref={trigger}>
       <Select id={id} value={draft.option} onChange={(option) => {
         onChange({ option, day: option === "custom" ? draft.day : null });

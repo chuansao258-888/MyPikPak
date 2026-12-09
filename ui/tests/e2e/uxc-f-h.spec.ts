@@ -101,9 +101,12 @@ test("uxc_h_shares_980_no_trailing_gap", async ({ page }) => {
   expect(wide.actionWidth).toBeGreaterThanOrEqual(99);
 
   const compact = await openSharesTable(page, 980);
-  // The action track shrinks at compact width, so the name track absorbs the freed space.
-  expect(compact.actionWidth).toBeLessThanOrEqual(56);
-  expect(compact.nameWidth).toBeGreaterThan(wide.nameWidth - 20);
+  // SHR-UI-R8 dropped the fixed 修改时间 track, so the wide baseline moved; at compact
+  // width the name still absorbs the 关注人数 (84px) the hidden column frees.
+  // SHR-UI-F4: the compact action track was widened to 68px (padding 38 + 28px button)
+  // so the cell never clips a ghost ellipsis; status/size tightened to match.
+  expect(compact.actionWidth).toBeLessThanOrEqual(72);
+  expect(compact.nameWidth).toBeGreaterThan(wide.nameWidth - 120);
   expect(Math.abs(compact.lastRight - compact.tableRight)).toBeLessThanOrEqual(16);
   expect(Math.abs(compact.lastRight - compact.wrapRight)).toBeLessThanOrEqual(16);
   expect(compact.overflow).toBeLessThanOrEqual(1);
