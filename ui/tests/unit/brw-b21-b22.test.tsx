@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
 import { TrashPage, type TrashPort } from "../../src/features/trash";
+import { SelectionCircle } from "../../src/components/SelectionCircle";
 import { clearFacetSnapshots, peekFacetSnapshot } from "../../src/features/files/state/facetSnapshots";
 
 const UI_ROOT = path.resolve(import.meta.dirname, "../..");
@@ -122,6 +123,34 @@ describe("BRW-B22 selection circles", () => {
     expect(css).toMatch(/\.mp-selecting \.mp-file-card \.mp-select-circle/);
     // The old tile badge is gone from FileRow (one indicator, not two).
     expect(readSrc("src/components/FileRow.tsx")).not.toMatch(/mp-type-check-badge/);
+  });
+});
+
+describe("BRW-B22a shared circle: mixed state and label override (group select-all)", () => {
+  it("brw_b22c_indeterminate_reports_mixed_and_paints_dash", () => {
+    render(<SelectionCircle entryId="*" name="全选" label="全选" selected={false} indeterminate onSelect={vi.fn()} />);
+    const circle = screen.getByRole("checkbox", { name: "全选" });
+    expect(circle).toHaveAttribute("aria-checked", "mixed");
+    expect(circle.querySelector(".mp-select-circle-dash")).not.toBeNull();
+
+    const css = readSrc("src/components/styles/components/selection-circle.css");
+    expect(css).toMatch(/\.mp-select-circle\[aria-checked="mixed"\] \.mp-select-circle-ring/);
+    expect(css).toMatch(/\.mp-select-circle-dash\s*\{[^}]*background:\s*currentColor;/);
+  });
+
+  it("brw_b22c_selected_and_plain_states_keep_check_and_default_label", () => {
+    const onSelect = vi.fn();
+    render(<SelectionCircle entryId="a" name="a.mp4" selected onSelect={onSelect} />);
+    const circle = screen.getByRole("checkbox", { name: "选择 a.mp4" });
+    expect(circle).toHaveAttribute("aria-checked", "true");
+    expect(circle.querySelector("svg[data-icon=\"check\"]")).not.toBeNull();
+    fireEvent.click(circle);
+    expect(onSelect).toHaveBeenCalledWith("a", { additive: true, range: false });
+
+    render(<SelectionCircle entryId="b" name="b.mp4" selected={false} indeterminate={false} onSelect={vi.fn()} />);
+    const unchecked = screen.getByRole("checkbox", { name: "选择 b.mp4" });
+    expect(unchecked).toHaveAttribute("aria-checked", "false");
+    expect(unchecked.querySelector(".mp-select-circle-dash")).toBeNull();
   });
 });
 

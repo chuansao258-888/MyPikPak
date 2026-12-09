@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { FilterChips } from "../../components/FilterChips";
-import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, SelectionActionBar, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
+import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, SelectionActionBar, SelectionCircle, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
@@ -10,7 +10,6 @@ import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
-import { RowSelectionCircle } from "./components/RowSelectionCircle";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
 import { useSharePages } from "./hooks/useSharePages";
 import { emptySelection, selectSharesEntry, toggleSharesAll, type SharesSelection } from "./state/selection";
@@ -120,8 +119,8 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     else setSelection({ selectedIds: [record.id], anchorId: record.id });
   }, [port]);
 
-  const toggleRow = useCallback((record: ShareRecord) => {
-    setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, record.id, { additive: true, range: false }));
+  const toggleRow = useCallback((entryId: string) => {
+    setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, entryId, { additive: true, range: false }));
   }, []);
 
   const issue = useCallback(async (records: ShareRecord[], reconfirm = false, origin: HTMLElement | null = null) => {
@@ -216,8 +215,8 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const columns: ShareTableColumn[] = [
     {
       heading: "名称", align: "start",
-      header: <RowSelectionCircle label="全选" checked={allSelected} indeterminate={someSelected}
-        onToggle={() => setSelection((previous) => toggleSharesAll(visibleIdsRef.current, previous))} />,
+      header: <SelectionCircle focusable entryId="*" name="全选" label="全选" selected={allSelected} indeterminate={someSelected}
+        onSelect={() => setSelection((previous) => toggleSharesAll(visibleIdsRef.current, previous))} />,
     },
     { heading: "分享时间", align: "start", width: 108, numeric: true },
     { heading: "浏览", align: "end", width: 64, numeric: true },
@@ -235,7 +234,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     const visual = shareEntryVisual(record.name, record.fileCount, record.entryKind);
     const nameCell = (
       <div className="mp-share-row-name-cell">
-        <RowSelectionCircle label={`选择 ${record.name}`} checked={isSelected} onToggle={() => toggleRow(record)} />
+        <SelectionCircle focusable entryId={record.id} name={record.name} selected={isSelected} onSelect={toggleRow} />
         <button type="button" className="mp-share-row-name" title={record.name}>
           <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
             <Icon name={visual.icon} size={18} />

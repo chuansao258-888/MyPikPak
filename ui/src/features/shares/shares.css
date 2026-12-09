@@ -149,14 +149,10 @@
 }
 .mp-share-row-name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
-/* SHR-UI-R6: 20px selection circle in a 28px hit area; role=checkbox. */
-.mp-share-select-circle { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; vertical-align: middle; }
-.mp-share-table th .mp-share-select-circle { margin-inline-end: 8px; }
-.mp-share-select-circle-dot { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--color-ink-muted); color: transparent; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard), border-color var(--motion-duration-fast) var(--motion-ease-standard); }
-.mp-share-select-circle[aria-checked="true"] .mp-share-select-circle-dot,
-.mp-share-select-circle[aria-checked="mixed"] .mp-share-select-circle-dot { background: var(--color-accent); border-color: var(--color-accent); color: white; }
-.mp-share-select-circle:disabled { opacity: .4; cursor: default; }
-.mp-share-select-circle-dash { width: 10px; height: 2px; border-radius: 1px; background: currentColor; }
+/* SHR-UI-R6: the shared BRW-B22a circle (20px check in a 28px hit area, role=checkbox),
+   always revealed in this table (the list hover/.mp-selecting reveal is files-only). */
+.mp-share-table .mp-select-circle { opacity: 1; pointer-events: auto; }
+.mp-share-table th .mp-select-circle { display: inline-grid; margin-inline-end: 8px; vertical-align: middle; }
 /* SHR-UI-R7 status wording with a leading dot (never colour alone). */
 .mp-share-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-ink-secondary); }
 .mp-share-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }

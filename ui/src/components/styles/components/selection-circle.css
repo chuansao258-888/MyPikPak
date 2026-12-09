@@ -30,11 +30,15 @@
   color: transparent;
 }
 
-.mp-select-circle[aria-checked="true"] .mp-select-circle-ring {
+.mp-select-circle[aria-checked="true"] .mp-select-circle-ring,
+.mp-select-circle[aria-checked="mixed"] .mp-select-circle-ring {
   background: var(--color-accent);
   border-color: var(--color-accent);
   color: var(--color-primary-fg);
 }
+
+/* Mixed (select-all) dash, painted with the fill's currentColor. */
+.mp-select-circle-dash { width: 10px; height: 2px; border-radius: 1px; background: currentColor; }
 
 /* Grid: the circle sits in the card's top-left corner (official parity). */
 .mp-file-card .mp-select-circle {
@@ -57,7 +61,8 @@
 }
 
 @media (forced-colors: active) {
-  .mp-select-circle[aria-checked="true"] .mp-select-circle-ring {
+  .mp-select-circle[aria-checked="true"] .mp-select-circle-ring,
+  .mp-select-circle[aria-checked="mixed"] .mp-select-circle-ring {
     background: Highlight;
     border-color: Highlight;
     color: HighlightText;

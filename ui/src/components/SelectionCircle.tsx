@@ -5,6 +5,12 @@ export interface SelectionCircleProps {
   entryId: string;
   name: string;
   selected: boolean;
+  /** Mixed state for group toggles (select-all headers). */
+  indeterminate?: boolean;
+  /** Overrides the default `选择 ${name}` accessible name (e.g. the header's 全选). */
+  label?: string;
+  /** In the tab order: for lists whose rows have no Space-to-toggle (e.g. My Shares). */
+  focusable?: boolean;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
 }
 
@@ -13,7 +19,7 @@ export interface SelectionCircleProps {
  * additively (same as Ctrl+click, moves the anchor); Shift+click extends a range.
  * Space on the focused row already toggles, so the control itself stays out of the tab order.
  */
-export function SelectionCircle({ entryId, name, selected, onSelect }: SelectionCircleProps) {
+export function SelectionCircle({ entryId, name, selected, indeterminate = false, label, focusable = false, onSelect }: SelectionCircleProps) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     onSelect(entryId, { additive: true, range: event.shiftKey });
@@ -23,15 +29,15 @@ export function SelectionCircle({ entryId, name, selected, onSelect }: Selection
       type="button"
       className="mp-select-circle"
       role="checkbox"
-      aria-checked={selected}
-      aria-label={`选择 ${name}`}
-      tabIndex={-1}
+      aria-checked={indeterminate ? "mixed" : selected}
+      aria-label={label ?? `选择 ${name}`}
+      tabIndex={focusable ? 0 : -1}
       onClick={handleClick}
       onMouseDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
     >
       <span className="mp-select-circle-ring" aria-hidden="true">
-        <Icon name="check" size={12} />
+        {selected ? <Icon name="check" size={12} /> : indeterminate ? <span className="mp-select-circle-dash" /> : null}
       </span>
     </button>
   );
