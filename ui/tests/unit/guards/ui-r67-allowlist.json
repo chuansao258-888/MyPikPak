@@ -1856,13 +1856,6 @@
   },
   {
     "file": "features/shares/shares.css",
-    "pattern": "rgb(64 84 98 / 8%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/shares/shares.css",
     "pattern": "rgba(15, 23, 42, 0.04)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
