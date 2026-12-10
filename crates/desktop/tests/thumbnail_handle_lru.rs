@@ -1,5 +1,5 @@
 use mypikpak_core::thumbnails::ThumbnailCancelToken;
-use mypikpak_desktop::wiring::ThumbnailHandleRegistry;
+use mypikpak_desktop::wiring::{ThumbnailHandleRegistry, thumb_handle_url};
 use mypikpak_domain::{drive::EntryId, settings::SecretText};
 use mypikpak_provider_fake::auth::Account;
 
@@ -71,4 +71,107 @@ fn thc_b11_registry_cleared_on_session_change() {
         .unwrap();
     assert_ne!(reissued, first);
     assert!(registry.get_for_window(&reissued, "workspace").is_some());
+}
+
+/// THC-B02 (amended 2026-12-10): cancel_entries stops the in-flight token
+/// only. The registration keeps its handle, and a re-insert returns the SAME
+/// handle URL re-armed with the fresh cancel token.
+#[test]
+fn thc_b02_handle_survives_cancel() {
+    let registry = ThumbnailHandleRegistry::default();
+    let account = Account::A.credential().account_scope;
+    let first_token = ThumbnailCancelToken::default();
+    let handle = registry
+        .insert(
+            "workspace",
+            "session",
+            account.clone(),
+            EntryId("e1".into()),
+            None,
+            first_token.clone(),
+        )
+        .unwrap();
+    let url = thumb_handle_url(&handle);
+
+    registry.cancel_entries("workspace", &[EntryId("e1".into())]);
+    assert!(
+        first_token.is_cancelled(),
+        "cancel_entries stops the in-flight token"
+    );
+    assert!(
+        registry.get_for_window(&handle, "workspace").is_some(),
+        "the registration survives the cancel"
+    );
+
+    let fresh_token = ThumbnailCancelToken::default();
+    let again = registry
+        .insert(
+            "workspace",
+            "session",
+            account,
+            EntryId("e1".into()),
+            None,
+            fresh_token.clone(),
+        )
+        .unwrap();
+    assert_eq!(again, handle, "the same key keeps the same handle");
+    assert_eq!(thumb_handle_url(&again), url, "the handle URL is identical");
+
+    let target = registry
+        .get_for_window(&handle, "workspace")
+        .expect("registration kept");
+    assert!(
+        !target.cancel_token.is_cancelled(),
+        "the re-insert re-armed the registration with the fresh token"
+    );
+    fresh_token.cancel();
+    assert!(
+        target.cancel_token.is_cancelled(),
+        "the stored token IS the freshly supplied one"
+    );
+}
+
+/// THC-B02: re-inserting while the registration is still alive keeps the
+/// EXISTING token, so an in-flight fetch that already took the target stays
+/// cancellable through cancel_entries.
+#[test]
+fn thc_b02_alive_token_is_not_replaced_by_reinsert() {
+    let registry = ThumbnailHandleRegistry::default();
+    let account = Account::A.credential().account_scope;
+    let live_token = ThumbnailCancelToken::default();
+    let handle = registry
+        .insert(
+            "workspace",
+            "session",
+            account.clone(),
+            EntryId("e1".into()),
+            None,
+            live_token.clone(),
+        )
+        .unwrap();
+
+    // A fetch that takes the target now holds the live token.
+    let in_flight = registry
+        .get_for_window(&handle, "workspace")
+        .expect("registration present");
+    assert!(!in_flight.cancel_token.is_cancelled());
+
+    let unused_token = ThumbnailCancelToken::default();
+    let again = registry
+        .insert(
+            "workspace",
+            "session",
+            account,
+            EntryId("e1".into()),
+            None,
+            unused_token,
+        )
+        .unwrap();
+    assert_eq!(again, handle, "the same key keeps the same handle");
+
+    registry.cancel_entries("workspace", &[EntryId("e1".into())]);
+    assert!(
+        in_flight.cancel_token.is_cancelled(),
+        "the in-flight fetch must still be cancellable after a re-insert"
+    );
 }

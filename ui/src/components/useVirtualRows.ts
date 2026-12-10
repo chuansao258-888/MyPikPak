@@ -13,8 +13,8 @@ export const GRID_CARD_HEIGHT = 192;
 export const GRID_GAP = 20;
 export const LIST_ROW_HEIGHT_DESKTOP = 56;
 export const LIST_ROW_HEIGHT_COMPACT = 40;
-export const GRID_OVERSCAN_ROWS = 3;
-export const LIST_OVERSCAN_ROWS = 5;
+export const GRID_OVERSCAN_ROWS = 2;
+export const LIST_OVERSCAN_ROWS = 2;
 const DEFAULT_VIEWPORT_HEIGHT = 800;
 
 export interface LayoutMetrics {

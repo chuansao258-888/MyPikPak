@@ -111,10 +111,12 @@ impl ThumbnailHandleRegistry {
     }
 
     /// Registers a handle for (window, session, entry, normalised modified
-    /// time, rendition size). R59-F C2: while a matching registration is alive
-    /// the SAME handle is returned, so the thumbnail URL is stable and
-    /// WebView2's HTTP cache (the protocol answers with a long max-age) can
-    /// reuse the decoded image.
+    /// time, rendition size). THC-B02 (amended 2026-12-10, supersedes R59-F
+    /// C2): while a matching registration is in the registry the SAME handle
+    /// is returned — INCLUDING across cancel_entries — so the thumbnail URL
+    /// is stable and WebView2's HTTP cache (the protocol answers with a long
+    /// max-age) can reuse the decoded image. A re-insert re-arms the
+    /// registration with the fresh cancel token.
     #[allow(clippy::too_many_arguments)]
     pub fn insert_sized(
         &self,
@@ -134,9 +136,15 @@ impl ThumbnailHandleRegistry {
                 && entry.entry_id == entry_id
                 && entry.modified_at == modified_at
                 && entry.size == size
-                && !entry.cancel_token.is_cancelled()
         }) {
-            let entry = entries.remove(pos).expect("position from iter");
+            let mut entry = entries.remove(pos).expect("position from iter");
+            // Re-arm only a cancelled registration. An alive token is already
+            // held by every in-flight fetch that took the target, so replacing
+            // it would orphan them and cancel_entries could no longer stop
+            // them. The fresh token is otherwise unused by the caller.
+            if entry.cancel_token.is_cancelled() {
+                entry.cancel_token = cancel_token;
+            }
             let handle = entry.handle.clone();
             entries.push_back(entry);
             return Some(handle);
@@ -225,19 +233,19 @@ impl ThumbnailHandleRegistry {
         Some(entry)
     }
 
+    /// THC-B02 (amended 2026-12-10): cancelling stops the in-flight token
+    /// only; the registration keeps its handle. FIFO eviction, remove_window,
+    /// clear_all and a session/account change remain the only release points
+    /// (THC-B11 (5)).
     pub fn cancel_entries(&self, window_label: &str, entry_ids: &[EntryId]) {
-        let mut entries = self.entries.lock().unwrap();
-        let mut kept = VecDeque::with_capacity(entries.len());
-        while let Some(entry) = entries.pop_front() {
+        let entries = self.entries.lock().unwrap();
+        for entry in entries.iter() {
             if entry.window_label == window_label
                 && entry_ids.iter().any(|id| id == &entry.entry_id)
             {
                 entry.cancel_token.cancel();
-            } else {
-                kept.push_back(entry);
             }
         }
-        *entries = kept;
     }
 
     pub fn remove_window(&self, window_label: &str) {

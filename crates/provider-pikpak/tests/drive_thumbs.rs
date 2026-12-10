@@ -8,6 +8,7 @@ use std::{
 
 use bytes::Bytes;
 use mypikpak_core::drive::{DriveRemote, ThumbnailContentRemote};
+use mypikpak_core::thumbnails::{StoredThumbnailLink, ThumbnailLinkStore};
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryId},
     error::DomainError,
@@ -558,4 +559,175 @@ async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
         2,
         "sized byte fetches resolve from the per-size link cache without extra batchGets"
     );
+}
+
+/// S1 diag: a link store holding pre-seeded rows; writes are no-ops so the
+/// harvest write-behind never feeds back into a later load.
+struct SeededLinkStore {
+    rows: Vec<StoredThumbnailLink>,
+}
+
+impl ThumbnailLinkStore for SeededLinkStore {
+    fn load(
+        &self,
+        _account: &str,
+        entry_ids: &[String],
+        now_secs: u64,
+    ) -> Result<Vec<StoredThumbnailLink>, DomainError> {
+        Ok(self
+            .rows
+            .iter()
+            .filter(|row| {
+                row.expires_at > now_secs && entry_ids.iter().any(|id| id == &row.entry_id)
+            })
+            .cloned()
+            .collect())
+    }
+    fn write_epoch(&self, _account: &str) -> u64 {
+        0
+    }
+    fn put_many(
+        &self,
+        _account: &str,
+        _links: &[StoredThumbnailLink],
+        _epoch: u64,
+    ) -> Result<(), DomainError> {
+        Ok(())
+    }
+    fn purge(&self, _account: &str, _now_secs: u64, _cap: usize) -> Result<(), DomainError> {
+        Ok(())
+    }
+    fn clear_account(&self, _account: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+/// S1 (DRV-05 attribution): one counters-only `batchget` diag line per chunk
+/// for BOTH callers — `prepare` (refresh_thumbnail_links) and `per-tile`
+/// (the fetch fallback) — splitting the still-missing ids by their PRE-store
+/// memory state. A memory miss the store satisfies must not be counted.
+#[tokio::test]
+async fn s1_batchget_diag_attributes_prepare_and_per_tile_callers() {
+    use std::time::Duration;
+
+    let api = Arc::new(RecordingApi::default());
+    let content = Arc::new(RecordingContent {
+        calls: AtomicUsize::new(0),
+    });
+    let store = Arc::new(SeededLinkStore {
+        rows: vec![StoredThumbnailLink {
+            entry_id: "s1-store-hit".into(),
+            url: "https://cdn.invalid/s1-store-hit?expire=4600".into(),
+            expires_at: 4_600,
+        }],
+    });
+    // DRV-01 harvest seeds memory with two expired links (expire=900 < 1000).
+    api.push(json!({
+        "files": [
+            {
+                "id": "s1-expired", "name": "a.jpg", "kind": "drive#file",
+                "mime_type": "image/jpeg", "size": "10",
+                "thumbnail_link": "https://cdn.invalid/s1-expired?expire=900"
+            },
+            {
+                "id": "s1-tile-expired", "name": "b.jpg", "kind": "drive#file",
+                "mime_type": "image/jpeg", "size": "10",
+                "thumbnail_link": "https://cdn.invalid/s1-tile-expired?expire=900"
+            }
+        ],
+        "next_page_token": ""
+    }));
+    // DRV-05 answer for the prepare refresh (the two still-missing ids).
+    api.push(json!({
+        "files": [
+            {
+                "id": "s1-absent", "name": "c.jpg", "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "thumbnail_link": "https://cdn.invalid/s1-absent-fresh?expire=2000"
+            },
+            {
+                "id": "s1-expired", "name": "a.jpg", "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "thumbnail_link": "https://cdn.invalid/s1-expired-fresh?expire=2000"
+            }
+        ]
+    }));
+    // DRV-05 answer for the per-tile fallback.
+    api.push(json!({
+        "files": [
+            {
+                "id": "s1-tile-expired", "name": "b.jpg", "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "thumbnail_link": "https://cdn.invalid/s1-tile-fresh?expire=2000"
+            }
+        ]
+    }));
+
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        TokioSleeper,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content)
+    .with_link_store(Some(store as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from("acct-1");
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+
+    // prepare: s1-absent (memory absent), s1-expired (memory expired) and
+    // s1-store-hit (memory absent, satisfied by the store load → not counted).
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.refresh_thumbnail_links(
+            &acct,
+            &[
+                EntryId("s1-absent".into()),
+                EntryId("s1-expired".into()),
+                EntryId("s1-store-hit".into()),
+            ],
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    // per-tile: the expired in-memory link forces the single-id fallback.
+    let bytes = tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.thumbnail_bytes(&acct, &EntryId("s1-tile-expired".into())),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(bytes, b"PNG!");
+
+    let lines: Vec<String> = mypikpak_provider_pikpak::thumb_diag::drain()
+        .into_iter()
+        .filter(|line| line.starts_with("batchget "))
+        .collect();
+    let prepare_line = "batchget caller=prepare ids=2 chunk=1/1 store_loaded=1 still_missing=2 memory_absent=1 memory_expired=1";
+    let per_tile_line = "batchget caller=per-tile ids=1 chunk=1/1 store_loaded=0 still_missing=1 memory_absent=0 memory_expired=1";
+    assert!(
+        lines.iter().any(|line| line == prepare_line),
+        "prepare diag line missing: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|line| line == per_tile_line),
+        "per-tile diag line missing: {lines:?}"
+    );
+    for line in &lines {
+        assert!(!line.contains("cdn.invalid"), "{line}");
+        assert!(!line.contains("http"), "{line}");
+        assert!(!line.contains('?'), "{line}");
+        assert!(!line.contains("s1-"), "{line}");
+        assert!(!line.contains("acct-1"), "{line}");
+    }
+    let batch_gets = api
+        .requests()
+        .iter()
+        .filter(|request| request.path == "/drive/v1/files:batchGet")
+        .count();
+    assert_eq!(batch_gets, 2, "one DRV-05 chunk per caller");
 }

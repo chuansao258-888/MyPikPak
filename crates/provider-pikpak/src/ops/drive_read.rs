@@ -167,8 +167,11 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let now = self.clock.now_secs();
         // DIAG-2 (TL-R4): per harvest site, how many rows are media and how many
         // of those carry no usable link. Counted off the link-cache lock.
+        // S1: has_expire counts URLs carrying a parseable `expire=` on EVERY
+        // harvest (persist=false included), so it is emitted above the gate.
         let mut media = 0usize;
         let mut empty_media = 0usize;
+        let mut has_expire = 0usize;
         for file in files {
             if matches!(category(file), EntryCategory::Image | EntryCategory::Video) {
                 media += 1;
@@ -176,9 +179,17 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     empty_media += 1;
                 }
             }
+            if file.thumbnail_link.as_deref().is_some_and(|url| {
+                url.split(['?', '&']).any(|part| {
+                    part.strip_prefix("expire=")
+                        .is_some_and(|value| value.parse::<u64>().is_ok())
+                })
+            }) {
+                has_expire += 1;
+            }
         }
         thumb_diag::record(format!(
-            "harvest persist={} rows={} media={media} empty_media={empty_media}",
+            "harvest persist={} rows={} media={media} empty_media={empty_media} has_expire={has_expire}",
             persist,
             files.len()
         ));

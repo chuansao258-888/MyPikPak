@@ -233,9 +233,10 @@ fn disk_thumbnail_cache_key_normalises_zulu_and_offset_spellings_of_one_instant(
 
 #[tokio::test]
 async fn thumbnail_handles_are_stable_per_window_session_entry_and_modified_time() {
-    // R59-F C2: one registered (window, session, entry, normalised modified
-    // time) keeps one URL; a new window, session or cancelled registration
-    // gets a fresh handle.
+    // THC-B02 (amended 2026-12-10, supersedes R59-F C2): one registered
+    // (window, session, entry, normalised modified time) keeps one URL while
+    // its registration is in the registry — INCLUDING across cancel_entries;
+    // a new window, session or modified time gets a fresh handle.
     let creds = Arc::new(FakeCredentialStore::new(Some(Account::A.credential())));
     let state = AppState::with_drive(
         "thumb-stable-test".into(),
@@ -292,10 +293,10 @@ async fn thumbnail_handles_are_stable_per_window_session_entry_and_modified_time
     state
         .thumbnail_handles
         .cancel_entries("workspace", &[EntryId("e1".into())]);
-    assert_ne!(
+    assert_eq!(
         first,
         insert("workspace", &sess.session_id, "e1", Some(zulu)).unwrap(),
-        "after the registration is cancelled a fresh handle is issued"
+        "cancel stops the in-flight token only; the registration keeps its handle"
     );
 }
 

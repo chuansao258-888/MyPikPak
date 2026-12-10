@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use futures_util::StreamExt as _;
 use mypikpak_core::{
@@ -9,6 +9,7 @@ use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope}
 
 use crate::ops::download::expired_status;
 use crate::ops::drive_read::{OP_BATCH_GET, PikPakDrive};
+use crate::thumb_diag;
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
 
 /// THC-B14 (amended 2026-12-10, live log evidence): batchGet requests carrying
@@ -103,6 +104,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         account: &AccountScope,
         entry_ids: &[EntryId],
         size: ThumbnailSize,
+        caller: &'static str,
     ) -> Result<(), DomainError> {
         let mut missing: Vec<EntryId> = entry_ids
             .iter()
@@ -114,10 +116,32 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         if missing.is_empty() {
             return Ok(());
         }
+        // S1 attribution: snapshot the PRE-store memory state of every missing
+        // id. Only ids still missing after the store load are counted below,
+        // so a memory miss the store satisfies never inflates the counters.
+        let now = self.clock.now_secs();
+        let memory_expired_ids: HashSet<String> = {
+            let cache = self.thumbnail_links.lock().unwrap();
+            missing
+                .iter()
+                .filter(|id| {
+                    cache
+                        .get(&(account.clone(), id.0.clone(), size))
+                        .is_some_and(|link| {
+                            link.expires_at
+                                .as_deref()
+                                .and_then(|exp| exp.parse::<u64>().ok())
+                                .is_some_and(|exp| exp <= now.saturating_add(EXPIRY_SKEW_SECS))
+                        })
+                })
+                .map(|id| id.0.clone())
+                .collect()
+        };
         // THC-B12: consult the persisted links before DRV-05. One blocking
         // load (read pool); a load error is treated as all-missing.
         // TL-PR-8: rows must be fresher than now + skew; memory is seeded
         // with the stored expiry. COL-3g: persisted rows are grid links only.
+        let mut store_loaded = 0usize;
         if size == ThumbnailSize::Grid
             && let Some(store) = self.link_store.as_ref().map(Arc::clone)
         {
@@ -127,6 +151,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             if let Ok(Ok(rows)) =
                 tokio::task::spawn_blocking(move || store.load(&account_id, &ids, now)).await
             {
+                store_loaded = rows.len();
                 let mut cache = self.thumbnail_links.lock().unwrap();
                 for row in rows {
                     self.remember_link(
@@ -144,14 +169,28 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 return Ok(());
             }
         }
+        let still_missing = missing.len();
+        let memory_expired = missing
+            .iter()
+            .filter(|id| memory_expired_ids.contains(&id.0))
+            .count();
+        let memory_absent = still_missing - memory_expired;
         // THC-B14: the 50-id chunks run up to 4 at a time, each harvested as
         // it lands. (Owned chunks: a slice-borrowing map closure is not
         // general enough for `buffer_unordered`'s HRTB.)
         // DRV-05: the rendition size is a batchGet query parameter, never a
         // per-file DRV-04 call (COL-3g-4).
         let chunks = batch_get_chunks(&missing);
+        let chunk_total = chunks.len();
         let results: Vec<Result<(), DomainError>> =
-            futures_util::stream::iter(chunks.into_iter().map(|chunk| async move {
+            futures_util::stream::iter(chunks.into_iter().enumerate().map(|(index, chunk)| async move {
+                // S1 attribution: one counters-only line per DRV-05 chunk
+                // (THC-B08: never an id, URL or host).
+                thumb_diag::record(format!(
+                    "batchget caller={caller} ids={} chunk={}/{chunk_total} store_loaded={store_loaded} still_missing={still_missing} memory_absent={memory_absent} memory_expired={memory_expired}",
+                    chunk.len(),
+                    index + 1
+                ));
                 match self
                     .client
                     .batch_get_rows(&chunk, wire_thumbnail_size(size))
@@ -197,8 +236,13 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let url = match self.valid_thumbnail_url(account, &entry_id.0, size) {
             Some(url) => url,
             None => {
-                self.refresh_missing_links(account, std::slice::from_ref(entry_id), size)
-                    .await?;
+                self.refresh_missing_links(
+                    account,
+                    std::slice::from_ref(entry_id),
+                    size,
+                    "per-tile",
+                )
+                .await?;
                 self.valid_thumbnail_url(account, &entry_id.0, size)
                     .ok_or(DomainError::DriveNotFound)?
             }
@@ -323,7 +367,10 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         entry_ids: &'a [EntryId],
         size: ThumbnailSize,
     ) -> DriveFuture<'a, ()> {
-        Box::pin(async move { self.refresh_missing_links(account, entry_ids, size).await })
+        Box::pin(async move {
+            self.refresh_missing_links(account, entry_ids, size, "prepare")
+                .await
+        })
     }
 
     /// THC-B12 (TL-PR-10): logout / cache clear drops the account's harvested
