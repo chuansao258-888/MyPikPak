@@ -6,6 +6,17 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.8.1-beta.1] - 2026-12-10
+
+### Fixed
+
+- **Cold folder thumbnails no longer stall for seconds.** Thumbnail link batches (`files:batchGet`) are now split into chunks of at most 24 ids and 850 bytes of query: live logs showed every batch of 33+ ids being reset at the network level (3 retries, 4-10 s) while smaller batches succeeded, which left a freshly opened 1000-photo folder on placeholders for up to 10 s. A failed link refresh is also retried once as a shared batch instead of letting every visible tile fire its own single-id request.
+- **Transfer page selection no longer hides select-all.** While rows are selected, the "N selected" capsule carries a select-all switch (on = everything visible selected, off = partial) at the right of the 未完成/已完成 filter row, matching the official client; the reserved row height keeps the list from moving when a selection starts. Clearing still works by blank click or Esc.
+
+### Changed
+
+- With debug logging on, a failed API request now also records its network error kind (connect / body / timeout / …) next to the timing line, so reset sources can be named in the next live check.
+
 ## [0.8.0] - 2026-12-10
 
 ### Added

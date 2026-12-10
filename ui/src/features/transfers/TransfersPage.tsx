@@ -154,6 +154,48 @@ export function TransfersPage({
   };
 
   const handleClearKey = useBlankClickClear(page, () => updateTransfers((prev) => ({ ...prev, selectedIds: [] })));
+  const selectionSummary = state.selectedIds.length > 0 ? (
+    <SelectionSummary count={state.selectedIds.length}
+      text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+      onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))}
+      selectAll={{
+        checked: allVisibleSelected,
+        label: zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected),
+        onToggle: () => updateTransfers((prev) => toggleSelectAllVisible(prev)),
+        disabled: visible.length === 0,
+      }} />
+  ) : null;
+  const filterChips = (
+    <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
+      {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
+        <button type="button" key={filter} className="mp-filter-chip mp-press"
+          aria-pressed={state.filter === filter} onClick={() => handleFilter(filter)}>
+          {filter === "failed" ? uploadLabels.failed : upload && filter === "active"
+            ? uploadLabels.active : zhCN.transfers.filter[filter]}
+        </button>
+      ))}
+    </FilterChips>
+  );
+  const headerActions = (
+    <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
+      <Button variant="secondary" size="sm" disabled={visible.length === 0}
+        onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
+        {zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
+      </Button>
+      <Button variant="secondary" size="sm" disabled={pauseCandidates.length === 0}
+        onClick={() => runControl(pauseCandidates.map((task) => task.transferId), "pause")}>
+        <Icon name="pause" size={14} />
+        <span>{zhCN.transfers.pauseAll}</span>
+      </Button>
+      {canRun ? (
+        <Button variant="secondary" size="sm" disabled={resumeCandidates.length === 0}
+          onClick={() => runControl(resumeCandidates.map((task) => task.transferId), "resume")}>
+          <Icon name="play" size={14} />
+          <span>{zhCN.transfers.resumeAll}</span>
+        </Button>
+      ) : null}
+    </div>
+  );
   return (
     <div ref={page} className="mp-transfers-page mp-page">
       <PageHeader
@@ -167,41 +209,12 @@ export function TransfersPage({
               { value: "upload", label: uploadLabels.title },
             ]} />
         ) : undefined}
-        rightSlot={state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
-          text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
-          onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} /> : (
-          <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
-              <Button variant="secondary" size="sm" disabled={visible.length === 0}
-                onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
-                {zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
-              </Button>
-              <Button variant="secondary" size="sm" disabled={pauseCandidates.length === 0}
-                onClick={() => runControl(pauseCandidates.map((task) => task.transferId), "pause")}>
-                <Icon name="pause" size={14} />
-                <span>{zhCN.transfers.pauseAll}</span>
-              </Button>
-              {canRun ? (
-                <Button variant="secondary" size="sm" disabled={resumeCandidates.length === 0}
-                  onClick={() => runControl(resumeCandidates.map((task) => task.transferId), "resume")}>
-                  <Icon name="play" size={14} />
-                  <span>{zhCN.transfers.resumeAll}</span>
-                </Button>
-              ) : null}
-          </div>
-        )}
+        rightSlot={state.selectedIds.length > 0 ? undefined : headerActions}
       />
       <SelectionActionBar open={state.selectedIds.length > 0} groups={selectionActions} />
 
       <div className="mp-page-canvas">
-      <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
-        {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
-          <button type="button" key={filter} className="mp-filter-chip mp-press"
-            aria-pressed={state.filter === filter} onClick={() => handleFilter(filter)}>
-            {filter === "failed" ? uploadLabels.failed : upload && filter === "active"
-              ? uploadLabels.active : zhCN.transfers.filter[filter]}
-          </button>
-        ))}
-      </FilterChips>
+      <div className="mp-transfers-filter-row">{filterChips}{selectionSummary}</div>
 
       {notice ? (
         <InlineNotice tone={notice.tone} message={notice.message}

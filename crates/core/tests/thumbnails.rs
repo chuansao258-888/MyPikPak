@@ -1033,6 +1033,7 @@ struct PrepareProbe {
     self_refreshes: AtomicUsize,
     hold: AtomicBool,
     release: AtomicBool,
+    fail_first: AtomicBool,
 }
 
 impl ThumbnailContentRemote for PrepareProbe {
@@ -1063,6 +1064,9 @@ impl ThumbnailContentRemote for PrepareProbe {
                 .lock()
                 .unwrap()
                 .extend(entry_ids.iter().map(|id| id.0.clone()));
+            if self.fail_first.swap(false, Ordering::SeqCst) {
+                return Err(DomainError::NetworkFailed);
+            }
             if self.hold.load(Ordering::SeqCst) {
                 while !self.release.load(Ordering::SeqCst) {
                     tokio::time::sleep(Duration::from_millis(2)).await;
@@ -1102,6 +1106,52 @@ async fn thl_b_prepare_returns_while_refresh_blocked() {
         remote.refresh_ids.lock().unwrap().len(),
         50,
         "the prepare refreshed exactly the batch misses"
+    );
+}
+
+/// THC-B15: a failed prepare refresh is retried once while the ticket is live,
+/// so waiting tiles never fan out into per-tile single-id batchGets.
+#[tokio::test]
+async fn thl_b_prepare_retries_refresh_once_before_tiles_self_refresh() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(PrepareProbe::default());
+    remote.fail_first.store(true, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let items: Vec<(EntryId, Option<String>)> =
+        (0..12).map(|i| (EntryId(format!("r-{i}")), None)).collect();
+    svc.prepare_batch(&sid, &items).await.unwrap();
+    let acct = AccountScope::from("acct-1");
+    let mut joins = Vec::new();
+    for (id, _) in &items {
+        let svc = Arc::clone(&svc);
+        let acct = acct.clone();
+        let id = id.clone();
+        joins.push(tokio::spawn(async move {
+            svc.fetch_thumbnail(&acct, &id, None, None).await
+        }));
+    }
+    for join in joins {
+        tokio::time::timeout(Duration::from_secs(5), join)
+            .await
+            .expect("fetch must settle within the prepare wait bound")
+            .unwrap()
+            .unwrap();
+    }
+    svc.wait_prepares_idle_for_test().await;
+    assert_eq!(
+        remote.refresh_calls.load(Ordering::SeqCst),
+        2,
+        "one shared retry instead of a per-tile refresh storm"
+    );
+    assert_eq!(
+        remote.self_refreshes.load(Ordering::SeqCst),
+        0,
+        "no tile self-refreshed after the shared retry succeeded"
     );
 }
 
