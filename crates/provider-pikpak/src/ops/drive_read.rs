@@ -84,6 +84,16 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
     }
 }
 
+/// Where harvested thumbnail links came from (THC-S10): only a DRV-05
+/// response may record an empty link as a negative.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HarvestSource {
+    /// A folder, facet, crawl or change-feed page.
+    List,
+    /// `files:batchGet` (DRV-05).
+    BatchGet,
+}
+
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     pub fn with_sleeper(transport: T, sleeper: S) -> Self {
         Self::with_sleeper_and_clock(transport, sleeper, Arc::new(SystemClock))
@@ -151,6 +161,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         persist: bool,
         memory: bool,
         size: ThumbnailSize,
+        source: HarvestSource,
     ) {
         // COL-3g: persisted rows have no size column (grid links only).
         let persist = persist && size == ThumbnailSize::Grid;
@@ -194,6 +205,15 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 ) else {
                     continue;
                 };
+                // THC-S10 (2026-12-10): a list response often carries an empty
+                // thumbnail_link for an image DRV-05 resolves seconds later
+                // (live: 324 of 400 empty on the open folder's page). From a
+                // list an empty link is "unknown": it writes neither memory
+                // nor store, so it never clobbers a good link. Only DRV-05
+                // records a negative.
+                if url.is_empty() && source == HarvestSource::List {
+                    continue;
+                }
                 let expires_raw = url
                     .split(['?', '&'])
                     .find_map(|part| part.strip_prefix("expire="))
@@ -318,7 +338,14 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .await?;
         // THC-B12: user-facing folder page → persist links (write-behind)
         // and keep memory (THC-S8 D8b).
-        self.harvest_thumbnail_links(account, &rows.files, true, true, ThumbnailSize::Grid);
+        self.harvest_thumbnail_links(
+            account,
+            &rows.files,
+            true,
+            true,
+            ThumbnailSize::Grid,
+            HarvestSource::List,
+        );
         let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
         self.row_skips.record(OP_LIST, &rejected);
         let items = files
@@ -368,7 +395,14 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .await?;
         // THC-B12: user-facing facet page → persist links (write-behind)
         // and keep memory (THC-S8 D8b).
-        self.harvest_thumbnail_links(account, &rows.files, true, true, ThumbnailSize::Grid);
+        self.harvest_thumbnail_links(
+            account,
+            &rows.files,
+            true,
+            true,
+            ThumbnailSize::Grid,
+            HarvestSource::List,
+        );
         let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
         self.row_skips.record(OP_FACET, &rejected);
         let mut items = files;
@@ -495,7 +529,14 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
             // THC-B12 (amended 2026-12-10): the index folder-reconcile crawl
             // persists links like the user-facing list sites. THC-S8 PR-1:
             // the reconcile IS the open folder — it also keeps memory.
-            self.harvest_thumbnail_links(account, &rows.files, true, true, ThumbnailSize::Grid);
+            self.harvest_thumbnail_links(
+                account,
+                &rows.files,
+                true,
+                true,
+                ThumbnailSize::Grid,
+                HarvestSource::List,
+            );
             let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
             self.row_skips.record(OP_LIST, &rejected);
             let mut items = files;
@@ -589,7 +630,14 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
             // THC-B12 (amended 2026-12-10, TL-R1 deleted): index crawls
             // persist links. THC-S8 (D8b): they never write the memory cache —
             // the store is the backstop for background volume.
-            self.harvest_thumbnail_links(scope, &rows.files, true, false, ThumbnailSize::Grid);
+            self.harvest_thumbnail_links(
+                scope,
+                &rows.files,
+                true,
+                false,
+                ThumbnailSize::Grid,
+                HarvestSource::List,
+            );
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             for file in &rows.files {
@@ -628,7 +676,14 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
             // THC-B12 (amended 2026-12-10, TL-R1 deleted): index crawls
             // persist links. THC-S8 (D8b): they never write the memory cache —
             // the store is the backstop for background volume.
-            self.harvest_thumbnail_links(scope, &rows.files, true, false, ThumbnailSize::Grid);
+            self.harvest_thumbnail_links(
+                scope,
+                &rows.files,
+                true,
+                false,
+                ThumbnailSize::Grid,
+                HarvestSource::List,
+            );
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;
@@ -669,7 +724,14 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
             // THC-B12 (amended 2026-12-10, TL-R1 deleted): index crawls
             // persist links. THC-S8 (D8b): they never write the memory cache —
             // the store is the backstop for background volume.
-            self.harvest_thumbnail_links(scope, &rows.files, true, false, ThumbnailSize::Grid);
+            self.harvest_thumbnail_links(
+                scope,
+                &rows.files,
+                true,
+                false,
+                ThumbnailSize::Grid,
+                HarvestSource::List,
+            );
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;

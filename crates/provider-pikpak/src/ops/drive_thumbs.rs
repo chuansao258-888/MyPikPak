@@ -12,7 +12,7 @@ use mypikpak_core::{
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
 use crate::ops::download::expired_status;
-use crate::ops::drive_read::{OP_BATCH_GET, PikPakDrive};
+use crate::ops::drive_read::{HarvestSource, OP_BATCH_GET, PikPakDrive};
 use crate::ops::link_cache::LinkCache;
 use crate::thumb_diag;
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
@@ -259,7 +259,14 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                         self.row_skips.record(OP_BATCH_GET, &rejected);
                         // The DRV-05 refresh is a user-facing site (D8b):
                         // persist and write memory.
-                        self.harvest_thumbnail_links(account, &files, true, true, size);
+                        self.harvest_thumbnail_links(
+                            account,
+                            &files,
+                            true,
+                            true,
+                            size,
+                            HarvestSource::BatchGet,
+                        );
                         // THC-B17: report the chunk as soon as it lands so the
                         // waiting tiles of this chunk leave before the last
                         // chunk of the batch resolves. A failed chunk reports

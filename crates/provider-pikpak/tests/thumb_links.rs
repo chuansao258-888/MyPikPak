@@ -457,18 +457,9 @@ async fn thl_a_crawl_harvest_persists() {
     };
     assert_eq!(
         keys,
-        vec!["img", "neg", "vid"],
-        "crawl harvests persist only Image/Video rows, negatives included"
+        vec!["img", "vid"],
+        "crawl harvests persist only Image/Video rows; a list's empty link is unknown, not a negative (THC-S10)"
     );
-    let negative = store
-        .rows
-        .lock()
-        .unwrap()
-        .get(&("acct-1".to_owned(), "neg".to_owned()))
-        .cloned()
-        .unwrap();
-    assert_eq!(negative.url, "");
-    assert_eq!(negative.expires_at, NOW + 300, "negative TTL 5 min");
     // The first persisting harvest also schedules the interval purge.
     wait_for("the interval purge", || {
         store.purges.load(Ordering::SeqCst) >= 1
@@ -477,7 +468,7 @@ async fn thl_a_crawl_harvest_persists() {
     assert_eq!(api.requests().len(), 4, "the four crawl pages still ran");
 }
 
-/// TL-PR-4: only Image/Video rows (negatives included) are persisted.
+/// TL-PR-4: only Image/Video rows are persisted (THC-S10: list empties are not).
 #[tokio::test]
 async fn thl_a_only_media_rows_persisted() {
     let api = Arc::new(RecordingApi::default());
@@ -513,21 +504,8 @@ async fn thl_a_only_media_rows_persisted() {
     };
     assert_eq!(
         keys,
-        vec!["img", "neg", "vid"],
-        "only Image/Video rows are persisted, negatives included"
-    );
-    let negative = store
-        .rows
-        .lock()
-        .unwrap()
-        .get(&("acct-1".to_owned(), "neg".to_owned()))
-        .cloned()
-        .unwrap();
-    assert_eq!(negative.url, "");
-    assert_eq!(
-        negative.expires_at,
-        NOW + 300,
-        "negative TTL 5 min (TL-R3 amended)"
+        vec!["img", "vid"],
+        "only Image/Video rows are persisted; a list's empty link is unknown, not a negative (THC-S10)"
     );
 }
 
@@ -1221,5 +1199,52 @@ async fn thl_s8_expired_link_not_replayed_from_store() {
     assert!(
         store.retires.load(Ordering::SeqCst) <= 1,
         "conditional retire runs at most once"
+    );
+}
+
+/// THC-S10 (live 2026-12-10): the open folder's list page returned an empty
+/// thumbnail_link for images DRV-05 had just resolved. A list's empty link is
+/// "unknown": it must not overwrite the good link in memory or the store, and
+/// must not create a negative record of its own.
+#[tokio::test]
+async fn thl_s10_list_empty_link_never_clobbers_or_negates() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    store.seed(
+        "acct-1",
+        "good",
+        "https://cdn.invalid/good?expire=2000",
+        2000,
+    );
+    api.push(json!({
+        "files": [image_file("good", ""), image_file("fresh", "")],
+        "next_page_token": ""
+    }));
+    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+
+    drive
+        .list_directory_reconcile(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+    // Give any (wrong) write-behind job time to land before asserting.
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    let rows = store.rows.lock().unwrap();
+    assert_eq!(
+        rows.get(&(ACCT.to_owned(), "good".to_owned()))
+            .map(|row| row.url.as_str()),
+        Some("https://cdn.invalid/good?expire=2000"),
+        "a list's empty link never overwrites a stored link"
+    );
+    assert!(
+        !rows.contains_key(&(ACCT.to_owned(), "fresh".to_owned())),
+        "a list's empty link never becomes a negative record"
+    );
+    drop(rows);
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("good"),
+        None,
+        "a list's empty link never enters memory"
     );
 }

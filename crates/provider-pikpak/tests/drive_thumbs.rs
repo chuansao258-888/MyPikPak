@@ -439,6 +439,21 @@ async fn an_empty_thumbnail_link_is_unreadable_not_retried() {
         .await
         .unwrap();
     let api_before = api.requests().len();
+    // THC-S10: a list's empty link is "unknown", so the tile asks DRV-05 once;
+    // DRV-05's empty link is the authoritative "no thumbnail".
+    api.push(json!({
+        "files": [
+            {
+                "id": "f1",
+                "name": "a.jpg",
+                "kind": "drive#file",
+                "mime_type": "image/jpeg",
+                "size": "10",
+                "thumbnail_link": ""
+            }
+        ],
+        "next_page_token": ""
+    }));
 
     let error = drive
         .thumbnail_bytes(&acct, &EntryId("f1".into()))
@@ -452,9 +467,16 @@ async fn an_empty_thumbnail_link_is_unreadable_not_retried() {
     );
     assert_eq!(
         api.requests().len(),
-        api_before,
-        "no retry and no extra batchGet for a thumbnail-less file"
+        api_before + 1,
+        "one DRV-05 resolve and no retry for a thumbnail-less file"
     );
+    // The DRV-05 empty link is now remembered: a second fetch costs nothing.
+    let error = drive
+        .thumbnail_bytes(&acct, &EntryId("f1".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::SourceUnreadable);
+    assert_eq!(api.requests().len(), api_before + 1);
 }
 
 /// COL-3g-4: the grid and large renditions live under separate link-cache
