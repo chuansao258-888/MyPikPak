@@ -11,7 +11,7 @@ use std::{
 
 use mypikpak_core::{
     capability::CapabilityService,
-    drive::{DriveFuture, ThumbnailContentRemote},
+    drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
     search::{IndexPatch, IndexedEntry},
     session::SessionService,
     thumbnails::{
@@ -1391,7 +1391,206 @@ async fn thl_b_registered_but_not_refreshed_id_self_refreshes() {
     svc.wait_prepares_idle_for_test().await;
 }
 
-/// DIAG-2: the background prepare and a fetch that reaches the remote each emit
+// --- THC-B17 (plan thumb-scroll S4): per-chunk release, no batch barrier ----
+
+/// Remote that resolves its ids chunk by chunk: chunk 1 lands at once, chunk 2
+/// only after the test raises `release_chunk2`, and each chunk reports itself
+/// through the port's `progress` sink as soon as its links are harvested.
+#[derive(Default)]
+struct ChunkedPrepareProbe {
+    chunk_size: AtomicUsize,
+    progressed: Mutex<Vec<Vec<String>>>,
+    release_chunk2: AtomicBool,
+    chunk2_resolved: AtomicBool,
+    /// Tiles that reached the provider while the last chunk was still in flight.
+    fetch_before_chunk_release: AtomicUsize,
+}
+
+impl ChunkedPrepareProbe {
+    fn chunk_of(&self, total: usize) -> usize {
+        let configured = self.chunk_size.load(Ordering::SeqCst);
+        if configured == 0 { 100 } else { configured }.min(total.max(1))
+    }
+}
+
+impl ThumbnailContentRemote for ChunkedPrepareProbe {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            if !self.chunk2_resolved.load(Ordering::SeqCst) {
+                self.fetch_before_chunk_release
+                    .fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(format!("png-{}", entry_id.0).into_bytes())
+        })
+    }
+
+    fn refresh_thumbnail_links_sized<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+        progress: Option<LinkProgress>,
+    ) -> DriveFuture<'a, ()> {
+        let ids: Vec<String> = entry_ids.iter().map(|id| id.0.clone()).collect();
+        Box::pin(async move {
+            let edge = self.chunk_of(ids.len());
+            let (first, second) = ids.split_at(edge.min(ids.len()));
+            let report = |chunk: &[String]| {
+                self.progressed.lock().unwrap().push(chunk.to_vec());
+                if let Some(progress) = &progress {
+                    let reported: Vec<EntryId> =
+                        chunk.iter().map(|id| EntryId(id.clone())).collect();
+                    progress(&reported);
+                }
+            };
+            report(first);
+            if !second.is_empty() {
+                while !self.release_chunk2.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+                self.chunk2_resolved.store(true, Ordering::SeqCst);
+                report(second);
+            }
+            Ok(())
+        })
+    }
+}
+
+/// THC-B17: a tile whose chunk already landed is released before the last chunk
+/// of the batch resolves (real time, so the 10 s bound cannot be the reason).
+#[tokio::test]
+async fn thl_e_tile_released_before_last_chunk() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let remote = Arc::new(ChunkedPrepareProbe::default());
+    remote.chunk_size.store(2, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let items: Vec<(EntryId, Option<String>)> = (0..4)
+        .map(|i| (EntryId(format!("c-{i}")), Some("t1".into())))
+        .collect();
+    svc.prepare_batch(&sid, &items).await.unwrap();
+    wait_until("chunk 1 to be reported", || {
+        !remote.progressed.lock().unwrap().is_empty()
+    })
+    .await;
+    // Chunk 2 is still parked; the whole batch has NOT settled.
+    assert!(!remote.chunk2_resolved.load(Ordering::SeqCst));
+
+    let acct = AccountScope::from("acct-1");
+    // c-0 is in the landed chunk, c-3 is in the pending chunk.
+    let early = tokio::spawn({
+        let svc = Arc::clone(&svc);
+        let acct = acct.clone();
+        async move {
+            svc.fetch_thumbnail(&acct, &EntryId("c-0".into()), Some("t1"), None)
+                .await
+        }
+    });
+    let late = tokio::spawn({
+        let svc = Arc::clone(&svc);
+        async move {
+            svc.fetch_thumbnail(&acct, &EntryId("c-3".into()), Some("t1"), None)
+                .await
+        }
+    });
+
+    let early_bytes = tokio::time::timeout(Duration::from_secs(3), early)
+        .await
+        .expect("a resolved chunk must release its tile before the batch settles")
+        .unwrap()
+        .unwrap();
+    assert_eq!(early_bytes, b"png-c-0");
+    assert!(
+        !remote.chunk2_resolved.load(Ordering::SeqCst),
+        "the early tile must have left while the last chunk was still in flight"
+    );
+    assert_eq!(
+        remote.fetch_before_chunk_release.load(Ordering::SeqCst),
+        1,
+        "only the released chunk-1 tile reached the provider"
+    );
+
+    remote.release_chunk2.store(true, Ordering::SeqCst);
+    let late_bytes = tokio::time::timeout(Duration::from_secs(3), late)
+        .await
+        .expect("the pending chunk releases its tile when it lands")
+        .unwrap()
+        .unwrap();
+    assert_eq!(late_bytes, b"png-c-3");
+    assert_eq!(remote.progressed.lock().unwrap().len(), 2);
+    svc.wait_prepares_idle_for_test().await;
+}
+
+/// THC-B13 + THC-B17: a refresh that reports no chunk leaves its ids in the
+/// shrinkable set; the tiles still proceed the moment the prepare settles (the
+/// sender drops), without waiting for the 10 s bound.
+#[tokio::test]
+async fn thl_e_unreported_id_released_when_prepare_settles() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    // PrepareProbe overrides the non-sized port method, so the sized default
+    // never invokes `progress`: its ids stay in the miss set until it settles.
+    let remote = Arc::new(PrepareProbe::default());
+    remote.hold.store(true, Ordering::SeqCst);
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let acct = AccountScope::from("acct-1");
+    svc.prepare_batch(&sid, &[(EntryId("u-1".into()), Some("t1".into()))])
+        .await
+        .unwrap();
+    wait_until("the prepare to reach the refresh", || {
+        remote.refresh_calls.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+
+    let task = {
+        let svc = Arc::clone(&svc);
+        let acct = acct.clone();
+        tokio::spawn(async move {
+            svc.fetch_thumbnail(&acct, &EntryId("u-1".into()), Some("t1"), None)
+                .await
+        })
+    };
+    wait_until("the fetch to register", || {
+        svc.active_token_registrations("acct-1", "u-1") == 1
+    })
+    .await;
+    // The refresh is parked and the id was never reported: the tile waits.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        remote.bytes_calls.load(Ordering::SeqCst),
+        0,
+        "an unreported id must not leave before the prepare settles"
+    );
+
+    remote.release.store(true, Ordering::SeqCst);
+    let got = tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .expect("the sender drop releases an id the refresh never reported")
+        .unwrap();
+    assert_eq!(got.unwrap(), b"png-u-1");
+    assert_eq!(
+        remote.bytes_calls.load(Ordering::SeqCst),
+        1,
+        "the tile reached the provider once, only after the prepare settled"
+    );
+    assert!(
+        remote.resolved.lock().unwrap().contains("u-1"),
+        "the settled refresh resolved the id"
+    );
+    svc.wait_prepares_idle_for_test().await;
+}
 /// one phase line; a memory hit emits nothing.
 #[tokio::test]
 async fn diag2_prepare_and_remote_fetch_emit_phase_lines() {
@@ -1498,7 +1697,7 @@ impl ThumbnailContentRemote for SizedRemote {
         account: &'a AccountScope,
         entry_ids: &'a [EntryId],
     ) -> DriveFuture<'a, ()> {
-        self.refresh_thumbnail_links_sized(account, entry_ids, ThumbnailSize::Grid)
+        self.refresh_thumbnail_links_sized(account, entry_ids, ThumbnailSize::Grid, None)
     }
 
     fn refresh_thumbnail_links_sized<'a>(
@@ -1506,6 +1705,7 @@ impl ThumbnailContentRemote for SizedRemote {
         _account: &'a AccountScope,
         entry_ids: &'a [EntryId],
         size: ThumbnailSize,
+        _progress: Option<LinkProgress>,
     ) -> DriveFuture<'a, ()> {
         let tag = match size {
             ThumbnailSize::Grid => "grid",

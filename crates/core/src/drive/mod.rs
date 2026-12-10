@@ -12,8 +12,8 @@ pub use crate::shared::qos::ForegroundActivityGate;
 pub use pins::{LocalPinService, LocalPinStore};
 pub use ports::{
     COPY_OPERATION, CREATE_FOLDER_OPERATION, DriveFuture, DriveRemote, FACET_OPERATION,
-    FolderDisplayStore, GET_OPERATION, LIST_OPERATION, MOVE_OPERATION, RENAME_OPERATION,
-    STAR_OPERATION, ThumbnailContentRemote,
+    FolderDisplayStore, GET_OPERATION, LIST_OPERATION, LinkProgress, MOVE_OPERATION,
+    RENAME_OPERATION, STAR_OPERATION, ThumbnailContentRemote,
 };
 pub use service::DriveService;
 pub use write::{ReconcileOutcome, WRITE_BATCH_MAX};

@@ -1,4 +1,4 @@
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use mypikpak_domain::{
     drive::{
@@ -8,6 +8,9 @@ use mypikpak_domain::{
     error::DomainError,
     session::AccountScope,
 };
+
+/// THC-B17: per-chunk link-resolution progress sink (ids only, never a URL).
+pub type LinkProgress = Arc<dyn Fn(&[EntryId]) + Send + Sync>;
 
 pub const LIST_OPERATION: &str = "drive.list.children";
 pub const FACET_OPERATION: &str = "drive.list.facet";
@@ -53,13 +56,20 @@ pub trait ThumbnailContentRemote: Send + Sync {
 
     /// COL-3g-4: DRV-05 `files:batchGet` with the requested `thumbnail_size`
     /// (never per-file DRV-04). Size is part of the provider's link-cache key.
+    ///
+    /// THC-B17: `progress` is invoked once per resolved chunk as it lands, so a
+    /// prepare releases each tile when ITS OWN link is ready instead of waiting
+    /// for the whole batch. It is a synchronous, non-blocking hint only:
+    /// implementations must never hold a lock across an await to call it, and an
+    /// id that is never reported is still released when the prepare settles.
     fn refresh_thumbnail_links_sized<'a>(
         &'a self,
         account: &'a AccountScope,
         entry_ids: &'a [EntryId],
         size: crate::thumbnails::ThumbnailSize,
+        progress: Option<LinkProgress>,
     ) -> DriveFuture<'a, ()> {
-        let _ = size;
+        let _ = (size, progress);
         self.refresh_thumbnail_links(account, entry_ids)
     }
 

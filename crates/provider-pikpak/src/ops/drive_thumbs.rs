@@ -2,7 +2,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use futures_util::StreamExt as _;
 use mypikpak_core::{
-    drive::{DriveFuture, ThumbnailContentRemote},
+    drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
     thumbnails::ThumbnailSize,
 };
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
@@ -105,6 +105,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         entry_ids: &[EntryId],
         size: ThumbnailSize,
         caller: &'static str,
+        progress: Option<&LinkProgress>,
     ) -> Result<(), DomainError> {
         let mut missing: Vec<EntryId> = entry_ids
             .iter()
@@ -164,7 +165,19 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     );
                 }
             }
+            let before: Vec<EntryId> = missing.clone();
             missing.retain(|id| self.valid_thumbnail_url(account, &id.0, size).is_none());
+            // THC-B17: ids the persisted store satisfied are resolved now;
+            // release their tiles without waiting for the DRV-05 chunks.
+            if let Some(progress) = progress {
+                let satisfied: Vec<EntryId> = before
+                    .into_iter()
+                    .filter(|id| !missing.contains(id))
+                    .collect();
+                if !satisfied.is_empty() {
+                    progress(&satisfied);
+                }
+            }
             if missing.is_empty() {
                 return Ok(());
             }
@@ -191,6 +204,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     chunk.len(),
                     index + 1
                 ));
+                let progress = progress.cloned();
                 match self
                     .client
                     .batch_get_rows(&chunk, wire_thumbnail_size(size))
@@ -199,6 +213,13 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     Ok((files, rejected)) => {
                         self.row_skips.record(OP_BATCH_GET, &rejected);
                         self.harvest_thumbnail_links(account, &files, true, size);
+                        // THC-B17: report the chunk as soon as it lands so the
+                        // waiting tiles of this chunk leave before the last
+                        // chunk of the batch resolves. A failed chunk reports
+                        // nothing (THC-B13 fallback).
+                        if let Some(progress) = progress {
+                            progress(&chunk);
+                        }
                         Ok(())
                     }
                     Err(error) => Err(error),
@@ -241,6 +262,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     std::slice::from_ref(entry_id),
                     size,
                     "per-tile",
+                    // THC-B17: a per-tile refresh has no batch to release early.
+                    None,
                 )
                 .await?;
                 self.valid_thumbnail_url(account, &entry_id.0, size)
@@ -358,7 +381,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         account: &'a AccountScope,
         entry_ids: &'a [EntryId],
     ) -> DriveFuture<'a, ()> {
-        self.refresh_thumbnail_links_sized(account, entry_ids, ThumbnailSize::Grid)
+        self.refresh_thumbnail_links_sized(account, entry_ids, ThumbnailSize::Grid, None)
     }
 
     fn refresh_thumbnail_links_sized<'a>(
@@ -366,9 +389,10 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         account: &'a AccountScope,
         entry_ids: &'a [EntryId],
         size: ThumbnailSize,
+        progress: Option<LinkProgress>,
     ) -> DriveFuture<'a, ()> {
         Box::pin(async move {
-            self.refresh_missing_links(account, entry_ids, size, "prepare")
+            self.refresh_missing_links(account, entry_ids, size, "prepare", progress.as_ref())
                 .await
         })
     }

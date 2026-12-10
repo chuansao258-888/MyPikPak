@@ -507,7 +507,12 @@ async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
         }]
     }));
     drive
-        .refresh_thumbnail_links_sized(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .refresh_thumbnail_links_sized(
+            &acct,
+            std::slice::from_ref(&entry),
+            ThumbnailSize::Grid,
+            None,
+        )
         .await
         .unwrap();
 
@@ -519,7 +524,12 @@ async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
         }]
     }));
     drive
-        .refresh_thumbnail_links_sized(&acct, std::slice::from_ref(&entry), ThumbnailSize::Large)
+        .refresh_thumbnail_links_sized(
+            &acct,
+            std::slice::from_ref(&entry),
+            ThumbnailSize::Large,
+            None,
+        )
         .await
         .unwrap();
 

@@ -42,7 +42,12 @@ const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);
 /// One live background prepare: `(ticket, misses)`. The receiver carries
 /// `None` until phase 1 (mem+disk probe) published the miss set, and yields
 /// `Err(_)` (sender dropped) once the whole prepare settled.
-type PrepareTicket = (u64, watch::Receiver<Option<Arc<HashSet<String>>>>);
+///
+/// THC-B17: the published set is shared and *shrinkable* — phase 2 removes each
+/// chunk's ids as its links land, so a tile is released by its own id leaving
+/// the set instead of by the whole batch settling.
+type PrepareMisses = Arc<Mutex<HashSet<String>>>;
+type PrepareTicket = (u64, watch::Receiver<Option<PrepareMisses>>);
 type PrepareRegistry = Mutex<HashMap<(AccountScope, String, ThumbnailSize), PrepareTicket>>;
 
 /// Persistent account-scoped thumbnail cache port (implemented in desktop/platform).
@@ -401,7 +406,7 @@ impl ThumbnailService {
             return Ok(account);
         }
         let ticket = self.next_prepare_ticket.fetch_add(1, Ordering::SeqCst);
-        let (tx, rx) = watch::channel::<Option<Arc<HashSet<String>>>>(None);
+        let (tx, rx) = watch::channel::<Option<PrepareMisses>>(None);
         let mut own: Vec<(String, Option<String>)> = Vec::with_capacity(candidates.len());
         {
             let mut prepares = self.link_prepares.lock().unwrap();
@@ -433,7 +438,7 @@ impl ThumbnailService {
                 ticket,
                 ids,
                 size,
-                tx,
+                tx: Arc::new(tx),
             };
             // DIAG-2: phase 1 (re-probe memory, one batched blocking disk probe)
             // and phase 2 (the DRV-05 batch) are timed separately.
@@ -480,23 +485,52 @@ impl ThumbnailService {
                 None => live.iter().map(|(id, _)| id.clone()).collect(),
             };
             let probe_ms = probed.elapsed().as_millis();
-            let miss_set: Arc<HashSet<String>> = Arc::new(misses.iter().cloned().collect());
+            let miss_set: PrepareMisses = Arc::new(Mutex::new(misses.iter().cloned().collect()));
             _guard.tx_send(Some(Arc::clone(&miss_set)));
             // Phase 2: batch refresh; errors never propagate — an unresolved
             // id self-refreshes in the provider on fetch (THC-B13).
             let refreshed = tokio::time::Instant::now();
             let mut refresh = "ok".to_owned();
+            // THC-B17: the provider reports every chunk as it lands; dropping
+            // those ids from the shared set and re-sending releases exactly the
+            // tiles whose own link is resolved. Ids the refresh never reports
+            // stay in the set and are released by the sender drop (THC-B13).
+            let progress: crate::drive::LinkProgress = {
+                let set = Arc::clone(&miss_set);
+                let tx = Arc::clone(&_guard.tx);
+                Arc::new(move |chunk: &[EntryId]| {
+                    {
+                        let mut misses = set.lock().unwrap();
+                        for id in chunk {
+                            misses.remove(&id.0);
+                        }
+                    }
+                    // Re-send so every waiter re-checks its own id. The lock is
+                    // already released: nothing is held across the send.
+                    tx.send_replace(Some(Arc::clone(&set)));
+                })
+            };
             if !misses.is_empty() {
                 let entry_ids: Vec<EntryId> = misses.iter().map(|id| EntryId(id.clone())).collect();
                 let mut outcome = remote
-                    .refresh_thumbnail_links_sized(&account_id, &entry_ids, size)
+                    .refresh_thumbnail_links_sized(
+                        &account_id,
+                        &entry_ids,
+                        size,
+                        Some(Arc::clone(&progress)),
+                    )
                     .await;
                 // THC-B15: one shared retry while the ticket is still live, so
                 // a failed refresh does not send every waiting tile into its
                 // own single-id batchGet (2026-12-10 request storm).
                 if outcome.is_err() {
                     outcome = remote
-                        .refresh_thumbnail_links_sized(&account_id, &entry_ids, size)
+                        .refresh_thumbnail_links_sized(
+                            &account_id,
+                            &entry_ids,
+                            size,
+                            Some(Arc::clone(&progress)),
+                        )
                         .await;
                     refresh = match &outcome {
                         Ok(()) => "retry-ok".to_owned(),
@@ -899,7 +933,7 @@ impl ThumbnailService {
     pub async fn wait_prepares_idle_for_test(&self) {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         loop {
-            let pending: Vec<watch::Receiver<Option<Arc<HashSet<String>>>>> = self
+            let pending: Vec<watch::Receiver<Option<PrepareMisses>>> = self
                 .link_prepares
                 .lock()
                 .unwrap()
@@ -955,11 +989,11 @@ struct PrepareGuard {
     ticket: u64,
     ids: Vec<String>,
     size: ThumbnailSize,
-    tx: watch::Sender<Option<Arc<HashSet<String>>>>,
+    tx: Arc<watch::Sender<Option<PrepareMisses>>>,
 }
 
 impl PrepareGuard {
-    fn tx_send(&self, value: Option<Arc<HashSet<String>>>) {
+    fn tx_send(&self, value: Option<PrepareMisses>) {
         self.tx.send_replace(value);
     }
 }
@@ -984,17 +1018,23 @@ impl Drop for PrepareGuard {
 /// An id outside the published misses continues at once; a prepare that
 /// settled (sender dropped) or timed out (10 s) also continues — the
 /// provider fetch then self-refreshes the link.
+///
+/// THC-B17: the set is shrinkable, so "outside the misses" is re-checked every
+/// time a chunk lands; a tile leaves as soon as its OWN id is resolved.
 async fn wait_for_prepare(
-    mut rx: watch::Receiver<Option<Arc<HashSet<String>>>>,
+    mut rx: watch::Receiver<Option<PrepareMisses>>,
     entry: String,
     cancel: &ThumbnailCancelToken,
 ) -> bool {
     let deadline = tokio::time::Instant::now() + PREPARE_WAIT_MAX;
     loop {
+        let mut released = false;
         match &*rx.borrow_and_update() {
             None => {}
-            Some(misses) if !misses.contains(&entry) => return false,
-            Some(_) => {}
+            Some(misses) => released = !misses.lock().unwrap().contains(&entry),
+        }
+        if released {
+            return false;
         }
         tokio::select! {
             biased;
