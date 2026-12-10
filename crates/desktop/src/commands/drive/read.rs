@@ -70,10 +70,17 @@ async fn drive_list_inner<R: Runtime>(
     // instead of per-tile batchGets. Deduped per (session, parent); never
     // blocks this list response.
     if matches!(context, DriveContext::Initial) && !local_only {
-        if let Some(parent) = warm_parent {
+        // The link store is partitioned by the committed account scope,
+        // NOT the session id; resolve it the same way the fetch path does.
+        if let Some(parent) = warm_parent
+            && let Ok(account) = state.session.committed_account(&warm_session)
+        {
             let service = Arc::clone(&state.thumbnails);
-            let account = mypikpak_domain::session::AccountScope::from(warm_session);
-            service.spawn_folder_link_warm(account, parent, ThumbnailCancelToken::default());
+            service.spawn_folder_link_warm(
+                mypikpak_domain::session::AccountScope::from(account),
+                parent,
+                ThumbnailCancelToken::default(),
+            );
         }
     }
     Ok(page)
