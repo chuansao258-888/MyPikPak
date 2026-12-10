@@ -82,12 +82,84 @@ pub struct ThumbHandleTarget {
     pub remote_url: Option<SecretText>,
 }
 
+/// THC-S14 (PR-4): one issued direct link and the (window, session, entry)
+/// slot it was remembered under.
+type DirectLinkKey = (String, String, String);
+type DirectLinkQueue = VecDeque<(DirectLinkKey, SecretText)>;
+
 #[derive(Default)]
 pub struct ThumbnailHandleRegistry {
     entries: Mutex<VecDeque<ThumbHandleTarget>>,
+    /// THC-S14 (PR-4): the signed grid links issued directly (no handle) per
+    /// (window, session, entry), kept as secrets so they can never be printed;
+    /// dropped with the window/session exactly like handle registrations.
+    /// FIFO-bounded like `entries`.
+    direct_links: Mutex<DirectLinkQueue>,
 }
 
 impl ThumbnailHandleRegistry {
+    /// THC-S14 (PR-4): remember the CDN URL issued for a direct grid tile so
+    /// its `retry: true` re-request can report it dead. The UI never sends a
+    /// URL back; only this host-side memory makes the mapping.
+    pub fn remember_direct_link(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        entry_id: &str,
+        url: SecretText,
+    ) {
+        let key = (
+            window_label.to_owned(),
+            session_id.to_owned(),
+            entry_id.to_owned(),
+        );
+        let mut direct = self.direct_links.lock().unwrap();
+        if let Some(pos) = direct.iter().position(|(k, _)| *k == key) {
+            direct.remove(pos);
+        }
+        while direct.len() >= THUMB_HANDLE_MAX_ITEMS {
+            direct.pop_front();
+        }
+        direct.push_back((key, url));
+    }
+
+    /// THC-S14 (PR-4): retire the remembered issued link for one retry entry.
+    pub fn take_direct_link(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        entry_id: &str,
+    ) -> Option<SecretText> {
+        let key = (
+            window_label.to_owned(),
+            session_id.to_owned(),
+            entry_id.to_owned(),
+        );
+        let mut direct = self.direct_links.lock().unwrap();
+        let pos = direct.iter().position(|(k, _)| *k == key)?;
+        direct.remove(pos).map(|(_, url)| url)
+    }
+
+    /// Test hook: whether a direct link is currently remembered.
+    #[doc(hidden)]
+    pub fn has_direct_link_for_test(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        entry_id: &str,
+    ) -> bool {
+        let key = (
+            window_label.to_owned(),
+            session_id.to_owned(),
+            entry_id.to_owned(),
+        );
+        self.direct_links
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(k, _)| *k == key)
+    }
+
     /// Registers a grid-rendition handle for
     /// (window, session, entry, normalised modified time).
     pub fn insert(
@@ -259,6 +331,11 @@ impl ThumbnailHandleRegistry {
             }
         }
         *entries = kept;
+        // THC-S14 (PR-4): the window's issued direct links die with it.
+        self.direct_links
+            .lock()
+            .unwrap()
+            .retain(|((window, _, _), _)| window != window_label);
     }
 
     pub fn clear_all(&self) {
@@ -266,6 +343,7 @@ impl ThumbnailHandleRegistry {
         while let Some(entry) = entries.pop_front() {
             entry.cancel_token.cancel();
         }
+        self.direct_links.lock().unwrap().clear();
     }
 }
 

@@ -7,6 +7,7 @@ use mypikpak_domain::{
     },
     error::DomainError,
     session::AccountScope,
+    settings::SecretText,
 };
 
 /// THC-B17: per-chunk link-resolution progress sink (ids only, never a URL).
@@ -23,8 +24,14 @@ pub const COPY_OPERATION: &str = "drive.entry.copy";
 
 pub type DriveFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
 
-/// Privileged thumbnail byte boundary reserved for the thumbnail UI phase.
-/// Implementations keep signed links inside the provider and return bytes only.
+/// Privileged thumbnail byte boundary. Implementations keep signed links
+/// inside the provider and return bytes only — EXCEPT
+/// [`ThumbnailContentRemote::known_links`] (THC-S14, PR-5): it hands the grid
+/// CDN links the provider ALREADY knows (memory or the persisted store, never
+/// a network call) to the host so a grid tile can load them directly in the
+/// page. Those links stay redacted (`SecretText`, then the core
+/// `DirectThumbnailUrl` newtype) until the handles-DTO edge, and never enter
+/// a log, error or export (amended THC-B08).
 pub trait ThumbnailContentRemote: Send + Sync {
     fn thumbnail_bytes<'a>(
         &'a self,
@@ -89,6 +96,31 @@ pub trait ThumbnailContentRemote: Send + Sync {
     ) -> DriveFuture<'a, ()> {
         Box::pin(async { Ok(()) })
     }
+
+    /// THC-S14 (PR-1/PR-2): the links the provider already knows for these
+    /// ids — memory first, then ONE persisted-store load on the read pool.
+    /// Never DRV-05, never the writer, never a new network call. Only
+    /// non-empty links still valid for ≥ 60 s, `ThumbnailSize::Grid` only
+    /// (other renditions get an empty answer). The caller classifies every id
+    /// it does not get back as Remote (today's byte path).
+    fn known_links<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        size: crate::thumbnails::ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, SecretText)>>;
+
+    /// THC-S14 (PR-4): the host reports a previously issued direct link as
+    /// dead (the tile's `onerror` retry): invalidate the memory link and run
+    /// the S8b conditional retire so the persisted row expires only while it
+    /// still holds `dead_url`. The dead URL is a match key, never logged
+    /// (THC-B08).
+    fn report_dead_link<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_id: &'a EntryId,
+        dead_url: &'a SecretText,
+    ) -> DriveFuture<'a, ()>;
 }
 
 pub trait DriveRemote: Send + Sync {

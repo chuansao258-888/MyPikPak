@@ -113,6 +113,7 @@ it("thc_b11_cached_image_has_no_fade", () => {
 });
 
 it("thc_b11_stale_handle_rerequests_not_broken", async () => {
+  vi.useFakeTimers();
   const urls = ["url://stale", "url://fresh"];
   const requestThumbnailHandles = vi.fn(async ({ entries }: { entries: { entryId: string }[] }) =>
     entries.map((entry) => ({ entryId: entry.entryId, url: urls.shift() ?? "url://unexpected" })),
@@ -129,14 +130,28 @@ it("thc_b11_stale_handle_rerequests_not_broken", async () => {
   act(() => result.current.onThumbnailError("photo", "url://stale"));
   // The broken URL is gone immediately, so the card shows its icon, never a broken image.
   expect(result.current.thumbnailUrls.has("photo")).toBe(false);
+  // THC-S14 (PR-3a, amended here; supersedes the immediate per-tile retry of
+  // R59-B11): the retried id joins the next THC-B18 throttled send with
+  // retry:true instead of issuing its own request.
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
   await act(async () => {
+    await Promise.resolve();
     await Promise.resolve();
   });
   expect(requestThumbnailHandles).toHaveBeenCalledTimes(2);
+  expect(requestThumbnailHandles.mock.calls[1]?.[0].entries).toEqual([
+    { entryId: "photo", modifiedAt: "2026-12-04T00:00:00Z", retry: true },
+  ]);
   expect(result.current.thumbnailUrls.get("photo")).toBe("url://fresh");
 
   act(() => result.current.onThumbnailError("photo", "url://fresh"));
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
   await act(async () => {
+    await Promise.resolve();
     await Promise.resolve();
   });
   expect(requestThumbnailHandles).toHaveBeenCalledTimes(2);
@@ -191,6 +206,7 @@ it("thc_b11_image_error_calls_owner_drop", () => {
 });
 
 it("thc_b11_retry_resets_across_folder_revisit", async () => {
+  vi.useFakeTimers();
   let seq = 0;
   const cancelThumbnails = vi.fn(async () => {});
   const requestThumbnailHandles = vi.fn(async ({ entries }: { entries: { entryId: string }[] }) =>
@@ -207,12 +223,22 @@ it("thc_b11_retry_resets_across_folder_revisit", async () => {
   });
   expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/1");
 
-  // First failure triggers one retry (and cancels the old handle so Rust issues a fresh one).
+  // First failure triggers one retry (and cancels the old handle so Rust issues
+  // a fresh one). THC-S14 (PR-3a): the retried id joins the next throttled
+  // send with retry:true instead of issuing an immediate standalone request.
   act(() => result.current.onThumbnailError("photo", "url://photo/1"));
+  expect(cancelThumbnails).toHaveBeenCalledWith({ expectedSessionId: "revisit", entryIds: ["photo"] });
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
   await act(async () => {
     await Promise.resolve();
+    await Promise.resolve();
   });
-  expect(cancelThumbnails).toHaveBeenCalledWith({ expectedSessionId: "revisit", entryIds: ["photo"] });
+  expect(requestThumbnailHandles).toHaveBeenCalledTimes(2);
+  expect(requestThumbnailHandles.mock.calls[1]?.[0].entries).toEqual([
+    { entryId: "photo", modifiedAt: "2026-12-04T00:00:00Z", retry: true },
+  ]);
   expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/2");
 
   // Second failure in the same folder visit does not loop.

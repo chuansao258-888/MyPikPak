@@ -318,3 +318,44 @@ fn bindings_are_current() {
     .replace("\r\n", "\n");
     assert_eq!(generated, checked_out, "bindings.ts must be up to date");
 }
+
+/// THC-S14 (amended THC-B08): CSP grants the renderer exactly the signed
+/// thumbnail CDN hosts — `https://*.mypikpak.com` — and nothing broader.
+#[test]
+fn thc_s14_csp_img_src_allows_pikpak_cdn_and_nothing_broader() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tauri_conf: Value =
+        serde_json::from_str(&fs::read_to_string(manifest_dir.join("tauri.conf.json")).unwrap())
+            .unwrap();
+    let csp = tauri_conf["app"]["security"]["csp"].as_str().unwrap();
+    let img_src = csp
+        .split(';')
+        .map(str::trim)
+        .find(|directive| directive.starts_with("img-src"))
+        .expect("img-src directive");
+    let tokens: Vec<&str> = img_src.split_whitespace().collect();
+    assert!(
+        tokens.contains(&"https://*.mypikpak.com"),
+        "direct grid tiles need the signed thumbnail CDN in img-src: {img_src}"
+    );
+    // The pre-S14 local sources stay.
+    for required in [
+        "'self'",
+        "http://mypikpak-thumb.localhost",
+        "mypikpak-thumb:",
+    ] {
+        assert!(tokens.contains(&required), "img-src lost {required}");
+    }
+    // Nothing broader anywhere in the directive.
+    for token in tokens.iter().skip(1) {
+        let token: &str = token;
+        assert!(
+            token == "'self'"
+                || token == "data:"
+                || token.starts_with("http://mypikpak-")
+                || (token.starts_with("mypikpak-") && token.ends_with(':'))
+                || token == "https://*.mypikpak.com",
+            "img-src carries an unapproved source: {token}"
+        );
+    }
+}

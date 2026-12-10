@@ -33,6 +33,24 @@ struct StaticThumbRemote {
 }
 
 impl ThumbnailContentRemote for StaticThumbRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -605,4 +623,222 @@ async fn dsp_f1_settings_clear_local_index_cache_keeps_folder_display_modes() {
     assert_eq!(folder.sort_direction, Some(SortDirection::Asc));
     assert_eq!(folder.pin_folders_top, Some(true));
     assert_eq!(folder.view_type, Some(ViewType::List));
+}
+
+// --- THC-S14: direct grid links in the handles DTO -------------------------
+
+use mypikpak_desktop::ipc::dto::drive::{
+    DriveThumbnailHandlesInputDto, DriveThumbnailRequestItemDto, DriveThumbnailSizeDto,
+};
+use std::collections::HashMap;
+
+/// Remote with controllable grid links and dead-link reports.
+#[derive(Default)]
+struct DirectLinkRemote {
+    links: std::sync::Mutex<HashMap<String, String>>,
+    bytes_calls: AtomicUsize,
+    refresh_calls: AtomicUsize,
+    dead: std::sync::Mutex<Vec<(String, String)>>,
+}
+
+impl ThumbnailContentRemote for DirectLinkRemote {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            self.bytes_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(PNG_1X1.to_vec())
+        })
+    }
+    fn refresh_thumbnail_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move {
+            self.refresh_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async move {
+            if size != ThumbnailSize::Grid {
+                return Ok(Vec::new());
+            }
+            let links = self.links.lock().unwrap();
+            Ok(entry_ids
+                .iter()
+                .filter_map(|id| {
+                    links.get(&id.0).map(|url| {
+                        (
+                            id.clone(),
+                            mypikpak_domain::settings::SecretText::new(url.clone()),
+                        )
+                    })
+                })
+                .collect())
+        })
+    }
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_id: &'a EntryId,
+        dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move {
+            self.dead
+                .lock()
+                .unwrap()
+                .push((entry_id.0.clone(), dead_url.expose().to_owned()));
+            Ok(())
+        })
+    }
+}
+
+fn thumb_entry(entry_id: &str, retry: Option<bool>) -> DriveThumbnailRequestItemDto {
+    DriveThumbnailRequestItemDto {
+        entry_id: entry_id.to_owned(),
+        modified_at: None,
+        retry,
+    }
+}
+
+async fn thumb_state(
+    instance: &str,
+    dir: &tempfile::TempDir,
+    remote: Arc<DirectLinkRemote>,
+) -> (mypikpak_desktop::wiring::AppState, String) {
+    let state = AppState::with_thumbnail_services(
+        instance.into(),
+        Some(Arc::new(FakeAuth::default())),
+        Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+        Arc::new(FakeDrive::new(DriveScenario::Normal)),
+        Some(remote),
+        Some(dir.path().to_path_buf()),
+        None,
+    )
+    .unwrap();
+    let snap = state.session.restore_or_get_session().await.unwrap();
+    let sid = snap.session.as_ref().unwrap().session_id.clone();
+    (state, sid)
+}
+
+/// THC-S14 (PR-4/PR-5): for the GRID rendition, an entry with a known valid
+/// link is answered with the CDN URL itself (no handle), and the issued URL is
+/// remembered per window for a later dead-report. Large entries always keep a
+/// handle.
+#[tokio::test]
+async fn thc_s14_handles_dto_direct_url_for_grid_only() {
+    let remote = Arc::new(DirectLinkRemote::default());
+    let dir = tempfile::tempdir().unwrap();
+    remote.links.lock().unwrap().insert(
+        "img-1".into(),
+        "https://sg-thumbnail-drive.mypikpak.com/s/img-1?sig=a&expire=99999999999".into(),
+    );
+    let (state, sid) = thumb_state("s14-grid", &dir, remote.clone()).await;
+
+    // Grid: img-1 known => direct URL; img-2 unknown => handle.
+    let dto = DriveThumbnailHandlesInputDto {
+        expected_session_id: sid.clone(),
+        entries: vec![thumb_entry("img-1", None), thumb_entry("img-2", None)],
+        size: None,
+    };
+    let out = mypikpak_desktop::commands::drive::issue_thumbnail_handles(&state, "workspace", &dto)
+        .await
+        .unwrap();
+    let img1 = out.iter().find(|h| h.entry_id == "img-1").unwrap();
+    assert_eq!(
+        img1.url, "https://sg-thumbnail-drive.mypikpak.com/s/img-1?sig=a&expire=99999999999",
+        "the known grid link is returned directly (THC-S14)"
+    );
+    let img2 = out.iter().find(|h| h.entry_id == "img-2").unwrap();
+    assert!(
+        img2.url.starts_with("http://mypikpak-thumb.localhost/")
+            || img2.url.starts_with("mypikpak-thumb://localhost/"),
+        "an unknown grid entry still gets a handle: {}",
+        img2.url
+    );
+    assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 0);
+
+    // Large rendition: never a direct URL, always a handle.
+    let large = DriveThumbnailHandlesInputDto {
+        expected_session_id: sid.clone(),
+        entries: vec![thumb_entry("img-1", None)],
+        size: Some(DriveThumbnailSizeDto::Large),
+    };
+    let out =
+        mypikpak_desktop::commands::drive::issue_thumbnail_handles(&state, "workspace", &large)
+            .await
+            .unwrap();
+    assert!(
+        out[0].url.contains("mypikpak-thumb"),
+        "a large entry is a handle: {}",
+        out[0].url
+    );
+}
+
+/// THC-S14 (PR-4): the retry entry is served by the handle path and reports
+/// the URL the host issued as dead.
+#[tokio::test]
+async fn thc_s14_retry_reports_the_issued_link() {
+    let remote = Arc::new(DirectLinkRemote::default());
+    let issued = "https://z01a-thumbnail-drive.mypikpak.com/s/img-1?sig=a&expire=99999999999";
+    remote
+        .links
+        .lock()
+        .unwrap()
+        .insert("img-1".into(), issued.to_owned());
+    let dir = tempfile::tempdir().unwrap();
+    let (state, sid) = thumb_state("s14-retry", &dir, remote.clone()).await;
+
+    // First request: direct issuance remembers the URL for this window.
+    let direct = DriveThumbnailHandlesInputDto {
+        expected_session_id: sid.clone(),
+        entries: vec![thumb_entry("img-1", None)],
+        size: None,
+    };
+    let out =
+        mypikpak_desktop::commands::drive::issue_thumbnail_handles(&state, "workspace", &direct)
+            .await
+            .unwrap();
+    assert_eq!(out[0].url, issued);
+    assert!(
+        state
+            .thumbnail_handles
+            .has_direct_link_for_test("workspace", &sid, "img-1")
+    );
+
+    // Retry: no remembered URL is handed back; the entry goes to a handle and
+    // the host reports the dead URL to the provider.
+    let retry = DriveThumbnailHandlesInputDto {
+        expected_session_id: sid.clone(),
+        entries: vec![thumb_entry("img-1", Some(true))],
+        size: None,
+    };
+    let out =
+        mypikpak_desktop::commands::drive::issue_thumbnail_handles(&state, "workspace", &retry)
+            .await
+            .unwrap();
+    assert!(
+        out[0].url.contains("mypikpak-thumb"),
+        "retry is the handle path: {}",
+        out[0].url
+    );
+    assert_eq!(
+        remote.dead.lock().unwrap().as_slice(),
+        &[("img-1".to_owned(), issued.to_owned())],
+        "report_dead_link is called with the remembered URL"
+    );
+    // The remembered URL is consumed: a second retry has nothing to report.
+    let _ = mypikpak_desktop::commands::drive::issue_thumbnail_handles(&state, "workspace", &retry)
+        .await
+        .unwrap();
+    assert_eq!(remote.dead.lock().unwrap().len(), 1);
 }

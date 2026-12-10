@@ -193,6 +193,11 @@ pub struct DriveThumbnailRequestItemDto {
     pub entry_id: String,
     #[serde(default)]
     pub modified_at: Option<String>,
+    /// THC-S14 (PR-8): the renderer's single retry after an `img.onerror`.
+    /// The entry skips the direct path and the host reports the link it
+    /// issued for it as dead.
+    #[serde(default)]
+    pub retry: Option<bool>,
 }
 
 /// COL-3g-4: an explicit non-grid rendition for `drive_thumbnail_handles`.

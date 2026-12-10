@@ -37,7 +37,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: http://mypikpak-wallpaper.localhost mypikpak-wallpaper: http://mypikpak-media.localhost mypikpak-media: http://mypikpak-thumb.localhost mypikpak-thumb:; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: http://mypikpak-wallpaper.localhost mypikpak-wallpaper: http://mypikpak-media.localhost mypikpak-media: http://mypikpak-thumb.localhost mypikpak-thumb: https://*.mypikpak.com; style-src 'self' 'unsafe-inline'",
       "capabilities": ["login", "workspace", "viewer"]
     }
   },

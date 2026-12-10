@@ -13,7 +13,7 @@ export interface ThumbnailPort {
   folderPreviews?(input: { expectedSessionId: string; folderIds: string[] }): Promise<Record<string, CollectionPreviewChild[]>>;
   requestThumbnailHandles?(input: {
     expectedSessionId: string;
-    entries: { entryId: string; modifiedAt?: string | null }[];
+    entries: { entryId: string; modifiedAt?: string | null; retry?: boolean }[];
   }): Promise<{ entryId: string; url: string }[]>;
   cancelThumbnails?(input: { expectedSessionId: string; entryIds: string[] }): Promise<void>;
 }
@@ -37,6 +37,10 @@ interface ThumbnailState {
   sent: boolean;
   request: number;
   retried: Set<string>;
+  /** THC-S14 (PR-3a): ids waiting to join the next throttled send with retry:true. */
+  retry: Set<string>;
+  /** In-flight cancelThumbnails promises the retry batch must serialize behind. */
+  cancelBarriers: Map<string, Promise<void>>;
 }
 
 const freshState = (): ThumbnailState => ({
@@ -52,6 +56,8 @@ const freshState = (): ThumbnailState => ({
   sent: false,
   request: 0,
   retried: new Set(),
+  retry: new Set(),
+  cancelBarriers: new Map(),
 });
 
 const normalized = (modifiedAt: string | null | undefined) => modifiedAt ?? null;
@@ -82,7 +88,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
   sessionRef.current = sessionId;
 
   const dispatch = useCallback(
-    (entries: { entryId: string; modifiedAt: string | null }[]) => {
+    (entries: { entryId: string; modifiedAt: string | null; retry?: boolean }[]) => {
       const s = state.current;
       const port = portRef.current;
       if (!entries.length || !port.requestThumbnailHandles) return;
@@ -118,6 +124,79 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     [],
   );
 
+  /**
+   * THC-S14 (PR-3a): entries that must leave on the next send — uncached
+   * targets, plus the ids the renderer reported via img.onerror, which join
+   * this THC-B18 throttled send with `retry: true` instead of issuing their
+   * own request.
+   */
+  const pendingEntries = useCallback(() => {
+    const s = state.current;
+    const session = sessionRef.current;
+    const entries = [...s.targets]
+      .filter(
+        ([id, modifiedAt]) =>
+          !thumbnailUrlCache.hasUrl(session, id, modifiedAt) && !s.pending.has(id),
+      )
+      .map(([entryId, modifiedAt]) => ({
+        entryId,
+        modifiedAt: normalized(modifiedAt),
+        ...(s.retry.has(entryId) ? { retry: true } : {}),
+      }));
+    for (const id of s.retry) {
+      if (entries.some((entry) => entry.entryId === id)) continue;
+      if (!s.targets.has(id)) {
+        s.retry.delete(id);
+        continue;
+      }
+      // Still cached (a racing re-request filled it): no retry needed.
+      if (thumbnailUrlCache.hasUrl(session, id, s.targets.get(id)) || s.pending.has(id)) {
+        s.retry.delete(id);
+        continue;
+      }
+      entries.push({ entryId: id, modifiedAt: normalized(s.targets.get(id)), retry: true });
+    }
+    return entries;
+  }, []);
+
+  const sendNow = useCallback(() => {
+    const s = state.current;
+    if (s.timer) {
+      clearTimeout(s.timer);
+      s.timer = undefined;
+    }
+    const entries = pendingEntries();
+    if (!entries.length) return;
+    s.sent = true;
+    s.lastSendAt = Date.now();
+    for (const entry of entries) s.retry.delete(entry.entryId);
+    // Serialize the batch behind any in-flight cancelThumbnails of retried
+    // ids (async Tauri IPC could otherwise cancel the freshly (re-)issued
+    // retry handle).
+    const barriers = entries
+      .map((entry) => s.cancelBarriers.get(entry.entryId))
+      .filter((barrier): barrier is Promise<void> => barrier !== undefined);
+    for (const entry of entries) s.cancelBarriers.delete(entry.entryId);
+    const run = () => {
+      const current = state.current;
+      const live = entries
+        .filter((entry) => current.session === sessionRef.current && current.targets.has(entry.entryId))
+        .map((entry) => ({ ...entry, modifiedAt: normalized(current.targets.get(entry.entryId)) }));
+      if (live.length) dispatch(live);
+    };
+    if (barriers.length) void Promise.all(barriers).then(run, run);
+    else run();
+  }, [dispatch, pendingEntries]);
+
+  /** THC-B18 leading-edge + trailing throttle applied to the merged batch. */
+  const pump = useCallback(() => {
+    const s = state.current;
+    if (!pendingEntries().length) return;
+    const elapsed = Date.now() - s.lastSendAt;
+    if (!s.sent || elapsed >= THUMBNAIL_SCROLL_THROTTLE_MS) sendNow();
+    else if (!s.timer) s.timer = setTimeout(sendNow, THUMBNAIL_SCROLL_THROTTLE_MS - elapsed);
+  }, [pendingEntries, sendNow]);
+
   const onVisibleEntriesChange = useCallback((visibleItems: readonly CollectionEntry[]) => {
     const s = state.current;
     const session = sessionRef.current;
@@ -136,6 +215,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.targets.clear();
       s.queried.clear();
       s.retried.clear();
+      s.retry.clear();
+      s.cancelBarriers.clear();
       s.sent = false;
       s.lastSendAt = 0;
     }
@@ -150,6 +231,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.lastSendAt = 0;
       s.pending.clear();
       s.retried.clear();
+      s.retry.clear();
+      s.cancelBarriers.clear();
       s.queried.clear();
     }
     s.visible = visibleItems;
@@ -213,45 +296,31 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       }
     }
     for (const id of s.retried) {
-      if (!targets.has(id)) s.retried.delete(id);
+      if (!targets.has(id)) {
+        s.retried.delete(id);
+        s.retry.delete(id);
+      }
     }
     s.targets = targets;
     if (away.length) {
       void port.cancelThumbnails?.({ expectedSessionId: session, entryIds: away }).catch(() => {});
     }
 
-    const uncached = () =>
-      [...s.targets]
-        .filter(
-          ([id, modifiedAt]) =>
-            !thumbnailUrlCache.hasUrl(session, id, modifiedAt) && !s.pending.has(id),
-        )
-        .map(([entryId, modifiedAt]) => ({ entryId, modifiedAt: normalized(modifiedAt) }));
-    const send = () => {
-      s.timer = undefined;
-      const entries = uncached();
-      if (!entries.length) return;
-      s.sent = true;
-      s.lastSendAt = Date.now();
-      dispatch(entries);
-    };
-    // THC-B18: leading-edge + trailing throttle. A continuous scroll must keep
-    // issuing requests instead of a trailing debounce that only fires on pause.
-    if (!uncached().length) return;
-    const elapsed = Date.now() - s.lastSendAt;
-    if (!s.sent || elapsed >= THUMBNAIL_SCROLL_THROTTLE_MS) {
-      if (s.timer) clearTimeout(s.timer);
-      send();
-    } else if (!s.timer) {
-      s.timer = setTimeout(send, THUMBNAIL_SCROLL_THROTTLE_MS - elapsed);
-    }
-  }, [dispatch]);
+    // THC-B18: leading-edge + trailing throttle (a pump, not a trailing
+    // debounce). A continuous scroll keeps issuing requests mid-gesture;
+    // THC-S14 (PR-3a) merged img.onerror retries leave through here too.
+    pump();
+  }, [dispatch, pump]);
 
   rerunRef.current = onVisibleEntriesChange;
 
   /**
    * THC-B11 (5): a stale/evicted handle 404s the image. Drop the cached URL so
    * the card falls back to its icon, then re-request exactly once.
+   * THC-S14 (PR-3a): the retry does NOT issue its own request — the id joins
+   * the next THC-B18 throttled send with `retry: true`, so an error storm is
+   * one batched IPC, and the host reports the direct link it issued as dead.
+   * The diag line carries the entry id only — never the URL (THC-B08).
    */
   const onThumbnailError = useCallback(
     (entryId: string, _url: string) => {
@@ -273,21 +342,15 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
       s.retried.add(entryId);
       s.pending.delete(entryId);
-      const targetModifiedAt = normalized(s.targets.get(entryId));
-      // Serialize cancelThumbnails BEFORE dispatch so async Tauri IPC can never
-      // cancel the newly issued retry handle.
+      s.retry.add(entryId);
+      // Hand the cancel to the batch as a barrier: the coalesced send must
+      // still land AFTER this cancelThumbnails (async Tauri IPC would
+      // otherwise be able to cancel the freshly issued retry handle).
       const cancel = portRef.current.cancelThumbnails?.({ expectedSessionId: session, entryIds: [entryId] });
-      if (cancel) {
-        void cancel.catch(() => {}).finally(() => {
-          if (state.current.session === session && state.current.targets.has(entryId)) {
-            dispatch([{ entryId, modifiedAt: targetModifiedAt }]);
-          }
-        });
-      } else {
-        dispatch([{ entryId, modifiedAt: targetModifiedAt }]);
-      }
+      if (cancel) s.cancelBarriers.set(entryId, cancel.catch(() => {}));
+      pump();
     },
-    [dispatch],
+    [pump],
   );
 
   useEffect(

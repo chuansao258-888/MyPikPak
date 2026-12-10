@@ -132,6 +132,9 @@ struct InMemoryLinkStore {
     puts: AtomicUsize,
     purges: AtomicUsize,
     clears: AtomicUsize,
+    /// THC-S14: `load` call count and the ids of the most recent load.
+    loads: AtomicUsize,
+    last_load_ids: Mutex<Vec<String>>,
 }
 
 impl InMemoryLinkStore {
@@ -157,6 +160,8 @@ impl ThumbnailLinkStore for InMemoryLinkStore {
         entry_ids: &[String],
         now_secs: u64,
     ) -> Result<Vec<StoredThumbnailLink>, DomainError> {
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        *self.last_load_ids.lock().unwrap() = entry_ids.to_vec();
         Ok(entry_ids
             .iter()
             .filter_map(|id| {
@@ -1246,5 +1251,184 @@ async fn thl_s10_list_empty_link_never_clobbers_or_negates() {
         drive.harvested_thumbnail_for_test("good"),
         None,
         "a list's empty link never enters memory"
+    );
+}
+
+// --- THC-S14: direct load link answers (plan thumb-scroll-latency S14) -----
+
+/// THC-S14 (PR-1/PR-2): `known_links` answers from memory first, then ONE
+/// persisted store load for the rest, and never asks the network: no batchGet,
+/// no DRV-05, no CDN call.
+#[tokio::test]
+async fn thl_s14_known_links_memory_then_store_never_batchget() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    store.seed(ACCT, "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
+    // The user-facing list page puts f1 in memory (THC-S8 D8b).
+    api.push(json!({ "files": [image_file("f1", "https://cdn.invalid/f1?expire=2000")], "next_page_token": "" }));
+    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+    let api_before = api.requests().len();
+
+    let known = drive
+        .known_links(
+            &acct,
+            &[
+                EntryId("f1".into()),
+                EntryId("f2".into()),
+                EntryId("f3".into()),
+            ],
+            ThumbnailSize::Grid,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        api.requests().len(),
+        api_before,
+        "known_links answers without any API call (never DRV-05)"
+    );
+    let ids: Vec<String> = known.iter().map(|(id, _)| id.0.clone()).collect();
+    assert_eq!(ids, vec!["f1".to_owned(), "f2".to_owned()]);
+    // f1 answered from memory: the ONE store load carried only the misses.
+    assert_eq!(
+        store.loads.load(Ordering::SeqCst),
+        1,
+        "one store load per call"
+    );
+    assert_eq!(
+        *store.last_load_ids.lock().unwrap(),
+        vec!["f2".to_owned(), "f3".to_owned()],
+        "memory-known ids never reach the store"
+    );
+    assert_eq!(known[0].1.expose(), "https://cdn.invalid/f1?expire=2000");
+}
+
+/// THC-S14 (PR-2): `known_links` skips empty (negative) links and links that
+/// are not valid for at least 60 more seconds.
+#[tokio::test]
+async fn thl_s14_known_links_skips_empty_and_expiring() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    // A negative row and a row expiring within the 60 s margin stay out.
+    store.seed(ACCT, "neg", "", 4_600);
+    store.seed(ACCT, "soon", "https://cdn.invalid/soon?expire=1059", 1_059);
+    store.seed(ACCT, "good", "https://cdn.invalid/good?expire=1061", 1_061);
+    // A memory link inside the margin (NOW=1000, margin 60 → 1059 is 59 s) is
+    // skipped and — with no store row — absent from the answer.
+    api.push(json!({ "files": [image_file("mem-soon", "https://cdn.invalid/mem?expire=1059")], "next_page_token": "" }));
+    let drive = drive(&api).with_link_store(Some(store as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+
+    let known = drive
+        .known_links(
+            &acct,
+            &[
+                EntryId("neg".into()),
+                EntryId("soon".into()),
+                EntryId("good".into()),
+                EntryId("mem-soon".into()),
+            ],
+            ThumbnailSize::Grid,
+        )
+        .await
+        .unwrap();
+    let ids: Vec<String> = known.iter().map(|(id, _)| id.0.clone()).collect();
+    assert_eq!(
+        ids,
+        vec!["good".to_owned()],
+        "only a link valid >= 60 s answers"
+    );
+}
+
+/// THL-S14 (PR-2): at remember time a harvested URL without a parseable
+/// `expire=` is stamped `now + DEFAULT_LINK_TTL_SECS`, so the memory link
+/// carries a computable expiry (the old `None`-means-forever was the bug the
+/// adversarial review upheld).
+#[tokio::test]
+async fn thl_s14_memory_link_without_expire_gets_default_ttl() {
+    let api = Arc::new(RecordingApi::default());
+    // No parseable expire= on this signed URL (has_expire=0 live class).
+    api.push(json!({ "files": [image_file("f1", "https://cdn.invalid/f1?sig=abc")], "next_page_token": "" }));
+    let drive = drive(&api);
+    let acct = AccountScope::from(ACCT);
+    drive
+        .list_directory(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("f1"),
+        Some(Some("2800".to_owned())),
+        "remember stamped NOW(1000) + 1800"
+    );
+    let known = drive
+        .known_links(&acct, &[EntryId("f1".into())], ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(known.len(), 1, "a freshly stamped link is direct-eligible");
+}
+
+/// THC-S14 (PR-4, plan test `thc_s14_retry_retires_the_issued_link`):
+/// `report_dead_link` invalidates the memory link and runs the S8b CONDITIONAL
+/// retire — the row expires only while it still holds exactly that URL, so a
+/// row re-signed in the meantime is never clobbered.
+#[tokio::test]
+async fn thc_s14_retry_retires_the_issued_link() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    store.seed(ACCT, "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
+    store.seed(ACCT, "f3", "https://cdn.invalid/f3?sig=v2", 4_600);
+    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    // Memory gets f2's link through the store load of a known_links call.
+    let known = drive
+        .known_links(&acct, &[EntryId("f2".into())], ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(known.len(), 1);
+
+    let dead = mypikpak_domain::settings::SecretText::new("https://cdn.invalid/f2?expire=4600");
+    drive
+        .report_dead_link(&acct, &EntryId("f2".into()), &dead)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("f2"),
+        None,
+        "the memory link is invalidated"
+    );
+    // The retire is a background writer job: wait for it to land.
+    wait_for("the conditional retire to land", || {
+        store
+            .rows
+            .lock()
+            .unwrap()
+            .get(&(ACCT.to_owned(), "f2".to_owned()))
+            .is_some_and(|row| row.expires_at <= NOW)
+    })
+    .await;
+    let known = drive
+        .known_links(&acct, &[EntryId("f2".into())], ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert!(known.is_empty(), "the retired row is not replayed");
+    // A row that no longer holds the dead URL survives untouched.
+    let known = drive
+        .known_links(&acct, &[EntryId("f3".into())], ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(known.len(), 1, "an unrelated row is never clobbered");
+    assert_eq!(
+        api.requests().len(),
+        0,
+        "no network for report or known links"
     );
 }

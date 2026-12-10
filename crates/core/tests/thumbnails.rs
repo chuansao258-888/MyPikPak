@@ -46,6 +46,24 @@ struct CountingRemote {
 }
 
 impl ThumbnailContentRemote for CountingRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn refresh_thumbnail_links<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -570,6 +588,24 @@ async fn wait_for_disk_write(
 struct FailingRemote;
 
 impl ThumbnailContentRemote for FailingRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -589,6 +625,24 @@ struct GatedRemote {
 }
 
 impl ThumbnailContentRemote for GatedRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -1037,6 +1091,24 @@ struct PrepareProbe {
 }
 
 impl ThumbnailContentRemote for PrepareProbe {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -1414,6 +1486,24 @@ impl ChunkedPrepareProbe {
 }
 
 impl ThumbnailContentRemote for ChunkedPrepareProbe {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,
@@ -1667,6 +1757,24 @@ struct SizedRemote {
 }
 
 impl ThumbnailContentRemote for SizedRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -1808,6 +1916,24 @@ async fn thl_warm_dedup_and_cancel() {
         release: Notify,
     }
     impl ThumbnailContentRemote for WarmProbe {
+        fn known_links<'a>(
+            &'a self,
+            _account: &'a AccountScope,
+            _entry_ids: &'a [EntryId],
+            _size: ThumbnailSize,
+        ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
+        fn report_dead_link<'a>(
+            &'a self,
+            _account: &'a AccountScope,
+            _entry_id: &'a EntryId,
+            _dead_url: &'a mypikpak_domain::settings::SecretText,
+        ) -> DriveFuture<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+
         fn thumbnail_bytes<'a>(
             &'a self,
             _account: &'a AccountScope,

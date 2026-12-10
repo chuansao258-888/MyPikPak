@@ -137,6 +137,32 @@ const FAKE_THUMB_PNG: &[u8] = &[
 ];
 
 impl mypikpak_core::drive::ThumbnailContentRemote for FakeDrive {
+    /// THC-S14 (PR-6): the offline harness has no signed CDN links, so the
+    /// direct path stays empty and every tile rides the byte path.
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [mypikpak_domain::drive::EntryId],
+        _size: mypikpak_core::thumbnails::ThumbnailSize,
+    ) -> DriveFuture<
+        'a,
+        Vec<(
+            mypikpak_domain::drive::EntryId,
+            mypikpak_domain::settings::SecretText,
+        )>,
+    > {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a mypikpak_domain::drive::EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         account: &'a AccountScope,

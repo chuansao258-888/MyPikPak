@@ -1,5 +1,6 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
+    fmt,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -8,7 +9,8 @@ use std::{
 };
 
 use mypikpak_domain::{
-    drive::EntryId, error::DomainError, session::AccountScope, time::parse_rfc3339_utc_ms,
+    drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText,
+    time::parse_rfc3339_utc_ms,
 };
 use tokio::sync::{Notify, Semaphore, oneshot, watch};
 
@@ -39,6 +41,80 @@ pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
 /// before falling back to the provider's own single-id self-refresh.
 const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);
 
+/// THC-S14 (PR-1): total budget for the bounded local reads of
+/// `classify_direct_sized`; ids not classified within it are served by the
+/// normal handle path (Remote).
+const DIRECT_CLASSIFY_BUDGET_MS: u64 = 30;
+/// THC-S14 (PR-3b): ≥ 8 retry entries per account within 30 s pause direct
+/// load for that account for 5 min.
+const DIRECT_BREAKER_THRESHOLD: usize = 8;
+const DIRECT_BREAKER_WINDOW: Duration = Duration::from_secs(30);
+const DIRECT_BREAKER_PAUSE: Duration = Duration::from_secs(300);
+
+/// THC-S14 (PR-5): a signed grid CDN link travelling core→desktop. `Debug` and
+/// `Display` print `<redacted>`; only the handles-DTO edge may call
+/// [`Self::expose`] (amended THC-B08: the URL never enters a log, error or
+/// export).
+pub struct DirectThumbnailUrl(SecretText);
+
+impl DirectThumbnailUrl {
+    pub fn new(url: SecretText) -> Self {
+        Self(url)
+    }
+
+    /// The raw signed URL. Call sites: the handles DTO edge only.
+    pub fn expose(&self) -> &str {
+        self.0.expose()
+    }
+}
+
+impl Clone for DirectThumbnailUrl {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl PartialEq for DirectThumbnailUrl {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.expose() == other.0.expose()
+    }
+}
+
+impl Eq for DirectThumbnailUrl {}
+
+impl fmt::Debug for DirectThumbnailUrl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+impl fmt::Display for DirectThumbnailUrl {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+/// THC-S14: what `classify_direct_sized` decided for one grid entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DirectChoice {
+    /// Bytes already in the memory/disk thumbnail cache → handle (local).
+    Cached,
+    /// A known CDN link valid ≥ 60 s → the `<img>` loads it directly.
+    Direct(DirectThumbnailUrl),
+    /// Today's path: handle + background prepare.
+    Remote,
+}
+
+/// THC-S14: one entry of a grid handles request.
+#[derive(Clone, Debug)]
+pub struct DirectItem {
+    pub entry_id: EntryId,
+    pub modified_at: Option<String>,
+    /// The UI's single retry after `img.onerror` (PR-3/PR-4): always Remote,
+    /// and it feeds the retry breaker.
+    pub retry: bool,
+}
+
 /// One live background prepare: `(ticket, misses)`. The receiver carries
 /// `None` until phase 1 (mem+disk probe) published the miss set, and yields
 /// `Err(_)` (sender dropped) once the whole prepare settled.
@@ -49,6 +125,14 @@ const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);
 type PrepareMisses = Arc<Mutex<HashSet<String>>>;
 type PrepareTicket = (u64, watch::Receiver<Option<PrepareMisses>>);
 type PrepareRegistry = Mutex<HashMap<(AccountScope, String, ThumbnailSize), PrepareTicket>>;
+
+/// THC-S14 (PR-3b): per-account retry breaker. `events` holds the retry
+/// arrival instants inside the window; `paused_until` blocks Direct while set.
+#[derive(Default)]
+struct DirectBreaker {
+    events: VecDeque<tokio::time::Instant>,
+    paused_until: Option<tokio::time::Instant>,
+}
 
 /// Persistent account-scoped thumbnail cache port (implemented in desktop/platform).
 /// COL-3g-4: the rendition size is part of every cache key.
@@ -281,6 +365,9 @@ pub struct ThumbnailService {
     /// THC-S7: (account, parent) pairs with a folder link warm in flight; the
     /// dedup registry for the fire-and-forget spawn (retired on completion).
     active_folder_warms: Mutex<HashSet<(AccountScope, String)>>,
+    /// THC-S14 (PR-3b): per-account direct-load retry breakers (PR-9: keyed
+    /// by the committed account scope, never the session id).
+    direct_breakers: Mutex<HashMap<AccountScope, DirectBreaker>>,
 }
 
 impl ThumbnailService {
@@ -324,6 +411,7 @@ impl ThumbnailService {
             link_store: None,
             diag: None,
             active_folder_warms: Mutex::new(HashSet::new()),
+            direct_breakers: Mutex::new(HashMap::new()),
         }
     }
 
@@ -424,28 +512,12 @@ impl ThumbnailService {
         // THC-B09a: memory is probed synchronously; the disk probe for the
         // remaining candidates runs as one batch on a blocking worker inside
         // the prepare task.
-        let mut candidates: Vec<(EntryId, Option<String>)> = Vec::new();
-        {
-            // The guard must end its lexical scope before any await
-            // (clippy `await_holding_lock` is lexical).
-            let mut mem_cache = self.mem_cache.lock().unwrap();
-            for (entry_id, modified_at) in items {
-                if entry_id.0.trim().is_empty() {
-                    continue;
-                }
-                let modified_key = normalize_modified_at(modified_at.as_deref());
-                let key = CacheKey {
-                    account_id: account.clone(),
-                    entry_id: entry_id.0.clone(),
-                    modified_at: modified_key.clone(),
-                    size,
-                };
-                if mem_cache.get(&key).is_some() {
-                    continue;
-                }
-                candidates.push((entry_id.clone(), modified_key));
-            }
-        }
+        let pairs: Vec<(String, Option<String>)> = items
+            .iter()
+            .filter(|(entry_id, _)| !entry_id.0.trim().is_empty())
+            .map(|(entry_id, modified_at)| (entry_id.0.clone(), modified_at.clone()))
+            .collect();
+        let candidates = Self::probe_memory_misses(&self.mem_cache, &account, &pairs, size);
         if candidates.is_empty() {
             return Ok(account);
         }
@@ -454,15 +526,15 @@ impl ThumbnailService {
         let mut own: Vec<(String, Option<String>)> = Vec::with_capacity(candidates.len());
         {
             let mut prepares = self.link_prepares.lock().unwrap();
-            for (entry_id, modified_key) in candidates {
-                let key = (account.clone(), entry_id.0.clone(), size);
+            for (entry_id, modified_at) in candidates {
+                let key = (account.clone(), entry_id.clone(), size);
                 // R2: an overlapping prepare already owns this id; the fetch
                 // waits on the first ticket instead of stacking a second one.
                 if prepares.contains_key(&key) {
                     continue;
                 }
                 prepares.insert(key, (ticket, rx.clone()));
-                own.push((entry_id.0, modified_key));
+                own.push((entry_id, normalize_modified_at(modified_at.as_deref())));
             }
         }
         if own.is_empty() {
@@ -489,44 +561,14 @@ impl ThumbnailService {
             let probed = tokio::time::Instant::now();
             // Phase 1: re-probe memory (a fetch may have filled entries since
             // registration), then one batched blocking disk probe.
-            let live: Vec<(String, Option<String>)> = {
-                let mut mem_cache = mem_cache.lock().unwrap();
-                own.into_iter()
-                    .filter(|(entry_id, modified_key)| {
-                        mem_cache
-                            .get(&CacheKey {
-                                account_id: account_id.clone(),
-                                entry_id: entry_id.clone(),
-                                modified_at: modified_key.clone(),
-                                size,
-                            })
-                            .is_none()
-                    })
-                    .collect()
-            };
+            let live = Self::probe_memory_misses(&mem_cache, &account_id, &own, size);
             let misses: Vec<String> = match disk.as_ref().map(Arc::clone) {
-                Some(disk) => {
-                    let account_probe = account_id.clone();
-                    let all: Vec<String> = live.iter().map(|(id, _)| id.clone()).collect();
-                    // A failed blocking probe proves nothing about the cache,
-                    // so every candidate is treated as a miss.
-                    tokio::task::spawn_blocking(move || {
-                        live.into_iter()
-                            .filter(|(entry_id, modified_key)| {
-                                !disk.contains(
-                                    &account_probe,
-                                    entry_id,
-                                    modified_key.as_deref(),
-                                    size,
-                                )
-                            })
-                            .map(|(entry_id, _)| entry_id)
-                            .collect()
-                    })
+                Some(disk) => Self::probe_disk_misses(disk, account_id.clone(), live, size)
                     .await
-                    .unwrap_or(all)
-                }
-                None => live.iter().map(|(id, _)| id.clone()).collect(),
+                    .into_iter()
+                    .map(|(entry_id, _)| entry_id)
+                    .collect(),
+                None => live.into_iter().map(|(entry_id, _)| entry_id).collect(),
             };
             let probe_ms = probed.elapsed().as_millis();
             let miss_set: PrepareMisses = Arc::new(Mutex::new(misses.iter().cloned().collect()));
@@ -593,6 +635,248 @@ impl ThumbnailService {
             }
         });
         Ok(account)
+    }
+
+    /// The memory half of the local-bytes probe (THC-B09a): returns the
+    /// candidates whose bytes are NOT in the memory LRU. Shared by
+    /// `prepare_batch_sized` and `classify_direct_sized` (THC-S14, PR-1) so
+    /// the two paths can never diverge.
+    fn probe_memory_misses(
+        mem_cache: &Mutex<MemLruCache>,
+        account: &AccountScope,
+        candidates: &[(String, Option<String>)],
+        size: ThumbnailSize,
+    ) -> Vec<(String, Option<String>)> {
+        let mut mem_cache = mem_cache.lock().unwrap();
+        candidates
+            .iter()
+            .filter(|(entry_id, modified_at)| {
+                mem_cache
+                    .get(&CacheKey {
+                        account_id: account.clone(),
+                        entry_id: entry_id.clone(),
+                        modified_at: normalize_modified_at(modified_at.as_deref()),
+                        size,
+                    })
+                    .is_none()
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// The disk half of the local-bytes probe: ONE batched blocking `contains`
+    /// (THC-B09a). A failed blocking probe proves nothing about the cache, so
+    /// every candidate is then treated as a miss.
+    async fn probe_disk_misses(
+        disk: Arc<dyn ThumbnailCacheStore>,
+        account: AccountScope,
+        candidates: Vec<(String, Option<String>)>,
+        size: ThumbnailSize,
+    ) -> Vec<(String, Option<String>)> {
+        let all = candidates.clone();
+        tokio::task::spawn_blocking(move || {
+            candidates
+                .into_iter()
+                .filter(|(entry_id, modified_at)| {
+                    // The disk cache is keyed by the normalised modified time
+                    // (as the memory probe and the fetch path use); callers
+                    // may pass raw or already-normalised values (idempotent).
+                    let modified_key = normalize_modified_at(modified_at.as_deref());
+                    !disk.contains(&account, entry_id, modified_key.as_deref(), size)
+                })
+                .collect()
+        })
+        .await
+        .unwrap_or(all)
+    }
+
+    /// THC-S14 (PR-1/PR-3b/PR-9): classify a grid handles request into
+    /// Cached (our bytes) / Direct (a known valid CDN link) / Remote (today's
+    /// path). Runs only bounded local reads — the memory probe, one batched
+    /// disk probe and ONE provider `known_links` (which itself is memory plus
+    /// at most one read-pool store load) — inside a total
+    /// `DIRECT_CLASSIFY_BUDGET_MS`; ids not classified in time are Remote.
+    /// Never DRV-05, never the writer. `retry` entries are always Remote (the
+    /// caller reports their issued link dead) and feed the per-account
+    /// breaker; while the breaker is paused nothing is classified Direct.
+    pub async fn classify_direct_sized(
+        &self,
+        expected_session_id: &str,
+        items: &[DirectItem],
+        size: ThumbnailSize,
+    ) -> Result<(AccountScope, Vec<DirectChoice>), DomainError> {
+        self.capability.require_enabled(LIST_OPERATION)?;
+        let account =
+            self.session
+                .with_committed_account(expected_session_id, None, |_, account| {
+                    Ok(AccountScope::from(account))
+                })?;
+        let started = tokio::time::Instant::now();
+        let deadline = started + Duration::from_millis(DIRECT_CLASSIFY_BUDGET_MS);
+        // Every id starts on today's path; each stage can only improve it.
+        let mut choices = vec![DirectChoice::Remote; items.len()];
+        let paused =
+            self.note_direct_retries(&account, items.iter().filter(|item| item.retry).count());
+        // PR-9: the probe and the link lookup key by the committed account.
+        // Retry entries never probe or go Direct (THC-S14: retry → handle).
+        let probe: Vec<(usize, String, Option<String>)> = items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| !item.retry && !item.entry_id.0.trim().is_empty())
+            .map(|(index, item)| (index, item.entry_id.0.clone(), item.modified_at.clone()))
+            .collect();
+        let pairs: Vec<(String, Option<String>)> = probe
+            .iter()
+            .map(|(_, entry_id, modified_at)| (entry_id.clone(), modified_at.clone()))
+            .collect();
+        let mem_misses = Self::probe_memory_misses(&self.mem_cache, &account, &pairs, size);
+        let mem_miss_ids: HashSet<&str> = mem_misses.iter().map(|(id, _)| id.as_str()).collect();
+        for (index, entry_id, _) in &probe {
+            if !mem_miss_ids.contains(entry_id.as_str()) {
+                choices[*index] = DirectChoice::Cached;
+            }
+        }
+        let mut disk_misses = mem_misses.clone();
+        if !mem_misses.is_empty()
+            && let Some(disk) = self.disk_cache.as_ref().map(Arc::clone)
+        {
+            let remaining = deadline
+                .checked_duration_since(tokio::time::Instant::now())
+                .unwrap_or(Duration::ZERO);
+            if remaining.is_zero() {
+                return Ok((account, choices));
+            }
+            disk_misses = match tokio::time::timeout(
+                remaining,
+                Self::probe_disk_misses(disk, account.clone(), mem_misses.clone(), size),
+            )
+            .await
+            {
+                Ok(misses) => misses,
+                // Over budget: the unclassified ids stay Remote (PR-1).
+                Err(_) => return Ok((account, choices)),
+            };
+        }
+        let disk_miss_ids: HashSet<&str> = disk_misses.iter().map(|(id, _)| id.as_str()).collect();
+        for (index, entry_id, _) in &probe {
+            if mem_miss_ids.contains(entry_id.as_str())
+                && !disk_miss_ids.contains(entry_id.as_str())
+            {
+                choices[*index] = DirectChoice::Cached;
+            }
+        }
+        // Direct is a grid-rendition path only; a paused breaker never issues
+        // one (PR-3b).
+        if size != ThumbnailSize::Grid || paused {
+            return Ok((account, choices));
+        }
+        let Some(remote) = self.remote.as_ref().map(Arc::clone) else {
+            return Ok((account, choices));
+        };
+        let rest: Vec<(usize, EntryId)> = probe
+            .iter()
+            .filter(|(_, entry_id, _)| disk_miss_ids.contains(entry_id.as_str()))
+            .map(|(index, entry_id, _)| (*index, EntryId(entry_id.clone())))
+            .collect();
+        if rest.is_empty() {
+            return Ok((account, choices));
+        }
+        let remaining = deadline
+            .checked_duration_since(tokio::time::Instant::now())
+            .unwrap_or(Duration::ZERO);
+        if remaining.is_zero() {
+            return Ok((account, choices));
+        }
+        let ids: Vec<EntryId> = rest.iter().map(|(_, id)| id.clone()).collect();
+        let known =
+            match tokio::time::timeout(remaining, remote.known_links(&account, &ids, size)).await {
+                Ok(Ok(known)) => known,
+                // Over budget or a failed lookup: the unclassified ids stay
+                // Remote (PR-1) — the handle path self-refreshes them.
+                _ => return Ok((account, choices)),
+            };
+        let mut by_id: HashMap<String, DirectThumbnailUrl> = known
+            .into_iter()
+            .map(|(id, url)| (id.0, DirectThumbnailUrl::new(url)))
+            .collect();
+        for (index, entry_id) in &rest {
+            if let Some(url) = by_id.remove(&entry_id.0) {
+                choices[*index] = DirectChoice::Direct(url);
+            }
+        }
+        Ok((account, choices))
+    }
+
+    /// THC-S14 (PR-3b): count this send's retry entries for the account and
+    /// report whether direct load is currently paused. Crossing the threshold
+    /// logs one counters-only diag line (never an id or URL).
+    fn note_direct_retries(&self, account: &AccountScope, retries: usize) -> bool {
+        let now = tokio::time::Instant::now();
+        let mut paused = false;
+        let mut fired: Option<usize> = None;
+        {
+            let mut breakers = self.direct_breakers.lock().unwrap();
+            let breaker = breakers.entry(account.clone()).or_default();
+            if let Some(until) = breaker.paused_until {
+                if now < until {
+                    paused = true;
+                } else {
+                    breaker.paused_until = None;
+                    breaker.events.clear();
+                }
+            }
+            if retries > 0 {
+                breaker.events.extend(std::iter::repeat_n(now, retries));
+                while breaker
+                    .events
+                    .front()
+                    .is_some_and(|at| now.saturating_duration_since(*at) > DIRECT_BREAKER_WINDOW)
+                {
+                    breaker.events.pop_front();
+                }
+                if !paused && breaker.events.len() >= DIRECT_BREAKER_THRESHOLD {
+                    breaker.paused_until = Some(now + DIRECT_BREAKER_PAUSE);
+                    fired = Some(breaker.events.len());
+                    paused = true;
+                }
+            }
+        }
+        if let Some(failures) = fired
+            && let Some(sink) = &self.diag
+        {
+            sink(format!("thumb direct_paused failures={failures}"));
+        }
+        paused
+    }
+
+    /// THC-S14 (PR-4): hand the provider a direct link the page reported dead
+    /// (the tile's one retry): memory link invalidated, persisted row
+    /// conditionally retired. The URL is a match key and never logged.
+    pub async fn report_dead_link(
+        &self,
+        account: &AccountScope,
+        entry_id: &EntryId,
+        dead_url: SecretText,
+    ) -> Result<(), DomainError> {
+        match self.remote.as_ref() {
+            Some(remote) => remote.report_dead_link(account, entry_id, &dead_url).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Test hook: whether a background prepare ticket currently owns this id.
+    #[doc(hidden)]
+    pub fn has_prepare_ticket_for_test(
+        &self,
+        account: &AccountScope,
+        entry_id: &str,
+        size: ThumbnailSize,
+    ) -> bool {
+        self.link_prepares.lock().unwrap().contains_key(&(
+            account.clone(),
+            entry_id.to_owned(),
+            size,
+        ))
     }
 
     /// Session-fenced variant of `fetch_thumbnail` for desktop protocol handlers.

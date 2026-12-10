@@ -9,7 +9,9 @@ use mypikpak_core::{
     search::SearchIndexSource,
     thumbnails::{ThumbnailCancelToken, ThumbnailSize},
 };
-use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
+use mypikpak_domain::{
+    drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText as DomainSecret,
+};
 
 use crate::ops::download::expired_status;
 use crate::ops::drive_read::{HarvestSource, OP_BATCH_GET, PikPakDrive};
@@ -77,19 +79,26 @@ fn thumbnail_budget(size: ThumbnailSize) -> u64 {
 }
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
+    /// THC-S14: `known_links` answers only links still valid for this many
+    /// seconds (direct `<img>` loads must not race the CDN's own expiry).
+    const DIRECT_LINK_MARGIN_SECS: u64 = 60;
+
     /// Validity check for one id against an already-locked cache (PR-4:
-    /// multi-key reads run under one caller-held guard).
+    /// multi-key reads run under one caller-held guard). A link is valid
+    /// while its expiry is past `now + margin_secs`; a missing or
+    /// unparseable expiry counts as valid (the fetch path self-refreshes).
     fn cached_valid_url(
         cache: &LinkCache,
         account: &AccountScope,
         entry_id: &str,
         size: ThumbnailSize,
         now: u64,
+        margin_secs: u64,
     ) -> Option<SecretText> {
         let link = cache.get(&(account.clone(), entry_id.to_owned(), size))?;
         if let Some(exp) = link.expires_at.as_deref()
             && let Ok(exp_sec) = exp.parse::<u64>()
-            && exp_sec <= now.saturating_add(EXPIRY_SKEW_SECS)
+            && exp_sec <= now.saturating_add(margin_secs)
         {
             return None;
         }
@@ -104,7 +113,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     ) -> Option<SecretText> {
         let now = self.clock.now_secs();
         let cache = self.thumbnail_links.lock().unwrap();
-        Self::cached_valid_url(&cache, account, entry_id, size, now)
+        Self::cached_valid_url(&cache, account, entry_id, size, now, EXPIRY_SKEW_SECS)
     }
 
     fn invalidate_thumbnail_url(
@@ -303,7 +312,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         {
             let cache = self.thumbnail_links.lock().unwrap();
             for id in &missing {
-                if let Some(url) = Self::cached_valid_url(&cache, account, &id.0, size, now) {
+                if let Some(url) =
+                    Self::cached_valid_url(&cache, account, &id.0, size, now, EXPIRY_SKEW_SECS)
+                {
                     resolved.insert(id.0.clone(), url);
                 }
             }
@@ -547,6 +558,95 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
             )
             .await
             .map(|_| ())
+        })
+    }
+
+    /// THC-S14 (PR-2/PR-9): the links this provider already knows for the
+    /// requested grid ids — memory under one lock (PR-4), then ONE persisted
+    /// store load on the read pool for the rest. Never DRV-05, never the
+    /// writer. Only non-empty links still valid for ≥ 60 s come back; store
+    /// hits are seeded into memory like the refresh does. Large renditions
+    /// have no direct path (empty answer).
+    fn known_links<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, DomainSecret)>> {
+        Box::pin(async move {
+            if size != ThumbnailSize::Grid {
+                return Ok(Vec::new());
+            }
+            let now = self.clock.now_secs();
+            let margin = Self::DIRECT_LINK_MARGIN_SECS;
+            let mut known: Vec<(EntryId, DomainSecret)> = Vec::new();
+            let mut rest: Vec<EntryId> = Vec::new();
+            {
+                let cache = self.thumbnail_links.lock().unwrap();
+                for id in entry_ids {
+                    if id.0.trim().is_empty() {
+                        continue;
+                    }
+                    match Self::cached_valid_url(&cache, account, &id.0, size, now, margin) {
+                        // A known NEGATIVE (empty link) is never direct, and
+                        // the store row is the same negative: skip the id.
+                        Some(url) if url.expose().is_empty() => {}
+                        Some(url) => {
+                            known.push((id.clone(), DomainSecret::new(url.expose().to_owned())))
+                        }
+                        None => rest.push(id.clone()),
+                    }
+                }
+            }
+            if !rest.is_empty()
+                && let Some(store) = self.link_store.as_ref().map(Arc::clone)
+            {
+                let ids: Vec<String> = rest.iter().map(|id| id.0.clone()).collect();
+                let account_id = account.clone();
+                let load_now = now.saturating_add(margin);
+                if let Ok(Ok(rows)) =
+                    tokio::task::spawn_blocking(move || store.load(&account_id, &ids, load_now))
+                        .await
+                {
+                    {
+                        let mut cache = self.thumbnail_links.lock().unwrap();
+                        for row in &rows {
+                            self.remember_link(
+                                &mut cache,
+                                account,
+                                &row.entry_id,
+                                &row.url,
+                                Some(row.expires_at.to_string()),
+                                ThumbnailSize::Grid,
+                            );
+                        }
+                    }
+                    for row in rows {
+                        if row.url.is_empty() {
+                            continue;
+                        }
+                        known.push((EntryId(row.entry_id), DomainSecret::new(row.url)));
+                    }
+                }
+            }
+            Ok(known)
+        })
+    }
+
+    /// THC-S14 (PR-4): the host reports an issued direct link as dead (the
+    /// tile's one retry): drop the memory link and run the S8b conditional
+    /// retire, so the persisted row expires only while it still holds exactly
+    /// this URL. The dead URL is a match key; it never enters a log (THC-B08).
+    fn report_dead_link<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_id: &'a EntryId,
+        dead_url: &'a DomainSecret,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move {
+            self.invalidate_thumbnail_url(account, &entry_id.0, ThumbnailSize::Grid);
+            self.retire_stored_link(account, entry_id, ThumbnailSize::Grid, dead_url.expose());
+            Ok(())
         })
     }
 

@@ -62,18 +62,28 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
     input: DriveThumbnailHandlesInputDto,
 ) -> Result<Vec<DriveThumbnailHandleDto>, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
+    issue_thumbnail_handles(&state, window.label(), &input).await
+}
+
+/// THC-S14: for the grid rendition each entry is classified first (memory or
+/// disk bytes → handle; a known valid CDN link → the page loads it directly;
+/// else today's handle path), so a Direct tile gets no handle, no prepare
+/// ticket and no Rust byte fetch. `retry: true` entries get a handle and
+/// report the link the host issued for them as dead (PR-4). The large
+/// rendition keeps the pre-S14 path unchanged. The signed URL is exposed only
+/// at the DTO edge (amended THC-B08) and never in a log line.
+pub async fn issue_thumbnail_handles(
+    state: &AppState,
+    window_label: &str,
+    input: &DriveThumbnailHandlesInputDto,
+) -> Result<Vec<DriveThumbnailHandleDto>, IpcError> {
     if !state.thumbnails.has_remote() {
         return Ok(Vec::new());
     }
     // TL-PR-9: one call registers at most 500 tickets; the excess is ignored.
     const HANDLES_MAX_ENTRIES: usize = 500;
     let dropped = input.entries.len().saturating_sub(HANDLES_MAX_ENTRIES);
-    let items: Vec<(EntryId, Option<String>)> = input
-        .entries
-        .iter()
-        .take(HANDLES_MAX_ENTRIES)
-        .map(|item| (EntryId(item.entry_id.clone()), item.modified_at.clone()))
-        .collect();
+    let taken = &input.entries[..input.entries.len().min(HANDLES_MAX_ENTRIES)];
     if dropped > 0 {
         crate::wiring::diag_log(
             crate::wiring::DiagLogLevel::Warn,
@@ -81,49 +91,150 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
             &format!("handles_capped dropped={dropped} max={HANDLES_MAX_ENTRIES}"),
         );
     }
-    let requested = items.len();
+    let requested = taken.len();
     let size = match input.size {
         Some(crate::ipc::dto::drive::DriveThumbnailSizeDto::Large) => {
             mypikpak_core::thumbnails::ThumbnailSize::Large
         }
         None => mypikpak_core::thumbnails::ThumbnailSize::Grid,
     };
-    let account = state
-        .thumbnails
-        .prepare_batch_sized(&input.expected_session_id, &items, size)
-        .await
-        .map_err(|error| {
-            crate::wiring::diag_log(
-                crate::wiring::DiagLogLevel::Warn,
-                "thumb",
-                &format!("prepare_batch_err count={requested} err={error:?}"),
-            );
-            IpcError::drive(error, DriveContext::Initial, LIST_OPERATION)
-        })?;
-    let mut out = Vec::with_capacity(items.len());
-    for (entry_id, modified_at) in items {
+    let grid = size == mypikpak_core::thumbnails::ThumbnailSize::Grid;
+    let mut choices: Vec<mypikpak_core::thumbnails::DirectChoice> = Vec::new();
+    let account = if grid {
+        let items: Vec<mypikpak_core::thumbnails::DirectItem> = taken
+            .iter()
+            .map(|item| mypikpak_core::thumbnails::DirectItem {
+                entry_id: EntryId(item.entry_id.clone()),
+                modified_at: item.modified_at.clone(),
+                retry: item.retry.unwrap_or(false),
+            })
+            .collect();
+        let (account, classified) = state
+            .thumbnails
+            .classify_direct_sized(&input.expected_session_id, &items, size)
+            .await
+            .map_err(|error| prepare_failed(error, requested))?;
+        // PR-4: a retry entry reports the direct link this host issued for it
+        // (memory link invalidated, persisted row conditionally retired).
+        for item in taken.iter().filter(|item| item.retry.unwrap_or(false)) {
+            let Some(dead) = state.thumbnail_handles.take_direct_link(
+                window_label,
+                &input.expected_session_id,
+                &item.entry_id,
+            ) else {
+                continue;
+            };
+            let _ = state
+                .thumbnails
+                .report_dead_link(&account, &EntryId(item.entry_id.clone()), dead)
+                .await;
+        }
+        choices = classified;
+        account
+    } else {
+        let items: Vec<(EntryId, Option<String>)> = taken
+            .iter()
+            .map(|item| (EntryId(item.entry_id.clone()), item.modified_at.clone()))
+            .collect();
+        prepare_batch(state, input, &items, requested, size).await?
+    };
+    // Per entry: a Direct choice answers with the signed CDN URL (remembered
+    // so a later retry can report it dead); everything else keeps a handle.
+    let mut out: Vec<Option<DriveThumbnailHandleDto>> = (0..taken.len()).map(|_| None).collect();
+    let mut handle_slots: Vec<usize> = Vec::new();
+    let mut prepare_items: Vec<(EntryId, Option<String>)> = Vec::new();
+    let mut direct = 0usize;
+    for index in 0..taken.len() {
+        let choice = if grid {
+            choices[index].clone()
+        } else {
+            mypikpak_core::thumbnails::DirectChoice::Remote
+        };
+        match choice {
+            mypikpak_core::thumbnails::DirectChoice::Direct(url) => {
+                // The DTO edge is the only exposure point (PR-5).
+                let exposed = url.expose().to_owned();
+                state.thumbnail_handles.remember_direct_link(
+                    window_label,
+                    &input.expected_session_id,
+                    &taken[index].entry_id,
+                    mypikpak_domain::settings::SecretText::new(exposed.clone()),
+                );
+                out[index] = Some(DriveThumbnailHandleDto {
+                    entry_id: taken[index].entry_id.clone(),
+                    url: exposed,
+                });
+                direct += 1;
+            }
+            mypikpak_core::thumbnails::DirectChoice::Cached => {
+                handle_slots.push(index);
+            }
+            mypikpak_core::thumbnails::DirectChoice::Remote => {
+                handle_slots.push(index);
+                prepare_items.push((
+                    EntryId(taken[index].entry_id.clone()),
+                    taken[index].modified_at.clone(),
+                ));
+            }
+        }
+    }
+    // THC-S14: the background prepare runs only for the Remote items, so a
+    // Direct tile costs no ticket and no DRV-05. (For large this is every
+    // item, exactly the pre-S14 behaviour.)
+    // The large path already ran its one prepare above.
+    if grid && !prepare_items.is_empty() {
+        prepare_batch(state, input, &prepare_items, requested, size).await?;
+    }
+    for index in handle_slots {
+        let entry_id = EntryId(taken[index].entry_id.clone());
         let cancel_token = ThumbnailCancelToken::default();
         if let Some(handle) = state.thumbnail_handles.insert_sized(
-            window.label(),
+            window_label,
             &input.expected_session_id,
             account.clone(),
             entry_id.clone(),
-            modified_at,
+            taken[index].modified_at.clone(),
             size,
             cancel_token,
         ) {
-            out.push(DriveThumbnailHandleDto {
+            out[index] = Some(DriveThumbnailHandleDto {
                 entry_id: entry_id.0,
                 url: thumb_handle_url(&handle),
             });
         }
     }
+    let issued = out.iter().filter(|slot| slot.is_some()).count();
     crate::wiring::diag_log(
         crate::wiring::DiagLogLevel::Debug,
         "thumb",
-        &format!("handles_issued requested={requested} issued={}", out.len()),
+        &format!("handles_issued requested={requested} issued={issued} direct={direct}"),
     );
-    Ok(out)
+    Ok(out.into_iter().flatten().collect())
+}
+
+/// THC-B13 error mapping kept for the background prepare (and, on the grid
+/// path, the classify that replaces its first half): counters-only diag.
+fn prepare_failed(error: mypikpak_domain::error::DomainError, requested: usize) -> IpcError {
+    crate::wiring::diag_log(
+        crate::wiring::DiagLogLevel::Warn,
+        "thumb",
+        &format!("prepare_batch_err count={requested} err={error:?}"),
+    );
+    IpcError::drive(error, DriveContext::Initial, LIST_OPERATION)
+}
+
+async fn prepare_batch(
+    state: &AppState,
+    input: &DriveThumbnailHandlesInputDto,
+    items: &[(EntryId, Option<String>)],
+    requested: usize,
+    size: mypikpak_core::thumbnails::ThumbnailSize,
+) -> Result<mypikpak_domain::session::AccountScope, IpcError> {
+    state
+        .thumbnails
+        .prepare_batch_sized(&input.expected_session_id, items, size)
+        .await
+        .map_err(|error| prepare_failed(error, requested))
 }
 
 #[tauri::command]

@@ -579,6 +579,30 @@ fn dsp_f1_logout_ipc_clears_folder_display_modes() {
         clear_links_calls: std::sync::atomic::AtomicUsize,
     }
     impl mypikpak_core::drive::ThumbnailContentRemote for LinkClearingRemote {
+        fn known_links<'a>(
+            &'a self,
+            _account: &'a mypikpak_domain::session::AccountScope,
+            _entry_ids: &'a [mypikpak_domain::drive::EntryId],
+            _size: mypikpak_core::thumbnails::ThumbnailSize,
+        ) -> mypikpak_core::drive::DriveFuture<
+            'a,
+            Vec<(
+                mypikpak_domain::drive::EntryId,
+                mypikpak_domain::settings::SecretText,
+            )>,
+        > {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
+        fn report_dead_link<'a>(
+            &'a self,
+            _account: &'a mypikpak_domain::session::AccountScope,
+            _entry_id: &'a mypikpak_domain::drive::EntryId,
+            _dead_url: &'a mypikpak_domain::settings::SecretText,
+        ) -> mypikpak_core::drive::DriveFuture<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+
         fn thumbnail_bytes<'a>(
             &'a self,
             _account: &'a mypikpak_domain::session::AccountScope,

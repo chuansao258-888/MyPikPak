@@ -152,6 +152,24 @@ struct CountingThumbnailRemote {
 }
 
 impl ThumbnailContentRemote for CountingThumbnailRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: mypikpak_core::thumbnails::ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn thumbnail_bytes<'a>(
         &'a self,
         _account: &'a AccountScope,

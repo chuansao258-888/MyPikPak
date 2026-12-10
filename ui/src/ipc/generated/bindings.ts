@@ -1399,11 +1399,23 @@ export type DriveThumbnailRequestItemDto = DriveThumbnailRequestItemDto_Serializ
 export type DriveThumbnailRequestItemDto_Deserialize = {
 	entryId: string,
 	modifiedAt?: string | null,
+	/**
+	 *  THC-S14 (PR-8): the renderer's single retry after an `img.onerror`.
+	 *  The entry skips the direct path and the host reports the link it
+	 *  issued for it as dead.
+	 */
+	retry?: boolean | null,
 };
 
 export type DriveThumbnailRequestItemDto_Serialize = {
 	entryId: string,
 	modifiedAt: string | null,
+	/**
+	 *  THC-S14 (PR-8): the renderer's single retry after an `img.onerror`.
+	 *  The entry skips the direct path and the host reports the link it
+	 *  issued for it as dead.
+	 */
+	retry: boolean | null,
 };
 
 /**  COL-3g-4: an explicit non-grid rendition for `drive_thumbnail_handles`. */

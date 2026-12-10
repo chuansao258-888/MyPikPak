@@ -137,6 +137,18 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         expires_at: Option<String>,
         size: ThumbnailSize,
     ) {
+        // THC-S14 (PR-2): every non-empty memory link carries a computable
+        // expiry — a URL without a parseable `expire=` is stamped
+        // now + DEFAULT_LINK_TTL_SECS, the same TTL the store writes. Only a
+        // negative (empty) record keeps an absent expiry.
+        let expires_at = match expires_at
+            .as_deref()
+            .and_then(|raw| raw.parse::<u64>().ok())
+        {
+            Some(_) => expires_at,
+            None if url.is_empty() => expires_at,
+            None => Some((self.clock.now_secs() + DEFAULT_LINK_TTL_SECS).to_string()),
+        };
         cache.insert(
             (account.clone(), entry_id.to_owned(), size),
             CachedThumbnailLink {
@@ -219,8 +231,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     .find_map(|part| part.strip_prefix("expire="))
                     .map(str::to_owned);
                 if let Some(cache) = cache.as_mut() {
-                    // TL-PR-8: harvested links keep `expires_at: None` in memory
-                    // when the URL carries no parseable expiry (existing behaviour).
+                    // THC-S14 (PR-2, supersedes TL-PR-8): a link without a
+                    // parseable expiry is stamped now + DEFAULT_LINK_TTL_SECS
+                    // in `remember_link`, so memory expiry is always
+                    // computable.
                     self.remember_link(cache, account, id, url, expires_raw.clone(), size);
                 }
                 if !persist || self.link_store.is_none() {
