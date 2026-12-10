@@ -203,7 +203,8 @@ test("hdr_2_collection_title_single_line", async ({ page }) => {
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("button", { name: "合集", exact: true }).click();
   const stage = page.locator(".mp-cinema-stage");
-  await stage.getByRole("button", { name: /^私人影库 .*部作品/ }).click();
+  // ca6bbf7d (v0.6.1-beta.1): overview shelf cards open on double-click; a single click selects.
+  await stage.getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
   await expect(stage.getByRole("heading", { name: "私人影库", exact: true, level: 1 })).toBeVisible();
 
   const title = stage.locator(".mp-cinema-title h1");

@@ -96,7 +96,9 @@ for (const width of [1440, 980]) {
     await expect(stage(page).getByRole("navigation", { name: "合集路径" })).toContainText("私人影库");
     await expect(stage(page).getByLabel("在合集中筛选")).toHaveCount(0);
     await expect(stage(page).getByRole("button", { name: "列表视图" })).toHaveCount(0);
-    await expect(stage(page).locator(".mp-work-cover .mp-cover-foreground")).toBeVisible();
+    // COL-3g layered a second sharp image over the hero; this asserts the base grid cover layer
+    // still paints its foreground underneath (COL-3g-3, no placeholder flash).
+    await expect(stage(page).locator(".mp-work-cover > .mp-cover-image:not(.mp-work-cover-sharp) .mp-cover-foreground")).toBeVisible();
     const workCover = await stage(page).locator(".mp-work-cover").boundingBox();
     expect(Math.abs(workCover!.width - workCover!.height * 16 / 9)).toBeLessThanOrEqual(1);
     const stageBox = await stage(page).boundingBox();
@@ -154,7 +156,9 @@ for (const variant of ["t100", "t0", "l60b24", "washi", "rt"]) {
     await expect(stage(page).locator(".mp-work-poster img").first()).toBeVisible();
     await screenshot(page, "wall", 1440, variant);
     await openPoster(page);
-    await expect(stage(page).locator(".mp-work-cover .mp-cover-foreground")).toBeVisible();
+    // The appearance variants target the base grid cover layer (the COL-3g sharp layer is
+    // covered by col3g-work-cover.spec.ts).
+    await expect(stage(page).locator(".mp-work-cover > .mp-cover-image:not(.mp-work-cover-sharp) .mp-cover-foreground")).toBeVisible();
     if (variant === "rt") await expect(stage(page).locator(".mp-work-glow")).toBeHidden();
     else await expect(stage(page).locator(".mp-work-glow")).toHaveCSS("opacity", "0.34");
     await screenshot(page, "work", 1440, variant);

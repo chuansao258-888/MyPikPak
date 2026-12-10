@@ -38,7 +38,6 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
         ? `${childNodes.length} 个子合集`
         : `${workCount} 项`;
   return <header className="mp-cinema-header">
-    {selectionSummary}
     <div className="mp-work-route-bar">
       {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}
       {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button>}
@@ -51,6 +50,8 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
     </div>
     {!workOpen && <div className="mp-cinema-title"><h1 tabIndex={-1} title={title}>{title}</h1>
       <span className="mp-cinema-meta">{meta}</span>
+      {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list. */}
+      {selectionSummary}
       {showViewToggle && <div className="mp-view-toggle mp-cinema-view-toggle mp-lit">
         <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}>海报</IconButton>
         <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}>列表</IconButton>

@@ -38,6 +38,10 @@
 .mp-work-heading h1 { font-size: 38px; margin: 4px 0 8px; }
 .mp-cinema-meta { flex: none; color: var(--color-ink-secondary); font-size: 13px; }
 .mp-cinema-title .mp-view-toggle { margin-inline-start: auto; margin-inline-end: 0; align-self: center; width: auto; }
+/* BRW-B22-R2: the selection capsule joins the title row instead of a new in-flow line, so
+   selecting never moves the list; it is 36 px and the row is already the h1's 40 px. */
+.mp-cinema-title .mp-selection-header { margin-inline-start: auto; align-self: center; }
+.mp-cinema-title .mp-selection-header + .mp-view-toggle { margin-inline-start: 0; }
 .mp-cinema-view-toggle .mp-view-toggle-btn { width: auto; min-width: 45px; padding-inline: 9px; font-size: 13px; }
 .mp-collection-local-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 0 8px; }
 .mp-cinema-stage .mp-collection-local-controls > input,

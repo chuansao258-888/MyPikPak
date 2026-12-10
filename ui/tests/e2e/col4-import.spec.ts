@@ -9,7 +9,8 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "合集", exact: true }).click();
-    await page.getByRole("button", { name: /^私人影库 合集/ }).click();
+    // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
+    await page.getByRole("button", { name: /^私人影库 合集/ }).dblclick();
     await expect(page.getByRole("heading", { name: "私人影库", exact: true })).toBeVisible();
     const headerCount = page.locator(".mp-cinema-meta");
     const countBefore = Number((await headerCount.innerText()).match(/\d+/)?.[0]);
@@ -43,7 +44,8 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "合集", exact: true }).click();
-    await page.getByRole("button", { name: /^私人影库 合集/ }).click();
+    // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
+    await page.getByRole("button", { name: /^私人影库 合集/ }).dblclick();
     await expect(page.getByRole("heading", { name: "私人影库", exact: true })).toBeVisible();
     await page.evaluate(async (importModulePath) => {
       const moduleGraph = await fetch("/main.tsx").then((response) => response.text());

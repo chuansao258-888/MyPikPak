@@ -6,7 +6,8 @@ async function openWall(page: Page, width = 1440, large = false) {
   await page.goto(`/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1${large ? "&cinemaLarge=1" : ""}`, { timeout: 12_000 });
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await page.getByRole("button", { name: "合集", exact: true }).click();
-  await page.locator(".mp-collection-overview").getByRole("button", { name: /^私人影库 .*部作品/ }).click();
+  // ca6bbf7d (v0.6.1-beta.1): overview shelf cards open on double-click; a single click selects.
+  await page.locator(".mp-collection-overview").getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 }
 
