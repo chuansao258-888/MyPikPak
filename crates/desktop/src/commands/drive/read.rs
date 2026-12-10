@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::*;
 
 #[tauri::command]
@@ -32,9 +30,6 @@ async fn drive_list_inner<R: Runtime>(
     let expected = input.expected_session_id.clone();
     let local_only = input.local_only;
     let query: mypikpak_domain::drive::DriveListQuery = input.into();
-    // THC-S7: the warm trigger needs these after the list call consumes them.
-    let warm_parent = query.parent_id.clone();
-    let warm_session = expected.clone();
     let mut page = (if local_only {
         let search = state.search.clone();
         let session = expected.clone();
@@ -65,24 +60,11 @@ async fn drive_list_inner<R: Runtime>(
             LIST_OPERATION,
         )
     })?;
-    // THC-S7: opening a folder (Initial, non-local-only) starts a fire-and-
-    // forget deep-page link warm so a fast drag hits the persisted store
-    // instead of per-tile batchGets. Deduped per (session, parent); never
-    // blocks this list response.
-    if matches!(context, DriveContext::Initial) && !local_only {
-        // The link store is partitioned by the committed account scope,
-        // NOT the session id; resolve it the same way the fetch path does.
-        if let Some(parent) = warm_parent
-            && let Ok(account) = state.session.committed_account(&warm_session)
-        {
-            let service = Arc::clone(&state.thumbnails);
-            service.spawn_folder_link_warm(
-                mypikpak_domain::session::AccountScope::from(account),
-                parent,
-                ThumbnailCancelToken::default(),
-            );
-        }
-    }
+    // THC-S12 (2026-12-10): no deep-page link warm on folder open. The
+    // open-folder reconcile already lists every page with signed links; the
+    // S7 warm listed the same folder a second time, and the doubled signing
+    // burst made the server return empty thumbnail links (live: 200-300 of
+    // 400 empty on the second folder opened).
     Ok(page)
 }
 
