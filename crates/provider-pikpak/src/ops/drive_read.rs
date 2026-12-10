@@ -29,7 +29,10 @@ use crate::wire::file::category;
 use crate::wire::{FileWire, decode_detail_wire, decode_entry};
 
 /// THC-B12: store TTL for negative records (empty link), ruling TL-R3.
-pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = 3_600;
+/// TL-R3 (amended 2026-12-10): an empty `thumbnail_link` is often transient —
+/// the same entry fetched 200 on 12-09 and harvested empty on 12-10 — so a
+/// negative record must not lock the tile out for an hour.
+pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = 300;
 /// THC-B12: store TTL for a link without a parseable `expire=` (TL-R3, TL-PR-8).
 pub(crate) const DEFAULT_LINK_TTL_SECS: u64 = 1_800;
 /// THL-A: per-account persisted-link cap; purge trims to 3/4 of it.

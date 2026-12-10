@@ -111,6 +111,7 @@ export function useDirectoryListing({
   // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
   // revalidation must run with the restore's own options once the slot frees.
   const pendingRestoreRevalidationRef = useRef<{ localOnly: boolean; silent: boolean; keepTailPages: boolean } | null>(null);
+  const queryRevalidateRef = useRef(false);
   // FE-PERF-04: raw scroll only captures the position; the snapshot clone runs
   // at most once per frame (or on unmount).
   const pendingFacetScrollRef = useRef<{ state: FilesState; top: number } | null>(null);
@@ -537,10 +538,18 @@ export function useDirectoryListing({
           foldersFirst: query.foldersFirst ?? current.query.foldersFirst,
         });
       }
+      queryRevalidateRef.current = true;
       updateFiles((prev) => changeDriveQuery(prev, query));
     },
     [displayModes, updateFiles],
   );
+
+  // The silent network half of a query change: runs once the local paint settles.
+  useEffect(() => {
+    if (state.inFlight !== null || !queryRevalidateRef.current) return;
+    queryRevalidateRef.current = false;
+    updateFiles((prev) => beginLocalRefresh(prev, { localOnly: false, silent: true, keepTailPages: true }));
+  }, [state.inFlight, updateFiles]);
 
   const handleRetryInitial = useCallback(() => {
     updateFiles((prev) => beginRetryInitial(prev));

@@ -19,7 +19,17 @@ export interface WorkCoverPorts {
   };
 }
 
-type CoverMode = "original" | "large" | "failed";
+type CoverMode = "original" | "large" | "grid" | "failed";
+
+/** COL-3g-3: original → SIZE_LARGE → grid, never up. */
+const STEP_DOWN: Record<Exclude<CoverMode, "failed">, CoverMode> = {
+  original: "large",
+  large: "grid",
+  grid: "failed",
+};
+
+const renditionSize = (mode: CoverMode): string | undefined =>
+  mode === "large" ? "large" : mode === "original" ? "original" : undefined;
 
 /**
  * COL-3g: the work-page hero shows the cover image's original bytes (image
@@ -48,38 +58,41 @@ export function useWorkCover(sessionId: string, cover: WorkCover | null | undefi
 
   useEffect(() => {
     if (!sessionId || !entryId || mode === "failed") return;
-    const rendition = mode === "large" ? "large" : "original";
+    const rendition = renditionSize(mode);
     if (thumbnailUrlCache.hasUrl(sessionId, entryId, modifiedAt, rendition)) return;
     let cancelled = false;
     const port = portsRef.current;
     const request = mode === "original"
       ? port.worksPort?.workCoverImage?.({ expectedSessionId: sessionId, entryId, modifiedAt }).then((result) => result?.url)
-      : port.drivePort.requestThumbnailHandles?.({ expectedSessionId: sessionId, entries: [{ entryId, modifiedAt }], size: "large" })
-          .then((handles) => handles.find((handle) => handle.entryId === entryId && handle.url)?.url);
+      : port.drivePort.requestThumbnailHandles?.({
+          expectedSessionId: sessionId,
+          entries: [{ entryId, modifiedAt }],
+          ...(mode === "large" ? { size: "large" as const } : {}),
+        }).then((handles) => handles.find((handle) => handle.entryId === entryId && handle.url)?.url);
     void request?.then((url) => {
       if (cancelled) return;
       if (url) thumbnailUrlCache.setUrl(sessionId, entryId, modifiedAt, url, rendition);
-      else setFallback(mode === "original" ? "large" : "failed");
+      else setFallback(STEP_DOWN[mode]);
     }).catch(() => {
-      if (!cancelled) setFallback(mode === "original" ? "large" : "failed");
+      if (!cancelled) setFallback(STEP_DOWN[mode]);
     });
     return () => { cancelled = true; };
   }, [sessionId, entryId, modifiedAt, mode, retry]);
 
   const url = entryId && mode !== "failed"
-    ? thumbnailUrlCache.getUrl(sessionId, entryId, modifiedAt, mode === "large" ? "large" : "original")
+    ? thumbnailUrlCache.getUrl(sessionId, entryId, modifiedAt, renditionSize(mode))
     : undefined;
 
-  /** COL-3g-3/R1: stale or undecodable sharp images step down large → grid, never up. */
+  /** COL-3g-3/R1: stale or undecodable sharp images step down original → large → grid, never up. */
   const onError = useCallback(() => {
     if (!entryId || mode === "failed") return;
-    thumbnailUrlCache.dropUrl(sessionId, entryId, mode);
+    thumbnailUrlCache.dropUrl(sessionId, entryId, renditionSize(mode));
     if (!refetched.current.has(mode)) {
       refetched.current.add(mode);
       setRetry((attempt) => attempt + 1);
       return;
     }
-    setFallback(mode === "original" ? "large" : "failed");
+    setFallback(STEP_DOWN[mode]);
   }, [entryId, mode, sessionId]);
 
   return { url, onError };

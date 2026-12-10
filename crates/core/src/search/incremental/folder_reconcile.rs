@@ -103,10 +103,17 @@ async fn commit_if_current(
     mutation_epoch: u64,
 ) -> Result<CommitOutcome, DomainError> {
     let parent = parent_id.map(|id| id.0.as_str());
+    let lock_started = search.monotonic_ms();
     let guard = scope_epochs.lock().await;
+    search.diag_line(format!(
+        "reconcile stage=commit_lock parent={} wait_ms={}",
+        if parent.is_none() { "root" } else { "folder" },
+        search.monotonic_ms().saturating_sub(lock_started),
+    ));
     if !guard.is_current(account, parent, epoch) {
         return Ok(CommitOutcome::SupersededScope);
     }
+    let commit_started = search.monotonic_ms();
     let committed = match search
         .reconcile_folder(account, parent_id, items, mutation_epoch)
         .await?
@@ -117,6 +124,11 @@ async fn commit_if_current(
         // did not land on the active generation) is retryable.
         ReconcileCommit::MutationStale | ReconcileCommit::NotApplied => CommitOutcome::Discarded,
     };
+    search.diag_line(format!(
+        "reconcile stage=commit_done parent={} ms={}",
+        if parent.is_none() { "root" } else { "folder" },
+        search.monotonic_ms().saturating_sub(commit_started),
+    ));
     drop(guard);
     Ok(committed)
 }
