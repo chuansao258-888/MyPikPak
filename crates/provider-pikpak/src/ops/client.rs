@@ -360,10 +360,11 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
 
     /// Batch read keeps the envelope strict but returns the rows it could not
     /// read as field-level reasons, so one bad row never loses the batch
-    /// (R59-B-F2).
+    /// (R59-B-F2). DRV-05: `thumbnail_size` is a batch parameter (COL-3g-4).
     pub(crate) async fn batch_get_rows(
         &self,
         ids: &[EntryId],
+        thumbnail_size: &str,
     ) -> Result<(Vec<FileWire>, Vec<&'static str>), DomainError> {
         if ids.is_empty() {
             return Ok((Vec::new(), Vec::new()));
@@ -372,7 +373,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         for id in ids {
             add_query(&mut query, "ids", &id.0);
         }
-        add_query(&mut query, "thumbnail_size", "SIZE_MEDIUM");
+        add_query(&mut query, "thumbnail_size", thumbnail_size);
         let response = self
             .read(request("GET", "/drive/v1/files:batchGet", query, None))
             .await?;

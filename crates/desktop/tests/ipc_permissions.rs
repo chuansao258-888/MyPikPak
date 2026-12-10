@@ -11,6 +11,8 @@ mod archive;
 mod capability;
 #[path = "ipc_permissions/cloud.rs"]
 mod cloud;
+#[path = "ipc_permissions/collections.rs"]
+mod collections;
 #[path = "ipc_permissions/drive.rs"]
 mod drive;
 #[path = "ipc_permissions/drive_write.rs"]

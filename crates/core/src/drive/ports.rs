@@ -29,6 +29,18 @@ pub trait ThumbnailContentRemote: Send + Sync {
         entry_id: &'a EntryId,
     ) -> DriveFuture<'a, Vec<u8>>;
 
+    /// COL-3g-4: fetch one rendition size. Adapters without a large rendition
+    /// keep the grid bytes; implementations must key their link caches by size.
+    fn thumbnail_bytes_sized<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_id: &'a EntryId,
+        size: crate::thumbnails::ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        let _ = size;
+        self.thumbnail_bytes(account, entry_id)
+    }
+
     /// Batch-refresh missing or expired thumbnail links (e.g. via DRV-05
     /// `files:batchGet`) before concurrent CDN byte fetches.
     fn refresh_thumbnail_links<'a>(
@@ -37,6 +49,18 @@ pub trait ThumbnailContentRemote: Send + Sync {
         _entry_ids: &'a [EntryId],
     ) -> DriveFuture<'a, ()> {
         Box::pin(async { Ok(()) })
+    }
+
+    /// COL-3g-4: DRV-05 `files:batchGet` with the requested `thumbnail_size`
+    /// (never per-file DRV-04). Size is part of the provider's link-cache key.
+    fn refresh_thumbnail_links_sized<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        size: crate::thumbnails::ThumbnailSize,
+    ) -> DriveFuture<'a, ()> {
+        let _ = size;
+        self.refresh_thumbnail_links(account, entry_ids)
     }
 
     /// THC-B12 (TL-PR-10): drop every harvested/persisted link for the

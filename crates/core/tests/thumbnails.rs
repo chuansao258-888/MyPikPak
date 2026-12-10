@@ -16,7 +16,7 @@ use mypikpak_core::{
     session::SessionService,
     thumbnails::{
         THUMBNAIL_CONCURRENCY, ThumbnailCacheStore, ThumbnailCancelToken, ThumbnailService,
-        normalize_modified_at,
+        ThumbnailSize, normalize_modified_at,
     },
 };
 use mypikpak_domain::{
@@ -87,18 +87,29 @@ impl ThumbnailContentRemote for CountingRemote {
     }
 }
 
-type CacheMap = HashMap<(String, String, Option<String>), Vec<u8>>;
+type CacheMap = HashMap<(String, String, Option<String>, ThumbnailSize), Vec<u8>>;
 
 #[derive(Default)]
 struct MemPersistentStore(Mutex<CacheMap>);
 
 impl MemPersistentStore {
     fn seed(&self, account: &str, entry: &str, modified_at: Option<&str>, bytes: &[u8]) {
+        self.seed_sized(account, entry, modified_at, ThumbnailSize::Grid, bytes);
+    }
+    fn seed_sized(
+        &self,
+        account: &str,
+        entry: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+        bytes: &[u8],
+    ) {
         self.0.lock().unwrap().insert(
             (
                 account.to_owned(),
                 entry.to_owned(),
                 modified_at.map(str::to_owned),
+                size,
             ),
             bytes.to_vec(),
         );
@@ -108,12 +119,19 @@ impl MemPersistentStore {
             account.to_owned(),
             entry.to_owned(),
             modified_at.map(str::to_owned),
+            ThumbnailSize::Grid,
         ));
     }
 }
 
 impl ThumbnailCacheStore for MemPersistentStore {
-    fn get(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> Option<Vec<u8>> {
+    fn get(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> Option<Vec<u8>> {
         self.0
             .lock()
             .unwrap()
@@ -121,22 +139,38 @@ impl ThumbnailCacheStore for MemPersistentStore {
                 account_id.to_owned(),
                 entry_id.to_owned(),
                 modified_at.map(str::to_owned),
+                size,
             ))
             .cloned()
     }
-    fn contains(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool {
+    fn contains(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> bool {
         self.0.lock().unwrap().contains_key(&(
             account_id.to_owned(),
             entry_id.to_owned(),
             modified_at.map(str::to_owned),
+            size,
         ))
     }
-    fn put(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>, bytes: &[u8]) {
+    fn put(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+        bytes: &[u8],
+    ) {
         self.0.lock().unwrap().insert(
             (
                 account_id.to_owned(),
                 entry_id.to_owned(),
                 modified_at.map(str::to_owned),
+                size,
             ),
             bytes.to_vec(),
         );
@@ -144,7 +178,7 @@ impl ThumbnailCacheStore for MemPersistentStore {
     fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
         let mut map = self.0.lock().unwrap();
         let mut freed = 0u64;
-        map.retain(|(acct, _, _), v| {
+        map.retain(|(acct, _, _, _), v| {
             if acct == account_id {
                 freed += v.len() as u64;
                 false
@@ -159,7 +193,7 @@ impl ThumbnailCacheStore for MemPersistentStore {
             .lock()
             .unwrap()
             .iter()
-            .filter(|((acct, _, _), _)| acct == account_id)
+            .filter(|((acct, _, _, _), _)| acct == account_id)
             .map(|(_, v)| v.len() as u64)
             .sum()
     }
@@ -527,7 +561,7 @@ async fn wait_for_disk_write(
     modified_at: Option<&str>,
 ) {
     wait_until("the fire-and-forget disk write", || {
-        store.contains(account, entry, modified_at)
+        store.contains(account, entry, modified_at, ThumbnailSize::Grid)
     })
     .await;
 }
@@ -681,6 +715,7 @@ impl ThreadProbeStore {
             account.to_owned(),
             entry.to_owned(),
             modified_at.map(str::to_owned),
+            ThumbnailSize::Grid,
         ))
     }
 
@@ -688,42 +723,65 @@ impl ThreadProbeStore {
         account: &str,
         entry: &str,
         modified_at: Option<&str>,
-    ) -> (String, String, Option<String>) {
+        size: ThumbnailSize,
+    ) -> (String, String, Option<String>, ThumbnailSize) {
         (
             account.to_owned(),
             entry.to_owned(),
             modified_at.map(str::to_owned),
+            size,
         )
     }
 }
 
 impl ThumbnailCacheStore for ThreadProbeStore {
-    fn get(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> Option<Vec<u8>> {
+    fn get(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> Option<Vec<u8>> {
         self.record("get");
         self.entries
             .lock()
             .unwrap()
-            .get(&Self::key(account_id, entry_id, modified_at))
+            .get(&Self::key(account_id, entry_id, modified_at, size))
             .cloned()
     }
-    fn contains(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool {
+    fn contains(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> bool {
         self.record("contains");
-        self.entries
-            .lock()
-            .unwrap()
-            .contains_key(&Self::key(account_id, entry_id, modified_at))
+        self.entries.lock().unwrap().contains_key(&Self::key(
+            account_id,
+            entry_id,
+            modified_at,
+            size,
+        ))
     }
-    fn put(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>, bytes: &[u8]) {
-        self.entries
-            .lock()
-            .unwrap()
-            .insert(Self::key(account_id, entry_id, modified_at), bytes.to_vec());
+    fn put(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+        bytes: &[u8],
+    ) {
+        self.entries.lock().unwrap().insert(
+            Self::key(account_id, entry_id, modified_at, size),
+            bytes.to_vec(),
+        );
     }
     fn clear_account(&self, account_id: &str) -> Result<u64, DomainError> {
         self.record("clear_account");
         let mut map = self.entries.lock().unwrap();
         let mut freed = 0u64;
-        map.retain(|(acct, _, _), bytes| {
+        map.retain(|(acct, _, _, _), bytes| {
             if acct == account_id {
                 freed += bytes.len() as u64;
                 false
@@ -739,7 +797,7 @@ impl ThumbnailCacheStore for ThreadProbeStore {
             .lock()
             .unwrap()
             .iter()
-            .filter(|((acct, _, _), _)| acct == account_id)
+            .filter(|((acct, _, _, _), _)| acct == account_id)
             .map(|(_, bytes)| bytes.len() as u64)
             .sum()
     }
@@ -1349,4 +1407,142 @@ async fn diag2_prepare_and_remote_fetch_emit_phase_lines() {
         .unwrap();
     assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
     assert_eq!(collected("thumb fetch ").len(), 1);
+}
+
+/// COL-3g-4: the rendition size is part of every thumbnail cache key; a
+/// SIZE_LARGE request never reads or writes the grid entries.
+#[derive(Default)]
+struct SizedRemote {
+    bytes_calls: Mutex<Vec<(&'static str, String)>>,
+    refreshes: Mutex<Vec<(&'static str, Vec<String>)>>,
+}
+
+impl ThumbnailContentRemote for SizedRemote {
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        self.thumbnail_bytes_sized(account, entry_id, ThumbnailSize::Grid)
+    }
+
+    fn thumbnail_bytes_sized<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_id: &'a EntryId,
+        size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        let tag = match size {
+            ThumbnailSize::Grid => "grid",
+            ThumbnailSize::Large => "large",
+        };
+        let entry = entry_id.0.clone();
+        Box::pin(async move {
+            self.bytes_calls.lock().unwrap().push((tag, entry.clone()));
+            Ok(format!("{tag}-{entry}").into_bytes())
+        })
+    }
+
+    fn refresh_thumbnail_links<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+    ) -> DriveFuture<'a, ()> {
+        self.refresh_thumbnail_links_sized(account, entry_ids, ThumbnailSize::Grid)
+    }
+
+    fn refresh_thumbnail_links_sized<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        size: ThumbnailSize,
+    ) -> DriveFuture<'a, ()> {
+        let tag = match size {
+            ThumbnailSize::Grid => "grid",
+            ThumbnailSize::Large => "large",
+        };
+        let ids: Vec<String> = entry_ids.iter().map(|id| id.0.clone()).collect();
+        Box::pin(async move {
+            self.refreshes.lock().unwrap().push((tag, ids));
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
+    let store = Arc::new(MemPersistentStore::default());
+    let remote = Arc::new(SizedRemote::default());
+    let (cap, session, sid) = make_session("acct-1").await;
+    let svc = ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone() as Arc<dyn ThumbnailContentRemote>),
+        Some(store.clone()),
+    );
+    let acct = AccountScope::from("acct-1");
+    let entry = EntryId("s-1".into());
+
+    let grid = svc
+        .fetch_thumbnail(&acct, &entry, Some("t1"), None)
+        .await
+        .unwrap();
+    assert_eq!(grid, b"grid-s-1");
+    let large = svc
+        .fetch_thumbnail_sized(&acct, &entry, Some("t1"), None, ThumbnailSize::Large)
+        .await
+        .unwrap();
+    assert_eq!(
+        large, b"large-s-1",
+        "a large fetch must not hit the grid memory entry"
+    );
+    wait_for_disk_write(&store, "acct-1", "s-1", Some("t1")).await;
+    wait_until("the large disk write", || {
+        ThumbnailCacheStore::contains(&*store, "acct-1", "s-1", Some("t1"), ThumbnailSize::Large)
+    })
+    .await;
+    assert_eq!(
+        store
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((_, id, _, _), _)| id == "s-1")
+            .count(),
+        2,
+        "one disk entry per rendition size"
+    );
+
+    // Both renditions are now cache hits for the same service instance.
+    let hits_before = remote.bytes_calls.lock().unwrap().len();
+    svc.fetch_thumbnail(&acct, &entry, Some("t1"), None)
+        .await
+        .unwrap();
+    svc.fetch_thumbnail_sized(&acct, &entry, Some("t1"), None, ThumbnailSize::Large)
+        .await
+        .unwrap();
+    assert_eq!(remote.bytes_calls.lock().unwrap().len(), hits_before);
+
+    // Background prepares are keyed per size as well: a live grid prepare
+    // does not absorb the large prepare for the same id.
+    svc.prepare_batch_sized(&sid, &[(EntryId("s-2".into()), None)], ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    svc.prepare_batch_sized(&sid, &[(EntryId("s-2".into()), None)], ThumbnailSize::Large)
+        .await
+        .unwrap();
+    svc.wait_prepares_idle_for_test().await;
+    let refreshes = remote.refreshes.lock().unwrap();
+    assert!(
+        refreshes
+            .iter()
+            .any(|(tag, ids)| *tag == "grid" && ids.contains(&"s-2".to_owned())),
+        "grid prepare refreshed via DRV-05: {refreshes:?}"
+    );
+    assert!(
+        refreshes
+            .iter()
+            .any(|(tag, ids)| *tag == "large" && ids.contains(&"s-2".to_owned())),
+        "large prepare refreshed independently: {refreshes:?}"
+    );
 }

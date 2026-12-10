@@ -40,6 +40,13 @@ export const commands = {
 	collectionWorkSummaries: (input: CollectionWorkSummariesInput, options?: InvokeOptions) => __TAURI_INVOKE<WorkSummaryDto_Serialize[]>("collection_work_summaries", { input }, options),
 	collectionWorkDetail: (input: CollectionWorkDetailInput, options?: InvokeOptions) => __TAURI_INVOKE<WorkDetailDto_Serialize>("collection_work_detail", { input }, options),
 	collectionSetWorkCover: (input: CollectionSetWorkCoverInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CollectionSetWorkCoverOutput_Serialize>("collection_set_work_cover", { input }, options),
+	/**
+	 *  COL-3g: the work-page hero of an image cover reads the image's ORIGINAL
+	 *  bytes through the viewer's media pipeline and returns an opaque
+	 *  window-scoped handle. No signed URL ever crosses IPC (THC-B08). Oversized
+	 *  (> 32 MiB) or undecodable originals fall back to SIZE_LARGE in core.
+	 */
+	collectionWorkCoverImage: (input: CollectionWorkCoverImageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("collection_work_cover_image", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
 	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
@@ -919,6 +926,23 @@ export type CollectionSetWorkCoverOutput_Serialize = {
 	cover: WorkCoverDto_Serialize | null,
 };
 
+/**  COL-3g-4: workspace-window cover read of an image entry's original bytes. */
+export type CollectionWorkCoverImageInput = CollectionWorkCoverImageInput_Serialize | CollectionWorkCoverImageInput_Deserialize;
+
+/**  COL-3g-4: workspace-window cover read of an image entry's original bytes. */
+export type CollectionWorkCoverImageInput_Deserialize = {
+	expectedSessionId: string,
+	entryId: string,
+	modifiedAt?: string | null,
+};
+
+/**  COL-3g-4: workspace-window cover read of an image entry's original bytes. */
+export type CollectionWorkCoverImageInput_Serialize = {
+	expectedSessionId: string,
+	entryId: string,
+	modifiedAt: string | null,
+};
+
 export type CollectionWorkDetailInput = {
 	expectedSessionId: string,
 	folderId: string,
@@ -1359,11 +1383,15 @@ export type DriveThumbnailHandlesInputDto = DriveThumbnailHandlesInputDto_Serial
 export type DriveThumbnailHandlesInputDto_Deserialize = {
 	expectedSessionId: string,
 	entries: DriveThumbnailRequestItemDto_Deserialize[],
+	/**  Omitted means the grid rendition. Size is part of every cache key. */
+	size?: DriveThumbnailSizeDto | null,
 };
 
 export type DriveThumbnailHandlesInputDto_Serialize = {
 	expectedSessionId: string,
 	entries: DriveThumbnailRequestItemDto_Serialize[],
+	/**  Omitted means the grid rendition. Size is part of every cache key. */
+	size: DriveThumbnailSizeDto | null,
 };
 
 export type DriveThumbnailRequestItemDto = DriveThumbnailRequestItemDto_Serialize | DriveThumbnailRequestItemDto_Deserialize;
@@ -1377,6 +1405,9 @@ export type DriveThumbnailRequestItemDto_Serialize = {
 	entryId: string,
 	modifiedAt: string | null,
 };
+
+/**  COL-3g-4: an explicit non-grid rendition for `drive_thumbnail_handles`. */
+export type DriveThumbnailSizeDto = "large";
 
 export type DuplicateCoverageDto = {
 	files: number,

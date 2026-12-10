@@ -82,9 +82,15 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
         );
     }
     let requested = items.len();
+    let size = match input.size {
+        Some(crate::ipc::dto::drive::DriveThumbnailSizeDto::Large) => {
+            mypikpak_core::thumbnails::ThumbnailSize::Large
+        }
+        None => mypikpak_core::thumbnails::ThumbnailSize::Grid,
+    };
     let account = state
         .thumbnails
-        .prepare_batch(&input.expected_session_id, &items)
+        .prepare_batch_sized(&input.expected_session_id, &items, size)
         .await
         .map_err(|error| {
             crate::wiring::diag_log(
@@ -97,12 +103,13 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
     let mut out = Vec::with_capacity(items.len());
     for (entry_id, modified_at) in items {
         let cancel_token = ThumbnailCancelToken::default();
-        if let Some(handle) = state.thumbnail_handles.insert(
+        if let Some(handle) = state.thumbnail_handles.insert_sized(
             window.label(),
             &input.expected_session_id,
             account.clone(),
             entry_id.clone(),
             modified_at,
+            size,
             cancel_token,
         ) {
             out.push(DriveThumbnailHandleDto {

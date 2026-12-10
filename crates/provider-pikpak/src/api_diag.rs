@@ -99,16 +99,17 @@ mod diag2_tests {
 
     /// `drain` is destructive and the ring is process-global, so the tests that
     /// read it run under one serial lock (other crate tests only record).
-    fn ring_lock() -> std::sync::MutexGuard<'static, ()> {
-        static LOCK: Mutex<()> = Mutex::new(());
-        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// A tokio guard is used because the reads awaited under it are async.
+    async fn ring_lock() -> tokio::sync::MutexGuard<'static, ()> {
+        static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        LOCK.lock().await
     }
 
     /// DIAG-2: one read records method/path/status/attempts/elapsed only — the
     /// query values and headers never reach the ring.
     #[tokio::test]
     async fn diag2_api_line_has_no_query_or_secret() {
-        let _serial = ring_lock();
+        let _serial = ring_lock().await;
         let mut request = request(
             "GET",
             "/diag2/noquery",
@@ -140,7 +141,7 @@ mod diag2_tests {
     /// back-off; the final status is the one the call returned.
     #[tokio::test]
     async fn diag2_api_line_counts_retries_and_backoff() {
-        let _serial = ring_lock();
+        let _serial = ring_lock().await;
         let client = Client::with_sleeper(ThrottledOnce::default(), NoWait);
         client
             .read(request("GET", "/diag2/retry", vec![], None))

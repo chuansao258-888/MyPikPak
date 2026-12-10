@@ -9,7 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use mypikpak_core::thumbnails::{ThumbnailCacheStore, normalize_modified_at};
+use mypikpak_core::thumbnails::{ThumbnailCacheStore, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::error::DomainError;
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -44,9 +44,10 @@ impl Drop for EvictionFlight {
 
 /// Account-scoped persistent LRU disk cache for thumbnail bytes.
 ///
-/// Layout: `<root>/thumbnails/<sha256(account)>/<sha256(entry_id + "\0" + normalised_modified_at)>`
+/// Layout: `<root>/thumbnails/<sha256(account)>/<sha256(entry_id + "\0" + normalised_modified_at + "\0" + size_tag)>`
 /// (R59-F C1: the modified time is normalised to UTC epoch milliseconds so the
-/// same instant caches under one key regardless of `Z` / `+08:00` spelling).
+/// same instant caches under one key regardless of `Z` / `+08:00` spelling;
+/// COL-3g-4: the rendition size is part of the key).
 #[derive(Clone, Debug)]
 pub struct DiskThumbnailCache {
     root: PathBuf,
@@ -67,7 +68,13 @@ impl DiskThumbnailCache {
         self.root.join(sha256_hex(account_id.as_bytes()))
     }
 
-    fn entry_path(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> PathBuf {
+    fn entry_path(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> PathBuf {
         let modified = normalize_modified_at(modified_at);
         let mut key_bytes =
             Vec::with_capacity(entry_id.len() + 1 + modified.as_ref().map_or(0, String::len));
@@ -76,6 +83,8 @@ impl DiskThumbnailCache {
         if let Some(modified) = &modified {
             key_bytes.extend_from_slice(modified.as_bytes());
         }
+        key_bytes.push(0);
+        key_bytes.extend_from_slice(size.key_tag().as_bytes());
         self.account_dir(account_id).join(sha256_hex(&key_bytes))
     }
 
@@ -172,8 +181,14 @@ impl DiskThumbnailCache {
 }
 
 impl ThumbnailCacheStore for DiskThumbnailCache {
-    fn get(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> Option<Vec<u8>> {
-        let path = self.entry_path(account_id, entry_id, modified_at);
+    fn get(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> Option<Vec<u8>> {
+        let path = self.entry_path(account_id, entry_id, modified_at, size);
         let bytes = fs::read(&path).ok()?;
         if bytes.is_empty() {
             return None;
@@ -184,11 +199,25 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
         Some(bytes)
     }
 
-    fn contains(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool {
-        self.entry_path(account_id, entry_id, modified_at).is_file()
+    fn contains(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> bool {
+        self.entry_path(account_id, entry_id, modified_at, size)
+            .is_file()
     }
 
-    fn put(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>, bytes: &[u8]) {
+    fn put(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+        bytes: &[u8],
+    ) {
         if bytes.is_empty() || self.cap_bytes == 0 {
             return;
         }
@@ -196,7 +225,7 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
         if fs::create_dir_all(&dir).is_err() {
             return;
         }
-        let target = self.entry_path(account_id, entry_id, modified_at);
+        let target = self.entry_path(account_id, entry_id, modified_at, size);
         // THC-B09: one stat of the target for the replaced size, not a scan.
         let replaced = fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
         let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -383,7 +412,13 @@ mod tests {
         let entry_bytes = payload(8);
 
         for index in 0..200 {
-            cache.put("acct-a", &format!("e{index}"), Some(MODIFIED), &entry_bytes);
+            cache.put(
+                "acct-a",
+                &format!("e{index}"),
+                Some(MODIFIED),
+                ThumbnailSize::Grid,
+                &entry_bytes,
+            );
         }
 
         assert_eq!(
@@ -394,7 +429,7 @@ mod tests {
         assert_eq!(maintained_total(&cache), Some(200 * 8));
         assert_eq!(cache.account_bytes("acct-a"), 200 * 8);
         assert_eq!(
-            cache.get("acct-a", "e7", Some(MODIFIED)),
+            cache.get("acct-a", "e7", Some(MODIFIED), ThumbnailSize::Grid),
             Some(entry_bytes.clone())
         );
     }
@@ -408,13 +443,13 @@ mod tests {
         let narrow = payload(40);
         let back = payload(90);
 
-        cache.put("acct-a", "e1", Some(MODIFIED), &wide);
+        cache.put("acct-a", "e1", Some(MODIFIED), ThumbnailSize::Grid, &wide);
         assert_eq!(maintained_total(&cache), Some(100));
-        cache.put("acct-a", "e1", Some(MODIFIED), &narrow);
+        cache.put("acct-a", "e1", Some(MODIFIED), ThumbnailSize::Grid, &narrow);
         assert_eq!(maintained_total(&cache), Some(40), "shrinking by delta");
-        cache.put("acct-a", "e1", Some(MODIFIED), &back);
+        cache.put("acct-a", "e1", Some(MODIFIED), ThumbnailSize::Grid, &back);
         assert_eq!(maintained_total(&cache), Some(90), "growing by delta");
-        cache.put("acct-b", "e1", Some(MODIFIED), &narrow);
+        cache.put("acct-b", "e1", Some(MODIFIED), ThumbnailSize::Grid, &narrow);
         assert_eq!(
             maintained_total(&cache),
             Some(130),
@@ -426,7 +461,10 @@ mod tests {
             1,
             "replacing an entry costs a stat of the target, never a scan"
         );
-        assert_eq!(cache.get("acct-a", "e1", Some(MODIFIED)), Some(back));
+        assert_eq!(
+            cache.get("acct-a", "e1", Some(MODIFIED), ThumbnailSize::Grid),
+            Some(back)
+        );
         assert_eq!(disk_total(&cache, &["acct-a", "acct-b"]), 130);
     }
 
@@ -440,7 +478,7 @@ mod tests {
 
         // 5 x 40 bytes over two accounts against a 100-byte cross-account cap.
         for (acct, entry) in [("acct-a", "a1"), ("acct-b", "b1"), ("acct-a", "a2")] {
-            cache.put(acct, entry, Some(MODIFIED), &chunk);
+            cache.put(acct, entry, Some(MODIFIED), ThumbnailSize::Grid, &chunk);
             std::thread::sleep(Duration::from_millis(20));
         }
         for _ in 0..400 {
@@ -468,11 +506,11 @@ mod tests {
             "THC-B09: the total becomes the post-eviction scan figure"
         );
         // Oldest-mtime-first, regardless of which account held it.
-        assert!(!cache.contains("acct-a", "a1", Some(MODIFIED)));
-        assert!(cache.contains("acct-a", "a2", Some(MODIFIED)));
+        assert!(!cache.contains("acct-a", "a1", Some(MODIFIED), ThumbnailSize::Grid));
+        assert!(cache.contains("acct-a", "a2", Some(MODIFIED), ThumbnailSize::Grid));
 
         for (acct, entry) in [("acct-b", "b2"), ("acct-a", "a3")] {
-            cache.put(acct, entry, Some(MODIFIED), &chunk);
+            cache.put(acct, entry, Some(MODIFIED), ThumbnailSize::Grid, &chunk);
             std::thread::sleep(Duration::from_millis(20));
         }
         let mut settled = false;
@@ -491,8 +529,8 @@ mod tests {
             "THC-B09: eviction stays under the cap across accounts (disk {})",
             disk_total(&cache, &accounts)
         );
-        assert!(cache.contains("acct-a", "a3", Some(MODIFIED)));
-        assert!(cache.contains("acct-b", "b2", Some(MODIFIED)));
+        assert!(cache.contains("acct-a", "a3", Some(MODIFIED), ThumbnailSize::Grid));
+        assert!(cache.contains("acct-b", "b2", Some(MODIFIED), ThumbnailSize::Grid));
 
         // clear_account subtracts the freed bytes from the maintained total.
         let before_clear = maintained_total(&cache).unwrap();

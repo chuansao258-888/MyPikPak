@@ -19,6 +19,15 @@ use specta_typescript::Number;
 pub struct CollectionSessionInput {
     pub expected_session_id: String,
 }
+/// COL-3g-4: workspace-window cover read of an image entry's original bytes.
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionWorkCoverImageInput {
+    pub expected_session_id: String,
+    pub entry_id: String,
+    #[serde(default)]
+    pub modified_at: Option<String>,
+}
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CollectionCreateInput {

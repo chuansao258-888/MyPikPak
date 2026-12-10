@@ -214,6 +214,7 @@ pub async fn thumb_http_response_async(
             &target.entry_id,
             target.modified_at.as_deref(),
             Some(&target.cancel_token),
+            target.size,
         )
         .await
     {

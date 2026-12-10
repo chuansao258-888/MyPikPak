@@ -92,6 +92,7 @@
   --motion-duration-normal: 220ms;
   --motion-duration-slow: 300ms;
   --motion-duration-exit: 154ms;
+  --motion-duration-cover-crossfade: 160ms;
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
   --motion-press-scale: 0.97;

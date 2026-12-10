@@ -16,7 +16,7 @@ use crate::{
     capability::CapabilityService,
     drive::{LIST_OPERATION, ThumbnailContentRemote},
     session::SessionService,
-    thumbnails::link_store::ThumbnailLinkStore,
+    thumbnails::{ThumbnailSize, link_store::ThumbnailLinkStore},
 };
 
 /// R59-F C1: cache keys store the modified time as UTC epoch milliseconds so
@@ -43,13 +43,33 @@ const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);
 /// `None` until phase 1 (mem+disk probe) published the miss set, and yields
 /// `Err(_)` (sender dropped) once the whole prepare settled.
 type PrepareTicket = (u64, watch::Receiver<Option<Arc<HashSet<String>>>>);
-type PrepareRegistry = Mutex<HashMap<(AccountScope, String), PrepareTicket>>;
+type PrepareRegistry = Mutex<HashMap<(AccountScope, String, ThumbnailSize), PrepareTicket>>;
 
 /// Persistent account-scoped thumbnail cache port (implemented in desktop/platform).
+/// COL-3g-4: the rendition size is part of every cache key.
 pub trait ThumbnailCacheStore: Send + Sync {
-    fn get(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> Option<Vec<u8>>;
-    fn contains(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>) -> bool;
-    fn put(&self, account_id: &str, entry_id: &str, modified_at: Option<&str>, bytes: &[u8]);
+    fn get(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> Option<Vec<u8>>;
+    fn contains(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+    ) -> bool;
+    fn put(
+        &self,
+        account_id: &str,
+        entry_id: &str,
+        modified_at: Option<&str>,
+        size: ThumbnailSize,
+        bytes: &[u8],
+    );
     fn clear_account(&self, account_id: &str) -> Result<u64, DomainError>;
     fn account_bytes(&self, account_id: &str) -> u64;
 }
@@ -86,6 +106,7 @@ struct CacheKey {
     account_id: String,
     entry_id: String,
     modified_at: Option<String>,
+    size: ThumbnailSize,
 }
 
 struct MemEntry {
@@ -329,6 +350,19 @@ impl ThumbnailService {
         expected_session_id: &str,
         items: &[(EntryId, Option<String>)],
     ) -> Result<AccountScope, DomainError> {
+        self.prepare_batch_sized(expected_session_id, items, ThumbnailSize::Grid)
+            .await
+    }
+
+    /// COL-3g-4: `prepare_batch` for one explicit rendition size. Size is part
+    /// of the memory/disk/prepare-ticket keys, so a large prepare never
+    /// short-circuits a grid prepare or its caches.
+    pub async fn prepare_batch_sized(
+        &self,
+        expected_session_id: &str,
+        items: &[(EntryId, Option<String>)],
+        size: ThumbnailSize,
+    ) -> Result<AccountScope, DomainError> {
         self.capability.require_enabled(LIST_OPERATION)?;
         let account =
             self.session
@@ -355,6 +389,7 @@ impl ThumbnailService {
                     account_id: account.clone(),
                     entry_id: entry_id.0.clone(),
                     modified_at: modified_key.clone(),
+                    size,
                 };
                 if mem_cache.get(&key).is_some() {
                     continue;
@@ -371,7 +406,7 @@ impl ThumbnailService {
         {
             let mut prepares = self.link_prepares.lock().unwrap();
             for (entry_id, modified_key) in candidates {
-                let key = (account.clone(), entry_id.0.clone());
+                let key = (account.clone(), entry_id.0.clone(), size);
                 // R2: an overlapping prepare already owns this id; the fetch
                 // waits on the first ticket instead of stacking a second one.
                 if prepares.contains_key(&key) {
@@ -397,6 +432,7 @@ impl ThumbnailService {
                 account_id: account_id.clone(),
                 ticket,
                 ids,
+                size,
                 tx,
             };
             // DIAG-2: phase 1 (re-probe memory, one batched blocking disk probe)
@@ -413,6 +449,7 @@ impl ThumbnailService {
                                 account_id: account_id.clone(),
                                 entry_id: entry_id.clone(),
                                 modified_at: modified_key.clone(),
+                                size,
                             })
                             .is_none()
                     })
@@ -427,7 +464,12 @@ impl ThumbnailService {
                     tokio::task::spawn_blocking(move || {
                         live.into_iter()
                             .filter(|(entry_id, modified_key)| {
-                                !disk.contains(&account_probe, entry_id, modified_key.as_deref())
+                                !disk.contains(
+                                    &account_probe,
+                                    entry_id,
+                                    modified_key.as_deref(),
+                                    size,
+                                )
                             })
                             .map(|(entry_id, _)| entry_id)
                             .collect()
@@ -447,7 +489,7 @@ impl ThumbnailService {
             if !misses.is_empty() {
                 let entry_ids: Vec<EntryId> = misses.iter().map(|id| EntryId(id.clone())).collect();
                 if let Err(error) = remote
-                    .refresh_thumbnail_links(&account_id, &entry_ids)
+                    .refresh_thumbnail_links_sized(&account_id, &entry_ids, size)
                     .await
                 {
                     refresh = format!("err:{error:?}");
@@ -473,13 +515,14 @@ impl ThumbnailService {
         entry_id: &EntryId,
         modified_at: Option<&str>,
         external_cancel: Option<&ThumbnailCancelToken>,
+        size: ThumbnailSize,
     ) -> Result<Vec<u8>, DomainError> {
         let account =
             self.session
                 .with_committed_account(expected_session_id, None, |_, account| {
                     Ok(AccountScope::from(account))
                 })?;
-        self.fetch_thumbnail(&account, entry_id, modified_at, external_cancel)
+        self.fetch_thumbnail_sized(&account, entry_id, modified_at, external_cancel, size)
             .await
     }
 
@@ -491,6 +534,25 @@ impl ThumbnailService {
         entry_id: &EntryId,
         modified_at: Option<&str>,
         external_cancel: Option<&ThumbnailCancelToken>,
+    ) -> Result<Vec<u8>, DomainError> {
+        self.fetch_thumbnail_sized(
+            account,
+            entry_id,
+            modified_at,
+            external_cancel,
+            ThumbnailSize::Grid,
+        )
+        .await
+    }
+
+    /// COL-3g-4: fetch for one explicit rendition size.
+    pub async fn fetch_thumbnail_sized(
+        &self,
+        account: &AccountScope,
+        entry_id: &EntryId,
+        modified_at: Option<&str>,
+        external_cancel: Option<&ThumbnailCancelToken>,
+        size: ThumbnailSize,
     ) -> Result<Vec<u8>, DomainError> {
         if entry_id.0.trim().is_empty() {
             return Err(DomainError::InvalidInput);
@@ -504,6 +566,7 @@ impl ThumbnailService {
             account_id: account.clone(),
             entry_id: entry_id.0.clone(),
             modified_at: modified_key.clone(),
+            size,
         };
         if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {
             return Ok(hit.as_ref().to_vec());
@@ -519,7 +582,7 @@ impl ThumbnailService {
             let entry = entry_id.0.clone();
             let modified = modified_key.clone();
             let stored: Option<Vec<u8>> = tokio::task::spawn_blocking(move || {
-                disk.get(&account_id, &entry, modified.as_deref())
+                disk.get(&account_id, &entry, modified.as_deref(), size)
             })
             .await
             .unwrap_or_default();
@@ -557,7 +620,7 @@ impl ThumbnailService {
             .link_prepares
             .lock()
             .unwrap()
-            .get(&(account.clone(), entry_id.0.clone()))
+            .get(&(account.clone(), entry_id.0.clone(), size))
             .map(|(_, rx)| rx.clone());
         let prepared = tokio::time::Instant::now();
         if let Some(rx) = ticket
@@ -610,7 +673,10 @@ impl ThumbnailService {
             // outcome are measured here, so the line appears even when the
             // caller scrolled away and cancelled while the fetch ran.
             let remote_started = tokio::time::Instant::now();
-            let result = match remote_owned.thumbnail_bytes(&account, &entry).await {
+            let result = match remote_owned
+                .thumbnail_bytes_sized(&account, &entry, size)
+                .await
+            {
                 Ok(bytes) => {
                     if !bytes.is_empty() {
                         let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
@@ -629,6 +695,7 @@ impl ThumbnailService {
                                     &account_id,
                                     &disk_entry,
                                     disk_modified.as_deref(),
+                                    size,
                                     &shared,
                                 );
                             }));
@@ -704,7 +771,7 @@ impl ThumbnailService {
         self.link_prepares
             .lock()
             .unwrap()
-            .retain(|(acct, _), _| acct != account_id);
+            .retain(|(acct, _, _), _| acct != account_id);
     }
 
     /// THC-B12 (TL-PR-10): logout half of the clear — drop the account's
@@ -714,7 +781,7 @@ impl ThumbnailService {
         self.link_prepares
             .lock()
             .unwrap()
-            .retain(|(acct, _), _| acct != account_id);
+            .retain(|(acct, _, _), _| acct != account_id);
         if let Some(remote) = &self.remote {
             remote.clear_links(&account_id.to_owned());
         }
@@ -730,7 +797,7 @@ impl ThumbnailService {
         self.link_prepares
             .lock()
             .unwrap()
-            .retain(|(acct, _), _| acct != account_id);
+            .retain(|(acct, _, _), _| acct != account_id);
         let remote = self.remote.clone();
         let store = self.link_store.clone();
         let account = account_id.to_owned();
@@ -878,6 +945,7 @@ struct PrepareGuard {
     account_id: AccountScope,
     ticket: u64,
     ids: Vec<String>,
+    size: ThumbnailSize,
     tx: watch::Sender<Option<Arc<HashSet<String>>>>,
 }
 
@@ -891,7 +959,7 @@ impl Drop for PrepareGuard {
     fn drop(&mut self) {
         if let Ok(mut prepares) = self.registry.lock() {
             for id in &self.ids {
-                let key = (self.account_id.clone(), id.clone());
+                let key = (self.account_id.clone(), id.clone(), self.size);
                 if prepares
                     .get(&key)
                     .is_some_and(|(ticket, _)| *ticket == self.ticket)
@@ -963,6 +1031,7 @@ mod mem_lru_tests {
             account_id: "acct-1".to_owned(),
             entry_id: id.to_owned(),
             modified_at: None,
+            size: ThumbnailSize::Grid,
         }
     }
 

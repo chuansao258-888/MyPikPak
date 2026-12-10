@@ -99,7 +99,9 @@ export interface PreviewPortsOptions {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];
     facets?: { facet: string; cursor: string | null; itemCount: number }[];
-    thumbnailCalls?: { entryId: string; modifiedAt?: string | null }[];
+    thumbnailCalls?: { entryId: string; modifiedAt?: string | null; size?: "large" }[];
+    /** COL-3g: originals requested through collection_work_cover_image per work-page open. */
+    coverImageCalls?: { entryId: string; modifiedAt?: string | null }[];
     /** COL-3: pages the cinema reconcile crawler requested (cursor + item count). */
     cinemaRemotePages?: { parentId: string; cursor: string | number | null; itemCount: number }[];
   };

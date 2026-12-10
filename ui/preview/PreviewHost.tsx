@@ -166,7 +166,8 @@ function createDriveTest() {
   const calls: DriveListInput[] = [];
   const gets: { entryId: string; localOnly: boolean }[] = [];
   const facets: { facet: string; cursor: string | null; itemCount: number }[] = [];
-  const thumbnailCalls: { entryId: string; modifiedAt?: string | null }[] = [];
+  const thumbnailCalls: { entryId: string; modifiedAt?: string | null; size?: "large" }[] = [];
+  const coverImageCalls: { entryId: string; modifiedAt?: string | null }[] = [];
   const cinemaRemotePages: { parentId: string; cursor: string | number | null; itemCount: number }[] = [];
   let resume: (() => void) | undefined;
   let holdNext = false;
@@ -175,6 +176,7 @@ function createDriveTest() {
     gets,
     facets,
     thumbnailCalls,
+    coverImageCalls,
     cinemaRemotePages,
     hold: () => { holdNext = true; },
     release: () => { resume?.(); resume = undefined; },

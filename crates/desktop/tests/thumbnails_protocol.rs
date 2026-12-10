@@ -8,7 +8,7 @@ use std::{
 
 use mypikpak_core::{
     drive::{DriveFuture, ThumbnailContentRemote},
-    thumbnails::{ThumbnailCacheStore, ThumbnailCancelToken},
+    thumbnails::{ThumbnailCacheStore, ThumbnailCancelToken, ThumbnailSize},
 };
 use mypikpak_desktop::{
     platform::{credentials::FakeCredentialStore, thumbnail_cache::DiskThumbnailCache},
@@ -113,24 +113,52 @@ fn drive_entry_dto_contains_no_url_fields() {
 fn disk_thumbnail_cache_persists_by_modified_time_evicts_lru_and_clears_account() {
     let dir = tempfile::tempdir().unwrap();
     let cache1 = DiskThumbnailCache::new(dir.path().to_path_buf(), 16);
-    cache1.put("acct-a", "e1", Some("2026-11-01T00:00:00Z"), b"12345678");
+    cache1.put(
+        "acct-a",
+        "e1",
+        Some("2026-11-01T00:00:00Z"),
+        ThumbnailSize::Grid,
+        b"12345678",
+    );
     std::thread::sleep(Duration::from_millis(20));
-    cache1.put("acct-a", "e2", Some("2026-11-01T00:00:00Z"), b"abcdefgh");
+    cache1.put(
+        "acct-a",
+        "e2",
+        Some("2026-11-01T00:00:00Z"),
+        ThumbnailSize::Grid,
+        b"abcdefgh",
+    );
 
     // Second session instance hits same key and misses changed modified_time.
     let cache2 = DiskThumbnailCache::new(dir.path().to_path_buf(), 16);
     assert_eq!(
-        cache2.get("acct-a", "e1", Some("2026-11-01T00:00:00Z")),
+        cache2.get(
+            "acct-a",
+            "e1",
+            Some("2026-11-01T00:00:00Z"),
+            ThumbnailSize::Grid
+        ),
         Some(b"12345678".to_vec())
     );
     assert_eq!(
-        cache2.get("acct-a", "e1", Some("2026-11-02T00:00:00Z")),
+        cache2.get(
+            "acct-a",
+            "e1",
+            Some("2026-11-02T00:00:00Z"),
+            ThumbnailSize::Grid
+        ),
         None
     );
 
     // Inserting a third entry evicts oldest beyond the 16-byte cap.
     std::thread::sleep(Duration::from_millis(20));
-    cache2.put("acct-a", "e3", Some("2026-11-01T00:00:00Z"), b"ijklmnop");
+    cache2.put(
+        "acct-a",
+        "e3",
+        Some("2026-11-01T00:00:00Z"),
+        ThumbnailSize::Grid,
+        b"ijklmnop",
+    );
     // THC-B09: eviction runs on a background worker, so wait for it to settle.
     let mut evicted = false;
     for _ in 0..400 {
@@ -157,22 +185,48 @@ fn disk_thumbnail_cache_key_normalises_zulu_and_offset_spellings_of_one_instant(
     // after a restart under the "…+08:00" form of the same instant (temp dir).
     let dir = tempfile::tempdir().unwrap();
     let cache1 = DiskThumbnailCache::new(dir.path().to_path_buf(), 1024);
-    cache1.put("acct-a", "e1", Some("2026-11-01T00:00:00Z"), b"png-one");
+    cache1.put(
+        "acct-a",
+        "e1",
+        Some("2026-11-01T00:00:00Z"),
+        ThumbnailSize::Grid,
+        b"png-one",
+    );
 
     let cache2 = DiskThumbnailCache::new(dir.path().to_path_buf(), 1024);
     assert_eq!(
-        cache2.get("acct-a", "e1", Some("2026-11-01T08:00:00+08:00")),
+        cache2.get(
+            "acct-a",
+            "e1",
+            Some("2026-11-01T08:00:00+08:00"),
+            ThumbnailSize::Grid
+        ),
         Some(b"png-one".to_vec())
     );
-    assert!(cache2.contains("acct-a", "e1", Some("2026-11-01T00:00:00Z")));
+    assert!(cache2.contains(
+        "acct-a",
+        "e1",
+        Some("2026-11-01T00:00:00Z"),
+        ThumbnailSize::Grid
+    ));
     // A different instant still misses.
     assert_eq!(
-        cache2.get("acct-a", "e1", Some("2026-10-31T08:00:00+08:00")),
+        cache2.get(
+            "acct-a",
+            "e1",
+            Some("2026-10-31T08:00:00+08:00"),
+            ThumbnailSize::Grid
+        ),
         None
     );
     // Accounts stay separated.
     assert_eq!(
-        cache2.get("acct-b", "e1", Some("2026-11-01T00:00:00Z")),
+        cache2.get(
+            "acct-b",
+            "e1",
+            Some("2026-11-01T00:00:00Z"),
+            ThumbnailSize::Grid
+        ),
         None
     );
 }

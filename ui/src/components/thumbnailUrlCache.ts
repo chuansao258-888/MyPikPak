@@ -14,6 +14,8 @@ export interface UrlCacheEntry {
   id: string;
   modifiedAt: ModifiedAt;
   url: string;
+  /** COL-3g: rendition size; omitted means the grid rendition. Size is part of the cache key. */
+  size?: string;
 }
 
 export interface PreviewCacheEntry {
@@ -27,6 +29,7 @@ interface UrlRecord {
   id: string;
   modifiedAt: string | null;
   url: string;
+  size?: string;
 }
 
 interface PreviewRecord {
@@ -41,7 +44,8 @@ type CacheRecord = UrlRecord | PreviewRecord;
 const EMPTY_URLS: ReadonlyMap<string, string> = new Map();
 const EMPTY_PREVIEWS: ReadonlyMap<string, CollectionPreviewChild[]> = new Map();
 
-const urlKey = (id: string, modifiedAt: ModifiedAt) => `url\u0000${id}\u0000${modifiedAt ?? ""}`;
+// COL-3g: the rendition size is part of every URL cache key; "" is the grid rendition.
+const urlKey = (id: string, modifiedAt: ModifiedAt, size?: string) => `url\u0000${size ?? ""}\u0000${id}\u0000${modifiedAt ?? ""}`;
 const previewKey = (id: string, modifiedAt: ModifiedAt) => `preview\u0000${id}\u0000${modifiedAt ?? ""}`;
 
 class ThumbnailUrlCache {
@@ -74,18 +78,18 @@ class ThumbnailUrlCache {
     this.version++;
   }
 
-  getUrl(sessionId: string, id: string, modifiedAt: ModifiedAt): string | undefined {
+  getUrl(sessionId: string, id: string, modifiedAt: ModifiedAt, size?: string): string | undefined {
     if (sessionId !== this.session) return undefined;
-    const record = this.read(urlKey(id, modifiedAt));
+    const record = this.read(urlKey(id, modifiedAt, size));
     return record?.kind === "url" ? record.url : undefined;
   }
 
-  hasUrl(sessionId: string, id: string, modifiedAt: ModifiedAt): boolean {
-    return sessionId === this.session && this.records.has(urlKey(id, modifiedAt));
+  hasUrl(sessionId: string, id: string, modifiedAt: ModifiedAt, size?: string): boolean {
+    return sessionId === this.session && this.records.has(urlKey(id, modifiedAt, size));
   }
 
-  setUrl(sessionId: string, id: string, modifiedAt: ModifiedAt, url: string) {
-    this.setUrls(sessionId, [{ id, modifiedAt, url }]);
+  setUrl(sessionId: string, id: string, modifiedAt: ModifiedAt, url: string, size?: string) {
+    this.setUrls(sessionId, [{ id, modifiedAt, url, size }]);
   }
 
   /** FE-PERF-02: one IPC response = one version bump + one listener notification. */
@@ -93,7 +97,7 @@ class ThumbnailUrlCache {
     if (sessionId !== this.session) return;
     let changed = false;
     for (const entry of entries) {
-      const key = urlKey(entry.id, entry.modifiedAt);
+      const key = urlKey(entry.id, entry.modifiedAt, entry.size);
       const current = this.records.get(key);
       if (current?.kind === "url" && current.url === entry.url) continue;
       this.commit(key, {
@@ -101,6 +105,7 @@ class ThumbnailUrlCache {
         id: entry.id,
         modifiedAt: entry.modifiedAt ?? null,
         url: entry.url,
+        size: entry.size,
       });
       changed = true;
     }
@@ -144,12 +149,13 @@ class ThumbnailUrlCache {
     }
   }
 
-  /** An <img> error drops every version of the entry; the caller re-requests once. */
-  dropUrl(sessionId: string, id: string) {
+  /** An <img> error drops every version of the entry; the caller re-requests once.
+   *  COL-3g: with an explicit `size`, only that rendition is dropped. */
+  dropUrl(sessionId: string, id: string, size?: string) {
     if (sessionId !== this.session) return;
     let changed = false;
     for (const [key, record] of this.records) {
-      if (record.kind === "url" && record.id === id) {
+      if (record.kind === "url" && record.id === id && (size === undefined || record.size === size)) {
         this.records.delete(key);
         changed = true;
       }
@@ -165,7 +171,8 @@ class ThumbnailUrlCache {
     if (this.urlsDirty) {
       const urls = new Map<string, string>();
       for (const record of this.records.values()) {
-        if (record.kind === "url") urls.set(record.id, record.url);
+        // COL-3g: the snapshot carries grid renditions only; sized covers are read per entry.
+        if (record.kind === "url" && record.size === undefined) urls.set(record.id, record.url);
       }
       this.urls = urls;
       this.urlsDirty = false;
