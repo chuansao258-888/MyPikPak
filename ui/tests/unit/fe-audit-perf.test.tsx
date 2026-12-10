@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileList, type CollectionEntry, type FileListLabels } from "../../src/components";
 import { thumbnailUrlCache } from "../../src/components/thumbnailUrlCache";
@@ -184,9 +184,18 @@ describe("FE-PERF-05 duplicates rendering", () => {
       />,
     );
     await screen.findByText("remove");
+    // Let the initial load and its visibility report settle before measuring, so a late
+    // mount-time report is not mistaken for one caused by the click.
+    await waitFor(async () => {
+      const before = thumbnailMocks.onVisibleEntriesChange.mock.calls.length;
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(thumbnailMocks.onVisibleEntriesChange.mock.calls.length).toBe(before);
+    });
     thumbnailMocks.onVisibleEntriesChange.mockClear();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "保留这一份" })[1]!);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "保留这一份" })[1]!);
+    });
     expect(thumbnailMocks.onVisibleEntriesChange).not.toHaveBeenCalled();
   });
 
