@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import type { CollectionEntry, CollectionPreviewChild } from "./FileCard";
 import { thumbnailUrlCache } from "./thumbnailUrlCache";
 
-const THUMBNAIL_SCROLL_DEBOUNCE_MS = 80;
+/** THC-B18: leading-edge + trailing throttle so handle requests keep firing mid-scroll. */
+const THUMBNAIL_SCROLL_THROTTLE_MS = 250;
 
 /**
  * THC-B11: shared by Files/Recent/Starred/search/collections. Deliberately
@@ -32,6 +33,7 @@ interface ThumbnailState {
   queried: Set<string>;
   visible: readonly CollectionEntry[];
   timer: ReturnType<typeof setTimeout> | undefined;
+  lastSendAt: number;
   sent: boolean;
   request: number;
   retried: Set<string>;
@@ -46,6 +48,7 @@ const freshState = (): ThumbnailState => ({
   queried: new Set(),
   visible: [],
   timer: undefined,
+  lastSendAt: 0,
   sent: false,
   request: 0,
   retried: new Set(),
@@ -134,6 +137,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.queried.clear();
       s.retried.clear();
       s.sent = false;
+      s.lastSendAt = 0;
     }
     if (s.key !== currentKey) {
       // THC-B11: the URL cache survives a folder/page switch; reset per-view
@@ -143,6 +147,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.timer = undefined;
       s.key = currentKey;
       s.sent = false;
+      s.lastSendAt = 0;
       s.pending.clear();
       s.retried.clear();
       s.queried.clear();
@@ -215,21 +220,31 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       void port.cancelThumbnails?.({ expectedSessionId: session, entryIds: away }).catch(() => {});
     }
 
-    const send = () => {
-      s.timer = undefined;
-      const entries = [...s.targets]
+    const uncached = () =>
+      [...s.targets]
         .filter(
           ([id, modifiedAt]) =>
             !thumbnailUrlCache.hasUrl(session, id, modifiedAt) && !s.pending.has(id),
         )
         .map(([entryId, modifiedAt]) => ({ entryId, modifiedAt: normalized(modifiedAt) }));
+    const send = () => {
+      s.timer = undefined;
+      const entries = uncached();
       if (!entries.length) return;
       s.sent = true;
+      s.lastSendAt = Date.now();
       dispatch(entries);
     };
-    if (s.timer) clearTimeout(s.timer);
-    if (!s.sent) send();
-    else s.timer = setTimeout(send, THUMBNAIL_SCROLL_DEBOUNCE_MS);
+    // THC-B18: leading-edge + trailing throttle. A continuous scroll must keep
+    // issuing requests instead of a trailing debounce that only fires on pause.
+    if (!uncached().length) return;
+    const elapsed = Date.now() - s.lastSendAt;
+    if (!s.sent || elapsed >= THUMBNAIL_SCROLL_THROTTLE_MS) {
+      if (s.timer) clearTimeout(s.timer);
+      send();
+    } else if (!s.timer) {
+      s.timer = setTimeout(send, THUMBNAIL_SCROLL_THROTTLE_MS - elapsed);
+    }
   }, [dispatch]);
 
   rerunRef.current = onVisibleEntriesChange;

@@ -122,7 +122,7 @@ it("thc_b03_only_render_window_tiles_request_handles", async () => {
     fireEvent.scroll(listScroll);
   });
   act(() => {
-    vi.advanceTimersByTime(80);
+    vi.advanceTimersByTime(250);
   });
   await act(async () => {});
   expect(list.requests.length).toBe(2);
@@ -148,7 +148,7 @@ it("thc_b03_only_render_window_tiles_request_handles", async () => {
     fireEvent.scroll(gridScroll);
   });
   act(() => {
-    vi.advanceTimersByTime(80);
+    vi.advanceTimersByTime(250);
   });
   await act(async () => {});
   expect(grid.requests.length).toBe(2);
