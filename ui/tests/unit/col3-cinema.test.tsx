@@ -6,6 +6,8 @@ import { useWorkSummaries } from "../../src/features/collections/hooks/useWorkSu
 import { WorkPage } from "../../src/features/collections/components/works/WorkPage";
 import { PosterCard } from "../../src/features/collections/components/works/PosterCard";
 import { CoverImage } from "../../src/features/collections/components/works/CoverImage";
+import { useWorkCover } from "../../src/features/collections/components/works/useWorkCover";
+import { thumbnailUrlCache } from "../../src/components/thumbnailUrlCache";
 import type { DriveEntry } from "../../src/domain/drive";
 import type { WorkDetail } from "../../src/domain/collectionWorks";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
@@ -87,6 +89,31 @@ describe("COL-3 cinema", () => {
       if (previous === null) root.removeAttribute("data-reduced-transparency");
       else root.setAttribute("data-reduced-transparency", previous);
     }
+  });
+
+  it("col_3g_cover_error_hides_broken_image_and_keeps_placeholder", () => {
+    const onError = vi.fn();
+    const view = render(<CoverImage src="/dead.jpg" placeholder={<span>正在加载封面</span>} onError={onError} />);
+    const img = view.container.querySelector<HTMLImageElement>(".mp-cover-foreground")!;
+    fireEvent.error(img);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(view.container.querySelector(".mp-cover-foreground")).toBeNull();
+    expect(view.queryByText("正在加载封面")).not.toBeNull();
+    view.rerender(<CoverImage src="/fresh.jpg" placeholder={<span>正在加载封面</span>} onError={onError} />);
+    expect(view.container.querySelector(".mp-cover-foreground")).toHaveAttribute("src", "/fresh.jpg");
+  });
+
+  it("col_3g_cover_steps_down_original_large_grid", async () => {
+    thumbnailUrlCache.useSession("cover-step");
+    const requestThumbnailHandles = vi.fn(async (input: { size?: string }) =>
+      input.size === "large" ? [] : [{ entryId: "cover", url: "grid-url" }]);
+    const { result } = renderHook(() => useWorkCover("cover-step", { entryId: "cover", modifiedAt: null, source: "manual" }, {
+      drivePort: { requestThumbnailHandles },
+      worksPort: { workCoverImage: vi.fn(async () => { throw new Error("original unreadable"); }) },
+    }));
+    await waitFor(() => expect(result.current.url).toBe("grid-url"));
+    expect(requestThumbnailHandles.mock.calls.some(([input]) => input.size === "large")).toBe(true);
+    thumbnailUrlCache.reset();
   });
 
   it("col_3e_overview_renders_root_cards_with_posters", () => {

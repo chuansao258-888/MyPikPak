@@ -223,11 +223,23 @@ impl DriveRemote for ObservedDriveRemote {
             }
 
             if query.cursor.is_none() {
+                let lock_started = self.search.monotonic_ms();
                 let epoch = self
                     .scope_epochs
                     .lock()
                     .await
                     .bump(account, query.parent_id.as_ref().map(|id| id.0.as_str()));
+                let lock_ms = self.search.monotonic_ms().saturating_sub(lock_started);
+                if lock_ms > 100 {
+                    self.search.diag_line(format!(
+                        "list stage=scope_lock parent={} wait_ms={lock_ms}",
+                        if query.parent_id.is_none() {
+                            "root"
+                        } else {
+                            "folder"
+                        },
+                    ));
+                }
                 if let Ok((coverage, has_indexed_children, items)) =
                     self.search.local_folder(account, query)
                     && (coverage.complete || has_indexed_children)

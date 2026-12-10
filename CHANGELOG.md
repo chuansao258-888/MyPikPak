@@ -6,6 +6,17 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.8.1-beta.2] - 2026-12-10
+
+### Fixed
+
+- **Changing sort or filter no longer blanks the page into "cannot read this folder".** The list now repaints from the local index under the new sort at once and revalidates from the network silently; if that revalidation stalls, the rows stay instead of falling into the retry error wall after 30 s.
+- **Work covers no longer show a broken-image icon.** A cover image that fails to load is hidden behind the placeholder instead of painting the browser's broken glyph, and the cover steps down original → large → grid as designed. Empty thumbnail links from the server now expire after 5 minutes instead of locking a tile or cover out for an hour (the same image can serve fine again minutes later).
+
+### Changed
+
+- With debug logging on, folder reconciles and list requests now record which stage waited (scope lock / commit lock / commit), and the work-cover request reports its outcome, so the remaining live stall can be named in the next check.
+
 ## [0.8.1-beta.1] - 2026-12-10
 
 ### Fixed

@@ -267,7 +267,7 @@ async fn thl_a_persisted_link_skips_batch_get() {
 async fn thl_a_negative_record_no_batch_get() {
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
-    store.seed("acct-1", "f1", "", NOW + 3_600);
+    store.seed("acct-1", "f1", "", NOW + 300);
     let drive = drive(&api)
         .with_content(Arc::new(RecordingContent {
             calls: AtomicUsize::new(0),
@@ -442,7 +442,11 @@ async fn thl_a_only_media_rows_persisted() {
         .cloned()
         .unwrap();
     assert_eq!(negative.url, "");
-    assert_eq!(negative.expires_at, NOW + 3_600, "negative TTL 1 h (TL-R3)");
+    assert_eq!(
+        negative.expires_at,
+        NOW + 300,
+        "negative TTL 5 min (TL-R3 amended)"
+    );
 }
 
 /// THC-B14: the ≤24-id chunks of one refresh run up to 4 at a time.

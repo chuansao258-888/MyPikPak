@@ -102,6 +102,17 @@ pub async fn collection_work_cover_image<R: Runtime>(
     state: State<'_, AppState>,
     input: CollectionWorkCoverImageInput,
 ) -> Result<MediaHandleUrlDto, IpcError> {
+    let started = std::time::Instant::now();
+    let result = work_cover_image_inner(window, &state, input).await;
+    state.diag_report("collections.work_cover_image", started, &result);
+    result
+}
+
+async fn work_cover_image_inner<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: &AppState,
+    input: CollectionWorkCoverImageInput,
+) -> Result<MediaHandleUrlDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
     state
         .session
