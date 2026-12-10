@@ -1,15 +1,19 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use futures_util::StreamExt as _;
 use mypikpak_core::{
     drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
     search::SearchIndexSource,
-    thumbnails::{ThumbnailCancelToken, ThumbnailSize},
+    thumbnails::{StoredThumbnailLink, ThumbnailCancelToken, ThumbnailSize},
 };
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
 use crate::ops::download::expired_status;
 use crate::ops::drive_read::{OP_BATCH_GET, PikPakDrive};
+use crate::ops::link_cache::LinkCache;
 use crate::thumb_diag;
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
 
@@ -73,14 +77,15 @@ fn thumbnail_budget(size: ThumbnailSize) -> u64 {
 }
 
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
-    fn valid_thumbnail_url(
-        &self,
+    /// Validity check for one id against an already-locked cache (PR-4:
+    /// multi-key reads run under one caller-held guard).
+    fn cached_valid_url(
+        cache: &LinkCache,
         account: &AccountScope,
         entry_id: &str,
         size: ThumbnailSize,
+        now: u64,
     ) -> Option<SecretText> {
-        let now = self.clock.now_secs();
-        let cache = self.thumbnail_links.lock().unwrap();
         let link = cache.get(&(account.clone(), entry_id.to_owned(), size))?;
         if let Some(exp) = link.expires_at.as_deref()
             && let Ok(exp_sec) = exp.parse::<u64>()
@@ -89,6 +94,17 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             return None;
         }
         Some(link.url.clone())
+    }
+
+    fn valid_thumbnail_url(
+        &self,
+        account: &AccountScope,
+        entry_id: &str,
+        size: ThumbnailSize,
+    ) -> Option<SecretText> {
+        let now = self.clock.now_secs();
+        let cache = self.thumbnail_links.lock().unwrap();
+        Self::cached_valid_url(&cache, account, entry_id, size, now)
     }
 
     fn invalidate_thumbnail_url(
@@ -103,6 +119,16 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .remove(&(account.clone(), entry_id.to_owned(), size));
     }
 
+    /// THC-S8 (D8c): resolve links for `entry_ids` and return the ones
+    /// resolved for them — memory-valid ids, fresh store rows (negatives
+    /// `""` included, PR-2) and DRV-05 harvested rows. Store-satisfied ids
+    /// are decided from the loaded rows themselves, never from a memory
+    /// re-read, so a full memory cache can no longer throw resolved links
+    /// away and re-ask DRV-05. `skip_store` (PR-3) bypasses the persisted
+    /// rows so a link the CDN just rejected is always re-resolved from the
+    /// API. Prepare callers ignore the map; only the rows the store answered
+    /// are seeded back into memory (for later tiles), with no decision
+    /// depending on their survival.
     async fn refresh_missing_links(
         &self,
         account: &AccountScope,
@@ -110,80 +136,94 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         size: ThumbnailSize,
         caller: &'static str,
         progress: Option<&LinkProgress>,
-    ) -> Result<(), DomainError> {
-        let mut missing: Vec<EntryId> = entry_ids
-            .iter()
-            .filter(|id| {
-                !id.0.trim().is_empty() && self.valid_thumbnail_url(account, &id.0, size).is_none()
-            })
-            .cloned()
-            .collect();
-        if missing.is_empty() {
-            return Ok(());
-        }
-        // S1 attribution: snapshot the PRE-store memory state of every missing
-        // id. Only ids still missing after the store load are counted below,
-        // so a memory miss the store satisfies never inflates the counters.
+        skip_store: bool,
+    ) -> Result<HashMap<String, SecretText>, DomainError> {
+        // S1 attribution + D8c: classify every requested id under ONE lock
+        // (PR-4). Already-valid links resolve at once; the rest are missing,
+        // with their PRE-store state remembered for the diag counters only.
         let now = self.clock.now_secs();
-        let memory_expired_ids: HashSet<String> = {
+        let mut resolved: HashMap<String, SecretText> = HashMap::new();
+        let mut missing: Vec<EntryId> = Vec::new();
+        let mut memory_expired_ids: HashSet<String> = HashSet::new();
+        {
             let cache = self.thumbnail_links.lock().unwrap();
-            missing
-                .iter()
-                .filter(|id| {
-                    cache
-                        .get(&(account.clone(), id.0.clone(), size))
-                        .is_some_and(|link| {
-                            link.expires_at
-                                .as_deref()
-                                .and_then(|exp| exp.parse::<u64>().ok())
-                                .is_some_and(|exp| exp <= now.saturating_add(EXPIRY_SKEW_SECS))
-                        })
-                })
-                .map(|id| id.0.clone())
-                .collect()
-        };
+            for id in entry_ids {
+                if id.0.trim().is_empty() {
+                    continue;
+                }
+                let Some(link) = cache.get(&(account.clone(), id.0.clone(), size)) else {
+                    missing.push(id.clone());
+                    continue;
+                };
+                let expired = link
+                    .expires_at
+                    .as_deref()
+                    .and_then(|exp| exp.parse::<u64>().ok())
+                    .is_some_and(|exp| exp <= now.saturating_add(EXPIRY_SKEW_SECS));
+                if expired {
+                    memory_expired_ids.insert(id.0.clone());
+                    missing.push(id.clone());
+                } else {
+                    resolved.insert(id.0.clone(), link.url.clone());
+                }
+            }
+        }
+        if missing.is_empty() {
+            return Ok(resolved);
+        }
         // THC-B12: consult the persisted links before DRV-05. One blocking
         // load (read pool); a load error is treated as all-missing.
         // TL-PR-8: rows must be fresher than now + skew; memory is seeded
         // with the stored expiry. COL-3g: persisted rows are grid links only.
         let mut store_loaded = 0usize;
-        if size == ThumbnailSize::Grid
+        if !skip_store
+            && size == ThumbnailSize::Grid
             && let Some(store) = self.link_store.as_ref().map(Arc::clone)
         {
             let ids: Vec<String> = missing.iter().map(|id| id.0.clone()).collect();
             let account_id = account.clone();
-            let now = self.clock.now_secs().saturating_add(EXPIRY_SKEW_SECS);
+            let load_now = now.saturating_add(EXPIRY_SKEW_SECS);
             if let Ok(Ok(rows)) =
-                tokio::task::spawn_blocking(move || store.load(&account_id, &ids, now)).await
+                tokio::task::spawn_blocking(move || store.load(&account_id, &ids, load_now)).await
             {
                 store_loaded = rows.len();
-                let mut cache = self.thumbnail_links.lock().unwrap();
+                let satisfied: HashSet<String> =
+                    rows.iter().map(|row| row.entry_id.clone()).collect();
+                {
+                    let mut cache = self.thumbnail_links.lock().unwrap();
+                    for row in &rows {
+                        self.remember_link(
+                            &mut cache,
+                            account,
+                            &row.entry_id,
+                            &row.url,
+                            Some(row.expires_at.to_string()),
+                            ThumbnailSize::Grid,
+                        );
+                    }
+                }
                 for row in rows {
-                    self.remember_link(
-                        &mut cache,
-                        account,
-                        &row.entry_id,
-                        &row.url,
-                        Some(row.expires_at.to_string()),
-                        ThumbnailSize::Grid,
-                    );
+                    resolved.insert(row.entry_id, SecretText::new(row.url));
                 }
-            }
-            let before: Vec<EntryId> = missing.clone();
-            missing.retain(|id| self.valid_thumbnail_url(account, &id.0, size).is_none());
-            // THC-B17: ids the persisted store satisfied are resolved now;
-            // release their tiles without waiting for the DRV-05 chunks.
-            if let Some(progress) = progress {
-                let satisfied: Vec<EntryId> = before
-                    .into_iter()
-                    .filter(|id| !missing.contains(id))
-                    .collect();
-                if !satisfied.is_empty() {
-                    progress(&satisfied);
+                // THC-B17: the ids the persisted store satisfied are resolved
+                // now (exactly the loaded rows, D8c); release their tiles
+                // without waiting for the DRV-05 chunks.
+                if let Some(progress) = progress
+                    && !satisfied.is_empty()
+                {
+                    let released: Vec<EntryId> = missing
+                        .iter()
+                        .filter(|id| satisfied.contains(&id.0))
+                        .cloned()
+                        .collect();
+                    if !released.is_empty() {
+                        progress(&released);
+                    }
                 }
-            }
-            if missing.is_empty() {
-                return Ok(());
+                missing.retain(|id| !satisfied.contains(&id.0));
+                if missing.is_empty() {
+                    return Ok(resolved);
+                }
             }
         }
         let still_missing = missing.len();
@@ -202,7 +242,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let results: Vec<Result<(), DomainError>> =
             futures_util::stream::iter(chunks.into_iter().enumerate().map(|(index, chunk)| async move {
                 // S1 attribution: one counters-only line per DRV-05 chunk
-                // (THC-B08: never an id, URL or host).
+                // (THC-B08: never an id, URL or host). After THC-S8 a prepare
+                // chunk shows still_missing = misses − store_loaded.
                 thumb_diag::record(format!(
                     "batchget caller={caller} ids={} chunk={}/{chunk_total} store_loaded={store_loaded} still_missing={still_missing} memory_absent={memory_absent} memory_expired={memory_expired}",
                     chunk.len(),
@@ -216,7 +257,9 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 {
                     Ok((files, rejected)) => {
                         self.row_skips.record(OP_BATCH_GET, &rejected);
-                        self.harvest_thumbnail_links(account, &files, true, size);
+                        // The DRV-05 refresh is a user-facing site (D8b):
+                        // persist and write memory.
+                        self.harvest_thumbnail_links(account, &files, true, true, size);
                         // THC-B17: report the chunk as soon as it lands so the
                         // waiting tiles of this chunk leave before the last
                         // chunk of the batch resolves. A failed chunk reports
@@ -244,7 +287,46 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 }
             }
         }
-        first_other.map_or(Ok(()), Err)
+        if let Some(error) = first_other {
+            return Err(error);
+        }
+        // D8c: the DRV-05 rows landed in memory (it is written by this fetch);
+        // read them back for the requested ids under ONE lock (PR-4).
+        let now = self.clock.now_secs();
+        {
+            let cache = self.thumbnail_links.lock().unwrap();
+            for id in &missing {
+                if let Some(url) = Self::cached_valid_url(&cache, account, &id.0, size, now) {
+                    resolved.insert(id.0.clone(), url);
+                }
+            }
+        }
+        Ok(resolved)
+    }
+
+    /// PR-3: retire a persisted row the CDN just rejected — one negative
+    /// record with an already-past expiry (every later `load` filters it) on
+    /// the existing write-behind lane, so no new store port method is needed.
+    /// The store is grid-only (COL-3g), so a large-rendition expiry never
+    /// touches it.
+    fn retire_stored_link(&self, account: &AccountScope, entry_id: &EntryId, size: ThumbnailSize) {
+        if size != ThumbnailSize::Grid {
+            return;
+        }
+        let Some(store) = self.link_store.as_ref().map(Arc::clone) else {
+            return;
+        };
+        let row = StoredThumbnailLink {
+            entry_id: entry_id.0.clone(),
+            url: String::new(),
+            expires_at: self.clock.now_secs(),
+        };
+        let account = account.clone();
+        // TL-PR-1: capture the epoch before spawn_blocking, as the harvest does.
+        let epoch = store.write_epoch(&account);
+        drop(tokio::task::spawn_blocking(move || {
+            let _ = store.put_many(&account, std::slice::from_ref(&row), epoch);
+        }));
     }
 
     async fn fetch_thumbnail_bytes_once(
@@ -252,6 +334,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         account: &AccountScope,
         entry_id: &EntryId,
         size: ThumbnailSize,
+        skip_store: bool,
     ) -> Result<Vec<u8>, DomainError> {
         let budget = thumbnail_budget(size);
         let content = self
@@ -261,16 +344,23 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let url = match self.valid_thumbnail_url(account, &entry_id.0, size) {
             Some(url) => url,
             None => {
-                self.refresh_missing_links(
-                    account,
-                    std::slice::from_ref(entry_id),
-                    size,
-                    "per-tile",
-                    // THC-B17: a per-tile refresh has no batch to release early.
-                    None,
-                )
-                .await?;
-                self.valid_thumbnail_url(account, &entry_id.0, size)
+                let resolved = self
+                    .refresh_missing_links(
+                        account,
+                        std::slice::from_ref(entry_id),
+                        size,
+                        "per-tile",
+                        // THC-B17: a per-tile refresh has no batch to release early.
+                        None,
+                        skip_store,
+                    )
+                    .await?;
+                // D8c: the tile takes the link the refresh resolved (store row
+                // or DRV-05), not a second memory lookup; a negative row
+                // resolves to `""` and fails the URL-parse check below.
+                resolved
+                    .get(&entry_id.0)
+                    .cloned()
                     .ok_or(DomainError::DriveNotFound)?
             }
         };
@@ -298,6 +388,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     /// a single time (PV-39). A link that still reports expiry after a fresh
     /// resolution is genuinely unreadable, so it degrades to `SourceUnreadable`
     /// instead of looping retries forever.
+    ///
+    /// THC-S8 (PR-3): the re-resolve bypasses the persisted store (an expired
+    /// link may well have come from a fresh row) and retires the stale row, so
+    /// the dead URL is never replayed by a later prepare.
     async fn fetch_with_expiry_fallback(
         &self,
         account: &AccountScope,
@@ -305,13 +399,14 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         size: ThumbnailSize,
     ) -> Result<Vec<u8>, DomainError> {
         match self
-            .fetch_thumbnail_bytes_once(account, entry_id, size)
+            .fetch_thumbnail_bytes_once(account, entry_id, size, false)
             .await
         {
             Err(DomainError::TransferSourceExpired) => {
                 self.invalidate_thumbnail_url(account, &entry_id.0, size);
+                self.retire_stored_link(account, entry_id, size);
                 match self
-                    .fetch_thumbnail_bytes_once(account, entry_id, size)
+                    .fetch_thumbnail_bytes_once(account, entry_id, size, true)
                     .await
                 {
                     Err(DomainError::TransferSourceExpired) => Err(DomainError::SourceUnreadable),
@@ -396,8 +491,19 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         progress: Option<LinkProgress>,
     ) -> DriveFuture<'a, ()> {
         Box::pin(async move {
-            self.refresh_missing_links(account, entry_ids, size, "prepare", progress.as_ref())
-                .await
+            // Prepare ignores the resolved map (D8c): the tiles resolve via
+            // memory (which the refresh still seeds) or their own per-tile
+            // refresh.
+            self.refresh_missing_links(
+                account,
+                entry_ids,
+                size,
+                "prepare",
+                progress.as_ref(),
+                false,
+            )
+            .await
+            .map(|_| ())
         })
     }
 
@@ -407,7 +513,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         self.thumbnail_links
             .lock()
             .unwrap()
-            .retain(|(acct, _, _), _| acct != account);
+            .retain_account(|scope| scope != account);
         if let Some(store) = &self.link_store {
             let _ = store.clear_account(account);
         }

@@ -9,9 +9,9 @@ use std::{
 
 use bytes::Bytes;
 use mypikpak_core::{
-    drive::{DriveRemote, ThumbnailContentRemote},
+    drive::{DriveRemote, LinkProgress, ThumbnailContentRemote},
     search::SearchIndexSource,
-    thumbnails::{StoredThumbnailLink, ThumbnailCancelToken, ThumbnailLinkStore},
+    thumbnails::{StoredThumbnailLink, ThumbnailCancelToken, ThumbnailLinkStore, ThumbnailSize},
 };
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryId},
@@ -367,7 +367,8 @@ impl ThumbnailLinkStore for BlockingPutStore {
 
 /// THC-B12 (amended 2026-12-10, TL-R1 deleted): every index crawl path
 /// persists Image/Video links — negatives included — like the user-facing
-/// list sites; non-media rows never persist.
+/// list sites; non-media rows never persist. THC-S8 (D8b): the memory-cache
+/// assertion is inverted — background crawls persist only.
 #[tokio::test]
 async fn thl_a_crawl_harvest_persists() {
     let api = Arc::new(RecordingApi::default());
@@ -395,6 +396,12 @@ async fn thl_a_crawl_harvest_persists() {
     drive.list_children(&acct, None, None).await.unwrap();
     drive.list_all(&acct, None).await.unwrap();
     drive.list_changes_since(&acct, "1", None).await.unwrap();
+    // THC-S8 (D8b, PR-4 amend): the three background crawl sites persist
+    // only — their rows must NOT land in the memory cache.
+    assert!(
+        drive.harvested_thumbnail_for_test("img").is_none(),
+        "background crawl harvests do not write the memory cache"
+    );
     drive
         .list_directory_reconcile(&acct, &DriveListQuery::default())
         .await
@@ -434,10 +441,6 @@ async fn thl_a_crawl_harvest_persists() {
         store.purges.load(Ordering::SeqCst) >= 1
     })
     .await;
-    assert!(
-        drive.harvested_thumbnail_for_test("img").is_some(),
-        "crawl rows still land in the memory cache"
-    );
     assert_eq!(api.requests().len(), 4, "the four crawl pages still ran");
 }
 
@@ -592,6 +595,8 @@ async fn diag2_harvest_counts_empty_media_links() {
     assert_eq!(lines.len(), 1, "one line per harvest call: {lines:?}");
     let line = &lines[0];
     assert!(line.contains("persist=true"), "{line}");
+    // THC-S8 PR-6: the memory decision is attributed on the harvest line.
+    assert!(line.contains("memory=true"), "{line}");
     assert!(line.contains("media=4"), "{line}");
     assert!(line.contains("empty_media=3"), "{line}");
     assert!(!line.contains("cdn.invalid"), "{line}");
@@ -735,4 +740,420 @@ async fn thl_warm_bound_stops() {
             .contains_key(&(ACCT.to_owned(), "p19".to_owned()))
     })
     .await;
+}
+
+// --- THC-S8: the FIFO memory cache and store-authoritative resolution ----
+
+/// THC-S8 (PR-4): one user-facing page of 2 100 media rows fills the
+/// 2 048-entry memory cache past its cap; the FIFO then keeps the newest
+/// rows and drops the oldest.
+async fn fill_memory_past_cap(api: &Arc<RecordingApi>, drive: &Drive, acct: &AccountScope) {
+    let files: Vec<serde_json::Value> = (0..2_100)
+        .map(|i| {
+            image_file(
+                &format!("m{i}"),
+                &format!("https://cdn.invalid/m{i}?expire=2000"),
+            )
+        })
+        .collect();
+    api.push(json!({ "files": files, "next_page_token": "" }));
+    drive
+        .list_directory(acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+    assert!(
+        drive.harvested_thumbnail_for_test("m0").is_none(),
+        "the fill must push the oldest rows past the cap"
+    );
+    assert!(
+        drive.harvested_thumbnail_for_test("m2099").is_some(),
+        "the fill must keep the newest rows in memory"
+    );
+}
+
+/// THC-S8 (D8b, PR-1): the background list sites (list_children / list_all /
+/// list_changes_since) persist rows but never write the memory cache; the
+/// open-folder reconcile still does.
+#[tokio::test]
+async fn thl_s8_background_harvest_skips_memory() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    // 18 rows per page — the diag-count filter that isolates this test's
+    // harvest lines from other tests' lines in the shared ring.
+    let mut files = vec![json!({"id": "bh-folder", "name": "photos", "kind": "drive#folder"}); 17];
+    files.insert(
+        0,
+        image_file("bh-img", "https://cdn.invalid/bh-img?expire=2000"),
+    );
+    let page = json!({ "files": files, "next_page_token": "", "sync_time": "1" });
+    for _ in 0..4 {
+        api.push(page.clone());
+    }
+    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+
+    drive.list_children(&acct, None, None).await.unwrap();
+    drive.list_all(&acct, None).await.unwrap();
+    drive.list_changes_since(&acct, "1", None).await.unwrap();
+    assert!(
+        drive.harvested_thumbnail_for_test("bh-img").is_none(),
+        "background sites leave the memory cache untouched"
+    );
+    wait_for("the three crawl write-behind batches", || {
+        store.put_count() >= 3
+    })
+    .await;
+    assert!(
+        store
+            .rows
+            .lock()
+            .unwrap()
+            .contains_key(&(ACCT.to_owned(), "bh-img".to_owned())),
+        "background sites still persist rows (THC-B12)"
+    );
+
+    // PR-1: the open folder's revalidation keeps writing memory.
+    drive
+        .list_directory_reconcile(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("bh-img"),
+        Some(Some("2000".to_owned())),
+        "reconcile still seeds the memory cache"
+    );
+
+    // PR-6: the harvest line attributes the memory decision per site.
+    let lines: Vec<String> = mypikpak_provider_pikpak::thumb_diag::drain()
+        .into_iter()
+        .filter(|line| line.starts_with("harvest persist=true ") && line.contains("rows=18"))
+        .collect();
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("memory=false"))
+            .count(),
+        3,
+        "three persist-only sites: {lines:?}"
+    );
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("memory=true"))
+            .count(),
+        1,
+        "the reconcile site keeps writing memory: {lines:?}"
+    );
+}
+
+/// THC-S8 (D8a+D8c): a prepare for 24 ids that live only in the store, with
+/// memory filled past the cap, issues 0 DRV-05 calls and releases all 24
+/// tiles through the THC-B17 progress signal.
+#[tokio::test]
+async fn thl_s8_store_hits_survive_full_memory() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    let ids: Vec<EntryId> = (0..24).map(|i| EntryId(format!("s{i}"))).collect();
+    for i in 0..24 {
+        store.seed(
+            ACCT,
+            &format!("s{i}"),
+            &format!("https://cdn.invalid/s{i}?expire=4600"),
+            4_600,
+        );
+    }
+    let drive = drive(&api).with_link_store(Some(store as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    fill_memory_past_cap(&api, &drive, &acct).await;
+
+    let released = Arc::new(Mutex::new(Vec::<String>::new()));
+    let progress: LinkProgress = {
+        let released = released.clone();
+        Arc::new(move |batch: &[EntryId]| {
+            released
+                .lock()
+                .unwrap()
+                .extend(batch.iter().map(|id| id.0.clone()));
+        })
+    };
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.refresh_thumbnail_links_sized(&acct, &ids, ThumbnailSize::Grid, Some(progress)),
+    )
+    .await
+    .expect("prepare ends")
+    .unwrap();
+
+    let batch_gets = api
+        .requests()
+        .iter()
+        .filter(|request| request.path == "/drive/v1/files:batchGet")
+        .count();
+    assert_eq!(batch_gets, 0, "store hits must never reach DRV-05");
+    let mut got = released.lock().unwrap().clone();
+    got.sort();
+    let mut want: Vec<String> = ids.iter().map(|id| id.0.clone()).collect();
+    want.sort();
+    assert_eq!(
+        got, want,
+        "THC-B17 progress reports exactly the store-satisfied ids"
+    );
+}
+
+/// THC-S8 (D8c): the per-tile path loads a tile from the store-resolved link
+/// returned by the refresh, even though the cap-full memory cache never
+/// held that id.
+#[tokio::test]
+async fn thl_s8_per_tile_uses_resolved_link() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    store.seed(
+        "acct-1",
+        "tile",
+        "https://cdn.invalid/tile?expire=4600",
+        4_600,
+    );
+    let content = Arc::new(RecordingContent {
+        calls: AtomicUsize::new(0),
+    });
+    let drive = drive(&api)
+        .with_content(content.clone())
+        .with_link_store(Some(store as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    fill_memory_past_cap(&api, &drive, &acct).await;
+    assert!(
+        drive.harvested_thumbnail_for_test("tile").is_none(),
+        "memory must not hold the tile's link before the fetch"
+    );
+
+    let bytes = tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.thumbnail_bytes(&acct, &EntryId("tile".into())),
+    )
+    .await
+    .expect("the tile resolves")
+    .unwrap();
+    assert_eq!(bytes, b"PNG!");
+    assert_eq!(content.calls.load(Ordering::SeqCst), 1);
+    let batch_gets = api
+        .requests()
+        .iter()
+        .filter(|request| request.path == "/drive/v1/files:batchGet")
+        .count();
+    assert_eq!(
+        batch_gets, 0,
+        "the store row resolves the tile without a DRV-05 call"
+    );
+}
+
+/// THC-S8 (PR-2): under cap churn a persisted negative record answers the
+/// tile as SourceUnreadable with 0 DRV-05 calls — a negative never re-asks
+/// the API.
+#[tokio::test]
+async fn thl_s8_negative_record_under_churn_no_batch_get() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    store.seed("acct-1", "neg", "", NOW + 300);
+    let content = Arc::new(RecordingContent {
+        calls: AtomicUsize::new(0),
+    });
+    let drive = drive(&api)
+        .with_content(content.clone())
+        .with_link_store(Some(store as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    fill_memory_past_cap(&api, &drive, &acct).await;
+
+    // Prepare: the negative row counts as store-satisfied.
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.refresh_thumbnail_links(&acct, &[EntryId("neg".into())]),
+    )
+    .await
+    .expect("prepare ends")
+    .unwrap();
+    let error = tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.thumbnail_bytes(&acct, &EntryId("neg".into())),
+    )
+    .await
+    .expect("the tile resolves")
+    .unwrap_err();
+    assert_eq!(error, DomainError::SourceUnreadable);
+    assert_eq!(
+        content.calls.load(Ordering::SeqCst),
+        0,
+        "an empty link never reaches the content plane"
+    );
+    let batch_gets = api
+        .requests()
+        .iter()
+        .filter(|request| request.path == "/drive/v1/files:batchGet")
+        .count();
+    assert_eq!(
+        batch_gets, 0,
+        "a negative record never re-asks DRV-05 (PR-2)"
+    );
+}
+
+/// Records every written row, so the PR-3 retirement is observable even
+/// after the re-resolve's write-behind re-persisted a fresh row for the id.
+#[derive(Default)]
+struct TracingStore {
+    rows: Mutex<HashMap<String, StoredThumbnailLink>>,
+    written: Mutex<Vec<StoredThumbnailLink>>,
+    puts: AtomicUsize,
+}
+
+impl ThumbnailLinkStore for TracingStore {
+    fn load(
+        &self,
+        _account: &str,
+        entry_ids: &[String],
+        now_secs: u64,
+    ) -> Result<Vec<StoredThumbnailLink>, DomainError> {
+        Ok(entry_ids
+            .iter()
+            .filter_map(|id| self.rows.lock().unwrap().get(id).cloned())
+            .filter(|row| row.expires_at > now_secs)
+            .collect())
+    }
+    fn write_epoch(&self, _account: &str) -> u64 {
+        0
+    }
+    fn put_many(
+        &self,
+        _account: &str,
+        links: &[StoredThumbnailLink],
+        _epoch: u64,
+    ) -> Result<(), DomainError> {
+        let mut rows = self.rows.lock().unwrap();
+        for link in links {
+            rows.insert(link.entry_id.clone(), link.clone());
+        }
+        drop(rows);
+        self.written.lock().unwrap().extend_from_slice(links);
+        self.puts.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
+        Ok(())
+    }
+    fn clear_account(&self, _account: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
+}
+
+/// Answers 404 (an expiry status, PV-20) on the first fetch and 200 later,
+/// recording the requested URL — test-local, never logged (THC-B08).
+struct ExpiredFirstContent {
+    calls: AtomicUsize,
+    urls: Mutex<Vec<String>>,
+}
+
+impl ContentTransport for ExpiredFirstContent {
+    fn get_range<'a>(
+        &'a self,
+        url: &'a SecretText,
+        _start: u64,
+        _end_inclusive: u64,
+    ) -> ContentFuture<'a> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        let url = url.expose().to_owned();
+        Box::pin(async move {
+            self.urls.lock().unwrap().push(url);
+            Ok(ContentResponse {
+                status: if call == 0 { 404 } else { 200 },
+                content_length: Some(4),
+                content_range: None,
+                body: Box::new(VecBody(Some(Bytes::from_static(b"PNG!")))),
+            })
+        })
+    }
+}
+
+/// THC-S8 (PR-3): a fresh store row whose URL the CDN rejects as expired is
+/// never replayed — the re-resolve bypasses the store and issues DRV-05, the
+/// tile loads from the fresh link, and the stale row is retired through the
+/// existing write lane.
+#[tokio::test]
+async fn thl_s8_expired_link_not_replayed_from_store() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(TracingStore::default());
+    store.rows.lock().unwrap().insert(
+        "replay".to_owned(),
+        StoredThumbnailLink {
+            entry_id: "replay".to_owned(),
+            url: "https://cdn.invalid/dead-link?expire=4600".to_owned(),
+            expires_at: 4_600,
+        },
+    );
+    // The single DRV-05 answer (the re-resolve bypasses the store).
+    api.push(json!({
+        "files": [image_file("replay", "https://cdn.invalid/fresh-link?expire=2000")]
+    }));
+    let content = Arc::new(ExpiredFirstContent {
+        calls: AtomicUsize::new(0),
+        urls: Mutex::new(Vec::new()),
+    });
+    let drive = drive(&api)
+        .with_content(content.clone())
+        .with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+
+    let bytes = tokio::time::timeout(
+        Duration::from_secs(5),
+        drive.thumbnail_bytes(&acct, &EntryId("replay".into())),
+    )
+    .await
+    .expect("the re-resolved tile loads")
+    .unwrap();
+    assert_eq!(bytes, b"PNG!");
+
+    let urls = content.urls.lock().unwrap().clone();
+    assert_eq!(
+        urls.len(),
+        2,
+        "one fetch on the dead link, one on the fresh one"
+    );
+    assert!(
+        urls[0].contains("dead-link"),
+        "first fetch used the store row"
+    );
+    assert!(
+        urls[1].contains("fresh-link"),
+        "the retry re-resolves instead of reusing the dead URL"
+    );
+    let batch_gets = api
+        .requests()
+        .iter()
+        .filter(|request| request.path == "/drive/v1/files:batchGet")
+        .count();
+    assert_eq!(
+        batch_gets, 1,
+        "the second attempt bypasses the store and issues DRV-05"
+    );
+
+    // PR-3: the stale row is retired on the write lane…
+    wait_for("the row retirement write", || {
+        store.puts.load(Ordering::SeqCst) >= 1 && {
+            store
+                .written
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|row| row.entry_id == "replay" && row.url.is_empty() && row.expires_at <= NOW)
+        }
+    })
+    .await;
+    // …so a later load never returns the dead row again (a fresh row from
+    // the re-resolve's own persistence is fine — only the dead URL is gone).
+    let loaded = store
+        .load("acct-1", &["replay".to_owned()], NOW + 5)
+        .unwrap();
+    for row in &loaded {
+        assert!(
+            !row.url.contains("dead-link"),
+            "the retired row must never load again"
+        );
+    }
 }
