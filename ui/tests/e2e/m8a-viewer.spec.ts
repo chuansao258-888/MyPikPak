@@ -80,8 +80,9 @@ async function assertChromeInsideViewport(page: import("@playwright/test").Page,
     page.getByRole("button", { name: "放大" }),
     page.locator(".mp-viewer-resolution"),
   ];
-  await expect(page.getByRole("button", { name: "上一组" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "下一组" })).toHaveCount(0);
+  // UI-R72 (44b7a635): filmstrip group arrows were intentionally restored.
+  await expect(page.getByRole("button", { name: "上一组" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "下一组" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "上一项" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "下一项" })).toHaveCount(0);
   for (const loc of selectors) {

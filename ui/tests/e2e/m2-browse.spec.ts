@@ -186,11 +186,15 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   await folder.click();
   await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
-  // R58-C details dialog: width min(460px, 100vw-32px) (was the adopted 520) and content height
-  // (was the fixed 343.6). The modal centers, so x = (1440-460)/2 = 490 (was 460, +30 from the
-  // narrower width) and y = (900-377.28)/2 = 261.4 (was 278, +16.84 up from the taller content);
-  // The UX-09 type and creation rows increase the measured fit-content height to 441.8.
-  await box(page.getByRole("dialog"), [490, 229.1, 460, 441.8]);
+  // UI-R70 (c7a711ec) + UI-R70e (05224d90) changed this dialog's height on purpose: the metadata row
+  // template renders as soon as the local entry is known (R70) and the preview tile now fits its
+  // content (R70e), so the fit-content folder dialog settles at 460 x 456.3 instead of 441.8.
+  // Centred in 1440x900: x = (1440-460)/2 = 490, y = (900-456.3)/2 = 221.9. Verified centred,
+  // unclipped and fully inside the viewport in .shots/probe-details-1440.png.
+  // Pending skeleton value cells make the dialog ~12px shorter, so measure only after they resolve.
+  const detailsDialog = page.getByRole("dialog");
+  await expect(detailsDialog.locator(".mp-detail-skeleton")).toHaveCount(0);
+  await box(detailsDialog, [490, 221.9, 460, 456.3]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "详细信息", exact: true })).toBeFocused();
   await page.getByRole("option").first().click({ modifiers: ["Control"] });
@@ -251,9 +255,13 @@ test("Compact exposes sort on the title row and uses the shared detail and selec
   await file.click();
   await selectionBox(page);
   await page.getByRole("button", { name: "详细信息" }).click();
-  // Same R58-C dialog at 980x700: x = (980-460)/2 = 260 (was 230 with 520 width),
-  // UX-09 rows make the 451.8px fit-content dialog center at y = 124.1 in this viewport.
-  await box(page.getByRole("dialog"), [260, 124.1, 460, 451.8]);
+  // Same UI-R70 / UI-R70e dialog at 980x700: x = (980-460)/2 = 260 and the settled 444.1px height
+  // centers at y = (700-444.1)/2 = 128.0 (the file's detail set differs from the folder's, so this
+  // content-sized dialog is 12.2px shorter than the wide case). Verified centred, unclipped and
+  // fully inside the viewport in .shots/probe-details-980.png.
+  const detailsDialog = page.getByRole("dialog");
+  await expect(detailsDialog.locator(".mp-detail-skeleton")).toHaveCount(0);
+  await box(detailsDialog, [260, 128.0, 460, 444.1]);
 });
 
 test("BRW-B11: title-row 32x32 back button appears left of title and vertically centred only inside subfolders", async ({ page }) => {

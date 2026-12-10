@@ -20,8 +20,10 @@ async function start(page: Page, width: number, params = "") {
   await expect(shelf(page)).toBeVisible();
 }
 
+// ca6bbf7d (v0.6.1-beta.1, unified double-click): overview shelf cards, poster cards and child
+// collection cards open on double-click; a single click only selects.
 async function wall(page: Page) {
-  await shelf(page).click();
+  await shelf(page).dblclick();
   await expect(heading(page, collection)).toBeVisible();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 }
@@ -80,7 +82,7 @@ for (const width of [1440, 980]) {
       expect(placeholder).not.toBe("rgb(255, 255, 255)");
     }
     await screenshot(page, "overview", width);
-    await card.click();
+    await card.dblclick();
     await expect(page.locator(".mp-work-poster img").first()).toBeVisible();
     await screenshot(page, "wall", width);
     const posterFrame = await page.locator(".mp-work-poster").first().boundingBox();
@@ -244,7 +246,7 @@ test("col_3e_view_toggle_persists", async ({ page }) => {
   await wall(page);
   await stage(page).getByRole("button", { name: "列表视图" }).click();
   await back(page).click();
-  await shelf(page, "演员").click();
+  await shelf(page, "演员").dblclick();
   await expect(stage(page).getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
   await back(page).click();
   await wallFromShelf(page);
@@ -252,7 +254,7 @@ test("col_3e_view_toggle_persists", async ({ page }) => {
 });
 
 async function wallFromShelf(page: Page) {
-  await shelf(page).click();
+  await shelf(page).dblclick();
   await expect(heading(page, collection)).toBeVisible();
 }
 

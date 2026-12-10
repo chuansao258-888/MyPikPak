@@ -72,12 +72,18 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
   expect(titleMetrics.titleHeight).toBeLessThanOrEqual(24);
   expect(titleMetrics.crumbTop - titleMetrics.titleBottom).toBeLessThanOrEqual(titleMetrics.headerGap + 10);
 
-  // U4: image viewer stage ends above toolbar band, toolbar sits above filmstrip, no filmstrip group buttons, fit recomputes on resize.
+  // U4: image viewer stage ends above toolbar band, toolbar sits above filmstrip, fit recomputes on resize.
   await page.setViewportSize({ width: 1320, height: 860 });
   await page.goto("/?scenario=viewer-portrait&chrome=hidden&delayMs=0");
   await expect(page.getByText("3024 × 4032")).toBeVisible();
-  await expect(page.getByRole("button", { name: "上一组" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "下一组" })).toHaveCount(0);
+  // UI-R72 (44b7a635) restored the filmstrip group arrows on purpose: the portrait scenario has
+  // 6 items = 2 groups, so both arrows render, the leading one disabled at the first group.
+  const prevGroup = page.getByRole("button", { name: "上一组" });
+  const nextGroup = page.getByRole("button", { name: "下一组" });
+  await expect(prevGroup).toHaveCount(1);
+  await expect(nextGroup).toHaveCount(1);
+  await expect(prevGroup).toBeDisabled();
+  await expect(nextGroup).toBeEnabled();
 
   const zoomBefore = await page.locator(".mp-viewer-zoom-label").innerText();
   const stageBox = await page.locator(".mp-viewer-stage").boundingBox();
@@ -86,6 +92,11 @@ test("R57 UI geometry: U3 single-line folder title, U4 viewer stage/chrome, U5 s
   expect(stageBox!.y + stageBox!.height).toBeLessThanOrEqual(filmBox!.y + 0.5);
   expect(toolbarBox!.y).toBeGreaterThanOrEqual(filmBox!.y - 0.5);
   expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(filmBox!.y + filmBox!.height + 0.5);
+
+  // UI-R72: 下一组 pages the thumbnail window only — the current item (page label) is unchanged.
+  await nextGroup.click();
+  await expect(prevGroup).toBeEnabled();
+  await expect(page.getByText("1 / 6")).toBeVisible();
 
   await page.setViewportSize({ width: 980, height: 640 });
   await expect.poll(() => page.locator(".mp-viewer-zoom-label").innerText()).not.toBe(zoomBefore);
