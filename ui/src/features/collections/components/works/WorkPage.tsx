@@ -29,13 +29,17 @@ interface Props {
   onSetCover: (id: string | null) => void;
   onRemove: () => void;
   onAlsoIn: (id: string) => void;
+  /** COL-3g: sharp hero layer (cover original bytes or SIZE_LARGE frame). */
+  coverUrl?: string;
+  onCoverError?: () => void;
 }
 
-export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn }: Props) {
+export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
   const pageRef = useRef<HTMLDivElement>(null);
   useWorkThumbnails(pageRef, detail, onVisibleThumbnails);
   const [othersOpen, setOthersOpen] = useState(false);
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
+  const [readyCoverUrl, setReadyCoverUrl] = useState<string | null>(null);
   const cover = detail?.cover && thumbnails.get(detail.cover.entryId);
   const stills = detail?.stills.filter((entry) => entry.id !== detail.cover?.entryId) ?? [];
   const resume = summary?.resume;
@@ -59,7 +63,7 @@ export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbna
   };
 
   return <div className="mp-work-page" ref={pageRef}>
-    <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}</div>
+    <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} src={coverUrl} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>
     <div className="mp-work-main">
     <header className="mp-work-hero">
       <div className="mp-work-heading">

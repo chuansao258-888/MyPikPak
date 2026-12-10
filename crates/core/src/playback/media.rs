@@ -9,7 +9,10 @@ use mypikpak_domain::{
 use super::{
     PlaybackService, STREAM_RESOLVE_OPERATION,
     image_cache::{ImageCacheKey, ImageCacheKind},
-    ports::{BootstrappedPlayback, IMAGE_MAX_BYTES, MediaBytes, THUMB_MAX_BYTES},
+    ports::{
+        BootstrappedPlayback, IMAGE_MAX_BYTES, MediaBytes, THUMB_MAX_BYTES,
+        WORK_COVER_ORIGINAL_MAX_BYTES,
+    },
     session::{DomainErrorKind, SessionRecord},
 };
 
@@ -182,6 +185,88 @@ impl PlaybackService {
         }
         self.verify_media_read_after(key, expected_session_id, &account, epoch, &record)?;
         Ok(media)
+    }
+
+    /// COL-3g: session-fenced cover read for the workspace window. Reuses the
+    /// image-viewer original pipeline (THC-B06: refresh-once on expiry,
+    /// parallel Range slices > 2 MiB, the bounded image byte cache) with a
+    /// 32 MiB original cap. An oversized, undecodable or failed original
+    /// falls back to the server SIZE_LARGE rendition; that failure is the
+    /// caller's signal to keep the grid thumbnail (COL-3g-3). No viewer
+    /// session or film queue is required — only the committed login session.
+    pub async fn read_work_cover_image(
+        &self,
+        expected_session_id: &str,
+        entry_id: &EntryId,
+        modified_at: Option<String>,
+    ) -> Result<MediaBytes, DomainError> {
+        if entry_id.0.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
+        let (account, epoch) = self.fence(expected_session_id)?;
+        let content = self
+            .media_content
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let original_key = ImageCacheKey {
+            account: account.clone(),
+            login_epoch: epoch,
+            entry_id: entry_id.clone(),
+            modified_at: modified_at.clone(),
+            kind: ImageCacheKind::Original,
+        };
+        if let Some(cached) = self.cached_image(&original_key) {
+            return Ok(cached);
+        }
+        let original = content
+            .image_capped(&account, entry_id, WORK_COVER_ORIGINAL_MAX_BYTES)
+            .await;
+        match original {
+            Ok(media) if validate_media_bytes(&media, WORK_COVER_ORIGINAL_MAX_BYTES).is_ok() => {
+                self.verify_cover_read_after(expected_session_id, &account, epoch)?;
+                self.store_cached_image(original_key, media.clone());
+                return Ok(media);
+            }
+            Err(error)
+                if matches!(error, DomainError::SessionChanged | DomainError::AuthDenied) =>
+            {
+                return Err(error);
+            }
+            _ => {}
+        }
+        // COL-3g-3: oversized / undecodable / failed original → SIZE_LARGE.
+        let large_key = ImageCacheKey {
+            account: account.clone(),
+            login_epoch: epoch,
+            entry_id: entry_id.clone(),
+            modified_at,
+            kind: ImageCacheKind::LargeThumbnail,
+        };
+        if let Some(cached) = self.cached_image(&large_key) {
+            return Ok(cached);
+        }
+        let media = content.large_thumbnail(&account, entry_id).await?;
+        self.verify_cover_read_after(expected_session_id, &account, epoch)?;
+        validate_media_bytes(&media, IMAGE_MAX_BYTES)?;
+        self.store_cached_image(large_key, media.clone());
+        Ok(media)
+    }
+
+    fn verify_cover_read_after(
+        &self,
+        expected_session_id: &str,
+        account: &str,
+        epoch: u64,
+    ) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(expected_session_id, Some(epoch), |_, committed| {
+                if committed == account {
+                    Ok(())
+                } else {
+                    Err(DomainError::SessionChanged)
+                }
+            })
     }
 
     fn cached_image(&self, key: &ImageCacheKey) -> Option<MediaBytes> {

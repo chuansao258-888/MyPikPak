@@ -195,11 +195,21 @@ pub struct DriveThumbnailRequestItemDto {
     pub modified_at: Option<String>,
 }
 
+/// COL-3g-4: an explicit non-grid rendition for `drive_thumbnail_handles`.
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum DriveThumbnailSizeDto {
+    Large,
+}
+
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DriveThumbnailHandlesInputDto {
     pub expected_session_id: String,
     pub entries: Vec<DriveThumbnailRequestItemDto>,
+    /// Omitted means the grid rendition. Size is part of every cache key.
+    #[serde(default)]
+    pub size: Option<DriveThumbnailSizeDto>,
 }
 
 #[derive(Serialize, Type)]

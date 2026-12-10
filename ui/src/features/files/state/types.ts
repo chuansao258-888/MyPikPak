@@ -164,6 +164,8 @@ export interface DrivePort {
   requestThumbnailHandles?(input: {
     expectedSessionId: string;
     entries: { entryId: string; modifiedAt?: string | null }[];
+    /** COL-3g-4: request the SIZE_LARGE rendition (work-page hero video-frame covers). */
+    size?: "large";
   }): Promise<{ entryId: string; url: string }[]>;
   cancelThumbnails?(input: {
     expectedSessionId: string;

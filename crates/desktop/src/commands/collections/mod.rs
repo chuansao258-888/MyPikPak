@@ -10,7 +10,10 @@ pub use tree::{
     collection_create, collection_delete, collection_delete_preview, collection_list_tree,
     collection_move, collection_rename, collection_restore,
 };
-pub use works::{collection_set_work_cover, collection_work_detail, collection_work_summaries};
+pub use works::{
+    collection_set_work_cover, collection_work_cover_image, collection_work_detail,
+    collection_work_summaries,
+};
 
 use crate::{
     ipc::{

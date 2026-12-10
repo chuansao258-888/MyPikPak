@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use futures_util::StreamExt as _;
-use mypikpak_core::drive::{DriveFuture, ThumbnailContentRemote};
+use mypikpak_core::{
+    drive::{DriveFuture, ThumbnailContentRemote},
+    thumbnails::ThumbnailSize,
+};
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
 use crate::ops::download::expired_status;
@@ -12,6 +15,8 @@ const BATCH_GET_MAX_IDS: usize = 50;
 /// THC-B14: batchGet chunks of one refresh run up to 4 at a time.
 const REFRESH_CHUNK_CONCURRENCY: usize = 4;
 const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
+/// COL-3g-4: the SIZE_LARGE wire rendition is a larger JPEG/PNG frame.
+const LARGE_THUMBNAIL_MAX_BYTES: u64 = 8 * 1024 * 1024;
 pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
 
 // diag/thumb-fetch: a transient content-plane fetch (connection reset / read
@@ -21,11 +26,30 @@ pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
 const THUMB_TRANSIENT_RETRY_MAX: u32 = 2;
 const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 600];
 
+fn wire_thumbnail_size(size: ThumbnailSize) -> &'static str {
+    match size {
+        ThumbnailSize::Grid => "SIZE_MEDIUM",
+        ThumbnailSize::Large => "SIZE_LARGE",
+    }
+}
+
+fn thumbnail_budget(size: ThumbnailSize) -> u64 {
+    match size {
+        ThumbnailSize::Grid => THUMBNAIL_MAX_BYTES,
+        ThumbnailSize::Large => LARGE_THUMBNAIL_MAX_BYTES,
+    }
+}
+
 impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
-    fn valid_thumbnail_url(&self, account: &AccountScope, entry_id: &str) -> Option<SecretText> {
+    fn valid_thumbnail_url(
+        &self,
+        account: &AccountScope,
+        entry_id: &str,
+        size: ThumbnailSize,
+    ) -> Option<SecretText> {
         let now = self.clock.now_secs();
         let cache = self.thumbnail_links.lock().unwrap();
-        let link = cache.get(&(account.clone(), entry_id.to_owned()))?;
+        let link = cache.get(&(account.clone(), entry_id.to_owned(), size))?;
         if let Some(exp) = link.expires_at.as_deref()
             && let Ok(exp_sec) = exp.parse::<u64>()
             && exp_sec <= now.saturating_add(EXPIRY_SKEW_SECS)
@@ -35,22 +59,28 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         Some(link.url.clone())
     }
 
-    fn invalidate_thumbnail_url(&self, account: &AccountScope, entry_id: &str) {
+    fn invalidate_thumbnail_url(
+        &self,
+        account: &AccountScope,
+        entry_id: &str,
+        size: ThumbnailSize,
+    ) {
         self.thumbnail_links
             .lock()
             .unwrap()
-            .remove(&(account.clone(), entry_id.to_owned()));
+            .remove(&(account.clone(), entry_id.to_owned(), size));
     }
 
     async fn refresh_missing_links(
         &self,
         account: &AccountScope,
         entry_ids: &[EntryId],
+        size: ThumbnailSize,
     ) -> Result<(), DomainError> {
         let mut missing: Vec<EntryId> = entry_ids
             .iter()
             .filter(|id| {
-                !id.0.trim().is_empty() && self.valid_thumbnail_url(account, &id.0).is_none()
+                !id.0.trim().is_empty() && self.valid_thumbnail_url(account, &id.0, size).is_none()
             })
             .cloned()
             .collect();
@@ -60,8 +90,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         // THC-B12: consult the persisted links before DRV-05. One blocking
         // load (read pool); a load error is treated as all-missing.
         // TL-PR-8: rows must be fresher than now + skew; memory is seeded
-        // with the stored expiry.
-        if let Some(store) = self.link_store.as_ref().map(Arc::clone) {
+        // with the stored expiry. COL-3g: persisted rows are grid links only.
+        if size == ThumbnailSize::Grid
+            && let Some(store) = self.link_store.as_ref().map(Arc::clone)
+        {
             let ids: Vec<String> = missing.iter().map(|id| id.0.clone()).collect();
             let account_id = account.clone();
             let now = self.clock.now_secs().saturating_add(EXPIRY_SKEW_SECS);
@@ -76,10 +108,11 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                         &row.entry_id,
                         &row.url,
                         Some(row.expires_at.to_string()),
+                        ThumbnailSize::Grid,
                     );
                 }
             }
-            missing.retain(|id| self.valid_thumbnail_url(account, &id.0).is_none());
+            missing.retain(|id| self.valid_thumbnail_url(account, &id.0, size).is_none());
             if missing.is_empty() {
                 return Ok(());
             }
@@ -87,16 +120,22 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         // THC-B14: the 50-id chunks run up to 4 at a time, each harvested as
         // it lands. (Owned chunks: a slice-borrowing map closure is not
         // general enough for `buffer_unordered`'s HRTB.)
+        // DRV-05: the rendition size is a batchGet query parameter, never a
+        // per-file DRV-04 call (COL-3g-4).
         let chunks: Vec<Vec<EntryId>> = missing
             .chunks(BATCH_GET_MAX_IDS)
             .map(<[EntryId]>::to_vec)
             .collect();
         let results: Vec<Result<(), DomainError>> =
             futures_util::stream::iter(chunks.into_iter().map(|chunk| async move {
-                match self.client.batch_get_rows(&chunk).await {
+                match self
+                    .client
+                    .batch_get_rows(&chunk, wire_thumbnail_size(size))
+                    .await
+                {
                     Ok((files, rejected)) => {
                         self.row_skips.record(OP_BATCH_GET, &rejected);
-                        self.harvest_thumbnail_links(account, &files, true);
+                        self.harvest_thumbnail_links(account, &files, true, size);
                         Ok(())
                     }
                     Err(error) => Err(error),
@@ -124,17 +163,19 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         &self,
         account: &AccountScope,
         entry_id: &EntryId,
+        size: ThumbnailSize,
     ) -> Result<Vec<u8>, DomainError> {
+        let budget = thumbnail_budget(size);
         let content = self
             .content
             .as_deref()
             .ok_or(DomainError::UnsupportedCapability)?;
-        let url = match self.valid_thumbnail_url(account, &entry_id.0) {
+        let url = match self.valid_thumbnail_url(account, &entry_id.0, size) {
             Some(url) => url,
             None => {
-                self.refresh_missing_links(account, std::slice::from_ref(entry_id))
+                self.refresh_missing_links(account, std::slice::from_ref(entry_id), size)
                     .await?;
-                self.valid_thumbnail_url(account, &entry_id.0)
+                self.valid_thumbnail_url(account, &entry_id.0, size)
                     .ok_or(DomainError::DriveNotFound)?
             }
         };
@@ -146,7 +187,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             return Err(DomainError::SourceUnreadable);
         }
         let response = content
-            .get_range(&url, 0, THUMBNAIL_MAX_BYTES)
+            .get_range(&url, 0, budget)
             .await
             .map_err(|_| DomainError::NetworkFailed)?;
         if expired_status(response.status) {
@@ -155,7 +196,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         if !(200..300).contains(&response.status) {
             return Err(DomainError::SourceUnreadable);
         }
-        collect_thumbnail_body(response.body, THUMBNAIL_MAX_BYTES).await
+        collect_thumbnail_body(response.body, budget).await
     }
 
     /// One logical thumbnail fetch: try once, and on an expired link re-resolve
@@ -166,11 +207,18 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         &self,
         account: &AccountScope,
         entry_id: &EntryId,
+        size: ThumbnailSize,
     ) -> Result<Vec<u8>, DomainError> {
-        match self.fetch_thumbnail_bytes_once(account, entry_id).await {
+        match self
+            .fetch_thumbnail_bytes_once(account, entry_id, size)
+            .await
+        {
             Err(DomainError::TransferSourceExpired) => {
-                self.invalidate_thumbnail_url(account, &entry_id.0);
-                match self.fetch_thumbnail_bytes_once(account, entry_id).await {
+                self.invalidate_thumbnail_url(account, &entry_id.0, size);
+                match self
+                    .fetch_thumbnail_bytes_once(account, entry_id, size)
+                    .await
+                {
                     Err(DomainError::TransferSourceExpired) => Err(DomainError::SourceUnreadable),
                     other => other,
                 }
@@ -207,13 +255,25 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         account: &'a AccountScope,
         entry_id: &'a EntryId,
     ) -> DriveFuture<'a, Vec<u8>> {
+        self.thumbnail_bytes_sized(account, entry_id, ThumbnailSize::Grid)
+    }
+
+    fn thumbnail_bytes_sized<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_id: &'a EntryId,
+        size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<u8>> {
         Box::pin(async move {
             // The signed thumbnail link is kept across transient failures (only
             // an expired link is invalidated), so a retry re-GETs the same URL
             // and costs no extra batchGet — it just rides out a load-burst reset.
             let mut attempt = 0u32;
             loop {
-                match self.fetch_with_expiry_fallback(account, entry_id).await {
+                match self
+                    .fetch_with_expiry_fallback(account, entry_id, size)
+                    .await
+                {
                     Err(DomainError::NetworkFailed) if attempt < THUMB_TRANSIENT_RETRY_MAX => {
                         let backoff = THUMB_TRANSIENT_BACKOFF_MS[attempt as usize];
                         attempt += 1;
@@ -230,7 +290,16 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         account: &'a AccountScope,
         entry_ids: &'a [EntryId],
     ) -> DriveFuture<'a, ()> {
-        Box::pin(async move { self.refresh_missing_links(account, entry_ids).await })
+        self.refresh_thumbnail_links_sized(account, entry_ids, ThumbnailSize::Grid)
+    }
+
+    fn refresh_thumbnail_links_sized<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        entry_ids: &'a [EntryId],
+        size: ThumbnailSize,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move { self.refresh_missing_links(account, entry_ids, size).await })
     }
 
     /// THC-B12 (TL-PR-10): logout / cache clear drops the account's harvested
@@ -239,7 +308,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         self.thumbnail_links
             .lock()
             .unwrap()
-            .retain(|(acct, _), _| acct != account);
+            .retain(|(acct, _, _), _| acct != account);
         if let Some(store) = &self.link_store {
             let _ = store.clear_account(account);
         }

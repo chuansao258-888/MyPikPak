@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use mypikpak_core::thumbnails::{ThumbnailCancelToken, normalize_modified_at};
+use mypikpak_core::thumbnails::{ThumbnailCancelToken, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::{
     drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText,
 };
@@ -73,6 +73,8 @@ pub struct ThumbHandleTarget {
     pub account: AccountScope,
     pub entry_id: EntryId,
     pub modified_at: Option<String>,
+    /// COL-3g-4: the rendition this handle serves; part of the registration key.
+    pub size: ThumbnailSize,
     pub cancel_token: ThumbnailCancelToken,
     /// CLIP-3b: a task preview is served from the provider link the create
     /// reply carried, instead of the drive entry's own thumbnail. The link is
@@ -86,10 +88,8 @@ pub struct ThumbnailHandleRegistry {
 }
 
 impl ThumbnailHandleRegistry {
-    /// Registers a handle for (window, session, entry, normalised modified time).
-    /// R59-F C2: while a matching registration is alive the SAME handle is
-    /// returned, so the thumbnail URL is stable and WebView2's HTTP cache (the
-    /// protocol answers with a long max-age) can reuse the decoded image.
+    /// Registers a grid-rendition handle for
+    /// (window, session, entry, normalised modified time).
     pub fn insert(
         &self,
         window_label: &str,
@@ -99,6 +99,33 @@ impl ThumbnailHandleRegistry {
         modified_at: Option<String>,
         cancel_token: ThumbnailCancelToken,
     ) -> Option<String> {
+        self.insert_sized(
+            window_label,
+            session_id,
+            account,
+            entry_id,
+            modified_at,
+            ThumbnailSize::Grid,
+            cancel_token,
+        )
+    }
+
+    /// Registers a handle for (window, session, entry, normalised modified
+    /// time, rendition size). R59-F C2: while a matching registration is alive
+    /// the SAME handle is returned, so the thumbnail URL is stable and
+    /// WebView2's HTTP cache (the protocol answers with a long max-age) can
+    /// reuse the decoded image.
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_sized(
+        &self,
+        window_label: &str,
+        session_id: &str,
+        account: AccountScope,
+        entry_id: EntryId,
+        modified_at: Option<String>,
+        size: ThumbnailSize,
+        cancel_token: ThumbnailCancelToken,
+    ) -> Option<String> {
         let modified_at = normalize_modified_at(modified_at.as_deref());
         let mut entries = self.entries.lock().unwrap();
         if let Some(pos) = entries.iter().position(|entry| {
@@ -106,6 +133,7 @@ impl ThumbnailHandleRegistry {
                 && entry.session_id == session_id
                 && entry.entry_id == entry_id
                 && entry.modified_at == modified_at
+                && entry.size == size
                 && !entry.cancel_token.is_cancelled()
         }) {
             let entry = entries.remove(pos).expect("position from iter");
@@ -127,6 +155,7 @@ impl ThumbnailHandleRegistry {
             account,
             entry_id,
             modified_at,
+            size,
             cancel_token,
             remote_url: None,
         });
@@ -172,6 +201,7 @@ impl ThumbnailHandleRegistry {
             account,
             entry_id,
             modified_at: None,
+            size: ThumbnailSize::Grid,
             cancel_token,
             remote_url: Some(remote_url),
         });

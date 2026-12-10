@@ -11,6 +11,9 @@ use std::{fmt, future::Future, pin::Pin, sync::Arc};
 pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
 pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// COL-3g-3: the work-page hero shows an image's original bytes only up to
+/// this cap; anything larger falls back to the SIZE_LARGE rendition.
+pub const WORK_COVER_ORIGINAL_MAX_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MediaBytes {
@@ -46,6 +49,16 @@ pub trait MediaContent: Send + Sync {
         account: &'a str,
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>>;
+    /// COL-3g-3: read the original with a byte cap; a declared size above the
+    /// cap must be refused before any body byte (same class as over-budget).
+    fn image_capped<'a>(
+        &'a self,
+        account: &'a str,
+        entry: &'a EntryId,
+        _max_bytes: usize,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        self.image(account, entry)
+    }
     fn thumbnail<'a>(
         &'a self,
         account: &'a str,

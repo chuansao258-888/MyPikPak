@@ -9,5 +9,6 @@ export function createCollectionWorksAdapter(): CollectionWorksPort {
     workSummaries: (input) => callIpc(() => commands.collectionWorkSummaries(input)),
     workDetail: (input) => callIpc(() => commands.collectionWorkDetail(input)),
     setWorkCover: (input) => callIpc(() => commands.collectionSetWorkCover(input)),
+    workCoverImage: (input) => callIpc(() => commands.collectionWorkCoverImage(input)).then((handle) => ({ url: handle.url })),
   };
 }

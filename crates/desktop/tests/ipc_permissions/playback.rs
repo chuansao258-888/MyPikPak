@@ -286,6 +286,7 @@ fn capabilities_files_match_the_command_list() {
         "allow-drive-cancel-thumbnails",
         "allow-collection-restore",
         "allow-collection-delete-preview",
+        "allow-collection-work-cover-image",
     ] {
         assert!(workspace_perms.contains(required), "missing {required}");
     }

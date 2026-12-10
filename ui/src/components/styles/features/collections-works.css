@@ -143,6 +143,9 @@
 .mp-work-glow > span { position: absolute; inset: -80px; background: var(--work-glow) center / cover; filter: var(--work-glow-filter); }
 .mp-work-main { min-width: 0; max-width: 860px; }
 .mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--surface-border-color); }
+/* COL-3g-3: the sharp cover (original bytes / SIZE_LARGE) cross-fades over the grid thumbnail once decoded. */
+.mp-work-cover .mp-work-cover-sharp { opacity: 0; transition: opacity var(--motion-duration-cover-crossfade) var(--motion-ease-standard); pointer-events: none; z-index: 1; }
+.mp-work-cover .mp-work-cover-sharp.is-ready { opacity: 1; }
 .mp-work-heading { min-width: 0; }
 .mp-work-heading h1 { margin-bottom: 10px; overflow-wrap: anywhere; }
 .mp-work-facts, .mp-work-also { display: flex; flex-wrap: wrap; align-items: center; font-size: 13.5px; }

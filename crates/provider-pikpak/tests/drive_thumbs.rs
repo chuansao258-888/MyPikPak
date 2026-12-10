@@ -455,3 +455,107 @@ async fn an_empty_thumbnail_link_is_unreadable_not_retried() {
         "no retry and no extra batchGet for a thumbnail-less file"
     );
 }
+
+/// COL-3g-4: the grid and large renditions live under separate link-cache
+/// keys and are fetched with distinct DRV-05 `thumbnail_size` parameters —
+/// one batchGet per size, never a per-file DRV-04.
+#[derive(Default)]
+struct UrlRecordingContent {
+    urls: std::sync::Mutex<Vec<String>>,
+}
+
+impl ContentTransport for UrlRecordingContent {
+    fn get_range<'a>(
+        &'a self,
+        url: &'a SecretText,
+        _start: u64,
+        _end_inclusive: u64,
+    ) -> ContentFuture<'a> {
+        let url = url.expose().to_owned();
+        Box::pin(async move {
+            self.urls.lock().unwrap().push(url);
+            Ok(ContentResponse {
+                status: 200,
+                content_length: Some(4),
+                content_range: None,
+                body: Box::new(VecBody(Some(Bytes::from_static(b"PNG!")))),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
+    use mypikpak_core::thumbnails::ThumbnailSize;
+
+    let api = Arc::new(RecordingApi::default());
+    let content = Arc::new(UrlRecordingContent::default());
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        TokioSleeper,
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    let acct = AccountScope::from("acct-1");
+    let entry = EntryId("f1".into());
+
+    api.push(json!({
+        "files": [{
+            "id": "f1", "name": "a.jpg", "kind": "drive#file", "mime_type": "image/jpeg",
+            "thumbnail_link": "https://cdn.invalid/f1-medium?expire=2000"
+        }]
+    }));
+    drive
+        .refresh_thumbnail_links_sized(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .await
+        .unwrap();
+
+    // The large refresh must not be absorbed by the cached grid link.
+    api.push(json!({
+        "files": [{
+            "id": "f1", "name": "a.jpg", "kind": "drive#file", "mime_type": "image/jpeg",
+            "thumbnail_link": "https://cdn.invalid/f1-large?expire=2000"
+        }]
+    }));
+    drive
+        .refresh_thumbnail_links_sized(&acct, std::slice::from_ref(&entry), ThumbnailSize::Large)
+        .await
+        .unwrap();
+
+    let reqs = api.requests();
+    assert_eq!(reqs.len(), 2, "one DRV-05 batchGet per size");
+    for req in &reqs {
+        assert_eq!(req.path, "/drive/v1/files:batchGet");
+        assert!(req.segments.is_empty(), "never a per-file DRV-04");
+    }
+    assert!(
+        reqs[0]
+            .query
+            .iter()
+            .any(|(k, v)| k == "thumbnail_size" && v == "SIZE_MEDIUM")
+    );
+    assert!(
+        reqs[1]
+            .query
+            .iter()
+            .any(|(k, v)| k == "thumbnail_size" && v == "SIZE_LARGE")
+    );
+
+    drive
+        .thumbnail_bytes_sized(&acct, &entry, ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    drive
+        .thumbnail_bytes_sized(&acct, &entry, ThumbnailSize::Large)
+        .await
+        .unwrap();
+    let urls = content.urls.lock().unwrap();
+    assert_eq!(urls.len(), 2);
+    assert!(urls[0].contains("f1-medium"), "{}", urls[0]);
+    assert!(urls[1].contains("f1-large"), "{}", urls[1]);
+    assert_eq!(
+        api.requests().len(),
+        2,
+        "sized byte fetches resolve from the per-size link cache without extra batchGets"
+    );
+}

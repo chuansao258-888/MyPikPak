@@ -40,6 +40,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::collections::works::collection_work_summaries::<tauri::Wry>,
             crate::commands::collections::works::collection_work_detail::<tauri::Wry>,
             crate::commands::collections::works::collection_set_work_cover::<tauri::Wry>,
+            crate::commands::collections::works::collection_work_cover_image::<tauri::Wry>,
             crate::commands::pins::drive_pin_entry::<tauri::Wry>,
             crate::commands::pins::drive_unpin_entry::<tauri::Wry>,
             crate::commands::drive::write::drive_set_starred::<tauri::Wry>,

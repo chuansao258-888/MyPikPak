@@ -1242,3 +1242,174 @@ async fn read_image_entry_caches_bytes_when_generation_advances_same_session() {
     assert_eq!(bytes.bytes, CountingMediaContent::png_bytes(b'2', 32));
     assert_eq!(content.image_calls.load(Ordering::SeqCst), 1);
 }
+
+/// COL-3g: the workspace cover read reuses the image-viewer original pipeline
+/// (capped at 32 MiB) and falls back to the server SIZE_LARGE rendition when
+/// the original fails, is oversized, or cannot be validated.
+#[tokio::test]
+async fn col3g_cover_image_reuses_original_pipeline_and_falls_back_to_large() {
+    use mypikpak_core::playback::WORK_COVER_ORIGINAL_MAX_BYTES;
+    use tokio::sync::Mutex as AsyncMutex;
+
+    struct CoverContent {
+        image_calls: AtomicUsize,
+        large_calls: AtomicUsize,
+        original: AsyncMutex<Result<(Vec<u8>, String), DomainError>>,
+        large_ok: bool,
+    }
+
+    impl CoverContent {
+        fn png(fill: u8, len: usize) -> Vec<u8> {
+            let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+            bytes.resize(len.max(8), fill);
+            bytes
+        }
+    }
+
+    impl MediaContent for CoverContent {
+        fn image<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            self.image_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                match &*self.original.lock().await {
+                    Ok((bytes, mime)) => Ok(MediaBytes {
+                        bytes: bytes.clone(),
+                        mime: mime.clone(),
+                    }),
+                    Err(error) => Err(*error),
+                }
+            })
+        }
+
+        fn thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            Box::pin(async move {
+                Ok(MediaBytes {
+                    bytes: b"\x89PNG\r\n\x1a\n".to_vec(),
+                    mime: "image/png".to_owned(),
+                })
+            })
+        }
+
+        fn image_capped<'a>(
+            &'a self,
+            account: &'a str,
+            entry: &'a EntryId,
+            max_bytes: usize,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            // The cap must be the COL-3g constant and the read must go through
+            // the same original-image leg the viewer uses.
+            assert_eq!(max_bytes, WORK_COVER_ORIGINAL_MAX_BYTES);
+            self.image(account, entry)
+        }
+
+        fn large_thumbnail<'a>(
+            &'a self,
+            _account: &'a str,
+            _entry: &'a EntryId,
+        ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+            self.large_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                if self.large_ok {
+                    Ok(MediaBytes {
+                        bytes: vec![0xFF, 0xD8, 0xFF, 0xE0],
+                        mime: "image/jpeg".to_owned(),
+                    })
+                } else {
+                    Err(DomainError::PreviewUnsupported)
+                }
+            })
+        }
+    }
+
+    let counters = |c: &Arc<CoverContent>| {
+        (
+            c.image_calls.load(Ordering::SeqCst),
+            c.large_calls.load(Ordering::SeqCst),
+        )
+    };
+
+    // 1. Decodable, size-fit original: no large call; the byte cache serves
+    //    the second read (COL-3g-5 revisit).
+    let h = Harness::new().await;
+    let content = Arc::new(CoverContent {
+        image_calls: AtomicUsize::new(0),
+        large_calls: AtomicUsize::new(0),
+        original: AsyncMutex::new(Ok((
+            CoverContent::png(b'1', 3 << 20),
+            "image/png".to_owned(),
+        ))),
+        large_ok: true,
+    });
+    let service = build_service(&h, content.clone());
+    let media = service
+        .read_work_cover_image(&h.session_id, &EntryId("cover-1".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(media.mime, "image/png");
+    assert_eq!(counters(&content), (1, 0));
+    service
+        .read_work_cover_image(&h.session_id, &EntryId("cover-1".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        counters(&content),
+        (1, 0),
+        "original is served from the byte cache"
+    );
+
+    // 2. Undecodable original (HEIC/RAW class) → SIZE_LARGE.
+    let content = Arc::new(CoverContent {
+        image_calls: AtomicUsize::new(0),
+        large_calls: AtomicUsize::new(0),
+        original: AsyncMutex::new(Err(DomainError::SourceUnreadable)),
+        large_ok: true,
+    });
+    let service = build_service(&h, content.clone());
+    let media = service
+        .read_work_cover_image(&h.session_id, &EntryId("cover-2".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(media.mime, "image/jpeg");
+    assert_eq!(counters(&content), (1, 1));
+
+    // 3. Original above the 32 MiB cap → SIZE_LARGE.
+    let content = Arc::new(CoverContent {
+        image_calls: AtomicUsize::new(0),
+        large_calls: AtomicUsize::new(0),
+        original: AsyncMutex::new(Ok((
+            CoverContent::png(b'3', WORK_COVER_ORIGINAL_MAX_BYTES + 1),
+            "image/png".to_owned(),
+        ))),
+        large_ok: true,
+    });
+    let service = build_service(&h, content.clone());
+    let media = service
+        .read_work_cover_image(&h.session_id, &EntryId("cover-3".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(media.mime, "image/jpeg");
+    assert_eq!(counters(&content), (1, 1));
+
+    // 4. Both legs fail → the error surfaces so the UI keeps the grid image.
+    let content = Arc::new(CoverContent {
+        image_calls: AtomicUsize::new(0),
+        large_calls: AtomicUsize::new(0),
+        original: AsyncMutex::new(Err(DomainError::SourceUnreadable)),
+        large_ok: false,
+    });
+    let service = build_service(&h, content.clone());
+    assert!(
+        service
+            .read_work_cover_image(&h.session_id, &EntryId("cover-4".into()), None)
+            .await
+            .is_err()
+    );
+    assert_eq!(counters(&content), (1, 1));
+}

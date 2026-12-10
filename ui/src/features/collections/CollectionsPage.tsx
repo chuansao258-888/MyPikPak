@@ -34,6 +34,7 @@ import "./collections.css";
 import type { CollectionWorksPort } from "../../domain/collectionWorks";
 import { useWorkSummaries } from "./hooks/useWorkSummaries";
 import { useWorkDetail } from "./hooks/useWorkDetail";
+import { useWorkCover } from "./components/works/useWorkCover";
 import { PosterWall } from "./components/works/PosterWall";
 import { WorkPage } from "./components/works/WorkPage";
 import { FolderBrowse } from "./components/works/FolderBrowse";
@@ -49,7 +50,7 @@ interface CollectionDrivePort {
   getEntry?: (input: { entryId: string; expectedSessionId: string; localOnly?: boolean }) => Promise<TrailDetail>;
   subscribeChanges?: (input: { expectedSessionId: string }, callback: (event: { parents: (string | null)[] }) => void) => () => void;
   folderPreviews?: (input: { expectedSessionId: string; folderIds: string[] }) => Promise<Record<string, import("../../domain/drive").DrivePreviewChild[]>>;
-  requestThumbnailHandles?: (input: { expectedSessionId: string; entries: { entryId: string; modifiedAt?: string | null }[] }) => Promise<{ entryId: string; url: string }[]>;
+  requestThumbnailHandles?: (input: { expectedSessionId: string; entries: { entryId: string; modifiedAt?: string | null }[]; size?: "large" }) => Promise<{ entryId: string; url: string }[]>;
   cancelThumbnails?: (input: { expectedSessionId: string; entryIds: string[] }) => Promise<void>;
 }
 
@@ -276,7 +277,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   };
   // THC-B11: collections share the session thumbnail cache with Files/search.
   const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
-  const workGlowUrl = workFolder && workDetail.detail?.cover ? thumbnailUrls.get(workDetail.detail.cover.entryId) : undefined;
+  const workCover = useWorkCover(sessionId, workFolder ? workDetail.detail?.cover ?? null : null, { drivePort, worksPort });
+  const workGlowUrl = workFolder && workDetail.detail?.cover ? (workCover.url ?? thumbnailUrls.get(workDetail.detail.cover.entryId)) : undefined;
   useEffect(() => {
     if (!collections.activeId) onVisibleEntriesChange([...shelves.values()].flatMap((shelf) => shelf.posters));
   }, [collections.activeId, shelves, onVisibleEntriesChange]);
@@ -601,6 +603,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         detail={workDetail.detail}
         summary={workSummaries.summaries[workFolder.id]}
         thumbnails={thumbnailUrls}
+        coverUrl={workCover.url}
+        onCoverError={workCover.onError}
         onVisibleThumbnails={onVisibleEntriesChange}
         collectionNames={collectionLabels}
         currentCollectionId={collections.activeId}

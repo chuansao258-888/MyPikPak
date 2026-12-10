@@ -31,6 +31,7 @@ fn main() {
             "collection_work_summaries",
             "collection_work_detail",
             "collection_set_work_cover",
+            "collection_work_cover_image",
             "drive_pin_entry",
             "drive_unpin_entry",
             "drive_set_starred",

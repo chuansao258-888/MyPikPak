@@ -16,4 +16,6 @@ export interface CollectionWorksPort {
   workSummaries(input: { expectedSessionId: string; folderIds: string[] }): Promise<WorkSummary[]>;
   workDetail(input: { expectedSessionId: string; folderId: string }): Promise<WorkDetail>;
   setWorkCover(input: { expectedSessionId: string; folderId: string; imageEntryId: string | null }): Promise<{ cover: WorkCover | null }>;
+  /** COL-3g-4: original bytes of an image cover behind a window-fenced handle. */
+  workCoverImage?(input: { expectedSessionId: string; entryId: string; modifiedAt?: string | null }): Promise<{ url: string }>;
 }

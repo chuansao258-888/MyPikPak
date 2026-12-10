@@ -90,9 +90,10 @@ export function createSyntheticDrivePort(
     async requestThumbnailHandles(input) {
       // A gradient per entry (stable hue from the id) so screenshots and the pixel
       // gate show a realistic thumbnail instead of a stretched 1x1 pixel.
-      options.driveTest?.thumbnailCalls?.push(...input.entries);
+      options.driveTest?.thumbnailCalls?.push(...input.entries.map((entry) => input.size ? { ...entry, size: input.size } : entry));
       const hueOf = (id: string) => [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
       return input.entries.map(({ entryId }) => {
+        if (input.size === "large") return { entryId, url: makeSyntheticSvgUrl("", 960, 540, hueOf(entryId)) };
         const cinemaCover = options.scenario === "col3-cinema" ? /^col3-work-(\d+)-cover$/.exec(entryId) : null;
         const url = cinemaCover
           ? makeSyntheticSvgUrl("", 240, 360, (184 + Number(cinemaCover[1]) * 137) % 360)

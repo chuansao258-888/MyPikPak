@@ -34,6 +34,7 @@
     "allow-collection-work-summaries",
     "allow-collection-work-detail",
     "allow-collection-set-work-cover",
+    "allow-collection-work-cover-image",
     "allow-drive-pin-entry",
     "allow-drive-unpin-entry",
     "allow-drive-set-starred",

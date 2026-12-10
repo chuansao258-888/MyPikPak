@@ -157,7 +157,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
-  const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port);
+  const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port, options.driveTest);
   if (options.scenario === "col-r10") {
     const listTree = collections.port.listTree.bind(collections.port);
     let seeded = false;

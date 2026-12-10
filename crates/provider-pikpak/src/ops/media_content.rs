@@ -138,6 +138,35 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakMediaCont
         self.download_single(link, purpose.budget()).await
     }
 
+    /// COL-3g-3: the same image read as `Purpose::Image`, but the declared
+    /// size is refused against a tighter budget before any byte is pulled.
+    /// THC-B06 slice behaviour is unchanged.
+    async fn read_image_capped(
+        &self,
+        entry: &EntryId,
+        budget: u64,
+    ) -> Result<MediaBytes, DomainError> {
+        let link = self.resolve(entry, Purpose::Image).await?;
+        if let Some(total) = link.declared_size {
+            if total > budget {
+                return Err(DomainError::SourceUnreadable);
+            }
+            if total > PARALLEL_THRESHOLD_BYTES {
+                return download_parallel(self, entry, link, total, budget).await;
+            }
+        }
+        match self.download_single(link, budget).await {
+            Err(DomainError::TransferSourceExpired) => {
+                let link = self.resolve(entry, Purpose::Image).await?;
+                if link.declared_size.is_some_and(|total| total > budget) {
+                    return Err(DomainError::SourceUnreadable);
+                }
+                self.download_single(link, budget).await
+            }
+            other => other,
+        }
+    }
+
     async fn read_text_once(&self, entry: &EntryId) -> Result<TextBytes, DomainError> {
         let link = self.resolve(entry, Purpose::Text).await?;
         self.download_text(link).await
@@ -310,6 +339,15 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> MediaContent
         entry: &'a EntryId,
     ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
         Box::pin(async move { self.read(entry, Purpose::Image).await })
+    }
+
+    fn image_capped<'a>(
+        &'a self,
+        _account: &'a str,
+        entry: &'a EntryId,
+        max_bytes: usize,
+    ) -> PinFuture<'a, Result<MediaBytes, DomainError>> {
+        Box::pin(async move { self.read_image_capped(entry, max_bytes as u64).await })
     }
 
     fn thumbnail<'a>(

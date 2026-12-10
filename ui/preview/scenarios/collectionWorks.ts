@@ -2,6 +2,10 @@ import type { CollectionsPort } from "../../src/domain/collections";
 import type { CollectionWorksPort, WorkCover, WorkSummary } from "../../src/domain/collectionWorks";
 import type { DriveEntry } from "../../src/domain/drive";
 import type { driveFixtures } from "../fixtures/drive";
+import { makeSyntheticSvgUrl } from "./viewer";
+
+/** COL-3g preview fixture: the cover image "original" is 1600 CSS px wide. */
+export const COL3G_FIXTURE_ORIGINAL_WIDTH = 1600;
 
 type Row = (typeof driveFixtures)[number];
 const modifiedAt = "2026-12-01T00:00:00Z";
@@ -36,7 +40,7 @@ export function seedCinemaRecords(account: string, records: Row[], large: boolea
   return { works, plain, nested, loose };
 }
 
-export function createSyntheticCollectionWorks(records: Row[], accountFor: (session: string) => string, collections: CollectionsPort): CollectionWorksPort {
+export function createSyntheticCollectionWorks(records: Row[], accountFor: (session: string) => string, collections: CollectionsPort, driveTest?: { coverImageCalls?: { entryId: string; modifiedAt?: string | null }[] }): CollectionWorksPort {
   const manual = new Map<string, string>();
   const children = (account: string, id: string) => records.filter((row) => row.account === account && row.parent === id).map((row) => row.entry);
   const inspect = (account: string, folderId: string) => {
@@ -94,6 +98,13 @@ export function createSyntheticCollectionWorks(records: Row[], accountFor: (sess
         manual.delete(key);
       }
       return { cover: inspect(account, folderId).summary.cover };
+    },
+    async workCoverImage({ expectedSessionId, entryId, modifiedAt }) {
+      driveTest?.coverImageCalls?.push({ entryId, modifiedAt });
+      const entry = records.find((row) => row.account === accountFor(expectedSessionId) && row.entry.id === entryId)?.entry;
+      if (!entry || entry.category !== "image") throw new Error("viewer.unsupported");
+      const hue = [...entryId].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
+      return { url: makeSyntheticSvgUrl("", COL3G_FIXTURE_ORIGINAL_WIDTH, 1000, hue) };
     },
   };
 }
