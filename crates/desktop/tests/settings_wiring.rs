@@ -554,7 +554,7 @@ fn dsp_f1_logout_ipc_clears_folder_display_modes() {
         ) -> Result<(), DomainError> {
             Ok(())
         }
-        fn purge(&self, _account: &str, _now_secs: u64, _cap: usize) -> Result<(), DomainError> {
+        fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
             Ok(())
         }
         fn clear_account(&self, account: &str) -> Result<(), DomainError> {

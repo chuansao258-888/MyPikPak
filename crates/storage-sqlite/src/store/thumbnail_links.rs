@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering},
     thread,
     time::Duration,
 };
@@ -16,10 +16,13 @@ const LOAD_ID_CHUNK: usize = 200;
 /// TL-PR-2: one background writer job deletes at most this many rows, so a
 /// purge never starves the foreground writer lane (STU-B05).
 const PURGE_CHUNK_ROWS: usize = 1_000;
+/// THC-B12 (amended 2026-12-10): one background writer job upserts at most
+/// this many rows, so foreground writes interleave between chunks (STU-B05).
+const PUT_CHUNK_ROWS: usize = 500;
 /// Signed URLs above this length are not plausible rows; skip them.
 const MAX_URL_LEN: usize = 4_096;
 
-/// Cap trim keeps the freshest `cap - cap / 4` rows (200k → 150k).
+/// Cap trim keeps the freshest `cap - cap / 4` rows (120 → 90).
 fn cap_trim_target(cap: usize) -> usize {
     cap.saturating_sub(cap / 4)
 }
@@ -29,6 +32,15 @@ fn current_epoch(epochs: &Mutex<HashMap<String, u64>>, account: &str) -> u64 {
         .lock()
         .map(|map| map.get(account).copied().unwrap_or(0))
         .unwrap_or(0)
+}
+
+impl SqliteTransferStore {
+    /// THC-B12: index media-count queries issued by link purge so far; one
+    /// per purge call proves the count is never re-issued per chunk.
+    #[doc(hidden)]
+    pub fn thumbnail_cap_count_queries_for_test(&self) -> u64 {
+        self.thumbnail_cap_count_queries.load(Ordering::Relaxed)
+    }
 }
 
 impl ThumbnailLinkStore for SqliteTransferStore {
@@ -112,38 +124,65 @@ impl ThumbnailLinkStore for SqliteTransferStore {
         if kept.is_empty() {
             return Ok(());
         }
-        let account_scope = account.to_owned();
-        let epochs = Arc::clone(&self.thumbnail_link_epochs);
-        self.call_background(move |conn| {
-            // TL-PR-1: the epoch is checked inside the writer job, so a
-            // clear that happened after harvest time still leaves zero rows.
-            let current = current_epoch(&epochs, &account_scope);
-            if current != epoch {
-                return Ok(());
-            }
-            let tx = conn
-                .transaction()
-                .map_err(|_| crate::transfers_storage_failed())?;
-            for (entry_id, url, expires_at) in &kept {
-                tx.execute(
-                    "INSERT INTO thumbnail_links(account_scope, entry_id, url, expires_at) \
-                     VALUES (?1, ?2, ?3, ?4) \
-                     ON CONFLICT(account_scope, entry_id) \
-                     DO UPDATE SET url=excluded.url, expires_at=excluded.expires_at",
-                    params![account_scope, entry_id, url, *expires_at as i64],
-                )
-                .map_err(|_| crate::transfers_storage_failed())?;
-            }
-            tx.commit().map_err(|_| crate::transfers_storage_failed())?;
-            Ok(())
-        })
-        .map_err(|_| DomainError::StorageFailed)
+        // THC-B12 (amended 2026-12-10) / STU-B05: each ≤ 500-row chunk is its
+        // own background writer job, so a foreground write queued mid-batch
+        // waits at most one chunk, not the whole harvest.
+        for chunk in kept.chunks(PUT_CHUNK_ROWS) {
+            let account_scope = account.to_owned();
+            let epochs = Arc::clone(&self.thumbnail_link_epochs);
+            let rows = chunk.to_vec();
+            self.call_background(move |conn| {
+                // TL-PR-1: the epoch is re-checked inside every chunk job, so
+                // a clear between chunks drops all remaining chunks.
+                let current = current_epoch(&epochs, &account_scope);
+                if current != epoch {
+                    return Ok(());
+                }
+                let tx = conn
+                    .transaction()
+                    .map_err(|_| crate::transfers_storage_failed())?;
+                for (entry_id, url, expires_at) in &rows {
+                    tx.execute(
+                        "INSERT INTO thumbnail_links(account_scope, entry_id, url, expires_at) \
+                         VALUES (?1, ?2, ?3, ?4) \
+                         ON CONFLICT(account_scope, entry_id) \
+                         DO UPDATE SET url=excluded.url, expires_at=excluded.expires_at",
+                        params![account_scope, entry_id, url, *expires_at as i64],
+                    )
+                    .map_err(|_| crate::transfers_storage_failed())?;
+                }
+                tx.commit().map_err(|_| crate::transfers_storage_failed())?;
+                Ok(())
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        }
+        Ok(())
     }
 
-    fn purge(&self, account: &str, now_secs: u64, cap: usize) -> Result<(), DomainError> {
+    fn purge(&self, account: &str, now_secs: u64) -> Result<(), DomainError> {
         if account.trim().is_empty() {
             return Ok(());
         }
+        // THC-B12 (amended 2026-12-10): cap = search-index media count × 1.2,
+        // recomputed once per purge on the read pool, never per chunk. No
+        // covering index exists; the EXPLAIN QUERY PLAN line is:
+        // SEARCH search_index_entries USING INDEX idx_search_entries_parent (account_scope=?)
+        let account_scope = account.to_owned();
+        self.thumbnail_cap_count_queries
+            .fetch_add(1, Ordering::Relaxed);
+        let media = self
+            .call_read(move |conn| {
+                conn.query_row(
+                    "SELECT count(*) FROM search_index_entries \
+                     WHERE account_scope=?1 AND category IN ('image','video')",
+                    params![account_scope],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(|_| crate::transfers_storage_failed())
+            })
+            .map_err(|_| DomainError::StorageFailed)? as usize;
+        // × 1.2 in integer arithmetic, saturating.
+        let cap = media.saturating_mul(6) / 5;
         // Expired rows first, one chunk per background writer job (TL-PR-2);
         // the short sleep between chunks lets foreground jobs interleave.
         loop {
@@ -168,24 +207,34 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             }
             thread::sleep(Duration::from_millis(1));
         }
-        // Per-account cap, oldest expiry first, same chunk shape.
+        // Per-account cap, oldest expiry first, same chunk shape. THC-B12
+        // (amended): the row count is taken ONCE in the first job; later jobs
+        // delete min(1 000, remaining) without re-counting (STU-B05).
         let target = cap_trim_target(cap);
+        let mut remaining: Option<usize> = None;
         loop {
             let account_scope = account.to_owned();
-            let deleted = self
+            let known_remaining = remaining;
+            let (deleted, left) = self
                 .call_background(move |conn| {
-                    let count = conn
-                        .query_row(
-                            "SELECT count(*) FROM thumbnail_links WHERE account_scope=?1",
-                            params![account_scope.clone()],
-                            |row| row.get::<_, i64>(0),
-                        )
-                        .map_err(|_| crate::transfers_storage_failed())?
-                        as usize;
-                    if count <= target {
-                        return Ok(0usize);
+                    let remaining = match known_remaining {
+                        Some(remaining) => remaining,
+                        None => {
+                            let count = conn
+                                .query_row(
+                                    "SELECT count(*) FROM thumbnail_links WHERE account_scope=?1",
+                                    params![account_scope.clone()],
+                                    |row| row.get::<_, i64>(0),
+                                )
+                                .map_err(|_| crate::transfers_storage_failed())?
+                                as usize;
+                            count.saturating_sub(target)
+                        }
+                    };
+                    let limit = PURGE_CHUNK_ROWS.min(remaining);
+                    if limit == 0 {
+                        return Ok((0usize, 0usize));
                     }
-                    let limit = PURGE_CHUNK_ROWS.min(count - target);
                     let removed = conn
                         .execute(
                             "DELETE FROM thumbnail_links \
@@ -196,10 +245,11 @@ impl ThumbnailLinkStore for SqliteTransferStore {
                             params![account_scope, limit as i64],
                         )
                         .map_err(|_| crate::transfers_storage_failed())?;
-                    Ok(removed)
+                    Ok((removed, remaining.saturating_sub(removed)))
                 })
                 .map_err(|_| DomainError::StorageFailed)?;
-            if deleted == 0 {
+            remaining = Some(left);
+            if deleted == 0 || left == 0 {
                 break;
             }
             thread::sleep(Duration::from_millis(1));

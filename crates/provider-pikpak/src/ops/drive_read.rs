@@ -35,8 +35,6 @@ use crate::wire::{FileWire, decode_detail_wire, decode_entry};
 pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = 300;
 /// THC-B12: store TTL for a link without a parseable `expire=` (TL-R3, TL-PR-8).
 pub(crate) const DEFAULT_LINK_TTL_SECS: u64 = 1_800;
-/// THL-A: per-account persisted-link cap; purge trims to 3/4 of it.
-pub(crate) const LINK_STORE_CAP: usize = 200_000;
 /// THL-A: the background purge runs at most once per 10 min per account.
 const LINK_PURGE_INTERVAL_SECS: u64 = 600;
 
@@ -150,10 +148,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         );
     }
 
-    /// THC-B12: insert harvested links into memory as before; when `persist`
-    /// (TL-PR-4: only the user-facing list sites and the DRV-05 refresh, never
-    /// an index crawl), also write the Image/Video rows — negatives included
-    /// — to the store behind: one fire-and-forget `spawn_blocking`, never
+    /// THC-B12 (amended 2026-12-10): insert harvested links into memory as
+    /// before; when `persist` (user-facing list sites, the DRV-05 refresh and
+    /// index crawls), also write the Image/Video rows — negatives included —
+    /// to the store behind: one fire-and-forget `spawn_blocking`, never
     /// awaited on the list path (STU-B05).
     pub(crate) fn harvest_thumbnail_links(
         &self,
@@ -220,7 +218,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     continue;
                 }
                 let expires_at = if url.is_empty() {
-                    // Negative record (TL-R3): TTL 1 h.
+                    // Negative record (TL-R3, amended 2026-12-10): TTL 5 min.
                     now.saturating_add(NEGATIVE_LINK_TTL_SECS)
                 } else {
                     match expires_raw
@@ -284,7 +282,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         if purge_now {
             let account = account.clone();
             drop(tokio::task::spawn_blocking(move || {
-                let _ = store.purge(&account, now, LINK_STORE_CAP);
+                let _ = store.purge(&account, now);
             }));
         }
     }
@@ -499,8 +497,9 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
                     query.cursor.as_deref(),
                 )
                 .await?;
-            // TL-PR-4: this is the index folder-reconcile crawl → memory only.
-            self.harvest_thumbnail_links(account, &rows.files, false, ThumbnailSize::Grid);
+            // THC-B12 (amended 2026-12-10): the index folder-reconcile crawl
+            // persists links like the user-facing list sites.
+            self.harvest_thumbnail_links(account, &rows.files, true, ThumbnailSize::Grid);
             let (files, rejected) = entries_and_reasons(&rows.files, rows.rejected);
             self.row_skips.record(OP_LIST, &rejected);
             let mut items = files;
@@ -591,8 +590,9 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     cursor,
                 )
                 .await?;
-            // TL-R1: index crawls never persist links (memory only).
-            self.harvest_thumbnail_links(scope, &rows.files, false, ThumbnailSize::Grid);
+            // THC-B12 (amended 2026-12-10, TL-R1 deleted): index crawls
+            // persist links like the user-facing list sites.
+            self.harvest_thumbnail_links(scope, &rows.files, true, ThumbnailSize::Grid);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             for file in &rows.files {
@@ -628,8 +628,9 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
-            // TL-R1: index crawls never persist links (memory only).
-            self.harvest_thumbnail_links(scope, &rows.files, false, ThumbnailSize::Grid);
+            // THC-B12 (amended 2026-12-10, TL-R1 deleted): index crawls
+            // persist links like the user-facing list sites.
+            self.harvest_thumbnail_links(scope, &rows.files, true, ThumbnailSize::Grid);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;
@@ -667,8 +668,9 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                     token,
                 )
                 .await?;
-            // TL-R1: index crawls never persist links (memory only).
-            self.harvest_thumbnail_links(scope, &rows.files, false, ThumbnailSize::Grid);
+            // THC-B12 (amended 2026-12-10, TL-R1 deleted): index crawls
+            // persist links like the user-facing list sites.
+            self.harvest_thumbnail_links(scope, &rows.files, true, ThumbnailSize::Grid);
             let mut items = Vec::with_capacity(rows.files.len());
             let mut rejected = rows.rejected;
             let mut skipped_entries = 0u64;

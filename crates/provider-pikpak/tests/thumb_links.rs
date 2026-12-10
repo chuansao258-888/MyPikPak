@@ -179,7 +179,7 @@ impl ThumbnailLinkStore for InMemoryLinkStore {
         self.puts.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
-    fn purge(&self, _account: &str, _now_secs: u64, _cap: usize) -> Result<(), DomainError> {
+    fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
         self.purges.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
@@ -355,7 +355,7 @@ impl ThumbnailLinkStore for BlockingPutStore {
         self.rows.lock().unwrap().extend_from_slice(links);
         Ok(())
     }
-    fn purge(&self, _account: &str, _now_secs: u64, _cap: usize) -> Result<(), DomainError> {
+    fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
         Ok(())
     }
     fn clear_account(&self, _account: &str) -> Result<(), DomainError> {
@@ -363,36 +363,80 @@ impl ThumbnailLinkStore for BlockingPutStore {
     }
 }
 
-/// TL-R1 / TL-PR-4: the index crawl paths harvest into memory but never
-/// persist.
+/// THC-B12 (amended 2026-12-10, TL-R1 deleted): every index crawl path
+/// persists Image/Video links — negatives included — like the user-facing
+/// list sites; non-media rows never persist.
 #[tokio::test]
-async fn thl_a_index_crawl_does_not_persist() {
+async fn thl_a_crawl_harvest_persists() {
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     let page = json!({
-        "files": [image_file("f1", "https://cdn.invalid/f1?expire=2000")],
+        "files": [
+            image_file("img", "https://cdn.invalid/img?expire=2000"),
+            json!({"id": "vid", "name": "v.mp4", "kind": "drive#file", "mime_type": "video/mp4", "thumbnail_link": "https://cdn.invalid/vid?expire=2000"}),
+            image_file("neg", ""),
+            json!({"id": "aud", "name": "a.mp3", "kind": "drive#file", "mime_type": "audio/mpeg", "thumbnail_link": "https://cdn.invalid/aud?expire=2000"}),
+            json!({"id": "doc", "name": "a.pdf", "kind": "drive#file", "mime_type": "application/pdf", "thumbnail_link": "https://cdn.invalid/doc?expire=2000"}),
+            json!({"id": "fld", "name": "photos", "kind": "drive#folder", "thumbnail_link": "https://cdn.invalid/fld?expire=2000"})
+        ],
         "next_page_token": "",
         "sync_time": "1"
     });
-    // list_children, list_all and list_changes_since each consume one response.
-    api.push(page.clone());
-    api.push(page.clone());
-    api.push(page);
+    // list_children, list_all, list_changes_since and list_directory_reconcile
+    // each consume one response.
+    for _ in 0..4 {
+        api.push(page.clone());
+    }
     let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
     let acct = AccountScope::from(ACCT);
 
     drive.list_children(&acct, None, None).await.unwrap();
     drive.list_all(&acct, None).await.unwrap();
     drive.list_changes_since(&acct, "1", None).await.unwrap();
-    // Persistence was never scheduled, so there is nothing to wait for: the
-    // crawl sites are memory-only by construction (persist = false).
+    drive
+        .list_directory_reconcile(&acct, &DriveListQuery::default())
+        .await
+        .unwrap();
+
+    wait_for("the four crawl write-behind batches", || {
+        store.put_count() >= 4
+    })
+    .await;
+    let keys: Vec<String> = {
+        let mut keys: Vec<String> = store
+            .rows
+            .lock()
+            .unwrap()
+            .keys()
+            .map(|(_, entry)| entry.clone())
+            .collect();
+        keys.sort();
+        keys
+    };
     assert_eq!(
-        store.put_count(),
-        0,
-        "index crawls must not write the link store"
+        keys,
+        vec!["img", "neg", "vid"],
+        "crawl harvests persist only Image/Video rows, negatives included"
     );
-    assert_eq!(store.purges.load(Ordering::SeqCst), 0);
-    assert_eq!(api.requests().len(), 3, "the three crawl pages still ran");
+    let negative = store
+        .rows
+        .lock()
+        .unwrap()
+        .get(&("acct-1".to_owned(), "neg".to_owned()))
+        .cloned()
+        .unwrap();
+    assert_eq!(negative.url, "");
+    assert_eq!(negative.expires_at, NOW + 300, "negative TTL 5 min");
+    // The first persisting harvest also schedules the interval purge.
+    wait_for("the interval purge", || {
+        store.purges.load(Ordering::SeqCst) >= 1
+    })
+    .await;
+    assert!(
+        drive.harvested_thumbnail_for_test("img").is_some(),
+        "crawl rows still land in the memory cache"
+    );
+    assert_eq!(api.requests().len(), 4, "the four crawl pages still ran");
 }
 
 /// TL-PR-4: only Image/Video rows (negatives included) are persisted.

@@ -239,6 +239,9 @@ pub struct SqliteTransferStore {
     /// before enqueuing its delete so a write-behind batch captured earlier is
     /// dropped inside the writer job instead of resurrecting cleared links.
     thumbnail_link_epochs: Arc<Mutex<HashMap<String, u64>>>,
+    /// THC-B12: index media-count queries issued by link purge (must be one
+    /// per purge call, never per chunk).
+    thumbnail_cap_count_queries: AtomicU64,
 }
 
 impl Drop for SqliteTransferStore {
@@ -391,6 +394,7 @@ impl SqliteTransferStore {
             idle_checkpoint_attempts,
             compact_after_clear_count: Arc::new(AtomicU64::new(0)),
             thumbnail_link_epochs: Arc::new(Mutex::new(HashMap::new())),
+            thumbnail_cap_count_queries: AtomicU64::new(0),
         };
         // Resume any retiring/failed-entry cleanup left over from a prior run.
         store.notify_purge();

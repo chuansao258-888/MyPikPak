@@ -26,9 +26,10 @@ pub trait ThumbnailLinkStore: Send + Sync {
     /// batch to `put_many`; a `clear_account` bumps it, dropping stale batches.
     fn write_epoch(&self, account: &str) -> u64;
 
-    /// Upsert in ONE transaction on the background writer lane (STU-B05).
-    /// The batch is dropped (without error) when `epoch` no longer matches the
-    /// account's current epoch.
+    /// Upsert on the background writer lane in ≤ 500-row chunks, each its own
+    /// writer job so foreground writes interleave (STU-B05). A chunk is dropped
+    /// (without error) when `epoch` no longer matches the account's current
+    /// epoch; the epoch is re-checked inside every chunk job.
     fn put_many(
         &self,
         account: &str,
@@ -36,10 +37,12 @@ pub trait ThumbnailLinkStore: Send + Sync {
         epoch: u64,
     ) -> Result<(), DomainError>;
 
-    /// TL-PR-2: delete expired rows (`expires_at < now_secs`), then enforce the
-    /// per-account cap (oldest `expires_at` first, down to 3/4 of `cap`).
-    /// Chunked at ≤ 1 000 rows per background writer job.
-    fn purge(&self, account: &str, now_secs: u64, cap: usize) -> Result<(), DomainError>;
+    /// TL-PR-2 / THC-B12 (amended 2026-12-10): delete expired rows
+    /// (`expires_at < now_secs`), then trim oldest `expires_at` first down to
+    /// 3/4 of the per-account cap = search-index media count × 1.2, computed
+    /// once per call. Chunked at ≤ 1 000 rows per background writer job; the
+    /// row count is taken once, never per chunk.
+    fn purge(&self, account: &str, now_secs: u64) -> Result<(), DomainError>;
 
     /// Remove every row for the account (THC-B07, logout).
     fn clear_account(&self, account: &str) -> Result<(), DomainError>;
