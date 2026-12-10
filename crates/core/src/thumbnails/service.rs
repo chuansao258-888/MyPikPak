@@ -278,6 +278,9 @@ pub struct ThumbnailService {
     /// DIAG-2: optional redacted phase-timing sink (the desktop host wires it to
     /// its file logger; core has no logger of its own).
     diag: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// THC-S7: (account, parent) pairs with a folder link warm in flight; the
+    /// dedup registry for the fire-and-forget spawn (retired on completion).
+    active_folder_warms: Mutex<HashSet<(AccountScope, String)>>,
 }
 
 impl ThumbnailService {
@@ -320,6 +323,7 @@ impl ThumbnailService {
             next_prepare_ticket: AtomicU64::new(1),
             link_store: None,
             diag: None,
+            active_folder_warms: Mutex::new(HashSet::new()),
         }
     }
 
@@ -343,6 +347,46 @@ impl ThumbnailService {
     pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self {
         self.foreground_gate = gate;
         self
+    }
+
+    /// THC-S7: deep-page link warm-up for one folder, delegated to the remote
+    /// port. Returns the future (fire-and-forget friendly); the caller spawns
+    /// it. See `spawn_folder_link_warm` for the deduped spawn path.
+    pub fn warm_folder<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        parent: &'a EntryId,
+        cancel: &'a ThumbnailCancelToken,
+    ) -> crate::drive::DriveFuture<'a, ()> {
+        match self.remote.as_ref() {
+            Some(remote) => remote.warm_folder_links(account, parent, cancel),
+            None => Box::pin(async { Ok(()) }),
+        }
+    }
+
+    /// THC-S7: fire-and-forget warm spawn with at most one in-flight warm per
+    /// (account, parent). A duplicate call returns immediately without waiting
+    /// for the running warm; the registry slot is retired when the warm ends.
+    /// Returns `false` when the warm was skipped as a duplicate.
+    pub fn spawn_folder_link_warm(
+        self: &Arc<Self>,
+        account: AccountScope,
+        parent: EntryId,
+        cancel: ThumbnailCancelToken,
+    ) -> bool {
+        let key = (account.clone(), parent.0.clone());
+        if !self.active_folder_warms.lock().unwrap().insert(key.clone()) {
+            return false;
+        }
+        let service = Arc::clone(self);
+        tokio::spawn(async move {
+            let remote = service.remote.as_ref().map(Arc::clone);
+            if let Some(remote) = remote {
+                let _ = remote.warm_folder_links(&account, &parent, &cancel).await;
+            }
+            service.active_folder_warms.lock().unwrap().remove(&key);
+        });
+        true
     }
 
     /// Registers a background link prepare for the entries that miss the

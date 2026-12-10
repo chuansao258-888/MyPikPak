@@ -76,6 +76,19 @@ pub trait ThumbnailContentRemote: Send + Sync {
     /// THC-B12 (TL-PR-10): drop every harvested/persisted link for the
     /// account (logout, cache clear). Providers with no link memory no-op.
     fn clear_links(&self, _account: &AccountScope) {}
+
+    /// THC-S7: persist the deep-page thumbnail links of one folder ahead of
+    /// the user's drag (sequential list pages, each harvested and persisted by
+    /// the existing list path; bounded, cancellable between pages).
+    /// Adapters without a persisted link store keep the no-op default.
+    fn warm_folder_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _parent: &'a EntryId,
+        _cancel: &'a crate::thumbnails::ThumbnailCancelToken,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 pub trait DriveRemote: Send + Sync {

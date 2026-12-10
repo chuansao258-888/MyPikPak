@@ -11,7 +11,7 @@ use bytes::Bytes;
 use mypikpak_core::{
     drive::{DriveRemote, ThumbnailContentRemote},
     search::SearchIndexSource,
-    thumbnails::{StoredThumbnailLink, ThumbnailLinkStore},
+    thumbnails::{StoredThumbnailLink, ThumbnailCancelToken, ThumbnailLinkStore},
 };
 use mypikpak_domain::{
     drive::{DriveListQuery, EntryId},
@@ -69,12 +69,14 @@ impl ApiTransport for ApiHandle {
         Box::pin(async move {
             let cur = self.0.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
             self.0.max_in_flight.fetch_max(cur, Ordering::SeqCst);
+            // Recorded at request entry (before the simulated delay), so a
+            // count proves the server saw it, not that it completed.
+            self.0.requests.lock().unwrap().push(request);
             let delay = self.0.delay.lock().unwrap().unwrap_or(Duration::ZERO);
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }
             self.0.in_flight.fetch_sub(1, Ordering::SeqCst);
-            self.0.requests.lock().unwrap().push(request);
             Ok(self
                 .0
                 .responses
@@ -594,4 +596,143 @@ async fn diag2_harvest_counts_empty_media_links() {
     assert!(line.contains("empty_media=3"), "{line}");
     assert!(!line.contains("cdn.invalid"), "{line}");
     assert!(!line.contains('?'), "{line}");
+}
+
+/// THC-S7: a cancel landing after page 1 ends the warm without fetching a
+/// further page (the in-flight page is abandoned by the select).
+#[tokio::test]
+async fn thl_warm_cancel_stops_between_pages() {
+    let api = Arc::new(RecordingApi {
+        delay: Mutex::new(Some(Duration::from_millis(150))),
+        ..RecordingApi::default()
+    });
+    api.push(json!({
+        "files": [image_file("p1", "https://cdn.invalid/p1?expire=2000")],
+        "next_page_token": "c1"
+    }));
+    api.push(json!({
+        "files": [image_file("p2", "https://cdn.invalid/p2?expire=2000")],
+        "next_page_token": "c2"
+    }));
+    let drive = drive(&api);
+    let acct = AccountScope::from(ACCT);
+    let cancel = ThumbnailCancelToken::default();
+
+    let warm = {
+        let acct = acct.clone();
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            drive
+                .warm_folder_links(&acct, &EntryId("folder-1".into()), &cancel)
+                .await
+        })
+    };
+    // Recording happens at request entry, so two recorded requests prove the
+    // loop entered the (delayed) page-2 fetch; the cancel then lands while
+    // page 2 is still in flight.
+    wait_for("the warm loop to enter page 2", || {
+        api.requests().len() >= 2
+    })
+    .await;
+    cancel.cancel();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), warm)
+        .await
+        .expect("the warm loop ends after the cancel")
+        .unwrap();
+    assert!(outcome.is_ok(), "a cancel is a clean end, not an error");
+    // The abandoned in-flight page leaves no later work: page 3 never runs.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        api.requests().len(),
+        2,
+        "cancel stops the warm between pages (no page 3)"
+    );
+}
+
+/// THC-S7: a folder warm pages past page 1 and persists the deep pages'
+/// links through the existing `list_children` harvest.
+#[tokio::test]
+async fn thl_warm_folder_persists_deep_pages() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    api.push(json!({
+        "files": [image_file("p1", "https://cdn.invalid/p1?expire=2000")],
+        "next_page_token": "c1"
+    }));
+    api.push(json!({
+        "files": [image_file("p2", "https://cdn.invalid/p2?expire=2000")],
+        "next_page_token": "c2"
+    }));
+    api.push(json!({
+        "files": [image_file("p3", "https://cdn.invalid/p3?expire=2000")],
+        "next_page_token": ""
+    }));
+    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+
+    drive
+        .warm_folder_links(
+            &acct,
+            &EntryId("folder-1".into()),
+            &ThumbnailCancelToken::default(),
+        )
+        .await
+        .unwrap();
+
+    let rows = || store.rows.lock().unwrap().len();
+    wait_for("the deep-page write-behind batches", || rows() >= 3).await;
+    let requests = api.requests();
+    assert_eq!(requests.len(), 3, "one list page per loop iteration");
+    let sends_token = |request: &ApiRequest, token: &str| {
+        request
+            .query
+            .iter()
+            .any(|(key, value)| key == "page_token" && value == token)
+    };
+    assert!(sends_token(&requests[1], "c1"), "page 2 continues c1");
+    assert!(sends_token(&requests[2], "c2"), "page 3 continues c2");
+    for id in ["p1", "p2", "p3"] {
+        assert!(
+            store
+                .rows
+                .lock()
+                .unwrap()
+                .contains_key(&(ACCT.to_owned(), id.to_owned())),
+            "page link {id} persisted"
+        );
+    }
+}
+
+/// THC-S7: a folder with more pages than the bound stops at MAX_WARM_PAGES.
+#[tokio::test]
+async fn thl_warm_bound_stops() {
+    let api = Arc::new(RecordingApi::default());
+    let store = Arc::new(InMemoryLinkStore::default());
+    for page in 0..30 {
+        api.push(json!({
+            "files": [image_file(&format!("p{page}"), &format!("https://cdn.invalid/p{page}?expire=2000"))],
+            "next_page_token": format!("c{page}")
+        }));
+    }
+    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+
+    drive
+        .warm_folder_links(
+            &acct,
+            &EntryId("folder-1".into()),
+            &ThumbnailCancelToken::default(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(api.requests().len(), 20, "bounded at MAX_WARM_PAGES = 20");
+    wait_for("the last warm page to persist", || {
+        store
+            .rows
+            .lock()
+            .unwrap()
+            .contains_key(&(ACCT.to_owned(), "p19".to_owned()))
+    })
+    .await;
 }

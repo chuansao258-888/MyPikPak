@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::*;
 
 #[tauri::command]
@@ -29,7 +31,10 @@ async fn drive_list_inner<R: Runtime>(
     };
     let expected = input.expected_session_id.clone();
     let local_only = input.local_only;
-    let query = input.into();
+    let query: mypikpak_domain::drive::DriveListQuery = input.into();
+    // THC-S7: the warm trigger needs these after the list call consumes them.
+    let warm_parent = query.parent_id.clone();
+    let warm_session = expected.clone();
     let mut page = (if local_only {
         let search = state.search.clone();
         let session = expected.clone();
@@ -60,6 +65,17 @@ async fn drive_list_inner<R: Runtime>(
             LIST_OPERATION,
         )
     })?;
+    // THC-S7: opening a folder (Initial, non-local-only) starts a fire-and-
+    // forget deep-page link warm so a fast drag hits the persisted store
+    // instead of per-tile batchGets. Deduped per (session, parent); never
+    // blocks this list response.
+    if matches!(context, DriveContext::Initial) && !local_only {
+        if let Some(parent) = warm_parent {
+            let service = Arc::clone(&state.thumbnails);
+            let account = mypikpak_domain::session::AccountScope::from(warm_session);
+            service.spawn_folder_link_warm(account, parent, ThumbnailCancelToken::default());
+        }
+    }
     Ok(page)
 }
 

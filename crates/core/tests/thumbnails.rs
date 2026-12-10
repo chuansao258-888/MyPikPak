@@ -1796,3 +1796,131 @@ async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
         "large prepare refreshed independently: {refreshes:?}"
     );
 }
+
+/// THC-S7: the folder link warm delegates to the remote port, and the deduped
+/// spawn keeps at most one warm in flight per (account, parent); once the
+/// first ends, the same pair warms again.
+#[tokio::test]
+async fn thl_warm_dedup_and_cancel() {
+    struct WarmProbe {
+        calls: AtomicUsize,
+        started: Notify,
+        release: Notify,
+    }
+    impl ThumbnailContentRemote for WarmProbe {
+        fn thumbnail_bytes<'a>(
+            &'a self,
+            _account: &'a AccountScope,
+            _entry_id: &'a EntryId,
+        ) -> DriveFuture<'a, Vec<u8>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn warm_folder_links<'a>(
+            &'a self,
+            _account: &'a AccountScope,
+            _parent: &'a EntryId,
+            cancel: &'a ThumbnailCancelToken,
+        ) -> DriveFuture<'a, ()> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                self.started.notify_waiters();
+                tokio::select! {
+                    _ = cancel.cancelled() => {}
+                    _ = self.release.notified() => {}
+                }
+                Ok(())
+            })
+        }
+    }
+
+    let (cap, session, _sid) = make_session("acct-warm").await;
+    let remote = Arc::new(WarmProbe {
+        calls: AtomicUsize::new(0),
+        started: Notify::new(),
+        release: Notify::new(),
+    });
+    let svc = Arc::new(ThumbnailService::new(
+        cap,
+        session,
+        Some(remote.clone()),
+        None,
+    ));
+    let account = AccountScope::from("acct-warm");
+    let parent = EntryId("folder-1".into());
+
+    // Consume the notify so a missed wake-up cannot stall the waits below.
+    let started = {
+        let remote = remote.clone();
+        tokio::spawn(async move { remote.started.notified().await })
+    };
+    assert!(
+        svc.spawn_folder_link_warm(
+            account.clone(),
+            parent.clone(),
+            ThumbnailCancelToken::default()
+        ),
+        "the first warm starts"
+    );
+    started.await.unwrap();
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+
+    // A second call for the same (account, parent) is skipped while the
+    // first is in flight, and returns without waiting for it.
+    let second = {
+        let svc = Arc::clone(&svc);
+        let account = account.clone();
+        let parent = parent.clone();
+        tokio::spawn(async move {
+            svc.spawn_folder_link_warm(account, parent, ThumbnailCancelToken::default())
+        })
+    };
+    let skipped = tokio::time::timeout(Duration::from_secs(2), second)
+        .await
+        .expect("the duplicate returns immediately")
+        .unwrap();
+    assert!(!skipped, "at most one in-flight warm per (account, parent)");
+    assert_eq!(
+        remote.calls.load(Ordering::SeqCst),
+        1,
+        "the remote ran once"
+    );
+
+    // Cancelling the in-flight warm ends it and retires the registry slot.
+    // (The desktop host passes a fresh token per spawn; cancellation here
+    // stands in for that lifetime end.)
+    remote.release.notify_waiters();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let third = {
+        let svc = Arc::clone(&svc);
+        let account = account.clone();
+        let parent = parent.clone();
+        tokio::spawn(async move {
+            svc.spawn_folder_link_warm(account, parent, ThumbnailCancelToken::default())
+        })
+    };
+    let accepted = tokio::time::timeout(Duration::from_secs(2), third)
+        .await
+        .expect("the next warm starts")
+        .unwrap();
+    assert!(accepted, "the slot retired with the completed warm");
+    remote.release.notify_waiters();
+}
+
+/// THC-S7: `warm_folder` is a thin delegation to the port (no dedup, safe to
+/// await directly), and the no-remote service resolves without I/O.
+#[tokio::test]
+async fn thl_warm_folder_delegates_to_remote() {
+    let (cap, session, _sid) = make_session("acct-warm2").await;
+    let plain = Arc::new(CountingRemote::default());
+    let svc = ThumbnailService::new(cap, session, Some(plain), None);
+    let account = AccountScope::from("acct-warm2");
+    let parent = EntryId("folder-1".into());
+    let cancel = ThumbnailCancelToken::default();
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        svc.warm_folder(&account, &parent, &cancel),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}

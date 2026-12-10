@@ -3,7 +3,8 @@ use std::{collections::HashSet, sync::Arc};
 use futures_util::StreamExt as _;
 use mypikpak_core::{
     drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
-    thumbnails::ThumbnailSize,
+    search::SearchIndexSource,
+    thumbnails::{ThumbnailCancelToken, ThumbnailSize},
 };
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
@@ -21,6 +22,9 @@ const BATCH_GET_MAX_QUERY_BYTES: usize = 850;
 /// THC-B14: batchGet chunks of one refresh run up to 4 at a time.
 const REFRESH_CHUNK_CONCURRENCY: usize = 4;
 const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
+/// THC-S7: a folder link warm lists at most this many continuation pages
+/// (≈10 k rows at the 500-row page size) before self-terminating.
+const MAX_WARM_PAGES: usize = 20;
 /// COL-3g-4: the SIZE_LARGE wire rendition is a larger JPEG/PNG frame.
 const LARGE_THUMBNAIL_MAX_BYTES: u64 = 8 * 1024 * 1024;
 pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
@@ -407,5 +411,47 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         if let Some(store) = &self.link_store {
             let _ = store.clear_account(account);
         }
+    }
+
+    /// THC-S7: sequential deep-page crawl of one folder via `list_children`
+    /// (which already harvests and persists links, THC-B12 amended). Bounded
+    /// at MAX_WARM_PAGES continuation pages; the cancel token is honoured
+    /// between pages. A page error ends the warm (it is not fatal — the tile
+    /// path self-refreshes).
+    fn warm_folder_links<'a>(
+        &'a self,
+        account: &'a AccountScope,
+        parent: &'a EntryId,
+        cancel: &'a ThumbnailCancelToken,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async move {
+            if parent.0.trim().is_empty() {
+                return Ok(());
+            }
+            let mut cursor: Option<String> = None;
+            for _page in 0..MAX_WARM_PAGES {
+                if cancel.is_cancelled() {
+                    return Ok(());
+                }
+                // `cancelled()` re-arms on every poll, so a cancel landing
+                // mid-page still ends the warm; a cancel set before the
+                // future is first polled also resolves.
+                let page = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Ok(()),
+                    result = self.list_children(account, Some(parent), cursor.as_deref()) => {
+                        match result {
+                            Ok(page) => page,
+                            Err(_) => return Ok(()),
+                        }
+                    }
+                };
+                match page.next_cursor {
+                    Some(next) => cursor = Some(next),
+                    None => return Ok(()),
+                }
+            }
+            Ok(())
+        })
     }
 }
