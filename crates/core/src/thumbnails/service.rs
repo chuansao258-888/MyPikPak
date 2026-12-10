@@ -488,11 +488,20 @@ impl ThumbnailService {
             let mut refresh = "ok".to_owned();
             if !misses.is_empty() {
                 let entry_ids: Vec<EntryId> = misses.iter().map(|id| EntryId(id.clone())).collect();
-                if let Err(error) = remote
+                let mut outcome = remote
                     .refresh_thumbnail_links_sized(&account_id, &entry_ids, size)
-                    .await
-                {
-                    refresh = format!("err:{error:?}");
+                    .await;
+                // THC-B15: one shared retry while the ticket is still live, so
+                // a failed refresh does not send every waiting tile into its
+                // own single-id batchGet (2026-12-10 request storm).
+                if outcome.is_err() {
+                    outcome = remote
+                        .refresh_thumbnail_links_sized(&account_id, &entry_ids, size)
+                        .await;
+                    refresh = match &outcome {
+                        Ok(()) => "retry-ok".to_owned(),
+                        Err(error) => format!("err:{error:?}"),
+                    };
                 }
             }
             if let Some(sink) = &diag {

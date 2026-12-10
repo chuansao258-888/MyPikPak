@@ -445,16 +445,17 @@ async fn thl_a_only_media_rows_persisted() {
     assert_eq!(negative.expires_at, NOW + 3_600, "negative TTL 1 h (TL-R3)");
 }
 
-/// THC-B14: the 50-id chunks of one refresh run up to 4 at a time.
+/// THC-B14: the ≤24-id chunks of one refresh run up to 4 at a time.
 #[tokio::test]
 async fn thl_c_chunks_run_concurrently() {
     let api = Arc::new(RecordingApi {
         delay: Mutex::new(Some(Duration::from_millis(80))),
         ..RecordingApi::default()
     });
-    // Two empty batchGet answers; 100 ids split into chunks of 50.
-    api.push(json!({ "files": [] }));
-    api.push(json!({ "files": [] }));
+    // Five empty batchGet answers; 100 ids split into chunks of 24.
+    for _ in 0..5 {
+        api.push(json!({ "files": [] }));
+    }
     let drive = drive(&api);
     let ids: Vec<EntryId> = (0..100u32).map(|i| EntryId(format!("f-{i}"))).collect();
 
@@ -466,12 +467,43 @@ async fn thl_c_chunks_run_concurrently() {
     .unwrap()
     .unwrap();
 
-    assert_eq!(api.requests().len(), 2, "100 ids = two batchGets");
+    assert_eq!(api.requests().len(), 5, "100 ids = five batchGets of ≤24");
     assert!(
         api.max_in_flight.load(Ordering::SeqCst) >= 2,
         "chunks ran serially: max in-flight {}",
         api.max_in_flight.load(Ordering::SeqCst)
     );
+}
+
+/// THC-B14 (amended 2026-12-10): live logs reset every ≥33-id batchGet at the
+/// network level; chunks stay under both the id count and the query budget.
+#[tokio::test]
+async fn thl_c_chunks_stay_under_id_and_query_budget() {
+    let api = Arc::new(RecordingApi::default());
+    for _ in 0..4 {
+        api.push(json!({ "files": [] }));
+    }
+    let drive = drive(&api);
+    let ids: Vec<EntryId> = (0..60u32).map(|i| EntryId(format!("{i:040}"))).collect();
+
+    drive
+        .refresh_thumbnail_links(&AccountScope::from(ACCT), &ids)
+        .await
+        .unwrap();
+
+    let requests = api.requests();
+    assert_eq!(requests.len(), 4, "60 40-char ids = 18+18+18+6");
+    for request in &requests {
+        let ids: Vec<&String> = request
+            .query
+            .iter()
+            .filter(|(key, _)| key == "ids")
+            .map(|(_, value)| value)
+            .collect();
+        assert!(ids.len() <= 24, "chunk of {} ids", ids.len());
+        let bytes: usize = ids.iter().map(|value| 5 + value.len()).sum();
+        assert!(bytes <= 850, "chunk query ids bytes {bytes}");
+    }
 }
 
 /// DIAG-2: one harvest line per site with the media and empty-link counts, and

@@ -11,7 +11,12 @@ use crate::ops::download::expired_status;
 use crate::ops::drive_read::{OP_BATCH_GET, PikPakDrive};
 use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
 
-const BATCH_GET_MAX_IDS: usize = 50;
+/// THC-B14 (amended 2026-12-10, live log evidence): batchGet requests carrying
+/// ≥33 ids were reset at the network level 12/12 times (3 attempts, 4-10 s)
+/// while every ≤28-id batch succeeded the same day. Chunks stay under both
+/// limits so one cold visible batch resolves in a single parallel wave.
+const BATCH_GET_MAX_IDS: usize = 24;
+const BATCH_GET_MAX_QUERY_BYTES: usize = 850;
 /// THC-B14: batchGet chunks of one refresh run up to 4 at a time.
 const REFRESH_CHUNK_CONCURRENCY: usize = 4;
 const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
@@ -25,6 +30,28 @@ pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
 // bounded number of times before giving up and showing a placeholder.
 const THUMB_TRANSIENT_RETRY_MAX: u32 = 2;
 const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 600];
+
+fn batch_get_chunks(missing: &[EntryId]) -> Vec<Vec<EntryId>> {
+    let mut chunks: Vec<Vec<EntryId>> = Vec::new();
+    let mut current: Vec<EntryId> = Vec::new();
+    let mut bytes = 0usize;
+    for id in missing {
+        // repeated `ids=` query param: "ids=" + '&' + the id itself
+        let cost = 5 + id.0.len();
+        if !current.is_empty()
+            && (current.len() >= BATCH_GET_MAX_IDS || bytes + cost > BATCH_GET_MAX_QUERY_BYTES)
+        {
+            chunks.push(std::mem::take(&mut current));
+            bytes = 0;
+        }
+        bytes += cost;
+        current.push(id.clone());
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
 
 fn wire_thumbnail_size(size: ThumbnailSize) -> &'static str {
     match size {
@@ -122,10 +149,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         // general enough for `buffer_unordered`'s HRTB.)
         // DRV-05: the rendition size is a batchGet query parameter, never a
         // per-file DRV-04 call (COL-3g-4).
-        let chunks: Vec<Vec<EntryId>> = missing
-            .chunks(BATCH_GET_MAX_IDS)
-            .map(<[EntryId]>::to_vec)
-            .collect();
+        let chunks = batch_get_chunks(&missing);
         let results: Vec<Result<(), DomainError>> =
             futures_util::stream::iter(chunks.into_iter().map(|chunk| async move {
                 match self

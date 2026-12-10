@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { PageHeader } from "./PageHeader";
+import { Toggle } from "./Toggle";
 import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 import { ViewToggle, type ViewToggleMode } from "./ViewToggle";
 
@@ -42,18 +43,24 @@ export function SelectionCount({ count, text }: { count: number; text: string })
   );
 }
 
-export function SelectionSummary({ count, text, clearLabel, onClear }: {
+export function SelectionSummary({ count, text, clearLabel, onClear, selectAll }: {
   count: number;
   text: string;
   clearLabel: string;
   onClear: () => void;
+  selectAll?: { checked: boolean; label: string; onToggle: () => void; disabled?: boolean };
 }) {
   if (count === 0) return null;
   return <div className="mp-selection-header">
     <SelectionCount count={count} text={text} />
-    <IconButton size="sm" label={clearLabel} className="mp-selection-toggle mp-press" onClick={onClear}>
-      <Icon name="minus-circle" size={20} />
-    </IconButton>
+    {selectAll ? (
+      <Toggle checked={selectAll.checked} ariaLabel={selectAll.label} onChange={selectAll.onToggle}
+        disabled={selectAll.disabled} />
+    ) : (
+      <IconButton size="sm" label={clearLabel} className="mp-selection-toggle mp-press" onClick={onClear}>
+        <Icon name="minus-circle" size={20} />
+      </IconButton>
+    )}
   </div>;
 }
 

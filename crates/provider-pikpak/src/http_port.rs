@@ -116,7 +116,10 @@ impl HttpPort for ReqwestHttpPort {
             if let Some(body) = request.body {
                 builder = builder.json(&body);
             }
-            let response = builder.send().await.map_err(|_| TransportError)?;
+            let response = builder.send().await.map_err(|error| {
+                record_neterr(&request.url, &error);
+                TransportError
+            })?;
             let status = response.status().as_u16();
             let content_type = response
                 .headers()
@@ -132,7 +135,10 @@ impl HttpPort for ReqwestHttpPort {
                 .get(reqwest::header::RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| retry_after_ms(value, SystemTime::now()));
-            let bytes = response.bytes().await.map_err(|_| TransportError)?;
+            let bytes = response.bytes().await.map_err(|error| {
+                record_neterr(&request.url, &error);
+                TransportError
+            })?;
             let mut body = parse_response_body::<_, TransportError>(Ok(bytes))?;
             if let Some(retry_after) = retry_after
                 && let Some(object) = body.as_object_mut()
@@ -146,6 +152,21 @@ impl HttpPort for ReqwestHttpPort {
             })
         })
     }
+}
+
+/// DIAG-2: the JSON plane collapses every reqwest error into the unit
+/// `TransportError`, so the api timing line can only say `neterr`. Keep the
+/// classification (host + code-authored path, never the query) beside it.
+fn record_neterr(url: &str, error: &reqwest::Error) {
+    let no_query = url.split('?').next().unwrap_or(url);
+    let host_path = no_query
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(no_query);
+    crate::api_diag::record(format!(
+        "api neterr kind={} host_path={host_path}",
+        crate::thumb_diag::kind(error)
+    ));
 }
 
 fn parse_response_body<B: AsRef<[u8]>, E>(bytes: Result<B, E>) -> Result<Value, TransportError> {
