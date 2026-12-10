@@ -6,6 +6,29 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
+### Added
+
+- **My Shares, redesigned to match the official client.** Share details now shows a preview tile, the share status, a "view shared files" link, view / save / follower counts, the share link (shown from its start), the password and the validity. Picking a new validity saves at once. The list supports multi-select with select-all: copy several links (and passwords) in one go, or cancel several shares with one confirmation. Statuses read "Never expires", "Expires in N days", "Expired" and "Share cancelled".
+- **Selection circles.** Files, Recent, Starred, search results, Trash and collection folders show a selection circle on every row and card, so several items can be selected with the mouse alone. The "N selected" summary sits in the page header and no longer covers the list; Trash keeps Refresh and Empty Trash while items are selected.
+- **Sharp work covers.** A work's page now shows the folder's own cover image at full resolution (fading in over the thumbnail); a work without an image uses the large video-frame thumbnail. Poster walls and lists keep small thumbnails.
+
+### Changed
+
+- **Undo after delete keeps your place.** Undoing a move to Trash no longer reloads the folder: the page, scroll position and loaded pages stay, and the restored files slide back in where they were (a plain fade with reduced motion).
+- **Recent shows what you added, not its contents.** When you add a folder, Recent lists the folder, not every file and subfolder inside it.
+- **No blank flash when switching pages.** Switching between sidebar pages in grid view keeps the previous content until the new page is ready.
+- File grids request the medium thumbnail size again, as the official desktop client does (0.7.0-beta.3 had switched to the small size).
+- With debug logging on, the diagnostics log now records redacted timing lines for API requests, thumbnail loading, folder reconciles and change syncs.
+
+### Fixed
+
+- **Changes made in another client now show up.** A folder refresh that was discarded because of an unrelated local change is now retried, so files deleted or added elsewhere appear without first having to fail an operation on them.
+- **Pages stuck on "Loading", live change updates and the Play history cache.** Three app commands (live drive changes, forced sync, Play history snapshot) were blocked by the app's permission list; they now work, so pages refresh on remote changes and Play history paints at once on start. A new check fails the build if a command is ever left out again.
+- **Player:** after using a control such as the volume slider, the picture regains focus and the controls hide again when the mouse is still. While a video is still loading, the window bar with the close button is shown, and closing cancels the pending open.
+- The share details window is centred and fits its content; the share link no longer hides its beginning.
+
 ## [0.8.0-beta.1] - 2026-12-10
 
 ### Changed
