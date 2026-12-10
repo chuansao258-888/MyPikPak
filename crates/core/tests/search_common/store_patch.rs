@@ -44,6 +44,14 @@ pub(super) fn apply_active_patches(
     {
         return Err(StorageFailed);
     }
+    store
+        .apply_calls
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    store
+        .apply_sync_times
+        .lock()
+        .unwrap()
+        .push(new_sync_time.map(str::to_owned));
     let target_gen = store
         .generations
         .lock()

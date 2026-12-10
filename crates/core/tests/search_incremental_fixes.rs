@@ -82,8 +82,12 @@ async fn m7a_ir_13_throttled_and_in_flight_writes_schedule_exactly_one_trailing_
     assert_eq!(source.changes_calls.load(Relaxed), baseline + 2);
 }
 
+/// AMENDED from `m7a_ir_14_l3_uses_first_page_sync_time_not_last_page`.
+/// S9 / PR-2 (D9c) supersedes the M7A-IR-14 first-page rule: the L3 watermark is
+/// the MAX page sync_time by parsed instant, keeping the original string of the
+/// maximum, and a page without a parseable sync_time never lowers or clears it.
 #[tokio::test]
-async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
+async fn l3_watermark_is_max_page_sync_time() {
     let source = Arc::new(ProgrammableSource::default());
     source.entries.lock().unwrap().push(ListedEntry {
         entry: make_entry("e1", "base.txt", EntryKind::File, None),
@@ -99,47 +103,43 @@ async fn m7a_ir_14_l3_uses_first_page_sync_time_not_last_page() {
     let sid = h.login("acc-ir14").await;
     assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
 
-    // Queue a 2-page L3 response where page 1 has "sync-page-1" and page 2 has "sync-page-2".
+    // 4 pages, out-of-order, mixed offsets. Page 2 has the greatest instant
+    // (2026-01-10T04:00Z) even though its string sorts before page 1's, proving
+    // the instant (not the string) decides. Page 3 has no sync_time and page 4
+    // an unparseable one — neither may clear or lower the tracked max.
+    let page = |id: &str, next: Option<&str>, sync: Option<&str>| {
+        Ok(AllPage {
+            items: vec![ListedEntry {
+                entry: make_entry(id, format!("{id}.txt").as_str(), EntryKind::File, None),
+                parent_id: None,
+                created_at: None,
+                shared: false,
+                uploaded: false,
+                trashed: false,
+            }],
+            next_token: next.map(str::to_owned),
+            sync_time: sync.map(str::to_owned),
+            skipped_entries: 0,
+        })
+    };
     {
         let mut q = source.changes_queue.lock().unwrap();
-        q.push_back(Ok(AllPage {
-            items: vec![ListedEntry {
-                entry: make_entry("p1", "page1.txt", EntryKind::File, None),
-                parent_id: None,
-                created_at: None,
-                shared: false,
-                uploaded: false,
-                trashed: false,
-            }],
-            next_token: Some("tok-2".into()),
-            sync_time: Some("sync-page-1".into()),
-            skipped_entries: 0,
-        }));
-        q.push_back(Ok(AllPage {
-            items: vec![ListedEntry {
-                entry: make_entry("p2", "page2.txt", EntryKind::File, None),
-                parent_id: None,
-                created_at: None,
-                shared: false,
-                uploaded: false,
-                trashed: false,
-            }],
-            next_token: None,
-            sync_time: Some("sync-page-2".into()),
-            skipped_entries: 0,
-        }));
+        q.push_back(page("p1", Some("tok-2"), Some("2026-01-10T00:00:00Z")));
+        q.push_back(page("p2", Some("tok-3"), Some("2026-01-09T20:00:00-08:00")));
+        q.push_back(page("p3", Some("tok-4"), None));
+        q.push_back(page("p4", None, Some("not-a-time")));
     }
 
     h.clock.advance(2_000);
     h.service.trigger_l3_for_account(&"acc-ir14".to_owned());
-    for _ in 0..40 {
+    for _ in 0..60 {
         tokio::task::yield_now().await;
     }
 
     assert_eq!(
         h.store.active("acc-ir14").unwrap().sync_time.as_deref(),
-        Some("sync-page-1"),
-        "L3 must persist the first page's sync_time watermark"
+        Some("2026-01-09T20:00:00-08:00"),
+        "L3 must persist the MAX-instant page sync_time, original string kept"
     );
 }
 

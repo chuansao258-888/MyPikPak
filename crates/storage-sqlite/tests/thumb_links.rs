@@ -613,3 +613,88 @@ fn thl_put_many_epoch_drops_remaining_chunks() {
         .unwrap();
     assert_eq!(row_count(&db, account), 1);
 }
+
+/// S8b (PR-6): `retire` is conditional on the URL that failed. A retire for an
+/// old URL leaves a row that has since been re-written with a new URL fresh
+/// (write order no longer matters); a retire for the current URL expires it; a
+/// retire captured at a stale epoch is dropped by the TL-PR-1 re-check.
+#[test]
+fn thl_s8b_retire_only_matching_url() {
+    let (_dir, db, store) = open("s8b-retire.db");
+    let account = "acct-a";
+    let old_url = "https://cdn.invalid/old?expire=999999";
+    let new_url = "https://cdn.invalid/new?expire=999999";
+
+    // A fresh row exists under the OLD url.
+    store
+        .put_many(
+            account,
+            &[link("e-1", old_url, 900)],
+            store.write_epoch(account),
+        )
+        .unwrap();
+    // A concurrent DRV-05 re-resolve re-writes the row under a NEW url.
+    store
+        .put_many(
+            account,
+            &[link("e-1", new_url, 900)],
+            store.write_epoch(account),
+        )
+        .unwrap();
+
+    // 1. Retire with the OLD url after the NEW one was written → matches
+    //    nothing, the fresh row survives.
+    store.retire(account, "e-1", old_url, 100).unwrap();
+    let loaded = store.load(account, &["e-1".to_owned()], 150).unwrap();
+    assert_eq!(loaded.len(), 1, "old-url retire must not touch the new row");
+    assert_eq!(loaded[0].url, new_url);
+    assert_eq!(loaded[0].expires_at, 900, "new row stays fresh");
+
+    // 2. Retire with the CURRENT url → conditional UPDATE expires it.
+    store.retire(account, "e-1", new_url, 100).unwrap();
+    let loaded = store.load(account, &["e-1".to_owned()], 150).unwrap();
+    assert!(loaded.is_empty(), "current-url retire must expire the row");
+    // The row still exists (expires_at=100), it is just not loadable while fresh.
+    assert_eq!(row_count(&db, account), 1);
+
+    // 3. Epoch bump drops the job: a retire captured at the previous epoch is a
+    //    no-op even though the url matches, so a logout race cannot re-plant a
+    //    dead link.
+    store
+        .put_many(
+            account,
+            &[link("e-2", "https://cdn.invalid/stale", 900)],
+            store.write_epoch(account),
+        )
+        .unwrap();
+    let captured = store.write_epoch(account);
+    store.bump_thumbnail_epoch_for_test(account);
+    assert_ne!(store.write_epoch(account), captured);
+    store
+        .retire_at_epoch(account, "e-2", "https://cdn.invalid/stale", 100, captured)
+        .unwrap();
+    let loaded = store.load(account, &["e-2".to_owned()], 150).unwrap();
+    assert_eq!(
+        loaded.len(),
+        1,
+        "a stale-epoch retire must be dropped by the TL-PR-1 re-check"
+    );
+    assert_eq!(loaded[0].expires_at, 900);
+    // The same retire at the CURRENT epoch does apply.
+    store
+        .retire_at_epoch(
+            account,
+            "e-2",
+            "https://cdn.invalid/stale",
+            100,
+            store.write_epoch(account),
+        )
+        .unwrap();
+    assert!(
+        store
+            .load(account, &["e-2".to_owned()], 150)
+            .unwrap()
+            .is_empty(),
+        "a current-epoch matching retire expires the row"
+    );
+}

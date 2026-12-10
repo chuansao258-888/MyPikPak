@@ -220,7 +220,7 @@ impl DriveChangeSubscriber {
     }
 }
 
-fn merge_drive_changes(mut older: DriveChange, newer: DriveChange) -> DriveChange {
+pub(super) fn merge_drive_changes(mut older: DriveChange, newer: DriveChange) -> DriveChange {
     debug_assert_eq!(older.account_scope, newer.account_scope);
     older.parents.extend(newer.parents);
     older

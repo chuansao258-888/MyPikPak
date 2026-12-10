@@ -554,6 +554,15 @@ fn dsp_f1_logout_ipc_clears_folder_display_modes() {
         ) -> Result<(), DomainError> {
             Ok(())
         }
+        fn retire(
+            &self,
+            _account: &str,
+            _entry_id: &str,
+            _dead_url: &str,
+            _now_secs: u64,
+        ) -> Result<(), DomainError> {
+            Ok(())
+        }
         fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
             Ok(())
         }

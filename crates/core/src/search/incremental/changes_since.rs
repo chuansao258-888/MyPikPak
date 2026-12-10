@@ -7,12 +7,24 @@ use mypikpak_domain::{
 };
 
 use crate::search::{
-    L3_MAX_RETRIES, L3_RETRY_DELAY_MS, L3_THROTTLE_MS, SearchService,
+    DriveChange, L3_APPLY_CHUNK, L3_MAX_RETRIES, L3_RETRY_DELAY_MS, L3_SIDE_EFFECT_COALESCE_MS,
+    L3_THROTTLE_MS, SearchService,
     fold::fold_name,
+    merge_drive_changes,
     ports::{IndexPatch, IndexedEntry, PatchOutcome, SearchIndexSource, SearchIndexStore},
+    track_max_sync_time,
 };
 
 const L2_MAX_ENTRIES_PER_ACCOUNT: usize = 10_000;
+
+/// Whether an apply fires the cache/mutation invalidation and drive-change
+/// publish immediately, or leaves them to the caller (S9 / PR-3: one multi-page
+/// L3 run coalesces its side effects instead of firing them per page).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::search) enum ApplySideEffects {
+    Now,
+    Deferred,
+}
 
 #[derive(Default)]
 pub(in crate::search) struct L3AccountState {
@@ -38,16 +50,41 @@ impl SearchService {
         new_sync_time: Option<&str>,
     ) -> Result<PatchOutcome, DomainError> {
         let _gate = self.mutation_gate.lock().unwrap();
-        self.apply_changes_under_gate(account, patches, new_sync_time)
+        self.apply_changes_gated(account, patches, new_sync_time, ApplySideEffects::Now)
+            .map(|(outcome, _)| outcome)
     }
 
-    pub(in crate::search) fn apply_changes_under_gate(
+    /// Locks the mutation gate for exactly one chunk apply, then applies with the
+    /// given side-effect policy (S9 / PR-4: the gate is held per page chunk, not
+    /// for the whole multi-page run).
+    pub(in crate::search) fn apply_changes_chunk_gated(
         &self,
         account: &AccountScope,
         patches: Vec<IndexPatch>,
         new_sync_time: Option<&str>,
-    ) -> Result<PatchOutcome, DomainError> {
-        if !patches.is_empty() {
+        side_effects: ApplySideEffects,
+    ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError> {
+        let _gate = self.mutation_gate.lock().unwrap();
+        self.apply_changes_gated(account, patches, new_sync_time, side_effects)
+    }
+
+    #[doc(hidden)]
+    pub fn try_lock_mutation_gate_for_test(&self) -> bool {
+        self.mutation_gate.try_lock().is_ok()
+    }
+
+    /// Locked apply. `Deferred` still writes data (patch log, L2, store and
+    /// watermark) per call but skips the invalidation/publish side effects and
+    /// hands back the computed [`DriveChange`] so an L3 run can coalesce them.
+    pub(in crate::search) fn apply_changes_gated(
+        &self,
+        account: &AccountScope,
+        patches: Vec<IndexPatch>,
+        new_sync_time: Option<&str>,
+        side_effects: ApplySideEffects,
+    ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError> {
+        let deferred = side_effects == ApplySideEffects::Deferred;
+        if !deferred && !patches.is_empty() {
             self.invalidate_mutation(account);
         }
         let change = self.drive_change_for_patches(account, &patches);
@@ -78,17 +115,40 @@ impl SearchService {
         } else {
             Ok(PatchOutcome::default())
         };
-        if !patches.is_empty() {
+        if !deferred && !patches.is_empty() {
             self.invalidate_mutation(account);
         }
         let outcome = outcome?;
+        if deferred {
+            return Ok((outcome, change.filter(|_| outcome.applied)));
+        }
         if outcome.applied {
             self.invalidate_cache_bytes(account);
             if let Some(change) = change {
                 self.publish_drive_change(change);
             }
         }
-        Ok(outcome)
+        Ok((outcome, None))
+    }
+
+    /// Fires the coalesced side effects collected by an L3 run (PR-3): a single
+    /// mutation invalidation, cache-byte clear and merged drive-change publish.
+    fn flush_l3_side_effects(
+        &self,
+        account: &AccountScope,
+        dirty: bool,
+        applied: bool,
+        change: Option<DriveChange>,
+    ) {
+        if dirty {
+            self.invalidate_mutation(account);
+        }
+        if applied {
+            self.invalidate_cache_bytes(account);
+            if let Some(change) = change {
+                self.publish_drive_change(change);
+            }
+        }
     }
 
     /// Triggered when the desktop workspace window gains focus (M7-R4):
@@ -435,73 +495,145 @@ impl SearchService {
         let started_ms = self.monotonic_ms();
         let mut page_token: Option<String> = None;
         let mut seen: HashSet<Option<String>> = HashSet::new();
-        let mut patches: Vec<IndexPatch> = Vec::new();
         let mut events: usize = 0;
-        // Use the FIRST page's sync_time so changes made between pages are not
-        // skipped by the next watermark (M7A-IR-14).
-        let mut first_sync_time: Option<String> = None;
+        let mut patches_total: usize = 0;
+        let mut pages: usize = 0;
+        let mut applied_any = false;
+        // D9c (S9): watermark = MAX over pages by parsed instant, keeping the
+        // original string of the greatest. A page without a parseable
+        // sync_time never lowers or clears it. Replaces M7A-IR-14's first-page
+        // rule (superseded per the official last-page-per-page write).
+        let mut watermark: Option<(i64, String)> = None;
+        // PR-3: coalesce invalidate_mutation / publish_drive_change to at most
+        // once per L3_SIDE_EFFECT_COALESCE_MS within one run, always once after
+        // the last page. The watermark still advances per page.
+        let mut last_fire_ms = started_ms;
+        let mut pending: Option<DriveChange> = None;
+        let mut pending_dirty = false;
+        let mut pending_applied = false;
 
-        loop {
-            if !self.is_session_live(session_id, epoch, account) {
-                return Err(DomainError::SessionChanged);
-            }
-            if !seen.insert(page_token.clone()) {
-                return Err(DomainError::DriveInvalidResponse);
-            }
-            let page = source
-                .list_changes_since(account, sync_time, page_token.as_deref())
-                .await?;
-            if first_sync_time.is_none() {
-                first_sync_time = page.sync_time;
-            }
-            events += page.items.len();
-            for item in page.items {
-                if item.trashed {
-                    patches.push(IndexPatch::Delete(item.entry.id.0));
-                } else {
-                    patches.push(IndexPatch::Upsert(IndexedEntry {
-                        width: item.entry.width,
-                        height: item.entry.height,
-                        entry_id: item.entry.id.0,
-                        parent_id: item.parent_id.map(|id| id.0),
-                        display_name: item.entry.name.clone(),
-                        folded_name: fold_name(&item.entry.name),
-                        entry_kind: item.entry.kind,
-                        category: item.entry.category,
-                        size_bytes: item.entry.size_bytes,
-                        content_hash: item.entry.content_hash.clone(),
-                        modified_at_ms: parse_rfc3339_utc_ms(item.entry.modified_at.as_deref()),
-                        created_at_ms: parse_rfc3339_utc_ms(item.created_at.as_deref()),
-                        starred: item.entry.starred,
-                        shared: Some(item.shared),
-                        uploaded: Some(item.uploaded),
-                    }));
+        let outcome: Result<(), DomainError> = async {
+            loop {
+                if !self.is_session_live(session_id, epoch, account) {
+                    return Err(DomainError::SessionChanged);
                 }
-            }
-            let Some(next) = page.next_token else {
-                break;
-            };
-            if seen.contains(&Some(next.clone())) {
-                return Err(DomainError::DriveInvalidResponse);
-            }
-            page_token = Some(next);
-        }
+                if !seen.insert(page_token.clone()) {
+                    return Err(DomainError::DriveInvalidResponse);
+                }
+                let page = source
+                    .list_changes_since(account, sync_time, page_token.as_deref())
+                    .await?;
+                // The session may change while the page was in flight: never
+                // apply a page after it did (the old single apply re-checked
+                // here too).
+                if !self.is_session_live(session_id, epoch, account) {
+                    return Err(DomainError::SessionChanged);
+                }
+                pages += 1;
+                track_max_sync_time(&mut watermark, page.sync_time.as_deref());
+                events += page.items.len();
 
-        if !self.is_session_live(session_id, epoch, account) {
-            return Err(DomainError::SessionChanged);
+                let mut page_patches: Vec<IndexPatch> = Vec::with_capacity(page.items.len());
+                for item in page.items {
+                    if item.trashed {
+                        page_patches.push(IndexPatch::Delete(item.entry.id.0));
+                    } else {
+                        page_patches.push(IndexPatch::Upsert(IndexedEntry {
+                            width: item.entry.width,
+                            height: item.entry.height,
+                            entry_id: item.entry.id.0,
+                            parent_id: item.parent_id.map(|id| id.0),
+                            display_name: item.entry.name.clone(),
+                            folded_name: fold_name(&item.entry.name),
+                            entry_kind: item.entry.kind,
+                            category: item.entry.category,
+                            size_bytes: item.entry.size_bytes,
+                            content_hash: item.entry.content_hash.clone(),
+                            modified_at_ms: parse_rfc3339_utc_ms(item.entry.modified_at.as_deref()),
+                            created_at_ms: parse_rfc3339_utc_ms(item.created_at.as_deref()),
+                            starred: item.entry.starred,
+                            shared: Some(item.shared),
+                            uploaded: Some(item.uploaded),
+                        }));
+                    }
+                }
+                patches_total += page_patches.len();
+
+                // D9b: apply this page as it lands, chunked at <= L3_APPLY_CHUNK
+                // patches per call (PR-9), passing the running-max watermark only
+                // on the page's last chunk so a partial-page failure keeps the
+                // watermark at the max of the fully applied pages.
+                let page_watermark = advance_watermark
+                    .then(|| watermark.as_ref().map(|(_, s)| s.as_str()))
+                    .flatten();
+                if page_patches.is_empty() {
+                    // A contentless page still commits the running watermark
+                    // (matching the old single-apply behaviour) without marking
+                    // the run dirty.
+                    let (result, _change) = self.apply_changes_chunk_gated(
+                        account,
+                        Vec::new(),
+                        page_watermark,
+                        ApplySideEffects::Deferred,
+                    )?;
+                    applied_any |= result.applied;
+                } else {
+                    let mut chunks = page_patches.chunks(L3_APPLY_CHUNK).peekable();
+                    while let Some(chunk) = chunks.next() {
+                        let is_last = chunks.peek().is_none();
+                        let (result, change) = self.apply_changes_chunk_gated(
+                            account,
+                            chunk.to_vec(),
+                            if is_last { page_watermark } else { None },
+                            ApplySideEffects::Deferred,
+                        )?;
+                        applied_any |= result.applied;
+                        pending_applied |= result.applied;
+                        pending_dirty = true;
+                        if let Some(change) = change {
+                            pending = Some(match pending.take() {
+                                Some(prev) => merge_drive_changes(prev, change),
+                                None => change,
+                            });
+                        }
+                    }
+                }
+
+                // PR-3: once the 2s window elapses, fire the coalesced effects.
+                let now_ms = self.monotonic_ms();
+                if now_ms.saturating_sub(last_fire_ms) >= L3_SIDE_EFFECT_COALESCE_MS {
+                    self.flush_l3_side_effects(
+                        account,
+                        pending_dirty,
+                        pending_applied,
+                        pending.take(),
+                    );
+                    pending_dirty = false;
+                    pending_applied = false;
+                    last_fire_ms = now_ms;
+                }
+
+                let Some(next) = page.next_token else {
+                    break;
+                };
+                if seen.contains(&Some(next.clone())) {
+                    return Err(DomainError::DriveInvalidResponse);
+                }
+                page_token = Some(next);
+            }
+            Ok(())
         }
-        let patches_len = patches.len();
-        let outcome = self.apply_changes_with_sync(
-            account,
-            patches,
-            advance_watermark
-                .then_some(first_sync_time.as_deref())
-                .flatten(),
-        )?;
+        .await;
+
+        // Always flush once for the effects collected since the last fire
+        // (PR-3), even when the run ended early on an error after page k.
+        self.flush_l3_side_effects(account, pending_dirty, pending_applied, pending.take());
+
+        outcome?;
+
         // BRW-B19b: one debug line per L3 run, no names/ids.
         self.diag_line(format!(
-            "l3 events={events} patches={patches_len} applied={} elapsed_ms={}",
-            outcome.applied,
+            "l3 events={events} patches={patches_total} applied={applied_any} pages={pages} elapsed_ms={}",
             self.monotonic_ms().saturating_sub(started_ms),
         ));
         Ok(())

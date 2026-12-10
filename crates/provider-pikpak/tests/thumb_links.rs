@@ -28,6 +28,10 @@ use serde_json::json;
 const NOW: u64 = 1_000;
 const ACCT: &str = "acct-1";
 
+/// `thumb_diag` is one process-wide ring and `drain()` empties it: tests that
+/// drain it must not overlap, or one swallows the other's lines.
+static DIAG_RING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 struct FixedClock(u64);
 impl ClockSec for FixedClock {
     fn now_secs(&self) -> u64 {
@@ -179,6 +183,21 @@ impl ThumbnailLinkStore for InMemoryLinkStore {
             rows.insert((account.to_owned(), link.entry_id.clone()), link.clone());
         }
         self.puts.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    fn retire(
+        &self,
+        account: &str,
+        entry_id: &str,
+        dead_url: &str,
+        now_secs: u64,
+    ) -> Result<(), DomainError> {
+        let mut rows = self.rows.lock().unwrap();
+        if let Some(row) = rows.get_mut(&(account.to_owned(), entry_id.to_owned()))
+            && row.url == dead_url
+        {
+            row.expires_at = now_secs;
+        }
         Ok(())
     }
     fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
@@ -355,6 +374,20 @@ impl ThumbnailLinkStore for BlockingPutStore {
             let _ = rx.recv();
         }
         self.rows.lock().unwrap().extend_from_slice(links);
+        Ok(())
+    }
+    fn retire(
+        &self,
+        _account: &str,
+        entry_id: &str,
+        dead_url: &str,
+        now_secs: u64,
+    ) -> Result<(), DomainError> {
+        for row in self.rows.lock().unwrap().iter_mut() {
+            if row.entry_id == entry_id && row.url == dead_url {
+                row.expires_at = now_secs;
+            }
+        }
         Ok(())
     }
     fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
@@ -563,6 +596,7 @@ async fn thl_c_chunks_stay_under_id_and_query_budget() {
 /// no URL, host or query in it (the TL-R4 SIZE_MEDIUM comparison).
 #[tokio::test]
 async fn diag2_harvest_counts_empty_media_links() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     api.push(json!({
@@ -776,6 +810,7 @@ async fn fill_memory_past_cap(api: &Arc<RecordingApi>, drive: &Drive, acct: &Acc
 /// open-folder reconcile still does.
 #[tokio::test]
 async fn thl_s8_background_harvest_skips_memory() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     // 18 rows per page — the diag-count filter that isolates this test's
@@ -1002,6 +1037,7 @@ struct TracingStore {
     rows: Mutex<HashMap<String, StoredThumbnailLink>>,
     written: Mutex<Vec<StoredThumbnailLink>>,
     puts: AtomicUsize,
+    retires: AtomicUsize,
 }
 
 impl ThumbnailLinkStore for TracingStore {
@@ -1033,6 +1069,22 @@ impl ThumbnailLinkStore for TracingStore {
         drop(rows);
         self.written.lock().unwrap().extend_from_slice(links);
         self.puts.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    fn retire(
+        &self,
+        _account: &str,
+        entry_id: &str,
+        dead_url: &str,
+        now_secs: u64,
+    ) -> Result<(), DomainError> {
+        let mut rows = self.rows.lock().unwrap();
+        if let Some(row) = rows.get_mut(entry_id)
+            && row.url == dead_url
+        {
+            row.expires_at = now_secs;
+            self.retires.fetch_add(1, Ordering::SeqCst);
+        }
         Ok(())
     }
     fn purge(&self, _account: &str, _now_secs: u64) -> Result<(), DomainError> {
@@ -1133,27 +1185,41 @@ async fn thl_s8_expired_link_not_replayed_from_store() {
         "the second attempt bypasses the store and issues DRV-05"
     );
 
-    // PR-3: the stale row is retired on the write lane…
-    wait_for("the row retirement write", || {
-        store.puts.load(Ordering::SeqCst) >= 1 && {
-            store
-                .written
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|row| row.entry_id == "replay" && row.url.is_empty() && row.expires_at <= NOW)
-        }
-    })
-    .await;
-    // …so a later load never returns the dead row again (a fresh row from
-    // the re-resolve's own persistence is fine — only the dead URL is gone).
-    let loaded = store
-        .load("acct-1", &["replay".to_owned()], NOW + 5)
-        .unwrap();
-    for row in &loaded {
-        assert!(
-            !row.url.contains("dead-link"),
-            "the retired row must never load again"
-        );
-    }
+    // PR-3 / S8b: the stale row is retired conditionally through the port
+    // (`retire(account, entry_id, dead_url, now)`), and the re-resolve's own
+    // harvest persists a fresh row for the id. Whichever write-behind job lands
+    // last, the dead URL never survives: `retire` only matches a row still
+    // holding `dead_url`, so a fresh row with a new URL is never clobbered.
+    let dead_loads = || {
+        store
+            .load("acct-1", &["replay".to_owned()], NOW + 5)
+            .unwrap()
+            .into_iter()
+            .any(|row| row.url.contains("dead-link"))
+    };
+    wait_for("the row retirement write", || !dead_loads()).await;
+    // …so a later load never returns the dead row again.
+    assert!(
+        !dead_loads(),
+        "the retired row must never load again (S8b conditional port)"
+    );
+    // The re-resolve's DRV-05 harvest persists a fresh row for the id, and the
+    // conditional retire fires at most once (never clobbering a fresh URL).
+    assert!(
+        store.puts.load(Ordering::SeqCst) >= 1,
+        "the fresh DRV-05 link is persisted"
+    );
+    assert!(
+        store
+            .written
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|row| row.url.contains("fresh-link")),
+        "the fresh DRV-05 row is written"
+    );
+    assert!(
+        store.retires.load(Ordering::SeqCst) <= 1,
+        "conditional retire runs at most once"
+    );
 }

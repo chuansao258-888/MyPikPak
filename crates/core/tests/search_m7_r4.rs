@@ -59,7 +59,7 @@ impl SearchIndexSource for PagedResumeSource {
                     trashed: false,
                 }],
                 next_token: Some("tok-2".into()),
-                sync_time: Some("sync-initial".into()),
+                sync_time: Some("2026-01-01T00:00:00Z".into()),
                 skipped_entries: skipped,
             },
             Some("tok-2") => AllPage {
@@ -77,7 +77,7 @@ impl SearchIndexSource for PagedResumeSource {
                     trashed: false,
                 }],
                 next_token: None,
-                sync_time: Some("sync-p2".into()),
+                sync_time: Some("2026-01-02T00:00:00Z".into()),
                 skipped_entries: 0,
             },
             Some(_) => AllPage {
@@ -124,7 +124,7 @@ async fn resume_from_persisted_page_token_after_simulated_restart_keeps_counters
                 uploaded: Some(false),
             }],
             Some("tok-2"),
-            Some("sync-initial"),
+            Some("2026-01-01T00:00:00Z"),
             7,
             1,
         )
@@ -159,9 +159,11 @@ async fn resume_from_persisted_page_token_after_simulated_restart_keeps_counters
         vec![Some("tok-2".to_owned())],
         "resumed build must continue at tok-2 without re-fetching page 1"
     );
+    // S9 / PR-7: the build watermark is the MAX page sync_time (D9c), not the
+    // first page's; the resumed page carries the later instant, so it wins.
     assert_eq!(
         h.store.active("acc-resume").unwrap().sync_time.as_deref(),
-        Some("sync-initial")
+        Some("2026-01-02T00:00:00Z")
     );
 }
 
@@ -219,13 +221,13 @@ impl SearchIndexSource for CatchupResumeSource {
                     trashed: false,
                 }],
                 next_token: None,
-                sync_time: Some("sync-p2".into()),
+                sync_time: Some("2026-01-02T00:00:00Z".into()),
                 skipped_entries: 0,
             },
             _ => AllPage {
                 items: Vec::new(),
                 next_token: None,
-                sync_time: Some("sync-initial".into()),
+                sync_time: Some("2026-01-01T00:00:00Z".into()),
                 skipped_entries: 0,
             },
         };
@@ -258,7 +260,7 @@ impl SearchIndexSource for CatchupResumeSource {
                     trashed: false,
                 }],
                 next_token: None,
-                sync_time: Some("sync-catchup".into()),
+                sync_time: Some("2026-01-03T00:00:00Z".into()),
                 skipped_entries: 0,
             })
         })
@@ -273,7 +275,7 @@ async fn resume_keeps_initial_sync_time_and_runs_l3_catchup_before_activation() 
     let h = Harness::with_source(source.clone());
     let sid = h.login("acc-catchup").await;
 
-    // Seed an interrupted page-1 build with initial `sync_time = "sync-initial"`.
+    // Seed an interrupted page-1 build with initial `sync_time`.
     let g1 = h.store.begin_generation("acc-catchup", 10).unwrap();
     h.store
         .commit_build_page(
@@ -297,7 +299,7 @@ async fn resume_keeps_initial_sync_time_and_runs_l3_catchup_before_activation() 
                 uploaded: Some(false),
             }],
             Some("tok-2"),
-            Some("sync-initial"),
+            Some("2026-01-01T00:00:00Z"),
             1,
             1,
         )
@@ -313,13 +315,17 @@ async fn resume_keeps_initial_sync_time_and_runs_l3_catchup_before_activation() 
         tokio::time::sleep(std::time::Duration::from_millis(1)).await;
     }
 
+    // S9 / PR-7: the resumed build tracks the MAX page sync_time (D9c) and runs
+    // L3 catch-up from that freshest watermark (the build page's "2026-01-02"),
+    // never regressing to the persisted page-1 seed.
     assert_eq!(
         *source.changes_sync_times_seen.lock().unwrap(),
-        vec!["sync-initial".to_owned()],
-        "resumed build must run L3 catch-up from initial page-1 sync_time before activation"
+        vec!["2026-01-02T00:00:00Z".to_owned()],
+        "resumed build must run L3 catch-up from the D9c watermark before activation"
     );
     let active = h.store.active("acc-catchup").unwrap();
-    assert_eq!(active.sync_time.as_deref(), Some("sync-catchup"));
+    // Catch-up's own MAX page sync_time (later still) wins at activation.
+    assert_eq!(active.sync_time.as_deref(), Some("2026-01-03T00:00:00Z"));
 
     let offline_page = h.service.query(&sid, "离线新增", None, None).await.unwrap();
     assert_eq!(offline_page.hits.len(), 1);

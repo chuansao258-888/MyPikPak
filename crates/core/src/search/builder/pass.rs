@@ -17,6 +17,7 @@ use crate::search::{
     fold::fold_name,
     ports::IndexedEntry,
     query::error_code,
+    track_max_sync_time,
 };
 
 const INSERT_BATCH: usize = LIST_ALL_PAGE_SIZE;
@@ -59,7 +60,11 @@ impl SearchService {
         let mut seen: HashSet<Option<String>> = HashSet::new();
         let mut seen_parent_hashes: HashSet<u64> = HashSet::new();
         let mut page_token: Option<String> = build.resume_page_token.clone();
-        let mut first_sync_time: Option<String> = build.initial_sync_time.clone();
+        // D9c (S9): watermark = MAX over pages by parsed instant (a resume seeds
+        // from the persisted initial value). commit_build_page keeps its COALESCE
+        // first-wins write; the tracked max is what activates (PR-5).
+        let mut max_sync_time: Option<(i64, String)> = None;
+        track_max_sync_time(&mut max_sync_time, build.initial_sync_time.as_deref());
         let mut indexed: u64 = build.initial_indexed;
         let mut partial = false;
         let mut batch: Vec<IndexedEntry> = Vec::with_capacity(INSERT_BATCH);
@@ -93,9 +98,7 @@ impl SearchService {
                 Err(error) => return Err(ListAllOutcome::Failed(error_code(&error))),
             };
 
-            if first_sync_time.is_none() {
-                first_sync_time = page.sync_time;
-            }
+            track_max_sync_time(&mut max_sync_time, page.sync_time.as_deref());
             if page.skipped_entries > 0 {
                 *self
                     .state
@@ -150,7 +153,7 @@ impl SearchService {
             let generation = build.generation;
             let batch_to_commit = std::mem::take(&mut batch);
             let resume_token = resume_token.map(str::to_owned);
-            let sync_time = first_sync_time.clone();
+            let sync_time = max_sync_time.as_ref().map(|(_, s)| s.clone());
             store_call(move || {
                 store.commit_build_page(
                     &account,
@@ -196,7 +199,7 @@ impl SearchService {
             },
             reason: partial.then_some(CoverageReason::Limit),
         };
-        Ok((scanned, indexed, coverage, first_sync_time))
+        Ok((scanned, indexed, coverage, max_sync_time.map(|(_, s)| s)))
     }
 
     async fn build_crawl_pass(

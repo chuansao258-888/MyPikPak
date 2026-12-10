@@ -15,6 +15,7 @@ mod service;
 mod siblings;
 
 pub use drive_changes::DriveChange;
+pub(in crate::search) use drive_changes::merge_drive_changes;
 pub use fold::{escape_like_pattern, fold_name};
 pub use incremental::{ObservedDriveRemote, ObservedTrashRemote};
 pub use local::FolderPreviewItem;
@@ -41,3 +42,33 @@ pub const L3_THROTTLE_MS: i64 = 1_000;
 pub const FOCUS_L3_THROTTLE_MS: i64 = L3_THROTTLE_MS;
 pub const L3_RETRY_DELAY_MS: u32 = 2_000;
 pub const L3_MAX_RETRIES: u8 = 10;
+/// PR-9: max patches per `apply_changes_with_sync` call within an L3 per-page
+/// apply, bounding how long the mutation gate is held for one page chunk.
+pub const L3_APPLY_CHUNK: usize = 500;
+/// PR-3: minimum monotonic spacing between an L3 run's cache/mutation
+/// invalidation and drive-change publishes (they coalesce within one run).
+pub const L3_SIDE_EFFECT_COALESCE_MS: i64 = 2_000;
+
+/// D9c (S9): fold a page's `sync_time` into the running watermark, defined as the
+/// page whose instant (per `mypikpak_domain::time::parse_rfc3339_utc_ms`) is
+/// greatest, keeping the original string of that maximum. Strings are never
+/// compared (offsets differ); a page without a parseable `sync_time` never
+/// lowers or clears the tracked value. `best` is `(instant_ms, original_string)`.
+pub(in crate::search) fn track_max_sync_time(
+    best: &mut Option<(i64, String)>,
+    candidate: Option<&str>,
+) {
+    let Some(candidate) = candidate else {
+        return;
+    };
+    let Some(ms) = mypikpak_domain::time::parse_rfc3339_utc_ms(Some(candidate)) else {
+        return;
+    };
+    let replace = match best.as_ref() {
+        Some((cur_ms, _)) => ms > *cur_ms,
+        None => true,
+    };
+    if replace {
+        *best = Some((ms, candidate.to_owned()));
+    }
+}

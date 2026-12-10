@@ -36,6 +36,11 @@ pub struct MemStore {
     pub history: Mutex<HashMap<String, HistoryRows>>,
     pub record_calls: AtomicUsize,
     pub entry_calls: AtomicUsize,
+    /// S9: number of `apply_active_patches` calls (proves per-page / per-chunk
+    /// applies) and the `new_sync_time` each was given (proves watermark
+    /// advancement order).
+    pub apply_calls: AtomicUsize,
+    pub apply_sync_times: Mutex<Vec<Option<String>>>,
     pub entries_by_ids_calls: AtomicUsize,
     pub entries_by_ids_batch_sizes: Mutex<Vec<usize>>,
     pub sync_meta: Mutex<SyncMetaMap>,

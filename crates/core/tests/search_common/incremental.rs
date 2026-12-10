@@ -76,6 +76,9 @@ pub struct ProgrammableSource {
     pub changes_calls: AtomicUsize,
     pub changes_sync_times: Mutex<Vec<String>>,
     pub changes_queue: Mutex<VecDeque<Result<AllPage, DomainError>>>,
+    /// S9: optional one-shot gates consumed in order before each queued changes
+    /// page returns, so a test can park the L3 task mid-run between pages.
+    pub changes_gates: Mutex<VecDeque<oneshot::Receiver<()>>>,
     pub gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
 }
 
@@ -91,6 +94,7 @@ impl Default for ProgrammableSource {
             changes_calls: AtomicUsize::new(0),
             changes_sync_times: Mutex::default(),
             changes_queue: Mutex::default(),
+            changes_gates: Mutex::default(),
             gate: Mutex::default(),
         }
     }
@@ -191,6 +195,10 @@ impl SearchIndexSource for ProgrammableSource {
             .push(sync_time.to_owned());
         let sync_time = sync_time.to_owned();
         Box::pin(async move {
+            let gate = self.changes_gates.lock().unwrap().pop_front();
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
             if let Some(next) = self.changes_queue.lock().unwrap().pop_front() {
                 return next;
             }

@@ -7,7 +7,7 @@ use futures_util::StreamExt as _;
 use mypikpak_core::{
     drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
     search::SearchIndexSource,
-    thumbnails::{StoredThumbnailLink, ThumbnailCancelToken, ThumbnailSize},
+    thumbnails::{ThumbnailCancelToken, ThumbnailSize},
 };
 use mypikpak_domain::{drive::EntryId, error::DomainError, session::AccountScope};
 
@@ -304,28 +304,32 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         Ok(resolved)
     }
 
-    /// PR-3: retire a persisted row the CDN just rejected — one negative
-    /// record with an already-past expiry (every later `load` filters it) on
-    /// the existing write-behind lane, so no new store port method is needed.
-    /// The store is grid-only (COL-3g), so a large-rendition expiry never
-    /// touches it.
-    fn retire_stored_link(&self, account: &AccountScope, entry_id: &EntryId, size: ThumbnailSize) {
+    /// PR-3 / S8b (PR-6): retire a persisted row the CDN just rejected —
+    /// conditional on the URL that failed, so a fresh DRV-05 row written with a
+    /// different URL is never clobbered regardless of job order. The store is
+    /// grid-only (COL-3g), so a large-rendition expiry never touches it. The
+    /// dead URL is only a match key; it never enters a log line (THC-B08).
+    fn retire_stored_link(
+        &self,
+        account: &AccountScope,
+        entry_id: &EntryId,
+        size: ThumbnailSize,
+        dead_url: &str,
+    ) {
         if size != ThumbnailSize::Grid {
             return;
         }
         let Some(store) = self.link_store.as_ref().map(Arc::clone) else {
             return;
         };
-        let row = StoredThumbnailLink {
-            entry_id: entry_id.0.clone(),
-            url: String::new(),
-            expires_at: self.clock.now_secs(),
-        };
         let account = account.clone();
-        // TL-PR-1: capture the epoch before spawn_blocking, as the harvest does.
-        let epoch = store.write_epoch(&account);
+        let entry = entry_id.0.clone();
+        let url = dead_url.to_owned();
+        let now = self.clock.now_secs();
+        // retire() captures and re-checks the TL-PR-1 epoch inside its single
+        // background writer job.
         drop(tokio::task::spawn_blocking(move || {
-            let _ = store.put_many(&account, std::slice::from_ref(&row), epoch);
+            let _ = store.retire(&account, &entry, &url, now);
         }));
     }
 
@@ -335,7 +339,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         entry_id: &EntryId,
         size: ThumbnailSize,
         skip_store: bool,
-    ) -> Result<Vec<u8>, DomainError> {
+    ) -> Result<Vec<u8>, ThumbnailFetchFailure> {
         let budget = thumbnail_budget(size);
         let content = self
             .content
@@ -369,19 +373,24 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         // unreadable rather than a transient NetworkFailed: retrying it would
         // blank the tile and hold a fetch permit through the back-off for nothing.
         if reqwest::Url::parse(url.expose()).is_err() {
-            return Err(DomainError::SourceUnreadable);
+            return Err(DomainError::SourceUnreadable.into());
         }
         let response = content
             .get_range(&url, 0, budget)
             .await
             .map_err(|_| DomainError::NetworkFailed)?;
         if expired_status(response.status) {
-            return Err(DomainError::TransferSourceExpired);
+            // S8b: carry the exact URL that the CDN rejected so the caller can
+            // conditionally retire only that stored row.
+            return Err(ThumbnailFetchFailure {
+                error: DomainError::TransferSourceExpired,
+                dead_url: Some(url.expose().to_owned()),
+            });
         }
         if !(200..300).contains(&response.status) {
-            return Err(DomainError::SourceUnreadable);
+            return Err(DomainError::SourceUnreadable.into());
         }
-        collect_thumbnail_body(response.body, budget).await
+        Ok(collect_thumbnail_body(response.body, budget).await?)
     }
 
     /// One logical thumbnail fetch: try once, and on an expired link re-resolve
@@ -389,9 +398,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     /// resolution is genuinely unreadable, so it degrades to `SourceUnreadable`
     /// instead of looping retries forever.
     ///
-    /// THC-S8 (PR-3): the re-resolve bypasses the persisted store (an expired
-    /// link may well have come from a fresh row) and retires the stale row, so
-    /// the dead URL is never replayed by a later prepare.
+    /// THC-S8 (PR-3) / S8b (PR-6): the re-resolve bypasses the persisted store
+    /// (an expired link may well have come from a fresh row) and conditionally
+    /// retires the stale row by the URL that failed, so the dead URL is never
+    /// replayed by a later prepare and a concurrently refreshed row survives.
     async fn fetch_with_expiry_fallback(
         &self,
         account: &AccountScope,
@@ -402,18 +412,44 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .fetch_thumbnail_bytes_once(account, entry_id, size, false)
             .await
         {
-            Err(DomainError::TransferSourceExpired) => {
+            Err(ThumbnailFetchFailure {
+                error: DomainError::TransferSourceExpired,
+                dead_url,
+            }) => {
                 self.invalidate_thumbnail_url(account, &entry_id.0, size);
-                self.retire_stored_link(account, entry_id, size);
+                if let Some(dead_url) = dead_url {
+                    self.retire_stored_link(account, entry_id, size, &dead_url);
+                }
                 match self
                     .fetch_thumbnail_bytes_once(account, entry_id, size, true)
                     .await
                 {
-                    Err(DomainError::TransferSourceExpired) => Err(DomainError::SourceUnreadable),
-                    other => other,
+                    Err(ThumbnailFetchFailure {
+                        error: DomainError::TransferSourceExpired,
+                        ..
+                    }) => Err(DomainError::SourceUnreadable),
+                    other => other.map_err(|failure| failure.error),
                 }
             }
-            other => other,
+            Err(failure) => Err(failure.error),
+            Ok(bytes) => Ok(bytes),
+        }
+    }
+}
+
+/// Private result of one thumbnail-bytes fetch. Carries the signed URL the CDN
+/// rejected so an expired link can be conditionally retired (S8b); the URL is
+/// never logged (THC-B08).
+pub(super) struct ThumbnailFetchFailure {
+    error: DomainError,
+    dead_url: Option<String>,
+}
+
+impl From<DomainError> for ThumbnailFetchFailure {
+    fn from(error: DomainError) -> Self {
+        Self {
+            error,
+            dead_url: None,
         }
     }
 }

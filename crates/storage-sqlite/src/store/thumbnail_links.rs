@@ -41,6 +41,53 @@ impl SqliteTransferStore {
     pub fn thumbnail_cap_count_queries_for_test(&self) -> u64 {
         self.thumbnail_cap_count_queries.load(Ordering::Relaxed)
     }
+
+    /// S8b: the conditional retire body, shared by the port method (which
+    /// captures the epoch) and the storage regression test (which supplies a
+    /// stale one to prove the TL-PR-1 job drop). One background writer job:
+    /// `UPDATE ... WHERE account_scope AND entry_id AND url`, so a fresh row
+    /// with a different URL is never clobbered regardless of write order.
+    #[doc(hidden)]
+    pub fn retire_at_epoch(
+        &self,
+        account: &str,
+        entry_id: &str,
+        dead_url: &str,
+        now_secs: u64,
+        epoch: u64,
+    ) -> Result<(), DomainError> {
+        if account.trim().is_empty() || entry_id.trim().is_empty() {
+            return Ok(());
+        }
+        let account_scope = account.to_owned();
+        let entry = entry_id.to_owned();
+        let url = dead_url.to_owned();
+        let epochs = Arc::clone(&self.thumbnail_link_epochs);
+        self.call_background(move |conn| {
+            // TL-PR-1 epoch re-check: a clear between capture and job drops it.
+            if current_epoch(&epochs, &account_scope) != epoch {
+                return Ok(());
+            }
+            conn.execute(
+                "UPDATE thumbnail_links SET expires_at=?4 \
+                 WHERE account_scope=?1 AND entry_id=?2 AND url=?3",
+                params![account_scope, entry, url, now_secs as i64],
+            )
+            .map_err(|_| crate::transfers_storage_failed())?;
+            Ok(())
+        })
+        .map_err(|_| DomainError::StorageFailed)?;
+        Ok(())
+    }
+
+    /// Test-only: bump an account's write epoch without deleting its rows, so a
+    /// test can prove a retire captured at the previous epoch is dropped.
+    #[doc(hidden)]
+    pub fn bump_thumbnail_epoch_for_test(&self, account: &str) {
+        if let Ok(mut epochs) = self.thumbnail_link_epochs.lock() {
+            *epochs.entry(account.to_owned()).or_insert(0) += 1;
+        }
+    }
 }
 
 impl ThumbnailLinkStore for SqliteTransferStore {
@@ -157,6 +204,19 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             .map_err(|_| DomainError::StorageFailed)?;
         }
         Ok(())
+    }
+
+    fn retire(
+        &self,
+        account: &str,
+        entry_id: &str,
+        dead_url: &str,
+        now_secs: u64,
+    ) -> Result<(), DomainError> {
+        // TL-PR-1: capture the epoch at call time; the job re-checks it, so a
+        // clear_account in between drops the retire (its row is gone anyway).
+        let epoch = self.write_epoch(account);
+        self.retire_at_epoch(account, entry_id, dead_url, now_secs, epoch)
     }
 
     fn purge(&self, account: &str, now_secs: u64) -> Result<(), DomainError> {

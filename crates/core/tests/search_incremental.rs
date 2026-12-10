@@ -86,7 +86,7 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
             });
         }
     }
-    *source.sync_time.lock().unwrap() = "sync-initial-42".into();
+    *source.sync_time.lock().unwrap() = "2026-03-01T00:00:00Z".into();
 
     let h = Harness::new(source.clone());
     let sid = h.login("acc-list-all").await;
@@ -94,9 +94,10 @@ async fn list_all_vs_crawl_request_counts_and_duplicate_token() {
     // 1200 items / 500 per page = 3 requests; 0 crawl calls.
     assert_eq!(source.list_all_calls.load(Relaxed), 3);
     assert_eq!(source.crawl_calls.load(Relaxed), 0);
+    // Every page carries the same parseable sync_time, so the D9c max = that value.
     assert_eq!(
         h.store.active("acc-list-all").unwrap().sync_time.as_deref(),
-        Some("sync-initial-42")
+        Some("2026-03-01T00:00:00Z")
     );
 
     // Fallback to crawl when list_all is unsupported.
@@ -251,13 +252,14 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
         uploaded: false,
         trashed: false,
     });
-    *source.sync_time.lock().unwrap() = "sync-1".into();
+    *source.sync_time.lock().unwrap() = "2026-01-01T00:00:00Z".into();
 
     let h = Harness::new(source.clone());
     let sid = h.login("acc-wm").await;
     assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
 
-    // Queue a change batch: del-1 is trashed, add-1 is added, sync_time -> sync-2.
+    // Queue a change batch: del-1 is trashed, add-1 is added, sync_time advances
+    // to a later, parseable instant (D9c keeps the greatest page sync_time).
     source.changes_queue.lock().unwrap().push_back(Ok(AllPage {
         items: vec![
             ListedEntry {
@@ -278,7 +280,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
             },
         ],
         next_token: None,
-        sync_time: Some("sync-2".into()),
+        sync_time: Some("2026-01-02T00:00:00Z".into()),
         skipped_entries: 0,
     }));
     h.clock.advance(2_000);
@@ -288,7 +290,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
     }
     assert_eq!(
         h.store.active("acc-wm").unwrap().sync_time.as_deref(),
-        Some("sync-2")
+        Some("2026-01-02T00:00:00Z")
     );
     let g = h.store.active("acc-wm").unwrap().generation;
     assert!(
@@ -305,12 +307,13 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
         1
     );
 
-    // Store failure on patch commit: watermark must NOT advance to sync-3.
+    // Store failure on patch commit: watermark must NOT advance to the later
+    // instant; it stays at the last successfully applied page's max.
     h.store.fail_next_patch.store(true, Relaxed);
     source.changes_queue.lock().unwrap().push_back(Ok(AllPage {
         items: Vec::new(),
         next_token: None,
-        sync_time: Some("sync-3".into()),
+        sync_time: Some("2026-01-03T00:00:00Z".into()),
         skipped_entries: 0,
     }));
     h.clock.advance(2_000);
@@ -320,7 +323,7 @@ async fn l3_watermark_advance_trashed_deletion_and_non_advance_on_failure() {
     }
     assert_eq!(
         h.store.active("acc-wm").unwrap().sync_time.as_deref(),
-        Some("sync-2")
+        Some("2026-01-02T00:00:00Z")
     );
 }
 

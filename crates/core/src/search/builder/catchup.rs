@@ -8,6 +8,7 @@ use crate::search::{
     fold::fold_name,
     ports::{IndexPatch, IndexedEntry},
     query::error_code,
+    track_max_sync_time,
 };
 
 impl SearchService {
@@ -19,7 +20,9 @@ impl SearchService {
         let mut page_token: Option<String> = None;
         let mut seen: HashSet<Option<String>> = HashSet::new();
         let mut patches: Vec<IndexPatch> = Vec::new();
-        let mut first_sync_time: Option<String> = None;
+        // D9c (S9): the catch-up tracks the MAX page sync_time (PR-1), never
+        // the first page's.
+        let mut max_sync_time: Option<(i64, String)> = None;
 
         loop {
             if self.is_fenced(build) {
@@ -46,9 +49,7 @@ impl SearchService {
                 }
                 Err(error) => return Err(error_code(&error)),
             };
-            if first_sync_time.is_none() {
-                first_sync_time = page.sync_time;
-            }
+            track_max_sync_time(&mut max_sync_time, page.sync_time.as_deref());
             for item in page.items {
                 if item.trashed {
                     patches.push(IndexPatch::Delete(item.entry.id.0));
@@ -81,6 +82,6 @@ impl SearchService {
             page_token = Some(next);
         }
 
-        Ok((patches, first_sync_time))
+        Ok((patches, max_sync_time.map(|(_, s)| s)))
     }
 }
