@@ -16,6 +16,7 @@ import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
 import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
+import { DropOverlay, useFileDrop, type DropPort, type UploadDroppedEvent, type UploadTarget } from "../uploads";
 import { toCollectionEntry } from "./format";
 import { useFilesAnnouncements } from "./hooks/useFilesAnnouncements";
 import { useDirectoryListing } from "./hooks/useDirectoryListing";
@@ -99,6 +100,9 @@ export interface FilesPageProps {
   /** BRN-01/BRN-08: App-owned batch rename entry; the page keeps its own list in sync. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
   onFindDuplicates?: (scope: { kind: "folder"; id: string; recursive: true } | { kind: "entries"; ids: string[] }) => void;
+  /** TRF-DD01: native drop events; the overlay only arms on the drive root or a folder inside it. */
+  dropPort?: DropPort;
+  onUploadDrop?: (event: UploadDroppedEvent, target: UploadTarget) => void;
 }
 
 export function FilesPage({
@@ -114,6 +118,7 @@ export function FilesPage({
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
   facet = null, backToSearch, displayModes, onBatchRename, onFindDuplicates,
+  dropPort, onUploadDrop,
 }: FilesPageProps) {
   const page = useRef<HTMLDivElement>(null);
   const tail = useRef<HTMLDivElement>(null);
@@ -287,6 +292,22 @@ export function FilesPage({
     facet: state.facet, facetTitleLabel: state.facet ? facetTitle(state.facet) : "",
     isRoot, defaultTitle: zhCN.files.title, lastBreadcrumbName: state.breadcrumbs.at(-1)?.name,
   });
+  // TRF-DD01/DD04: the drop surface arms only on the drive root or a folder
+  // inside it (facet lists and other pages never subscribe). Internal HTML5
+  // row drags never reach the port, so they can never show the overlay.
+  const dropEnabled = active && facet === null && Boolean(dropPort);
+  const [dropHost, setDropHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setDropHost(dropEnabled ? page.current?.closest<HTMLElement>(".mp-scroll-wrap") ?? null : null);
+  }, [dropEnabled]);
+  const handleNativeDrop = useCallback((event: UploadDroppedEvent) => {
+    onUploadDrop?.(event, { id: state.parentId, name: title });
+  }, [onUploadDrop, state.parentId, title]);
+  const { dragOver } = useFileDrop({
+    dropPort: dropEnabled ? dropPort : undefined,
+    active: dropEnabled,
+    onDropped: handleNativeDrop,
+  });
   const hasWritePort = hasWriteCapabilities(drivePort, moveToTrash, onShare) || Boolean(onAddToCollections) || Boolean(localPins && drivePort.pinEntry && drivePort.unpinEntry);
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, createTarPack, moveToTrash,
@@ -445,6 +466,9 @@ export function FilesPage({
       <div className="mp-sr-only" aria-live="polite">
         {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
       </div>
+      {dragOver && dropHost
+        ? createPortal(<DropOverlay folderName={title} />, dropHost)
+        : null}
       {/* M-03 selection bar: details (M2) + M4 write actions per capability */}
       <SelectionBar {...selectionBarProps} actionGroups={selectionActionGroups} />
       <TarTaskPanel

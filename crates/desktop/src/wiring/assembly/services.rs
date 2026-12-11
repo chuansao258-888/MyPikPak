@@ -277,6 +277,8 @@ impl AppState {
             notifications,
             wallpaper_store,
             upload_sources,
+            drop_inbox: Arc::new(crate::platform::upload_drop::DropInbox::system()),
+            upload_drag_throttle: Mutex::new(None),
             upload_completion,
             upload_observer: observed_drive,
             upload_picker: uploads.map(|upload| upload.picker),

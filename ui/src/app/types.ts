@@ -13,7 +13,7 @@ import type { SharePort } from "../features/shares";
 import type { SettingsPort } from "../features/settings";
 import type { TrashPort } from "../features/trash";
 import type { TransferPort } from "../features/transfers";
-import type { UploadPort } from "../features/uploads";
+import type { DropPort, UploadPort } from "../features/uploads";
 import type { WorkspacePlaybackPort } from "../ipc/playbackAdapter";
 import type { WindowClosePort } from "../domain/windowClose";
 import type { SessionControl } from "./hooks/useSessionLifecycle";
@@ -27,6 +27,7 @@ export interface AppProps {
   transferPort?: TransferPort;
   canDownload?: boolean;
   uploadPort?: UploadPort;
+  dropPort?: DropPort;
   trashPort?: TrashPort;
   sharePort?: SharePort;
   cloudPort?: CloudPort;

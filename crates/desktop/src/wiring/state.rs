@@ -5,7 +5,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use mypikpak_core::{
@@ -42,7 +42,8 @@ use crate::{
     platform::{
         diag,
         pickers::{CloudGrants, DestinationRegistry, DirectoryPicker, ResolvedCloudGrant},
-        upload_fs::{NativeSources, scan_paths},
+        upload_drop::DropInbox,
+        upload_fs::{NativeSources, Selection, scan_dropped_paths, scan_paths},
         wallpaper::WindowsWallpaperStore,
     },
 };
@@ -106,6 +107,10 @@ pub struct AppState {
     pub destinations: Arc<DestinationRegistry>,
     pub picker: Arc<dyn DirectoryPicker>,
     pub(super) upload_sources: Arc<NativeSources>,
+    /// TRF-DD02: one-shot claims from a native drop to the UI's take command.
+    pub(super) drop_inbox: Arc<DropInbox>,
+    /// TRF-DD01: monotonic instant of the last emitted `upload_drag` over event.
+    pub(super) upload_drag_throttle: Mutex<Option<Instant>>,
     /// TRF-U06 (UPL-PR-2): the assembly's completion slot, re-pointed at the
     /// selected session's observed drive; empty after logout.
     pub(super) upload_completion: Arc<UploadCompletionSlot>,
@@ -238,6 +243,68 @@ impl AppState {
         self.transfer.with_upload_session(expected, epoch, || {
             self.upload_sources.issue(expected, selections)
         })
+    }
+
+    /// TRF-DD02: the shared tail for picker and native-drop selections: gate on
+    /// the committed upload epoch, then issue the upload grants.
+    fn issue_upload_selections(
+        &self,
+        expected: &str,
+        selections: Vec<Selection>,
+    ) -> Result<Vec<(UploadCandidate, u32)>, DomainError> {
+        let epoch = self
+            .transfer
+            .require_upload(expected, UPLOAD_ENQUEUE_OPERATION)?;
+        self.transfer.with_upload_session(expected, epoch, || {
+            self.upload_sources.issue(expected, selections)
+        })
+    }
+
+    /// TRF-DD01: `DragDropEvent::Over` arrives in a stream; the UI event is
+    /// emitted at most once per 100 ms. `Enter` always passes and re-arms.
+    pub(crate) fn allow_upload_drag_over(&self) -> bool {
+        let mut last = self.upload_drag_throttle.lock().unwrap();
+        let now = Instant::now();
+        if last.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {
+            return false;
+        }
+        *last = Some(now);
+        true
+    }
+
+    pub(crate) fn reset_upload_drag_throttle(&self) {
+        *self.upload_drag_throttle.lock().unwrap() = None;
+    }
+
+    /// TRF-DD02 (UPL-PR-9): process one native drop on the workspace window.
+    /// Without a committed session the drop is ignored (`None`, no event);
+    /// otherwise the paths are scanned, issued as grants and parked for the
+    /// one-shot `transfer_take_dropped_sources` claim. Paths never leave Rust.
+    pub(crate) async fn accept_workspace_drop(
+        &self,
+        window: &str,
+        paths: Vec<PathBuf>,
+    ) -> Option<Result<String, IpcError>> {
+        let projection = self.session.restore_or_get_session().await.ok()?;
+        let session = projection.session?;
+        let issued = scan_dropped_paths(paths)
+            .await
+            .and_then(|selections| self.issue_upload_selections(&session.session_id, selections))
+            .and_then(|candidates| self.drop_inbox.put(window, &session.session_id, candidates));
+        Some(issued.map_err(|error| IpcError::transfer(error, "transfer.take_dropped_sources")))
+    }
+
+    pub(crate) fn take_dropped_sources(
+        &self,
+        window: &str,
+        session: &str,
+        drop_id: &str,
+    ) -> Result<Vec<(UploadCandidate, u32)>, DomainError> {
+        // A claim is only honored while the upload capability is on, mirroring
+        // the gate that produced the claim.
+        self.transfer
+            .require_upload(session, UPLOAD_ENQUEUE_OPERATION)?;
+        self.drop_inbox.take(drop_id, window, session)
     }
 
     pub fn issue_destination(

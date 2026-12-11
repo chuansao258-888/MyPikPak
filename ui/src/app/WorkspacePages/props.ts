@@ -6,7 +6,7 @@ import type { HistoryEntry, HistoryPort } from "../../features/history";
 import { type SharePort } from "../../features/shares";
 import { type TransferPort } from "../../features/transfers";
 import type { TrashPort } from "../../features/trash";
-import { type UploadPort } from "../../features/uploads";
+import { type DropPort, type UploadPort } from "../../features/uploads";
 import type { useCloudFeed } from "../hooks/useCloudFeed";
 import type { useFilesNavigationRequest } from "../hooks/useFilesNavigationRequest";
 import type { useTransferHub } from "../hooks/useTransferHub";
@@ -43,6 +43,7 @@ export interface WorkspacePagesProps {
   canDownload: boolean;
   canUpload: boolean;
   uploadPort?: UploadPort;
+  dropPort?: DropPort;
   trashPort?: TrashPort;
   canListTrash: boolean;
   sharePort?: SharePort;

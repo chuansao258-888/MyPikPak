@@ -1,0 +1,79 @@
+/* UPL-FIX TRF-DD04 (revised by UPL-R2, demo .local/demos/upload-drop-r2): the files stay
+   visible while dragging — an accent ring hugs the content column (no backdrop-filter, no card
+   over the grid) and one glass capsule sits at the toast position. Tokens only, no literals. */
+
+/* Mount: .mp-scroll-wrap. The content column spans the wrap's padding box from its left edge to
+   wrap right − var(--shell-right) (.mp-content-scroll's bleed margins cancel out), so column
+   outset 8 px = left:-8px. Right: the floating ball rests 36 px from the viewport right at its
+   default insets (FloatingBubble.tsx insets.right), so the ring edge clears it by >= 8 px at
+   shell-right−20; max(8px,…) keeps ≤ wrap-right−8 in the compact shell (shell-right 16). */
+.mp-drop-ring {
+  position: absolute;
+  top: calc(var(--topbar-height) + 6px);
+  bottom: 8px;
+  left: -8px;
+  right: max(8px, calc(var(--shell-right) - 20px));
+  z-index: 6;
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 2px var(--color-accent-ring);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  pointer-events: none;
+  animation: mp-drop-fade var(--motion-duration-fast) var(--motion-ease-standard) both;
+}
+
+/* Same position and elevated-glass material as .mp-toast (components/toast.css), plus an accent
+   hairline; the 已添加 N 个上传 toast takes this spot over after the drop. */
+.mp-drop-pill {
+  position: fixed;
+  left: var(--main-col-center);
+  bottom: 48px;
+  translate: -50% 0;
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  border-radius: 14px;
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  box-shadow: var(--surface-elevated-shadow), inset 0 0 0 1px var(--color-accent-tint-strong);
+  color: var(--color-ink-strong);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: mp-drop-rise var(--motion-duration-normal) var(--motion-ease-standard) both;
+}
+
+.mp-drop-pill-glyph {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-tint);
+  color: var(--color-accent-text);
+}
+
+@keyframes mp-drop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes mp-drop-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-drop-ring,
+  .mp-drop-pill { animation: mp-drop-fade var(--motion-duration-fast) var(--motion-ease-standard) both; }
+}
+
+:root[data-reduced-motion="true"] .mp-drop-ring,
+:root[data-reduced-motion="true"] .mp-drop-pill {
+  animation: mp-drop-fade var(--motion-duration-fast) var(--motion-ease-standard) both;
+}

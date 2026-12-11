@@ -82,6 +82,11 @@ export const commands = {
 	transferPickDirectory: (input: TransferPickDirectoryInput, options?: InvokeOptions) => __TAURI_INVOKE<PickDirectoryResultDto>("transfer_pick_directory", { input }, options),
 	transferEnqueueDownload: (input: TransferEnqueueInput, options?: InvokeOptions) => __TAURI_INVOKE<EnqueueResultDto_Serialize>("transfer_enqueue_download", { input }, options),
 	transferPickUploadSources: (input: UploadPickInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadPickResultDto>("transfer_pick_upload_sources", { input }, options),
+	/**
+	 *  TRF-DD02: one-shot claim of the candidates parked by a native drop on this
+	 *  window for this session; the same DTO shape as `transfer_pick_upload_sources`.
+	 */
+	transferTakeDroppedSources: (input: UploadTakeDroppedInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadPickResultDto>("transfer_take_dropped_sources", { input }, options),
 	transferEnqueueUpload: (input: UploadEnqueueInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UploadAdmissionDto_Serialize>("transfer_enqueue_upload", { input }, options),
 	transferReconcileUpload: (input: UploadReconcileInput, options?: InvokeOptions) => __TAURI_INVOKE<UploadReconcileResultDto_Serialize>("transfer_reconcile_upload", { input }, options),
 	transferGetSnapshot: (input: TransferSnapshotInput, options?: InvokeOptions) => __TAURI_INVOKE<TransferSnapshotDto_Serialize>("transfer_get_snapshot", { input }, options),
@@ -3383,6 +3388,35 @@ export type UploadCandidateDto = {
 
 export type UploadCandidateKindDto = "file" | "directory";
 
+/**  TRF-DD01: `upload_drag` payload; phase is "over" or "leave". */
+export type UploadDragEventDto = {
+	phase: string,
+};
+
+/**
+ *  TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+ *  failure when scan/issue failed, in which case `drop_id` is empty.
+ */
+export type UploadDroppedEventDto = UploadDroppedEventDto_Serialize | UploadDroppedEventDto_Deserialize;
+
+/**
+ *  TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+ *  failure when scan/issue failed, in which case `drop_id` is empty.
+ */
+export type UploadDroppedEventDto_Deserialize = {
+	dropId: string,
+	error?: IpcError_Deserialize | null,
+};
+
+/**
+ *  TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+ *  failure when scan/issue failed, in which case `drop_id` is empty.
+ */
+export type UploadDroppedEventDto_Serialize = {
+	dropId: string,
+	error?: IpcError_Serialize,
+};
+
 export type UploadEnqueueInput = UploadEnqueueInput_Serialize | UploadEnqueueInput_Deserialize;
 
 export type UploadEnqueueInput_Deserialize = {
@@ -3432,6 +3466,12 @@ export type UploadReconcileResultDto_Serialize = {
 	state: TransferState,
 	remoteEntryId: string | null,
 	outcome: UploadReconcileOutcomeDto,
+};
+
+/**  TRF-DD02: claim input for a native drop; the UI never sees the paths. */
+export type UploadTakeDroppedInput = {
+	expectedSessionId: string,
+	dropId: string,
 };
 
 export type VariantLabel = "原画" | "720p" | "480p";

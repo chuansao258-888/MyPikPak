@@ -76,6 +76,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::transfers::transfer_pick_directory::<tauri::Wry>,
             crate::commands::transfers::transfer_enqueue_download::<tauri::Wry>,
             crate::commands::transfers::transfer_pick_upload_sources::<tauri::Wry>,
+            crate::commands::transfers::transfer_take_dropped_sources::<tauri::Wry>,
             crate::commands::transfers::transfer_enqueue_upload::<tauri::Wry>,
             crate::commands::transfers::transfer_reconcile_upload::<tauri::Wry>,
             crate::commands::transfers::transfer_get_snapshot::<tauri::Wry>,
@@ -165,6 +166,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         ])
         .typ::<IpcError>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()
+        .typ::<crate::ipc::dto::UploadDragEventDto>()
+        .typ::<crate::ipc::dto::UploadDroppedEventDto>()
         .error_handling(ErrorHandlingMode::Throw)
 }
 

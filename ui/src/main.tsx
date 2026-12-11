@@ -12,6 +12,7 @@ import { createArchiveAdapter } from "./ipc/archiveAdapter";
 import { createSearchAdapter } from "./ipc/searchAdapter";
 import { createSettingsAdapter } from "./ipc/settingsAdapter";
 import { createClipboardAdapter } from "./ipc/clipboardAdapter";
+import { createDropAdapter } from "./ipc/dropAdapter";
 import { createAccountAdapter } from "./ipc/accountAdapter";
 import { createWindowCloseAdapter } from "./ipc/windowCloseAdapter";
 import { createMainPaintAnnouncer } from "./ipc/mainPaint";
@@ -50,6 +51,7 @@ void getCapabilities().then((capabilities) => {
       {...createTrashAdapter(capabilities)}
       {...createShareAdapter(capabilities)}
       {...createUploadAdapter(capabilities)}
+      {...createDropAdapter()}
       {...createCloudAdapter(capabilities)}
       {...createArchiveAdapter(capabilities)}
       {...createSearchAdapter(capabilities)}

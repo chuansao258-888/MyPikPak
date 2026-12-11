@@ -67,6 +67,7 @@ fn main() {
             "transfer_pick_directory",
             "transfer_enqueue_download",
             "transfer_pick_upload_sources",
+            "transfer_take_dropped_sources",
             "transfer_enqueue_upload",
             "transfer_reconcile_upload",
             "transfer_get_snapshot",

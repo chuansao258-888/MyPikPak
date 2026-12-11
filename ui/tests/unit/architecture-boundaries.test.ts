@@ -165,7 +165,9 @@ describe("M0 architecture and isolation boundaries (FE-AC-09)", () => {
           const sharesUsesFilesPort = (ownFeature === "shares" || ownFeature === "search" || ownFeature === "collections")
           && relTarget === "src/features/files/index.ts";
           const playerUsesViewer = ownFeature === "player" && relTarget === "src/features/viewer/index.ts";
-          if (targetFeatMatch && !sharesUsesFilesPort && !playerUsesViewer) {
+          // UPL-FIX TRF-DD04: FilesPage mounts the upload drop surface through the uploads facade.
+          const filesUsesUploadsDrop = ownFeature === "files" && relTarget === "src/features/uploads/index.ts";
+          if (targetFeatMatch && !sharesUsesFilesPort && !playerUsesViewer && !filesUsesUploadsDrop) {
             expect(targetFeatMatch[1], `${relFrom} -> ${relTarget}`).toBe(ownFeature);
           }
         }
