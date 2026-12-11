@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CollectionEntry, CollectionPreviewChild } from "./FileCard";
 import { thumbnailUrlCache } from "./thumbnailUrlCache";
+import { FirstScreenMeter } from "./firstScreenMeter";
 
 /** THC-B18: leading-edge + trailing throttle so handle requests keep firing mid-scroll. */
 const THUMBNAIL_SCROLL_THROTTLE_MS = 250;
@@ -97,6 +98,14 @@ const freshState = (): ThumbnailState => ({
 
 const normalized = (modifiedAt: string | null | undefined) => modifiedAt ?? null;
 
+/** THC-B08: UI diag lines ride the shared window event; ids/URLs only when the rule says so. */
+const emitDiag = (level: "info" | "warn", message: string) => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("mypikpak:diag", { detail: { level, source: "thumb", message } }),
+  );
+};
+
 /** THC-S16b: true while an upgrade ask for this id has an answer outstanding. */
 const upgradeInFlight = (s: ThumbnailState, entryId: string) => {
   for (const ids of s.upgradeSent.values()) {
@@ -122,6 +131,9 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
   );
   const state = useRef<ThumbnailState>(freshState());
   state.current.upgradeEnabled = upgrade;
+  /** THC-S16c: per-instance first-screen meter; only fed while upgrade is opted in. */
+  const meterRef = useRef<FirstScreenMeter | undefined>(undefined);
+  if (!meterRef.current) meterRef.current = new FirstScreenMeter((line) => emitDiag("info", line));
   const portRef = useRef<ThumbnailPort>(drivePort);
   portRef.current = drivePort;
   const key = `${sessionId}:${scope}`;
@@ -202,6 +214,11 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
               }
             }
             thumbnailUrlCache.setUrls(session, writes);
+            // THC-S16c: stamp the moment each tile's current URL was set.
+            if (s.upgradeEnabled) {
+              const setAt = performance.now();
+              for (const write of writes) meterRef.current?.noteUrlSet(write.id, setAt);
+            }
             scheduleUpgradeTick();
           }
           settle();
@@ -418,6 +435,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       if (s.upgradeTimer) clearTimeout(s.upgradeTimer);
       s.upgradeTimer = undefined;
       s.key = currentKey;
+      // THC-S16c: the screen's t0 is the key change itself; only opt-in views measure.
+      if (s.upgradeEnabled) meterRef.current?.startScreen(performance.now());
       s.sent = false;
       s.lastSendAt = 0;
       s.pending.clear();
@@ -510,6 +529,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       if (!targets.has(id)) s.attempts.delete(id);
     }
     s.targets = targets;
+    // THC-S16c: newly appearing targets inside the window join the first screen.
+    if (s.upgradeEnabled) meterRef.current?.noteTargets(targets.keys(), performance.now());
     if (away.length) {
       void port.cancelThumbnails?.({ expectedSessionId: session, entryIds: away }).catch(() => {});
     }
@@ -535,17 +556,10 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       const s = state.current;
       const session = sessionRef.current;
       if (!session) return;
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("mypikpak:diag", {
-            detail: {
-              level: "warn",
-              source: "thumb",
-              message: `img_error entry=${entryId} retried=${s.retried.has(entryId)} in_targets=${s.targets.has(entryId)}`,
-            },
-          }),
-        );
-      }
+      emitDiag(
+        "warn",
+        `img_error entry=${entryId} retried=${s.retried.has(entryId)} in_targets=${s.targets.has(entryId)}`,
+      );
       thumbnailUrlCache.dropUrl(session, entryId);
       if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
       s.retried.add(entryId);
@@ -577,6 +591,15 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
     s.issued.delete(entryId);
     s.attempts.delete(entryId);
     s.upgrade.delete(entryId);
+    // THC-S16c: a tile whose current URL is not our handle came from the CDN.
+    if (s.upgradeEnabled) {
+      const url = thumbnailUrlCache.getUrl(sessionRef.current, entryId, s.targets.get(entryId));
+      meterRef.current?.noteLoad(
+        entryId,
+        url !== undefined && !url.includes("mypikpak-thumb"),
+        performance.now(),
+      );
+    }
   }, []);
 
   useEffect(
@@ -584,6 +607,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       if (state.current.timer) clearTimeout(state.current.timer);
       if (state.current.upgradeTimer) clearTimeout(state.current.upgradeTimer);
       state.current.upgradeTimer = undefined;
+      // THC-S16c: an unfinished screen is reported once on unmount, then all its timers die.
+      meterRef.current?.dispose();
     },
     [],
   );
