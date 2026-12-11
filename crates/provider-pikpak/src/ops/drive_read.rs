@@ -62,7 +62,9 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) local_offset: Arc<dyn LocalOffset>,
     pub(crate) content: Option<Arc<dyn ContentTransport>>,
     /// THC-S8 (D8a): bounded FIFO link cache — eviction never takes the newest.
-    pub(crate) thumbnail_links: Mutex<LinkCache>,
+    /// THC-S18 (b): `Arc` so the detached dead-link decision can drop a memory
+    /// link after the handles IPC has already returned.
+    pub(crate) thumbnail_links: Arc<Mutex<LinkCache>>,
     pub(crate) row_skips: RowSkips,
     /// THC-B12: persisted signed links; `None` keeps the memory-only behaviour.
     pub(crate) link_store: Option<Arc<dyn ThumbnailLinkStore>>,
@@ -83,7 +85,7 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             clock: Arc::new(SystemClock),
             local_offset: Arc::new(UtcOffset),
             content: None,
-            thumbnail_links: Mutex::new(LinkCache::new()),
+            thumbnail_links: Arc::new(Mutex::new(LinkCache::new())),
             row_skips: RowSkips::default(),
             link_store: None,
             last_purge: Mutex::new(HashMap::new()),
@@ -114,7 +116,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             clock,
             local_offset: Arc::new(UtcOffset),
             content: None,
-            thumbnail_links: Mutex::new(LinkCache::new()),
+            thumbnail_links: Arc::new(Mutex::new(LinkCache::new())),
             row_skips: RowSkips::default(),
             link_store: None,
             last_purge: Mutex::new(HashMap::new()),

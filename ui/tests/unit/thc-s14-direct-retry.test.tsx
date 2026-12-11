@@ -64,16 +64,38 @@ it("thc_s14_retries_coalesce_into_next_send", async () => {
   });
   expect(thumbnailUrlCache.getUrl("s14a", "a", null)).toBeTruthy();
 
-  // The img.onerror of the direct tile: no standalone request leaves here.
+  const urlA = "https://sg-thumbnail-drive.mypikpak.com/a?sig=1&expire=9";
+  // THC-S18 (a): the img.onerror of a direct tile is not a failure yet. The url
+  // is dropped, nothing is re-requested, and 300 ms later the SAME url is back
+  // in the cache (the tile re-mounts its <img> and the browser re-requests).
   act(() => {
-    result.current.onThumbnailError("a", "https://sg-thumbnail-drive.mypikpak.com/a?sig=1&expire=9");
+    result.current.onThumbnailError("a", urlA);
   });
   expect(calls).toHaveLength(1);
-
-  // Scrolling in a new tile still goes through the throttle; at the boundary
-  // ONE send leaves carrying the new tile and the retried id with retry:true.
-  act(() => result.current.onVisibleEntriesChange([image("a"), image("b"), image("c")]));
+  expect(thumbnailUrlCache.getUrl("s14a", "a", null)).toBeUndefined();
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(thumbnailUrlCache.getUrl("s14a", "a", null)).toBe(urlA);
   expect(calls).toHaveLength(1);
+
+  // The SECOND error of that url enters the THC-B11 retry path: the id leaves
+  // inside a throttled send carrying retry:true, never as its own per-tile
+  // request (the soft retry spent the previous window's leading edge, so this
+  // send opens a new one).
+  act(() => {
+    result.current.onThumbnailError("a", urlA);
+  });
+  await act(async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  });
+  expect(calls).toHaveLength(2);
+  expect(calls[1]!.entries).toEqual([{ entryId: "a", modifiedAt: null, retry: true }]);
+
+  // Scrolling in a new tile still goes through the throttle: ONE trailing send
+  // at the 250 ms boundary carries it.
+  act(() => result.current.onVisibleEntriesChange([image("a"), image("b"), image("c")]));
+  expect(calls).toHaveLength(2);
   act(() => {
     vi.advanceTimersByTime(250);
   });
@@ -81,11 +103,8 @@ it("thc_s14_retries_coalesce_into_next_send", async () => {
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(calls).toHaveLength(2);
-  expect(calls[1]!.entries).toEqual([
-    { entryId: "a", modifiedAt: null, retry: true },
-    { entryId: "c", modifiedAt: null },
-  ]);
+  expect(calls).toHaveLength(3);
+  expect(calls[2]!.entries).toEqual([{ entryId: "c", modifiedAt: null }]);
 });
 
 /** Two failed tiles in one throttle window => one coalesced retry send. */
@@ -100,9 +119,28 @@ it("thc_s14_multiple_failures_leave_in_one_send", async () => {
   await act(async () => {
     await Promise.resolve();
   });
-  act(() => result.current.onThumbnailError("a", "https://cdn.invalid/a"));
-  act(() => result.current.onThumbnailError("b", "https://cdn.invalid/b"));
+  const urlA = "https://cdn.invalid/a";
+  const urlB = "https://cdn.invalid/b";
+  // THC-S18 (a): both direct tiles soft-reload their own url; no send leaves.
+  act(() => result.current.onThumbnailError("a", urlA));
+  act(() => result.current.onThumbnailError("b", urlB));
   expect(calls).toHaveLength(1);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(thumbnailUrlCache.getUrl("s14b", "a", null)).toBe(urlA);
+  expect(thumbnailUrlCache.getUrl("s14b", "b", null)).toBe(urlB);
+  // A settled send for a new tile reopens the throttle window, so the two real
+  // failures below coalesce into ONE send.
+  act(() => result.current.onVisibleEntriesChange([image("a"), image("b"), image("c")]));
+  settleLast([{ entryId: "c", url: "https://cdn.invalid/c" }]);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(calls).toHaveLength(2);
+  act(() => result.current.onThumbnailError("a", urlA));
+  act(() => result.current.onThumbnailError("b", urlB));
   act(() => {
     vi.advanceTimersByTime(250);
   });
@@ -110,8 +148,8 @@ it("thc_s14_multiple_failures_leave_in_one_send", async () => {
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(calls).toHaveLength(2);
-  expect(calls[1]!.entries).toEqual([
+  expect(calls).toHaveLength(3);
+  expect(calls[2]!.entries).toEqual([
     { entryId: "a", modifiedAt: null, retry: true },
     { entryId: "b", modifiedAt: null, retry: true },
   ]);

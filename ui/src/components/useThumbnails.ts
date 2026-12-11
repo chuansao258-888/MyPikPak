@@ -14,6 +14,11 @@ const THUMBNAIL_UPGRADE_TICK_MS = 100;
 /** THC-S16 (PR-5): the host caps one handles request (HANDLES_MAX_ENTRIES);
  * upgrade entries only fill the room left under this cap. */
 const THUMBNAIL_HANDLES_CAP = 500;
+/** THC-S18 (a): a direct tile that errors re-loads the SAME URL once after this
+ * delay before the error counts as a failure (transient CDN burst failures). */
+const THUMBNAIL_SOFT_RETRY_MS = 300;
+/** THC-S18 (a): true for our own handle URL, in either scheme form (`mypikpak-thumb://` or the Tauri host form). */
+const isHandleUrl = (url: string) => url.includes("mypikpak-thumb");
 
 /**
  * THC-B11: shared by Files/Recent/Starred/search/collections. Deliberately
@@ -69,8 +74,30 @@ interface ThumbnailState {
   upgradeSent: Map<number, Set<string>>;
   /** THC-S16: the single per-hook upgrade-check timer, while anything pends. */
   upgradeTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * THC-S18 (a): the URL a direct tile already got one soft retry for, per id.
+   * A second error of the SAME url is a real failure (the THC-B11 retry path).
+   */
+  softTried: Map<string, string>;
+  /** THC-S18 (a): pending soft-retry timers, per id. */
+  softTimers: Map<string, ReturnType<typeof setTimeout>>;
   /** THC-S16 (PR-2): opt-in flag for the whole upgrade machinery. */
   upgradeEnabled: boolean;
+}
+
+/** THC-S18 (a): forget every outstanding soft retry (view/session reset, unmount). */
+function clearSoftRetries(s: ThumbnailState) {
+  for (const timer of s.softTimers.values()) clearTimeout(timer);
+  s.softTimers.clear();
+  s.softTried.clear();
+}
+
+/** THC-S18 (a): drop one id's soft-retry record and its pending timer. */
+function forgetSoftRetry(s: ThumbnailState, entryId: string) {
+  const timer = s.softTimers.get(entryId);
+  if (timer !== undefined) clearTimeout(timer);
+  s.softTimers.delete(entryId);
+  s.softTried.delete(entryId);
 }
 
 const freshState = (): ThumbnailState => ({
@@ -94,6 +121,8 @@ const freshState = (): ThumbnailState => ({
   upgrade: new Set(),
   upgradeSent: new Map(),
   upgradeTimer: undefined,
+  softTried: new Map(),
+  softTimers: new Map(),
   upgradeEnabled: false,
 });
 
@@ -428,6 +457,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       s.attempts.clear();
       s.upgrade.clear();
       s.upgradeSent.clear();
+      clearSoftRetries(s);
       s.sent = false;
       s.lastSendAt = 0;
     }
@@ -456,6 +486,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       s.attempts.clear();
       s.upgrade.clear();
       s.upgradeSent.clear();
+      clearSoftRetries(s);
     }
     s.visible = visibleItems;
     const port = portRef.current;
@@ -523,6 +554,10 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
         s.retry.delete(id);
       }
     }
+    // THC-S18 (a): a tile that scrolled away drops its pending soft retry.
+    for (const id of [...s.softTried.keys(), ...s.softTimers.keys()]) {
+      if (!targets.has(id)) forgetSoftRetry(s, id);
+    }
     // THC-S16b: a tile that scrolled away leaves the upgrade machinery
     // entirely (queue, issue time and attempt count); a fresh handle answer
     // after a revisit re-arms the schedule from its new issue time.
@@ -556,18 +591,50 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
    * THC-S14 (PR-3a): the retry does NOT issue its own request — the id joins
    * the next THC-B18 throttled send with `retry: true`, so an error storm is
    * one batched IPC, and the host reports the direct link it issued as dead.
+   * THC-S18 (a): a DIRECT url gets one soft re-load of the same url first.
    * The diag line carries the entry id only — never the URL (THC-B08).
    */
   const onThumbnailError = useCallback(
-    (entryId: string, _url: string) => {
+    (entryId: string, url: string) => {
       const s = state.current;
       const session = sessionRef.current;
       if (!session) return;
+      const kind = isHandleUrl(url) ? "handle" : "direct";
+      const modifiedAt = normalized(s.targets.get(entryId));
+      // THC-S18 (a): a handle never soft-retries (its 404 is ours to fix) and
+      // only the FIRST error of a direct URL does — a second error of the same
+      // URL is a real failure and takes the retry path below.
+      const soft =
+        kind === "direct" &&
+        s.targets.has(entryId) &&
+        !s.retried.has(entryId) &&
+        s.softTried.get(entryId) !== url;
       emitDiag(
         "warn",
-        `img_error entry=${entryId} retried=${s.retried.has(entryId)} in_targets=${s.targets.has(entryId)}`,
+        `img_error entry=${entryId} retried=${s.retried.has(entryId)} in_targets=${s.targets.has(entryId)} kind=${kind} soft=${soft ? 1 : 0}`,
       );
       thumbnailUrlCache.dropUrl(session, entryId);
+      if (soft) {
+        // The img element is gone with the URL, so re-setting the SAME url
+        // re-mounts it and the browser re-requests: no consumer change needed.
+        forgetSoftRetry(s, entryId);
+        s.softTried.set(entryId, url);
+        s.softTimers.set(
+          entryId,
+          setTimeout(() => {
+            const current = state.current;
+            current.softTimers.delete(entryId);
+            if (current.session !== session || !current.targets.has(entryId)) return;
+            if (normalized(current.targets.get(entryId)) !== modifiedAt) return;
+            if (current.loaded.has(entryId)) return;
+            // A racing answer (handle or a re-signed link) owns the tile now.
+            if (thumbnailUrlCache.hasUrl(session, entryId, modifiedAt)) return;
+            thumbnailUrlCache.setUrl(session, entryId, modifiedAt, url);
+          }, THUMBNAIL_SOFT_RETRY_MS),
+        );
+        return;
+      }
+      forgetSoftRetry(s, entryId);
       if (s.retried.has(entryId) || !s.targets.has(entryId)) return;
       s.retried.add(entryId);
       s.pending.delete(entryId);
@@ -595,6 +662,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
   const onThumbnailLoad = useCallback((entryId: string) => {
     const s = state.current;
     s.loaded.add(entryId);
+    forgetSoftRetry(s, entryId);
     s.issued.delete(entryId);
     s.attempts.delete(entryId);
     s.upgrade.delete(entryId);
@@ -614,6 +682,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       if (state.current.timer) clearTimeout(state.current.timer);
       if (state.current.upgradeTimer) clearTimeout(state.current.upgradeTimer);
       state.current.upgradeTimer = undefined;
+      clearSoftRetries(state.current);
       // THC-S16c: an unfinished screen is reported once on unmount, then all its timers die.
       meterRef.current?.dispose();
     },

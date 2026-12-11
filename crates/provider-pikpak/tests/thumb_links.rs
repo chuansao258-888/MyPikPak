@@ -1402,10 +1402,14 @@ async fn thl_s14_memory_link_without_expire_gets_default_ttl() {
 async fn thc_s14_retry_retires_the_issued_link() {
     let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
+    let clock = TickingClock::new(NOW);
+    // THC-S18 (b): the probe decides, so this retire needs a rejecting answer.
+    let content = ProbeContent::ok(403);
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(ACCT, "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
     store.seed(ACCT, "f3", "https://cdn.invalid/f3?sig=v2", 4_600);
-    let drive = drive(&api).with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let drive = probe_drive(&api, clock, content.clone())
+        .with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
     let acct = AccountScope::from(ACCT);
     // Memory gets f2's link through the store load of a known_links call.
     let known = drive
@@ -1415,10 +1419,12 @@ async fn thc_s14_retry_retires_the_issued_link() {
     assert_eq!(known.len(), 1);
 
     let dead = mypikpak_domain::settings::SecretText::new("https://cdn.invalid/f2?expire=4600");
-    drive
-        .report_dead_link(&acct, &EntryId("f2".into()), &dead)
-        .await
-        .unwrap();
+    report_probe(&drive, &acct, &EntryId("f2".into()), &dead).await;
+    assert_eq!(
+        content.calls(),
+        1,
+        "THC-S18: the probe runs before the retire"
+    );
 
     assert_eq!(
         drive.harvested_thumbnail_for_test("f2"),
@@ -1623,7 +1629,8 @@ async fn thl_s15_probe_rate_limited() {
         .iter()
         .find(|line| line.starts_with("direct_dead"))
         .expect("the next-window probe logs");
-    assert_eq!(line, "direct_dead status=200 skipped=2");
+    // THC-S18 (b): a 2xx answer keeps the link, and the line says so.
+    assert_eq!(line, "direct_dead status=200 skipped=2 kept=1");
     // A transport error records status=error, never a URL.
     content.fail.store(true, Ordering::SeqCst);
     clock.advance(61);
@@ -1633,5 +1640,164 @@ async fn thl_s15_probe_rate_limited() {
         .iter()
         .find(|line| line.starts_with("direct_dead"))
         .expect("the error probe logs");
+    // THC-S18 (b): an errored probe still retires, so its line is unchanged.
     assert_eq!(line, "direct_dead status=error skipped=0");
+}
+
+// --- THC-S18: the probe decides the dead-link report -------------------------
+
+/// THC-S18 (b): a direct link the page reported dead but that still answers 2xx
+/// keeps its memory link and its persisted row (live evidence: the reported
+/// links probe 200 within 250 ms, so retiring them cost the folder its direct
+/// path for the link's lifetime).
+#[tokio::test]
+async fn thl_s18_live_link_is_not_retired() {
+    let _diag = DIAG_RING.lock().await;
+    let api = Arc::new(RecordingApi::default());
+    let clock = TickingClock::new(NOW);
+    let content = ProbeContent::ok(206);
+    let store = Arc::new(InMemoryLinkStore::default());
+    let live = "https://cdn.invalid/f20?sig=s&expire=4600";
+    store.seed(ACCT, "f20", live, 4_600);
+    let drive = probe_drive(&api, clock.clone(), content.clone())
+        .with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    let entry = EntryId("f20".into());
+    let known = drive
+        .known_links(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(known.len(), 1, "the store row seeds the memory link");
+
+    let dead = mypikpak_domain::settings::SecretText::new(live);
+    report_probe(&drive, &acct, &entry, &dead).await;
+
+    assert_eq!(
+        content.calls(),
+        1,
+        "the report probes the url before deciding"
+    );
+    let lines = mypikpak_provider_pikpak::thumb_diag::drain();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == "direct_dead status=206 skipped=0 kept=1"),
+        "no kept line: {lines:?}"
+    );
+    assert!(
+        drive.harvested_thumbnail_for_test("f20").is_some(),
+        "a live link keeps its memory entry"
+    );
+    let row = store
+        .rows
+        .lock()
+        .unwrap()
+        .get(&(ACCT.to_owned(), "f20".to_owned()))
+        .cloned()
+        .expect("the row is still there");
+    assert!(row.expires_at > NOW, "the row was retired: {row:?}");
+    let known = drive
+        .known_links(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(known.len(), 1, "the tile stays direct");
+    assert!(
+        api.requests().is_empty(),
+        "the probe never uses the API plane"
+    );
+}
+
+/// THC-S18 (b): the invalidation and the conditional retire run only after the
+/// probe says the link is really gone.
+#[tokio::test]
+async fn thl_s18_dead_link_is_retired() {
+    let _diag = DIAG_RING.lock().await;
+    let api = Arc::new(RecordingApi::default());
+    let clock = TickingClock::new(NOW);
+    let content = ProbeContent::ok(403);
+    let store = Arc::new(InMemoryLinkStore::default());
+    let dead_url = "https://cdn.invalid/f21?sig=s&expire=4600";
+    store.seed(ACCT, "f21", dead_url, 4_600);
+    let drive = probe_drive(&api, clock.clone(), content.clone())
+        .with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    let entry = EntryId("f21".into());
+    drive
+        .known_links(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .await
+        .unwrap();
+
+    let dead = mypikpak_domain::settings::SecretText::new(dead_url);
+    report_probe(&drive, &acct, &entry, &dead).await;
+
+    assert_eq!(content.calls(), 1);
+    let lines = mypikpak_provider_pikpak::thumb_diag::drain();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == "direct_dead status=403 skipped=0"),
+        "no dead line: {lines:?}"
+    );
+    assert_eq!(
+        drive.harvested_thumbnail_for_test("f21"),
+        None,
+        "a probe that rejects the link drops the memory entry"
+    );
+    wait_for("the conditional retire to land", || {
+        store
+            .rows
+            .lock()
+            .unwrap()
+            .get(&(ACCT.to_owned(), "f21".to_owned()))
+            .is_some_and(|row| row.expires_at <= NOW)
+    })
+    .await;
+    let known = drive
+        .known_links(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert!(known.is_empty(), "the retired row is not replayed");
+}
+
+/// THC-S18 (b): once the account's probe window is spent the report retires as
+/// before — no probe, no kept link.
+#[tokio::test]
+async fn thl_s18_skipped_probe_retires() {
+    let _diag = DIAG_RING.lock().await;
+    let api = Arc::new(RecordingApi::default());
+    let clock = TickingClock::new(NOW);
+    // A live answer: only the rate limit can make this report retire.
+    let content = ProbeContent::ok(200);
+    let store = Arc::new(InMemoryLinkStore::default());
+    let url = "https://cdn.invalid/f22?sig=s&expire=4600";
+    store.seed(ACCT, "f22", url, 4_600);
+    let drive = probe_drive(&api, clock.clone(), content.clone())
+        .with_link_store(Some(store.clone() as Arc<dyn ThumbnailLinkStore>));
+    let acct = AccountScope::from(ACCT);
+    let entry = EntryId("f22".into());
+    let dead = mypikpak_domain::settings::SecretText::new(url);
+    // THC-S15: the window is 20 probes per account per minute.
+    for _ in 0..20 {
+        report_probe(&drive, &acct, &entry, &dead).await;
+    }
+    let known = drive
+        .known_links(&acct, std::slice::from_ref(&entry), ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(known.len(), 1, "the window kept the live link");
+    let calls = content.calls();
+
+    // Window spent: the report retires on the spot.
+    report_probe(&drive, &acct, &entry, &dead).await;
+    assert_eq!(content.calls(), calls, "the excess report probes nothing");
+    assert_eq!(drive.harvested_thumbnail_for_test("f22"), None);
+    wait_for("the conditional retire to land", || {
+        store
+            .rows
+            .lock()
+            .unwrap()
+            .get(&(ACCT.to_owned(), "f22".to_owned()))
+            .is_some_and(|row| row.expires_at <= NOW)
+    })
+    .await;
 }

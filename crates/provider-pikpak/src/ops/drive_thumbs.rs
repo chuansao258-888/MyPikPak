@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -8,12 +8,13 @@ use futures_util::StreamExt as _;
 use mypikpak_core::{
     drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
     search::SearchIndexSource,
-    thumbnails::{ThumbnailCancelToken, ThumbnailSize},
+    thumbnails::{ThumbnailCancelToken, ThumbnailLinkStore, ThumbnailSize},
 };
 use mypikpak_domain::{
     drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText as DomainSecret,
 };
 
+use crate::auth::ClockSec;
 use crate::ops::download::expired_status;
 use crate::ops::drive_read::{HarvestSource, OP_BATCH_GET, PikPakDrive};
 use crate::ops::link_cache::LinkCache;
@@ -82,6 +83,44 @@ fn batch_get_chunks(missing: &[EntryId]) -> Vec<Vec<EntryId>> {
     chunks
 }
 
+/// THC-S14 (PR-4) / THC-S18 (b): drop one memory link. Free function so the
+/// detached dead-link task can run it without borrowing `self`.
+fn drop_memory_link(
+    links: &Mutex<LinkCache>,
+    account: &AccountScope,
+    entry_id: &str,
+    size: ThumbnailSize,
+) {
+    links
+        .lock()
+        .unwrap()
+        .remove(&(account.clone(), entry_id.to_owned(), size));
+}
+
+/// S8b (PR-6): the conditional retire behind one background writer job, so a
+/// fresh row holding another URL is never clobbered and the caller never waits
+/// on the writer. Free for the same reason as [`drop_memory_link`].
+fn retire_link_row(
+    store: &Option<Arc<dyn ThumbnailLinkStore>>,
+    clock: &Arc<dyn ClockSec>,
+    account: &AccountScope,
+    entry_id: &str,
+    dead_url: &str,
+) {
+    let Some(store) = store.as_ref().map(Arc::clone) else {
+        return;
+    };
+    let account = account.clone();
+    let entry = entry_id.to_owned();
+    let url = dead_url.to_owned();
+    let now = clock.now_secs();
+    // retire() captures and re-checks the TL-PR-1 epoch inside its single
+    // background writer job.
+    drop(tokio::task::spawn_blocking(move || {
+        let _ = store.retire(&account, &entry, &url, now);
+    }));
+}
+
 fn wire_thumbnail_size(size: ThumbnailSize) -> &'static str {
     match size {
         ThumbnailSize::Grid => "SIZE_MEDIUM",
@@ -140,10 +179,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         entry_id: &str,
         size: ThumbnailSize,
     ) {
-        self.thumbnail_links
-            .lock()
-            .unwrap()
-            .remove(&(account.clone(), entry_id.to_owned(), size));
+        drop_memory_link(&self.thumbnail_links, account, entry_id, size);
     }
 
     /// THC-S8 (D8c): resolve links for `entry_ids` and return the ones
@@ -355,70 +391,96 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         if size != ThumbnailSize::Grid {
             return;
         }
-        let Some(store) = self.link_store.as_ref().map(Arc::clone) else {
-            return;
-        };
-        let account = account.clone();
-        let entry = entry_id.0.clone();
-        let url = dead_url.to_owned();
-        let now = self.clock.now_secs();
-        // retire() captures and re-checks the TL-PR-1 epoch inside its single
-        // background writer job.
-        drop(tokio::task::spawn_blocking(move || {
-            let _ = store.retire(&account, &entry, &url, now);
-        }));
+        retire_link_row(
+            &self.link_store,
+            &self.clock,
+            account,
+            &entry_id.0,
+            dead_url,
+        );
     }
 
-    /// THC-S15: diagnose a reported-dead direct link with one detached
-    /// `bytes=0-0` range GET through the content transport. Only the HTTP
-    /// status (or `timeout` / `error`) is recorded — never the URL, host or
-    /// entry id (THC-B08). No-op without a content transport (PR-8). At most
-    /// [`DEAD_LINK_PROBES_PER_WINDOW`] probes per account per minute; skipped
-    /// probes are counted into the next recorded line as `skipped=N`.
-    fn spawn_dead_link_probe(&self, account: &AccountScope, dead_url: &DomainSecret) {
+    /// THC-S15 + THC-S18 (b): one detached `bytes=0-0` probe of a reported-dead
+    /// direct link DECIDES the report. A live link is kept (only its status is
+    /// logged, `kept=1`); a non-2xx answer, an error or a timeout drops the
+    /// memory link and runs the S8b conditional retire. The whole decision runs
+    /// in the detached task, never in the handles IPC, because one probe costs
+    /// up to [`DEAD_LINK_PROBE_TIMEOUT`]. Only the HTTP status is recorded —
+    /// never the URL, host or entry id (THC-B08). At most
+    /// [`DEAD_LINK_PROBES_PER_WINDOW`] probes per account per minute. Returns
+    /// false when no probe was issued (no content transport, PR-8, or the rate
+    /// window is spent): the caller retires as before.
+    fn spawn_dead_link_check(
+        &self,
+        account: &AccountScope,
+        entry_id: &EntryId,
+        dead_url: &DomainSecret,
+    ) -> bool {
         let Some(content) = self.content.as_ref().map(Arc::clone) else {
-            return;
+            return false;
+        };
+        let Some(skipped) = self.take_probe_slot(account) else {
+            return false;
         };
         let url = SecretText::new(dead_url.expose().to_owned());
-        let now = self.clock.now_secs();
-        let skipped = {
-            let mut windows = self.dead_link_probes.lock().unwrap();
-            let window = windows
-                .entry(account.clone())
-                .or_insert(DeadLinkProbeWindow {
-                    window_start_secs: now,
-                    issued: 0,
-                    skipped_pending: 0,
-                });
-            if now.saturating_sub(window.window_start_secs) >= DEAD_LINK_PROBE_WINDOW_SECS {
-                window.window_start_secs = now;
-                window.issued = 0;
-            }
-            if window.issued >= DEAD_LINK_PROBES_PER_WINDOW {
-                window.skipped_pending += 1;
-                None
-            } else {
-                window.issued += 1;
-                Some(std::mem::take(&mut window.skipped_pending))
-            }
-        };
-        let Some(skipped) = skipped else {
-            return;
-        };
+        let dead = dead_url.expose().to_owned();
+        let links = Arc::clone(&self.thumbnail_links);
+        let store = self.link_store.as_ref().map(Arc::clone);
+        let clock = Arc::clone(&self.clock);
         let in_flight = Arc::clone(&self.dead_link_probes_in_flight);
+        let account = account.clone();
+        let entry = entry_id.0.clone();
         in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         tokio::spawn(async move {
-            let status =
+            let (status, live) =
                 match tokio::time::timeout(DEAD_LINK_PROBE_TIMEOUT, content.get_range(&url, 0, 0))
                     .await
                 {
-                    Ok(Ok(response)) => response.status.to_string(),
-                    Ok(Err(_)) => "error".to_owned(),
-                    Err(_) => "timeout".to_owned(),
+                    Ok(Ok(response)) => {
+                        let code = response.status;
+                        (code.to_string(), (200..=299).contains(&code))
+                    }
+                    Ok(Err(_)) => ("error".to_owned(), false),
+                    Err(_) => ("timeout".to_owned(), false),
                 };
-            thumb_diag::record(format!("direct_dead status={status} skipped={skipped}"));
+            if live {
+                thumb_diag::record(format!(
+                    "direct_dead status={status} skipped={skipped} kept=1"
+                ));
+            } else {
+                thumb_diag::record(format!("direct_dead status={status} skipped={skipped}"));
+                drop_memory_link(&links, &account, &entry, ThumbnailSize::Grid);
+                retire_link_row(&store, &clock, &account, &entry, &dead);
+            }
             in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         });
+        true
+    }
+
+    /// THC-S15: consume one probe slot of the account's minute window,
+    /// returning the count of reports skipped since the last recorded line.
+    /// `None` = the window is spent.
+    fn take_probe_slot(&self, account: &AccountScope) -> Option<usize> {
+        let now = self.clock.now_secs();
+        let mut windows = self.dead_link_probes.lock().unwrap();
+        let window = windows
+            .entry(account.clone())
+            .or_insert(DeadLinkProbeWindow {
+                window_start_secs: now,
+                issued: 0,
+                skipped_pending: 0,
+            });
+        if now.saturating_sub(window.window_start_secs) >= DEAD_LINK_PROBE_WINDOW_SECS {
+            window.window_start_secs = now;
+            window.issued = 0;
+        }
+        if window.issued >= DEAD_LINK_PROBES_PER_WINDOW {
+            window.skipped_pending += 1;
+            None
+        } else {
+            window.issued += 1;
+            Some(std::mem::take(&mut window.skipped_pending))
+        }
     }
 
     /// Test hook (THC-S15, PR-8): true while a detached dead-link probe is
@@ -713,10 +775,13 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         })
     }
 
-    /// THC-S14 (PR-4): the host reports an issued direct link as dead (the
-    /// tile's one retry): drop the memory link and run the S8b conditional
-    /// retire, so the persisted row expires only while it still holds exactly
-    /// this URL. The dead URL is a match key; it never enters a log (THC-B08).
+    /// THC-S14 (PR-4) as amended by THC-S18 (b): the host reports an issued
+    /// direct link as dead (the tile's retry). The S15 probe decides the report
+    /// and the memory invalidation + S8b conditional retire run behind it, so a
+    /// link that still answers 2xx keeps its direct path and the handles IPC
+    /// never waits on the probe. Only a probe that was skipped (no content
+    /// transport, or the rate window is spent) retires on the spot. The dead
+    /// URL is a match key; it never enters a log (THC-B08).
     fn report_dead_link<'a>(
         &'a self,
         account: &'a AccountScope,
@@ -724,11 +789,10 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         dead_url: &'a DomainSecret,
     ) -> DriveFuture<'a, ()> {
         Box::pin(async move {
-            self.invalidate_thumbnail_url(account, &entry_id.0, ThumbnailSize::Grid);
-            self.retire_stored_link(account, entry_id, ThumbnailSize::Grid, dead_url.expose());
-            // THC-S15: diagnosis only — one detached status probe of the
-            // dead URL, never awaited by this future.
-            self.spawn_dead_link_probe(account, dead_url);
+            if !self.spawn_dead_link_check(account, entry_id, dead_url) {
+                self.invalidate_thumbnail_url(account, &entry_id.0, ThumbnailSize::Grid);
+                self.retire_stored_link(account, entry_id, ThumbnailSize::Grid, dead_url.expose());
+            }
             Ok(())
         })
     }

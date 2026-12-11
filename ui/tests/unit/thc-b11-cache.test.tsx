@@ -115,9 +115,11 @@ it("thc_b11_cached_image_has_no_fade", () => {
 
 it("thc_b11_stale_handle_rerequests_not_broken", async () => {
   vi.useFakeTimers();
-  const urls = ["url://stale", "url://fresh"];
+  // THC-S18 (a): a stale HANDLE is exactly this rule's subject, so the
+  // answers carry our own scheme; a direct CDN url would soft-retry first.
+  const urls = ["http://mypikpak-thumb.localhost/stale", "http://mypikpak-thumb.localhost/fresh"];
   const requestThumbnailHandles = vi.fn(async ({ entries }: { entries: { entryId: string }[] }) =>
-    entries.map((entry) => ({ entryId: entry.entryId, url: urls.shift() ?? "url://unexpected" })),
+    entries.map((entry) => ({ entryId: entry.entryId, url: urls.shift() ?? "http://mypikpak-thumb.localhost/unexpected" })),
   );
   const { result } = renderHook(() =>
     useThumbnails({ sessionId: "stale", drivePort: portWith(requestThumbnailHandles) }),
@@ -126,9 +128,9 @@ it("thc_b11_stale_handle_rerequests_not_broken", async () => {
     result.current.onVisibleEntriesChange([image("photo")]);
     await Promise.resolve();
   });
-  expect(result.current.thumbnailUrls.get("photo")).toBe("url://stale");
+  expect(result.current.thumbnailUrls.get("photo")).toBe("http://mypikpak-thumb.localhost/stale");
 
-  act(() => result.current.onThumbnailError("photo", "url://stale"));
+  act(() => result.current.onThumbnailError("photo", "http://mypikpak-thumb.localhost/stale"));
   // The broken URL is gone immediately, so the card shows its icon, never a broken image.
   expect(result.current.thumbnailUrls.has("photo")).toBe(false);
   // THC-S14 (PR-3a, amended here; supersedes the immediate per-tile retry of
@@ -145,9 +147,9 @@ it("thc_b11_stale_handle_rerequests_not_broken", async () => {
   expect(requestThumbnailHandles.mock.calls[1]?.[0].entries).toEqual([
     { entryId: "photo", modifiedAt: "1796342400000", retry: true },
   ]);
-  expect(result.current.thumbnailUrls.get("photo")).toBe("url://fresh");
+  expect(result.current.thumbnailUrls.get("photo")).toBe("http://mypikpak-thumb.localhost/fresh");
 
-  act(() => result.current.onThumbnailError("photo", "url://fresh"));
+  act(() => result.current.onThumbnailError("photo", "http://mypikpak-thumb.localhost/fresh"));
   act(() => {
     vi.advanceTimersByTime(250);
   });
@@ -211,7 +213,7 @@ it("thc_b11_retry_resets_across_folder_revisit", async () => {
   let seq = 0;
   const cancelThumbnails = vi.fn(async () => {});
   const requestThumbnailHandles = vi.fn(async ({ entries }: { entries: { entryId: string }[] }) =>
-    entries.map((entry) => ({ entryId: entry.entryId, url: `url://${entry.entryId}/${++seq}` })),
+    entries.map((entry) => ({ entryId: entry.entryId, url: `http://mypikpak-thumb.localhost/${entry.entryId}/${++seq}` })),
   );
   const port = { requestThumbnailHandles, cancelThumbnails };
   const { result, rerender } = renderHook(
@@ -222,12 +224,12 @@ it("thc_b11_retry_resets_across_folder_revisit", async () => {
     result.current.onVisibleEntriesChange([image("photo")]);
     await Promise.resolve();
   });
-  expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/1");
+  expect(result.current.thumbnailUrls.get("photo")).toBe("http://mypikpak-thumb.localhost/photo/1");
 
   // First failure triggers one retry (and cancels the old handle so Rust issues
   // a fresh one). THC-S14 (PR-3a): the retried id joins the next throttled
   // send with retry:true instead of issuing an immediate standalone request.
-  act(() => result.current.onThumbnailError("photo", "url://photo/1"));
+  act(() => result.current.onThumbnailError("photo", "http://mypikpak-thumb.localhost/photo/1"));
   expect(cancelThumbnails).toHaveBeenCalledWith({ expectedSessionId: "revisit", entryIds: ["photo"] });
   act(() => {
     vi.advanceTimersByTime(250);
@@ -240,10 +242,10 @@ it("thc_b11_retry_resets_across_folder_revisit", async () => {
   expect(requestThumbnailHandles.mock.calls[1]?.[0].entries).toEqual([
     { entryId: "photo", modifiedAt: "1796342400000", retry: true },
   ]);
-  expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/2");
+  expect(result.current.thumbnailUrls.get("photo")).toBe("http://mypikpak-thumb.localhost/photo/2");
 
   // Second failure in the same folder visit does not loop.
-  act(() => result.current.onThumbnailError("photo", "url://photo/2"));
+  act(() => result.current.onThumbnailError("photo", "http://mypikpak-thumb.localhost/photo/2"));
   expect(result.current.thumbnailUrls.has("photo")).toBe(false);
 
   // Leaving and re-entering the folder (new scope) resets retry bookkeeping and loads again.
@@ -257,5 +259,5 @@ it("thc_b11_retry_resets_across_folder_revisit", async () => {
     result.current.onVisibleEntriesChange([image("photo")]);
     await Promise.resolve();
   });
-  expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/4");
+  expect(result.current.thumbnailUrls.get("photo")).toBe("http://mypikpak-thumb.localhost/photo/4");
 });

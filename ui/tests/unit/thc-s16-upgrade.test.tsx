@@ -465,14 +465,27 @@ it("thc_s16_retry_after_swap_is_not_cancelled", async () => {
   await h.settle(1, [{ entryId: "a", url: directUrl("a") }]);
   expect(thumbnailUrlCache.getUrl("s16j", "a", null)).toBe(directUrl("a"));
   expect(h.cancelThumbnails).not.toHaveBeenCalled();
-  // The Direct tile fails later: the S14 path (coalesced retry) continues.
+  // THC-S18 (a): the first error of a Direct url only re-loads that url — no
+  // request leaves and the url comes back into the cache at +300 ms.
+  const callsBefore = h.calls.length;
+  act(() => result.current.onThumbnailError("a", directUrl("a")));
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(thumbnailUrlCache.getUrl("s16j", "a", null)).toBe(directUrl("a"));
+  // The soft retry issued no retry request of its own (upgrade asks may ride).
+  expect(h.calls.slice(callsBefore).every((call) => call.entries.every((e) => !e.retry))).toBe(true);
+  // The SECOND error of that url is a failure: the S14 path (coalesced retry)
+  // continues.
   act(() => result.current.onThumbnailError("a", directUrl("a")));
   act(() => {
     vi.advanceTimersByTime(250);
   });
   await h.flush();
-  const last = h.calls[h.calls.length - 1]!;
-  expect(last.entries).toEqual([{ entryId: "a", modifiedAt: null, retry: true }]);
+  const retrySend = h.calls
+    .slice(callsBefore)
+    .find((call) => call.entries.some((e) => e.entryId === "a" && e.retry === true));
+  expect(retrySend, JSON.stringify(h.calls.slice(callsBefore))).toBeDefined();
 });
 
 /**

@@ -110,11 +110,13 @@ pub trait ThumbnailContentRemote: Send + Sync {
         size: crate::thumbnails::ThumbnailSize,
     ) -> DriveFuture<'a, Vec<(EntryId, SecretText)>>;
 
-    /// THC-S14 (PR-4): the host reports a previously issued direct link as
-    /// dead (the tile's `onerror` retry): invalidate the memory link and run
-    /// the S8b conditional retire so the persisted row expires only while it
-    /// still holds `dead_url`. The dead URL is a match key, never logged
-    /// (THC-B08).
+    /// THC-S14 (PR-4) as amended by THC-S18 (b): the host reports a previously
+    /// issued direct link as dead (the tile's `onerror` retry). The provider
+    /// probes the link first and invalidates the memory link + runs the S8b
+    /// conditional retire ONLY behind a probe that rejected it (or that was
+    /// skipped); a link still answering 2xx is kept. The call returns at once —
+    /// the probe and the decision run detached, so the handles IPC never waits
+    /// on them. The dead URL is a match key, never logged (THC-B08).
     fn report_dead_link<'a>(
         &'a self,
         account: &'a AccountScope,
