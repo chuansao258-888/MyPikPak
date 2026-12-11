@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -11,6 +13,16 @@ import { port as searchPortFixture } from "./search-helpers";
 import { port as transferPort } from "./transfer-fixture";
 
 const session = { sessionId: "session-1", accountLabel: "Synthetic" };
+
+// UPL-R2: the ring must never blur or glass over the files; assert the shipped rule itself.
+const DROP_CSS = readFileSync(
+  path.join(import.meta.dirname, "../../src/components/styles/features/upload-drop.css"), "utf8",
+);
+function ringRule(): string {
+  const start = DROP_CSS.indexOf(".mp-drop-ring {");
+  expect(start).toBeGreaterThanOrEqual(0);
+  return DROP_CSS.slice(start, DROP_CSS.indexOf("}", start));
+}
 
 const candidate = (id: string, name: string): UploadCandidate => ({
   sourceGrantId: id, kind: "file", displayName: name, relativeDir: "",
@@ -82,16 +94,24 @@ function workspace(options: {
   return view;
 }
 
-it("drop overlay shows on native drag-over and hides on leave", async () => {
+it("drop ring and capsule show on native drag-over and hide on leave (UPL-R2)", async () => {
   const drop = dropHarness();
   const view = workspace({ dropPort: drop.dropPort });
   await screen.findByRole("heading", { name: "全部文件" });
   drop.phase("over");
-  await waitFor(() => expect(document.querySelector(".mp-drop-overlay")).not.toBeNull());
-  expect(screen.getByText("松开以上传到「全部文件」")).toBeVisible();
-  expect(screen.getByText("文件夹会连同里面的文件一起上传")).toBeVisible();
+  await waitFor(() => expect(document.querySelector(".mp-drop-ring")).not.toBeNull());
+  const ring = document.querySelector(".mp-drop-ring") as HTMLElement;
+  expect(ring.closest(".mp-scroll-wrap")).not.toBeNull();
+  expect(ring.getAttribute("aria-hidden")).toBe("true");
+  const pill = screen.getByRole("status");
+  expect(pill).toHaveClass("mp-drop-pill");
+  expect(pill).toHaveTextContent("松开以上传到「全部文件」");
+  // TRF-DD04: the files stay visible — the ring rule carries no blur/glass over the content.
+  expect(ringRule()).not.toMatch(/backdrop-filter|surface-glass/);
+  expect(screen.getByText("旅行照片")).toBeVisible();
   drop.phase("leave");
-  await waitFor(() => expect(document.querySelector(".mp-drop-overlay")).toBeNull());
+  await waitFor(() => expect(document.querySelector(".mp-drop-ring")).toBeNull());
+  expect(document.querySelector(".mp-drop-pill")).toBeNull();
   view.unmount();
 });
 
@@ -101,25 +121,29 @@ it("drop overlay stays hidden on the trash, search and recent pages", async () =
     dropPort: drop.dropPort, withTrash: true, withSearch: true, withFacets: true,
   });
   await screen.findByRole("heading", { name: "全部文件" });
+  const hidden = () => {
+    expect(document.querySelector(".mp-drop-ring")).toBeNull();
+    expect(document.querySelector(".mp-drop-pill")).toBeNull();
+  };
   // Trash page.
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "回收站" }));
   await screen.findByRole("heading", { name: "回收站" });
   drop.phase("over");
-  expect(document.querySelector(".mp-drop-overlay")).toBeNull();
+  hidden();
   drop.dropped({ dropId: "late" });
   expect(drop.takeDroppedSources).not.toHaveBeenCalled();
   // Recent facet page.
   await userEvent.click(screen.getByRole("button", { name: "最近添加" }));
   await waitFor(() => expect(drop.takeDroppedSources).not.toHaveBeenCalled());
   drop.phase("over");
-  expect(document.querySelector(".mp-drop-overlay")).toBeNull();
+  hidden();
   // Search results page.
   const field = screen.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
   await userEvent.type(field, "海边{Enter}");
   await waitFor(() => expect(drop.takeDroppedSources).not.toHaveBeenCalled());
   drop.phase("over");
-  expect(document.querySelector(".mp-drop-overlay")).toBeNull();
+  hidden();
   view.unmount();
 });
 
@@ -131,11 +155,12 @@ it("internal HTML5 row drags never show the overlay (UPL-PR-9)", async () => {
   const rowElement = row.closest('[role="option"], tr, li, [data-entry-id]') ?? (row as HTMLElement);
   fireEvent.dragStart(rowElement, { dataTransfer: { setData: vi.fn() } });
   fireEvent.dragOver(rowElement, { dataTransfer: { setData: vi.fn() } });
-  expect(document.querySelector(".mp-drop-overlay")).toBeNull();
+  expect(document.querySelector(".mp-drop-ring")).toBeNull();
+  expect(document.querySelector(".mp-drop-pill")).toBeNull();
   view.unmount();
 });
 
-it("native drop enqueues straight into the current folder and toasts", async () => {
+it("native drop enqueues straight into the current folder and toasts in the capsule spot", async () => {
   const drop = dropHarness();
   drop.takeDroppedSources.mockResolvedValue({
     cancelled: false,
@@ -154,11 +179,13 @@ it("native drop enqueues straight into the current folder and toasts", async () 
   await userEvent.dblClick(await screen.findByText("旅行照片"));
   await waitFor(() => expect(screen.getByRole("heading", { name: "旅行照片" })).toBeVisible());
   drop.phase("over");
-  await waitFor(() => expect(document.querySelector(".mp-drop-overlay")).not.toBeNull());
-  expect(screen.getByText("松开以上传到「旅行照片」")).toBeVisible();
+  await waitFor(() => expect(document.querySelector(".mp-drop-ring")).not.toBeNull());
+  expect(screen.getByRole("status")).toHaveTextContent("松开以上传到「旅行照片」");
   drop.dropped({ dropId: "d1" });
   await waitFor(() => expect(enqueueUpload).toHaveBeenCalledTimes(1));
-  expect(document.querySelector(".mp-drop-overlay")).toBeNull();
+  // UPL-R2: the capsule is gone once the drop lands; the toast replaces it at the same spot.
+  expect(document.querySelector(".mp-drop-ring")).toBeNull();
+  expect(document.querySelector(".mp-drop-pill")).toBeNull();
   expect(drop.takeDroppedSources).toHaveBeenCalledWith({ expectedSessionId: session.sessionId, dropId: "d1" });
   expect(enqueueUpload).toHaveBeenCalledWith({
     expectedSessionId: session.sessionId,
@@ -167,6 +194,7 @@ it("native drop enqueues straight into the current folder and toasts", async () 
     sourceGrantIds: ["g1", "g2", "g3"],
   });
   const toast = await screen.findByRole("status");
+  expect(toast).toHaveClass("mp-toast");
   expect(toast).toHaveTextContent("已添加 3 个上传");
   expect(within(toast).getByRole("button", { name: "查看" })).toBeVisible();
   view.unmount();
@@ -205,6 +233,7 @@ it("enqueue failure opens the upload error state", async () => {
   await screen.findByRole("heading", { name: "全部文件" });
   drop.dropped({ dropId: "d2" });
   expect(await screen.findByText("所选文件或目录超出本次上传上限。")).toBeVisible();
-  expect(document.querySelector(".mp-drop-overlay")).toBeNull();
+  expect(document.querySelector(".mp-drop-ring")).toBeNull();
+  expect(document.querySelector(".mp-drop-pill")).toBeNull();
   view.unmount();
 });
