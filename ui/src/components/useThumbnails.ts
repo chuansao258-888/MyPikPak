@@ -5,8 +5,8 @@ import { thumbnailUrlCache } from "./thumbnailUrlCache";
 /** THC-B18: leading-edge + trailing throttle so handle requests keep firing mid-scroll. */
 const THUMBNAIL_SCROLL_THROTTLE_MS = 250;
 
-/** THC-S16: a handle still not loaded this long after issue gets one upgrade ask. */
-const THUMBNAIL_UPGRADE_AFTER_MS = 600;
+/** THC-S16b: upgrade ask delays after the handle issue time; at most 3 asks per view. */
+const THUMBNAIL_UPGRADE_SCHEDULE_MS = [600, 1500, 3000];
 /** THC-S16: the single per-hook timer interval that checks pending handle issues. */
 const THUMBNAIL_UPGRADE_TICK_MS = 300;
 /** THC-S16 (PR-5): the host caps one handles request (HANDLES_MAX_ENTRIES);
@@ -57,10 +57,10 @@ interface ThumbnailState {
   cancelBarriers: Map<string, Promise<void>>;
   /** THC-S16: ids whose tile fired onLoad in this view. */
   loaded: Set<string>;
-  /** THC-S16: handle-issuing answer time per id, until the 600 ms check. */
+  /** THC-S16b: handle-issuing answer time per id, kept until the schedule ends. */
   issued: Map<string, number>;
-  /** THC-S16 (PR-3): per-view once-marker, consumed when the answer arrives. */
-  upgraded: Set<string>;
+  /** THC-S16b: answered upgrade asks per id (0-based next step in the schedule). */
+  attempts: Map<string, number>;
   /** THC-S16 (PR-5): ids waiting to join the next throttled send with upgrade:true. */
   upgrade: Set<string>;
   /** THC-S16: per-request upgrade ids whose answer has not arrived yet. */
@@ -88,7 +88,7 @@ const freshState = (): ThumbnailState => ({
   cancelBarriers: new Map(),
   loaded: new Set(),
   issued: new Map(),
-  upgraded: new Set(),
+  attempts: new Map(),
   upgrade: new Set(),
   upgradeSent: new Map(),
   upgradeTimer: undefined,
@@ -96,6 +96,14 @@ const freshState = (): ThumbnailState => ({
 });
 
 const normalized = (modifiedAt: string | null | undefined) => modifiedAt ?? null;
+
+/** THC-S16b: true while an upgrade ask for this id has an answer outstanding. */
+const upgradeInFlight = (s: ThumbnailState, entryId: string) => {
+  for (const ids of s.upgradeSent.values()) {
+    if (ids.has(entryId)) return true;
+  }
+  return false;
+};
 
 export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false }: UseThumbnailsOptions) {
   thumbnailUrlCache.useSession(sessionId);
@@ -162,18 +170,29 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
             for (const [entryId, url] of answered) {
               if (pendingUpgrades?.has(entryId)) continue; // swapped below, with the load gate
               // THC-S16: only a handle (our protocol) answer needs the upgrade
-              // watch; a Direct answer is already the CDN URL.
-              if (s.upgradeEnabled && url.includes("mypikpak-thumb")) s.issued.set(entryId, Date.now());
+              // watch; a Direct answer is already the CDN URL. THC-S16b: an
+              // already-tracked issue time is never overwritten by a later
+              // answer for the same handle.
+              if (s.upgradeEnabled && url.includes("mypikpak-thumb") && !s.issued.has(entryId)) {
+                s.issued.set(entryId, Date.now());
+              }
               writes.push({ id: entryId, modifiedAt: requested.get(entryId) ?? null, url });
             }
             if (pendingUpgrades?.size) {
-              // THC-S16 (PR-5/PR-7): the once-marker is consumed when the
-              // answer arrives, whatever it says; a non-Direct answer (no
-              // entry) leaves the tile's handle URL untouched.
+              // THC-S16b: each answer counts one attempt. A Direct URL ends
+              // the schedule; a non-Direct answer keeps the issue time so the
+              // next schedule step applies; after 3 asks the entry is forgotten.
               for (const entryId of pendingUpgrades) {
-                s.upgraded.add(entryId);
                 s.upgrade.delete(entryId);
                 const url = answered.get(entryId);
+                const direct = url !== undefined && !url.includes("mypikpak-thumb");
+                const attempts = (s.attempts.get(entryId) ?? 0) + 1;
+                if (direct || attempts >= THUMBNAIL_UPGRADE_SCHEDULE_MS.length || !s.issued.has(entryId)) {
+                  s.attempts.delete(entryId);
+                  s.issued.delete(entryId);
+                } else {
+                  s.attempts.set(entryId, attempts);
+                }
                 // PR-1: swap only if the tile has still not fired onLoad;
                 // PR-4: NO cancelThumbnails — the Rust fetch finishes into
                 // the disk cache.
@@ -274,7 +293,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
     s.lastSendAt = Date.now();
     for (const entry of entries) s.retry.delete(entry.entryId);
     // THC-S16: ids actually leaving with upgrade:true leave the queue here;
-    // their once-marker is consumed when the answer arrives (PR-5).
+    // their attempt is counted when the answer arrives (THC-S16b).
     const upgradeIds = new Set(entries.filter((entry) => entry.upgrade).map((entry) => entry.entryId));
     for (const id of upgradeIds) s.upgrade.delete(id);
     // Serialize the batch behind any in-flight cancelThumbnails of retried
@@ -332,9 +351,19 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
     if (s.upgradeEnabled && session) {
       const now = Date.now();
       for (const [entryId, at] of [...s.issued]) {
-        if (now - at < THUMBNAIL_UPGRADE_AFTER_MS) continue;
-        s.issued.delete(entryId);
-        if (s.loaded.has(entryId) || s.upgraded.has(entryId) || !s.targets.has(entryId)) continue;
+        // THC-S16b: ask n (0-based) fires UPGRADE_SCHEDULE_MS[n] after the
+        // handle issue time; the issue time survives non-Direct answers.
+        const asks = s.attempts.get(entryId) ?? 0;
+        const deadline = THUMBNAIL_UPGRADE_SCHEDULE_MS[asks];
+        if (deadline === undefined) {
+          s.issued.delete(entryId);
+          s.attempts.delete(entryId);
+          continue;
+        }
+        if (now - at < deadline) continue;
+        // Skipped while loaded, away, already queued or in flight; the entry
+        // keeps its issue time and is re-checked on a later tick.
+        if (s.loaded.has(entryId) || !s.targets.has(entryId) || s.upgrade.has(entryId) || upgradeInFlight(s, entryId)) continue;
         // Only a tile still holding its handle URL is upgraded; one whose URL
         // dropped (error / re-issue) is served by the normal uncached send.
         if (thumbnailUrlCache.hasUrl(session, entryId, s.targets.get(entryId))) {
@@ -372,7 +401,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       // THC-S16: the upgrade state is per (session, view) as well.
       s.loaded.clear();
       s.issued.clear();
-      s.upgraded.clear();
+      s.attempts.clear();
       s.upgrade.clear();
       s.upgradeSent.clear();
       s.sent = false;
@@ -384,8 +413,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       // a kept-alive view always dispatches missing thumbnails immediately.
       if (s.timer) clearTimeout(s.timer);
       s.timer = undefined;
-      // THC-S16 (PR-3): the once-marker resets with retried, so a folder
-      // revisit may upgrade again.
+      // THC-S16b: the schedule state (issue times + attempt counts) resets
+      // with retried, so a folder revisit re-arms from the next handle issue.
       if (s.upgradeTimer) clearTimeout(s.upgradeTimer);
       s.upgradeTimer = undefined;
       s.key = currentKey;
@@ -398,7 +427,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       s.queried.clear();
       s.loaded.clear();
       s.issued.clear();
-      s.upgraded.clear();
+      s.attempts.clear();
       s.upgrade.clear();
       s.upgradeSent.clear();
     }
@@ -468,13 +497,17 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
         s.retry.delete(id);
       }
     }
-    // THC-S16: an upgrade queued for a tile that scrolled away is dropped;
-    // the once-marker (s.upgraded) stays for the life of this view.
+    // THC-S16b: a tile that scrolled away leaves the upgrade machinery
+    // entirely (queue, issue time and attempt count); a fresh handle answer
+    // after a revisit re-arms the schedule from its new issue time.
     for (const id of s.upgrade) {
       if (!targets.has(id)) s.upgrade.delete(id);
     }
     for (const id of [...s.issued.keys()]) {
       if (!targets.has(id)) s.issued.delete(id);
+    }
+    for (const id of [...s.attempts.keys()]) {
+      if (!targets.has(id)) s.attempts.delete(id);
     }
     s.targets = targets;
     if (away.length) {
@@ -519,8 +552,9 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
       s.pending.delete(entryId);
       s.retry.add(entryId);
       // THC-S16: the retry path takes over; the S14 flow (retry, not cancel)
-      // continues after an upgrade swap.
+      // continues after an upgrade swap. THC-S16b: the schedule is forgotten.
       s.issued.delete(entryId);
+      s.attempts.delete(entryId);
       s.upgrade.delete(entryId);
       // Hand the cancel to the batch as a barrier: the coalesced send must
       // still land AFTER this cancelThumbnails (async Tauri IPC would
@@ -535,11 +569,13 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
   /**
    * THC-S16: wired from the consumers' img `onLoad` (like onThumbnailError).
    * A tile that has loaded is never upgraded; a loaded answer never swaps.
+   * THC-S16b: loading also ends the retry schedule.
    */
   const onThumbnailLoad = useCallback((entryId: string) => {
     const s = state.current;
     s.loaded.add(entryId);
     s.issued.delete(entryId);
+    s.attempts.delete(entryId);
     s.upgrade.delete(entryId);
   }, []);
 

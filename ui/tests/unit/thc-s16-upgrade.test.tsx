@@ -58,7 +58,7 @@ function harness() {
   return { calls, port, cancelThumbnails, settle, flush };
 }
 
-/** Issue handles for the visible tiles and advance past the 600 ms upgrade deadline. */
+/** Issue handles for the visible tiles and advance past the 600 ms first schedule step. */
 async function armUpgrades(
   h: ReturnType<typeof harness>,
   result: { current: ReturnType<typeof useThumbnails> },
@@ -74,11 +74,12 @@ async function armUpgrades(
 }
 
 /**
- * THC-S16: a tile that received a handle URL and has not fired onLoad 600 ms
- * after issue leaves exactly one upgrade:true ask; after its answer the
- * once-marker prevents another ask for the view.
+ * THC-S16b (amends the S16 once-per-view rule): a tile that received a handle
+ * URL and has not fired onLoad is asked again on the schedule 600 / 1500 /
+ * 3000 ms after the handle issue time. A Remote answer keeps the issue time
+ * and the next step applies; a Direct answer ends the schedule for the view.
  */
-it("thc_s16_unloaded_handle_tile_upgrades_once_after_600ms", async () => {
+it("thc_s16_unloaded_handle_tile_upgrades_on_schedule_until_direct", async () => {
   const h = harness();
   const { result } = renderHook(() =>
     useThumbnails({ sessionId: "s16a", drivePort: h.port, upgrade: true }),
@@ -89,15 +90,117 @@ it("thc_s16_unloaded_handle_tile_upgrades_once_after_600ms", async () => {
     { entryId: "a", modifiedAt: null, upgrade: true },
     { entryId: "b", modifiedAt: null, upgrade: true },
   ]);
-  // Answer without a Direct entry (Remote): markers consumed, tiles keep
-  // their handles, and no further ask for this view.
+  // Remote answer (no entry): tiles keep their handles and the schedule
+  // continues — the second ask fires at 1500 ms after the issue time.
   await h.settle(1, []);
   expect(thumbnailUrlCache.getUrl("s16a", "a", null)).toBe(handleUrl("a"));
   act(() => {
-    vi.advanceTimersByTime(3_000);
+    vi.advanceTimersByTime(900);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(3);
+  expect(h.calls[2]!.entries).toEqual([
+    { entryId: "a", modifiedAt: null, upgrade: true },
+    { entryId: "b", modifiedAt: null, upgrade: true },
+  ]);
+  // Direct answer: swap, the schedule ends, no further ask for this view.
+  await h.settle(2, [
+    { entryId: "a", url: directUrl("a") },
+    { entryId: "b", url: directUrl("b") },
+  ]);
+  expect(thumbnailUrlCache.getUrl("s16a", "a", null)).toBe(directUrl("a"));
+  expect(thumbnailUrlCache.getUrl("s16a", "b", null)).toBe(directUrl("b"));
+  act(() => {
+    vi.advanceTimersByTime(5_000);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(3);
+});
+
+/**
+ * THC-S16b: non-Direct answers never overwrite the issue time, so the three
+ * asks fire at 600 / 1500 / 3000 ms after the handle was issued (not 600 ms
+ * after each answer), and the Direct answer on the last step swaps the tile.
+ */
+it("thc_s16b_upgrade_retries_at_schedule_until_direct", async () => {
+  const h = harness();
+  const { result } = renderHook(() =>
+    useThumbnails({ sessionId: "s16b1", drivePort: h.port, upgrade: true }),
+  );
+  await armUpgrades(h, result, ["a"]);
+  expect(h.calls).toHaveLength(2);
+  await h.settle(1, []); // t=600: Remote => next deadline stays 1500 from issue
+  act(() => {
+    vi.advanceTimersByTime(900);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(3); // t=1500 ask 1 (not t=1200 = 600 after the answer)
+  await h.settle(2, []); // Remote => last deadline 3000 from issue
+  act(() => {
+    vi.advanceTimersByTime(1_200);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(3); // t=2700: below the 3000 ms deadline
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(4); // t=3000 ask 2
+  expect(h.calls[3]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
+  await h.settle(3, [{ entryId: "a", url: directUrl("a") }]);
+  expect(thumbnailUrlCache.getUrl("s16b1", "a", null)).toBe(directUrl("a"));
+});
+
+/**
+ * THC-S16b: after three asks without a Direct answer the tile stops and the
+ * entry is forgotten; the URL cache still holds the handle.
+ */
+it("thc_s16b_stops_after_three_asks", async () => {
+  const h = harness();
+  const { result } = renderHook(() =>
+    useThumbnails({ sessionId: "s16b2", drivePort: h.port, upgrade: true }),
+  );
+  await armUpgrades(h, result, ["a"]); // ask 0 at t=600
+  await h.settle(1, []);
+  act(() => {
+    vi.advanceTimersByTime(900);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(3); // ask 1 at t=1500
+  await h.settle(2, []);
+  act(() => {
+    vi.advanceTimersByTime(1_500);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(4); // ask 2 at t=3000
+  expect(h.calls[3]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
+  await h.settle(3, []); // third Remote answer => forget the entry
+  act(() => {
+    vi.advanceTimersByTime(30_000);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(4);
+  expect(thumbnailUrlCache.getUrl("s16b2", "a", null)).toBe(handleUrl("a"));
+});
+
+/**
+ * THC-S16b: a tile that loads while the schedule is still running stops
+ * retrying at once (issue time and attempt count are dropped on onLoad).
+ */
+it("thc_s16b_loaded_tile_stops_retrying", async () => {
+  const h = harness();
+  const { result } = renderHook(() =>
+    useThumbnails({ sessionId: "s16b3", drivePort: h.port, upgrade: true }),
+  );
+  await armUpgrades(h, result, ["a"]); // ask 0 at t=600
+  await h.settle(1, []); // Remote answer: schedule would continue at t=1500
+  act(() => result.current.onThumbnailLoad("a"));
+  act(() => {
+    vi.advanceTimersByTime(10_000);
   });
   await h.flush();
   expect(h.calls).toHaveLength(2);
+  expect(h.calls.slice(1).every((call) => call.entries.some((entry) => entry.upgrade))).toBe(true);
 });
 
 /** THC-S16: a tile that fired onThumbnailLoad is never asked to upgrade. */
@@ -138,7 +241,7 @@ it("thc_s16_upgrade_swaps_only_on_direct_and_cancels", async () => {
 
 /**
  * THC-S16 (PR-1): the tile loaded while the upgrade ask was in flight => the
- * answer is ignored, no swap, and the marker is still consumed.
+ * answer is ignored, no swap, and the schedule is still resolved (forgotten).
  */
 it("thc_s16_swap_skipped_when_loaded_before_answer", async () => {
   const h = harness();
@@ -212,10 +315,11 @@ it("thc_s16_consumer_without_onload_never_upgrades", async () => {
 });
 
 /**
- * THC-S16 (PR-3): the once-marker is per view. Switching the scope resets it
- * with retried, so a folder revisit may upgrade the same tile again.
+ * THC-S16b: the upgrade schedule state is per view. Switching the scope resets
+ * the attempt counts with retried, so a folder revisit may upgrade the same
+ * tile again.
  */
-it("thc_s16_marker_resets_on_folder_revisit", async () => {
+it("thc_s16_schedule_resets_on_folder_revisit", async () => {
   const h = harness();
   const { result, rerender } = renderHook(
     ({ scope }: { scope: number }) =>
