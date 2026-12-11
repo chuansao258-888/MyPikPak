@@ -67,7 +67,8 @@ it("thc_b11_first_entry_batch_sent_without_debounce", async () => {
   expect(requestThumbnailHandles).toHaveBeenCalledTimes(1);
   expect(requestThumbnailHandles.mock.calls[0]?.[0]).toEqual({
     expectedSessionId: "debounce",
-    entries: [{ entryId: "second", modifiedAt: "2026-12-04T00:00:00Z" }],
+    // THC-S16d: the handles DTO carries the canonical epoch-ms form.
+    entries: [{ entryId: "second", modifiedAt: "1796342400000" }],
   });
 });
 
@@ -142,7 +143,7 @@ it("thc_b11_stale_handle_rerequests_not_broken", async () => {
   });
   expect(requestThumbnailHandles).toHaveBeenCalledTimes(2);
   expect(requestThumbnailHandles.mock.calls[1]?.[0].entries).toEqual([
-    { entryId: "photo", modifiedAt: "2026-12-04T00:00:00Z", retry: true },
+    { entryId: "photo", modifiedAt: "1796342400000", retry: true },
   ]);
   expect(result.current.thumbnailUrls.get("photo")).toBe("url://fresh");
 
@@ -237,7 +238,7 @@ it("thc_b11_retry_resets_across_folder_revisit", async () => {
   });
   expect(requestThumbnailHandles).toHaveBeenCalledTimes(2);
   expect(requestThumbnailHandles.mock.calls[1]?.[0].entries).toEqual([
-    { entryId: "photo", modifiedAt: "2026-12-04T00:00:00Z", retry: true },
+    { entryId: "photo", modifiedAt: "1796342400000", retry: true },
   ]);
   expect(result.current.thumbnailUrls.get("photo")).toBe("url://photo/2");
 

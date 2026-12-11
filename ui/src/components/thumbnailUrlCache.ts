@@ -10,6 +10,19 @@ export const THUMBNAIL_URL_CACHE_CAPACITY = 2_048;
 
 type ModifiedAt = string | null | undefined;
 
+/**
+ * THC-S16d: one canonical form for modifiedAt in every thumbnail cache key, so
+ * the local snapshot (`…Z`) and the network page (`…+08:00`) of the same instant
+ * hit the same entry. Matches the host's `normalize_modified_at`:
+ * epoch-milliseconds string; all-digit strings unchanged; unparseable kept verbatim.
+ */
+export function canonicalModifiedAt(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  if (/^\d+$/.test(value)) return value;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? String(parsed) : value;
+}
+
 export interface UrlCacheEntry {
   id: string;
   modifiedAt: ModifiedAt;
@@ -45,8 +58,8 @@ const EMPTY_URLS: ReadonlyMap<string, string> = new Map();
 const EMPTY_PREVIEWS: ReadonlyMap<string, CollectionPreviewChild[]> = new Map();
 
 // COL-3g: the rendition size is part of every URL cache key; "" is the grid rendition.
-const urlKey = (id: string, modifiedAt: ModifiedAt, size?: string) => `url\u0000${size ?? ""}\u0000${id}\u0000${modifiedAt ?? ""}`;
-const previewKey = (id: string, modifiedAt: ModifiedAt) => `preview\u0000${id}\u0000${modifiedAt ?? ""}`;
+const urlKey = (id: string, modifiedAt: ModifiedAt, size?: string) => `url\u0000${size ?? ""}\u0000${id}\u0000${canonicalModifiedAt(modifiedAt) ?? ""}`;
+const previewKey = (id: string, modifiedAt: ModifiedAt) => `preview\u0000${id}\u0000${canonicalModifiedAt(modifiedAt) ?? ""}`;
 
 class ThumbnailUrlCache {
   private session = "";

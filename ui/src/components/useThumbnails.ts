@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CollectionEntry, CollectionPreviewChild } from "./FileCard";
-import { thumbnailUrlCache } from "./thumbnailUrlCache";
+import { canonicalModifiedAt, thumbnailUrlCache } from "./thumbnailUrlCache";
 import { FirstScreenMeter } from "./firstScreenMeter";
 
 /** THC-B18: leading-edge + trailing throttle so handle requests keep firing mid-scroll. */
@@ -96,7 +96,9 @@ const freshState = (): ThumbnailState => ({
   upgradeEnabled: false,
 });
 
-const normalized = (modifiedAt: string | null | undefined) => modifiedAt ?? null;
+/** THC-S16d: targets, the requested map, the answer check and the handles DTO
+ * all carry the canonical epoch-milliseconds form. */
+const normalized = (modifiedAt: string | null | undefined) => canonicalModifiedAt(modifiedAt);
 
 /** THC-B08: UI diag lines ride the shared window event; ids/URLs only when the rule says so. */
 const emitDiag = (level: "info" | "warn", message: string) => {
