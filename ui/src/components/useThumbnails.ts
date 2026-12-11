@@ -6,10 +6,11 @@ import { FirstScreenMeter } from "./firstScreenMeter";
 /** THC-B18: leading-edge + trailing throttle so handle requests keep firing mid-scroll. */
 const THUMBNAIL_SCROLL_THROTTLE_MS = 250;
 
-/** THC-S16b: upgrade ask delays after the handle issue time; at most 3 asks per view. */
-const THUMBNAIL_UPGRADE_SCHEDULE_MS = [600, 1500, 3000];
-/** THC-S16: the single per-hook timer interval that checks pending handle issues. */
-const THUMBNAIL_UPGRADE_TICK_MS = 300;
+/** THC-S16b: upgrade ask delays after the handle issue time; at most one ask per step. THC-S17: denser steps so the first screen upgrades. */
+const THUMBNAIL_UPGRADE_SCHEDULE_MS = [400, 700, 1000, 1500, 3000];
+/** THC-S16: the single per-hook timer interval that checks pending handle issues.
+ * THC-S17: 100 ms so no schedule step fires later than ~100 ms after its deadline. */
+const THUMBNAIL_UPGRADE_TICK_MS = 100;
 /** THC-S16 (PR-5): the host caps one handles request (HANDLES_MAX_ENTRIES);
  * upgrade entries only fill the room left under this cap. */
 const THUMBNAIL_HANDLES_CAP = 500;
@@ -195,7 +196,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
             if (pendingUpgrades?.size) {
               // THC-S16b: each answer counts one attempt. A Direct URL ends
               // the schedule; a non-Direct answer keeps the issue time so the
-              // next schedule step applies; after 3 asks the entry is forgotten.
+              // next schedule step applies; after the last step the entry is forgotten.
               for (const entryId of pendingUpgrades) {
                 s.upgrade.delete(entryId);
                 const url = answered.get(entryId);
@@ -348,7 +349,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
   }, [pendingEntries, sendNow]);
 
   /**
-   * THC-S16: ONE 300 ms timer per hook instance (not per tile) runs while any
+   * THC-S16: ONE 100 ms timer per hook instance (not per tile) runs while any
    * handle issue or queued upgrade is pending.
    */
   const upgradeTickRef = useRef<() => void>(() => {});

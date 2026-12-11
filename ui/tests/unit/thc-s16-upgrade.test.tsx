@@ -58,7 +58,7 @@ function harness() {
   return { calls, port, cancelThumbnails, settle, flush };
 }
 
-/** Issue handles for the visible tiles and advance past the 600 ms first schedule step. */
+/** Issue handles for the visible tiles and advance past the 400 ms first schedule step. */
 async function armUpgrades(
   h: ReturnType<typeof harness>,
   result: { current: ReturnType<typeof useThumbnails> },
@@ -67,17 +67,17 @@ async function armUpgrades(
   act(() => result.current.onVisibleEntriesChange(ids.map(image)));
   await h.settle(0, handlesOf(...ids));
   act(() => {
-    vi.advanceTimersByTime(300);
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(400);
   });
   await h.flush();
 }
 
 /**
- * THC-S16b (amends the S16 once-per-view rule): a tile that received a handle
- * URL and has not fired onLoad is asked again on the schedule 600 / 1500 /
- * 3000 ms after the handle issue time. A Remote answer keeps the issue time
- * and the next step applies; a Direct answer ends the schedule for the view.
+ * THC-S16b (amends the S16 once-per-view rule) + THC-S17 (denser steps): a tile
+ * that received a handle URL and has not fired onLoad is asked again on the
+ * schedule 400 / 700 / 1000 / 1500 / 3000 ms after the handle issue time. A
+ * Remote answer keeps the issue time and the next step applies; a Direct answer
+ * ends the schedule for the view.
  */
 it("thc_s16_unloaded_handle_tile_upgrades_on_schedule_until_direct", async () => {
   const h = harness();
@@ -91,11 +91,11 @@ it("thc_s16_unloaded_handle_tile_upgrades_on_schedule_until_direct", async () =>
     { entryId: "b", modifiedAt: null, upgrade: true },
   ]);
   // Remote answer (no entry): tiles keep their handles and the schedule
-  // continues — the second ask fires at 1500 ms after the issue time.
+  // continues — the second ask fires at 700 ms after the issue time.
   await h.settle(1, []);
   expect(thumbnailUrlCache.getUrl("s16a", "a", null)).toBe(handleUrl("a"));
   act(() => {
-    vi.advanceTimersByTime(900);
+    vi.advanceTimersByTime(300);
   });
   await h.flush();
   expect(h.calls).toHaveLength(3);
@@ -118,68 +118,112 @@ it("thc_s16_unloaded_handle_tile_upgrades_on_schedule_until_direct", async () =>
 });
 
 /**
- * THC-S16b: non-Direct answers never overwrite the issue time, so the three
- * asks fire at 600 / 1500 / 3000 ms after the handle was issued (not 600 ms
- * after each answer), and the Direct answer on the last step swaps the tile.
+ * THC-S17 (option c): the first ask fires on the 400 ms step, not the old
+ * 600 ms one, so a folder whose links land around 0.6-0.7 s still upgrades on
+ * the first screen.
+ */
+it("thc_s17_first_ask_at_400ms", async () => {
+  const h = harness();
+  const { result } = renderHook(() =>
+    useThumbnails({ sessionId: "s17a", drivePort: h.port, upgrade: true }),
+  );
+  act(() => result.current.onVisibleEntriesChange([image("a")]));
+  await h.settle(0, handlesOf("a"));
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(1); // no ask before the 400 ms step
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(2); // t=400 ask 0
+  expect(h.calls[1]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
+});
+
+/**
+ * THC-S16b: non-Direct answers never overwrite the issue time, so the asks
+ * fire at 400 / 700 / 1000 / 1500 ms after the handle was issued (not one
+ * step after each answer), and the Direct answer on a step swaps the tile.
  */
 it("thc_s16b_upgrade_retries_at_schedule_until_direct", async () => {
   const h = harness();
   const { result } = renderHook(() =>
     useThumbnails({ sessionId: "s16b1", drivePort: h.port, upgrade: true }),
   );
-  await armUpgrades(h, result, ["a"]);
+  await armUpgrades(h, result, ["a"]); // ask 0 at t=400
   expect(h.calls).toHaveLength(2);
-  await h.settle(1, []); // t=600: Remote => next deadline stays 1500 from issue
-  act(() => {
-    vi.advanceTimersByTime(900);
-  });
-  await h.flush();
-  expect(h.calls).toHaveLength(3); // t=1500 ask 1 (not t=1200 = 600 after the answer)
-  await h.settle(2, []); // Remote => last deadline 3000 from issue
-  act(() => {
-    vi.advanceTimersByTime(1_200);
-  });
-  await h.flush();
-  expect(h.calls).toHaveLength(3); // t=2700: below the 3000 ms deadline
+  await h.settle(1, []); // t=400: Remote => next deadline stays 700 from issue
   act(() => {
     vi.advanceTimersByTime(300);
   });
   await h.flush();
-  expect(h.calls).toHaveLength(4); // t=3000 ask 2
-  expect(h.calls[3]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
-  await h.settle(3, [{ entryId: "a", url: directUrl("a") }]);
+  expect(h.calls).toHaveLength(3); // t=700 ask 1 (not t=800 = 400 after the answer)
+  await h.settle(2, []); // Remote => next deadline 1000 from issue
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(4); // t=1000 ask 2
+  await h.settle(3, []); // Remote => next deadline 1500 from issue
+  act(() => {
+    vi.advanceTimersByTime(400);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(4); // t=1400: below the 1500 ms deadline
+  act(() => {
+    vi.advanceTimersByTime(200);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(5); // t=1600 ask 3
+  expect(h.calls[4]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
+  await h.settle(4, [{ entryId: "a", url: directUrl("a") }]);
   expect(thumbnailUrlCache.getUrl("s16b1", "a", null)).toBe(directUrl("a"));
 });
 
 /**
- * THC-S16b: after three asks without a Direct answer the tile stops and the
- * entry is forgotten; the URL cache still holds the handle.
+ * THC-S16b + THC-S17 (5 schedule steps): after five asks without a Direct
+ * answer the tile stops and the entry is forgotten; the URL cache still holds
+ * the handle.
  */
-it("thc_s16b_stops_after_three_asks", async () => {
+it("thc_s16b_stops_after_five_asks", async () => {
   const h = harness();
   const { result } = renderHook(() =>
     useThumbnails({ sessionId: "s16b2", drivePort: h.port, upgrade: true }),
   );
-  await armUpgrades(h, result, ["a"]); // ask 0 at t=600
+  await armUpgrades(h, result, ["a"]); // ask 0 at t=400
   await h.settle(1, []);
   act(() => {
-    vi.advanceTimersByTime(900);
+    vi.advanceTimersByTime(300);
   });
   await h.flush();
-  expect(h.calls).toHaveLength(3); // ask 1 at t=1500
+  expect(h.calls).toHaveLength(3); // ask 1 at t=700
   await h.settle(2, []);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(4); // ask 2 at t=1000
+  await h.settle(3, []);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  await h.flush();
+  expect(h.calls).toHaveLength(5); // ask 3 at t=1500
+  await h.settle(4, []);
   act(() => {
     vi.advanceTimersByTime(1_500);
   });
   await h.flush();
-  expect(h.calls).toHaveLength(4); // ask 2 at t=3000
-  expect(h.calls[3]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
-  await h.settle(3, []); // third Remote answer => forget the entry
+  expect(h.calls).toHaveLength(6); // ask 4 at t=3000
+  expect(h.calls[5]!.entries).toEqual([{ entryId: "a", modifiedAt: null, upgrade: true }]);
+  await h.settle(5, []); // fifth Remote answer => forget the entry
   act(() => {
     vi.advanceTimersByTime(30_000);
   });
   await h.flush();
-  expect(h.calls).toHaveLength(4);
+  expect(h.calls).toHaveLength(6);
   expect(thumbnailUrlCache.getUrl("s16b2", "a", null)).toBe(handleUrl("a"));
 });
 
@@ -192,8 +236,8 @@ it("thc_s16b_loaded_tile_stops_retrying", async () => {
   const { result } = renderHook(() =>
     useThumbnails({ sessionId: "s16b3", drivePort: h.port, upgrade: true }),
   );
-  await armUpgrades(h, result, ["a"]); // ask 0 at t=600
-  await h.settle(1, []); // Remote answer: schedule would continue at t=1500
+  await armUpgrades(h, result, ["a"]); // ask 0 at t=400
+  await h.settle(1, []); // Remote answer: schedule would continue at t=700
   act(() => result.current.onThumbnailLoad("a"));
   act(() => {
     vi.advanceTimersByTime(10_000);
@@ -271,17 +315,17 @@ it("thc_s16_upgrade_ids_coalesce_into_throttled_send", async () => {
   );
   act(() => result.current.onVisibleEntriesChange([image("a")]));
   await h.settle(0, handlesOf("a"));
-  // t=450: a new tile leaves a send now; the upgrade deadline (600) is not
-  // reached yet, so no upgrade entry rides along.
+  // t=300: a new tile leaves a send now; the first upgrade deadline (400) is
+  // not reached yet, so no upgrade entry rides along.
   act(() => {
-    vi.advanceTimersByTime(450);
+    vi.advanceTimersByTime(300);
   });
   act(() => result.current.onVisibleEntriesChange([image("a"), image("c")]));
   expect(h.calls).toHaveLength(2);
   expect(h.calls[1]!.entries).toEqual([{ entryId: "c", modifiedAt: null }]);
   await h.settle(1, handlesOf("c"));
-  // t=600: the tick arms "a"; the throttle defers it to t=700. t=650: "d"
-  // scrolls in. The t=700 send carries the new tile AND the upgrade in ONE
+  // t=400: the tick arms "a"; the throttle defers it to t=550. t=450: "d"
+  // scrolls in. The t=550 send carries the new tile AND the upgrade in ONE
   // coalesced batch, the upgrade last.
   act(() => {
     vi.advanceTimersByTime(150);
@@ -396,9 +440,11 @@ it("thc_s16_cap_keeps_overflow_upgrades_pending", async () => {
   expect(h.calls[1]!.entries.every((entry) => entry.upgrade === true)).toBe(true);
   expect(h.calls[1]!.entries[499]!.entryId).toBe("t499");
   await h.settle(1, []);
-  // The 501st id stayed pending and leaves on the next send.
+  // The 501st id stayed pending and leaves on the t=650 throttled send (the
+  // t=400 send reopened the 250 ms window). Asserted before the next schedule
+  // step (t=700) re-arms the 500 tiles that were answered Remote.
   act(() => {
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(50);
   });
   await h.flush();
   expect(h.calls).toHaveLength(3);
