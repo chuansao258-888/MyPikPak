@@ -128,6 +128,7 @@
     "allow-play-history-list",
     "allow-play-history-issue-clear-token",
     "allow-play-history-clear",
+    "allow-play-history-delete",
     "allow-workspace-feedback",
     "core:event:allow-listen",
     "core:event:allow-unlisten"

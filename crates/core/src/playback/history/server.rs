@@ -16,10 +16,26 @@ use super::record::HistoryService;
 use super::report_throttle::PlayProgress;
 
 const MAX_LIST_PAGES: usize = 1_000;
+/// TOP-PR-3: `events:delete` has no documented server-side cap, so ids are removed in batches.
+const DELETE_EVENT_BATCH: usize = 100;
 
 impl HistoryService {
     pub fn has_remote(&self) -> bool {
         self.remote.is_some()
+    }
+
+    /// TOP-PR-4: monotonic history-change barrier; delete and clear both advance it so
+    /// in-flight first-page reads can detect that their snapshot write is already stale.
+    pub fn clear_epoch_value(&self) -> u64 {
+        self.clear_epoch.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    fn mark_sessions_stale(&self, account: &str, matches_entry: impl Fn(&str) -> bool) {
+        for state in self.sessions.lock().unwrap().values_mut() {
+            if state.account == account && matches_entry(&state.entry_id) {
+                state.stale = true;
+            }
+        }
     }
 
     pub async fn list_server_page(
@@ -190,19 +206,60 @@ impl HistoryService {
             let clear_scope = scope.clone();
             let _ = tokio::task::spawn_blocking(move || store.clear(&account, &clear_scope)).await;
         }
-        for state in self.sessions.lock().unwrap().values_mut() {
-            if state.account == account && matches!(&scope, HistoryClearScope::All)
-                || state.account == account
-                    && matches!(&scope, HistoryClearScope::Entry(id) if id.0 == state.entry_id)
-            {
-                state.stale = true;
-            }
-        }
+        self.mark_sessions_stale(&account, |entry_id| match &scope {
+            HistoryClearScope::All => true,
+            HistoryClearScope::Entry(id) => id.0 == entry_id,
+        });
         let new_epoch = self
             .clear_epoch
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
             + 1;
         Ok((deleted, new_epoch))
+    }
+
+    /// TOP-PR-3 (one file = one row, but the server may hold several TYPE_PLAY events per
+    /// file): one `all_server_events` scan for the whole selection, then every event of the
+    /// selected files is deleted in batches, so a file cannot reappear from an older event.
+    pub async fn delete_server_entries(
+        &self,
+        expected_session_id: &str,
+        entry_ids: &[String],
+    ) -> Result<(u64, u64), DomainError> {
+        if entry_ids.is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (account, epoch) = self.fence(expected_session_id)?;
+        let remote = self
+            .remote
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?;
+        let (_, _, events) = self.all_server_events(expected_session_id).await?;
+        let wanted = entry_ids.iter().map(String::as_str).collect::<HashSet<_>>();
+        let ids = events
+            .iter()
+            .filter(|event| wanted.contains(event.file_id.as_str()))
+            .map(|event| event.event_id.clone())
+            .collect::<Vec<_>>();
+        let mut outcome = Ok(());
+        for batch in ids.chunks(DELETE_EVENT_BATCH) {
+            outcome = remote.delete_play(batch).await;
+            if outcome.is_ok() {
+                outcome = self.refence(expected_session_id, epoch).map(|_| ());
+            }
+            if outcome.is_err() {
+                break;
+            }
+        }
+        // TOP-PR-5: batches already committed stay deleted, so the cache, live sessions and
+        // the snapshot barrier move on before any error is returned.
+        self.play_cache.lock().unwrap().remove(&account);
+        self.mark_sessions_stale(&account, |entry_id| wanted.contains(entry_id));
+        let new_epoch = self
+            .clear_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
+        outcome?;
+        Ok((ids.len() as u64, new_epoch))
     }
 
     pub async fn delete_server_events(

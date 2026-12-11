@@ -23,8 +23,8 @@ function declarationsFor(css: string, selector: string): string[] {
   const out: string[] = [];
   const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
   for (const match of stripped.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1].split(",").map((part) => part.trim());
-    if (selectors.includes(selector)) out.push(match[2]);
+    const selectors = (match[1] ?? "").split(",").map((part) => part.trim());
+    if (selectors.includes(selector)) out.push(match[2] ?? "");
   }
   return out;
 }
@@ -33,7 +33,7 @@ describe("app shell never becomes a scroll container", () => {
   for (const selector of ["#root", ".mp-shell"]) {
     it(`${selector} uses overflow: clip and nothing scrollable`, () => {
       const blocks = cssFiles(STYLES).flatMap((file) => declarationsFor(fs.readFileSync(file, "utf8"), selector));
-      const overflow = blocks.flatMap((block) => [...block.matchAll(/overflow(?:-[xy])?\s*:\s*([^;]+)/g)].map((m) => m[1].trim()));
+      const overflow = blocks.flatMap((block) => [...block.matchAll(/overflow(?:-[xy])?\s*:\s*([^;]+)/g)].map((m) => (m[1] ?? "").trim()));
       expect(overflow, `${selector} overflow declarations`).toContain("clip");
       expect(overflow.filter((value) => /hidden|auto|scroll/.test(value)), `${selector} must not be scrollable`).toEqual([]);
     });

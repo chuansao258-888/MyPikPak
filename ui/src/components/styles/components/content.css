@@ -279,6 +279,34 @@
   background: var(--color-accent-tint);
 }
 
+/* TOP-R1 / TOP-PR-6 (DESIGN-PREF-44): the title row's trailing group keeps the order
+   tools → actions → selection summary, the summary always last. Action buttons share
+   the summary's 36 px height and pill radius; buttons gap 8 px, summary gap 12 px. */
+.mp-header-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.mp-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-header-action {
+  height: var(--pinned-title-row-height, 36px);
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  gap: 6px;
+}
+
+.mp-header-action svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* Breadcrumbs & overflow popover menu */
 .mp-breadcrumb-row {
   position: relative;

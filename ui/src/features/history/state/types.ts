@@ -73,6 +73,11 @@ export interface HistoryPort {
     token: string;
     expectedSessionId: string;
   }): Promise<HistoryClearResult>;
+  /** TOP-R7: token-less delete of the selected rows (file ids; every event of a file). */
+  deleteEntries?(input: {
+    entryIds: string[];
+    expectedSessionId: string;
+  }): Promise<HistoryClearResult>;
   getView?(input: { expectedSessionId: string }): Promise<HistoryViewPreference>;
   setView?(input: {
     viewMode: HistoryViewMode;

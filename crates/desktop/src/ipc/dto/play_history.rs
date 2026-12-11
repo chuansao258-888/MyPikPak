@@ -165,6 +165,13 @@ pub struct PlayHistoryClearInputDto {
     pub expected_session_id: String,
 }
 
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlayHistoryDeleteInputDto {
+    pub entry_ids: Vec<String>,
+    pub expected_session_id: String,
+}
+
 #[derive(Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayHistoryClearResultDto {

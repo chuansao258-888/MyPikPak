@@ -4,6 +4,7 @@ import {
   Button,
   EmptyState,
   FileList,
+  HeaderActionButton,
   Icon,
   InlineNotice,
   SelectionActionBar,
@@ -154,18 +155,36 @@ export function TrashPage({
     <div ref={page} className="mp-page">
       <PageHeader
         title={zhCN.trash.title}
-        controls={<ViewToggle viewMode={state.viewMode} gridLabel={zhCN.files.gridViewLabel}
-          listLabel={zhCN.files.listViewLabel} onChange={handleChangeViewMode} />}
-        // BRW-B22b: page tools stay available in selection mode (refresh and 清空回收站);
-        // the summary joins the header row instead of replacing them.
-        rightSlot={<>{state.selectedIds.length > 0 ? <SelectionSummary count={state.selectedIds.length}
-          text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
-          onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} /> : null}{canList ? <TrashHeaderTools
-            countText="" refreshLabel={zhCN.trash.refreshLabel}
+        // TOP-R1: tools (view toggle, refresh) first; the trailing group keeps
+        // actions → selection summary, the summary last (DESIGN-PREF-44).
+        controls={<><ViewToggle viewMode={state.viewMode} gridLabel={zhCN.files.gridViewLabel}
+          listLabel={zhCN.files.listViewLabel} onChange={handleChangeViewMode} />
+          {canList ? <TrashHeaderTools countText="" refreshLabel={zhCN.trash.refreshLabel}
             refreshDisabled={state.inFlight !== null}
-            emptyLabel={zhCN.trash.emptyTrashLabel} emptyDisabled={!canEmptyNow} onRefresh={handleRefresh}
-            onEmpty={canEmpty ? (origin) => startEmpty(origin) : undefined}
-          /> : null}</>}
+            emptyLabel="" onRefresh={handleRefresh} /> : null}</>}
+        rightSlot={<>
+          <div className="mp-header-end">
+            {/* TOP-R2b: selecting never removes a page-level button — 清空回收站 stays;
+                the selection actions are appended after it (supersedes TOP-PR-1). */}
+            {canList && canEmpty ? <div className="mp-header-actions"><HeaderActionButton
+              disabled={!canEmptyNow}
+              onClick={(event) => startEmpty(event.currentTarget as HTMLElement)}
+            >{zhCN.trash.emptyTrashLabel}</HeaderActionButton></div> : null}
+            {state.selectedIds.length > 0 ? <div className="mp-header-actions">
+              {canRestore ? <HeaderActionButton onClick={() => runRestore(state.selectedIds, null)}>
+                <Icon name="restore" size={14} />
+                <span>{zhCN.trash.restoreLabel}</span>
+              </HeaderActionButton> : null}
+              {canDelete ? <HeaderActionButton tone="danger" onClick={() => startPermanentDelete(state.selectedIds, document.activeElement as HTMLElement)}>
+                <Icon name="trash" size={14} />
+                <span>{zhCN.trash.deletePermanentlyLabel}</span>
+              </HeaderActionButton> : null}
+            </div> : null}
+            <SelectionSummary count={state.selectedIds.length}
+              text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+              onClear={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />
+          </div>
+        </>}
       />
 
       {canList ? (

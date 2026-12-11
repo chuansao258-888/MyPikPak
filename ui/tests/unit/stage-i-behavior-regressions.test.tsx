@@ -183,7 +183,10 @@ describe("§2.7 App-owned trash undo", () => {
     fireEvent.click(screen.getByRole("button", { name: "回收站" }));
     const option = await screen.findByRole("option", { name: /旧文件/ });
     fireEvent.click(option);
-    fireEvent.click(screen.getByRole("button", { name: "恢复" }));
+    // TOP-R2: the trash title-row selection action (also present in the capsule).
+    const trashRow = Array.from(document.querySelectorAll<HTMLElement>(".mp-content-title-row, .mp-content-title-row--pinned"))
+      .find((row) => row.querySelector(".mp-selection-header"));
+    fireEvent.click(within(trashRow!).getByRole("button", { name: "恢复" }));
     expect(await screen.findByText("已恢复 1 项")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "撤销" })).toBeNull();
     expect(restore).toHaveBeenCalledTimes(1);
@@ -209,7 +212,10 @@ describe("§2.7 App-owned trash undo", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "回收站" }));
     fireEvent.click(await screen.findByRole("option", { name: /旧文件/ }));
-    fireEvent.click(screen.getByRole("button", { name: "恢复" }));
+    // TOP-R2: the trash title-row selection action (also present in the capsule).
+    const trashRow = Array.from(document.querySelectorAll<HTMLElement>(".mp-content-title-row, .mp-content-title-row--pinned"))
+      .find((row) => row.querySelector(".mp-selection-header"));
+    fireEvent.click(within(trashRow!).getByRole("button", { name: "恢复" }));
     expect(await screen.findByText("已恢复 1 项")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "全部文件" }));
     expect(await screen.findByText("doc")).toBeInTheDocument();

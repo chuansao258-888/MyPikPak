@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, HeaderActionButton, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
@@ -61,6 +61,8 @@ export function TransfersPage({
   const upload = queueKind === "upload";
   const canRun = upload ? canUpload : canDownload;
   const uploadLabels = zhCN.uploads;
+  // TOP-R4: the same name in the title button, the capsule and the row menu.
+  const deleteLabel = upload ? uploadLabels.remove : zhCN.transfers.remove;
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
   const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
@@ -86,7 +88,7 @@ export function TransfersPage({
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
   const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
   const selectionActions: SelectionAction[][] = [[{
-    id: "delete", icon: <Icon name="trash" />, label: upload ? uploadLabels.remove : zhCN.transfers.deleteSelected,
+    id: "delete", icon: <Icon name="trash" />, label: deleteLabel,
     tone: "danger", onSelect: () => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement }),
   }]];
 
@@ -154,17 +156,6 @@ export function TransfersPage({
   };
 
   const handleClearKey = useBlankClickClear(page, () => updateTransfers((prev) => ({ ...prev, selectedIds: [] })));
-  const selectionSummary = state.selectedIds.length > 0 ? (
-    <SelectionSummary count={state.selectedIds.length}
-      text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
-      onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))}
-      selectAll={{
-        checked: allVisibleSelected,
-        label: zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected),
-        onToggle: () => updateTransfers((prev) => toggleSelectAllVisible(prev)),
-        disabled: visible.length === 0,
-      }} />
-  ) : null;
   const filterChips = (
     <FilterChips ariaLabel={zhCN.transfers.filterGroupLabel}>
       {(["active", "completed", ...(upload ? ["failed" as const] : [])] as const).map((filter) => (
@@ -176,24 +167,51 @@ export function TransfersPage({
       ))}
     </FilterChips>
   );
-  const headerActions = (
-    <div className="mp-transfers-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
-      <Button variant="secondary" size="sm" disabled={visible.length === 0}
-        onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
-        {zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}
-      </Button>
-      <Button variant="secondary" size="sm" disabled={pauseCandidates.length === 0}
+  // TOP-R2b: selecting never removes a page-level button — 全选 / 全部暂停 / 全部继续
+  // and the queue segmented control stay visible; the selection delete action and the
+  // standard summary (no select-all toggle) are appended after them. Measured on the
+  // worst case (upload queue, segmented control, 取消全选 selected) the full-label row
+  // fits one line at 980, so no icon-only collapse is needed.
+  const pageActions = (
+    <HeaderActionButton disabled={visible.length === 0}
+      onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
+      <span>{zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}</span>
+    </HeaderActionButton>
+  );
+  const pauseResumeActions = (
+    <>
+      <HeaderActionButton disabled={pauseCandidates.length === 0}
         onClick={() => runControl(pauseCandidates.map((task) => task.transferId), "pause")}>
         <Icon name="pause" size={14} />
         <span>{zhCN.transfers.pauseAll}</span>
-      </Button>
+      </HeaderActionButton>
       {canRun ? (
-        <Button variant="secondary" size="sm" disabled={resumeCandidates.length === 0}
+        <HeaderActionButton disabled={resumeCandidates.length === 0}
           onClick={() => runControl(resumeCandidates.map((task) => task.transferId), "resume")}>
           <Icon name="play" size={14} />
           <span>{zhCN.transfers.resumeAll}</span>
-        </Button>
+        </HeaderActionButton>
       ) : null}
+    </>
+  );
+  const headerEnd = (
+    <div className="mp-header-end">
+      <div className="mp-header-actions" role="group" aria-label={zhCN.transfers.collectionAriaLabel}>
+        {pageActions}
+        {pauseResumeActions}
+      </div>
+      {state.selectedIds.length > 0 ? (
+        <div className="mp-header-actions">
+          <HeaderActionButton tone="danger"
+            onClick={() => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement })}>
+            <Icon name="trash" size={14} />
+            <span>{deleteLabel}</span>
+          </HeaderActionButton>
+        </div>
+      ) : null}
+      <SelectionSummary count={state.selectedIds.length}
+        text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+        onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} />
     </div>
   );
   return (
@@ -209,12 +227,12 @@ export function TransfersPage({
               { value: "upload", label: uploadLabels.title },
             ]} />
         ) : undefined}
-        rightSlot={state.selectedIds.length > 0 ? undefined : headerActions}
+        rightSlot={headerEnd}
       />
       <SelectionActionBar open={state.selectedIds.length > 0} groups={selectionActions} />
 
       <div className="mp-page-canvas">
-      <div className="mp-transfers-filter-row">{filterChips}{selectionSummary}</div>
+      <div className="mp-transfers-filter-row">{filterChips}</div>
 
       {notice ? (
         <InlineNotice tone={notice.tone} message={notice.message}

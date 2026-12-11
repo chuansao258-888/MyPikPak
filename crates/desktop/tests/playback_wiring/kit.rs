@@ -209,8 +209,13 @@ pub async fn build_playback_app_with_media(
     Arc<RecordingViewerWindows>,
     tempfile::TempDir,
 ) {
-    build_playback_app_with_remote_on(media_override, None, Arc::new(FakePlayback::new(scenario)))
-        .await
+    build_playback_app_with_remote_on(
+        media_override,
+        None,
+        Arc::new(FakePlayback::new(scenario)),
+        None,
+    )
+    .await
 }
 
 /// Same assembly, with the playback remote port replaced. `remote_for` receives
@@ -229,7 +234,24 @@ pub async fn build_playback_app_with_remote(
 ) {
     let fake = Arc::new(FakePlayback::new(scenario));
     let remote = remote_for(fake.clone());
-    build_playback_app_with_remote_on(None, Some(remote), fake).await
+    build_playback_app_with_remote_on(None, Some(remote), fake, None).await
+}
+
+/// Same assembly with the history remote replaced (TOP-1: the delete tests count
+/// the scan / batch / refresh traffic of `play_history_delete`).
+pub async fn build_playback_app_with_history_remote(
+    scenario: PlaybackScenario,
+    history_override: Option<Arc<dyn mypikpak_core::playback::PlayHistoryRemote>>,
+) -> (
+    tauri::App<MockRuntime>,
+    Frames,
+    String,
+    Arc<FakePlayback>,
+    Arc<RecordingViewerWindows>,
+    tempfile::TempDir,
+) {
+    let fake = Arc::new(FakePlayback::new(scenario));
+    build_playback_app_with_remote_on(None, None, fake, history_override).await
 }
 
 #[allow(clippy::type_complexity)]
@@ -237,6 +259,7 @@ async fn build_playback_app_with_remote_on(
     media_override: Option<Arc<dyn MediaContent>>,
     remote_override: Option<Arc<dyn PlaybackRemote>>,
     fake_pb: Arc<FakePlayback>,
+    history_override: Option<Arc<dyn mypikpak_core::playback::PlayHistoryRemote>>,
 ) -> (
     tauri::App<MockRuntime>,
     Frames,
@@ -258,7 +281,7 @@ async fn build_playback_app_with_remote_on(
         Some(Arc::new(FakeDrive::default())),
         PlaybackAssembly {
             remote: Some(remote_override.unwrap_or_else(|| fake_pb.clone())),
-            history_remote: Some(fake_pb.clone()), // HIST-SYNC: same as development/pikpak wiring
+            history_remote: Some(history_override.unwrap_or_else(|| fake_pb.clone())), // HIST-SYNC: same as development/pikpak wiring
             film_source: Some(fake_pb.clone()),
             controller: Some(fake_pb.clone()),
             controller_events: Some(restart_rx),

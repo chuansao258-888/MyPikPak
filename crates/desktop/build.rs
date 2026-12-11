@@ -155,6 +155,7 @@ fn main() {
             "play_history_list",
             "play_history_issue_clear_token",
             "play_history_clear",
+            "play_history_delete",
         ]),
     ))
     .expect("build desktop resources and command permissions");

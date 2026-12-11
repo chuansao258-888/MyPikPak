@@ -84,8 +84,11 @@ for (const width of [1440, 980]) {
       if (geom.firstRow) expect(overlaps(geom.summary, geom.firstRow)).toBe(false);
 
       // Page tools stay available in selection mode; the view toggle keeps its place.
+      // TOP-R2b (BRW-B22b restored): 清空回收站 stays while selected; selection actions are appended.
       await expect(page.getByRole("button", { name: "刷新" })).toBeVisible();
       await expect(page.getByRole("button", { name: "清空回收站", exact: true })).toBeVisible();
+      await expect(page.locator(".mp-content-title-row").getByRole("button", { name: "恢复", exact: true })).toBeVisible();
+      await expect(page.locator(".mp-content-title-row").getByRole("button", { name: "永久删除", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: view === "grid" ? "网格视图" : "列表视图" }))
         .toHaveAttribute("aria-pressed", "true");
 

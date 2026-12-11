@@ -7,8 +7,9 @@
 .mp-icon-button--overlay { color: #fff; background: rgb(0 0 0 / 28%); border-color: rgb(255 255 255 / 18%); }
 .mp-icon-button--overlay:hover:not(:disabled) { color: #fff; background: rgb(0 0 0 / 55%); }
 .mp-page-filters { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mp-btn--danger-tone { color: var(--color-danger); }
-.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
+/* TOP-PR-6: tone="danger" must stay red on secondary buttons — .mp-btn--secondary (shell.css)
+   re-declares the ink color, so the tone needs both classes to win the cascade. */
+.mp-btn.mp-btn--danger-tone, .mp-btn.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
 
 @media (prefers-reduced-motion: reduce) {
   .mp-icon-button { transition: none; }

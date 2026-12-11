@@ -9,7 +9,7 @@ async function signIn(page: Page, scenario = "normal", width = 1440) {
 }
 
 for (const width of [1440, 980]) {
-  test(`ux_04 transfers selection capsule sits in the filter row with a select-all switch at ${width}px`, async ({ page }) => {
+  test(`ux_04 transfers keeps page actions with the title-row delete, standard summary and the icon capsule at ${width}px`, async ({ page }) => {
     await signIn(page, "transfer-missing-file", width);
     await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "下载到 PC" }).click();
@@ -18,16 +18,33 @@ for (const width of [1440, 980]) {
     const task = page.getByRole("option", { name: /海边日记.mp4/ });
     await expect(task).toBeVisible();
     await task.click();
-    const bar = page.locator(".mp-selection-bar[data-open='true']");
-    const summary = page.locator(".mp-transfers-filter-row .mp-selection-header");
+    // TOP-R1/R2 (revises TRF-UI-02-R2): actions then summary, summary last, in the title row.
+    const titleRow = page.locator(".mp-content-title-row");
+    const summary = titleRow.locator(".mp-selection-header");
     await expect(summary.getByLabel("已选 1 项")).toBeVisible();
-    const selectAll = summary.getByRole("switch", { name: "取消全选" });
-    await expect(selectAll).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator(".mp-content-title-row .mp-selection-header")).toHaveCount(0);
-    await expect(bar.getByLabel("已选 1 项")).toHaveCount(0);
+    const topDelete = titleRow.getByRole("button", { name: "删除", exact: true });
+    await expect(topDelete).toBeVisible();
+    await expect(topDelete).toHaveClass(/mp-header-action/);
+    await expect(topDelete).toHaveClass(/mp-btn--danger-tone/);
+    // TOP-R2b: page-level actions stay while selected (the toggle renames to 取消全选);
+    // no select-all switch in the summary.
+    await expect(titleRow.getByRole("button", { name: "取消全选" })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "全部暂停" })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "全部继续" })).toBeVisible();
+    await expect(summary.getByRole("switch")).toHaveCount(0);
+    // TOP-R3: the same icon-only capsule as 全部文件 stays visible with the delete action.
+    const bar = page.locator(".mp-selection-bar[data-open='true']");
+    await expect(bar.getByRole("button", { name: "删除" })).toBeVisible();
+    await expect(bar.getByText("删除")).toHaveCount(0);
     await expect(bar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
-    await selectAll.click();
+    // The filter row no longer carries the selection capsule.
+    await expect(page.locator(".mp-transfers-filter-row .mp-selection-header")).toHaveCount(0);
+    // TOP-R2b: the page-level buttons never left; ⊖ only drops the selection delete.
+    await summary.getByRole("button", { name: "取消选择" }).click();
     await expect(page.locator(".mp-selection-header")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "全选" })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
+    await expect(page.locator(".mp-selection-bar[data-open='true']")).toHaveCount(0);
   });
 }
 

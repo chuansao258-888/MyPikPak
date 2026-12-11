@@ -1,6 +1,6 @@
-use std::time::Instant;
+use std::{collections::HashSet, time::Instant};
 
-use mypikpak_domain::playback::HistoryClearToken;
+use mypikpak_domain::playback::{HistoryClearToken, HistoryFilter};
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
@@ -9,16 +9,19 @@ use crate::{
         access,
         dto::{
             HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto,
-            PlayHistoryClearTokenDto, PlayHistoryIssueClearTokenInputDto, PlayHistoryListInputDto,
-            PlayHistoryListResultDto, PlayHistorySnapshotInputDto,
+            PlayHistoryClearTokenDto, PlayHistoryDeleteInputDto,
+            PlayHistoryIssueClearTokenInputDto, PlayHistoryListInputDto, PlayHistoryListResultDto,
+            PlayHistorySnapshotInputDto,
         },
         error::IpcError,
     },
     wiring::AppState,
 };
 
-fn snapshot_key(filter: mypikpak_domain::playback::HistoryFilter) -> &'static str {
-    use mypikpak_domain::playback::HistoryFilter;
+/// TOP-PR-8: one delete request covers at most this many file ids; more is `invalid_input`.
+const HISTORY_DELETE_MAX_ENTRIES: usize = 5_000;
+
+fn snapshot_key(filter: HistoryFilter) -> &'static str {
     match filter {
         HistoryFilter::All => "history:all",
         HistoryFilter::Resumable => "history:resumable",
@@ -34,6 +37,72 @@ fn snapshot_payload(page: &PlayHistoryListResultDto) -> Option<String> {
     serde_json::to_string(&safe).ok()
 }
 
+fn matches_history_filter(entry: &HistoryEntryDto, filter: HistoryFilter) -> bool {
+    match filter {
+        HistoryFilter::All => true,
+        HistoryFilter::Resumable => {
+            entry.available
+                && entry.play_seconds > 0
+                && (entry.play_seconds as u128 * 100) < (entry.play_duration as u128 * 99)
+        }
+        HistoryFilter::Unavailable => !entry.available,
+    }
+}
+
+async fn first_history_page(
+    state: &AppState,
+    expected_session_id: &str,
+) -> Result<(Vec<HistoryEntryDto>, Option<String>), mypikpak_domain::error::DomainError> {
+    let page = state
+        .play_history
+        .list_server_page(expected_session_id, None)
+        .await?;
+    Ok((
+        page.events
+            .into_iter()
+            .map(HistoryEntryDto::from_server)
+            .collect(),
+        page.next_page_token,
+    ))
+}
+
+/// TOP-1: one first-page read fills all three filter snapshots (shared by clear and delete,
+/// replacing the three repeated reads the old clear path made).
+async fn refresh_history_snapshots(
+    state: &AppState,
+    expected_session_id: &str,
+    events: &[HistoryEntryDto],
+    next_page_token: Option<&str>,
+) -> PlayHistoryListResultDto {
+    let mut refreshed = PlayHistoryListResultDto {
+        entries: Vec::new(),
+        next_cursor: None,
+        next_page_token: next_page_token.map(str::to_owned),
+    };
+    for filter in [
+        HistoryFilter::All,
+        HistoryFilter::Resumable,
+        HistoryFilter::Unavailable,
+    ] {
+        let dto = PlayHistoryListResultDto {
+            entries: events
+                .iter()
+                .filter(|entry| matches_history_filter(entry, filter))
+                .cloned()
+                .collect(),
+            next_cursor: None,
+            next_page_token: next_page_token.map(str::to_owned),
+        };
+        if filter == HistoryFilter::All {
+            refreshed = dto.clone();
+        }
+        if let Some(payload) = snapshot_payload(&dto) {
+            save_page_snapshot(state, expected_session_id, snapshot_key(filter), payload).await;
+        }
+    }
+    refreshed
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn play_history_list<R: Runtime>(
@@ -43,6 +112,7 @@ pub async fn play_history_list<R: Runtime>(
 ) -> Result<PlayHistoryListResultDto, IpcError> {
     access::require_window(window.label(), &["workspace"])?;
     let started = Instant::now();
+    let epoch_before_read = state.play_history.clear_epoch_value();
     let result = if state.play_history.has_remote() {
         state
             .play_history
@@ -53,19 +123,7 @@ pub async fn play_history_list<R: Runtime>(
                     .events
                     .into_iter()
                     .map(HistoryEntryDto::from_server)
-                    .filter(|entry| {
-                        use mypikpak_domain::playback::HistoryFilter;
-                        match input.filter {
-                            HistoryFilter::All => true,
-                            HistoryFilter::Resumable => {
-                                entry.available
-                                    && entry.play_seconds > 0
-                                    && (entry.play_seconds as u128 * 100)
-                                        < (entry.play_duration as u128 * 99)
-                            }
-                            HistoryFilter::Unavailable => !entry.available,
-                        }
-                    })
+                    .filter(|entry| matches_history_filter(entry, input.filter))
                     .collect();
                 PlayHistoryListResultDto {
                     entries,
@@ -81,8 +139,12 @@ pub async fn play_history_list<R: Runtime>(
         ))
     };
     state.diag_report("play_history_list", started, &result);
+    // TOP-PR-4: a delete/clear that landed while this page was in flight makes the read
+    // stale; saving it would resurrect removed rows in the snapshot, so skip the write.
+    let epoch_stale = epoch_before_read != state.play_history.clear_epoch_value();
     if input.after.is_none()
         && input.page_token.is_none()
+        && !epoch_stale
         && let Ok(page) = &result
         && let Some(payload) = snapshot_payload(page)
     {
@@ -158,68 +220,23 @@ pub async fn play_history_clear<R: Runtime>(
             .await
         {
             Ok((_, history_clear_epoch)) => {
-                let mut refreshed = None;
-                for filter in [
-                    mypikpak_domain::playback::HistoryFilter::All,
-                    mypikpak_domain::playback::HistoryFilter::Resumable,
-                    mypikpak_domain::playback::HistoryFilter::Unavailable,
-                ] {
-                    match state
-                        .play_history
-                        .list_server_page(&input.expected_session_id, None)
-                        .await
-                    {
-                        Ok(page) => {
-                            let entries = page
-                                .events
-                                .into_iter()
-                                .map(HistoryEntryDto::from_server)
-                                .filter(|entry| match filter {
-                                    mypikpak_domain::playback::HistoryFilter::All => true,
-                                    mypikpak_domain::playback::HistoryFilter::Resumable => {
-                                        entry.available
-                                            && entry.play_seconds > 0
-                                            && (entry.play_seconds as u128 * 100)
-                                                < (entry.play_duration as u128 * 99)
-                                    }
-                                    mypikpak_domain::playback::HistoryFilter::Unavailable => {
-                                        !entry.available
-                                    }
-                                })
-                                .collect::<Vec<_>>();
-                            let dto = PlayHistoryListResultDto {
-                                entries,
-                                next_cursor: None,
-                                next_page_token: page.next_page_token,
-                            };
-                            if filter == mypikpak_domain::playback::HistoryFilter::All {
-                                refreshed = Some(dto.clone());
-                            }
-                            if let Some(payload) = snapshot_payload(&dto) {
-                                save_page_snapshot(
-                                    state.inner(),
-                                    &input.expected_session_id,
-                                    snapshot_key(filter),
-                                    payload,
-                                )
-                                .await;
-                            }
-                        }
-                        Err(error) => return Err(IpcError::playback(error, "play_history_clear")),
-                    }
-                }
-                refreshed
-                    .map(|page| PlayHistoryClearResultDto {
-                        entries: page.entries,
-                        next_page_token: page.next_page_token,
-                        history_clear_epoch,
-                    })
-                    .ok_or_else(|| {
-                        IpcError::playback(
-                            mypikpak_domain::error::DomainError::StorageFailed,
-                            "play_history_clear",
+                match first_history_page(state.inner(), &input.expected_session_id).await {
+                    Ok((events, next_page_token)) => {
+                        let all = refresh_history_snapshots(
+                            state.inner(),
+                            &input.expected_session_id,
+                            &events,
+                            next_page_token.as_deref(),
                         )
-                    })
+                        .await;
+                        Ok(PlayHistoryClearResultDto {
+                            entries: all.entries,
+                            next_page_token: all.next_page_token,
+                            history_clear_epoch,
+                        })
+                    }
+                    Err(error) => Err(IpcError::playback(error, "play_history_clear")),
+                }
             }
             Err(error) => Err(IpcError::playback(error, "play_history_clear")),
         }
@@ -230,5 +247,88 @@ pub async fn play_history_clear<R: Runtime>(
         ))
     };
     state.diag_report("play_history_clear", started, &result);
+    result
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn play_history_delete<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: PlayHistoryDeleteInputDto,
+) -> Result<PlayHistoryClearResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    let invalid = || {
+        IpcError::playback(
+            mypikpak_domain::error::DomainError::InvalidInput,
+            "play_history_delete",
+        )
+    };
+    let mut seen = HashSet::new();
+    let mut entry_ids = Vec::new();
+    let mut has_blank = false;
+    for id in input.entry_ids {
+        if id.trim().is_empty() {
+            has_blank = true;
+            continue;
+        }
+        if seen.insert(id.clone()) {
+            entry_ids.push(id);
+        }
+    }
+    let result =
+        if has_blank || entry_ids.is_empty() || entry_ids.len() > HISTORY_DELETE_MAX_ENTRIES {
+            Err(invalid())
+        } else if !state.play_history.has_remote() {
+            // TOP-PR-12: same gate and diagnostics as list / clear.
+            Err(IpcError::playback(
+                mypikpak_domain::error::DomainError::UnsupportedCapability,
+                "play_history_delete",
+            ))
+        } else {
+            match state
+                .play_history
+                .delete_server_entries(&input.expected_session_id, &entry_ids)
+                .await
+            {
+                Ok((_, history_clear_epoch)) => {
+                    match first_history_page(state.inner(), &input.expected_session_id).await {
+                        Ok((events, next_page_token)) => {
+                            let all = refresh_history_snapshots(
+                                state.inner(),
+                                &input.expected_session_id,
+                                &events,
+                                next_page_token.as_deref(),
+                            )
+                            .await;
+                            Ok(PlayHistoryClearResultDto {
+                                entries: all.entries,
+                                next_page_token: all.next_page_token,
+                                history_clear_epoch,
+                            })
+                        }
+                        Err(error) => Err(IpcError::playback(error, "play_history_delete")),
+                    }
+                }
+                Err(error) => {
+                    // TOP-PR-5: a batch failed → stop, still try one best-effort refresh so the
+                    // snapshots match the server, then report the failure.
+                    if let Ok((events, next_page_token)) =
+                        first_history_page(state.inner(), &input.expected_session_id).await
+                    {
+                        refresh_history_snapshots(
+                            state.inner(),
+                            &input.expected_session_id,
+                            &events,
+                            next_page_token.as_deref(),
+                        )
+                        .await;
+                    }
+                    Err(IpcError::playback(error, "play_history_delete"))
+                }
+            }
+        };
+    state.diag_report("play_history_delete", started, &result);
     result
 }

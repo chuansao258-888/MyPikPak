@@ -54,7 +54,7 @@ test("history keeps rows, scroll position and hides controls from role queries w
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   // Hidden kept-alive controls must not be reachable by role queries.
   await expect(page.getByRole("heading", { name: "播放历史", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "清除播放历史" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "清除播放历史", exact: true })).toHaveCount(0);
 
   await page.getByRole("navigation").getByRole("button", { name: "播放历史", exact: true }).click();
   await expect(page.getByText("展览记录.mp4")).toBeVisible();

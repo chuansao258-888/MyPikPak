@@ -23,6 +23,9 @@ mod window_fit_and_opener;
 #[path = "playback_wiring/history_and_safety.rs"]
 mod history_and_safety;
 
+#[path = "playback_wiring/history_delete.rs"]
+mod history_delete;
+
 #[path = "playback_wiring/development_assembly.rs"]
 mod development_assembly;
 

@@ -7,8 +7,10 @@ All play history commands are restricted to `workspace` and fenced by `expectedS
 | `play_history_list` | `{ filter, pageToken?, expectedSessionId }` | `{ entries, nextPageToken }` |
 | `play_history_issue_clear_token` | `{ scope, expectedSessionId }` | `{ token, scope, affectedCount }` |
 | `play_history_clear` | `{ scope, token, expectedSessionId }` | `{ entries, historyClearEpoch }` |
+| `play_history_delete` | `{ entryIds, expectedSessionId }` | `{ entries, nextPageToken, historyClearEpoch }` |
 
 - `play_history_issue_clear_token` binds a single-use random token to `(sessionId, account, scope)` and returns `affectedCount` for confirmation UI.
+- `play_history_delete` (TOP-1, 2026-12-11) needs no token: the UI confirms with the selected row count. `entryIds` are file ids (1..5 000, non-empty, de-duplicated; otherwise `invalid_input`). The server path scans the account's TYPE_PLAY events once, collects every event of those files, deletes them through EVT-03 `ids` in batches of 100, marks matching playback sessions stale, increments the server-history epoch, reads the first page once and rewrites the three filter snapshots from it. A batch failure stops further batches; the command still tries one refresh and returns the error. Without a remote it returns `unsupported_capability`.
 - `play_history_clear` consumes the token once; replay, scope mismatch, or session mismatch returns `confirmation_invalidated` with zero deletions. The local-only compatibility path increments the SQLite history epoch; the server path increments the in-memory server-history epoch and invalidates matching playback sessions.
 
 ## Server TYPE_PLAY contract (HS-01..HS-07)

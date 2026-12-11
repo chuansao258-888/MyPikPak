@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { parsePortError } from "../../../domain/portError";
+import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
 import { zhCN } from "../../../locales/zh-CN";
 import type {
   HistoryClearScope,
@@ -21,6 +22,16 @@ export interface ClearConfirmState {
   notice: string | null;
   origin: HTMLElement | null;
 }
+
+/** TOP-PR-7: token-free confirm state for the selected-rows delete. */
+export interface DeleteConfirmState {
+  entryIds: string[];
+  submitting: boolean;
+  origin: HTMLElement | null;
+}
+
+/// TOP-PR-8: the backend rejects more than 5 000 file ids per request.
+export const HISTORY_DELETE_MAX_ENTRIES = 5_000;
 
 export interface UseHistoryOptions {
   port: HistoryPort;
@@ -78,6 +89,13 @@ export function useHistory({
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<HistoryPortError | null>(null);
   const [confirm, setConfirm] = useState<ClearConfirmState | null>(null);
+  const [selection, setSelection] = useState<ListSelection>({ selectedIds: [], anchorId: null });
+  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const entryIdsRef = useRef<string[]>([]);
+  const selectionRef = useRef<ListSelection>(selection);
+  selectionRef.current = selection;
+  const deleteSeqRef = useRef(0);
   const [nextCursor, setNextCursor] = useState<HistoryListResult["nextCursor"]>(null);
   const [nextPageToken, setNextPageToken] = useState<HistoryListResult["nextPageToken"]>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -260,6 +278,10 @@ export function useHistory({
     setViewMode("list");
     setError(null);
     setConfirm(null);
+    setSelection({ selectedIds: [], anchorId: null });
+    setDeleteConfirm(null);
+    setDeleteError(null);
+    deleteSeqRef.current += 1;
     if (activeRef.current) {
       pendingInitialLoadRef.current = false;
       void loadList("all", sessionId, true);
@@ -292,6 +314,7 @@ export function useHistory({
       const prevFilter = filter;
       const reqSessionId = activeSessionIdRef.current;
       setFilter(nextFilter);
+      setSelection({ selectedIds: [], anchorId: null });
       void loadList(nextFilter, reqSessionId, false);
       if (portRef.current.setView) {
         void portRef.current
@@ -492,6 +515,73 @@ export function useHistory({
     }
   }, [confirm, onPublishFeedback, onSessionChanged, requestClearToken]);
 
+  // TOP-R5: the standard selection model over the loaded row order.
+  useEffect(() => {
+    entryIdsRef.current = entries.map((entry) => entry.entryId);
+    const ids = new Set(entryIdsRef.current);
+    setSelection((prev) => {
+      const kept = prev.selectedIds.filter((id) => ids.has(id));
+      const anchorKept = prev.anchorId !== null && ids.has(prev.anchorId);
+      if (kept.length === prev.selectedIds.length && anchorKept === (prev.anchorId !== null)) {
+        return prev;
+      }
+      return { selectedIds: kept, anchorId: anchorKept ? prev.anchorId : null };
+    });
+  }, [entries]);
+
+  const selectHistoryEntry = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
+    setSelection((prev) => selectInList(entryIdsRef.current, prev, entryId, modifiers));
+  }, []);
+
+  const clearHistorySelection = useCallback(() => {
+    setSelection({ selectedIds: [], anchorId: null });
+  }, []);
+
+  const openDeleteConfirm = useCallback((origin: HTMLElement | null) => {
+    const ids = selectionRef.current.selectedIds;
+    if (ids.length === 0 || ids.length > HISTORY_DELETE_MAX_ENTRIES) return;
+    setDeleteError(null);
+    setDeleteConfirm({ entryIds: [...ids], submitting: false, origin });
+  }, []);
+
+  const cancelDeleteConfirm = useCallback(() => {
+    deleteSeqRef.current += 1;
+    setDeleteConfirm(null);
+  }, []);
+
+  const submitDeleteConfirm = useCallback(async () => {
+    const pending = deleteConfirm;
+    const port = portRef.current;
+    const deleteEntries = port.deleteEntries?.bind(port);
+    if (!pending || pending.submitting || !deleteEntries) return;
+    const reqSessionId = activeSessionIdRef.current;
+    const seq = ++deleteSeqRef.current;
+    const ids = new Set(pending.entryIds);
+    setDeleteConfirm((prev) => (prev ? { ...prev, submitting: true } : prev));
+    try {
+      await deleteEntries({ entryIds: [...ids], expectedSessionId: reqSessionId });
+      if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
+      setEntries((prev) => prev.filter((entry) => !ids.has(entry.entryId)));
+      setSelection({ selectedIds: [], anchorId: null });
+      setDeleteConfirm(null);
+      onPublishFeedback?.(zhCN.history.deleteSuccess(ids.size), "check");
+    } catch (err) {
+      if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
+      const parsed = normalizeHistoryError(err);
+      setDeleteConfirm(null);
+      setDeleteError(zhCN.history.deleteFailedNotice);
+      // TOP-PR-5: only a failure before the first batch (validation, wrong session)
+      // keeps the selection; otherwise the refreshed result wins.
+      if (parsed.code === "session_changed" || parsed.code === "stale_session") {
+        onSessionChangedRef.current?.(parsed, reqSessionId);
+        return;
+      }
+      if (parsed.code === "invalid_input") return;
+      setSelection({ selectedIds: [], anchorId: null });
+      void loadList(filterRef.current, reqSessionId, false, { silent: true });
+    }
+  }, [deleteConfirm, onPublishFeedback]);
+
   return {
     entries: ownerSessionId === sessionId ? entries : [],
     filter,
@@ -508,6 +598,15 @@ export function useHistory({
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,
+    selectedIds: selection.selectedIds,
+    selectHistoryEntry,
+    clearHistorySelection,
+    deleteConfirm,
+    openDeleteConfirm,
+    cancelDeleteConfirm,
+    submitDeleteConfirm,
+    deleteError,
+    dismissDeleteError: () => setDeleteError(null),
   };
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { FilterChips } from "../../components/FilterChips";
-import { BatchResultNotice, Button, Dialog, EmptyState, Icon, InlineNotice, PageHeader, SelectionActionBar, SelectionCircle, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
+import { BatchResultNotice, Button, Dialog, EmptyState, HeaderActionButton, Icon, InlineNotice, PageHeader, SelectionActionBar, SelectionCircle, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
@@ -281,8 +281,23 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       controls={<IconButton size="md" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" size={15} />
       </IconButton>}
-      rightSlot={<SelectionSummary count={selection.selectedIds.length} text={zhCN.files.selectionCountText(selection.selectedIds.length)}
-        clearLabel={zhCN.bubble.clearSelection} onClear={clearSelection} />} />
+      // TOP-R1: tools → actions → summary, the summary last (DESIGN-PREF-44).
+      rightSlot={<div className="mp-header-end">
+        {selection.selectedIds.length > 0 ? <div className="mp-header-actions">
+          <HeaderActionButton disabled={pending || !port.get} onClick={() => void batchCopy()}>
+            <Icon name="copy" size={14} />
+            <span>复制链接</span>
+          </HeaderActionButton>
+          <HeaderActionButton tone="danger"
+            disabled={pending || !canRevoke || !selectedRecords.some((record) => record.status === "active")}
+            onClick={() => void issue(selectedRecords)}>
+            <Icon name="unlink" size={14} />
+            <span>取消分享</span>
+          </HeaderActionButton>
+        </div> : null}
+        <SelectionSummary count={selection.selectedIds.length} text={zhCN.files.selectionCountText(selection.selectedIds.length)}
+          clearLabel={zhCN.bubble.clearSelection} onClear={clearSelection} />
+      </div>} />
     <div className="mp-page-canvas">
     <FilterChips ariaLabel="分享状态筛选">
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"

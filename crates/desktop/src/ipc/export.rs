@@ -163,6 +163,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::play_history::play_history_snapshot::<tauri::Wry>,
             crate::commands::play_history::play_history_issue_clear_token::<tauri::Wry>,
             crate::commands::play_history::play_history_clear::<tauri::Wry>,
+            crate::commands::play_history::play_history_delete::<tauri::Wry>,
         ])
         .typ::<IpcError>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()

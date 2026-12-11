@@ -349,3 +349,105 @@ async fn vwr_b19_history_clear_purges_subtitle_choices_for_the_account() {
         );
     }
 }
+
+fn file_event(event_id: &str, file_id: &str, position: u64, duration: u64) -> ServerPlayEvent {
+    ServerPlayEvent {
+        event_id: event_id.into(),
+        file_id: file_id.into(),
+        entry: Some(entry(file_id, MediaCategory::Video, Some("root"))),
+        play_seconds: position,
+        play_duration: duration,
+        updated_time: "2026-12-06T00:00:00Z".into(),
+        thumbnail: None,
+        unavailable: false,
+    }
+}
+
+/// TOP-PR-3: deleting a row removes every server event of that file, so an older
+/// play event cannot resurrect it after the refresh.
+#[tokio::test]
+async fn play_history_delete_removes_all_events_of_a_file() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().extend([
+        file_event("ev-1a", "v1", 3, 100),
+        file_event("ev-1b", "v1", 40, 100),
+        file_event("ev-2", "v2", 5, 100),
+    ]);
+    let (harness, history, _) = service(remote.clone()).await;
+    let (deleted, epoch) = tokio::time::timeout(
+        Duration::from_secs(5),
+        history.delete_server_entries(&harness.session_id, &["v1".to_owned()]),
+    )
+    .await
+    .expect("bounded delete")
+    .expect("delete");
+    assert_eq!(deleted, 2);
+    assert_eq!(epoch, 1);
+    let remaining = remote.0.events.lock().unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].file_id, "v2");
+    assert_eq!(remaining[0].event_id, "ev-2");
+}
+
+/// TOP-PR-9: like the clear path, deleting records marks the matching live playback
+/// sessions stale so their progress reports cannot resurrect the rows.
+#[tokio::test]
+async fn play_history_delete_marks_live_sessions_stale() {
+    let remote = Remote::default();
+    remote.0.events.lock().unwrap().extend([
+        file_event("ev-1", "v1", 10, 100),
+        file_event("ev-2", "v2", 10, 100),
+    ]);
+    let (harness, history, _) = service(remote.clone()).await;
+    let deleted_key = mypikpak_domain::playback::SessionKey {
+        playback_id: mypikpak_domain::playback::PlaybackId("pb-1".into()),
+        window_label: mypikpak_domain::playback::WindowLabel("viewer-1".into()),
+        generation: 1,
+    };
+    let kept_key = mypikpak_domain::playback::SessionKey {
+        playback_id: mypikpak_domain::playback::PlaybackId("pb-2".into()),
+        window_label: mypikpak_domain::playback::WindowLabel("viewer-2".into()),
+        generation: 1,
+    };
+    history
+        .begin_session(deleted_key.clone(), "account-a", "v1")
+        .expect("begin v1");
+    history
+        .begin_session(kept_key.clone(), "account-a", "v2")
+        .expect("begin v2");
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        history.delete_server_entries(&harness.session_id, &["v1".to_owned()]),
+    )
+    .await
+    .expect("bounded delete")
+    .expect("delete");
+    // Stale sessions report nothing; the untouched session still reports.
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        history.report_server_progress(
+            &deleted_key,
+            MediaCategory::Video,
+            20_000,
+            60_000,
+            mypikpak_domain::playback::ProgressReason::Pause,
+        ),
+    )
+    .await
+    .expect("bounded stale report");
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        history.report_server_progress(
+            &kept_key,
+            MediaCategory::Video,
+            25_000,
+            60_000,
+            mypikpak_domain::playback::ProgressReason::Pause,
+        ),
+    )
+    .await
+    .expect("bounded report");
+    let reports = remote.0.report_calls.lock().unwrap();
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].0, "v2");
+}

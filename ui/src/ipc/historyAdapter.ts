@@ -111,6 +111,15 @@ export function createHistoryAdapter(capabilities: CapabilitySnapshotDto): {
         historyClearEpoch: res.historyClearEpoch,
       };
     },
+    async deleteEntries({ entryIds, expectedSessionId }) {
+      const res = await callIpc(() =>
+        commands.playHistoryDelete({ entryIds, expectedSessionId }),
+      );
+      return {
+        entries: res.entries.map(mapHistoryEntry),
+        historyClearEpoch: res.historyClearEpoch,
+      };
+    },
     async getView({ expectedSessionId }): Promise<HistoryViewPreference> {
       const snapshot = await callIpc(() =>
         commands.settingsGet({ expectedSessionId }),

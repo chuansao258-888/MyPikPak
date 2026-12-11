@@ -6,7 +6,6 @@ export const transfers = {
   collectionAriaLabel: "下载任务列表",
   pauseAll: "全部暂停",
   resumeAll: "全部继续",
-  deleteSelected: "删除所选",
   selectionCountText: (count: number) => `已选 ${count} 项`,
   toggleAllSelectionLabel: (allSelected: boolean) => (allSelected ? "取消全选" : "全选"),
   state: {

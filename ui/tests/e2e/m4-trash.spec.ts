@@ -3,21 +3,35 @@ import { openM4, trashNav } from "./m4-helpers";
 import { expectDialogCentred } from "./helpers/dialog";
 
 for (const width of [1440, 980]) {
-  test(`ux_04 trash icon bar, header summary, and deliberate empty action at ${width}px`, async ({ page }) => {
+  test(`ux_04 trash title row: tools, page + selection actions, then summary last; icon capsule; 清空 stays while selected at ${width}px`, async ({ page }) => {
     await openM4(page);
     await page.setViewportSize({ width, height: width === 980 ? 700 : 900 });
     await trashNav(page).click();
     const first = page.getByRole("option").first();
     await expect(first).toBeVisible();
     await first.click();
+    const titleRow = page.locator(".mp-content-title-row");
     const bar = page.locator(".mp-selection-bar[data-open='true']");
-    const summary = page.locator(".mp-selection-header");
+    const summary = titleRow.locator(".mp-selection-header");
+    // TOP-R1: the summary sits in the title row, last (rightmost).
     await expect(summary.getByLabel("已选 1 项")).toBeVisible();
     await expect(summary.getByRole("button", { name: "取消选择" })).toBeVisible();
+    // TOP-R2b: the selection actions are appended; 清空回收站 and refresh stay visible.
+    await expect(titleRow.getByRole("button", { name: "恢复", exact: true })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "永久删除", exact: true })).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "永久删除" })).toHaveClass(/mp-btn--danger-tone/);
+    await expect(page.getByRole("button", { name: "刷新" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "清空回收站", exact: true })).toBeVisible();
+    // TOP-R3: the capsule matches 全部文件 (icon-only, same labels).
     await expect(bar.getByLabel("已选 1 项")).toHaveCount(0);
     await expect(bar.locator("button:not(.mp-icon-button)")).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "恢复" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "永久删除" })).toBeVisible();
+    // TOP-R2b: 清空回收站 never left; ⊖ only drops the appended selection actions.
     await summary.getByRole("button", { name: "取消选择" }).click();
     const empty = page.getByRole("button", { name: "清空回收站", exact: true });
+    await expect(empty).toBeVisible();
+    await expect(titleRow.getByRole("button", { name: "恢复", exact: true })).toHaveCount(0);
     await expect(empty).toHaveClass(/mp-btn--secondary/);
     await expect(empty).not.toHaveClass(/danger/);
   });

@@ -64,8 +64,8 @@ pub use duplicates::{
 };
 pub use play_history::{
     HistoryCursorDto, HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto,
-    PlayHistoryClearTokenDto, PlayHistoryIssueClearTokenInputDto, PlayHistoryListInputDto,
-    PlayHistoryListResultDto, PlayHistorySnapshotInputDto,
+    PlayHistoryClearTokenDto, PlayHistoryDeleteInputDto, PlayHistoryIssueClearTokenInputDto,
+    PlayHistoryListInputDto, PlayHistoryListResultDto, PlayHistorySnapshotInputDto,
 };
 pub use playback::{
     HostActionRouteDto, MediaHandleUrlDto, MediaOpenDefaultAppInputDto,

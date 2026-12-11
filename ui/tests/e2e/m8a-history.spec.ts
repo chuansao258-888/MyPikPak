@@ -35,7 +35,7 @@ test("HIST-UX grouped list, row actions, clear confirmation, and empty state at 
   expect(videoRowsOnly).toBe(true);
   await page.screenshot({ path: "dist/screenshots/history-list.png" });
 
-  await page.getByRole("button", { name: "清除播放历史…" }).click();
+  await page.getByRole("button", { name: "清除播放历史", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "清除播放历史？" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/此操作会同步清除 PikPak 播放历史，不影响云盘文件。/)).toBeVisible();

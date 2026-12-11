@@ -5,11 +5,15 @@ import {
   Button,
   EmptyState,
   FilterChips,
+  HeaderActionButton,
   Icon,
   IconButton,
   InlineNotice,
   PageHeader,
+  SelectionActionBar,
+  SelectionSummary,
   type CollectionEntry,
+  type SelectionAction,
 } from "../../components";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { useThumbnails } from "../../components/useThumbnails";
@@ -17,7 +21,8 @@ import { zhCN } from "../../locales/zh-CN";
 import { entryVisual } from "../../domain/entryVisual";
 import { formatListTime, LOADING_COPY } from "../../domain/format";
 import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
-import { useHistory } from "./hooks/useHistory";
+import { HistoryDeleteDialog } from "./dialogs/HistoryDeleteDialog";
+import { useHistory, HISTORY_DELETE_MAX_ENTRIES } from "./hooks/useHistory";
 import { formatDurationMs, groupHistoryEntries } from "./state/grouping";
 import type {
   HistoryEntry,
@@ -84,6 +89,14 @@ export function HistoryPage({
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,
+    selectedIds,
+    selectHistoryEntry,
+    clearHistorySelection,
+    deleteConfirm,
+    openDeleteConfirm,
+    cancelDeleteConfirm,
+    submitDeleteConfirm,
+    deleteError,
   } = useHistory({
     port: historyPort,
     sessionId,
@@ -164,8 +177,60 @@ export function HistoryPage({
 
   const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   useBlankContextMenu(pageRef, active, (anchor, x, y) => {
+    clearHistorySelection();
     setBlankContext({ anchor, x, y });
   });
+
+  const selectedCount = selectedIds.length;
+  const canDeleteRecords = Boolean(historyPort.deleteEntries);
+  const hasSelection = selectedCount > 0;
+  const showDeleteActions = hasSelection && canDeleteRecords;
+  const overDeleteCap = selectedCount > HISTORY_DELETE_MAX_ENTRIES;
+  const entryById = useMemo(
+    () => new Map(entries.map((entry) => [entry.entryId, entry])),
+    [entries],
+  );
+  const deleteGroups: SelectionAction[][] = [[{
+    id: "delete-records", icon: <Icon name="trash" size={18} />, label: zhCN.history.deleteSelected,
+    tone: "danger", disabled: overDeleteCap,
+    onSelect: () => openDeleteConfirm(document.activeElement as HTMLElement),
+  }]];
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const resumeEntry = (entry: HistoryEntry) => {
+    if (entry.status !== "unavailable") onPlayEntry?.(entry);
+  };
+
+  const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      clearHistorySelection();
+      return;
+    }
+    const row = (event.target as HTMLElement).closest<HTMLElement>(".mp-history-row");
+    if (!row || (event.target as HTMLElement).closest("button")) return;
+    const entryId = row.dataset.entryId ?? "";
+    if (event.key === "Enter") {
+      const entry = entryById.get(entryId);
+      if (entry) {
+        event.preventDefault();
+        resumeEntry(entry);
+      }
+      return;
+    }
+    if (event.key === " ") {
+      if (entryId) {
+        event.preventDefault();
+        selectHistoryEntry(entryId, { additive: true, range: false });
+      }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>(".mp-history-row") ?? []);
+      const next = rows[rows.indexOf(row) + (event.key === "ArrowDown" ? 1 : -1)];
+      next?.focus();
+    }
+  };
 
   return (
     <div className="mp-page mp-history-page" ref={pageRef}>
@@ -183,28 +248,47 @@ export function HistoryPage({
                 </button>
               ))}
             </FilterChips>}
+        // TOP-R1: tools (refresh) → actions → summary; the summary is always last.
         tools={
-          <>
-            <Button
-              variant="ghost"
-              className="mp-history-clear-all-btn"
-              disabled={loadStatus !== "ready" || entries.length === 0}
-              onClick={(event: React.MouseEvent<HTMLButtonElement>) =>
-                openClearConfirm({ kind: "all" }, event.currentTarget)
-              }
-            >
-              {zhCN.history.clearAll}…
-            </Button>
-            <IconButton
-              size="sm"
-              className="mp-glass mp-lit mp-press"
-              label={zhCN.files.refreshLabel}
-              disabled={loadStatus === "loading"}
-              onClick={retryLoad}
-            >
-              <Icon name="refresh" size={15} />
-            </IconButton>
-          </>
+          <IconButton
+            size="sm"
+            className="mp-glass mp-lit mp-press"
+            label={zhCN.files.refreshLabel}
+            disabled={loadStatus === "loading"}
+            onClick={retryLoad}
+          >
+            <Icon name="refresh" size={15} />
+          </IconButton>
+        }
+        rightSlot={
+          <div className="mp-header-end">
+            {/* TOP-R2b: 清除播放历史 never hides on selection; the selection delete
+                action is appended after the page-level button. */}
+            <div className="mp-header-actions">
+              {/* TOP-R6: same rectangular secondary button as 清空回收站, no ellipsis. */}
+              <HeaderActionButton
+                disabled={loadStatus !== "ready" || entries.length === 0}
+                onClick={(event: React.MouseEvent<HTMLButtonElement>) => openClearConfirm({ kind: "all" }, event.currentTarget)}
+              >
+                {zhCN.history.clearAll}
+              </HeaderActionButton>
+            </div>
+            {showDeleteActions ? (
+              <div className="mp-header-actions">
+                <HeaderActionButton
+                  tone="danger"
+                  disabled={overDeleteCap}
+                  title={overDeleteCap ? zhCN.history.deleteCapNotice : undefined}
+                  onClick={(event: React.MouseEvent<HTMLButtonElement>) => openDeleteConfirm(event.currentTarget)}
+                >
+                  <Icon name="trash" size={14} />
+                  <span>{zhCN.history.deleteSelected}</span>
+                </HeaderActionButton>
+              </div>
+            ) : null}
+            <SelectionSummary count={selectedCount} text={zhCN.files.selectionCountText(selectedCount)}
+              clearLabel={zhCN.bubble.clearSelection} onClear={clearHistorySelection} />
+          </div>
         }
       />
 
@@ -215,6 +299,12 @@ export function HistoryPage({
             message={zhCN.history.loadErrorDesc}
             action={<Button variant="secondary" size="sm" onClick={retryLoad}>{zhCN.history.retryLoad}</Button>}
           />
+        </div>
+      ) : null}
+
+      {deleteError ? (
+        <div className="mp-history-error">
+          <InlineNotice tone="error" message={deleteError} />
         </div>
       ) : null}
 
@@ -231,12 +321,13 @@ export function HistoryPage({
       ) : null}
 
       {loadStatus === "ready" && entries.length > 0 ? (
-        <div className="mp-list-panel mp-history-list-panel" role="list">
+        <div ref={listRef} className="mp-list-panel mp-history-list-panel" role="list" onKeyDown={handleListKeyDown}>
           {groups.map((group) => (
             <section key={group.key} className="mp-history-group" aria-label={group.label}>
               <h2 className="mp-history-group-title">{group.label}</h2>
               {group.entries.map((entry) => {
                 const unavailable = entry.status === "unavailable";
+                const selected = selectedIds.includes(entry.entryId);
                 const completed = !unavailable && entry.durationMs > 0 && entry.positionMs / entry.durationMs >= 0.99;
                 const percent = entry.durationMs > 0
                   ? Math.min(100, Math.round((entry.positionMs / entry.durationMs) * 100))
@@ -251,9 +342,16 @@ export function HistoryPage({
                     key={entry.entryId}
                     role="listitem"
                     tabIndex={0}
+                    aria-selected={selected}
                     data-entry-id={entry.entryId}
                     data-status={entry.status}
                     className={`mp-file-row mp-history-row${unavailable ? " mp-history-row--unavailable" : ""}`}
+                    // TOP-R5: standard selection like the trash list; unavailable rows select too.
+                    onClick={(event) => selectHistoryEntry(entry.entryId, {
+                      additive: event.ctrlKey || event.metaKey,
+                      range: event.shiftKey,
+                    })}
+                    onDoubleClick={() => resumeEntry(entry)}
                   >
                     <div className={`mp-history-thumb${unavailable ? " mp-history-thumb--unavailable" : ""}`}>
                       {imageUrl && !unavailable ? (
@@ -266,6 +364,11 @@ export function HistoryPage({
                           onError={() => onThumbnailError(entry.entryId, imageUrl)}
                         />
                       ) : <Icon name={entryVisual("file", entry.category).icon} size={20} />}
+                      {selected ? (
+                        <span className="mp-type-check-badge" aria-hidden="true">
+                          <Icon name="check" size={10} />
+                        </span>
+                      ) : null}
                       {entry.durationMs > 0 && !unavailable ? (
                         <>
                           <span className="mp-history-thumb-duration">{formatDurationMs(entry.durationMs)}</span>
@@ -288,7 +391,11 @@ export function HistoryPage({
                           variant="primary"
                           size="sm"
                           className="mp-history-resume-btn"
-                          onClick={() => onPlayEntry?.(entry)}
+                          onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+                            // TOP-PR-13: inline actions never toggle the row selection.
+                            event.stopPropagation();
+                            onPlayEntry?.(entry);
+                          }}
                         >
                           {completed ? zhCN.history.replay : zhCN.history.resumePlay}
                         </Button>
@@ -299,7 +406,7 @@ export function HistoryPage({
                           label={`${zhCN.history.openContainingFolder} ${entry.name}`}
                           type="button"
                           className="mp-history-row-action-btn mp-history-open-folder-btn"
-                          onClick={() => onOpenContainingFolder(entry)}
+                          onClick={(event) => { event.stopPropagation(); onOpenContainingFolder(entry); }}
                         >
                           <Icon name="folder" size={16} />
                         </IconButton>
@@ -309,7 +416,7 @@ export function HistoryPage({
                         label={`${zhCN.history.removeFromHistory} ${entry.name}`}
                         type="button"
                         className="mp-history-row-action-btn mp-history-item-clear-btn"
-                        onClick={(event) => openClearItem(entry, event.currentTarget)}
+                        onClick={(event) => { event.stopPropagation(); openClearItem(entry, event.currentTarget); }}
                       >
                         <Icon name="x" size={14} />
                       </IconButton>
@@ -322,10 +429,16 @@ export function HistoryPage({
         </div>
       ) : null}
 
+      <SelectionActionBar open={showDeleteActions} groups={deleteGroups} />
       <HistoryClearDialog
         confirm={confirm}
         onCancel={cancelClearConfirm}
         onConfirm={() => void submitClearConfirm()}
+      />
+      <HistoryDeleteDialog
+        confirm={deleteConfirm}
+        onCancel={cancelDeleteConfirm}
+        onConfirm={() => void submitDeleteConfirm()}
       />
       {blankContext ? (
         <DriveMenu className="mp-context-menu" label="播放历史空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
@@ -336,7 +449,7 @@ export function HistoryPage({
           </button>
           {loadStatus === "ready" && entries.length > 0 ? (
             <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { setBlankContext(null); openClearConfirm({ kind: "all" }, blankContext.anchor); }}>
-              <Icon name="trash" size={16} />{zhCN.history.clearAll}…
+              <Icon name="trash" size={16} />{zhCN.history.clearAll}
             </button>
           ) : null}
         </DriveMenu>

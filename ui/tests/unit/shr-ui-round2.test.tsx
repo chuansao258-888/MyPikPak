@@ -96,13 +96,13 @@ it("shr_ui_r6_batch_copy_and_revoke", async () => {
   fireEvent.click(within(rows[2]!).getByRole("checkbox", { name: /批量乙/ }));
   expect(screen.getByLabelText("已选 2 项")).toBeVisible();
 
-  fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
+  fireEvent.click(within(document.querySelector<HTMLElement>(".mp-content-title-row")!).getByRole("button", { name: "复制链接" }));
   await waitFor(() => expect(copyLink).toHaveBeenCalledTimes(1));
   const copyInput = copyLink.mock.calls[0]![0];
   expect(copyInput.shareUrl.split("\n")).toEqual(["https://example.invalid/A 密码:1234", "https://example.invalid/B"]);
   expect(copyInput.passcode).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "取消分享" }));
+  fireEvent.click(within(document.querySelector<HTMLElement>(".mp-content-title-row")!).getByRole("button", { name: "取消分享" }));
   expect(await screen.findByRole("dialog", { name: "撤销这些分享？" })).toBeVisible();
   expect(issueConfirmation).toHaveBeenCalledWith({ expectedSessionId: "session", shareIds: ["share-a", "share-b"] });
   fireEvent.click(screen.getByRole("button", { name: "确认撤销" }));

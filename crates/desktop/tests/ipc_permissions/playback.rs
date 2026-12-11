@@ -157,6 +157,10 @@ fn workspace_commands_reject_viewer() {
                 json!({ "input": { "scope": "all", "token": "t", "expectedSessionId": session_id } }),
             ),
             (
+                "play_history_delete",
+                json!({ "input": { "entryIds": ["e-1"], "expectedSessionId": session_id } }),
+            ),
+            (
                 "workspace_feedback",
                 json!({ "input": { "expectedSessionId": session_id }, "onEvent": "__CHANNEL__:1" }),
             ),
@@ -281,6 +285,7 @@ fn capabilities_files_match_the_command_list() {
         "allow-drive-force-sync",
         "allow-play-history-issue-clear-token",
         "allow-play-history-clear",
+        "allow-play-history-delete",
         "allow-workspace-feedback",
         "allow-drive-thumbnail-handles",
         "allow-drive-cancel-thumbnails",

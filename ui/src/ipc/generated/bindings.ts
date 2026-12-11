@@ -200,6 +200,7 @@ export const commands = {
 	playHistorySnapshot: (input: PlayHistorySnapshotInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryListResultDto_Serialize | null>("play_history_snapshot", { input }, options),
 	playHistoryIssueClearToken: (input: PlayHistoryIssueClearTokenInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearTokenDto>("play_history_issue_clear_token", { input }, options),
 	playHistoryClear: (input: PlayHistoryClearInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearResultDto_Serialize>("play_history_clear", { input }, options),
+	playHistoryDelete: (input: PlayHistoryDeleteInputDto, options?: InvokeOptions) => __TAURI_INVOKE<PlayHistoryClearResultDto_Serialize>("play_history_delete", { input }, options),
 };
 
 /* Types */
@@ -1940,6 +1941,11 @@ export type PlayHistoryClearTokenDto = {
 	token: string,
 	scope: HistoryClearScope,
 	affectedCount: number,
+};
+
+export type PlayHistoryDeleteInputDto = {
+	entryIds: string[],
+	expectedSessionId: string,
 };
 
 export type PlayHistoryIssueClearTokenInputDto = {

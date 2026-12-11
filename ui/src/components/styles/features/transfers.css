@@ -1,6 +1,8 @@
 /* Transfers page-only rules: task rows, download and delete dialogs, upload menu, queue tabs (REF-1c).
    TD-UI-01: .mp-task-row border-top-color and .mp-task-tile border-radius merged into their base rules. */
 
+/* `.mp-transfers-actions` stays for the archive/cloud toolbars that reuse this class;
+   the transfers page itself now uses `.mp-header-actions` (TOP-R2). */
 .mp-transfers-actions,
 .mp-selection-header,
 .mp-task-actions,
@@ -14,8 +16,9 @@
 }
 
 .mp-transfers-actions { flex-wrap: wrap; }
-/* TRF-UI-02: the capsule shares the filter row (official layout); the reserved
-   height keeps the list at the same y whether or not a selection exists. */
+
+/* TOP-1 (revises TRF-UI-02): the selection summary moved to the title row; the filter
+   row keeps its reserved height so selecting still never moves the list. */
 .mp-transfers-filter-row {
   display: flex;
   align-items: center;
@@ -25,7 +28,6 @@
 }
 .mp-transfers-filter-row .mp-filter-chips { margin: 0; }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
-.mp-transfers-page .mp-transfers-actions .mp-btn--secondary:not(:disabled) { color: var(--color-ink-primary); }
 .mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
 .mp-task-list { overflow: hidden; border-radius: 14px; }
 .mp-task-row {

@@ -9,14 +9,8 @@
   margin: 0 0 0 4px;
 }
 
-.mp-history-clear-all-btn {
-  min-width: 0;
-  height: 32px;
-  padding-inline: 8px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-ink-subtle);
-}
+/* TOP-R6: the old `.mp-history-clear-all-btn` ghost styling was removed with the
+   shared `.mp-header-action` button (TOP-PR-6). */
 
 .mp-history-list-panel {
   display: block;
@@ -57,7 +51,7 @@
   min-height: 66px;
   padding: 8px 16px;
   gap: 14px;
-  cursor: default;
+  cursor: pointer;
   contain: none;
 }
 
@@ -69,6 +63,12 @@
 .mp-history-row:hover,
 .mp-history-row:focus-within {
   background: var(--color-accent-tint-row);
+}
+
+/* TOP-R5: the selected-row check badge sits inside the (clipping) history thumbnail. */
+.mp-history-thumb .mp-type-check-badge {
+  right: 4px;
+  bottom: 8px;
 }
 
 .mp-history-row .mp-file-row-name-cell {

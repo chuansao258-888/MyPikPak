@@ -182,9 +182,11 @@ describe("BRW-B22 selection header", () => {
     // The capsule sits inside the header title row (no fixed overlay above the list).
     expect(summary.closest(".mp-content-title-row")).not.toBeNull();
     // Page tools stay available in selection mode; the view toggle keeps its place.
+    // TOP-R2b: 清空回收站 stays while selected; the selection actions are appended after it.
     expect(within(summary).getByRole("button", { name: "取消选择" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "刷新" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "清空回收站" })).toBeTruthy();
+    expect(document.querySelector(".mp-content-title-row")!.textContent).toContain("永久删除");
     expect(screen.getByRole("button", { name: "网格视图" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "列表视图" })).toBeTruthy();
 

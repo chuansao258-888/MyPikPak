@@ -33,8 +33,8 @@ it("prevents repeated pause, updates the projection, and hides provider actions 
   expect(screen.getByRole("option")).toHaveAttribute("aria-selected", "true");
   const pause = screen.getByRole("button", { name: "暂停 fixture.bin" });
   fireEvent.click(pause);
-  // Selection mode owns the title-row action slot, so bulk controls are intentionally hidden.
-  expect(screen.queryByRole("button", { name: "全部暂停" })).toBeNull();
+  // TOP-R2b: selecting never removes a page-level button; 全部暂停 stays visible.
+  expect(screen.getByRole("button", { name: "全部暂停" })).toBeTruthy();
   fireEvent.click(pause);
   expect(transferPort.controlTask).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve({ snapshot: snapshot(1, task("pausing")), skippedCount: 1 }));
