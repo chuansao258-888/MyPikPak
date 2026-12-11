@@ -26,7 +26,10 @@ body {
 }
 
 #root {
-  overflow: hidden;
+  /* clip, not hidden: a hidden box is still a scroll container, so focus()/scrollIntoView could
+     scroll the whole app up (2026-12-11 m3-transfers flake: .mp-shell scrollTop 104 hid the toolbar
+     and made the selection bar unclickable). clip never scrolls. */
+  overflow: clip;
 }
 
 button,
@@ -227,7 +230,7 @@ a:focus-visible,
   width: 100%;
   min-height: 100vh;
   height: 100vh;
-  overflow: hidden;
+  overflow: clip; /* never a scroll container, see #root */
   background: var(--color-wall-solid);
 }
 

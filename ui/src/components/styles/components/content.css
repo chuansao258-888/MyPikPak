@@ -89,6 +89,15 @@
   scrollbar-gutter: stable;
 }
 
+/* A list's last row and footer (加载更多 / 重试下一页) scroll clear of the floating ball: 56 px ball
+   + its 20 px home inset + 8 px (2026-12-11: at 980x720 重试下一页 sat under it). Only when a list
+   is on screen, so empty and error states stay centred in the full area (DESIGN-PREF-07); lists in
+   hidden keep-alive pages (inline display: none, WorkspacePages/content.tsx) do not count. */
+.mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)) {
+  padding-bottom: 84px;
+  scroll-padding-bottom: 84px;
+}
+
 .mp-content-scroll::-webkit-scrollbar {
   width: var(--content-scrollbar);
 }
