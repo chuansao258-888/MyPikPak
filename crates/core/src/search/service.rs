@@ -30,6 +30,12 @@ pub(super) struct ServiceState {
     pub(super) stats_cache:
         HashMap<(AccountScope, i64, String), mypikpak_domain::drive::FolderStats>,
     pub(super) reconcile_cooldowns: HashMap<(AccountScope, Option<String>), i64>,
+    /// BRW-B19d: per-account reconcile fence. Bumped by every parent-less
+    /// mutation (write-through, L3 apply, account clear, build activation and
+    /// late build patches) and by a structural, applied reconcile commit; a
+    /// non-structural reconcile commit leaves it alone, so it no longer
+    /// discards other folders' in-flight reconciles.
+    pub(super) reconcile_fence: HashMap<AccountScope, u64>,
     pub(super) building: Option<Building>,
     pub(super) history_epochs: HashMap<String, u64>,
     pub(super) l3: HashMap<String, L3AccountState>,
@@ -53,6 +59,7 @@ impl Default for ServiceState {
             activations_in_flight: 0,
             stats_cache: HashMap::new(),
             reconcile_cooldowns: HashMap::new(),
+            reconcile_fence: HashMap::new(),
             building: None,
             history_epochs: HashMap::new(),
             l3: HashMap::new(),
@@ -68,6 +75,20 @@ impl Default for ServiceState {
             entry_limit: INDEX_ENTRY_LIMIT,
             drive_change_subscribers: Vec::new(),
         }
+    }
+}
+
+impl ServiceState {
+    /// BRW-B19d: the account's current reconcile fence (0 before its first bump).
+    pub(super) fn reconcile_fence_of(&self, account: &AccountScope) -> u64 {
+        self.reconcile_fence.get(account).copied().unwrap_or(0)
+    }
+
+    /// BRW-B19d: bump the account's reconcile fence (parents and an account
+    /// clear are parent-less events, so every in-flight folder reconcile of
+    /// that account is superseded).
+    pub(super) fn bump_reconcile_fence(&mut self, account: &AccountScope) {
+        *self.reconcile_fence.entry(account.clone()).or_insert(0) += 1;
     }
 }
 
@@ -152,6 +173,8 @@ impl SearchService {
     pub(super) fn invalidate_mutation(&self, account: &AccountScope) {
         let mut state = self.state.lock().unwrap();
         state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+        // BRW-B19d: a parent-less mutation fences every in-flight reconcile.
+        state.bump_reconcile_fence(account);
         state.stats_cache.clear();
         state
             .reconcile_cooldowns

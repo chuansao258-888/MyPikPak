@@ -45,6 +45,10 @@ pub struct MemStore {
     pub entries_by_ids_batch_sizes: Mutex<Vec<usize>>,
     pub sync_meta: Mutex<SyncMetaMap>,
     pub fail_next_patch: std::sync::atomic::AtomicBool,
+    /// S19/BRW-B19d (test 5): makes every `children` read fail while set, so a
+    /// test can prove a reconcile commit treats a failed stored read as
+    /// structural.
+    pub fail_children: std::sync::atomic::AtomicBool,
     pub between_take_and_activate: ActivateHook,
     pub after_activate: ActivateHook,
     pub folder_coverage: Mutex<HashMap<(String, String), FolderCoverage>>,
@@ -87,6 +91,12 @@ impl SearchIndexStore for MemStore {
         account: &str,
         parent_id: Option<&str>,
     ) -> Result<Vec<IndexedRow>, DomainError> {
+        if self
+            .fail_children
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(StorageFailed);
+        }
         let generation = self
             .active(account)
             .map(|active| active.generation)
