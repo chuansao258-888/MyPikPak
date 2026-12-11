@@ -86,7 +86,7 @@ async fn covered_folder_paints_local_then_reconciles_and_deletes_unseen_subtree(
         .map(|row| row.row.entry_id.as_str())
         .collect::<Vec<_>>();
     assert!(!ids.contains(&"folder") && !ids.contains(&"leaf"));
-    assert!(h.clock.sleeps.lock().unwrap().contains(&1_000));
+    assert!(h.clock.sleeps.lock().unwrap().contains(&250));
 }
 
 #[tokio::test]

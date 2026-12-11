@@ -28,6 +28,11 @@ use tokio::sync::Mutex;
 use super::{browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs};
 
 const RECONCILE_COOLDOWN_MS: i64 = 30_000;
+/// THC-S16e (user 2026-12-11 「缩到 0.25 秒」, was 1 000 ms): a folder with
+/// local rows waits this long before its reconcile, so a fast click-through
+/// still skips passing folders while the first page's signed links arrive
+/// early enough for the first screen's direct upgrade.
+pub const FOLDER_RECONCILE_SETTLE_MS: u32 = 250;
 
 fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
     IndexedEntry {
@@ -209,7 +214,7 @@ impl DriveRemote for ObservedDriveRemote {
                     });
                 }
                 if has_local_rows {
-                    self.search.sleep_ms(1_000).await;
+                    self.search.sleep_ms(FOLDER_RECONCILE_SETTLE_MS).await;
                 }
                 return folder_reconcile::crawl_and_reconcile(
                     &self.inner,
