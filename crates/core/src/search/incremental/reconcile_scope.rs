@@ -36,6 +36,15 @@ impl ScopeEpochs {
         epoch
     }
 
+    /// UPL-PR-5: read the current epoch without bumping it, so an observer
+    /// reconcile runs at the user's scope and is itself superseded by the
+    /// user's next folder open.
+    pub fn current(&self, account: &str, parent_id: Option<&str>) -> Option<u64> {
+        self.epochs
+            .get(&(account.to_owned(), parent_id.map(str::to_owned)))
+            .copied()
+    }
+
     pub fn is_current(&self, account: &str, parent_id: Option<&str>, epoch: u64) -> bool {
         self.epochs
             .get(&(account.to_owned(), parent_id.map(str::to_owned)))

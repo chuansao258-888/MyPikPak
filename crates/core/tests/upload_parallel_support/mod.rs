@@ -16,7 +16,7 @@ use mypikpak_core::{
     session::LOGIN_OPERATION,
     transfers::{
         ENQUEUE_OPERATION, TransferService, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION,
-        UploadAssembly,
+        UploadAssembly, UploadCompletionSlot,
         ports::{
             MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, StorageError,
             TransferFuture, TransferStore, UploadMultipartCheckpoint, UploadPart, UploadPlan,
@@ -511,6 +511,7 @@ pub async fn make_service(
             source: Arc::new(SizedSource(file_size)),
             remote,
             drive,
+            completion: Arc::new(UploadCompletionSlot::new()),
         }),
     );
     (fixture, sid, service)

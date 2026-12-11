@@ -20,7 +20,9 @@ interface UseTransferHubOptions {
   askBeforeDownload?: boolean;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
   setContentRevision: Dispatch<SetStateAction<number>>;
-  /** ACC-Q01: called once per upload task that turns completed. */
+  /** ACC-Q01: quota refresh after uploads turn completed; TRF-U06 coalesces
+   * uploads' completions to at most one call per second (no contentRevision
+   * bump — the listing refreshes from the published DriveChange). */
   onUploadCompleted?: () => void;
   /** UX-1: show in-place feedback toast instead of jumping to transfers page. */
   onEnqueuedNotice?: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
@@ -37,7 +39,6 @@ export function useTransferHub({
   cloudSnapshot,
   askBeforeDownload = true,
   setActivePage,
-  setContentRevision,
   onUploadCompleted,
   onEnqueuedNotice,
 }: UseTransferHubOptions) {
@@ -69,6 +70,17 @@ export function useTransferHub({
     const completed = new Set<string>();
     let initialized = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // UPL-FIX I-08 / TRF-U06: upload completion no longer bumps contentRevision
+    // (the core refresh publishes a DriveChange instead); the quota callback is
+    // coalesced to at most one call per second (trailing).
+    let uploadCompletedTimer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleUploadCompleted = () => {
+      if (uploadCompletedTimer !== undefined) return;
+      uploadCompletedTimer = setTimeout(() => {
+        uploadCompletedTimer = undefined;
+        onUploadCompleted?.();
+      }, 1000);
+    };
     const flush = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
@@ -97,14 +109,11 @@ export function useTransferHub({
         }
         const observed = event.kind === "delta" && event.update.type === "task"
           ? [event.update.task] : event.kind === "snapshot" ? event.tasks : [];
-        let changed = false;
         for (const task of observed) {
           if (task.queueKind !== "upload" || task.state !== "completed" || completed.has(task.transferId)) continue;
           completed.add(task.transferId);
-          changed = true;
-          if (initialized) onUploadCompleted?.();
+          if (initialized) scheduleUploadCompleted();
         }
-        if (initialized && changed) setContentRevision((n) => n + 1);
         initialized = true;
         if (immediate) flush();
         else if (timer === undefined) timer = setTimeout(flush, 200);
@@ -112,9 +121,10 @@ export function useTransferHub({
     });
     return () => {
       if (timer !== undefined) clearTimeout(timer);
+      if (uploadCompletedTimer !== undefined) clearTimeout(uploadCompletedTimer);
       unsubscribe();
     };
-  }, [activeSessionIdRef, queue, sessionId, setContentRevision, onUploadCompleted]);
+  }, [activeSessionIdRef, queue, sessionId, onUploadCompleted]);
 
   const queueSummary = useMemo<QueueSummary | null>(() => {
     if (!sessionId) return null;

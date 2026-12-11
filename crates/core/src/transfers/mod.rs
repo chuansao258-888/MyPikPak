@@ -14,7 +14,10 @@ mod views;
 mod upload;
 
 pub use state::stable_code;
-pub use upload::{UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadInput};
+pub use upload::{
+    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCompletionObserver,
+    UploadCompletionSlot, UploadInput,
+};
 
 pub use power::PowerSignal;
 pub use service::facade::TransferService;

@@ -18,7 +18,7 @@ use mypikpak_core::{
     transfers::{
         ControlAction, ENQUEUE_OPERATION, TransferEvent, TransferService, TransferTaskView,
         TransferUpdate, UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly,
-        UploadInput,
+        UploadCompletionSlot, UploadInput,
         ports::{
             InsertOutcome, ResolvedUpload, SegmentCheckpoint, SourceGrants, StorageError,
             TransferFuture, TransferStore, UploadPart, UploadPlan, UploadRemote, UploadRemoteRef,
@@ -543,6 +543,7 @@ impl UploadFixture {
                 source,
                 remote,
                 drive,
+                completion: Arc::new(UploadCompletionSlot::new()),
             }),
         )
     }

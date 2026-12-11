@@ -22,7 +22,7 @@ use mypikpak_core::{
     settings::SettingsClock,
     share::ShareService,
     thumbnails::{DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailService},
-    transfers::{TransferService, UploadAssembly},
+    transfers::{TransferService, UploadAssembly, UploadCompletionSlot},
     trash::TrashService,
 };
 use std::{
@@ -105,7 +105,8 @@ impl AppState {
                 crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "search", &line)
             })),
         );
-        let (drive, trash) = search_wiring::observe_remotes(drive, trash, &search_service);
+        let (drive, trash, observed_drive) =
+            search_wiring::observe_remotes(drive, trash, &search_service);
         let duplicate_service = match (duplicates_store, drive.clone()) {
             (Some(store), Some(remote)) => Some(Arc::new(
                 mypikpak_core::duplicates::DuplicatesService::new(session.clone(), store, remote),
@@ -119,10 +120,14 @@ impl AppState {
         let upload_sources = Arc::new(NativeSources::new(
             uploads.as_ref().is_some_and(|upload| upload.source_change),
         ));
+        // TRF-U06 (UPL-PR-2): one completion slot for the assembly, kept on
+        // AppState so the session commit loop can re-point it.
+        let upload_completion = Arc::new(UploadCompletionSlot::new());
         let upload_assembly = uploads.as_ref().map(|upload| UploadAssembly {
             drive: drive_service.clone(),
             remote: upload.remote.clone(),
             source: upload_sources.clone(),
+            completion: upload_completion.clone(),
         });
         let transfer = TransferService::with_uploads(
             capability.clone(),
@@ -272,6 +277,8 @@ impl AppState {
             notifications,
             wallpaper_store,
             upload_sources,
+            upload_completion,
+            upload_observer: observed_drive,
             upload_picker: uploads.map(|upload| upload.picker),
             close_guard: Mutex::new(mypikpak_core::desktop_policy::CloseGuard::default()),
             playback,

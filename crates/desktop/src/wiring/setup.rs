@@ -457,6 +457,11 @@ pub fn setup<R: Runtime>(
                 handle.state::<AppState>().search.on_sign_in(session_id);
             }
             upload_sources.select_session(active);
+            // TRF-U06 (UPL-PR-2): the upload completion slot follows the
+            // session selection; a cleared session empties it.
+            handle
+                .state::<AppState>()
+                .select_upload_observer(active.is_some());
             // DSK-START-01 (PV2-P04): the commit loop records the latest
             // selected main label and never awaits paint. The window shows
             // when its page reports first paint (`window_main_ready`) or when
