@@ -1,7 +1,7 @@
 import type { PreviewPortsOptions } from "./types";
 import type { DrivePort, FolderDisplayMode } from "../../../src/features/files";
 import type { TransferPort } from "../../../src/features/transfers";
-import type { UploadPort } from "../../../src/features/uploads";
+import type { DropPort, UploadPort } from "../../../src/features/uploads";
 import type { SessionPort, SessionStartCallbacks } from "../../../src/features/login";
 import { driveFixtures, duplicatePreviewDriveFixtures } from "../../fixtures/drive";
 import { loadPersistedDisplayModes, createDriveFaultState } from "../driveFaults";
@@ -52,6 +52,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   transferPort: TransferPort;
   canDownload: boolean;
   uploadPort?: UploadPort;
+  dropPort?: DropPort;
+  dropTest?: NonNullable<Window["__mpTestUploadDrop"]>;
   trashPort?: TrashPort;
   cloudPort?: CloudPort;
   canCreateCloud: boolean;

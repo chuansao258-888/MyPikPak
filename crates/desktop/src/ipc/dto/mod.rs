@@ -125,7 +125,8 @@ pub use trash::{
 };
 pub use uploads::{
     UploadAdmissionDto, UploadAdmissionItemDto, UploadCandidateDto, UploadCandidateKindDto,
-    UploadEnqueueInput, UploadPickInput, UploadPickMode, UploadPickResultDto, UploadReconcileInput,
-    UploadReconcileOutcomeDto, UploadReconcileResultDto,
+    UploadDragEventDto, UploadDroppedEventDto, UploadEnqueueInput, UploadPickInput, UploadPickMode,
+    UploadPickResultDto, UploadReconcileInput, UploadReconcileOutcomeDto, UploadReconcileResultDto,
+    UploadTakeDroppedInput,
 };
 pub use window::{CloseRequestedEventDto, WindowCloseRequestInput};

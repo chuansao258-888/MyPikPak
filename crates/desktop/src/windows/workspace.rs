@@ -1,9 +1,75 @@
 use std::time::Duration;
 
 use mypikpak_core::desktop_policy::CloseDecision;
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{DragDropEvent, Emitter, Manager, Runtime};
 
-use crate::{ipc::dto::CloseRequestedEventDto, wiring::AppState};
+use crate::{
+    ipc::dto::{CloseRequestedEventDto, UploadDragEventDto, UploadDroppedEventDto},
+    wiring::AppState,
+};
+
+const UPLOAD_DRAG_EVENT: &str = "upload_drag";
+const UPLOAD_DROPPED_EVENT: &str = "upload_dropped";
+
+fn emit_upload_drag<R: Runtime>(window: &tauri::Window<R>, phase: &'static str) {
+    let _ = window.emit_to(
+        window.label(),
+        UPLOAD_DRAG_EVENT,
+        UploadDragEventDto { phase },
+    );
+}
+
+/// TRF-DD01/DD02: native file drops on the workspace window. `Enter`/`Over`
+/// drive the overlay (Over throttled to ≤ 1 per 100 ms); `Dropped` closes the
+/// overlay and hands the paths to the Rust-side scan (they never leave Rust).
+pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent) {
+    if window.label() != "workspace" {
+        return;
+    }
+    let state = window.app_handle().state::<AppState>();
+    match event {
+        DragDropEvent::Enter { .. } => {
+            state.reset_upload_drag_throttle();
+            emit_upload_drag(window, "over");
+        }
+        DragDropEvent::Over { .. } if state.allow_upload_drag_over() => {
+            emit_upload_drag(window, "over");
+        }
+        DragDropEvent::Over { .. } => {}
+        DragDropEvent::Leave => {
+            state.reset_upload_drag_throttle();
+            emit_upload_drag(window, "leave");
+        }
+        DragDropEvent::Drop { paths, .. } => {
+            state.reset_upload_drag_throttle();
+            emit_upload_drag(window, "leave");
+            let handle = window.app_handle().clone();
+            let label = window.label().to_string();
+            let paths = paths.clone();
+            tauri::async_runtime::spawn(async move {
+                let payload = {
+                    let state = handle.state::<AppState>();
+                    match state.accept_workspace_drop(&label, paths).await {
+                        Some(Ok(drop_id)) => Some(UploadDroppedEventDto {
+                            drop_id,
+                            error: None,
+                        }),
+                        Some(Err(error)) => Some(UploadDroppedEventDto {
+                            drop_id: String::new(),
+                            error: Some(error),
+                        }),
+                        None => None,
+                    }
+                };
+                if let Some(payload) = payload {
+                    let _ = handle.emit_to(&label, UPLOAD_DROPPED_EVENT, &payload);
+                }
+            });
+        }
+        // `DragDropEvent` is non-exhaustive; unknown phases are ignored.
+        &_ => {}
+    }
+}
 
 pub fn activation_target<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     let labels: Vec<_> = labels.into_iter().collect();

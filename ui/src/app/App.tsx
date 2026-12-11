@@ -47,7 +47,7 @@ import { LoginWorkspace } from "./LoginWorkspace";
 export type { AppProps } from "./types";
 
 export function App({
-  sessionPort, drivePort, transferPort, canDownload = false, uploadPort, trashPort, sharePort,
+  sessionPort, drivePort, transferPort, canDownload = false, uploadPort, dropPort, trashPort, sharePort,
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
@@ -186,7 +186,7 @@ export function App({
   onBeforeLogoutRef.current = () => { logoutGuard.resetLogoutGuard(); trash.clearTrashState(); };
 
   const upload = useUploadFlow({
-    sessionId, activeSessionIdRef, uploadPort, drivePort, activePage, currentFilesFolderId,
+    sessionId, activeSessionIdRef, uploadPort, dropPort, drivePort, activePage, currentFilesFolderId,
     announceApp: feedback.announceApp, publishFeedback: feedback.publishFeedback, setActivePage,
     handleSessionChanged: sessionLife.handleSessionChanged,
     setTransferNotice: transfers.setTransferNotice, setQueueKind: transfers.setQueueKind,
@@ -405,7 +405,7 @@ export function App({
           activePage={activePage} sessionId={session.sessionId} isRestoring={isRestoring} now={now} drivePort={drivePort}
           searchDrive={searchPort ? (input) => searchPort.query(input) : undefined}
           canListDrive={canListDrive} transferPort={transferPort} canDownload={canDownload} canUpload={canUpload}
-          uploadPort={uploadPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}
+          uploadPort={uploadPort} dropPort={dropPort} trashPort={quotaAwareTrashPort} canListTrash={canListTrash} sharePort={sharePort}
           cloudPort={cloudPort} canCreateCloud={canCreateCloud} canListCloud={canListCloud}
           canReconcileCloud={canReconcileCloud} canRemoveCloud={canRemoveCloud} archivePort={archivePort}
           canExtractArchive={canExtractArchive} historyPort={historyPort}

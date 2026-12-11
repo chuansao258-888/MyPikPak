@@ -288,6 +288,13 @@ export function PreviewHost() {
     }),
     [scenario, resetTick, initial.delayMs, initial.facetListDelayMs, initial.facetSnapshotImmediate, geometry, driveTest, initial.searchPhase, initial.settingsMode, initial.accountMode, initial.webManagement, initial.activeTransfers, initial.bubbleRows, initial.appendError, initial.facetFail, initial.facetPaging, initial.facetDrill, initial.restoreRows, initial.persistDisplayModes, initial.writeDelayMs, initial.searchDelayMs, initial.writeFailure, initial.clipboardShare, initial.clipboardMagnet, initial.netSnapshots, initial.netSnapshotFail, initial.netSnapshotDelayMs],
   );
+  // UPL-PR-9: install the native-drop test seam for the committed ports instance.
+  useEffect(() => {
+    if (!ports.dropTest) return undefined;
+    const seam = ports.dropTest;
+    window.__mpTestUploadDrop = (arg) => seam(arg);
+    return () => { delete window.__mpTestUploadDrop; };
+  }, [ports]);
   useEffect(() => {
     if ((!m7a && !m7b) || !ports.searchCalls) return;
     window.previewSearchCalls = ports.searchCalls;
@@ -426,6 +433,7 @@ export function PreviewHost() {
         duplicatesPort={ports.duplicatesPort}
         transferPort={ports.transferPort}
         uploadPort={ports.uploadPort}
+        dropPort={ports.dropPort}
         canDownload={ports.canDownload}
         trashPort={ports.trashPort}
         canListTrash={Boolean(ports.trashPort)}

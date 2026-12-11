@@ -69,6 +69,8 @@ fn upload_invokes_enforce_window_capability_and_opaque_sources() {
         let enqueue_dummy = json!({"input":{"requestId":"batch","sourceGrantIds":["id"],
             "targetFolderId":null,"expectedSessionId":sid}});
         let reconcile_dummy = json!({"input":{"uploadId":"id","expectedSessionId":sid}});
+        // TRF-DD02: the claim path shares the window, capability and session gates.
+        let drop_dummy = json!({"input":{"dropId":"nope","expectedSessionId":sid}});
         let (disabled, _) = assemble(
             Arc::new(FakeAuth::default()),
             Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
@@ -81,6 +83,7 @@ fn upload_invokes_enforce_window_capability_and_opaque_sources() {
             .clone();
         for (cmd, input) in [
             ("transfer_pick_upload_sources", picker.clone()),
+            ("transfer_take_dropped_sources", drop_dummy),
             ("transfer_enqueue_upload", enqueue_dummy),
             ("transfer_reconcile_upload", reconcile_dummy),
         ] {

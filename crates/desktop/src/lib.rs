@@ -333,6 +333,11 @@ pub fn run() {
             }
             // PERF-F09: cloud task polling follows the workspace window —
             // blur/minimize pauses the loop, focus resumes with one fetch.
+            // TRF-DD01: native file drops drive the upload overlay on the
+            // workspace window only.
+            tauri::WindowEvent::DragDrop(event) if window.label() == "workspace" => {
+                windows::workspace::on_drag_drop(window, event);
+            }
             tauri::WindowEvent::Focused(focused) if window.label() == "workspace" => {
                 let active = *focused
                     && window.is_visible().unwrap_or(true)

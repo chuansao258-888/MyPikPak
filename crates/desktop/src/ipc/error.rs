@@ -2,7 +2,7 @@ use mypikpak_domain::error::{DomainError, RetryPolicy};
 use serde::Serialize;
 use specta::Type;
 
-#[derive(Debug, Serialize, Type)]
+#[derive(Clone, Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct IpcError {
     pub code: &'static str,

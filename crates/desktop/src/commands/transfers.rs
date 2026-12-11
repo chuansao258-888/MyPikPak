@@ -18,6 +18,7 @@ use crate::{
             TransferSnapshotDto, TransferSnapshotInput, UploadAdmissionDto, UploadCandidateDto,
             UploadEnqueueInput, UploadPickInput, UploadPickMode, UploadPickResultDto,
             UploadReconcileInput, UploadReconcileOutcomeDto, UploadReconcileResultDto,
+            UploadTakeDroppedInput,
         },
         error::IpcError,
     },
@@ -52,6 +53,39 @@ pub async fn transfer_pick_upload_sources<R: Runtime>(
         let cancelled = candidates.is_empty();
         Ok(UploadPickResultDto {
             cancelled,
+            candidates: candidates
+                .into_iter()
+                .map(|(candidate, empty)| UploadCandidateDto::new(candidate, empty))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+    .await
+    .map_err(|error| IpcError::transfer(error, OPERATION));
+    state.diag_report(OPERATION, started, &result);
+    result
+}
+
+/// TRF-DD02: one-shot claim of the candidates parked by a native drop on this
+/// window for this session; the same DTO shape as `transfer_pick_upload_sources`.
+#[tauri::command]
+#[specta::specta]
+pub async fn transfer_take_dropped_sources<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: UploadTakeDroppedInput,
+) -> Result<UploadPickResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    const OPERATION: &str = "transfer.take_dropped_sources";
+    let started = Instant::now();
+    let result = async {
+        require_session(&state, &input.expected_session_id).await?;
+        let candidates = state.take_dropped_sources(
+            window.label(),
+            &input.expected_session_id,
+            &input.drop_id,
+        )?;
+        Ok(UploadPickResultDto {
+            cancelled: false,
             candidates: candidates
                 .into_iter()
                 .map(|(candidate, empty)| UploadCandidateDto::new(candidate, empty))

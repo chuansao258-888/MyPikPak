@@ -3,8 +3,10 @@ import type { DrivePort, DrivePortError } from "../../features/files";
 import { parseTransferPortError, type TransferFilter, type TransferTask } from "../../features/transfers";
 import {
   mergeUploadCandidates,
+  type DropPort,
   type UploadAdmission,
   type UploadCandidate,
+  type UploadDroppedEvent,
   type UploadError,
   type UploadMode,
   type UploadPort,
@@ -27,6 +29,7 @@ interface UseUploadFlowOptions {
   sessionId: string | undefined;
   activeSessionIdRef: MutableRefObject<string | null>;
   uploadPort?: UploadPort;
+  dropPort?: DropPort;
   drivePort: DrivePort;
   activePage: AppRoute;
   currentFilesFolderId: string | null;
@@ -44,6 +47,7 @@ export function useUploadFlow({
   sessionId,
   activeSessionIdRef,
   uploadPort,
+  dropPort,
   drivePort,
   activePage,
   currentFilesFolderId,
@@ -182,6 +186,61 @@ export function useUploadFlow({
     uploadPort,
   ]);
 
+  // TRF-DD03: a native drop claims its candidates and enqueues straight into
+  // the current folder (no confirm dialog, official); failures fall back to
+  // the existing upload error surface via setUploadError.
+  const dropUpload = useCallback(async (event: UploadDroppedEvent, target: UploadTarget) => {
+    if (!sessionId || !uploadPort || !dropPort) return;
+    if (event.error) {
+      reportUploadError(event.error, sessionId);
+      return;
+    }
+    const token = startUploadAction();
+    if (!token) return;
+    try {
+      const taken = await dropPort.takeDroppedSources({ expectedSessionId: sessionId, dropId: event.dropId });
+      if (activeSessionIdRef.current !== sessionId || taken.candidates.length === 0) return;
+      const result = await uploadPort.enqueueUpload({
+        expectedSessionId: sessionId,
+        requestId: newRequestId(),
+        targetFolderId: target.id,
+        sourceGrantIds: taken.candidates.map((item) => item.sourceGrantId),
+      });
+      if (activeSessionIdRef.current !== sessionId) return;
+      if (result.acceptedCount > 0) {
+        const message = zhCN.uploads.droppedToast(result.acceptedCount);
+        announceApp(message);
+        publishFeedback?.(message, "check", {
+          label: zhCN.uploads.drop.view,
+          onClick: () => { setQueueKind("upload"); setTransferFilter(undefined); setActivePage("transfers"); },
+        });
+        setTransferNotice(null);
+        setQueueKind("upload");
+        setTransferFilter(undefined);
+        setTransferEpoch((n) => n + 1);
+      }
+    } catch (error) {
+      reportUploadError(error, sessionId);
+    } finally {
+      finishUploadAction(token);
+    }
+  }, [
+    activeSessionIdRef,
+    announceApp,
+    dropPort,
+    finishUploadAction,
+    publishFeedback,
+    reportUploadError,
+    setActivePage,
+    sessionId,
+    setQueueKind,
+    setTransferEpoch,
+    setTransferFilter,
+    setTransferNotice,
+    startUploadAction,
+    uploadPort,
+  ]);
+
   return {
     draft,
     setUploadDraft,
@@ -196,5 +255,6 @@ export function useUploadFlow({
     uploadBusy,
     pickUpload,
     confirmUpload,
+    dropUpload,
   };
 }

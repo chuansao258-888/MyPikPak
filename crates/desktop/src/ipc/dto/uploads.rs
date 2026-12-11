@@ -1,4 +1,5 @@
 use super::common::{required_nullable, safe_integer};
+use crate::ipc::error::IpcError;
 use mypikpak_domain::error::DomainError;
 use mypikpak_domain::transfers::{
     TransferState, UploadAdmission, UploadCandidate, UploadCandidateKind,
@@ -84,6 +85,31 @@ impl UploadCandidateDto {
 pub struct UploadPickResultDto {
     pub cancelled: bool,
     pub candidates: Vec<UploadCandidateDto>,
+}
+
+/// TRF-DD02: claim input for a native drop; the UI never sees the paths.
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UploadTakeDroppedInput {
+    pub expected_session_id: String,
+    pub drop_id: String,
+}
+
+/// TRF-DD01: `upload_drag` payload; phase is "over" or "leave".
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadDragEventDto {
+    pub phase: &'static str,
+}
+
+/// TRF-DD02: `upload_dropped` payload; `error` carries the stable mapped
+/// failure when scan/issue failed, in which case `drop_id` is empty.
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadDroppedEventDto {
+    pub drop_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<IpcError>,
 }
 
 #[derive(Serialize, Type)]

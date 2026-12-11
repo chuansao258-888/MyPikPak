@@ -172,6 +172,30 @@ pub(crate) async fn scan_paths(
     .await
 }
 
+/// TRF-DD02: one native drop can mix files and folders, so the kind is decided
+/// per path (reparse/symlink rules identical to `scan`) and the
+/// `MAX_FOLDER_FILES` cap applies to the combined file total of all paths.
+pub(crate) async fn scan_dropped_paths(paths: Vec<PathBuf>) -> Result<Vec<Selection>, DomainError> {
+    blocking(move || {
+        if paths.len() > MAX_FOLDER_FILES {
+            return Err(DomainError::UploadLimitExceeded);
+        }
+        let mut selections = Vec::with_capacity(paths.len());
+        let mut total_files = 0_usize;
+        for path in paths {
+            let folder = checked_metadata(&path)?.is_dir();
+            let selection = scan(path, folder)?;
+            total_files += selection.files.len();
+            if total_files > MAX_FOLDER_FILES {
+                return Err(DomainError::UploadLimitExceeded);
+            }
+            selections.push(selection);
+        }
+        Ok(selections)
+    })
+    .await
+}
+
 fn native_name(path: &Path) -> Result<String, DomainError> {
     path.file_name()
         .and_then(|name| name.to_str())
@@ -531,6 +555,48 @@ mod tests {
         assert_eq!(Gcid::new(128 * 1024 * 1024).block, 256 * 1024); // exactly 512
         assert_eq!(Gcid::new(513 * 256 * 1024).block, 512 * 1024); // 513 -> double
         assert_eq!(Gcid::new(2 * 1024 * 1024 * 1024).block, 2 * 1024 * 1024); // cap
+    }
+
+    #[tokio::test]
+    async fn upl_dd02_scan_dropped_paths_mixed_files_and_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("docs")).unwrap();
+        fs::write(dir.path().join("docs/a.txt"), b"a").unwrap();
+        fs::create_dir(dir.path().join("docs/sub")).unwrap();
+        fs::write(dir.path().join("b.bin"), b"bb").unwrap();
+        let selections =
+            scan_dropped_paths(vec![dir.path().join("b.bin"), dir.path().join("docs")])
+                .await
+                .unwrap();
+        assert_eq!(selections.len(), 2);
+        assert!(matches!(
+            selections[0].candidate.kind,
+            UploadCandidateKind::File
+        ));
+        assert_eq!(selections[0].candidate.display_name, "b.bin");
+        assert_eq!(selections[0].candidate.file_count, 1);
+        assert!(matches!(
+            selections[1].candidate.kind,
+            UploadCandidateKind::Directory
+        ));
+        assert_eq!(selections[1].candidate.display_name, "docs");
+        assert_eq!(selections[1].candidate.file_count, 1);
+    }
+
+    #[tokio::test]
+    async fn upl_dd02_scan_dropped_paths_over_cap_is_limit_exceeded() {
+        let dir = tempfile::tempdir().unwrap();
+        // Two folders just under the cap each; the combined file total crosses it.
+        let per = MAX_FOLDER_FILES / 2 + 1;
+        for name in ["a", "b"] {
+            let folder = dir.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            for index in 0..per {
+                fs::write(folder.join(format!("f{index}.bin")), []).unwrap();
+            }
+        }
+        let result = scan_dropped_paths(vec![dir.path().join("a"), dir.path().join("b")]).await;
+        assert!(matches!(result, Err(DomainError::UploadLimitExceeded)));
     }
 
     #[tokio::test]

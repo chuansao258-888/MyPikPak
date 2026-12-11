@@ -44,6 +44,12 @@ export const uploads = {
   removeSafety: "本地文件和已创建的云文件均不受影响。",
   keep: "保留任务",
   remove: "移除任务",
+  droppedToast: (count: number) => `已添加 ${count} 个上传`,
+  drop: {
+    title: (folderName: string) => `松开以上传到「${folderName}」`,
+    hint: "文件夹会连同里面的文件一起上传",
+    view: "查看",
+  },
   errorKey: (code: string) => ({
     upload_limit_exceeded: "upload.limit_exceeded",
     source_unreadable: "upload.source_unreadable",

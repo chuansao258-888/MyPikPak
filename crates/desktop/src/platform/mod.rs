@@ -16,6 +16,7 @@ pub mod subtitle_picker;
 pub mod thumbnail_cache;
 pub mod token;
 pub mod transfer_fs;
+pub(crate) mod upload_drop;
 pub(crate) mod upload_fs;
 #[doc(hidden)]
 pub use upload_fs::gcid_bytes;
