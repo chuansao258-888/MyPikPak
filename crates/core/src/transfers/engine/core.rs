@@ -215,6 +215,30 @@ pub(in crate::transfers) enum EngineCommand {
     ObserveTerminal {
         reply: oneshot::Sender<Result<TerminalObservation, DomainError>>,
     },
+    /// TRF-U05 (f): delayed automatic upload re-queue (UPL-PR-4). Dropped
+    /// unless the task is still `Failed` with this very attempt.
+    UploadAutoRetry {
+        id: TransferId,
+        attempt: u64,
+        epoch: u64,
+    },
+    /// TRF-U05 (f): one delayed automatic reconcile of an ambiguous upload.
+    UploadAutoReconcile {
+        id: TransferId,
+        attempt: u64,
+        epoch: u64,
+    },
+    /// TRF-U06: the remote answer to a reconcile scheduled by the engine
+    /// (auto, or before a user Retry of an ambiguous row). `user_retry` rows
+    /// that stay unconfirmed are re-queued; automatic answers only settle the
+    /// row.
+    UploadRetryReconciled {
+        id: TransferId,
+        attempt: u64,
+        operation: OperationId,
+        user_retry: bool,
+        outcome: UploadResult,
+    },
     SessionObserved,
 }
 
@@ -245,6 +269,9 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) queued_count: Arc<AtomicUsize>,
     pub(in crate::transfers) active_count: Arc<AtomicUsize>,
     pub(in crate::transfers) power: crate::transfers::power::PowerSignal,
+    /// TRF-U05 (f): a handle to the engine's own command channel, so a
+    /// spawned delay can re-enter the actor without any shared mutable state.
+    pub(in crate::transfers) commands: mpsc::UnboundedSender<EngineCommand>,
 }
 
 impl Engine {

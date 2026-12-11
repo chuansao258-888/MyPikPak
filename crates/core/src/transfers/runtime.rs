@@ -25,6 +25,12 @@ pub(in crate::transfers) struct Runtime {
     pub(in crate::transfers) last_checkpoint_bytes: u64,
     pub(in crate::transfers) speed: Option<u64>,
     pub(in crate::transfers) speed_window: (u64, u64),
+    /// TRF-U05 (f): in-memory automatic upload re-queues since the last user
+    /// action; a manual Retry/Resume resets it.
+    pub(in crate::transfers) auto_retries: u32,
+    /// TRF-U05 (f): the run whose ambiguous result already consumed the one
+    /// automatic reconcile.
+    pub(in crate::transfers) auto_reconciled_attempt: u64,
 }
 
 impl Runtime {
@@ -52,6 +58,8 @@ impl Runtime {
             last_checkpoint_bytes: 0,
             speed: None,
             speed_window: (now_ms, 0),
+            auto_retries: 0,
+            auto_reconciled_attempt: 0,
         }
     }
 

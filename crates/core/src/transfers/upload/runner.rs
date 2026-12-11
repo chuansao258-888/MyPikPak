@@ -1,11 +1,15 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 
 use bytes::Bytes;
 use mypikpak_domain::{
     error::DomainError,
+    session::AccountScope,
     transfers::{UploadReceipt, UploadTaskRecord},
 };
 use tokio::sync::{Semaphore, mpsc, oneshot};
@@ -22,7 +26,10 @@ use crate::{
         engine::core::WorkerReport,
         ports::TransferFuture,
         rate::RateLimiter,
-        state::{OSS_PART_MAX_BYTES, sanitize_segment, valid_key},
+        state::{
+            OSS_PART_MAX_BYTES, UPLOAD_RETRY_BACKOFF_MS, sanitize_segment, transient_upload_error,
+            valid_key,
+        },
     },
 };
 
@@ -187,104 +194,166 @@ impl UploadWorker {
         };
         self.check_stop()?;
         match plan {
-            UploadPlan::InstantHit => {
-                self.verify().await?;
-                self.check_stop()?;
-                validate_receipt(
-                    self.fence
-                        .call(
-                            "transfer.upload.complete",
-                            remote.commit_instant(account, &write),
-                        )
-                        .await?,
+            UploadPlan::InstantHit => self.commit_instant_receipt(account, &write).await,
+            UploadPlan::Whole => self.run_whole(account, &write).await,
+            UploadPlan::Parts { part_bytes } => self.run_parts(account, &write, part_bytes).await,
+        }
+    }
+
+    async fn commit_instant_receipt(
+        &mut self,
+        account: &AccountScope,
+        write: &UploadWrite<'_>,
+    ) -> Result<UploadReceipt, DomainError> {
+        let remote = self.assembly.remote.clone();
+        self.verify().await?;
+        self.check_stop()?;
+        validate_receipt(
+            self.fence
+                .call(
+                    "transfer.upload.complete",
+                    remote.commit_instant(account, write),
                 )
-            }
-            UploadPlan::Whole => {
-                let len =
-                    usize::try_from(write.size).map_err(|_| DomainError::UploadLimitExceeded)?;
-                if len > 8 * 1024 * 1024 {
-                    return Err(DomainError::DriveInvalidResponse);
-                }
-                self.acquire_rate(len as u64).await?;
-                let bytes = self.read_checked(0, len).await?;
-                self.fence
-                    .capability
-                    .require_enabled("transfer.upload.put")?;
-                validate_receipt(
-                    self.fence
-                        .call(
-                            "transfer.upload.complete",
-                            remote.upload_whole(account, &write, bytes),
-                        )
-                        .await?,
+                .await?,
+        )
+    }
+
+    /// TRF-U05 (a)/(g): single-PUT upload retried in-worker on transient
+    /// failures (1/2/4/8 s). A re-PUT is only reached after the provider
+    /// failed to confirm a landed upload via its task query; a burned (403)
+    /// session gets exactly one fresh probe per run.
+    async fn run_whole(
+        &mut self,
+        account: &AccountScope,
+        write: &UploadWrite<'_>,
+    ) -> Result<UploadReceipt, DomainError> {
+        let remote = self.assembly.remote.clone();
+        let len = usize::try_from(write.size).map_err(|_| DomainError::UploadLimitExceeded)?;
+        if len > 8 * 1024 * 1024 {
+            return Err(DomainError::DriveInvalidResponse);
+        }
+        let bytes = self.read_checked(0, len).await?;
+        self.fence
+            .capability
+            .require_enabled("transfer.upload.put")?;
+        let mut backoffs = UPLOAD_RETRY_BACKOFF_MS.iter();
+        let mut reprobed = false;
+        loop {
+            self.acquire_rate(len as u64).await?;
+            match self
+                .fence
+                .call(
+                    "transfer.upload.complete",
+                    remote.upload_whole(account, write, bytes.clone()),
                 )
-            }
-            UploadPlan::Parts { part_bytes } => {
-                if part_bytes == 0 || part_bytes as u64 > OSS_PART_MAX_BYTES || write.size == 0 {
-                    return Err(DomainError::DriveInvalidResponse);
-                }
-                if remote.supports_parallel_parts() {
-                    return self.run_parallel_multipart(&write, part_bytes).await;
-                }
-                let mut offset = self
-                    .checkpoint
-                    .as_ref()
-                    .map_or(0, |value| value.next_offset);
-                while offset < write.size {
-                    let len = (write.size - offset).min(part_bytes as u64) as usize;
-                    self.acquire_rate(len as u64).await?;
-                    let bytes = self.read_checked(offset, len).await?;
-                    let end = offset + len as u64;
-                    if end == write.size {
-                        self.fence
-                            .capability
-                            .require_enabled("transfer.upload.complete")?;
-                    }
-                    let part_number = u32::try_from(offset / (part_bytes as u64) + 1)
-                        .map_err(|_| DomainError::UploadLimitExceeded)?;
-                    let part = UploadPart {
-                        offset,
-                        bytes: Bytes::from(bytes),
-                        last: end == write.size,
-                        session: self.checkpoint.as_ref().map(|item| item.session.as_str()),
-                        part_number: Some(part_number),
+                .await
+            {
+                Ok(receipt) => return validate_receipt(receipt),
+                // TRF-U06 (I-06): `drive_timeout` is transient for uploads; a
+                // whole PUT that still timed out after the backoff budget is
+                // reported as the retryable network failure.
+                Err(error) if transient_upload_error(&error) => {
+                    let Some(wait) = backoffs.next().copied() else {
+                        return Err(if error == DomainError::DriveTimeout {
+                            DomainError::NetworkFailed
+                        } else {
+                            error
+                        });
                     };
-                    let (session, next_offset, receipt) = self
-                        .fence
-                        .call(
-                            "transfer.upload.put",
-                            remote.upload_part(account, &write, part),
-                        )
-                        .await?;
-                    if end == write.size {
-                        return validate_receipt(receipt.ok_or(DomainError::OutcomeUnknown)?);
+                    self.check_stop()?;
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_millis(wait)) => {}
+                        _ = self.stop.recv() => return Err(DomainError::Cancelled),
                     }
-                    if end != next_offset || session.is_empty() || receipt.is_some() {
-                        return Err(DomainError::CheckpointRejected);
-                    }
-                    let checkpoint = UploadCheckpoint {
-                        next_offset,
-                        session,
-                        part_bytes,
-                    };
-                    let (reply, ack) = oneshot::channel();
-                    self.reports
-                        .send(WorkerReport::UploadCheckpoint {
-                            id: record.transfer_id.clone(),
-                            attempt: record.attempt,
-                            checkpoint: checkpoint.clone(),
-                            reply,
-                        })
-                        .map_err(|_| DomainError::Cancelled)?;
-                    if ack.await != Ok(true) {
-                        return Err(DomainError::Cancelled);
-                    }
-                    self.checkpoint = Some(checkpoint);
-                    offset = next_offset;
                 }
-                Err(DomainError::CheckpointRejected)
+                Err(DomainError::CheckpointRejected) if !reprobed => {
+                    reprobed = true;
+                    backoffs = UPLOAD_RETRY_BACKOFF_MS.iter();
+                    match self.probe_create(account, write).await? {
+                        UploadPlan::Whole => continue,
+                        UploadPlan::InstantHit => {
+                            return self.commit_instant_receipt(account, write).await;
+                        }
+                        UploadPlan::Parts { part_bytes } => {
+                            return self.run_parts(account, write, part_bytes).await;
+                        }
+                    }
+                }
+                Err(error) => return Err(error),
             }
         }
+    }
+
+    async fn run_parts(
+        &mut self,
+        account: &AccountScope,
+        write: &UploadWrite<'_>,
+        part_bytes: usize,
+    ) -> Result<UploadReceipt, DomainError> {
+        let remote = self.assembly.remote.clone();
+        if part_bytes == 0 || part_bytes as u64 > OSS_PART_MAX_BYTES || write.size == 0 {
+            return Err(DomainError::DriveInvalidResponse);
+        }
+        if remote.supports_parallel_parts() {
+            return self.run_parallel_multipart(write, part_bytes).await;
+        }
+        let mut offset = self
+            .checkpoint
+            .as_ref()
+            .map_or(0, |value| value.next_offset);
+        while offset < write.size {
+            let len = (write.size - offset).min(part_bytes as u64) as usize;
+            self.acquire_rate(len as u64).await?;
+            let bytes = self.read_checked(offset, len).await?;
+            let end = offset + len as u64;
+            if end == write.size {
+                self.fence
+                    .capability
+                    .require_enabled("transfer.upload.complete")?;
+            }
+            let part_number = u32::try_from(offset / (part_bytes as u64) + 1)
+                .map_err(|_| DomainError::UploadLimitExceeded)?;
+            let part = UploadPart {
+                offset,
+                bytes: Bytes::from(bytes),
+                last: end == write.size,
+                session: self.checkpoint.as_ref().map(|item| item.session.as_str()),
+                part_number: Some(part_number),
+            };
+            let (session, next_offset, receipt) = self
+                .fence
+                .call(
+                    "transfer.upload.put",
+                    remote.upload_part(account, write, part),
+                )
+                .await?;
+            if end == write.size {
+                return validate_receipt(receipt.ok_or(DomainError::OutcomeUnknown)?);
+            }
+            if end != next_offset || session.is_empty() || receipt.is_some() {
+                return Err(DomainError::CheckpointRejected);
+            }
+            let checkpoint = UploadCheckpoint {
+                next_offset,
+                session,
+                part_bytes,
+            };
+            let (reply, ack) = oneshot::channel();
+            self.reports
+                .send(WorkerReport::UploadCheckpoint {
+                    id: self.record.transfer_id.clone(),
+                    attempt: self.record.attempt,
+                    checkpoint: checkpoint.clone(),
+                    reply,
+                })
+                .map_err(|_| DomainError::Cancelled)?;
+            if ack.await != Ok(true) {
+                return Err(DomainError::Cancelled);
+            }
+            self.checkpoint = Some(checkpoint);
+            offset = next_offset;
+        }
+        Err(DomainError::CheckpointRejected)
     }
 
     pub(super) fn check_stop(&mut self) -> Result<(), DomainError> {

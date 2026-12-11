@@ -145,10 +145,13 @@ async fn trf_u02_restart_without_intent_probes_normally() {
     assert!(second.intent_at_probe.load(Relaxed));
 }
 
-/// TRF-U02 step 5: an issued create with no nameable reference forbids a new
-/// create and surfaces the ambiguous result instead.
+/// TRF-U02 step 5 (TRF-U05 (c) revision, UPL-PR-1): an issued create with no
+/// nameable reference no longer poisons the task. The fresh probe settles by
+/// the provider's by-name confirmation when the entry exists (covered in
+/// `upl_i02_fresh_probe_confirms_existing_complete_child_by_name`), and here
+/// creates exactly one new entry and completes.
 #[tokio::test]
-async fn trf_u02_restart_with_intent_but_no_reference_never_creates_again() {
+async fn trf_u02_restart_with_intent_but_no_reference_reprobes_after_lookup() {
     let env = Env::new(trf_common::SIZE).await;
     let server = Server::new();
     let first = RecoveryRemote::new(
@@ -182,14 +185,17 @@ async fn trf_u02_restart_with_intent_but_no_reference_never_creates_again() {
     second.report_ref.store(false, Relaxed);
     let resumed = env.attach(second.clone());
     assert_eq!(env.control(&resumed, ControlAction::Resume, &task).await, 0);
-    wait_for(&env, &task, TransferState::Failed).await;
-    assert_eq!(env.row(&task).error.as_deref(), Some("outcome_unknown"));
+    wait_for(&env, &task, TransferState::Completed).await;
     assert_eq!(
         server.creates(),
-        1,
-        "an unresolvable attempt never re-creates"
+        2,
+        "the unresolved attempt allows exactly one fresh create"
     );
-    assert_eq!(server.by_ref_reads(), 0);
+    assert_eq!(server.by_ref_reads(), 0, "nothing to settle by id");
+    let done = env.row(&task);
+    assert_eq!(done.error, None);
+    assert!(done.receipt.is_some());
+    assert!(!done.create_issued);
 }
 
 async fn wait_for(env: &Env, task: &TransferId, state: TransferState) {

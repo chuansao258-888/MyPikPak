@@ -19,24 +19,26 @@ use crate::transfers::{
     engine::core::WorkerReport,
     rate::RateLimiter,
     state::{
-        DEFAULT_UPLOAD_PART_PARALLELISM, MAX_CHUNK_BYTES, MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES,
-        MAX_SEGMENT_RETRIES, MAX_UPLOAD_PART_PARALLELISM, OSS_PART_MAX_BYTES,
+        MAX_CHUNK_BYTES, MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES, MAX_UPLOAD_PART_PARALLELISM,
+        OSS_PART_MAX_BYTES, UPLOAD_PART_MAX_RETRIES, transient_upload_error,
     },
 };
 
 const MAX_SESSION_RESTARTS: u32 = 2;
-const PART_RETRY_BASE_MS: u64 = 100;
+/// TRF-U05 (b): upload parts back off 1/2/4/8/16 s (capped), not 100 ms.
+const PART_RETRY_BASE_MS: u64 = 1_000;
+const PART_RETRY_CAP_MS: u64 = 16_000;
 
-/// Compute per-file multipart parallelism: default 4 (cap 5), shrinking to
-/// 2 when `part_bytes >= 32 MiB` and 1 when `part_bytes >= 256 MiB`.
+/// TRF-U08: per-file part parallelism follows the official `getParallel`:
+/// 5 up to 1 MiB parts, 3 up to 3 MiB parts, else 1.
 pub fn part_parallelism(part_bytes: usize) -> usize {
     const MIB: usize = 1024 * 1024;
-    if part_bytes >= 256 * MIB {
-        1
-    } else if part_bytes >= 32 * MIB {
-        2
+    if part_bytes <= MIB {
+        MAX_UPLOAD_PART_PARALLELISM
+    } else if part_bytes <= 3 * MIB {
+        3
     } else {
-        DEFAULT_UPLOAD_PART_PARALLELISM.min(MAX_UPLOAD_PART_PARALLELISM)
+        1
     }
 }
 
@@ -301,12 +303,16 @@ async fn upload_one_part(
     len: usize,
 ) -> Result<MultipartDonePart, DomainError> {
     ctx.fence.check()?;
-    let _conn_permit = Arc::clone(ctx.upload_connections)
+    let connections = Arc::clone(ctx.upload_connections);
+    let byte_budget = Arc::clone(ctx.upload_byte_budget);
+    let budget_bytes = len.min(MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES) as u32;
+    let mut conn_permit = connections
+        .clone()
         .acquire_owned()
         .await
         .map_err(|_| DomainError::Cancelled)?;
-    let budget_bytes = len.min(MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES) as u32;
-    let _byte_permit = Arc::clone(ctx.upload_byte_budget)
+    let mut byte_permit = byte_budget
+        .clone()
         .acquire_many_owned(budget_bytes)
         .await
         .map_err(|_| DomainError::Cancelled)?;
@@ -348,13 +354,26 @@ async fn upload_one_part(
             .await
         {
             Ok(done) => return Ok(done),
-            Err(error)
-                if retries < MAX_SEGMENT_RETRIES
-                    && matches!(error, DomainError::NetworkFailed | DomainError::RateLimited) =>
-            {
+            // TRF-U05 (b): upload-only ceiling (UPL-PR-3); the connection and
+            // byte permits are released for the sleep, then re-acquired.
+            Err(error) if retries < UPLOAD_PART_MAX_RETRIES && transient_upload_error(&error) => {
                 retries += 1;
-                let backoff_ms = PART_RETRY_BASE_MS.saturating_mul(1_u64 << (retries - 1));
+                let backoff_ms = (PART_RETRY_BASE_MS.saturating_mul(1_u64 << (retries - 1)))
+                    .min(PART_RETRY_CAP_MS);
+                drop(conn_permit);
+                drop(byte_permit);
                 tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                ctx.fence.check()?;
+                conn_permit = connections
+                    .clone()
+                    .acquire_owned()
+                    .await
+                    .map_err(|_| DomainError::Cancelled)?;
+                byte_permit = byte_budget
+                    .clone()
+                    .acquire_many_owned(budget_bytes)
+                    .await
+                    .map_err(|_| DomainError::Cancelled)?;
             }
             Err(error) => return Err(error),
         }

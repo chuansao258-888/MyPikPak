@@ -1,9 +1,8 @@
 mod common;
 mod tcommon;
 
-use common::{query_value, resp, timed};
-use mypikpak_core::transfers::ports::UploadRemote;
-use mypikpak_core::transfers::ports::UploadResult;
+use common::{query_value, resp};
+use mypikpak_core::transfers::ports::{UploadPlan, UploadRemote, UploadResult};
 use mypikpak_domain::{drive::EntryId, error::DomainError, transfers::OperationId};
 use mypikpak_provider_pikpak::{ApiRequest, ApiResponse, ApiTransport, TransportError};
 use serde_json::json;
@@ -18,7 +17,16 @@ use tcommon::{
     harness, plan_err, plan_label, probe, probe_instant_body, probe_resumable_body, result, target,
 };
 
-const WHOLE: u64 = 5 * MIB;
+// TRF-U08 (I-10): single PUT stops at the 1 MiB part floor.
+const WHOLE: u64 = MIB;
+
+fn err_5xx() -> ApiResponse {
+    common::resp(500, json!({"error": "internal", "error_code": 13}))
+}
+
+fn empty_page() -> ApiResponse {
+    common::resp(200, tcommon::page_body(vec![], ""))
+}
 
 #[tokio::test]
 async fn probe_instant_hit_caches_the_receipt() {
@@ -90,29 +98,128 @@ async fn probe_is_sent_once_per_operation() {
 
 #[tokio::test]
 async fn probe_5xx_is_ambiguous() {
-    // TRN-10 is a write: its 5xx result is unknown to the transfer
-    // engine as `OutcomeUnknown` (PV-30), and the failed probe must not
-    // be cached as a session.
-    let api = common::Fake::make(vec![Ok(resp(
-        500,
-        json!({"error": "internal", "error_code": 13}),
-    ))]);
-    let object = tcommon::ObjectFake::new();
-    let (delays, sleeper) = common::clocked();
-    let (handles, _counter) = tcommon::counter_handles();
-    let up = mypikpak_provider_pikpak::PikPakUpload::with_sleeper(
-        api,
-        Arc::new(object),
-        handles,
-        sleeper,
+    // TRF-U05 (c): a 5xx create is re-sent up to 3 times (1/2/4 s), each
+    // re-send preceded by the by-name confirmation; a still-ambiguous end is
+    // `OutcomeUnknown` and caches no session.
+    let h = tcommon::harness_with_api(
+        common::Fake::make(vec![
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+        ]),
+        tcommon::ObjectFake::new(),
     );
-    let tgt = target("");
-    let operation = OperationId("op-1".to_owned());
-    let write = tcommon::harness::write(&operation, &tgt, 100);
-    let error = plan_err(timed(up.probe_instant(&account(), &write)).await);
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
     assert_eq!(error, DomainError::OutcomeUnknown);
-    assert_eq!(up.session_count(), 0);
-    let _ = delays;
+    assert_eq!(h.up.session_count(), 0);
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000, 4_000]);
+    let requests = h.api.requests();
+    assert_eq!(requests.len(), 7);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[1].method, "GET");
+    assert_eq!(requests[6].method, "POST");
+}
+
+#[tokio::test]
+async fn upl_i02_create_transport_error_resends_and_succeeds() {
+    // TRF-U05 (c): a create whose transport died once is re-sent (after one
+    // empty by-name check) and the resumable answer opens exactly one task.
+    let h = tcommon::harness_with_api(
+        common::Fake::make(vec![
+            Err(TransportError),
+            Ok(empty_page()),
+            Ok(resp(200, probe_resumable_body("task-1"))),
+        ]),
+        tcommon::ObjectFake::new(),
+    );
+    let plan = probe(&h, "op-1", &target(""), 100).await.unwrap();
+    assert!(matches!(plan, UploadPlan::Whole), "{}", plan_label(&plan));
+    assert_eq!(h.up.session_count(), 1, "exactly one task");
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000]);
+    let requests = h.api.requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[1].method, "GET");
+    assert_eq!(requests[2].method, "POST");
+    assert_eq!(
+        requests[0].body, requests[2].body,
+        "the same create is re-sent"
+    );
+}
+
+#[tokio::test]
+async fn upl_i02_fresh_probe_confirms_existing_complete_child_by_name() {
+    // UPL-PR-6: after an ambiguous create, the fresh probe lists the target
+    // folder once; a same-name same-size COMPLETE child confirms instead of
+    // creating (no second POST, instant-hit receipt cached).
+    let child = json!({"id": "f-child", "kind": "drive#file", "name": "a.bin", "size": "100", "hash": "HASH-1", "phase": "PHASE_TYPE_COMPLETE"});
+    let h = tcommon::harness_with_api(
+        common::Fake::make(vec![
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(resp(200, tcommon::page_body(vec![child], ""))),
+        ]),
+        tcommon::ObjectFake::new(),
+    );
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    let plan = probe(&h, "op-1", &target(""), 100).await.unwrap();
+    assert!(
+        matches!(plan, UploadPlan::InstantHit),
+        "{}",
+        plan_label(&plan)
+    );
+    let requests = h.api.requests();
+    assert_eq!(requests.len(), 8);
+    assert_eq!(
+        requests[7].method, "GET",
+        "the fresh probe lists, never creates"
+    );
+    let receipt = commit(&h, "op-1", &target(""), 100).await.unwrap();
+    assert_eq!(receipt.remote_entry_id, EntryId("f-child".to_owned()));
+    assert_eq!(receipt.final_name, "a.bin");
+    assert_eq!(h.api.count(), 8, "the cached receipt answers the commit");
+}
+
+#[tokio::test]
+async fn upl_pr6_same_name_other_hash_is_not_confirmed() {
+    // UPL-PR-6: a same-name same-size file with OTHER content (hash) is never
+    // taken for this upload; the fresh probe creates instead.
+    let other = json!({"id": "f-other", "kind": "drive#file", "name": "a.bin", "size": "100", "hash": "OTHER", "phase": "PHASE_TYPE_COMPLETE"});
+    let h = tcommon::harness_with_api(
+        common::Fake::make(vec![
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(resp(200, tcommon::page_body(vec![other], ""))),
+            Ok(resp(200, probe_resumable_body("task-2"))),
+        ]),
+        tcommon::ObjectFake::new(),
+    );
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    let plan = probe(&h, "op-1", &target(""), 100).await.unwrap();
+    assert!(
+        !matches!(plan, UploadPlan::InstantHit),
+        "{}",
+        plan_label(&plan)
+    );
+    let requests = h.api.requests();
+    assert_eq!(requests.len(), 9);
+    assert_eq!(requests[8].method, "POST", "a different file is not this upload");
 }
 
 #[tokio::test]
@@ -145,15 +252,14 @@ async fn probe_request_shape() {
 
 #[tokio::test]
 async fn plan_sizes() {
-    // P7 / PERF-F04: <= 5 MiB whole; parts use max(8 MiB, ceil(size / 10000))
-    // rounded up to 1 MiB.
-    use mypikpak_core::transfers::ports::UploadPlan;
+    // TRF-U08 (I-10, resolve-to-official): <= 1 MiB whole; parts use
+    // max(1 MiB, ceil(size / 10000)) rounded up to 1 MiB.
     let cases: Vec<(u64, Option<u64>)> = vec![
         (0, None),
         (WHOLE, None),
-        (WHOLE + 1, Some(8 * MIB)),
-        (40 * MIB, Some(8 * MIB)),
-        (10_000 * MIB, Some(8 * MIB)),
+        (WHOLE + 1, Some(MIB)),
+        (40 * MIB, Some(MIB)),
+        (10_000 * MIB, Some(MIB)),
         (80_000 * MIB, Some(8 * MIB)),
         (80_001 * MIB, Some(9 * MIB)),
         (100 * 1024 * MIB, Some(11 * MIB)),

@@ -5,11 +5,12 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use mypikpak_core::transfers::ControlAction;
 use mypikpak_domain::transfers::TransferState;
-use trf_common::{Env, RecoveryRemote, Server, plan_parts, wait_state};
+use trf_common::{Env, RecoveryRemote, Server, plan_parts, wait_state, wait_state_long};
 
 /// TRF-U04: a retryable part failure keeps the persisted multipart breakpoint,
-/// so the resumed run schedules only the parts that are missing.
-#[tokio::test]
+/// so the resumed run schedules only the parts that are missing. TRF-U05 (b)
+/// moved part backoff to 1/2/4/8/16 s, so the run drives a paused clock.
+#[tokio::test(start_paused = true)]
 async fn trf_u04_retry_after_network_failure_keeps_multipart_parts() {
     let env = Env::new(trf_common::SIZE).await;
     let server = Server::new();
@@ -25,7 +26,7 @@ async fn trf_u04_retry_after_network_failure_keeps_multipart_parts() {
     let mut stream = service.subscribe(&env.sid).await.unwrap();
     let task = env.admit(&service, "req-u04-a").await;
 
-    let failed = wait_state(&mut stream, &task, TransferState::Failed).await;
+    let failed = wait_state_long(&mut stream, &task, TransferState::Failed).await;
     assert_eq!(failed.error_code.as_deref(), Some("network_failed"));
     let done = remote.uploaded.lock().unwrap().clone();
     assert_eq!(done.len(), 3, "parts 1, 3 and 4 landed: {done:?}");
@@ -42,7 +43,7 @@ async fn trf_u04_retry_after_network_failure_keeps_multipart_parts() {
     // The breakpoint survived the retry decision.
     assert_eq!(env.row(&task).bytes, confirmed);
     remote.release_parts();
-    wait_state(&mut stream, &task, TransferState::Completed).await;
+    wait_state_long(&mut stream, &task, TransferState::Completed).await;
 
     assert_eq!(remote.resumed(), 1, "the stored breakpoint is resumed");
     assert_eq!(

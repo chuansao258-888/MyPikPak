@@ -11,8 +11,8 @@ use mypikpak_core::transfers::{
     ControlAction, Destination, TransferService,
     ports::{Clock, TransferFuture, TransferRemote, TransferStore},
     state::{
-        MAX_BURST_BYTES, MAX_GLOBAL_DOWNLOAD_CONNECTIONS, SEGMENT_THRESHOLD_BYTES,
-        SEGMENTS_PER_FILE,
+        MAX_BURST_BYTES, MAX_GLOBAL_DOWNLOAD_CONNECTIONS, MAX_SEGMENT_RETRIES,
+        SEGMENT_THRESHOLD_BYTES, SEGMENTS_PER_FILE,
     },
 };
 use mypikpak_domain::{
@@ -60,6 +60,7 @@ enum Mode {
     RangeSupported,
     RangeUnsupported,
     FailSegmentOnce,
+    FailSegmentAlways,
     SlowPauseOnSeg1,
 }
 
@@ -130,6 +131,9 @@ impl TransferRemote for SegmentedRemote {
         let mode = self.mode;
         Box::pin(async move {
             self.active_opens.fetch_sub(1, Relaxed);
+            if matches!(mode, Mode::FailSegmentAlways) && offset > 0 {
+                return Err(DomainError::NetworkFailed);
+            }
             if matches!(mode, Mode::FailSegmentOnce)
                 && offset > 0
                 && !self.failed_once.swap(true, Relaxed)
@@ -444,5 +448,53 @@ async fn shared_rate_limiter_enforces_rate_across_all_concurrent_segments() {
     assert!(
         elapsed_ms >= expected_min_ms,
         "elapsed {elapsed_ms} ms must be >= expected {expected_min_ms} ms"
+    );
+}
+
+/// UPL-PR-3: the download segment retry budget stays at MAX_SEGMENT_RETRIES=3
+/// (uploads got their own UPLOAD_PART_MAX_RETRIES); every permanently failing
+/// segment gets exactly its initial open plus three retries.
+#[tokio::test]
+async fn upl_pr3_download_segment_retries_unchanged() {
+    assert_eq!(MAX_SEGMENT_RETRIES, 3);
+    let clock = TestClock::auto();
+    let remote = SegmentedRemote::new(
+        Mode::FailSegmentAlways,
+        SEGMENT_THRESHOLD_BYTES,
+        clock.clone(),
+    );
+    let store = Arc::new(MemStore::default());
+    let fs = Arc::new(FakeFs::default());
+    let (service, sid) = setup_service(remote.clone(), store.clone(), fs.clone(), clock, 0).await;
+    let outcome = service
+        .enqueue_download(
+            &sid,
+            "req-pr3",
+            vec![EntryId("big".into())],
+            Destination {
+                label: "下载".into(),
+                path: PrivatePath("dest".into()),
+                key: "k".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let id = outcome.accepted_transfer_ids[0].clone();
+    loop {
+        let snap = service.snapshot(&sid).await.unwrap();
+        let view = view_of(&snap, &id);
+        if view.state == TransferState::Failed {
+            assert_eq!(view.error_code.as_deref(), Some("network_failed"));
+            break;
+        }
+        assert_ne!(view.state, TransferState::Completed);
+        tokio::task::yield_now().await;
+    }
+    let opens = remote.opens();
+    let failing: Vec<_> = opens.iter().filter(|(offset, _)| *offset > 0).collect();
+    assert_eq!(
+        failing.len(),
+        (SEGMENTS_PER_FILE - 1) * (1 + MAX_SEGMENT_RETRIES as usize),
+        "each non-zero segment opens once and retries exactly MAX_SEGMENT_RETRIES times"
     );
 }

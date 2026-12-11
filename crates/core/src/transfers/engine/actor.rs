@@ -93,6 +93,15 @@ pub(in crate::transfers) fn spawn_command_loop(
                         EngineCommand::ObserveTerminal { reply } => {
                             let _ = reply.send(Ok(engine.observe_terminal()));
                         }
+                        EngineCommand::UploadAutoRetry { id, attempt, epoch } => {
+                            engine.handle_upload_auto_retry(&id, attempt, epoch).await;
+                        }
+                        EngineCommand::UploadAutoReconcile { id, attempt, epoch } => {
+                            engine.handle_upload_auto_reconcile(&id, attempt, epoch).await;
+                        }
+                        EngineCommand::UploadRetryReconciled { id, attempt, operation, user_retry, outcome } => {
+                            engine.handle_upload_reconciled(id, attempt, operation, user_retry, outcome).await;
+                        }
                         EngineCommand::SessionObserved => {}
                     }
                 }

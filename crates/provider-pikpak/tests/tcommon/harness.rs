@@ -105,6 +105,12 @@ pub fn harness(bodies: Vec<Value>) -> UploadHarness {
 
 pub fn harness_with_object(bodies: Vec<Value>, object: ObjectFake) -> UploadHarness {
     let api = Fake::ok(bodies.into_iter().map(|body| resp(200, body)).collect());
+    harness_with_api(api, object)
+}
+
+/// A harness over a pre-scripted API fake (statuses and transport errors
+/// included) — for the TRF-U05 create re-send flows.
+pub fn harness_with_api(api: Fake, object: ObjectFake) -> UploadHarness {
     let (delays, sleeper) = clocked();
     let (handles, _counter) = counter_handles();
     let up = PikPakUpload::with_sleeper(api.clone(), Arc::new(object.clone()), handles, sleeper);

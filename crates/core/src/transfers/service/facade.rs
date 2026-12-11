@@ -144,6 +144,7 @@ impl TransferService {
             queued_count: Arc::clone(&queued_count),
             active_count: Arc::clone(&active_count),
             power: power.clone(),
+            commands: command_tx.clone(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();

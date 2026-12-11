@@ -9,6 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use mypikpak_core::transfers::part_parallelism;
 use mypikpak_provider_pikpak::transport::{
     ObjectCredentials, ObjectError, ObjectPart, ObjectStorage, SecretText, TransportError,
     oss::{
@@ -130,13 +131,14 @@ fn rfc1123_dates_match_known_instants() {
 
 #[test]
 fn part_size_policy_table_and_over_78_gib_regression() {
+    // TRF-U08 (UPL-FIX I-10): the official floor is 1 MiB, not 8 MiB.
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
     const TIB: u64 = 1 << 40;
-    // 5 MiB -> 8 MiB floor
-    assert_eq!(oss::oss_part_size(5 * MIB), 8 * MIB);
-    // 1 GiB -> 8 MiB floor
-    assert_eq!(oss::oss_part_size(GIB), 8 * MIB);
+    // 5 MiB -> 1 MiB floor
+    assert_eq!(oss::oss_part_size(5 * MIB), MIB);
+    // 1 GiB -> 1 MiB floor
+    assert_eq!(oss::oss_part_size(GIB), MIB);
     // >78 GiB regression (80 GiB = 81920 MiB -> ceil(81920/10000) = 9 MiB)
     assert_eq!(oss::oss_part_size(80 * GIB), 9 * MIB);
     assert!(oss::oss_part_size(80 * GIB) > 8 * MIB);
@@ -146,6 +148,30 @@ fn part_size_policy_table_and_over_78_gib_regression() {
     // 1 TiB -> ceil(1048576 MiB / 10000) = 105 MiB
     assert_eq!(oss::oss_part_size(TIB), 105 * MIB);
     assert!(TIB <= 10_000 * oss::oss_part_size(TIB));
+}
+
+#[test]
+fn upl_i10_part_size_follows_official() {
+    // TRF-U08: `max(1 MiB, ceil(size / 10000))` aligned to 1 MiB — the 1 MiB
+    // floor holds to ~10.49 GB... exactly: up to 10_000 MiB; past it the
+    // formula grows; and parallelism follows the official `getParallel`
+    // table (5 up to 1 MiB, 3 up to 3 MiB, else 1).
+    const MIB: u64 = 1 << 20;
+    const GIB: u64 = 1 << 30;
+    assert_eq!(oss::oss_part_size(0), MIB);
+    assert_eq!(oss::oss_part_size(MIB), MIB);
+    assert_eq!(oss::oss_part_size(9 * GIB), MIB);
+    assert_eq!(oss::oss_part_size(11 * GIB), 2 * MIB);
+    assert_eq!(oss::oss_part_size(40 * GIB), 5 * MIB);
+    assert_eq!(oss::oss_part_size(78 * GIB), 8 * MIB);
+    // Never exceeds the 10 000-part ceiling.
+    assert!(100 * GIB <= 10_000 * oss::oss_part_size(100 * GIB));
+    // Parallelism table (core `part_parallelism`, TRF-U08).
+    assert_eq!(part_parallelism(MIB as usize), 5);
+    assert_eq!(part_parallelism(2 * MIB as usize), 3);
+    assert_eq!(part_parallelism(3 * MIB as usize), 3);
+    assert_eq!(part_parallelism(8 * MIB as usize), 1);
+    assert_eq!(part_parallelism(105 * MIB as usize), 1);
 }
 
 #[test]

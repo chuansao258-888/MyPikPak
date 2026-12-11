@@ -157,15 +157,14 @@ pub fn xml_tag_value(body: &[u8], tag: &str) -> Option<String> {
 
 // --- part size policy (official web client, TRN-11 evidence) ----------------
 
-/// Part size policy: `max(8 MiB, ceil(size / 10_000))` rounded up to 1 MiB.
-///
-/// We use an 8 MiB floor instead of the official client's 1 MiB floor to
-/// reduce HTTP PUT requests per GiB (8x fewer requests for files under ~78 GiB),
-/// while rounding up to 1 MiB keeps part boundaries aligned and stays within
-/// OSS's 10,000-part and 5 GiB per-part limits.
+/// TRF-U08: part size follows the official client exactly:
+/// `max(1 MiB, ceil(size / 10_000))` rounded up to a 1 MiB multiple. The old
+/// 8 MiB floor was our own deviation (it 8x-ed the re-send cost of a failed
+/// part on weak networks); resolve-to-official restores 1 MiB, still aligned
+/// and still inside OSS's 10 000-part and 5 GiB per-part limits.
 pub fn oss_part_size(file_size: u64) -> u64 {
     const MIB: u64 = 1 << 20;
-    const MIN_PART: u64 = 8 * MIB;
+    const MIN_PART: u64 = MIB;
     const PART_CAP: u64 = 10_000;
     let raw = file_size.div_ceil(PART_CAP);
     let aligned = raw.div_ceil(MIB) * MIB;

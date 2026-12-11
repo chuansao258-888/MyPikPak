@@ -7,7 +7,9 @@ use super::ports::UPLOAD_RESULT_OPERATION;
 use super::ports::UploadResult;
 use super::runner::validate_receipt;
 use crate::transfers::engine::core::Engine;
-use crate::transfers::{engine::core::EngineCommand, state::valid_key, views::TransferUpdate};
+use crate::transfers::{
+    engine::core::EngineCommand, state::valid_key, store_call::store_call, views::TransferUpdate,
+};
 
 impl super::super::service::facade::TransferService {
     pub async fn reconcile_upload(
@@ -68,9 +70,19 @@ impl Engine {
         outcome: Option<(u64, OperationId, UploadResult)>,
     ) -> Result<UploadTaskRecord, DomainError> {
         self.ensure_session(expected).await?;
+        self.apply_upload_reconcile(&id, outcome).await
+    }
+
+    /// TRF-U05 (f): engine-side apply without a session round-trip; the
+    /// scheduled command already carries the epoch it was armed under.
+    pub(in crate::transfers) async fn apply_upload_reconcile(
+        &mut self,
+        id: &TransferId,
+        outcome: Option<(u64, OperationId, UploadResult)>,
+    ) -> Result<UploadTaskRecord, DomainError> {
         let mut current = self
             .tasks
-            .get(&id)
+            .get(id)
             .and_then(|runtime| runtime.upload.clone())
             .ok_or(DomainError::TransferNotFound)?;
         if current.state == TransferState::Completed {
@@ -105,8 +117,15 @@ impl Engine {
                 UploadResult::Unknown | UploadResult::Absent => return Ok(current),
             }
             self.save_upload(current).await?;
-            let runtime = self.tasks.get_mut(&id).unwrap();
+            let runtime = self.tasks.get_mut(id).unwrap();
             runtime.upload_checkpoint = None;
+            if runtime.task.state == TransferState::Completed {
+                let _ = store_call(&self.store, {
+                    let id = id.clone();
+                    move |store| store.clear_upload_multipart_checkpoint(&id)
+                })
+                .await;
+            }
             let result = runtime.upload.clone().unwrap();
             let view = runtime.view();
             self.emit(TransferUpdate::Task(view));

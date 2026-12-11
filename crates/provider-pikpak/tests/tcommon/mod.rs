@@ -3,6 +3,7 @@ pub mod fakes;
 pub mod fixtures;
 pub mod harness;
 
+#[allow(unused_imports)]
 pub use fakes::*;
 pub use fixtures::*;
 #[allow(unused_imports)]

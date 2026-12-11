@@ -5,6 +5,7 @@ use mypikpak_core::transfers::ports::{UploadPlan, UploadWrite};
 use mypikpak_domain::{drive::EntryId, error::DomainError, transfers::UploadReceipt};
 
 use crate::ops::client::Client;
+use crate::ops::upload::diag;
 use crate::transport::{ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper};
 use crate::wire::{TaskPhase, decode_entry, decode_task};
 
@@ -172,10 +173,21 @@ impl SessionStore {
 // --- PV-22 plan and TRN-10/11 request machinery (kept out of ops/upload.rs
 // for the 500-line file limit; both files own one upload concern each).
 
-/// PV-22: single-put uploads stop at 5 MiB.
-pub const WHOLE_UPLOAD_MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// TRF-U08 (I-10, resolve-to-official): single-put uploads stop at one part —
+/// the 1 MiB `oss_part_size` floor — so anything larger always goes multipart.
+/// (The old 5 MiB threshold contradicted the comment above `oss_part_size`
+/// and the ali-oss rule `size <= partSize`.)
+pub const WHOLE_UPLOAD_MAX_BYTES: u64 = MIB;
 /// PV-22 / TRN-11: registered part ceiling (the OSS 10 000-part limit).
 pub const UPLOAD_PARTS_MAX: u64 = 10_000;
+const MIB: u64 = 1024 * 1024;
+
+/// TRF-U05 (c): waits before each TRN-10 create re-send (up to 3 re-sends).
+pub(crate) const CREATE_RESEND_MS: [u64; 3] = [1_000, 2_000, 4_000];
+/// TRF-U05 (d): waits before each `complete` re-send (up to 2 re-sends).
+pub(crate) const COMPLETE_RESEND_MS: [u64; 2] = [1_000, 2_000];
+/// TRF-U05 (e): waits before each receipt read retry (up to 3 retries).
+pub(crate) const RECEIPT_RETRY_MS: [u64; 3] = [1_000, 2_000, 4_000];
 
 const UPLOAD_POLL_INITIAL_MS: u64 = 1_000;
 const UPLOAD_POLL_MAX_MS: u64 = 5_000;
@@ -212,7 +224,10 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
 ) -> PollAnswer {
     let mut delay = UPLOAD_POLL_INITIAL_MS;
     let mut elapsed = 0_u64;
+    let mut poll = 0_u32;
     loop {
+        poll += 1;
+        let stage = diag::UploadStage::new("poll", poll);
         let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
         get.push_segment(task_id);
         match client.read(get).await {
@@ -220,27 +235,63 @@ pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
                 if let Ok(task) = decode_task(&response.body) {
                     match task.phase {
                         Some(TaskPhase::Complete) => {
+                            stage.done("complete", "ok");
                             return PollAnswer::Completed(task.file_id.filter(|id| !id.is_empty()));
                         }
-                        Some(TaskPhase::Error) => return PollAnswer::Failed,
-                        _ => {}
+                        Some(TaskPhase::Error) => {
+                            stage.done("error", "fail");
+                            return PollAnswer::Failed;
+                        }
+                        _ => stage.done("pending", "retry"),
                     }
+                } else {
+                    stage.done("invalid", "retry");
                 }
             }
             // Same rule as PV-08/PV-15: transient answers keep burning
             // budget; definitive rejections end the wait as unknown.
-            Err(
-                DomainError::NetworkFailed | DomainError::DriveNotFound | DomainError::RateLimited,
-            ) => {}
-            Err(_) => return PollAnswer::TimedOut,
+            // TRF-U05 (e): `drive_timeout` joins the transient set.
+            Err(error) => {
+                stage.done(&diag::error_tag(&error), "retry");
+                if !matches!(
+                    error,
+                    DomainError::NetworkFailed
+                        | DomainError::DriveNotFound
+                        | DomainError::RateLimited
+                        | DomainError::DriveTimeout
+                ) {
+                    return PollAnswer::TimedOut;
+                }
+            }
         }
         if elapsed >= UPLOAD_POLL_TOTAL_MS {
+            diag::UploadStage::new("poll", poll).done("budget", "fail");
             return PollAnswer::TimedOut;
         }
         let pause = delay.min(UPLOAD_POLL_TOTAL_MS - elapsed);
         client.sleeper().sleep(pause).await;
         elapsed += pause;
         delay = (delay * 2).min(UPLOAD_POLL_MAX_MS);
+    }
+}
+
+/// TRF-U05 (a)/(d): one CLD-03 query, no budget loop. Anything other than a
+/// readable phase answer is `TimedOut` = "not proven", never a fake failure.
+pub(crate) async fn query_upload_task_once<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    task_id: &str,
+) -> PollAnswer {
+    let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
+    get.push_segment(task_id);
+    match client.read(get).await {
+        Ok(response) => match decode_task(&response.body) {
+            Ok(task) if task.phase == Some(TaskPhase::Complete) => {
+                PollAnswer::Completed(task.file_id.filter(|id| !id.is_empty()))
+            }
+            Ok(task) if task.phase == Some(TaskPhase::Error) => PollAnswer::Failed,
+            _ => PollAnswer::TimedOut,
+        },
+        Err(_) => PollAnswer::TimedOut,
     }
 }
 
@@ -279,11 +330,41 @@ pub(crate) fn probe_request(
 
 /// PV-24: read the finished entry to build the receipt; any unreadable
 /// answer is `None` so callers fall back to the ambiguous outcome.
+/// TRF-U05 (e): a failed read is retried 3 times (1/2/4 s) — the bytes have
+/// already landed, so giving up after one lost read is a fake ambiguity.
 pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     file_id: Option<&str>,
 ) -> Option<UploadReceipt> {
     let file_id = file_id.filter(|id| !id.is_empty())?;
+    let mut retries = RECEIPT_RETRY_MS.iter();
+    let mut read = 0_u32;
+    loop {
+        read += 1;
+        let stage = diag::UploadStage::new("receipt", read);
+        match read_entry(client, file_id).await {
+            Some(receipt) => {
+                stage.ok();
+                return Some(receipt);
+            }
+            None => match retries.next() {
+                Some(wait_ms) => {
+                    stage.done("missing", "retry");
+                    client.sleeper().sleep(*wait_ms).await;
+                }
+                None => {
+                    stage.done("missing", "fail");
+                    return None;
+                }
+            },
+        }
+    }
+}
+
+async fn read_entry<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    file_id: &str,
+) -> Option<UploadReceipt> {
     let wire = client.fetch_file(file_id).await.ok()?;
     let entry = decode_entry(&wire).ok()?;
     (!entry.name.is_empty()).then(|| UploadReceipt {

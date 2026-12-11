@@ -11,13 +11,21 @@ pub const MAX_ACTIVE_DOWNLOADS: usize = 3;
 pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
 pub const SEGMENTS_PER_FILE: usize = 4;
 pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12;
-pub const DEFAULT_UPLOAD_PART_PARALLELISM: usize = 4;
 pub const MAX_UPLOAD_PART_PARALLELISM: usize = 5;
 pub const MAX_GLOBAL_UPLOAD_CONNECTIONS: usize = 8;
 pub const MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES: usize = 96 * 1024 * 1024;
 pub const OSS_PART_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
+/// Download segment retries stay at 3 (UPL-PR-3); uploads have their own ceiling.
 pub const MAX_SEGMENT_RETRIES: u32 = 3;
+/// TRF-U05 (b): upload-only part retry ceiling (1/2/4/8/16 s backoff).
+pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
+/// TRF-U05 (a): in-worker backoff for a retryable whole PUT, capped at 8 s.
+pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];
+/// TRF-U05 (f): task-level automatic re-queue delays (UPL-PR-4).
+pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000];
+/// TRF-U05 (f): one automatic reconcile of an ambiguous upload settles after 10 s.
+pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000;
 pub const MAX_FOLDER_FILES: usize = 5_000;
 pub const MAX_FOLDER_DEPTH: usize = 32;
 pub const MAX_CHUNK_BYTES: u64 = 64 * 1024;
@@ -126,6 +134,9 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::StorageFailed => "storage_failed",
         DomainError::Cancelled => "cancelled",
         DomainError::DriveNotFound => "drive_not_found",
+        DomainError::DriveTimeout => "drive_timeout",
+        // TRF-U06 (I-06): an ambiguous write is the ambiguous upload outcome.
+        DomainError::MutationUnknown => "outcome_unknown",
         DomainError::DriveInvalidResponse => "drive_invalid_response",
         DomainError::DestinationUnavailable => "destination_unavailable",
         DomainError::FileFailed => "file_failed",
@@ -141,6 +152,23 @@ pub fn stable_code(error: DomainError) -> &'static str {
         DomainError::UploadLimitExceeded => "upload_limit_exceeded",
         _ => "ipc_failed",
     }
+}
+
+/// TRF-U05: errors the upload worker may retry with backoff. A drive timeout
+/// is transient for uploads (mapped to `drive_timeout`, also re-queueable).
+pub(in crate::transfers) fn transient_upload_error(error: &DomainError) -> bool {
+    matches!(
+        error,
+        DomainError::NetworkFailed | DomainError::RateLimited | DomainError::DriveTimeout
+    )
+}
+
+/// The row-level error codes the automatic re-queue accepts.
+pub(in crate::transfers) fn transient_upload_code(code: Option<&str>) -> bool {
+    matches!(
+        code,
+        Some("network_failed") | Some("rate_limited") | Some("drive_timeout")
+    )
 }
 
 pub(in crate::transfers) fn storage_error(error: StorageError) -> DomainError {

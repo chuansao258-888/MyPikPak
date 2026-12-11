@@ -283,3 +283,97 @@ async fn complete_invalid_part_order_burns_session_and_rejects_checkpoint() {
     assert_eq!(err, DomainError::CheckpointRejected);
     assert_eq!(up.session_count(), 0);
 }
+
+#[tokio::test]
+async fn upl_i04_complete_transport_error_retries_then_confirms() {
+    // TRF-U05 (d): the bytes landed; a transport-lost `complete` is re-sent
+    // and the task still confirms — never the ambiguous outcome.
+    let object = tcommon::ObjectFake::new();
+    object.fail_complete(ObjectError::NoResponse);
+    let api = Fake::ok(vec![
+        resp(200, probe_resumable_body("task-1")),
+        resp(200, upload_task_body("PHASE_TYPE_COMPLETE", "f-9")),
+        resp(200, entry_body("f-9", "big.bin")),
+    ]);
+    let h = tcommon::harness_with_api(api, object);
+    let acct = account();
+    let tgt = target("");
+    let op = OperationId("op-retry-complete".into());
+    let write = mypikpak_core::transfers::ports::UploadWrite {
+        operation: &op,
+        target: &tgt,
+        size: 16 * MIB,
+        hash: "0123456789ABCDEF0123456789ABCDEF01234567",
+    };
+    let plan = timed(h.up.probe_instant(&acct, &write)).await.unwrap();
+    assert!(matches!(plan, UploadPlan::Parts { .. }));
+    let info = timed(h.up.init_multipart(&acct, &write)).await.unwrap();
+    let part = timed(h.up.put_multipart_part(
+        &acct,
+        &write,
+        &info.session,
+        1,
+        Bytes::from(vec![3_u8; 8 * MIB as usize]),
+    ))
+    .await
+    .unwrap();
+    let receipt = timed(h.up.complete_multipart(&acct, &write, &info.session, &[part]))
+        .await
+        .unwrap();
+    assert_eq!(receipt.remote_entry_id.0, "f-9");
+    assert_eq!(receipt.final_name, "big.bin");
+    let completes = h
+        .object
+        .events()
+        .iter()
+        .filter(|event| matches!(event, tcommon::ObjectEvent::Complete { .. }))
+        .count();
+    assert_eq!(completes, 2, "one lost answer, one re-send, no more");
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000]);
+    assert_eq!(h.api.count(), 3);
+}
+
+#[tokio::test]
+async fn upl_i04_no_such_upload_after_complete_queries_the_task() {
+    // TRF-U05 (d): OSS answers `NoSuchUpload` after the merge already landed;
+    // the task query confirms instead of burning the session.
+    let object = tcommon::ObjectFake::new();
+    object.fail_complete(ObjectError::NoSuchUpload);
+    let api = Fake::ok(vec![
+        resp(200, probe_resumable_body("task-1")),
+        resp(200, upload_task_body("PHASE_TYPE_COMPLETE", "f-9")),
+        resp(200, entry_body("f-9", "big.bin")),
+    ]);
+    let h = tcommon::harness_with_api(api, object);
+    let acct = account();
+    let tgt = target("");
+    let op = OperationId("op-no-such-upload".into());
+    let write = mypikpak_core::transfers::ports::UploadWrite {
+        operation: &op,
+        target: &tgt,
+        size: 16 * MIB,
+        hash: "0123456789ABCDEF0123456789ABCDEF01234567",
+    };
+    timed(h.up.probe_instant(&acct, &write)).await.unwrap();
+    let info = timed(h.up.init_multipart(&acct, &write)).await.unwrap();
+    let part = timed(h.up.put_multipart_part(
+        &acct,
+        &write,
+        &info.session,
+        1,
+        Bytes::from(vec![3_u8; 8 * MIB as usize]),
+    ))
+    .await
+    .unwrap();
+    let receipt = timed(h.up.complete_multipart(&acct, &write, &info.session, &[part]))
+        .await
+        .unwrap();
+    assert_eq!(receipt.remote_entry_id.0, "f-9");
+    assert!(
+        !h.object
+            .events()
+            .iter()
+            .any(|event| matches!(event, tcommon::ObjectEvent::Abort { .. })),
+        "the settled upload is never aborted"
+    );
+}

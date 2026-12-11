@@ -14,6 +14,7 @@ use mypikpak_domain::{
 
 use crate::ops::client::{Client, request};
 use crate::ops::folder_path::{FolderPaths, ensure_relative_dir};
+use crate::ops::upload::diag;
 use crate::ops::upload::session as upload_session;
 use crate::ops::upload::session::{
     PollAnswer, SessionKey, SessionStore, UPLOAD_PARTS_MAX, UploadSession,
@@ -44,6 +45,10 @@ pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper =
     pub(super) sessions: Arc<Mutex<SessionStore>>,
     pub(super) paths: Arc<FolderPaths>,
     pub(super) probe_locks: upload_session::OperationLocks,
+    /// TRF-U05 (c): operations whose last create ended ambiguous. A later
+    /// probe for the same operation confirms a same-name COMPLETE child by
+    /// list before it would create again (UPL-PR-6).
+    pub(super) ambiguous_creates: Arc<Mutex<std::collections::HashSet<upload_session::SessionKey>>>,
     handle_source: HandleSource,
 }
 
@@ -66,6 +71,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             sessions: Arc::new(Mutex::new(SessionStore::default())),
             paths: Arc::new(FolderPaths::default()),
             probe_locks: upload_session::OperationLocks::default(),
+            ambiguous_creates: Arc::new(Mutex::new(std::collections::HashSet::new())),
             handle_source,
         }
     }
@@ -133,10 +139,119 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             }
         };
         self.sessions.lock().unwrap().remove(key);
+        // TRF-U05 (c): a burned session may leave an unfinished server-side
+        // entry; the next probe confirms it by name before creating again.
+        self.ambiguous_creates.lock().unwrap().insert(key.clone());
         if let Some((credentials, upload_id)) = aborted {
             // Cancel/discard is best-effort; failures are ignored.
             let _ = self.object.abort(&credentials, &upload_id).await;
         }
+    }
+
+    pub(super) fn note_ambiguous_create(&self, key: &SessionKey) {
+        self.ambiguous_creates.lock().unwrap().insert(key.clone());
+    }
+
+    pub(super) fn clear_ambiguous_create(&self, key: &SessionKey) {
+        self.ambiguous_creates.lock().unwrap().remove(key);
+    }
+
+    pub(super) fn has_ambiguous_create(&self, key: &SessionKey) -> bool {
+        self.ambiguous_creates.lock().unwrap().contains(key)
+    }
+
+    /// TRF-U02 step 5 / TRF-U05 (c): one list page of the target folder
+    /// (same request family as `find_folder`, filtered by name) settles an
+    /// ambiguous create: a non-folder COMPLETE child with this name and
+    /// size is confirmed instead of sending another create.
+    pub(super) async fn confirm_existing_child(
+        &self,
+        parent_id: &str,
+        name: &str,
+        size: u64,
+        hash: &str,
+    ) -> Option<UploadReceipt> {
+        // UPL-PR-6: only a landed COMPLETE file with the same content hash
+        // proves the ambiguous create; a same-name file with other content
+        // must never be taken for this upload.
+        let (entry, row_size) = crate::ops::folder_path::find_child(
+            &self.client,
+            parent_id,
+            name,
+            1,
+            &|child, wire| {
+                child.kind != mypikpak_domain::drive::EntryKind::Folder
+                    && wire.phase.as_deref() == Some("PHASE_TYPE_COMPLETE")
+                    && wire
+                        .hash
+                        .as_deref()
+                        .is_some_and(|value| value.eq_ignore_ascii_case(hash))
+            },
+        )
+            .await
+            .ok()??;
+        let receipt = UploadReceipt {
+            remote_entry_id: entry.id,
+            final_name: entry.name,
+        };
+        (row_size == Some(size)).then_some(receipt)
+    }
+
+    /// TRF-U05 (c): send the TRN-10 create; on `MutationUnknown` re-send the
+    /// same body up to 3 times with 1/2/4 s backoff. Before EVERY re-send the
+    /// target folder is checked by name (UPL-PR-6) and a landed COMPLETE child
+    /// settles the probe without another write. There is no `file.id`
+    /// back-fill: `send_write` drops the 5xx body, so the re-send is the whole
+    /// repair. A still-ambiguous end is remembered so the next probe for this
+    /// operation confirms by name before creating.
+    pub(super) async fn send_create_body(
+        &self,
+        key: &SessionKey,
+        parent_id: &str,
+        request: &UploadWrite<'_>,
+        remote_file_id: Option<&str>,
+    ) -> Result<serde_json::Value, DomainError> {
+        let body = upload_session::probe_request(parent_id, request, remote_file_id);
+        let resends = std::iter::once(0_u64).chain(upload_session::CREATE_RESEND_MS);
+        for (index, wait_ms) in resends.enumerate() {
+            if index > 0 {
+                self.client.sleeper().sleep(wait_ms).await;
+                if let Some(receipt) = self
+                    .confirm_existing_child(parent_id, &request.target.name, request.size, request.hash)
+                    .await
+                {
+                    self.clear_ambiguous_create(key);
+                    return Ok(serde_json::json!({
+                        "file": {
+                            "id": receipt.remote_entry_id.0,
+                            "name": receipt.final_name,
+                            "phase": "PHASE_TYPE_COMPLETE",
+                        }
+                    }));
+                }
+            }
+            let stage = diag::UploadStage::new("probe", index as u32 + 1);
+            match self.client.send_write(body.clone()).await {
+                Ok(response) => {
+                    stage.done(&diag::status_tag(response.status), "ok");
+                    self.clear_ambiguous_create(key);
+                    return Ok(response.body);
+                }
+                Err(DomainError::MutationUnknown) => {
+                    if index + 1 < 1 + upload_session::CREATE_RESEND_MS.len() {
+                        stage.retryable(&DomainError::MutationUnknown);
+                    } else {
+                        stage.failed(&DomainError::MutationUnknown);
+                    }
+                }
+                Err(error) => {
+                    stage.failed(&error);
+                    return Err(ambiguous(error));
+                }
+            }
+        }
+        self.note_ambiguous_create(key);
+        Err(DomainError::OutcomeUnknown)
     }
 }
 
@@ -177,15 +292,25 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             )
             .await
             .map_err(ambiguous)?;
-            // The probe is a write; the accepted-but-malformed answer
-            // cannot prove what the server did (ERR-02): ambiguous.
-            let response = self
-                .client
-                .send_write(upload_session::probe_request(&parent_id, request, None))
-                .await
-                .map_err(ambiguous)?;
-            let probe =
-                resumable::parse_probe(&response.body).map_err(|_| DomainError::OutcomeUnknown)?;
+            // TRF-U02 step 5 / UPL-PR-6: a previous ambiguous create for this
+            // operation settles by name before a fresh create goes out.
+            if self.has_ambiguous_create(&key)
+                && let Some(receipt) = self
+                    .confirm_existing_child(&parent_id, &request.target.name, request.size, request.hash)
+                    .await
+            {
+                self.clear_ambiguous_create(&key);
+                self.store_session(key, UploadSession::instant(receipt))?;
+                drop(probe_guard);
+                return Ok(UploadPlan::InstantHit);
+            }
+            // The probe is a write; an ambiguous answer is re-sent by the
+            // create flow itself (TRF-U05 c). A malformed 2xx cannot prove
+            // what the server did (ERR-02): ambiguous.
+            let body = self
+                .send_create_body(&key, &parent_id, request, None)
+                .await?;
+            let probe = resumable::parse_probe(&body).map_err(|_| DomainError::OutcomeUnknown)?;
             match probe {
                 ProbeWire::Instant {
                     entry_id,
@@ -271,17 +396,47 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             let Some(task_id) = state.task_id.clone() else {
                 return Err(DomainError::InvalidInput);
             };
+            // TRF-U05 (a): a re-PUT after an ambiguous attempt first settles
+            // by the task (one query, same request as the reconcile read);
+            // a Complete task confirms without re-sending bytes.
+            if state.put_attempted && state.receipt.is_none() && !state.complete_sent {
+                drop(state);
+                let answer = upload_session::query_upload_task_once(&self.client, &task_id).await;
+                state = session.lock().await;
+                if let PollAnswer::Completed(file_id) = answer
+                    && let Some(receipt) =
+                        upload_session::read_receipt(&self.client, file_id.as_deref()).await
+                {
+                    state.receipt = Some(receipt.clone());
+                    state.forget_credentials();
+                    return Ok(receipt);
+                }
+            }
             // PV-30: once the PUT is issued its fate is unverifiable.
             state.put_attempted = true;
+            let stage = diag::UploadStage::new("put", 1);
             match self.object.put(&credentials, Bytes::from(bytes)).await {
-                // A definite 4xx proves nothing landed: clear the flag
-                // and hand core a retryable error (PV-25/PV-30).
-                Err(ObjectError::Status(400..=499)) => {
+                // TRF-U05 (g): a 403 means the STS died — burn the session so
+                // core re-probes with fresh credentials (same as parts).
+                Err(ObjectError::Status(403)) => {
+                    stage.retryable(&DomainError::CheckpointRejected);
                     state.put_attempted = false;
+                    self.burn_session(&key, &mut state).await;
+                    return Err(DomainError::CheckpointRejected);
+                }
+                // UPL-PR-11: any other definite 4xx is a definite failure —
+                // never retry it as a transient one.
+                Err(error @ ObjectError::Status(400..=499)) => {
+                    stage.done(&diag::object_tag(&error), "fail");
+                    state.put_attempted = false;
+                    return Err(DomainError::FileFailed);
+                }
+                Err(error) => {
+                    stage.done(&diag::object_tag(&error), "retry");
                     return Err(DomainError::NetworkFailed);
                 }
-                Err(_) => return Err(DomainError::NetworkFailed),
                 Ok(()) => {
+                    stage.ok();
                     // Bytes landed; the server verifies asynchronously.
                     // From here the operation can no longer be `Absent`.
                     state.complete_sent = true;
@@ -502,8 +657,13 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 return Ok(UploadResult::Confirmed(receipt.clone()));
             }
             // PV-30: an issued whole PUT must settle through the task,
-            // never as `Absent`.
-            if !state.complete_sent && !state.put_attempted {
+            // never as `Absent`. TRF-U05 (c): an operation whose create left
+            // ambiguous cannot be proven absent either — a hidden pending
+            // entry may exist server-side.
+            if !state.complete_sent
+                && !state.put_attempted
+                && !self.ambiguous_creates.lock().unwrap().contains(&key)
+            {
                 return Ok(UploadResult::Absent);
             }
             let Some(task_id) = state.task_id.clone() else {

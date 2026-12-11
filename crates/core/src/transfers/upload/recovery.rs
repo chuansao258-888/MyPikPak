@@ -82,7 +82,10 @@ impl UploadWorker {
 
     /// TRF-U02 steps 2 to 5: resolve the previous attempt before any new
     /// create. `Ok(Some(receipt))` completes the task, `Ok(None)` allows a
-    /// fresh probe, `Err(OutcomeUnknown)` forbids one.
+    /// fresh probe. An issued create that named no reference is answered by
+    /// the fresh probe itself: the provider confirms a same-name COMPLETE
+    /// child by list before it would create again (TRF-U05 (c), UPL-PR-6),
+    /// and an unfinished pending object stays invisible server-side.
     pub(super) async fn resolve_previous_attempt(
         &mut self,
         account: &AccountScope,
@@ -94,7 +97,7 @@ impl UploadWorker {
             return validate_receipt(receipt).map(Some);
         }
         if self.record.remote_file_id.is_none() && self.record.remote_task_id.is_none() {
-            return Err(DomainError::OutcomeUnknown);
+            return Ok(None);
         }
         let remote = self.assembly.remote.clone();
         let reference = UploadRemoteRef {

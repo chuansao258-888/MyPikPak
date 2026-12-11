@@ -12,7 +12,7 @@ use super::runner::{UploadFence, UploadWorker, WorkerOutcome};
 use crate::transfers::{
     engine::core::Engine,
     runtime::Runtime,
-    state::{PROGRESS_TICK_MS, stable_code},
+    state::{PROGRESS_TICK_MS, stable_code, transient_upload_code},
     store_call::store_call,
     views::{ControlAction, TransferUpdate},
 };
@@ -216,6 +216,7 @@ impl Engine {
         let runtime = &self.tasks[id];
         let mut next = runtime.upload.clone().unwrap();
         let mut reset_checkpoint = false;
+        let mut user_requeue = false;
         match (action, next.state) {
             (Pause, Queued) => next.state = Paused,
             (Cancel, Queued) => next.state = Removed,
@@ -229,6 +230,18 @@ impl Engine {
             {
                 next.state = Queued;
                 next.error = None;
+                user_requeue = true;
+            }
+            // TRF-U06: a Retry on an ambiguous row runs the reconcile first;
+            // only an unconfirmed row re-runs (the re-queue happens when the
+            // answer arrives).
+            (Retry, Failed) if next.error.as_deref() == Some("outcome_unknown") => {
+                let (attempt, operation) = (next.attempt, next.operation.clone());
+                let runtime = self.tasks.get_mut(id).unwrap();
+                runtime.auto_retries = 0;
+                runtime.auto_reconciled_attempt = 0;
+                self.spawn_upload_reconcile(id.clone(), attempt, operation);
+                return Ok(true);
             }
             (Retry, Failed)
                 if matches!(
@@ -239,6 +252,8 @@ impl Engine {
                             | "source_unreadable"
                             | "storage_failed"
                             | "rate_limited"
+                            // TRF-U06 (I-06): transient codes are retryable.
+                            | "drive_timeout"
                     )
                 ) =>
             {
@@ -252,12 +267,18 @@ impl Engine {
                     next.bytes = 0;
                     reset_checkpoint = true;
                 }
+                user_requeue = true;
             }
             _ => return Ok(false),
         }
         let state = next.state;
         self.save_upload(next).await?;
         let runtime = self.tasks.get_mut(id).unwrap();
+        if user_requeue {
+            // TRF-U05 (f): the automatic budget restarts with a user action.
+            runtime.auto_retries = 0;
+            runtime.auto_reconciled_attempt = 0;
+        }
         if reset_checkpoint {
             runtime.upload_checkpoint = None;
             let _ = store_call(&self.store, {
@@ -413,6 +434,12 @@ impl Engine {
                 next.error = Some("source_unreadable".into());
             }
         }
+        // TRF-U05 (f): a transient failure is re-queued on its own timer; an
+        // ambiguous one gets its single automatic reconcile first.
+        let transient = transient_upload_code(next.error.as_deref());
+        let ambiguous = next.error.as_deref() == Some("outcome_unknown");
+        let (auto_retries, reconciled) = (runtime.auto_retries, runtime.auto_reconciled_attempt);
+        let (state, failed_attempt) = (next.state, next.attempt);
         if let Err(error) = self.save_upload(next).await {
             self.fail_runtime(id, error).await;
             self.pump().await;
@@ -441,6 +468,14 @@ impl Engine {
             TransferUpdate::Task(runtime.view())
         };
         self.emit(update);
+        if state == TransferState::Failed {
+            if transient {
+                self.schedule_upload_auto_retry(id, failed_attempt, auto_retries);
+            }
+            if ambiguous && reconciled != failed_attempt {
+                self.schedule_upload_auto_reconcile(id, failed_attempt);
+            }
+        }
         self.scheduler.release_slot();
         self.pump().await;
     }

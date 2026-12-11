@@ -7,6 +7,7 @@ use mypikpak_domain::{
 };
 
 use crate::ops::folder_path::ensure_relative_dir;
+use crate::ops::upload::diag;
 use crate::ops::upload::service::{PikPakUpload, ambiguous, credentials_expired};
 use crate::ops::upload::session as upload_session;
 use crate::ops::upload::session::{PollAnswer, UploadSession};
@@ -32,17 +33,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         )
         .await
         .map_err(ambiguous)?;
-        let response = self
-            .client
-            .send_write(upload_session::probe_request(
-                &parent_id,
-                request,
-                Some(&checkpoint.remote_file_id),
-            ))
-            .await
-            .map_err(ambiguous)?;
-        let probe =
-            resumable::parse_probe(&response.body).map_err(|_| DomainError::OutcomeUnknown)?;
+        // TRF-U05 (c): the create half of a resume goes through the same
+        // ambiguous re-send + name-confirm flow as the probe.
+        let body = self
+            .send_create_body(&key, &parent_id, request, Some(&checkpoint.remote_file_id))
+            .await?;
+        let probe = resumable::parse_probe(&body).map_err(|_| DomainError::OutcomeUnknown)?;
         match probe {
             ProbeWire::Instant {
                 entry_id,
@@ -160,20 +156,29 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             };
             (credentials, upload_id)
         };
+        // TRF-U07: one redacted `[upload]` line per part send.
+        let stage = diag::UploadStage::new("part", 1);
         let etag = match self
             .object
             .put_part(&credentials, &upload_id, part_number, bytes)
             .await
         {
-            Ok(etag) => etag,
+            Ok(etag) => {
+                stage.ok();
+                etag
+            }
             Err(error)
                 if credentials_expired(&error) || matches!(error, ObjectError::NoSuchUpload) =>
             {
+                stage.done(&diag::object_tag(&error), "retry");
                 let mut state = session.lock().await;
                 self.burn_session(&key, &mut state).await;
                 return Err(DomainError::CheckpointRejected);
             }
-            Err(_) => return Err(DomainError::NetworkFailed),
+            Err(error) => {
+                stage.done(&diag::object_tag(&error), "retry");
+                return Err(DomainError::NetworkFailed);
+            }
         };
         let mut state = session.lock().await;
         state.parts.insert(
@@ -224,22 +229,81 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             let ordered = state.parts.values().cloned().collect::<Vec<_>>();
             (credentials, upload_id, task_id, ordered)
         };
-        if let Err(error) = self
-            .object
-            .complete(&credentials, &upload_id, ordered_parts)
-            .await
-        {
-            if matches!(
-                error,
-                ObjectError::InvalidPartOrder | ObjectError::NoSuchUpload
-            ) {
-                let mut state = session.lock().await;
-                state.complete_sent = false;
-                self.burn_session(&key, &mut state).await;
-                return Err(DomainError::CheckpointRejected);
+        // TRF-U05 (d): a transport-lost `complete` is re-sent up to 2 more
+        // times (the parts landed; only the merge answer was lost). A
+        // `NoSuchUpload` after the send proves the merge already finished —
+        // settle by the task instead of burning the session.
+        let mut sends = 0_usize;
+        let resends = std::iter::once(0_u64).chain(upload_session::COMPLETE_RESEND_MS);
+        let mut transport_error = None;
+        for (index, wait_ms) in resends.enumerate() {
+            if index > 0 {
+                self.client.sleeper().sleep(wait_ms).await;
             }
+            let stage = diag::UploadStage::new("complete", index as u32 + 1);
+            match self
+                .object
+                .complete(&credentials, &upload_id, ordered_parts.clone())
+                .await
+            {
+                Ok(()) => {
+                    stage.ok();
+                    sends = index;
+                    transport_error = None;
+                    break;
+                }
+                Err(ObjectError::InvalidPartOrder) => {
+                    stage.done("invalid_part_order", "retry");
+                    let mut state = session.lock().await;
+                    state.complete_sent = false;
+                    self.burn_session(&key, &mut state).await;
+                    return Err(DomainError::CheckpointRejected);
+                }
+                Err(ObjectError::NoSuchUpload) => {
+                    stage.done("no_such_upload", "retry");
+                    transport_error = Some(ObjectError::NoSuchUpload);
+                    break;
+                }
+                Err(error) => {
+                    stage.done(&diag::object_tag(&error), "retry");
+                    // Only the fate-unknown answers are re-sent; a definite
+                    // OSS rejection says the merge was refused, not lost.
+                    if !matches!(
+                        error,
+                        ObjectError::NoResponse | ObjectError::Status(408 | 500..=599)
+                    ) {
+                        return Err(DomainError::OutcomeUnknown);
+                    }
+                    sends = index;
+                    transport_error = Some(error);
+                }
+            }
+        }
+        let settled_by_resend = transport_error.is_none();
+        if let Some(ObjectError::NoSuchUpload) = transport_error {
+            // The upload is gone: either already merged or aborted. One
+            // bounded task answer settles it; never a fake failure here.
+            return match upload_session::wait_upload_task(&self.client, &task_id).await {
+                PollAnswer::Completed(file_id) => {
+                    let receipt =
+                        upload_session::read_receipt(&self.client, file_id.as_deref()).await;
+                    match receipt {
+                        Some(receipt) => {
+                            let mut state = session.lock().await;
+                            state.receipt = Some(receipt.clone());
+                            state.forget_credentials();
+                            Ok(receipt)
+                        }
+                        None => Err(DomainError::OutcomeUnknown),
+                    }
+                }
+                PollAnswer::Failed | PollAnswer::TimedOut => Err(DomainError::OutcomeUnknown),
+            };
+        }
+        if !settled_by_resend {
             return Err(DomainError::OutcomeUnknown);
         }
+        let _ = sends;
         match upload_session::wait_upload_task(&self.client, &task_id).await {
             PollAnswer::Completed(file_id) => {
                 let Some(receipt) =

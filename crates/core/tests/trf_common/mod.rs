@@ -47,7 +47,49 @@ mod upload_common;
 
 pub use parallel_support::CheckpointMemStore;
 use upload_common::Fixture;
-pub use upload_common::{TestClock, wait_state};
+pub use upload_common::TestClock;
+#[allow(unused_imports)]
+pub use upload_common::wait_state;
+
+/// `upload_common::wait_state` with a large (virtual) budget, for tests under
+/// `#[tokio::test(start_paused = true)]` where backoff and re-queue sleeps
+/// burn virtual seconds before the awaited state appears.
+pub async fn wait_state_long(
+    events: &mut tokio::sync::mpsc::Receiver<mypikpak_core::transfers::TransferEvent>,
+    task_id: &mypikpak_domain::transfers::TransferId,
+    state: mypikpak_domain::transfers::TransferState,
+) -> mypikpak_core::transfers::TransferTaskView {
+    use mypikpak_core::transfers::{TransferEvent, TransferUpdate};
+    tokio::time::timeout(Duration::from_secs(100_000), async {
+        loop {
+            let result = match events.recv().await.expect("open projection") {
+                TransferEvent::Snapshot(snapshot) => snapshot
+                    .tasks
+                    .into_iter()
+                    .find(|task| &task.transfer_id == task_id && task.state == state),
+                TransferEvent::Delta {
+                    update: TransferUpdate::Task(task),
+                    ..
+                } if &task.transfer_id == task_id && task.state == state => Some(task),
+                _ => None,
+            };
+            if let Some(result) = result {
+                return result;
+            }
+        }
+    })
+    .await
+    .expect("task did not reach expected state within the virtual budget")
+}
+
+/// Jumps the paused test clock forward and lets the actor, workers and the
+/// re-queue sleeps run.
+pub async fn tick(ms: u64) {
+    tokio::time::advance(Duration::from_millis(ms)).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+}
 
 pub const ACCOUNT: &str = "synthetic-a";
 pub const PART_BYTES: usize = 64 * 1024;
@@ -112,6 +154,26 @@ pub struct RecoveryRemote {
     pub reject_parts: AtomicBool,
     /// The session names no reference (TRF-U02 step 5).
     pub report_ref: AtomicBool,
+    /// `probe_instant` (create write) pops these errors before answering.
+    pub probe_errors: Mutex<std::collections::VecDeque<DomainError>>,
+    /// Counts create writes that actually went out (probe_instant).
+    pub probe_writes: AtomicUsize,
+    /// `upload_whole` pops these errors before succeeding (TRF-U05 a/g).
+    pub whole_errors: Mutex<std::collections::VecDeque<DomainError>>,
+    /// Counts whole-PUT submissions (TRF-U05 a: exactly how many went out).
+    pub whole_puts: AtomicUsize,
+    /// `complete_multipart` pops these errors before succeeding (TRF-U05 f).
+    pub complete_errors: Mutex<std::collections::VecDeque<DomainError>>,
+    /// The next `complete_multipart` parks until released (observable stop).
+    complete_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+    whole_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
+    /// Per part number, the remaining attempts that answer `NetworkFailed`
+    /// before the part lands (TRF-U05 b).
+    pub fail_part_times: Mutex<std::collections::HashMap<u32, u32>>,
+    /// Every part send attempt, including the failing ones.
+    pub part_attempts: Mutex<Vec<u32>>,
+    /// Counts `get_upload_result` reads (TRF-U05 f reconcile budget).
+    pub result_reads: AtomicUsize,
     gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     holds: Mutex<HashMap<u32, oneshot::Receiver<()>>>,
     held: Mutex<Vec<oneshot::Sender<()>>>,
@@ -142,6 +204,16 @@ impl RecoveryRemote {
             drop_part_numbers: Mutex::default(),
             reject_parts: AtomicBool::new(false),
             report_ref: AtomicBool::new(true),
+            probe_errors: Mutex::default(),
+            probe_writes: AtomicUsize::new(0),
+            whole_errors: Mutex::default(),
+            whole_puts: AtomicUsize::new(0),
+            complete_errors: Mutex::default(),
+            complete_gate: Mutex::default(),
+            whole_gate: Mutex::default(),
+            fail_part_times: Mutex::default(),
+            part_attempts: Mutex::default(),
+            result_reads: AtomicUsize::new(0),
             gate: Mutex::default(),
             holds: Mutex::default(),
             held: Mutex::default(),
@@ -172,6 +244,22 @@ impl RecoveryRemote {
 
     pub fn release_parts(&self) {
         self.held.lock().unwrap().clear();
+    }
+
+    /// The next `complete_multipart` parks until the test releases it.
+    pub fn gate_complete(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (enter, entered) = oneshot::channel();
+        let (release, wait) = oneshot::channel();
+        *self.complete_gate.lock().unwrap() = Some((enter, wait));
+        (entered, release)
+    }
+
+    /// The next `upload_whole` parks (after counting its PUT) until released.
+    pub fn gate_whole(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (enter, entered) = oneshot::channel();
+        let (release, wait) = oneshot::channel();
+        *self.whole_gate.lock().unwrap() = Some((enter, wait));
+        (entered, release)
     }
 
     pub fn resumed(&self) -> usize {
@@ -210,7 +298,12 @@ impl UploadRemote for RecoveryRemote {
                 // PV-21: a live session answers without any request.
                 return Ok(self.plan);
             }
+            if let Some(error) = self.probe_errors.lock().unwrap().pop_front() {
+                self.probe_writes.fetch_add(1, Relaxed);
+                return Err(error);
+            }
             self.recorded(&operation);
+            self.probe_writes.fetch_add(1, Relaxed);
             self.server.creates.fetch_add(1, Relaxed);
             if self.server.accepted.load(Relaxed) {
                 self.server
@@ -279,6 +372,15 @@ impl UploadRemote for RecoveryRemote {
         _bytes: Vec<u8>,
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
+            self.whole_puts.fetch_add(1, Relaxed);
+            let gate = self.whole_gate.lock().unwrap().take();
+            if let Some((enter, wait)) = gate {
+                let _ = enter.send(());
+                let _ = wait.await;
+            }
+            if let Some(error) = self.whole_errors.lock().unwrap().pop_front() {
+                return Err(error);
+            }
             self.committed.fetch_add(1, Relaxed);
             Ok(Server::receipt(&write.operation.0))
         })
@@ -325,6 +427,7 @@ impl UploadRemote for RecoveryRemote {
         operation: &'a OperationId,
     ) -> TransferFuture<'a, UploadResult> {
         Box::pin(async move {
+            self.result_reads.fetch_add(1, Relaxed);
             Ok(
                 if self.server.entries.lock().unwrap().contains(&operation.0) {
                     UploadResult::Confirmed(Server::receipt(&operation.0))
@@ -382,6 +485,7 @@ impl UploadRemote for RecoveryRemote {
                 let _ = wait.await;
             }
             self.clock.advance(PROGRESS_TICK_MS);
+            self.part_attempts.lock().unwrap().push(part_number);
             if self.reject_parts.load(Relaxed) {
                 return Err(DomainError::CheckpointRejected);
             }
@@ -393,6 +497,17 @@ impl UploadRemote for RecoveryRemote {
             {
                 return Err(DomainError::NetworkFailed);
             }
+            let mut fails = self.fail_part_times.lock().unwrap();
+            if let Some(remaining) = fails.get_mut(&part_number)
+                && *remaining > 0
+            {
+                *remaining -= 1;
+                if *remaining == 0 {
+                    fails.remove(&part_number);
+                }
+                return Err(DomainError::NetworkFailed);
+            }
+            drop(fails);
             self.uploaded.lock().unwrap().push(part_number);
             Ok(MultipartDonePart {
                 part_number,
@@ -409,6 +524,14 @@ impl UploadRemote for RecoveryRemote {
         _parts: &'a [MultipartDonePart],
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
+            let gate = self.complete_gate.lock().unwrap().take();
+            if let Some((enter, wait)) = gate {
+                let _ = enter.send(());
+                let _ = wait.await;
+            }
+            if let Some(error) = self.complete_errors.lock().unwrap().pop_front() {
+                return Err(error);
+            }
             self.committed.fetch_add(1, Relaxed);
             Ok(Server::receipt(&write.operation.0))
         })
@@ -565,6 +688,12 @@ impl Env {
             source,
             clock,
         }
+    }
+
+    /// Commits a logout on the shared session service (TRF-U05 f: armed
+    /// automatic retries must die with the session epoch).
+    pub async fn logout(&self) {
+        self.fixture.logout(&self.sid).await;
     }
 
     /// A fresh service over the same store: the restart path.
@@ -727,6 +856,10 @@ pub fn plan_parts() -> UploadPlan {
     UploadPlan::Parts {
         part_bytes: PART_BYTES,
     }
+}
+
+pub fn plan_whole() -> UploadPlan {
+    UploadPlan::Whole
 }
 
 pub fn plan_instant() -> UploadPlan {

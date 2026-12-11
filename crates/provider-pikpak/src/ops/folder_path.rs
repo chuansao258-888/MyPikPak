@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
 
 use mypikpak_domain::{
-    drive::{EntryId, EntryKind},
+    drive::{DriveEntry, EntryId, EntryKind},
     error::DomainError,
 };
 
@@ -100,10 +100,28 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
     parent: &str,
     name: &str,
 ) -> Result<Option<String>, DomainError> {
+    let found = find_child(client, parent, name, MAX_FOLDER_PAGES, &|entry, _| {
+        entry.kind == EntryKind::Folder
+    })
+    .await?;
+    Ok(found.map(|(entry, _)| entry.id.0))
+}
+
+/// One `DRV-03`-style page walk of `parent` collecting the first non-folder
+/// child named `name`. `max_pages` bounds the walk; a repeated page token is
+/// a malformed answer, never an infinite loop.
+#[allow(clippy::type_complexity)]
+pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
+    client: &Client<T, S>,
+    parent: &str,
+    name: &str,
+    max_pages: usize,
+    accept: &(dyn Fn(&DriveEntry, &crate::wire::FileWire) -> bool + Sync),
+) -> Result<Option<(DriveEntry, Option<u64>)>, DomainError> {
     let filter_json = filters(Some(false), None, None);
     let mut token = None;
     let mut seen = BTreeSet::new();
-    for _ in 0..MAX_FOLDER_PAGES {
+    for _ in 0..max_pages {
         let (files, next, _) = client
             .list_files(
                 parent,
@@ -114,8 +132,8 @@ async fn find_folder<T: ApiTransport, S: Sleeper>(
             .await?;
         for file in &files {
             let entry = decode_entry(file).map_err(|_| DomainError::DriveInvalidResponse)?;
-            if entry.kind == EntryKind::Folder && entry.name == name {
-                return Ok(Some(entry.id.0));
+            if entry.name == name && accept(&entry, file) {
+                return Ok(Some((entry, file.size)));
             }
         }
         match next {

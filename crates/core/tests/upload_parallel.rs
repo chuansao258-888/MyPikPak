@@ -87,7 +87,7 @@ async fn global_semaphore_and_byte_budget_respected() {
     assert!(remote.max_in_flight_bytes.load(SeqCst) > 20 * 1024 * 1024);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn failed_part_retries_without_restarting_file_and_invalid_part_order_restarts_session() {
     let part_bytes = 1024 * 1024;
     let remote = Arc::new(ParallelFakeRemote::new(part_bytes));
