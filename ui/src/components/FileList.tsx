@@ -34,8 +34,6 @@ export interface FileListLabels {
   colAddedAt?: string;
   folderKindLabel: string;
   starredLabel: string;
-  /** M8-R98b-2: accessible label for the opening ring (files/search lists). */
-  openingLabel?: string;
 }
 
 export interface FileListProps {
@@ -61,8 +59,6 @@ export interface FileListProps {
   onThumbnailError?: (entryId: string, url: string) => void;
   /** THC-S16: a thumbnail <img> loaded; the upgrade watch stops for it. */
   onThumbnailLoad?: (entryId: string) => void;
-  /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
-  openingIds?: ReadonlySet<string>;
   /** BRW-B18c: ids re-inserted by a trash undo; their row/card shows the restore tint. */
   restoringIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
@@ -94,7 +90,6 @@ export function FileList({
   thumbnailUrls,
   onThumbnailError,
   onThumbnailLoad,
-  openingIds,
   restoringIds,
   onVisibleEntriesChange,
   collectionMemberships,
@@ -521,9 +516,7 @@ export function FileList({
               onOpen={stableOnOpen}
               onArrowNav={handleArrowNav}
               itemRef={getItemRef(entry.id)}
-              opening={openingIds?.has(entry.id)}
               restoring={restoringIds?.has(entry.id)}
-              openingLabel={labels.openingLabel}
               onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
             />
           );
@@ -572,9 +565,7 @@ export function FileList({
             onArrowNav={handleArrowNav}
             itemRef={getItemRef(entry.id)}
             actions={rowActions?.(entry)}
-            opening={openingIds?.has(entry.id)}
             restoring={restoringIds?.has(entry.id)}
-            openingLabel={labels.openingLabel}
             onItemDragStart={onItemDragStart ? stableOnItemDragStart : undefined}
           />
           );

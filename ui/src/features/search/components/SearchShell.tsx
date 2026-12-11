@@ -25,8 +25,6 @@ interface SearchShellProps {
   onOpenFolder: (folderId: string | null, folderName?: string | null) => void;
   onOpenLocation?: (hit: import("../state/types").SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
-  /** M8-R98b-2: entries whose player open has not been revealed yet. */
-  openingEntryIds?: ReadonlySet<string>;
   onDownload?: (entries: import("../../files").DriveEntry[]) => void;
   onShare?: (entries: import("../../files").DriveEntry[], origin: HTMLElement | null) => void;
   /** COL-R09: App-owned collections picker shared with the Files page. */
@@ -72,7 +70,6 @@ export function SearchShell({
   onOpenFolder,
   onOpenLocation,
   onOpenMedia,
-  openingEntryIds,
   onDownload,
   onShare,
   onAddToCollections,
@@ -168,7 +165,6 @@ export function SearchShell({
           onOpenFolder={workspace.openSearchFolder}
           onOpenLocation={onOpenLocation}
           onOpenMedia={onOpenMedia}
-          openingIds={openingEntryIds}
           onDownload={canDownload ? onDownload : undefined}
           onShare={onShare}
           onAddToCollections={onAddToCollections}

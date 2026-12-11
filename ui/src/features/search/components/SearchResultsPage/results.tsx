@@ -33,7 +33,6 @@ interface SearchResultsCanvasProps {
   onThumbnailError: (entryId: string, url: string) => void;
   /** THC-S16: a thumbnail <img> loaded; the upgrade watch stops for it. */
   onThumbnailLoad: (entryId: string) => void;
-  openingIds?: ReadonlySet<string>;
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onVisibleEntriesChange(entries: readonly CollectionEntry[]): void;
   onItemDragStart?: (event: DragEvent, entryId: string) => void;
@@ -57,7 +56,6 @@ export function SearchResultsCanvas({
   thumbnailUrls,
   onThumbnailError,
   onThumbnailLoad,
-  openingIds,
   collectionMemberships,
   onVisibleEntriesChange,
   onItemDragStart,
@@ -111,7 +109,6 @@ export function SearchResultsCanvas({
               colModified: zhCN.files.colModified,
               folderKindLabel: zhCN.folderKindLabel,
               starredLabel: zhCN.files.starredLabel,
-              openingLabel: zhCN.files.openingLabel,
             }}
             onSelect={(entryId, modifiers) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
               ? prev
@@ -122,7 +119,6 @@ export function SearchResultsCanvas({
             thumbnailUrls={thumbnailUrls}
             onThumbnailError={onThumbnailError}
             onThumbnailLoad={onThumbnailLoad}
-            openingIds={openingIds}
             collectionMemberships={collectionMemberships}
             onVisibleEntriesChange={onVisibleEntriesChange}
             onItemDragStart={onItemDragStart}

@@ -15,8 +15,6 @@ export interface SearchResultsPageProps {
   onOpenFolder(hit: SearchHit): void;
   onOpenLocation?: (hit: SearchHit) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
-  /** M8-R98b-2: entries whose player open has not been revealed yet. */
-  openingIds?: ReadonlySet<string>;
   onDownload?: (entries: DriveEntry[]) => void;
   /** R59-E: shared Files selection actions on the search hits. */
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;

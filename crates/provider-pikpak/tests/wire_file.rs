@@ -197,3 +197,82 @@ fn r59_row_shape_table_accepts_every_shape_the_official_client_tolerates() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].id.0, "ok");
 }
+
+#[test]
+fn api_i44_extension_beats_mime_for_video_and_audio() {
+    // API-I44 (official): exact extension match before any MIME rule.
+    for (name, mime, category) in [
+        ("clip.wmv", "application/octet-stream", EntryCategory::Video),
+        ("clip.wmv", "application/vnd.ms-asf", EntryCategory::Video),
+        ("old.asf", "application/octet-stream", EntryCategory::Video),
+        (
+            "real.rmvb",
+            "application/octet-stream",
+            EntryCategory::Video,
+        ),
+        ("hd.m2ts", "application/octet-stream", EntryCategory::Video),
+        ("song.wma", "application/octet-stream", EntryCategory::Audio),
+        (
+            "movie.WMV",
+            "application/octet-stream",
+            EntryCategory::Video,
+        ),
+    ] {
+        let entry = decode_entry(
+            &decode_file(
+                &json!({"id": name, "name": name, "kind":"drive#file", "mime_type": mime}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(entry.category, category, "{name} / {mime}");
+    }
+    // file_extension may include a leading dot; an empty one derives from name.
+    let dotted = decode_entry(
+        &decode_file(
+            &json!({"id":"d","name":"clip","kind":"drive#file","mime_type":"application/octet-stream","file_extension":".WMV"}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(dotted.category, EntryCategory::Video);
+    let derived = decode_entry(
+        &decode_file(
+            &json!({"id":"v","name":"movie.rmvb","kind":"drive#file","mime_type":"application/octet-stream","file_extension":""}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(derived.category, EntryCategory::Video);
+}
+
+#[test]
+fn api_i44_non_media_names_keep_their_categories() {
+    // video/webp_pipe never counts as video by MIME; the .webp name decodes as image.
+    let webp_pipe = decode_entry(
+        &decode_file(
+            &json!({"id":"p","name":"anim.webp","kind":"drive#file","mime_type":"video/webp_pipe"}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(webp_pipe.category, EntryCategory::Image);
+    // A name without an extension must not become video.
+    let results = decode_entry(
+        &decode_file(
+            &json!({"id":"r","name":"Results","kind":"drive#file","mime_type":"application/octet-stream"}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(results.category, EntryCategory::Other);
+    // Office documents are unchanged.
+    let docx = decode_entry(
+        &decode_file(
+            &json!({"id":"o","name":"report.docx","kind":"drive#file","mime_type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(docx.category, EntryCategory::Doc);
+}

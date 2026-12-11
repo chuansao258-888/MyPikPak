@@ -89,8 +89,6 @@ export const files = {
   trashUndoMissingParent: "原位置已不存在，请在回收站中选择恢复位置",
   openTrashAction: "在回收站查看",
   starredLabel: "已加星标",
-  /** M8-R98b-2: ring on the clicked row until the player window is revealed. */
-  openingLabel: "正在打开",
   tarPack: "打包为 tar",
   tarDialogTitle: "打包为 tar",
   tarFileNameLabel: "文件名",

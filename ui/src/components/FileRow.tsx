@@ -22,9 +22,6 @@ export interface FileRowProps {
   itemRef?: (el: HTMLElement | null) => void;
   /** Optional trailing cell (e.g. trash inline actions); clicks do not toggle selection. */
   actions?: ReactNode;
-  /** M8-R98b-2: this media entry's player open has not been revealed yet. */
-  opening?: boolean;
-  openingLabel?: string;
   /** BRW-B18c: this row was re-inserted by a trash undo; show the restore tint. */
   restoring?: boolean;
   /** FE-PERF-01: stable `(event, entryId)` callback; the row supplies its own id. */
@@ -51,8 +48,6 @@ export const FileRow = memo(function FileRow({
   onArrowNav,
   itemRef,
   actions,
-  opening,
-  openingLabel,
   restoring,
   onItemDragStart,
   collectionMembership,
@@ -118,16 +113,6 @@ export const FileRow = memo(function FileRow({
                 if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl);
               }}
             />
-          ) : null}
-          {opening ? (
-            <span
-              className="mp-list-opening"
-              role="status"
-              aria-label={openingLabel}
-              data-testid="media-opening-spinner"
-            >
-              <span className="mp-list-opening-ring" aria-hidden="true" />
-            </span>
           ) : null}
         </span>
         <div className="mp-file-row-name-text">

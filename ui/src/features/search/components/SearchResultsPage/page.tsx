@@ -44,7 +44,6 @@ export function SearchResultsPage({
   onOpenFolder,
   onOpenLocation,
   onOpenMedia,
-  openingIds,
   onDownload,
   onShare,
   onAddToCollections,
@@ -314,7 +313,7 @@ export function SearchResultsPage({
         page={page} tail={tail} items={items} scopeKey={String(query.token)} targetScrollTop={targetScrollTop}
         active={active} viewMode={viewMode} handleOpen={handleOpen} handleLoadMore={handleLoadMore}
         onContext={contextMenu.handleContext} thumbnailUrls={thumbnailUrls} onThumbnailError={onThumbnailError} onThumbnailLoad={onThumbnailLoad}
-        openingIds={openingIds} collectionMemberships={collectionMemberships}
+        collectionMemberships={collectionMemberships}
         onVisibleEntriesChange={onVisibleSearchEntriesChange}
         onItemDragStart={onAddToCollections ? (event, entryId) => {
           event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({

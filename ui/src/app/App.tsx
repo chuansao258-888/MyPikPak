@@ -348,7 +348,6 @@ export function App({
         onPublishFeedback={feedback.publishFeedback}
         onContentRevision={() => setContentRevision((n) => n + 1)}
         onOpenMedia={workspacePlayback ? (entry) => void mediaFeedback.openMediaEntry(entry.id, false, entry.category) : undefined}
-        openingEntryIds={mediaFeedback.openingEntryIds}
         onDownload={transfers.handleDownload}
         onAddToCollections={collectionsPort && !isRestoring ? appActions.openCollectionPicker : undefined}
         collectionMemberships={collectionMemberships.badges}
@@ -416,7 +415,6 @@ export function App({
           onOpenCollectionEntry={entryActions.handleOpenCollectionEntry}
           onRevealCollectionEntry={entryActions.handleRevealCollectionEntry}
           accountLabel={session.accountLabel}
-          openingEntryIds={mediaFeedback.openingEntryIds}
           hostActionRequest={mediaFeedback.hostActionRequest}
           onHostActionConsumed={mediaFeedback.consumeHostActionRequest}
           compactToolbar={compactToolbar} toolbarActionsHost={toolbarActionsHost}

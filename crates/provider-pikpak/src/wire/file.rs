@@ -82,17 +82,44 @@ fn is_office_mime(mime: &str) -> bool {
         || mime.starts_with("application/vnd.oasis.opendocument.")
 }
 
+// API-I44 (official): video/audio are decided by exact extension before MIME,
+// so a mislabeled .wmv (e.g. application/octet-stream) stays playable.
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "wmv", "asf", "asx", "rm", "rmvb", "mpg", "mpeg", "mpe", "3gp", "mov", "mp4", "webm", "m4v",
+    "avi", "mkv", "flv", "f4v", "vob", "ts", "xv", "m2ts", "mts",
+];
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "wav", "midi", "cda", "mp3", "mp3pro", "wma", "sacd", "vqf", "ra", "voc", "au", "aif", "snd",
+    "aac", "flac", "ape", "m4a", "ogg",
+];
+
+/// Lowercased extension for the API-I44 rule: `file_extension` with or
+/// without a leading dot; if absent, the part of `name` after the last dot.
+fn entry_extension(f: &FileWire) -> String {
+    let declared = f.file_extension.as_deref().unwrap_or("").trim();
+    if !declared.is_empty() {
+        return declared.trim_start_matches('.').to_ascii_lowercase();
+    }
+    match f.name.as_deref().unwrap_or("").rsplit_once('.') {
+        Some((_, ext)) => ext.to_ascii_lowercase(),
+        None => String::new(),
+    }
+}
+
 pub(crate) fn category(f: &FileWire) -> EntryCategory {
     if f.kind.as_deref() == Some("drive#folder") {
         return EntryCategory::Folder;
     }
     let mime = f.mime_type.as_deref().unwrap_or("").to_ascii_lowercase();
-    let extension = f
-        .file_extension
-        .as_deref()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if mime.starts_with("video/") || mime == "application/x-matroska" {
+    let media_extension = entry_extension(f);
+    if VIDEO_EXTENSIONS.contains(&media_extension.as_str()) {
+        return EntryCategory::Video;
+    }
+    if AUDIO_EXTENSIONS.contains(&media_extension.as_str()) {
+        return EntryCategory::Audio;
+    }
+    if (mime.starts_with("video/") && mime != "video/webp_pipe") || mime == "application/x-matroska"
+    {
         EntryCategory::Video
     } else if mime.starts_with("image/") {
         EntryCategory::Image
@@ -113,7 +140,7 @@ pub(crate) fn category(f: &FileWire) -> EntryCategory {
     ) {
         EntryCategory::Archive
     } else {
-        extension_category(&extension).unwrap_or(EntryCategory::Other)
+        extension_category(&media_extension).unwrap_or(EntryCategory::Other)
     }
 }
 

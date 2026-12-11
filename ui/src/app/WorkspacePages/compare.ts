@@ -41,7 +41,6 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.historyReloadToken !== next.historyReloadToken
     || prev.onPlayHistoryEntry !== next.onPlayHistoryEntry
     || prev.onOpenMedia !== next.onOpenMedia
-    || prev.openingEntryIds !== next.openingEntryIds
     || prev.hostActionRequest !== next.hostActionRequest
     || prev.onHostActionConsumed !== next.onHostActionConsumed
     || prev.compactToolbar !== next.compactToolbar

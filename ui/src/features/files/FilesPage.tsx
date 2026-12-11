@@ -79,8 +79,6 @@ export interface FilesPageProps {
   onShare?: (entries: DriveEntry[], origin: HTMLElement | null) => void;
   onOpenArchive?: (entry: { id: string; name: string }) => void;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
-  /** M8-R98b-2: entries whose player open has not been revealed yet. */
-  openingEntryIds?: ReadonlySet<string>;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;
   navigateRequest?: { token: number; path: BreadcrumbItem[]; selectEntryId?: string } | null;
@@ -112,7 +110,7 @@ export function FilesPage({
   active = true, localPins, sessionId, drivePort, canList = true, compactToolbar, toolbarActionsHost, now = systemNow,
   rootResetSignal, onCloudCreate, contentRevision = 0, trashRestore, onTrashSucceeded, onUndoTrash, canUndoTrash = false,
   onPublishFeedback, moveToTrash, reconcileTrashMutation, onSessionChanged,
-  onDownload, onShare, onOpenArchive, onOpenMedia, openingEntryIds, hostActionRequest, onHostActionConsumed,
+  onDownload, onShare, onOpenArchive, onOpenMedia, hostActionRequest, onHostActionConsumed,
   navigateRequest, onNavigateConsumed, onCurrentFolderChange,
   tarTasks = [], createTarPack, tarNameManagedByServer = false, getTarStatus, onTarStatusResolved, onRemoveTarTask,
   facet = null, backToSearch, displayModes, onBatchRename, onFindDuplicates,
@@ -426,7 +424,6 @@ export function FilesPage({
           onItemDragStart={onAddToCollections ? (event, entryId) => { event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({ kind: "entries", entryIds: state.selectedIds.includes(entryId) ? state.selectedIds : [entryId] })); event.dataTransfer.effectAllowed = "copy"; } : undefined}
           onThumbnailError={onThumbnailError}
           onThumbnailLoad={onThumbnailLoad}
-          openingIds={openingEntryIds}
           restoringIds={listing.restoringIds}
           suppressArrivalFade={listing.suppressArrivalFade}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {

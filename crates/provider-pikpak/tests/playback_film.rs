@@ -330,3 +330,20 @@ async fn reads_never_send_a_write() {
     account_script.done();
     script.done();
 }
+
+#[tokio::test]
+async fn entry_wmv_extension_makes_it_playable_with_octet_stream_mime() {
+    // API-I44: metadata for a .wmv whose mime_type is not video/* is Video.
+    for mime in ["application/octet-stream", "application/vnd.ms-asf"] {
+        let body = json!({"id":"media-1","name":"clip.wmv","kind":"drive#file","mime_type":mime});
+        let script = Script::new(vec![media_step_body("media-1", vec![], body)]);
+        let p = PikPakPlayback::with_sleeper_and_token_source(
+            script.clone(),
+            ZeroSleeper,
+            Arc::new(|| None),
+        );
+        let entry = p.entry("a", &EntryId("media-1".into())).await.unwrap();
+        assert_eq!(entry.category, MediaCategory::Video, "{mime}");
+        script.done();
+    }
+}

@@ -32,8 +32,6 @@ interface FilesBodyProps {
   onThumbnailError?: (entryId: string, url: string) => void;
   /** THC-S16: a thumbnail <img> loaded; the upgrade watch stops for it. */
   onThumbnailLoad?: (entryId: string) => void;
-  /** M8-R98b-2: entries whose player open has not been revealed yet. */
-  openingIds?: ReadonlySet<string>;
   /** BRW-B18c: rows/cards re-inserted by a trash undo; they carry the restore tint. */
   restoringIds?: ReadonlySet<string>;
   onVisibleEntriesChange?: (items: readonly CollectionEntry[]) => void;
@@ -60,7 +58,6 @@ export function FilesBody({
   thumbnailUrls,
   onThumbnailError,
   onThumbnailLoad,
-  openingIds,
   restoringIds,
   onVisibleEntriesChange,
   collectionMemberships,
@@ -150,7 +147,6 @@ export function FilesBody({
     colModified: zhCN.files.colModified,
     folderKindLabel: zhCN.folderKindLabel,
     starredLabel: zhCN.files.starredLabel,
-    openingLabel: zhCN.files.openingLabel,
   };
 
   return (
@@ -171,7 +167,6 @@ export function FilesBody({
         thumbnailUrls={thumbnailUrls}
         onThumbnailError={onThumbnailError}
         onThumbnailLoad={onThumbnailLoad}
-        openingIds={openingIds}
         restoringIds={restoringIds}
         onVisibleEntriesChange={onVisibleEntriesChange}
         collectionMemberships={collectionMemberships}

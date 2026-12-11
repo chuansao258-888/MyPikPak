@@ -62,8 +62,6 @@ export interface WorkspacePagesProps {
   onOpenCollectionEntry?: (entry: DriveEntry) => void;
   onRevealCollectionEntry?: (entry: DriveEntry) => void;
   accountLabel?: string;
-  /** M8-R98b-2: entries whose player open has not been revealed yet. */
-  openingEntryIds?: ReadonlySet<string>;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;
   compactToolbar: HTMLDivElement | null;
