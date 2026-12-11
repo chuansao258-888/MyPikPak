@@ -16,11 +16,12 @@ use std::{
 use bytes::Bytes;
 use mypikpak_core::{
     capability::{AdapterKind, CapabilityService},
-    drive::DriveService,
+    drive::{DriveRemote, DriveService, GET_OPERATION},
     session::LOGIN_OPERATION,
     transfers::{
         ControlAction, ENQUEUE_OPERATION, TransferService, TransferTaskView,
-        UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadInput,
+        UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly,
+        UploadCompletionObserver, UploadCompletionSlot, UploadInput,
         ports::{
             MultipartDonePart, MultipartSessionInfo, ResolvedUpload, SourceGrants, TransferFuture,
             TransferStore, UploadMultipartCheckpoint, UploadPart, UploadPlan, UploadRemote,
@@ -672,6 +673,8 @@ pub struct Env {
     pub store: Arc<CheckpointMemStore>,
     pub source: Arc<HashSource>,
     pub clock: Arc<TestClock>,
+    /// TRF-U06: the assembly's completion slot; tests install an observer here.
+    pub completion: Arc<UploadCompletionSlot>,
 }
 
 impl Env {
@@ -687,6 +690,7 @@ impl Env {
             store,
             source,
             clock,
+            completion: Arc::new(UploadCompletionSlot::new()),
         }
     }
 
@@ -694,6 +698,11 @@ impl Env {
     /// automatic retries must die with the session epoch).
     pub async fn logout(&self) {
         self.fixture.logout(&self.sid).await;
+    }
+
+    /// TRF-U06: points the slot at a recording observer.
+    pub fn set_observer(&self, observer: Option<Arc<dyn UploadCompletionObserver>>) {
+        self.completion.set(observer);
     }
 
     /// A fresh service over the same store: the restart path.
@@ -730,6 +739,62 @@ impl Env {
                 source: Arc::clone(&self.source) as Arc<dyn SourceGrants>,
                 remote,
                 drive,
+                completion: Arc::clone(&self.completion),
+            }),
+        )
+    }
+
+    /// TRF-U06: a drive service over this env's session with `drive.item.get`
+    /// wired, so an admission can resolve a folder target label.
+    pub fn label_drive(&self, remote: Option<Arc<dyn DriveRemote>>) -> Arc<DriveService> {
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../specs/providers/pikpak/catalog.json"),
+                &[(GET_OPERATION, AdapterKind::Fake)],
+            )
+            .unwrap(),
+        );
+        Arc::new(DriveService::new(
+            capability,
+            self.fixture.session.clone(),
+            remote,
+        ))
+    }
+
+    /// TRF-U06: same wiring as `attach` with a caller-built drive service.
+    pub fn attach_with_drive(
+        &self,
+        remote: Arc<RecoveryRemote>,
+        drive: Arc<DriveService>,
+    ) -> Arc<TransferService> {
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../specs/providers/pikpak/catalog.json"),
+                &[
+                    (LOGIN_OPERATION, AdapterKind::Fake),
+                    (ENQUEUE_OPERATION, AdapterKind::Fake),
+                    (UPLOAD_ENQUEUE_OPERATION, AdapterKind::Fake),
+                    (UPLOAD_RESULT_OPERATION, AdapterKind::Fake),
+                    ("transfer.upload.probe", AdapterKind::Fake),
+                    ("transfer.upload.put", AdapterKind::Fake),
+                    ("transfer.upload.complete", AdapterKind::Fake),
+                ],
+            )
+            .unwrap(),
+        );
+        TransferService::with_uploads(
+            capability,
+            self.fixture.session.clone(),
+            Some(self.fixture.remote.clone()),
+            Some(self.store.clone() as Arc<dyn TransferStore>),
+            Arc::new(self.fixture.fs.clone()),
+            self.fixture.clock.clone(),
+            0,
+            Some(UploadAssembly {
+                source: Arc::clone(&self.source) as Arc<dyn SourceGrants>,
+                remote,
+                drive,
+                completion: Arc::clone(&self.completion),
             }),
         )
     }

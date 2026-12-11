@@ -175,6 +175,21 @@ impl SearchService {
         self.state.lock().unwrap().entry_limit = limit;
     }
 
+    /// TRF-U06 test seam: the recorded reconcile-cooldown stamp for a folder
+    /// scope, as the `lr1:` continuation guard reads it.
+    pub fn reconcile_cooldown_for_test(
+        &self,
+        account: &AccountScope,
+        parent_id: Option<&str>,
+    ) -> Option<i64> {
+        self.state
+            .lock()
+            .unwrap()
+            .reconcile_cooldowns
+            .get(&(account.clone(), parent_id.map(str::to_owned)))
+            .copied()
+    }
+
     pub fn skipped_entries_for_account(&self, account: &str) -> u64 {
         self.state
             .lock()

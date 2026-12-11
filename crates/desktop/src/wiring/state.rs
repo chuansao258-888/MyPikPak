@@ -14,12 +14,15 @@ use mypikpak_core::{
     cloud::CloudService,
     drive::{DriveService, FolderDisplayStore},
     playback::{HistoryService, PlaybackService},
-    search::SearchService,
+    search::{ObservedDriveRemote, SearchService},
     session::SessionService,
     settings::SettingsService,
     share::ShareService,
     thumbnails::ThumbnailService,
-    transfers::{Destination, TransferService, UPLOAD_ENQUEUE_OPERATION},
+    transfers::{
+        Destination, TransferService, UPLOAD_ENQUEUE_OPERATION, UploadCompletionObserver,
+        UploadCompletionSlot,
+    },
     trash::TrashService,
 };
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
@@ -103,6 +106,10 @@ pub struct AppState {
     pub destinations: Arc<DestinationRegistry>,
     pub picker: Arc<dyn DirectoryPicker>,
     pub(super) upload_sources: Arc<NativeSources>,
+    /// TRF-U06 (UPL-PR-2): the assembly's completion slot, re-pointed at the
+    /// selected session's observed drive; empty after logout.
+    pub(super) upload_completion: Arc<UploadCompletionSlot>,
+    pub(super) upload_observer: Option<Arc<ObservedDriveRemote>>,
     pub(super) upload_picker: Option<UploadPicker>,
     pub(super) close_guard: Mutex<mypikpak_core::desktop_policy::CloseGuard>,
     pub playback: Arc<PlaybackService>,
@@ -132,6 +139,21 @@ pub struct AppState {
 impl AppState {
     pub fn set_post_logout(&mut self, hook: PostLogoutHook) {
         self.post_logout = Some(hook);
+    }
+
+    /// TRF-U06 (UPL-PR-2): with a selected session the completion slot points
+    /// at the observed drive remote; without one (logout / session clear) the
+    /// slot is emptied so late completions are a no-op.
+    pub(super) fn select_upload_observer(&self, has_session: bool) {
+        if has_session {
+            self.upload_completion.set(
+                self.upload_observer
+                    .clone()
+                    .map(|observer| observer as Arc<dyn UploadCompletionObserver>),
+            );
+        } else {
+            self.upload_completion.set(None);
+        }
     }
 
     /// STU-B04: installs the persisted first-page snapshot store (the same

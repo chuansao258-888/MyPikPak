@@ -25,7 +25,9 @@ use crate::{
 };
 use tokio::sync::Mutex;
 
-use super::{browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs};
+use super::{
+    browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs, upload_refresh,
+};
 
 const RECONCILE_COOLDOWN_MS: i64 = 30_000;
 /// THC-S16e (user 2026-12-11 「缩到 0.25 秒」, was 1 000 ms): a folder with
@@ -58,10 +60,13 @@ fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
 /// L3 triggers, and L4 missing-entry self-repair (M7-R3).
 /// Search failures are swallowed so they never alter the wrapped drive result.
 pub struct ObservedDriveRemote {
-    inner: Arc<dyn DriveRemote>,
-    search: Arc<SearchService>,
+    // UPL-PR-2: `upload_refresh.rs` (same `incremental` module) reuses these
+    // parts to run the TRF-U06 completion refresh; kept at `pub(super)`.
+    pub(super) inner: Arc<dyn DriveRemote>,
+    pub(super) search: Arc<SearchService>,
     tracker: StdMutex<BrowseTracker>,
-    scope_epochs: Mutex<ScopeEpochs>,
+    pub(super) scope_epochs: Arc<Mutex<ScopeEpochs>>,
+    pub(super) upload_refresh: Arc<StdMutex<upload_refresh::UploadRefreshRegistry>>,
     starred_reconcile: Arc<StdMutex<HashSet<String>>>,
     /// BRW-B20b: ids listed by the latest Recent server-fallback chain per
     /// account, so continuation pages can drop descendants of added roots.
@@ -77,7 +82,8 @@ impl ObservedDriveRemote {
             inner,
             search,
             tracker: StdMutex::default(),
-            scope_epochs: Mutex::new(ScopeEpochs::new()),
+            scope_epochs: Arc::new(Mutex::new(ScopeEpochs::new())),
+            upload_refresh: Arc::new(StdMutex::default()),
             starred_reconcile: Arc::new(StdMutex::new(HashSet::new())),
             recent_server_chains: StdMutex::new(HashMap::new()),
         }

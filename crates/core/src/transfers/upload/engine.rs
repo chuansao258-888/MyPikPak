@@ -440,10 +440,21 @@ impl Engine {
         let ambiguous = next.error.as_deref() == Some("outcome_unknown");
         let (auto_retries, reconciled) = (runtime.auto_retries, runtime.auto_reconciled_attempt);
         let (state, failed_attempt) = (next.state, next.attempt);
+        // TRF-U06: a Completed settle notifies the completion observer (the
+        // slot is a no-op when no session observer is wired) before the
+        // Completed view goes out; cancel-pending settles are Removed, not
+        // Completed, and never notify.
+        let completed = matches!(next.state, TransferState::Completed)
+            .then(|| (next.account.clone(), next.target.clone()));
         if let Err(error) = self.save_upload(next).await {
             self.fail_runtime(id, error).await;
             self.pump().await;
             return;
+        }
+        if let Some((account, target)) = completed
+            && let Some(assembly) = self.upload.as_ref()
+        {
+            assembly.completion.notify(&account, target.as_ref());
         }
         let clear_multipart = matches!(
             self.tasks[id].task.state,

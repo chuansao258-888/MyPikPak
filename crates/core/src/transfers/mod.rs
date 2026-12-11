@@ -15,8 +15,8 @@ mod upload;
 
 pub use state::stable_code;
 pub use upload::{
-    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadInput,
-    part_parallelism,
+    UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCompletionObserver,
+    UploadCompletionSlot, UploadInput, part_parallelism,
 };
 
 pub use power::PowerSignal;

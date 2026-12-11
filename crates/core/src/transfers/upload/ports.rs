@@ -1,4 +1,4 @@
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{Arc, Mutex, atomic::AtomicBool};
 
 use bytes::Bytes;
 use mypikpak_domain::{
@@ -233,9 +233,39 @@ pub trait UploadRemote: Send + Sync {
     }
 }
 
+/// TRF-U06: notified when an upload settles `Completed`, before the Completed
+/// view is emitted. Implementations must not block: only enqueue work.
+pub trait UploadCompletionObserver: Send + Sync {
+    fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>);
+}
+
+/// UPL-PR-2: the observer belongs to the currently selected session. The slot
+/// is re-pointed on session select and cleared on logout; an empty slot makes
+/// `notify` a no-op.
+#[derive(Default)]
+pub struct UploadCompletionSlot(Mutex<Option<Arc<dyn UploadCompletionObserver>>>);
+
+impl UploadCompletionSlot {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(&self, observer: Option<Arc<dyn UploadCompletionObserver>>) {
+        *self.0.lock().unwrap() = observer;
+    }
+
+    pub fn notify(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
+        let observer = self.0.lock().unwrap();
+        if let Some(observer) = observer.as_ref() {
+            observer.upload_completed(account, target_folder);
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct UploadAssembly {
     pub source: Arc<dyn SourceGrants>,
     pub remote: Arc<dyn UploadRemote>,
     pub drive: Arc<DriveService>,
+    pub completion: Arc<UploadCompletionSlot>,
 }
