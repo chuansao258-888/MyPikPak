@@ -33,6 +33,15 @@ const ACCT: &str = "acct-1";
 /// drained or evicted by another test running in parallel.
 static DIAG_RING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Takes the ring lock and drops lines an earlier test left behind (a test
+/// that probes without draining would otherwise leak its line into the next
+/// test's count, which made `thl_s15_probe_rate_limited` order-dependent).
+async fn diag_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    let guard = DIAG_RING.lock().await;
+    let _ = mypikpak_provider_pikpak::thumb_diag::drain();
+    guard
+}
+
 struct FixedClock(u64);
 impl ClockSec for FixedClock {
     fn now_secs(&self) -> u64 {
@@ -254,7 +263,7 @@ async fn wait_for(what: &str, ready: impl Fn() -> bool) {
 /// THL-A perf: a persisted valid link is loaded instead of a DRV-05 batchGet.
 #[tokio::test]
 async fn thl_a_persisted_link_skips_batch_get() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed("acct-1", "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
@@ -293,7 +302,7 @@ async fn thl_a_persisted_link_skips_batch_get() {
 /// as SourceUnreadable.
 #[tokio::test]
 async fn thl_a_negative_record_no_batch_get() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed("acct-1", "f1", "", NOW + 300);
@@ -323,7 +332,7 @@ async fn thl_a_negative_record_no_batch_get() {
 /// THL-A: the store write is write-behind; the list call never awaits it.
 #[tokio::test]
 async fn thl_a_harvest_does_not_await_store() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let (put_started_tx, put_started_rx) = std::sync::mpsc::channel::<usize>();
     let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
@@ -413,7 +422,7 @@ impl ThumbnailLinkStore for BlockingPutStore {
 /// assertion is inverted — background crawls persist only.
 #[tokio::test]
 async fn thl_a_crawl_harvest_persists() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     let page = json!({
@@ -481,7 +490,7 @@ async fn thl_a_crawl_harvest_persists() {
 /// TL-PR-4: only Image/Video rows are persisted (THC-S10: list empties are not).
 #[tokio::test]
 async fn thl_a_only_media_rows_persisted() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     api.push(json!({
@@ -523,7 +532,7 @@ async fn thl_a_only_media_rows_persisted() {
 /// THC-B14: the ≤24-id chunks of one refresh run up to 4 at a time.
 #[tokio::test]
 async fn thl_c_chunks_run_concurrently() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi {
         delay: Mutex::new(Some(Duration::from_millis(80))),
         ..RecordingApi::default()
@@ -555,7 +564,7 @@ async fn thl_c_chunks_run_concurrently() {
 /// network level; chunks stay under both the id count and the query budget.
 #[tokio::test]
 async fn thl_c_chunks_stay_under_id_and_query_budget() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     for _ in 0..4 {
         api.push(json!({ "files": [] }));
@@ -587,7 +596,7 @@ async fn thl_c_chunks_stay_under_id_and_query_budget() {
 /// no URL, host or query in it (the TL-R4 SIZE_MEDIUM comparison).
 #[tokio::test]
 async fn diag2_harvest_counts_empty_media_links() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     api.push(json!({
@@ -662,7 +671,7 @@ async fn fill_memory_past_cap(api: &Arc<RecordingApi>, drive: &Drive, acct: &Acc
 /// open-folder reconcile still does.
 #[tokio::test]
 async fn thl_s8_background_harvest_skips_memory() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     // 18 rows per page — the diag-count filter that isolates this test's
@@ -738,7 +747,7 @@ async fn thl_s8_background_harvest_skips_memory() {
 /// tiles through the THC-B17 progress signal.
 #[tokio::test]
 async fn thl_s8_store_hits_survive_full_memory() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     let ids: Vec<EntryId> = (0..24).map(|i| EntryId(format!("s{i}"))).collect();
@@ -793,7 +802,7 @@ async fn thl_s8_store_hits_survive_full_memory() {
 /// held that id.
 #[tokio::test]
 async fn thl_s8_per_tile_uses_resolved_link() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(
@@ -840,7 +849,7 @@ async fn thl_s8_per_tile_uses_resolved_link() {
 /// the API.
 #[tokio::test]
 async fn thl_s8_negative_record_under_churn_no_batch_get() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed("acct-1", "neg", "", NOW + 300);
@@ -984,7 +993,7 @@ impl ContentTransport for ExpiredFirstContent {
 /// existing write lane.
 #[tokio::test]
 async fn thl_s8_expired_link_not_replayed_from_store() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(TracingStore::default());
     store.rows.lock().unwrap().insert(
@@ -1086,7 +1095,7 @@ async fn thl_s8_expired_link_not_replayed_from_store() {
 /// must not create a negative record of its own.
 #[tokio::test]
 async fn thl_s10_list_empty_link_never_clobbers_or_negates() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(
@@ -1135,7 +1144,7 @@ async fn thl_s10_list_empty_link_never_clobbers_or_negates() {
 /// no DRV-05, no CDN call.
 #[tokio::test]
 async fn thl_s14_known_links_memory_then_store_never_batchget() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(ACCT, "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
@@ -1186,7 +1195,7 @@ async fn thl_s14_known_links_memory_then_store_never_batchget() {
 /// are not valid for at least 60 more seconds.
 #[tokio::test]
 async fn thl_s14_known_links_skips_empty_and_expiring() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     // A negative row and a row expiring within the 60 s margin stay out.
@@ -1230,7 +1239,7 @@ async fn thl_s14_known_links_skips_empty_and_expiring() {
 /// adversarial review upheld).
 #[tokio::test]
 async fn thl_s14_memory_link_without_expire_gets_default_ttl() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     // No parseable expire= on this signed URL (has_expire=0 live class).
     api.push(json!({ "files": [image_file("f1", "https://cdn.invalid/f1?sig=abc")], "next_page_token": "" }));
@@ -1258,7 +1267,7 @@ async fn thl_s14_memory_link_without_expire_gets_default_ttl() {
 /// row re-signed in the meantime is never clobbered.
 #[tokio::test]
 async fn thc_s14_retry_retires_the_issued_link() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let clock = TickingClock::new(NOW);
     // THC-S18 (b): the probe decides, so this retire needs a rejecting answer.
@@ -1412,7 +1421,7 @@ async fn report_probe(
 /// the diag line carries the status only — never the URL, host or entry id.
 #[tokio::test]
 async fn thl_s15_dead_link_probe_logs_status_only() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let clock = TickingClock::new(NOW);
     let content = ProbeContent::ok(403);
@@ -1451,7 +1460,7 @@ async fn thl_s15_dead_link_probe_logs_status_only() {
 /// counted into the next recorded line as `skipped=N`.
 #[tokio::test]
 async fn thl_s15_probe_rate_limited() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let clock = TickingClock::new(NOW);
     let content = ProbeContent::ok(200);
@@ -1510,7 +1519,7 @@ async fn thl_s15_probe_rate_limited() {
 /// path for the link's lifetime).
 #[tokio::test]
 async fn thl_s18_live_link_is_not_retired() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let clock = TickingClock::new(NOW);
     let content = ProbeContent::ok(206);
@@ -1569,7 +1578,7 @@ async fn thl_s18_live_link_is_not_retired() {
 /// probe says the link is really gone.
 #[tokio::test]
 async fn thl_s18_dead_link_is_retired() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let clock = TickingClock::new(NOW);
     let content = ProbeContent::ok(403);
@@ -1621,7 +1630,7 @@ async fn thl_s18_dead_link_is_retired() {
 /// before — no probe, no kept link.
 #[tokio::test]
 async fn thl_s18_skipped_probe_retires() {
-    let _diag = DIAG_RING.lock().await;
+    let _diag = diag_lock().await;
     let api = Arc::new(RecordingApi::default());
     let clock = TickingClock::new(NOW);
     // A live answer: only the rate limit can make this report retire.
