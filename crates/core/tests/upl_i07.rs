@@ -183,8 +183,12 @@ async fn upl_i07_completion_observer_called_before_completed_view() {
         recorder.calls.lock().unwrap().is_empty(),
         "a cancel-pending settle is Removed, not Completed"
     );
+}
 
-    // Failed: no notify.
+/// Failed: no notify. Paused virtual time: the TRF-U05 part backoff
+/// (1..16 s) runs instantly, like the converted TRF-U04 tests.
+#[tokio::test(start_paused = true)]
+async fn upl_i07_failed_settle_does_not_notify() {
     let env = Env::new(trf_common::SIZE).await;
     let remote = RecoveryRemote::new(
         Server::new(),
@@ -201,7 +205,7 @@ async fn upl_i07_completion_observer_called_before_completed_view() {
     let service = env.attach(remote);
     let mut stream = service.subscribe(&env.sid).await.unwrap();
     let task = env.admit(&service, "req-i07-failed").await;
-    let failed = wait_state(&mut stream, &task, TransferState::Failed).await;
+    let failed = trf_common::wait_state_long(&mut stream, &task, TransferState::Failed).await;
     assert_eq!(failed.error_code.as_deref(), Some("network_failed"));
     assert!(
         recorder.calls.lock().unwrap().is_empty(),

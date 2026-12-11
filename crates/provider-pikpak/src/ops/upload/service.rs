@@ -188,8 +188,8 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                         .is_some_and(|value| value.eq_ignore_ascii_case(hash))
             },
         )
-            .await
-            .ok()??;
+        .await
+        .ok()??;
         let receipt = UploadReceipt {
             remote_entry_id: entry.id,
             final_name: entry.name,
@@ -217,7 +217,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
             if index > 0 {
                 self.client.sleeper().sleep(wait_ms).await;
                 if let Some(receipt) = self
-                    .confirm_existing_child(parent_id, &request.target.name, request.size, request.hash)
+                    .confirm_existing_child(
+                        parent_id,
+                        &request.target.name,
+                        request.size,
+                        request.hash,
+                    )
                     .await
                 {
                     self.clear_ambiguous_create(key);
@@ -296,7 +301,12 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             // operation settles by name before a fresh create goes out.
             if self.has_ambiguous_create(&key)
                 && let Some(receipt) = self
-                    .confirm_existing_child(&parent_id, &request.target.name, request.size, request.hash)
+                    .confirm_existing_child(
+                        &parent_id,
+                        &request.target.name,
+                        request.size,
+                        request.hash,
+                    )
                     .await
             {
                 self.clear_ambiguous_create(&key);

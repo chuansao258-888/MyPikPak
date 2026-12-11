@@ -219,7 +219,10 @@ async fn upl_pr6_same_name_other_hash_is_not_confirmed() {
     );
     let requests = h.api.requests();
     assert_eq!(requests.len(), 9);
-    assert_eq!(requests[8].method, "POST", "a different file is not this upload");
+    assert_eq!(
+        requests[8].method, "POST",
+        "a different file is not this upload"
+    );
 }
 
 #[tokio::test]
