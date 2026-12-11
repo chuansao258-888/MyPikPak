@@ -94,10 +94,13 @@ export function SearchResultsPage({
     if (active && !wasActiveRef.current) setActivationEpoch((n) => n + 1);
     wasActiveRef.current = active;
   }, [active]);
-  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({
+  // THC-S16 (PR-2): search results wire img onLoad to onThumbnailLoad, so
+  // unloaded handles get one late upgrade ask per tile per result view.
+  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError, onThumbnailLoad } = useThumbnails({
     sessionId,
     drivePort,
     scope: `${query.token}:${activationEpoch}`,
+    upgrade: true,
   });
   const onVisibleSearchEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
@@ -310,7 +313,7 @@ export function SearchResultsPage({
         state={state} setState={setState} indexStatus={indexStatus} onRebuild={onRebuild}
         page={page} tail={tail} items={items} scopeKey={String(query.token)} targetScrollTop={targetScrollTop}
         active={active} viewMode={viewMode} handleOpen={handleOpen} handleLoadMore={handleLoadMore}
-        onContext={contextMenu.handleContext} thumbnailUrls={thumbnailUrls} onThumbnailError={onThumbnailError}
+        onContext={contextMenu.handleContext} thumbnailUrls={thumbnailUrls} onThumbnailError={onThumbnailError} onThumbnailLoad={onThumbnailLoad}
         openingIds={openingIds} collectionMemberships={collectionMemberships}
         onVisibleEntriesChange={onVisibleSearchEntriesChange}
         onItemDragStart={onAddToCollections ? (event, entryId) => {

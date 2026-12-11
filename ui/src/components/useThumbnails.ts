@@ -5,6 +5,14 @@ import { thumbnailUrlCache } from "./thumbnailUrlCache";
 /** THC-B18: leading-edge + trailing throttle so handle requests keep firing mid-scroll. */
 const THUMBNAIL_SCROLL_THROTTLE_MS = 250;
 
+/** THC-S16: a handle still not loaded this long after issue gets one upgrade ask. */
+const THUMBNAIL_UPGRADE_AFTER_MS = 600;
+/** THC-S16: the single per-hook timer interval that checks pending handle issues. */
+const THUMBNAIL_UPGRADE_TICK_MS = 300;
+/** THC-S16 (PR-5): the host caps one handles request (HANDLES_MAX_ENTRIES);
+ * upgrade entries only fill the room left under this cap. */
+const THUMBNAIL_HANDLES_CAP = 500;
+
 /**
  * THC-B11: shared by Files/Recent/Starred/search/collections. Deliberately
  * feature-neutral so every consumer reads the same session-scoped LRU.
@@ -13,7 +21,7 @@ export interface ThumbnailPort {
   folderPreviews?(input: { expectedSessionId: string; folderIds: string[] }): Promise<Record<string, CollectionPreviewChild[]>>;
   requestThumbnailHandles?(input: {
     expectedSessionId: string;
-    entries: { entryId: string; modifiedAt?: string | null; retry?: boolean }[];
+    entries: { entryId: string; modifiedAt?: string | null; retry?: boolean; upgrade?: boolean }[];
   }): Promise<{ entryId: string; url: string }[]>;
   cancelThumbnails?(input: { expectedSessionId: string; entryIds: string[] }): Promise<void>;
 }
@@ -22,6 +30,12 @@ interface UseThumbnailsOptions {
   sessionId: string;
   drivePort: ThumbnailPort;
   scope?: number | string;
+  /**
+   * THC-S16 (PR-2): opt-in late upgrade to direct. Enable only where the
+   * consumer wires the img `onLoad` to the returned `onThumbnailLoad`
+   * (files grid/list, search results, collections list). Default false.
+   */
+  upgrade?: boolean;
 }
 
 interface ThumbnailState {
@@ -41,6 +55,20 @@ interface ThumbnailState {
   retry: Set<string>;
   /** In-flight cancelThumbnails promises the retry batch must serialize behind. */
   cancelBarriers: Map<string, Promise<void>>;
+  /** THC-S16: ids whose tile fired onLoad in this view. */
+  loaded: Set<string>;
+  /** THC-S16: handle-issuing answer time per id, until the 600 ms check. */
+  issued: Map<string, number>;
+  /** THC-S16 (PR-3): per-view once-marker, consumed when the answer arrives. */
+  upgraded: Set<string>;
+  /** THC-S16 (PR-5): ids waiting to join the next throttled send with upgrade:true. */
+  upgrade: Set<string>;
+  /** THC-S16: per-request upgrade ids whose answer has not arrived yet. */
+  upgradeSent: Map<number, Set<string>>;
+  /** THC-S16: the single per-hook upgrade-check timer, while anything pends. */
+  upgradeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** THC-S16 (PR-2): opt-in flag for the whole upgrade machinery. */
+  upgradeEnabled: boolean;
 }
 
 const freshState = (): ThumbnailState => ({
@@ -58,11 +86,18 @@ const freshState = (): ThumbnailState => ({
   retried: new Set(),
   retry: new Set(),
   cancelBarriers: new Map(),
+  loaded: new Set(),
+  issued: new Map(),
+  upgraded: new Set(),
+  upgrade: new Set(),
+  upgradeSent: new Map(),
+  upgradeTimer: undefined,
+  upgradeEnabled: false,
 });
 
 const normalized = (modifiedAt: string | null | undefined) => modifiedAt ?? null;
 
-export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnailsOptions) {
+export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false }: UseThumbnailsOptions) {
   thumbnailUrlCache.useSession(sessionId);
   const version = useSyncExternalStore(
     thumbnailUrlCache.subscribe,
@@ -78,6 +113,7 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     [sessionId, version],
   );
   const state = useRef<ThumbnailState>(freshState());
+  state.current.upgradeEnabled = upgrade;
   const portRef = useRef<ThumbnailPort>(drivePort);
   portRef.current = drivePort;
   const key = `${sessionId}:${scope}`;
@@ -88,34 +124,66 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
   sessionRef.current = sessionId;
 
   const dispatch = useCallback(
-    (entries: { entryId: string; modifiedAt: string | null; retry?: boolean }[]) => {
+    (
+      entries: { entryId: string; modifiedAt: string | null; retry?: boolean; upgrade?: boolean }[],
+      upgradeIds: Set<string>,
+    ) => {
       const s = state.current;
       const port = portRef.current;
       if (!entries.length || !port.requestThumbnailHandles) return;
       const session = sessionRef.current;
       const generation = s.generation;
       const request = ++s.request;
+      if (upgradeIds.size) s.upgradeSent.set(request, upgradeIds);
       const requested = new Map(entries.map((entry) => [entry.entryId, entry.modifiedAt]));
       for (const entry of entries) s.pending.set(entry.entryId, request);
       const settle = () => {
         for (const entry of entries) {
           if (s.pending.get(entry.entryId) === request) s.pending.delete(entry.entryId);
         }
+        s.upgradeSent.delete(request);
       };
       void port
         .requestThumbnailHandles({ expectedSessionId: session, entries })
         .then((handles) => {
           const current = s.generation === generation && s.session === session && sessionRef.current === session;
+          const pendingUpgrades = s.upgradeSent.get(request);
+          s.upgradeSent.delete(request);
           if (current) {
             const writes: { id: string; modifiedAt: string | null; url: string }[] = [];
+            const answered = new Map<string, string>();
             for (const handle of handles) {
               if (s.pending.get(handle.entryId) !== request || !handle.url) continue;
               if (!s.targets.has(handle.entryId)) continue;
               const modifiedAt = requested.get(handle.entryId);
               if (modifiedAt === undefined || normalized(s.targets.get(handle.entryId)) !== modifiedAt) continue;
-              writes.push({ id: handle.entryId, modifiedAt, url: handle.url });
+              answered.set(handle.entryId, handle.url);
+            }
+            for (const [entryId, url] of answered) {
+              if (pendingUpgrades?.has(entryId)) continue; // swapped below, with the load gate
+              // THC-S16: only a handle (our protocol) answer needs the upgrade
+              // watch; a Direct answer is already the CDN URL.
+              if (s.upgradeEnabled && url.includes("mypikpak-thumb")) s.issued.set(entryId, Date.now());
+              writes.push({ id: entryId, modifiedAt: requested.get(entryId) ?? null, url });
+            }
+            if (pendingUpgrades?.size) {
+              // THC-S16 (PR-5/PR-7): the once-marker is consumed when the
+              // answer arrives, whatever it says; a non-Direct answer (no
+              // entry) leaves the tile's handle URL untouched.
+              for (const entryId of pendingUpgrades) {
+                s.upgraded.add(entryId);
+                s.upgrade.delete(entryId);
+                const url = answered.get(entryId);
+                // PR-1: swap only if the tile has still not fired onLoad;
+                // PR-4: NO cancelThumbnails — the Rust fetch finishes into
+                // the disk cache.
+                if (url && !s.loaded.has(entryId)) {
+                  writes.push({ id: entryId, modifiedAt: requested.get(entryId) ?? null, url });
+                }
+              }
             }
             thumbnailUrlCache.setUrls(session, writes);
+            scheduleUpgradeTick();
           }
           settle();
         })
@@ -130,10 +198,20 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
    * this THC-B18 throttled send with `retry: true` instead of issuing their
    * own request.
    */
-  const pendingEntries = useCallback(() => {
+  const pendingEntries = useCallback((): {
+    entryId: string;
+    modifiedAt: string | null;
+    retry?: boolean;
+    upgrade?: boolean;
+  }[] => {
     const s = state.current;
     const session = sessionRef.current;
-    const entries = [...s.targets]
+    const entries: {
+      entryId: string;
+      modifiedAt: string | null;
+      retry?: boolean;
+      upgrade?: boolean;
+    }[] = [...s.targets]
       .filter(
         ([id, modifiedAt]) =>
           !thumbnailUrlCache.hasUrl(session, id, modifiedAt) && !s.pending.has(id),
@@ -156,6 +234,31 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       }
       entries.push({ entryId: id, modifiedAt: normalized(s.targets.get(id)), retry: true });
     }
+    // THC-S16 (PR-5): upgrade ids are appended explicitly — they bypass the
+    // hasUrl / "still cached" filter (their handle URL IS cached) — go LAST,
+    // and only fill the room left under the host's 500-entry cap; the rest
+    // stay pending in s.upgrade for the next send.
+    if (s.upgradeEnabled && s.upgrade.size) {
+      const sending = new Set(entries.map((entry) => entry.entryId));
+      let room = THUMBNAIL_HANDLES_CAP - entries.length;
+      for (const id of s.upgrade) {
+        if (room <= 0) break;
+        if (!s.targets.has(id) || s.loaded.has(id)) {
+          s.upgrade.delete(id);
+          continue;
+        }
+        // A normal/retry send for this id wins; the upgrade re-arms from the
+        // next handle issue.
+        if (sending.has(id) || s.retry.has(id)) {
+          s.upgrade.delete(id);
+          continue;
+        }
+        // Another request is still in flight for it: wait for its answer.
+        if (s.pending.has(id)) continue;
+        entries.push({ entryId: id, modifiedAt: normalized(s.targets.get(id)), upgrade: true });
+        room -= 1;
+      }
+    }
     return entries;
   }, []);
 
@@ -170,6 +273,10 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     s.sent = true;
     s.lastSendAt = Date.now();
     for (const entry of entries) s.retry.delete(entry.entryId);
+    // THC-S16: ids actually leaving with upgrade:true leave the queue here;
+    // their once-marker is consumed when the answer arrives (PR-5).
+    const upgradeIds = new Set(entries.filter((entry) => entry.upgrade).map((entry) => entry.entryId));
+    for (const id of upgradeIds) s.upgrade.delete(id);
     // Serialize the batch behind any in-flight cancelThumbnails of retried
     // ids (async Tauri IPC could otherwise cancel the freshly (re-)issued
     // retry handle).
@@ -182,7 +289,12 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       const live = entries
         .filter((entry) => current.session === sessionRef.current && current.targets.has(entry.entryId))
         .map((entry) => ({ ...entry, modifiedAt: normalized(current.targets.get(entry.entryId)) }));
-      if (live.length) dispatch(live);
+      if (!live.length) return;
+      const liveUpgrades = new Set(
+        live.filter((entry) => entry.upgrade).map((entry) => entry.entryId),
+      );
+      dispatch(live, liveUpgrades);
+      scheduleUpgradeTick();
     };
     if (barriers.length) void Promise.all(barriers).then(run, run);
     else run();
@@ -197,6 +309,44 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     else if (!s.timer) s.timer = setTimeout(sendNow, THUMBNAIL_SCROLL_THROTTLE_MS - elapsed);
   }, [pendingEntries, sendNow]);
 
+  /**
+   * THC-S16: ONE 300 ms timer per hook instance (not per tile) runs while any
+   * handle issue or queued upgrade is pending.
+   */
+  const upgradeTickRef = useRef<() => void>(() => {});
+  const scheduleUpgradeTick = useCallback(() => {
+    const s = state.current;
+    if (!s.upgradeEnabled) return;
+    if (!s.issued.size && !s.upgrade.size) return;
+    if (s.upgradeTimer !== undefined) return;
+    s.upgradeTimer = setTimeout(() => {
+      const current = state.current;
+      current.upgradeTimer = undefined;
+      upgradeTickRef.current();
+    }, THUMBNAIL_UPGRADE_TICK_MS);
+  }, []);
+
+  const tickUpgrades = useCallback(() => {
+    const s = state.current;
+    const session = sessionRef.current;
+    if (s.upgradeEnabled && session) {
+      const now = Date.now();
+      for (const [entryId, at] of [...s.issued]) {
+        if (now - at < THUMBNAIL_UPGRADE_AFTER_MS) continue;
+        s.issued.delete(entryId);
+        if (s.loaded.has(entryId) || s.upgraded.has(entryId) || !s.targets.has(entryId)) continue;
+        // Only a tile still holding its handle URL is upgraded; one whose URL
+        // dropped (error / re-issue) is served by the normal uncached send.
+        if (thumbnailUrlCache.hasUrl(session, entryId, s.targets.get(entryId))) {
+          s.upgrade.add(entryId);
+        }
+      }
+      pump();
+    }
+    scheduleUpgradeTick();
+  }, [pump, scheduleUpgradeTick]);
+  upgradeTickRef.current = tickUpgrades;
+
   const onVisibleEntriesChange = useCallback((visibleItems: readonly CollectionEntry[]) => {
     const s = state.current;
     const session = sessionRef.current;
@@ -204,6 +354,8 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     if (s.session !== session) {
       if (s.timer) clearTimeout(s.timer);
       s.timer = undefined;
+      if (s.upgradeTimer) clearTimeout(s.upgradeTimer);
+      s.upgradeTimer = undefined;
       if (s.session && s.pending.size) {
         void portRef.current
           .cancelThumbnails?.({ expectedSessionId: s.session, entryIds: [...s.pending.keys()] })
@@ -217,6 +369,12 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.retried.clear();
       s.retry.clear();
       s.cancelBarriers.clear();
+      // THC-S16: the upgrade state is per (session, view) as well.
+      s.loaded.clear();
+      s.issued.clear();
+      s.upgraded.clear();
+      s.upgrade.clear();
+      s.upgradeSent.clear();
       s.sent = false;
       s.lastSendAt = 0;
     }
@@ -226,6 +384,10 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       // a kept-alive view always dispatches missing thumbnails immediately.
       if (s.timer) clearTimeout(s.timer);
       s.timer = undefined;
+      // THC-S16 (PR-3): the once-marker resets with retried, so a folder
+      // revisit may upgrade again.
+      if (s.upgradeTimer) clearTimeout(s.upgradeTimer);
+      s.upgradeTimer = undefined;
       s.key = currentKey;
       s.sent = false;
       s.lastSendAt = 0;
@@ -234,6 +396,11 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.retry.clear();
       s.cancelBarriers.clear();
       s.queried.clear();
+      s.loaded.clear();
+      s.issued.clear();
+      s.upgraded.clear();
+      s.upgrade.clear();
+      s.upgradeSent.clear();
     }
     s.visible = visibleItems;
     const port = portRef.current;
@@ -301,6 +468,14 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
         s.retry.delete(id);
       }
     }
+    // THC-S16: an upgrade queued for a tile that scrolled away is dropped;
+    // the once-marker (s.upgraded) stays for the life of this view.
+    for (const id of s.upgrade) {
+      if (!targets.has(id)) s.upgrade.delete(id);
+    }
+    for (const id of [...s.issued.keys()]) {
+      if (!targets.has(id)) s.issued.delete(id);
+    }
     s.targets = targets;
     if (away.length) {
       void port.cancelThumbnails?.({ expectedSessionId: session, entryIds: away }).catch(() => {});
@@ -343,6 +518,10 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
       s.retried.add(entryId);
       s.pending.delete(entryId);
       s.retry.add(entryId);
+      // THC-S16: the retry path takes over; the S14 flow (retry, not cancel)
+      // continues after an upgrade swap.
+      s.issued.delete(entryId);
+      s.upgrade.delete(entryId);
       // Hand the cancel to the batch as a barrier: the coalesced send must
       // still land AFTER this cancelThumbnails (async Tauri IPC would
       // otherwise be able to cancel the freshly issued retry handle).
@@ -353,12 +532,31 @@ export function useThumbnails({ sessionId, drivePort, scope = 0 }: UseThumbnails
     [pump],
   );
 
+  /**
+   * THC-S16: wired from the consumers' img `onLoad` (like onThumbnailError).
+   * A tile that has loaded is never upgraded; a loaded answer never swaps.
+   */
+  const onThumbnailLoad = useCallback((entryId: string) => {
+    const s = state.current;
+    s.loaded.add(entryId);
+    s.issued.delete(entryId);
+    s.upgrade.delete(entryId);
+  }, []);
+
   useEffect(
     () => () => {
       if (state.current.timer) clearTimeout(state.current.timer);
+      if (state.current.upgradeTimer) clearTimeout(state.current.upgradeTimer);
+      state.current.upgradeTimer = undefined;
     },
     [],
   );
 
-  return { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError };
+  return {
+    thumbnailUrls,
+    folderPreviews,
+    onVisibleEntriesChange,
+    onThumbnailError,
+    onThumbnailLoad,
+  };
 }

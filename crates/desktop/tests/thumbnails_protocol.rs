@@ -707,6 +707,16 @@ fn thumb_entry(entry_id: &str, retry: Option<bool>) -> DriveThumbnailRequestItem
         entry_id: entry_id.to_owned(),
         modified_at: None,
         retry,
+        upgrade: None,
+    }
+}
+
+fn upgrade_entry(entry_id: &str) -> DriveThumbnailRequestItemDto {
+    DriveThumbnailRequestItemDto {
+        entry_id: entry_id.to_owned(),
+        modified_at: None,
+        retry: None,
+        upgrade: Some(true),
     }
 }
 
@@ -841,4 +851,48 @@ async fn thc_s14_retry_reports_the_issued_link() {
         .await
         .unwrap();
     assert_eq!(remote.dead.lock().unwrap().len(), 1);
+}
+
+/// THC-S16: a grid upgrade entry answered Direct is served the CDN URL; one
+/// answered non-Direct (link not yet known) gets NO DTO entry, NO new handle
+/// and NO prepare — the UI keeps its existing live handle.
+#[tokio::test]
+async fn thc_s16_upgrade_remote_issues_no_handle_and_no_prepare() {
+    let remote = Arc::new(DirectLinkRemote::default());
+    remote.links.lock().unwrap().insert(
+        "known".into(),
+        "https://sg-thumbnail-drive.mypikpak.com/s/known?sig=a&expire=99999999999".into(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let (state, sid) = thumb_state("s16-upgrade", &dir, remote.clone()).await;
+
+    let input = DriveThumbnailHandlesInputDto {
+        expected_session_id: sid.clone(),
+        entries: vec![upgrade_entry("known"), upgrade_entry("unknown")],
+        size: None,
+    };
+    let out =
+        mypikpak_desktop::commands::drive::issue_thumbnail_handles(&state, "workspace", &input)
+            .await
+            .unwrap();
+    // Only the Direct-answered upgrade comes back, with the CDN URL.
+    assert_eq!(
+        out.len(),
+        1,
+        "the non-direct upgrade echoes no entry: {} entries",
+        out.len()
+    );
+    assert_eq!(out[0].entry_id, "known");
+    assert!(
+        out[0]
+            .url
+            .starts_with("https://sg-thumbnail-drive.mypikpak.com/"),
+        "a known-link upgrade is served the direct URL: {}",
+        out[0].url
+    );
+    // "unknown" got no handle slot and no prepare: give any (mistakenly)
+    // spawned prepare task a chance to run before counting.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(remote.refresh_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 0);
 }

@@ -46,6 +46,8 @@ export interface FileCardProps {
   previewThumbs?: readonly { id: string; url: string }[];
   /** THC-B11: the image failed, so the owner can drop and re-request it once. */
   onThumbnailError?: (entryId: string, url: string) => void;
+  /** THC-S16: the image loaded; the owner may stop watching it for upgrade. */
+  onThumbnailLoad?: (entryId: string) => void;
   ariaPosInSet?: number;
   ariaSetSize?: number;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
@@ -71,6 +73,7 @@ export const FileCard = memo(function FileCard({
   thumbnailUrl,
   previewThumbs,
   onThumbnailError,
+  onThumbnailLoad,
   ariaPosInSet,
   ariaSetSize,
   onSelect,
@@ -86,7 +89,7 @@ export const FileCard = memo(function FileCard({
   const iconName: IconName = entry.category;
   const membership = collectionMembership ?? entry.collectionMembership;
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
-  const thumb = useThumbImageState(resolvedThumbUrl);
+  const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined);
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
   const handlePreviewFail = useCallback((url: string) => {
     setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }));
@@ -149,6 +152,7 @@ export const FileCard = memo(function FileCard({
                 url={tile.url}
                 onFail={handlePreviewFail}
                 onThumbnailError={onThumbnailError}
+                onThumbnailLoad={onThumbnailLoad}
               />
             ))}
           </div>
@@ -206,13 +210,15 @@ function FolderPreviewTile({
   url,
   onFail,
   onThumbnailError,
+  onThumbnailLoad,
 }: {
   id: string;
   url: string;
   onFail: (url: string) => void;
   onThumbnailError?: (entryId: string, url: string) => void;
+  onThumbnailLoad?: (entryId: string) => void;
 }) {
-  const thumb = useThumbImageState(url);
+  const thumb = useThumbImageState(url, onThumbnailLoad ? () => onThumbnailLoad(id) : undefined);
   return (
     <img
       ref={thumb.imgRef}

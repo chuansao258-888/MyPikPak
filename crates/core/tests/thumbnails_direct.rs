@@ -216,6 +216,7 @@ fn direct_item(id: &str) -> DirectItem {
         entry_id: EntryId(id.to_owned()),
         modified_at: None,
         retry: false,
+        upgrade: false,
     }
 }
 
@@ -224,6 +225,16 @@ fn retry_item(id: &str) -> DirectItem {
         entry_id: EntryId(id.to_owned()),
         modified_at: None,
         retry: true,
+        upgrade: false,
+    }
+}
+
+fn upgrade_item(id: &str) -> DirectItem {
+    DirectItem {
+        entry_id: EntryId(id.to_owned()),
+        modified_at: None,
+        retry: false,
+        upgrade: true,
     }
 }
 
@@ -523,5 +534,94 @@ async fn thc_s14_retry_entries_are_always_remote() {
             "cached".to_owned(),
             "https://cdn.invalid/cached?sig=x".to_owned()
         )],
+    );
+}
+
+/// THC-S16: an upgrade entry is never answered Cached — a locally cached
+/// upgrade answers Remote (the UI keeps its live handle) — and upgrade entries
+/// never feed the retry breaker.
+#[tokio::test]
+async fn thc_s16_upgrade_never_cached_and_never_breaker() {
+    let (cap, session, sid) = make_session("acct-1").await;
+    let disk = Arc::new(MemPersistentStore::default());
+    for id in ["disk-hit", "mem-hit"] {
+        disk.0.lock().unwrap().insert(
+            (
+                "acct-1".to_owned(),
+                id.to_owned(),
+                None,
+                ThumbnailSize::Grid,
+            ),
+            b"png".to_vec(),
+        );
+    }
+    let remote = Arc::new(DirectProbe::default());
+    remote.seed_link("link-id", 600);
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), Some(disk));
+    // Put "mem-hit" into the memory LRU through a real fetch.
+    svc.fetch_thumbnail(
+        &AccountScope::from("acct-1"),
+        &EntryId("mem-hit".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+
+    let items = vec![
+        upgrade_item("mem-hit"),
+        upgrade_item("disk-hit"),
+        upgrade_item("link-id"),
+        upgrade_item("plain-id"),
+    ];
+    let (_, choices) = svc
+        .classify_direct_sized(&sid, &items, ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert_eq!(
+        choices[0],
+        DirectChoice::Remote,
+        "a memory-cached upgrade is never Cached"
+    );
+    assert_eq!(
+        choices[1],
+        DirectChoice::Remote,
+        "a disk-cached upgrade is never Cached"
+    );
+    assert!(
+        matches!(&choices[2], DirectChoice::Direct(_)),
+        "an upgrade with a known link may go Direct: {choices:?}"
+    );
+    assert_eq!(choices[3], DirectChoice::Remote);
+    assert_eq!(
+        remote.dead.lock().unwrap().len(),
+        0,
+        "an upgrade never reports a dead link"
+    );
+    // Never Cached, whatever else happens.
+    for _ in 0..3 {
+        let (_, choices) = svc
+            .classify_direct_sized(&sid, &items, ThumbnailSize::Grid)
+            .await
+            .unwrap();
+        assert!(
+            !choices.iter().any(|choice| choice == &DirectChoice::Cached),
+            "upgrade entries must never be Cached: {choices:?}"
+        );
+    }
+    // Many upgrades do not trip the breaker: a following direct entry still
+    // goes Direct (only retries count).
+    let many: Vec<DirectItem> = (0..20).map(|i| upgrade_item(&format!("u-{i}"))).collect();
+    let (_, _) = svc
+        .classify_direct_sized(&sid, &many, ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    let (_, choices) = svc
+        .classify_direct_sized(&sid, &[direct_item("link-id")], ThumbnailSize::Grid)
+        .await
+        .unwrap();
+    assert!(
+        matches!(&choices[0], DirectChoice::Direct(_)),
+        "upgrade entries never feed the retry breaker"
     );
 }

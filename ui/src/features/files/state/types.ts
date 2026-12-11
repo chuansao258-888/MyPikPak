@@ -164,7 +164,7 @@ export interface DrivePort {
   folderPreviews?(input: { expectedSessionId: string; folderIds: string[] }): Promise<Record<string, import("../../../domain/drive").DrivePreviewChild[]>>;
   requestThumbnailHandles?(input: {
     expectedSessionId: string;
-    entries: { entryId: string; modifiedAt?: string | null; /** THC-S14 (PR-3): the tile's single retry after img.onerror. */ retry?: boolean }[];
+    entries: { entryId: string; modifiedAt?: string | null; /** THC-S14 (PR-3): the tile's single retry after img.onerror. */ retry?: boolean; /** THC-S16: one late upgrade ask for an unloaded handle tile. */ upgrade?: boolean }[];
     /** COL-3g-4: request the SIZE_LARGE rendition (work-page hero video-frame covers). */
     size?: "large";
   }): Promise<{ entryId: string; url: string }[]>;

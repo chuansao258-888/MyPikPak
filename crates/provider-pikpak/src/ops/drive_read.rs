@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicUsize},
 };
 
 use mypikpak_core::{
@@ -21,6 +21,7 @@ use mypikpak_domain::{
 
 use crate::auth::{ClockSec, SystemClock};
 use crate::ops::client::{Client, ROOT_LABEL, filters, filters_with_created, matches_category};
+use crate::ops::drive_thumbs::DeadLinkProbeWindow;
 use crate::ops::link_cache::{CachedThumbnailLink, LinkCache};
 use crate::ops::row_skip::{RowSkips, entries_and_reasons};
 use crate::ops::share::{LocalOffset, UtcOffset};
@@ -67,6 +68,12 @@ pub struct PikPakDrive<T: ApiTransport, S: Sleeper = TokioSleeper> {
     pub(crate) link_store: Option<Arc<dyn ThumbnailLinkStore>>,
     /// THL-A: last background purge per account (≤ once per 10 min).
     pub(crate) last_purge: Mutex<HashMap<AccountScope, u64>>,
+    /// THC-S15: per-account dead-link probe rate window (≤ 20/min, ruling
+    /// carries the skipped count into the next recorded line).
+    pub(crate) dead_link_probes: Mutex<HashMap<AccountScope, DeadLinkProbeWindow>>,
+    /// THC-S15: probes still detached in the runtime; the test hook waits on
+    /// this instead of racing the global diag ring.
+    pub(crate) dead_link_probes_in_flight: Arc<AtomicUsize>,
 }
 
 impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
@@ -80,6 +87,8 @@ impl<T: ApiTransport> PikPakDrive<T, TokioSleeper> {
             row_skips: RowSkips::default(),
             link_store: None,
             last_purge: Mutex::new(HashMap::new()),
+            dead_link_probes: Mutex::new(HashMap::new()),
+            dead_link_probes_in_flight: Arc::new(AtomicUsize::new(0)),
         }
     }
 }
@@ -109,6 +118,8 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             row_skips: RowSkips::default(),
             link_store: None,
             last_purge: Mutex::new(HashMap::new()),
+            dead_link_probes: Mutex::new(HashMap::new()),
+            dead_link_probes_in_flight: Arc::new(AtomicUsize::new(0)),
         }
     }
 

@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
+    time::Duration,
 };
 
 use futures_util::StreamExt as _;
@@ -41,6 +42,23 @@ pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
 // bounded number of times before giving up and showing a placeholder.
 const THUMB_TRANSIENT_RETRY_MAX: u32 = 2;
 const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 600];
+
+/// THC-S15: one `bytes=0-0` probe of a reported-dead direct link answers in
+/// well under 5 s; a hung CDN socket must not hold the detached task.
+const DEAD_LINK_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// THC-S15: at most 20 probes per account per minute; excess probes are
+/// skipped and counted into the next recorded line (`skipped=N`).
+const DEAD_LINK_PROBES_PER_WINDOW: usize = 20;
+const DEAD_LINK_PROBE_WINDOW_SECS: u64 = 60;
+
+/// THC-S15: one account's dead-link probe rate window (per-account state in
+/// `PikPakDrive::dead_link_probes`).
+#[derive(Clone, Copy)]
+pub(crate) struct DeadLinkProbeWindow {
+    pub(crate) window_start_secs: u64,
+    pub(crate) issued: usize,
+    pub(crate) skipped_pending: usize,
+}
 
 fn batch_get_chunks(missing: &[EntryId]) -> Vec<Vec<EntryId>> {
     let mut chunks: Vec<Vec<EntryId>> = Vec::new();
@@ -351,6 +369,68 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         }));
     }
 
+    /// THC-S15: diagnose a reported-dead direct link with one detached
+    /// `bytes=0-0` range GET through the content transport. Only the HTTP
+    /// status (or `timeout` / `error`) is recorded — never the URL, host or
+    /// entry id (THC-B08). No-op without a content transport (PR-8). At most
+    /// [`DEAD_LINK_PROBES_PER_WINDOW`] probes per account per minute; skipped
+    /// probes are counted into the next recorded line as `skipped=N`.
+    fn spawn_dead_link_probe(&self, account: &AccountScope, dead_url: &DomainSecret) {
+        let Some(content) = self.content.as_ref().map(Arc::clone) else {
+            return;
+        };
+        let url = SecretText::new(dead_url.expose().to_owned());
+        let now = self.clock.now_secs();
+        let skipped = {
+            let mut windows = self.dead_link_probes.lock().unwrap();
+            let window = windows
+                .entry(account.clone())
+                .or_insert(DeadLinkProbeWindow {
+                    window_start_secs: now,
+                    issued: 0,
+                    skipped_pending: 0,
+                });
+            if now.saturating_sub(window.window_start_secs) >= DEAD_LINK_PROBE_WINDOW_SECS {
+                window.window_start_secs = now;
+                window.issued = 0;
+            }
+            if window.issued >= DEAD_LINK_PROBES_PER_WINDOW {
+                window.skipped_pending += 1;
+                None
+            } else {
+                window.issued += 1;
+                Some(std::mem::take(&mut window.skipped_pending))
+            }
+        };
+        let Some(skipped) = skipped else {
+            return;
+        };
+        let in_flight = Arc::clone(&self.dead_link_probes_in_flight);
+        in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        tokio::spawn(async move {
+            let status =
+                match tokio::time::timeout(DEAD_LINK_PROBE_TIMEOUT, content.get_range(&url, 0, 0))
+                    .await
+                {
+                    Ok(Ok(response)) => response.status.to_string(),
+                    Ok(Err(_)) => "error".to_owned(),
+                    Err(_) => "timeout".to_owned(),
+                };
+            thumb_diag::record(format!("direct_dead status={status} skipped={skipped}"));
+            in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+
+    /// Test hook (THC-S15, PR-8): true while a detached dead-link probe is
+    /// still running, so a test can await it instead of racing the global
+    /// diag ring.
+    #[doc(hidden)]
+    pub fn has_dead_link_probe_in_flight_for_test(&self) -> bool {
+        self.dead_link_probes_in_flight
+            .load(std::sync::atomic::Ordering::SeqCst)
+            > 0
+    }
+
     async fn fetch_thumbnail_bytes_once(
         &self,
         account: &AccountScope,
@@ -646,6 +726,9 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
         Box::pin(async move {
             self.invalidate_thumbnail_url(account, &entry_id.0, ThumbnailSize::Grid);
             self.retire_stored_link(account, entry_id, ThumbnailSize::Grid, dead_url.expose());
+            // THC-S15: diagnosis only — one detached status probe of the
+            // dead URL, never awaited by this future.
+            self.spawn_dead_link_probe(account, dead_url);
             Ok(())
         })
     }

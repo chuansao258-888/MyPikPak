@@ -59,6 +59,8 @@ export interface FileListProps {
   thumbnailUrls?: ReadonlyMap<string, string>;
   /** THC-B11: a thumbnail <img> failed; the owner drops and re-requests it. */
   onThumbnailError?: (entryId: string, url: string) => void;
+  /** THC-S16: a thumbnail <img> loaded; the upgrade watch stops for it. */
+  onThumbnailLoad?: (entryId: string) => void;
   /** M8-R98b-2: ids of media entries whose player open has not been revealed. */
   openingIds?: ReadonlySet<string>;
   /** BRW-B18c: ids re-inserted by a trash undo; their row/card shows the restore tint. */
@@ -91,6 +93,7 @@ export function FileList({
   rowActions,
   thumbnailUrls,
   onThumbnailError,
+  onThumbnailLoad,
   openingIds,
   restoringIds,
   onVisibleEntriesChange,
@@ -511,6 +514,7 @@ export function FileList({
               thumbnailUrl={thumbnailUrls?.get(entry.id)}
               previewThumbs={getPreviewThumbs(entry)}
               onThumbnailError={onThumbnailError}
+              onThumbnailLoad={onThumbnailLoad}
               ariaPosInSet={startIndex + offset + 1}
               ariaSetSize={items.length}
               onSelect={stableOnSelect}
@@ -560,6 +564,7 @@ export function FileList({
             starredLabel={labels.starredLabel}
             thumbnailUrl={thumbnailUrls?.get(entry.id)}
             onThumbnailError={onThumbnailError}
+            onThumbnailLoad={onThumbnailLoad}
             ariaPosInSet={startIndex + offset + 1}
             ariaSetSize={items.length}
             onSelect={stableOnSelect}

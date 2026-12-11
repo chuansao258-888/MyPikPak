@@ -12,6 +12,8 @@ export interface FileRowProps {
   thumbnailUrl?: string | null;
   /** THC-B11: the image failed, so the owner can drop and re-request it once. */
   onThumbnailError?: (entryId: string, url: string) => void;
+  /** THC-S16: the image loaded; the owner may stop watching it for upgrade. */
+  onThumbnailLoad?: (entryId: string) => void;
   ariaPosInSet?: number;
   ariaSetSize?: number;
   onSelect: (entryId: string, modifiers: { additive: boolean; range: boolean }) => void;
@@ -41,6 +43,7 @@ export const FileRow = memo(function FileRow({
   starredLabel,
   thumbnailUrl,
   onThumbnailError,
+  onThumbnailLoad,
   ariaPosInSet,
   ariaSetSize,
   onSelect,
@@ -57,7 +60,7 @@ export const FileRow = memo(function FileRow({
   const resolvedThumbUrl = thumbnailUrl ?? entry.thumbnailUrl ?? null;
   const membership = collectionMembership ?? entry.collectionMembership;
   const visual = entryVisual(entry.kind, entry.category);
-  const thumb = useThumbImageState(resolvedThumbUrl);
+  const thumb = useThumbImageState(resolvedThumbUrl, onThumbnailLoad ? () => onThumbnailLoad(entry.id) : undefined);
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onSelect(entry.id, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey });
   };

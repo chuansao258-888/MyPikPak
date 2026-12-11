@@ -198,6 +198,12 @@ pub struct DriveThumbnailRequestItemDto {
     /// issued for it as dead.
     #[serde(default)]
     pub retry: Option<bool>,
+    /// THC-S16: a late second ask for a grid tile still on a handle that has
+    /// not loaded. Only a Direct answer gets a DTO entry; a non-Direct answer
+    /// gets no entry, no new handle and no prepare (the UI treats a missing
+    /// entry as "keep"). Never feeds the breaker, never reports a dead link.
+    #[serde(default)]
+    pub upgrade: Option<bool>,
 }
 
 /// COL-3g-4: an explicit non-grid rendition for `drive_thumbnail_handles`.

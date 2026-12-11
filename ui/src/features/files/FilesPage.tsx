@@ -152,7 +152,9 @@ export function FilesPage({
     if (active && !wasActiveRef.current) setActivationEpoch((n) => n + 1);
     wasActiveRef.current = active;
   }, [active]);
-  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort, scope: `${state.collectionEpoch}:${activationEpoch}` });
+  // THC-S16 (PR-2): the files grid/list wires img onLoad to onThumbnailLoad,
+  // so unloaded handles get one late upgrade ask per tile per view.
+  const { thumbnailUrls, folderPreviews, onVisibleEntriesChange, onThumbnailError, onThumbnailLoad } = useThumbnails({ sessionId, drivePort, scope: `${state.collectionEpoch}:${activationEpoch}`, upgrade: true });
   const onVisibleFileEntriesChange = useCallback((entries: readonly CollectionEntry[]) => { onVisibleEntriesChange(entries); onVisibleCollectionEntriesChange?.(entries); }, [onVisibleEntriesChange, onVisibleCollectionEntriesChange]);
 
   // UI-R62 B (amended): no outgoing phase. Navigation and data loading start immediately and
@@ -423,6 +425,7 @@ export function FilesPage({
           thumbnailUrls={thumbnailUrls} collectionMemberships={collectionMemberships} onVisibleEntriesChange={onVisibleFileEntriesChange}
           onItemDragStart={onAddToCollections ? (event, entryId) => { event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({ kind: "entries", entryIds: state.selectedIds.includes(entryId) ? state.selectedIds : [entryId] })); event.dataTransfer.effectAllowed = "copy"; } : undefined}
           onThumbnailError={onThumbnailError}
+          onThumbnailLoad={onThumbnailLoad}
           openingIds={openingEntryIds}
           restoringIds={listing.restoringIds}
           suppressArrivalFade={listing.suppressArrivalFade}

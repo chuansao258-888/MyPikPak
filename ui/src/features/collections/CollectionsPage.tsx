@@ -278,7 +278,10 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     } catch { setError(t.deleteFailed); setDeletePrompt(null); pending.reject(new Error("delete failed")); }
   };
   // THC-B11: collections share the session thumbnail cache with Files/search.
-  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({ sessionId, drivePort });
+  // THC-S16 (PR-2): upgrade only where FileList/FileRow wire img onLoad (the
+  // collection list view); the PosterWall grid renders through useWorkCover,
+  // which is out of scope.
+  const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError, onThumbnailLoad } = useThumbnails({ sessionId, drivePort, upgrade: true });
   const workCover = useWorkCover(sessionId, workFolder ? workDetail.detail?.cover ?? null : null, { drivePort, worksPort });
   const workGlowUrl = workFolder && workDetail.detail?.cover ? (workCover.url ?? thumbnailUrls.get(workDetail.detail.cover.entryId)) : undefined;
   useEffect(() => {
@@ -659,6 +662,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
         onItemDragStart={(event, entryId) => treeDrag.start(event, { kind: "entries", entryIds: selected.includes(entryId) ? selected : [entryId] })}
         onThumbnailError={onThumbnailError}
+        onThumbnailLoad={onThumbnailLoad}
         onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}
     </section>
     {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={openRoutedEntry} onReveal={onRevealEntry} selectionActions={[actions]}

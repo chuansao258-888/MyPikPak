@@ -113,6 +113,12 @@ pub struct DirectItem {
     /// The UI's single retry after `img.onerror` (PR-3/PR-4): always Remote,
     /// and it feeds the retry breaker.
     pub retry: bool,
+    /// THC-S16: a late second ask for a tile already served by a handle that
+    /// has not loaded. Classified like a normal entry (never a retry), but
+    /// never answered `Cached` — a locally cached upgrade answers Remote so
+    /// the UI keeps its handle; it never feeds the breaker and never reports
+    /// a dead link.
+    pub upgrade: bool,
 }
 
 /// One live background prepare: `(ticket, misses)`. The receiver carries
@@ -699,6 +705,9 @@ impl ThumbnailService {
     /// Never DRV-05, never the writer. `retry` entries are always Remote (the
     /// caller reports their issued link dead) and feed the per-account
     /// breaker; while the breaker is paused nothing is classified Direct.
+    /// THC-S16: `upgrade` entries are classified like normal ones but are
+    /// never answered `Cached` (a locally cached upgrade answers Remote);
+    /// they never feed the breaker.
     pub async fn classify_direct_sized(
         &self,
         expected_session_id: &str,
@@ -732,7 +741,10 @@ impl ThumbnailService {
         let mem_misses = Self::probe_memory_misses(&self.mem_cache, &account, &pairs, size);
         let mem_miss_ids: HashSet<&str> = mem_misses.iter().map(|(id, _)| id.as_str()).collect();
         for (index, entry_id, _) in &probe {
-            if !mem_miss_ids.contains(entry_id.as_str()) {
+            // THC-S16: an upgrade entry is never answered Cached; it stays
+            // Remote so the UI keeps its live handle (bytes are local, the
+            // handle will paint).
+            if !mem_miss_ids.contains(entry_id.as_str()) && !items[*index].upgrade {
                 choices[*index] = DirectChoice::Cached;
             }
         }
@@ -761,6 +773,7 @@ impl ThumbnailService {
         for (index, entry_id, _) in &probe {
             if mem_miss_ids.contains(entry_id.as_str())
                 && !disk_miss_ids.contains(entry_id.as_str())
+                && !items[*index].upgrade
             {
                 choices[*index] = DirectChoice::Cached;
             }

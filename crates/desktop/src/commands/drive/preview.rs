@@ -107,6 +107,7 @@ pub async fn issue_thumbnail_handles(
                 entry_id: EntryId(item.entry_id.clone()),
                 modified_at: item.modified_at.clone(),
                 retry: item.retry.unwrap_or(false),
+                upgrade: item.upgrade.unwrap_or(false),
             })
             .collect();
         let (account, classified) = state
@@ -150,6 +151,10 @@ pub async fn issue_thumbnail_handles(
         } else {
             mypikpak_core::thumbnails::DirectChoice::Remote
         };
+        // THC-S16: an upgrade entry answered non-Direct gets no DTO entry, no
+        // new handle and no prepare (its existing handle is still live; the
+        // UI treats the missing entry as "keep").
+        let upgrade = grid && taken[index].upgrade.unwrap_or(false);
         match choice {
             mypikpak_core::thumbnails::DirectChoice::Direct(url) => {
                 // The DTO edge is the only exposure point (PR-5).
@@ -166,16 +171,19 @@ pub async fn issue_thumbnail_handles(
                 });
                 direct += 1;
             }
-            mypikpak_core::thumbnails::DirectChoice::Cached => {
+            mypikpak_core::thumbnails::DirectChoice::Cached if !upgrade => {
                 handle_slots.push(index);
             }
-            mypikpak_core::thumbnails::DirectChoice::Remote => {
+            mypikpak_core::thumbnails::DirectChoice::Remote if !upgrade => {
                 handle_slots.push(index);
                 prepare_items.push((
                     EntryId(taken[index].entry_id.clone()),
                     taken[index].modified_at.clone(),
                 ));
             }
+            // An upgrade answered Cached/Remote (core never answers Cached
+            // for upgrades; the guard keeps the two layers independent).
+            _ => {}
         }
     }
     // THC-S14: the background prepare runs only for the Remote items, so a

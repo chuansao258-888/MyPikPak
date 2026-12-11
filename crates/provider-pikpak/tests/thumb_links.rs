@@ -28,8 +28,9 @@ use serde_json::json;
 const NOW: u64 = 1_000;
 const ACCT: &str = "acct-1";
 
-/// `thumb_diag` is one process-wide ring and `drain()` empties it: tests that
-/// drain it must not overlap, or one swallows the other's lines.
+/// `thumb_diag` is one process-wide ring (64 lines) that every harvest writes:
+/// every async test in this file holds this lock, so no test's lines can be
+/// drained or evicted by another test running in parallel.
 static DIAG_RING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct FixedClock(u64);
@@ -253,6 +254,7 @@ async fn wait_for(what: &str, ready: impl Fn() -> bool) {
 /// THL-A perf: a persisted valid link is loaded instead of a DRV-05 batchGet.
 #[tokio::test]
 async fn thl_a_persisted_link_skips_batch_get() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed("acct-1", "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
@@ -291,6 +293,7 @@ async fn thl_a_persisted_link_skips_batch_get() {
 /// as SourceUnreadable.
 #[tokio::test]
 async fn thl_a_negative_record_no_batch_get() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed("acct-1", "f1", "", NOW + 300);
@@ -320,6 +323,7 @@ async fn thl_a_negative_record_no_batch_get() {
 /// THL-A: the store write is write-behind; the list call never awaits it.
 #[tokio::test]
 async fn thl_a_harvest_does_not_await_store() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let (put_started_tx, put_started_rx) = std::sync::mpsc::channel::<usize>();
     let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
@@ -409,6 +413,7 @@ impl ThumbnailLinkStore for BlockingPutStore {
 /// assertion is inverted — background crawls persist only.
 #[tokio::test]
 async fn thl_a_crawl_harvest_persists() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     let page = json!({
@@ -476,6 +481,7 @@ async fn thl_a_crawl_harvest_persists() {
 /// TL-PR-4: only Image/Video rows are persisted (THC-S10: list empties are not).
 #[tokio::test]
 async fn thl_a_only_media_rows_persisted() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     api.push(json!({
@@ -517,6 +523,7 @@ async fn thl_a_only_media_rows_persisted() {
 /// THC-B14: the ≤24-id chunks of one refresh run up to 4 at a time.
 #[tokio::test]
 async fn thl_c_chunks_run_concurrently() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi {
         delay: Mutex::new(Some(Duration::from_millis(80))),
         ..RecordingApi::default()
@@ -548,6 +555,7 @@ async fn thl_c_chunks_run_concurrently() {
 /// network level; chunks stay under both the id count and the query budget.
 #[tokio::test]
 async fn thl_c_chunks_stay_under_id_and_query_budget() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     for _ in 0..4 {
         api.push(json!({ "files": [] }));
@@ -624,6 +632,7 @@ async fn diag2_harvest_counts_empty_media_links() {
 /// further page (the in-flight page is abandoned by the select).
 #[tokio::test]
 async fn thl_warm_cancel_stops_between_pages() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi {
         delay: Mutex::new(Some(Duration::from_millis(150))),
         ..RecordingApi::default()
@@ -675,6 +684,7 @@ async fn thl_warm_cancel_stops_between_pages() {
 /// links through the existing `list_children` harvest.
 #[tokio::test]
 async fn thl_warm_folder_persists_deep_pages() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     api.push(json!({
@@ -728,6 +738,7 @@ async fn thl_warm_folder_persists_deep_pages() {
 /// THC-S7: a folder with more pages than the bound stops at MAX_WARM_PAGES.
 #[tokio::test]
 async fn thl_warm_bound_stops() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     for page in 0..30 {
@@ -869,6 +880,7 @@ async fn thl_s8_background_harvest_skips_memory() {
 /// tiles through the THC-B17 progress signal.
 #[tokio::test]
 async fn thl_s8_store_hits_survive_full_memory() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     let ids: Vec<EntryId> = (0..24).map(|i| EntryId(format!("s{i}"))).collect();
@@ -923,6 +935,7 @@ async fn thl_s8_store_hits_survive_full_memory() {
 /// held that id.
 #[tokio::test]
 async fn thl_s8_per_tile_uses_resolved_link() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(
@@ -969,6 +982,7 @@ async fn thl_s8_per_tile_uses_resolved_link() {
 /// the API.
 #[tokio::test]
 async fn thl_s8_negative_record_under_churn_no_batch_get() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed("acct-1", "neg", "", NOW + 300);
@@ -1112,6 +1126,7 @@ impl ContentTransport for ExpiredFirstContent {
 /// existing write lane.
 #[tokio::test]
 async fn thl_s8_expired_link_not_replayed_from_store() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(TracingStore::default());
     store.rows.lock().unwrap().insert(
@@ -1213,6 +1228,7 @@ async fn thl_s8_expired_link_not_replayed_from_store() {
 /// must not create a negative record of its own.
 #[tokio::test]
 async fn thl_s10_list_empty_link_never_clobbers_or_negates() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(
@@ -1261,6 +1277,7 @@ async fn thl_s10_list_empty_link_never_clobbers_or_negates() {
 /// no DRV-05, no CDN call.
 #[tokio::test]
 async fn thl_s14_known_links_memory_then_store_never_batchget() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(ACCT, "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
@@ -1311,6 +1328,7 @@ async fn thl_s14_known_links_memory_then_store_never_batchget() {
 /// are not valid for at least 60 more seconds.
 #[tokio::test]
 async fn thl_s14_known_links_skips_empty_and_expiring() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     // A negative row and a row expiring within the 60 s margin stay out.
@@ -1354,6 +1372,7 @@ async fn thl_s14_known_links_skips_empty_and_expiring() {
 /// adversarial review upheld).
 #[tokio::test]
 async fn thl_s14_memory_link_without_expire_gets_default_ttl() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     // No parseable expire= on this signed URL (has_expire=0 live class).
     api.push(json!({ "files": [image_file("f1", "https://cdn.invalid/f1?sig=abc")], "next_page_token": "" }));
@@ -1381,6 +1400,7 @@ async fn thl_s14_memory_link_without_expire_gets_default_ttl() {
 /// row re-signed in the meantime is never clobbered.
 #[tokio::test]
 async fn thc_s14_retry_retires_the_issued_link() {
+    let _diag = DIAG_RING.lock().await;
     let api = Arc::new(RecordingApi::default());
     let store = Arc::new(InMemoryLinkStore::default());
     store.seed(ACCT, "f2", "https://cdn.invalid/f2?expire=4600", 4_600);
@@ -1431,4 +1451,187 @@ async fn thc_s14_retry_retires_the_issued_link() {
         0,
         "no network for report or known links"
     );
+}
+
+// --- THC-S15: dead-link status probe ---------------------------------------
+
+/// Content transport for the S15 probe: answers a fixed status and records the
+/// requested byte window.
+struct ProbeContent {
+    calls: AtomicUsize,
+    status: Mutex<u16>,
+    fail: std::sync::atomic::AtomicBool,
+    last_window: Mutex<(u64, u64)>,
+}
+
+impl ProbeContent {
+    fn ok(status: u16) -> Arc<Self> {
+        Arc::new(Self {
+            calls: AtomicUsize::new(0),
+            status: Mutex::new(status),
+            fail: std::sync::atomic::AtomicBool::new(false),
+            last_window: Mutex::new((u64::MAX, u64::MAX)),
+        })
+    }
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl ContentTransport for ProbeContent {
+    fn get_range<'a>(
+        &'a self,
+        _url: &'a SecretText,
+        start: u64,
+        end_inclusive: u64,
+    ) -> ContentFuture<'a> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            *self.last_window.lock().unwrap() = (start, end_inclusive);
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(TransportError);
+            }
+            let status = *self.status.lock().unwrap();
+            Ok(ContentResponse {
+                status,
+                content_length: Some(1),
+                content_range: None,
+                body: Box::new(VecBody(Some(Bytes::from_static(b"0")))),
+            })
+        })
+    }
+}
+
+/// A clock the test can advance (the S15 rate window reads it).
+struct TickingClock(std::sync::atomic::AtomicU64);
+
+impl TickingClock {
+    fn new(now: u64) -> Arc<Self> {
+        Arc::new(Self(std::sync::atomic::AtomicU64::new(now)))
+    }
+    fn advance(&self, secs: u64) {
+        self.0.fetch_add(secs, Ordering::SeqCst);
+    }
+}
+
+impl ClockSec for TickingClock {
+    fn now_secs(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+fn probe_drive(
+    api: &Arc<RecordingApi>,
+    clock: Arc<TickingClock>,
+    content: Arc<ProbeContent>,
+) -> Drive {
+    PikPakDrive::with_sleeper_and_clock(ApiHandle(api.clone()), TokioSleeper, clock)
+        .with_content(content as Arc<dyn ContentTransport>)
+}
+
+/// One dead-link report, awaited through the in-flight test hook (PR-8: no
+/// detached-spawn race on the global diag ring).
+async fn report_probe(
+    drive: &Drive,
+    acct: &AccountScope,
+    entry: &EntryId,
+    dead: &mypikpak_domain::settings::SecretText,
+) {
+    drive.report_dead_link(acct, entry, dead).await.unwrap();
+    wait_for("the probe to settle", || {
+        !drive.has_dead_link_probe_in_flight_for_test()
+    })
+    .await;
+}
+
+/// THC-S15: a reported-dead direct link gets one detached `bytes=0-0` probe;
+/// the diag line carries the status only — never the URL, host or entry id.
+#[tokio::test]
+async fn thl_s15_dead_link_probe_logs_status_only() {
+    let _diag = DIAG_RING.lock().await;
+    let api = Arc::new(RecordingApi::default());
+    let clock = TickingClock::new(NOW);
+    let content = ProbeContent::ok(403);
+    let drive = probe_drive(&api, clock.clone(), content.clone());
+    let acct = AccountScope::from(ACCT);
+    let dead = mypikpak_domain::settings::SecretText::new(
+        "https://sg-thumbnail-drive.mypikpak.com/f9?sig=topsecret&expire=4600",
+    );
+    drive
+        .report_dead_link(&acct, &EntryId("f9".into()), &dead)
+        .await
+        .unwrap();
+    wait_for("the S15 probe to settle", || {
+        !drive.has_dead_link_probe_in_flight_for_test()
+    })
+    .await;
+    let lines = mypikpak_provider_pikpak::thumb_diag::drain();
+    let line = lines
+        .iter()
+        .find(|line| line.starts_with("direct_dead"))
+        .unwrap_or_else(|| panic!("no direct_dead line: {lines:?}"));
+    assert_eq!(line, "direct_dead status=403 skipped=0");
+    // THC-B08: status only.
+    for needle in ["http", "sg-thumbnail-drive", "mypikpak", "f9", "topsecret"] {
+        assert!(!line.contains(needle), "the line leaked {needle}: {line}");
+    }
+    assert_eq!(content.calls(), 1, "exactly one probe");
+    assert_eq!(*content.last_window.lock().unwrap(), (0, 0), "bytes=0-0");
+    assert!(
+        api.requests().is_empty(),
+        "the probe never uses the API plane"
+    );
+}
+
+/// THC-S15: at most 20 probes per minute per account; the skipped excess is
+/// counted into the next recorded line as `skipped=N`.
+#[tokio::test]
+async fn thl_s15_probe_rate_limited() {
+    let _diag = DIAG_RING.lock().await;
+    let api = Arc::new(RecordingApi::default());
+    let clock = TickingClock::new(NOW);
+    let content = ProbeContent::ok(200);
+    let drive = probe_drive(&api, clock.clone(), content.clone());
+    let acct = AccountScope::from(ACCT);
+    let dead =
+        mypikpak_domain::settings::SecretText::new("https://cdn.invalid/x?sig=s&expire=4600");
+    let entry = EntryId("x".into());
+    for _ in 0..20 {
+        report_probe(&drive, &acct, &entry, &dead).await;
+    }
+    assert_eq!(content.calls(), 20);
+    // 21st and 22nd inside the same window: skipped, no content call, no line.
+    for _ in 0..2 {
+        report_probe(&drive, &acct, &entry, &dead).await;
+    }
+    assert_eq!(content.calls(), 20, "the window caps probes at 20/min");
+    let lines = mypikpak_provider_pikpak::thumb_diag::drain();
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.starts_with("direct_dead"))
+            .count(),
+        20,
+        "skipped probes log nothing at skip time"
+    );
+    // Next window: the carried count rides on the next line.
+    clock.advance(61);
+    report_probe(&drive, &acct, &entry, &dead).await;
+    assert_eq!(content.calls(), 21);
+    let lines = mypikpak_provider_pikpak::thumb_diag::drain();
+    let line = lines
+        .iter()
+        .find(|line| line.starts_with("direct_dead"))
+        .expect("the next-window probe logs");
+    assert_eq!(line, "direct_dead status=200 skipped=2");
+    // A transport error records status=error, never a URL.
+    content.fail.store(true, Ordering::SeqCst);
+    clock.advance(61);
+    report_probe(&drive, &acct, &entry, &dead).await;
+    let lines = mypikpak_provider_pikpak::thumb_diag::drain();
+    let line = lines
+        .iter()
+        .find(|line| line.starts_with("direct_dead"))
+        .expect("the error probe logs");
+    assert_eq!(line, "direct_dead status=error skipped=0");
 }

@@ -31,6 +31,8 @@ interface SearchResultsCanvasProps {
   onContext(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number): void;
   thumbnailUrls: ReadonlyMap<string, string>;
   onThumbnailError: (entryId: string, url: string) => void;
+  /** THC-S16: a thumbnail <img> loaded; the upgrade watch stops for it. */
+  onThumbnailLoad: (entryId: string) => void;
   openingIds?: ReadonlySet<string>;
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onVisibleEntriesChange(entries: readonly CollectionEntry[]): void;
@@ -54,6 +56,7 @@ export function SearchResultsCanvas({
   onContext,
   thumbnailUrls,
   onThumbnailError,
+  onThumbnailLoad,
   openingIds,
   collectionMemberships,
   onVisibleEntriesChange,
@@ -118,6 +121,7 @@ export function SearchResultsCanvas({
             onTailFocus={handleLoadMore}
             thumbnailUrls={thumbnailUrls}
             onThumbnailError={onThumbnailError}
+            onThumbnailLoad={onThumbnailLoad}
             openingIds={openingIds}
             collectionMemberships={collectionMemberships}
             onVisibleEntriesChange={onVisibleEntriesChange}
