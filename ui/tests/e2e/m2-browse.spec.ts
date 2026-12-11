@@ -55,7 +55,7 @@ test("DRV-R1 streams continuation with one in-flight request even with simultane
   expect(focusedId).toBeTruthy();
   expect(await appended(page)).toBe(1);
   await page.evaluate(() => window.previewDriveTest!.release());
-  await expect(options).toHaveCount(16);
+  await expect(options.last()).toHaveAttribute("aria-setsize", "16"); // THC-B03 overscan 2: not every loaded row is in the DOM
   await expect(page.locator(`[role="option"][data-entry-id="${focusedId}"]`)).toBeFocused();
   await expect(page.locator("[aria-live=polite]").filter({ hasText: "已加载 16 项" })).toHaveCount(1);
   await expect(page.getByText("已显示全部条目")).toHaveCount(0);
@@ -75,7 +75,7 @@ test("scroll triggers an append, an error pauses automatic loading, and the same
   await options.last().press("End");
   expect(await appended(page)).toBe(1);
   await retry.click();
-  await expect(options).toHaveCount(16);
+  await expect(options.last()).toHaveAttribute("aria-setsize", "16"); // THC-B03 overscan 2: not every loaded row is in the DOM
   const cursors = await page.evaluate(() => window.previewDriveTest!.calls.flatMap((input) => input.cursor ? [input.cursor] : []));
   expect(cursors).toEqual(["8", "8"]);
 });
