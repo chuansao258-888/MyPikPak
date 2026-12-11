@@ -61,6 +61,8 @@ impl SearchService {
                         let mut state = self.state.lock().unwrap();
                         state.activations_in_flight += 1;
                         state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                        // BRW-B19d: activation is a parent-less mutation.
+                        state.bump_reconcile_fence(&build.account);
                         state.stats_cache.clear();
                         state
                             .reconcile_cooldowns
@@ -88,6 +90,8 @@ impl SearchService {
                         let mut state = self.state.lock().unwrap();
                         state.activations_in_flight -= 1;
                         state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                        // BRW-B19d: activation is a parent-less mutation.
+                        state.bump_reconcile_fence(&build.account);
                         state.stats_cache.clear();
                         state
                             .reconcile_cooldowns

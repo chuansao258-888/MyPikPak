@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mypikpak_domain::{
     drive::{DriveFacet, EntryId},
@@ -234,6 +234,66 @@ pub(super) fn merge_drive_changes(mut older: DriveChange, newer: DriveChange) ->
     });
     older.facets.dedup();
     older
+}
+
+/// BRW-B19d: true when the crawled child-id set differs from the stored one
+/// (an entry appeared in or vanished from the folder's children). In-place
+/// field updates are not structural; moves always change both id sets.
+pub(super) fn reconcile_children_structural(
+    stored: &[IndexedRow],
+    entries: &[IndexedEntry],
+) -> bool {
+    let crawled: HashSet<&str> = entries
+        .iter()
+        .map(|entry| entry.entry_id.as_str())
+        .collect();
+    stored.len() != crawled.len()
+        || stored
+            .iter()
+            .any(|row| !crawled.contains(row.entry_id.as_str()))
+}
+
+/// BRW-B19d (PR-3): the `ReconcileParent` diff over an already-read stored
+/// children list. `reconcile_folder` feeds ONE `store.children` result to
+/// both this and `reconcile_children_structural` (no second query path); the
+/// patch loop below keeps its own read for the other `apply_changes` callers.
+pub(super) fn reconcile_drive_change(
+    account: &AccountScope,
+    parent_id: &Option<String>,
+    stored: &[IndexedRow],
+    entries: &[IndexedEntry],
+    now_ms: i64,
+) -> Option<DriveChange> {
+    let mut old_by_id: HashMap<String, &IndexedRow> = stored
+        .iter()
+        .map(|row| (row.entry_id.clone(), row))
+        .collect();
+    let mut facets = HashSet::new();
+    let mut changed = false;
+    for entry in entries {
+        let previous = old_by_id.remove(&entry.entry_id);
+        if previous.is_none_or(|row| indexed_differs(row, entry)) {
+            changed = true;
+            mark_facets(&mut facets, previous, Some(entry), now_ms);
+        }
+    }
+    for previous in old_by_id.values() {
+        changed = true;
+        mark_facets(&mut facets, Some(previous), None, now_ms);
+    }
+    if !changed {
+        return None;
+    }
+    let mut facets: Vec<_> = facets.into_iter().collect();
+    facets.sort_by_key(|facet| match facet {
+        DriveFacet::Recent => 0,
+        DriveFacet::Starred => 1,
+    });
+    Some(DriveChange {
+        account_scope: account.clone(),
+        parents: vec![parent_id.clone().map(EntryId)],
+        facets,
+    })
 }
 
 fn indexed_differs(row: &IndexedRow, entry: &IndexedEntry) -> bool {

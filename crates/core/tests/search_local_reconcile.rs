@@ -2,7 +2,7 @@ mod search_common;
 
 use mypikpak_core::drive::DriveRemote;
 use mypikpak_core::search::{
-    IndexPatch, IndexedEntry, ListedEntry, ObservedDriveRemote, ObservedTrashRemote,
+    AllPage, IndexPatch, IndexedEntry, ListedEntry, ObservedDriveRemote, ObservedTrashRemote,
     SearchIndexStore,
 };
 use mypikpak_core::trash::TrashRemote;
@@ -854,4 +854,307 @@ async fn brw_b19a_concurrent_local_add_survives() {
         "the third attempt's commit landed (ghost removed); the add survived"
     );
     assert_eq!(inner.reconcile_calls.load(Relaxed), 3);
+}
+
+// ---------------------------------------------------------------------------
+// BRW-B19d (S19): a folder reconcile commit is a parent-less event for the
+// other folders' in-flight reconciles and cooldowns only when it is
+// structural (an id appeared in or vanished from its children).
+// ---------------------------------------------------------------------------
+
+async fn b19d_fixture(account: &str) -> (Harness, Arc<Recorded>, Arc<ProgrammableSource>) {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed(folder("dir", "Videos"), None),
+        listed(doc("doc-1", "notes.txt"), Some("dir")),
+        listed(doc("ghost", "ghost.txt"), Some("dir")),
+        listed(folder("ydir", "Y"), None),
+        listed(doc("y-1", "y1.txt"), Some("ydir")),
+    ]);
+    let h = Harness::new(source.clone());
+    let sid = h.login(account).await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    (h, Arc::new(Recorded::default()), source)
+}
+
+fn b19d_calls(recorded: &Recorded, parent: &str) -> usize {
+    recorded
+        .reconcile_queries
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|query| query.parent_id.as_ref().is_some_and(|id| id.0 == parent))
+        .count()
+}
+
+/// Opens `parent`: the page paints locally and hands back the `lr1:` cursor
+/// (no remote call).
+async fn b19d_open(
+    observed: &Arc<ObservedDriveRemote>,
+    account: &AccountScope,
+    parent: &str,
+) -> String {
+    let first = observed
+        .list_directory(account, &drive_query(parent, FilterCategory::All, None))
+        .await
+        .unwrap();
+    first.next_cursor.expect("lr1 reconcile cursor")
+}
+
+async fn b19d_reconcile(
+    observed: &Arc<ObservedDriveRemote>,
+    account: &AccountScope,
+    parent: &str,
+) -> DrivePage {
+    let cursor = b19d_open(observed, account, parent).await;
+    observed
+        .list_directory(
+            account,
+            &drive_query(parent, FilterCategory::All, Some(cursor)),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn s19_nonstructural_commit_does_not_stale_other_reconcile() {
+    let account: AccountScope = "acc-s19-nstale".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-s19-nstale").await;
+    // X (dir) crawls while Y (ydir) commits the stored ids and fields
+    // unchanged: a non-structural commit must not stale X.
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    let ypage = b19d_reconcile(&observed, &account, "ydir").await;
+    assert_eq!(sorted_ids(&ypage.items), vec!["y-1".to_owned()]);
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        1,
+        "BRW-B19d: the non-structural commit did not stale the other crawl"
+    );
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert!(
+        h.store.entry(&account, "ghost").unwrap().is_none(),
+        "X committed in one crawl"
+    );
+}
+
+#[tokio::test]
+async fn s19_structural_commit_stales_other_reconcile() {
+    let account: AccountScope = "acc-s19-stale".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-s19-stale").await;
+    // Y adds y-2 to ydir: a structural commit, which must still supersede
+    // the in-flight X crawl.
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt"), ("y-2", "y2.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    let ypage = b19d_reconcile(&observed, &account, "ydir").await;
+    assert_eq!(
+        sorted_ids(&ypage.items),
+        vec!["y-1".to_owned(), "y-2".to_owned()]
+    );
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        2,
+        "BRW-B19d: a structural commit elsewhere still discards the crawl, which retries"
+    );
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert!(h.store.entry(&account, "y-2").unwrap().is_some());
+    assert!(h.store.entry(&account, "ghost").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn s19_nonstructural_commit_keeps_other_cooldowns() {
+    let account: AccountScope = "acc-s19-cool".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-s19-cool").await;
+    let observed = remote(&inner, &h.service);
+    // The first dir reconcile matches the stored rows: non-structural, it
+    // records the dir cooldown.
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt"), ("ghost", "ghost.txt")]));
+    let xpage = b19d_reconcile(&observed, &account, "dir").await;
+    assert_eq!(
+        sorted_ids(&xpage.items),
+        vec!["doc-1".to_owned(), "ghost".to_owned()]
+    );
+    assert_eq!(b19d_calls(&inner, "dir"), 1);
+    // A non-structural ydir commit lands afterwards.
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt")]));
+    b19d_reconcile(&observed, &account, "ydir").await;
+    // Re-browsing dir inside the 30 s window stays local (zero remote
+    // calls); the old global cooldown wipe would have re-listed it here.
+    let xpage = b19d_reconcile(&observed, &account, "dir").await;
+
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        1,
+        "BRW-B19d: the non-structural commit kept the other folder cooldown"
+    );
+    assert_eq!(
+        sorted_ids(&xpage.items),
+        vec!["doc-1".to_owned(), "ghost".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn s19_nonstructural_other_commit_still_inserts_own_cooldown() {
+    let account: AccountScope = "acc-s19-owncd".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-s19-owncd").await;
+    // X is mid-crawl; its page renames doc-1 in place (same ids, so the X
+    // commit itself is non-structural too).
+    inner.queue_reconcile(b19_page(&[
+        ("doc-1", "renamed notes.txt"),
+        ("ghost", "ghost.txt"),
+    ]));
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    // The ydir non-structural commit lands during the X crawl: it bumps
+    // `mutation_epoch` (caches/stats) but must not block the dir cooldown.
+    b19d_reconcile(&observed, &account, "ydir").await;
+    let _ = gate_tx.send(());
+    b19_join(running).await;
+    assert_eq!(
+        h.store
+            .entry(&account, "doc-1")
+            .unwrap()
+            .unwrap()
+            .display_name,
+        "renamed notes.txt"
+    );
+
+    b19d_reconcile(&observed, &account, "dir").await;
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        1,
+        "BRW-B19d (PR-1): X recorded its own cooldown despite the mid-crawl non-structural commit"
+    );
+}
+
+#[tokio::test]
+async fn s19_children_read_failure_is_structural() {
+    let account: AccountScope = "acc-s19-readfail".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-s19-readfail").await;
+    // The ydir ids match the stored rows, but the stored-children read
+    // fails: the commit is conservatively structural and must stale X.
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("y-1", "y1.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    let y_cursor = b19d_open(&observed, &account, "ydir").await;
+    h.store
+        .fail_children
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let yresult = observed
+        .list_directory(
+            &account,
+            &drive_query("ydir", FilterCategory::All, Some(y_cursor)),
+        )
+        .await;
+    h.store
+        .fail_children
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    yresult.expect("a failed stored read does not fail the commit");
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        2,
+        "BRW-B19d (PR-3): a failed stored read counts as structural and stales the other crawl"
+    );
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert!(h.store.entry(&account, "ghost").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn s19_write_through_still_stales_reconcile() {
+    let account: AccountScope = "acc-s19-wt".to_owned();
+    let (h, inner, _source) = b19d_fixture("acc-s19-wt").await;
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    // A user write (write-through) lands mid-crawl: a parent-less mutation.
+    observed
+        .create_folder(&account, Some(&EntryId("ydir".into())), "Sub")
+        .await
+        .unwrap();
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        2,
+        "BRW-B19d: a write-through still supersedes the in-flight crawl"
+    );
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert!(h.store.entry(&account, "ghost").unwrap().is_none());
+    assert!(h.store.entry(&account, "new-folder").unwrap().is_some());
+}
+
+#[tokio::test]
+async fn s19_l3_apply_still_stales_reconcile() {
+    let account: AccountScope = "acc-s19-l3".to_owned();
+    let (h, inner, source) = b19d_fixture("acc-s19-l3").await;
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    let (gate_tx, gate_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([gate_rx]);
+    let observed = remote(&inner, &h.service);
+    let (running, _) = b19_spawn(&observed, &account).await;
+    b19_wait_calls(&inner.reconcile_calls, 1).await;
+    // An L3 run applies a changed page mid-crawl.
+    source.changes_queue.lock().unwrap().push_back(Ok(AllPage {
+        items: vec![listed(doc("l3-1", "L3.txt"), Some("ydir"))],
+        next_token: None,
+        sync_time: Some("2026-12-11T00:00:00Z".into()),
+        skipped_entries: 0,
+    }));
+    h.service.force_l3_for_account(&account);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while h.store.entry(&account, "l3-1").unwrap().is_none() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the L3 change applies");
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    let _ = gate_tx.send(());
+    let page = b19_join(running).await;
+
+    assert_eq!(
+        b19d_calls(&inner, "dir"),
+        2,
+        "BRW-B19d: an applying L3 run still supersedes the in-flight crawl"
+    );
+    assert_eq!(sorted_ids(&page.items), vec!["doc-1".to_owned()]);
+    assert!(h.store.entry(&account, "ghost").unwrap().is_none());
+    assert!(h.store.entry(&account, "l3-1").unwrap().is_some());
 }

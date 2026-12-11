@@ -204,6 +204,9 @@ impl SearchService {
             let mut state = service.state.lock().unwrap();
             if let Some(outcome) = late_outcome {
                 state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                // BRW-B19d: late build patches are a parent-less mutation; the
+                // write-then-bump order above is kept.
+                state.bump_reconcile_fence(&account);
                 state.stats_cache.clear();
                 state
                     .reconcile_cooldowns

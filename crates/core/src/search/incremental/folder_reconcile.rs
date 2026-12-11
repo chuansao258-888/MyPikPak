@@ -3,8 +3,9 @@
 //! The reconcile is the only crawl allowed to delete local children, so it runs
 //! against the complete unfiltered folder listing, re-checks its scope epoch
 //! after every page, and commits under the same guard that made the final
-//! check. A commit discarded by an unrelated mutation is retried (BRW-B19a);
-//! a scope-epoch supersession still returns at once.
+//! check. A commit discarded by a parent-less mutation or another folder's
+//! structural reconcile commit is retried (BRW-B19a/d); a scope-epoch
+//! supersession still returns at once.
 
 use std::{collections::HashSet, sync::Arc};
 
@@ -84,8 +85,9 @@ enum CommitOutcome {
     Committed,
     /// The user reopened the folder (scope epoch moved): never retried.
     SupersededScope,
-    /// An unrelated mutation bumped `mutation_epoch` (or the patch did not
-    /// land): the crawl data is fine, the commit may be retried.
+    /// The reconcile fence moved during the crawl — a parent-less mutation or
+    /// another folder's structural reconcile commit (BRW-B19d) — or the patch
+    /// did not land: the crawl data is fine, the commit may be retried.
     Discarded,
 }
 
@@ -100,7 +102,7 @@ async fn commit_if_current(
     parent_id: Option<&EntryId>,
     epoch: u64,
     items: &[DriveEntry],
-    mutation_epoch: u64,
+    fence_before: u64,
 ) -> Result<CommitOutcome, DomainError> {
     let parent = parent_id.map(|id| id.0.as_str());
     let lock_started = search.monotonic_ms();
@@ -115,13 +117,14 @@ async fn commit_if_current(
     }
     let commit_started = search.monotonic_ms();
     let committed = match search
-        .reconcile_folder(account, parent_id, items, mutation_epoch)
+        .reconcile_folder(account, parent_id, items, fence_before)
         .await?
     {
         ReconcileCommit::Committed => CommitOutcome::Committed,
-        // BRW-B19a: only a scope bump counts as supersession; every
-        // `reconcile_folder` decline (an unrelated mutation, or a patch that
-        // did not land on the active generation) is retryable.
+        // BRW-B19a/d: only a scope bump counts as supersession; every
+        // `reconcile_folder` decline (a parent-less mutation or a structural
+        // commit elsewhere during the crawl, or a patch that did not land on
+        // the active generation) is retryable.
         ReconcileCommit::MutationStale | ReconcileCommit::NotApplied => CommitOutcome::Discarded,
     };
     search.diag_line(format!(
@@ -145,10 +148,11 @@ pub(super) async fn crawl_and_reconcile(
     let parent = query.parent_id.as_ref().map(|id| id.0.as_str());
     let started_ms = search.monotonic_ms();
     let mut items: Vec<DriveEntry> = Vec::new();
-    // BRW-B19a: a commit discarded by an unrelated mutation re-crawls the
-    // whole folder with a fresh `mutation_epoch` snapshot, up to 2 retries.
+    // BRW-B19a/d: a commit discarded by a parent-less mutation or another
+    // folder's structural commit re-crawls the whole folder with a fresh
+    // reconcile-fence snapshot, up to 2 retries.
     for attempt in 1..=MAX_ATTEMPTS {
-        let mutation_epoch = search.state.lock().unwrap().mutation_epoch;
+        let fence_before = search.state.lock().unwrap().reconcile_fence_of(account);
         let mut request = query.clone();
         request.cursor = None;
         // BRW-B03a: a provider-side category filter would make every non-matching
@@ -223,7 +227,7 @@ pub(super) async fn crawl_and_reconcile(
             query.parent_id.as_ref(),
             epoch,
             &crawled,
-            mutation_epoch,
+            fence_before,
         )
         .await?
         {

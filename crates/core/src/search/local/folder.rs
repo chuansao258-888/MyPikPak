@@ -13,6 +13,7 @@ use mypikpak_domain::{
 
 use crate::search::{
     SearchService,
+    drive_changes::{reconcile_children_structural, reconcile_drive_change},
     local::rows::{filter_entries, row_to_entry},
     ports::{FolderCoverage, IndexPatch, IndexedEntry},
 };
@@ -29,13 +30,15 @@ pub struct FolderPreviewItem {
     pub modified_at: Option<String>,
 }
 
-/// BRW-B19a: why a guarded `reconcile_folder` commit did or did not land, so
-/// the caller can retry only a discard caused by an unrelated `mutation_epoch`
-/// bump (not a scope-epoch supersession, which never reaches this type).
+/// BRW-B19a/d: why a guarded `reconcile_folder` commit did or did not land, so
+/// the caller can retry only a discard caused by a parent-less mutation or
+/// another folder's structural reconcile commit (not a scope-epoch
+/// supersession, which never reaches this type).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReconcileCommit {
     Committed,
-    /// An unrelated index write bumped `mutation_epoch` during the crawl.
+    /// A parent-less index write or another folder's structural reconcile
+    /// commit bumped the reconcile fence during the crawl (BRW-B19d).
     MutationStale,
     /// The patch did not land on the active generation (activation race).
     NotApplied,
@@ -187,9 +190,9 @@ impl SearchService {
         account: &AccountScope,
         parent_id: Option<&EntryId>,
         entries: &[DriveEntry],
-        epoch_before: u64,
+        fence_before: u64,
     ) -> Result<ReconcileCommit, DomainError> {
-        let indexed = entries
+        let indexed: Vec<_> = entries
             .iter()
             .map(|entry| IndexedEntry {
                 width: entry.width,
@@ -217,38 +220,52 @@ impl SearchService {
         let account = account.clone();
         let account_for_commit = account.clone();
         let parent_for_commit = parent.clone();
+        let state = Arc::clone(&self.state);
+        let gate = Arc::clone(&self.mutation_gate);
+        let store = self.store_ref()?.clone();
+        // BRW-B19d (PR-3): ONE stored-children read feeds both the structural
+        // decision and the published `DriveChange` (no second query path); a
+        // failed read is conservatively structural and publishes no change.
+        let stored_children = store.children(&account, parent.as_deref());
+        let structural = match &stored_children {
+            Ok(rows) => reconcile_children_structural(rows, &indexed),
+            Err(_) => true,
+        };
+        let now_ms = self.now_ms();
+        let drive_change = stored_children
+            .as_ref()
+            .ok()
+            .and_then(|rows| reconcile_drive_change(&account, &parent, rows, &indexed, now_ms));
+        let monotonic_ms = self.monotonic_ms();
         let patch = IndexPatch::ReconcileParent {
             parent_id: parent.clone(),
             entries: indexed,
         };
-        let state = Arc::clone(&self.state);
-        let gate = Arc::clone(&self.mutation_gate);
-        let store = self.store_ref()?.clone();
-        let drive_change = self.drive_change_for_patches(&account, std::slice::from_ref(&patch));
-        let now_ms = self.now_ms();
-        let monotonic_ms = self.monotonic_ms();
         let committed = tokio::task::spawn_blocking(move || {
             let _gate = gate.lock().unwrap();
             {
                 let state = state.lock().unwrap();
                 // BA-10: activation is now async, so `activations_in_flight`
-                // stays set briefly after the generation swap. The epoch fence
-                // alone supersedes a crawl overtaken by an activation that
-                // began after it (that activation bumps `mutation_epoch`); the
+                // stays set briefly after the generation swap. The reconcile
+                // fence alone supersedes a crawl overtaken by an activation
+                // that began after it (that activation bumps the fence); the
                 // patch is still logged to the building generation below, so
                 // one that began before the crawl survives either ordering.
-                if state.mutation_epoch != epoch_before {
+                // BRW-B19d: the check is the fence, not `mutation_epoch` —
+                // another folder's non-structural commit leaves this crawl
+                // alone.
+                if state.reconcile_fence_of(&account_for_commit) != fence_before {
                     return Ok(ReconcileCommit::MutationStale);
                 }
             }
             let has_active = store.status(&account_for_commit)?.active.is_some();
             {
                 let mut state = state.lock().unwrap();
+                // BRW-B19d (PR-2/PR-5): `mutation_epoch` keeps invalidating
+                // caches/stats (unchanged); the account cooldowns are no
+                // longer cleared at this bump.
                 state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
                 state.stats_cache.clear();
-                state
-                    .reconcile_cooldowns
-                    .retain(|(scope, _), _| scope != &account_for_commit);
                 if let Some(build) = state
                     .building
                     .as_ref()
@@ -272,13 +289,28 @@ impl SearchService {
                 std::slice::from_ref(&patch),
                 None,
             )?;
+            let committed = outcome.applied || !has_active;
             {
                 let mut state = state.lock().unwrap();
                 state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
                 state.stats_cache.clear();
-                state
-                    .reconcile_cooldowns
-                    .retain(|(scope, _), _| scope != &account_for_commit);
+                // BRW-B19d (PR-5): only a committed structural change is a
+                // parent-less event: bump the fence inside the gate after the
+                // apply and clear the account's cooldowns. A non-structural
+                // commit touches only X's own entry (before re-inserting it);
+                // a not-landed commit touches none.
+                if committed {
+                    if structural {
+                        state.bump_reconcile_fence(&account_for_commit);
+                        state
+                            .reconcile_cooldowns
+                            .retain(|(scope, _), _| scope != &account_for_commit);
+                    } else {
+                        state
+                            .reconcile_cooldowns
+                            .remove(&(account_for_commit.clone(), parent_for_commit.clone()));
+                    }
+                }
             }
             store.mark_folder_coverage(
                 &account_for_commit,
@@ -286,7 +318,7 @@ impl SearchService {
                 true,
                 Some(now_ms),
             )?;
-            Ok::<ReconcileCommit, DomainError>(if outcome.applied || !has_active {
+            Ok::<ReconcileCommit, DomainError>(if committed {
                 ReconcileCommit::Committed
             } else {
                 ReconcileCommit::NotApplied
@@ -302,7 +334,13 @@ impl SearchService {
         }
         self.invalidate_cache_bytes(&account);
         let mut state = self.state.lock().unwrap();
-        if state.mutation_epoch != epoch_before.wrapping_add(2) || state.activations_in_flight != 0
+        // BRW-B19d (PR-1): X records its own cooldown only when nothing that
+        // fences crawls happened during it — the fence moved exactly by X's
+        // own structural commit (or not at all) and no activation is in
+        // flight. A concurrent non-structural commit elsewhere no longer
+        // blocks the record (the live poison this task removes).
+        let expected_fence = fence_before.wrapping_add(u64::from(structural));
+        if state.reconcile_fence_of(&account) != expected_fence || state.activations_in_flight != 0
         {
             return Ok(ReconcileCommit::Committed);
         }

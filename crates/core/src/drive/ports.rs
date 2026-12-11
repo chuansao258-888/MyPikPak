@@ -84,19 +84,6 @@ pub trait ThumbnailContentRemote: Send + Sync {
     /// account (logout, cache clear). Providers with no link memory no-op.
     fn clear_links(&self, _account: &AccountScope) {}
 
-    /// THC-S7: persist the deep-page thumbnail links of one folder ahead of
-    /// the user's drag (sequential list pages, each harvested and persisted by
-    /// the existing list path; bounded, cancellable between pages).
-    /// Adapters without a persisted link store keep the no-op default.
-    fn warm_folder_links<'a>(
-        &'a self,
-        _account: &'a AccountScope,
-        _parent: &'a EntryId,
-        _cancel: &'a crate::thumbnails::ThumbnailCancelToken,
-    ) -> DriveFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
-    }
-
     /// THC-S14 (PR-1/PR-2): the links the provider already knows for these
     /// ids — memory first, then ONE persisted-store load on the read pool.
     /// Never DRV-05, never the writer, never a new network call. Only
