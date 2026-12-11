@@ -253,7 +253,11 @@ export function useThumbnails({ sessionId, drivePort, scope = 0, upgrade = false
     }[] = [...s.targets]
       .filter(
         ([id, modifiedAt]) =>
-          !thumbnailUrlCache.hasUrl(session, id, modifiedAt) && !s.pending.has(id),
+          !thumbnailUrlCache.hasUrl(session, id, modifiedAt) &&
+          !s.pending.has(id) &&
+          // THC-B11(5): a tile whose one retry already failed stays on its
+          // icon for this view; the 100 ms upgrade tick must not re-send it.
+          !(s.retried.has(id) && !s.retry.has(id)),
       )
       .map(([entryId, modifiedAt]) => ({
         entryId,

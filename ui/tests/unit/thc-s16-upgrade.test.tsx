@@ -474,3 +474,34 @@ it("thc_s16_retry_after_swap_is_not_cancelled", async () => {
   const last = h.calls[h.calls.length - 1]!;
   expect(last.entries).toEqual([{ entryId: "a", modifiedAt: null, retry: true }]);
 });
+
+/**
+ * THC-B11(5) regression (live 2026-12-11: one thumbnail-less tile errored every
+ * ~250 ms for the whole visit): after its one retry fails, the tile stays on its
+ * icon for this view — the 100 ms upgrade tick must not re-send it.
+ */
+it("thc_b11_failed_retry_is_not_resent_by_the_upgrade_tick", async () => {
+  const h = harness();
+  const { result } = renderHook(() =>
+    useThumbnails({ sessionId: "s16loop", drivePort: h.port, upgrade: true }),
+  );
+  act(() => result.current.onVisibleEntriesChange([image("x")]));
+  await h.settle(0, handlesOf("x"));
+  // First error → the one retry joins the next throttled send.
+  act(() => result.current.onThumbnailError("x", handleUrl("x")));
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  await h.flush();
+  const retrySend = h.calls.findIndex((call) => call.entries.some((e) => e.entryId === "x" && e.retry));
+  expect(retrySend).toBeGreaterThan(0);
+  await h.settle(retrySend, handlesOf("x"));
+  // The retried handle fails too: no further request for this view.
+  act(() => result.current.onThumbnailError("x", handleUrl("x")));
+  const before = h.calls.length;
+  act(() => {
+    vi.advanceTimersByTime(5_000);
+  });
+  await h.flush();
+  expect(h.calls.length).toBe(before);
+});
