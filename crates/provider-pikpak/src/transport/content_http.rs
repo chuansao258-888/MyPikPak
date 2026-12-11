@@ -159,10 +159,14 @@ impl StreamBody {
         chunk
     }
 
+    fn unshift(&mut self, rest: Bytes) {
+        self.pending_len += rest.len();
+        self.pending.push_front(rest);
+    }
+
     fn emit(&mut self, out: Bytes, rest: Option<Bytes>) -> Bytes {
         if let Some(rest) = rest {
-            self.pending_len += rest.len();
-            self.pending.push_front(rest);
+            self.unshift(rest);
         }
         out
     }
@@ -216,7 +220,12 @@ impl ContentBody for StreamBody {
                     out.extend_from_slice(&head);
                 } else {
                     out.extend_from_slice(&head[..need]);
-                    self.pending.push_front(head.slice(need..));
+                    // CS-B: the re-queued remainder is pending again, so it must
+                    // re-enter `pending_len` exactly like `emit` does. Leaving it
+                    // out undercounted the buffer, and the next read then drove
+                    // `pending_len` below zero (release wrap, then the `expect`
+                    // panic on the real log).
+                    self.unshift(head.slice(need..));
                 }
             }
             Ok(Some(Bytes::from(out)))
@@ -270,6 +279,44 @@ mod tests {
         let rest = body.next(MIN_CHUNK_BYTES).await.unwrap().unwrap();
         assert_eq!(rest.len(), 64 * 1024);
         assert!(rest.iter().all(|&b| b == 5));
+    }
+
+    #[tokio::test]
+    async fn cs_coalesce_partial_head_keeps_pending_len() {
+        // CS-B: 64 KiB segments read with an unaligned length exercise the
+        // coalescing path, which re-queues a partially consumed head. The
+        // counter must follow the buffer, or a later read underflows it and
+        // pulls bytes that are no longer there.
+        const SEGMENT: usize = 64 * 1024;
+        const READ: usize = 100_000;
+        let segments = 5u8;
+        let mut body = body_from(
+            (1..=segments)
+                .map(|marker| Ok(filled(SEGMENT, marker)))
+                .collect(),
+        );
+        let mut offset = 0usize;
+        loop {
+            let Some(chunk) = body.next(READ).await.unwrap() else {
+                break;
+            };
+            assert!(!chunk.is_empty(), "a read before the end yields bytes");
+            for (index, byte) in chunk.iter().enumerate() {
+                assert_eq!(
+                    *byte,
+                    ((offset + index) / SEGMENT + 1) as u8,
+                    "segments are delivered in order at byte {offset}+{index}"
+                );
+            }
+            offset += chunk.len();
+            assert_eq!(
+                body.pending_len,
+                body.pending.iter().map(Bytes::len).sum::<usize>(),
+                "pending_len mirrors the held buffer after every read"
+            );
+        }
+        assert_eq!(offset, segments as usize * SEGMENT, "the whole body");
+        assert_eq!(body.pending_len, 0);
     }
 
     #[tokio::test]

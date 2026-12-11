@@ -10,7 +10,7 @@ use mypikpak_domain::{
     session::AccountScope,
     transfers::{
         ChunkFuture, ChunkSource, DownloadSource, DownloadSourceKind, DownloadSourceToken,
-        DownloadStream, FolderPage,
+        DownloadStream, FolderItem, FolderPage,
     },
 };
 
@@ -155,29 +155,42 @@ impl FakeTransfer {
                 next_cursor: None,
             });
         }
-        let mut children: Vec<DriveEntry> = tree()
+        let mut children: Vec<FolderItem> = tree()
             .filter(|record| record.account == account && record.parent == Some(id.0.as_str()))
-            .map(|record| DriveEntry {
-                width: None,
-                height: None,
-                id: EntryId(record.entry.into()),
-                name: record.name.into(),
-                kind: if record.category == EntryCategory::Folder {
-                    EntryKind::Folder
-                } else {
-                    EntryKind::File
-                },
-                category: record.category,
-                size_bytes: downloads()
-                    .find(|download| download.account == account && download.entry == record.entry)
-                    .map(|download| download.total),
-                content_hash: None,
-                modified_at: record.modified_at.map(str::to_string),
-                created_at: record.modified_at.map(str::to_string),
-                starred: record.starred,
+            .map(|record| {
+                let folder = record.category == EntryCategory::Folder;
+                let download = downloads()
+                    .find(|download| download.account == account && download.entry == record.entry);
+                let entry = DriveEntry {
+                    width: None,
+                    height: None,
+                    id: EntryId(record.entry.into()),
+                    name: record.name.into(),
+                    kind: if folder {
+                        EntryKind::Folder
+                    } else {
+                        EntryKind::File
+                    },
+                    category: record.category,
+                    size_bytes: download.as_ref().map(|download| download.total),
+                    content_hash: None,
+                    modified_at: record.modified_at.map(str::to_string),
+                    created_at: record.modified_at.map(str::to_string),
+                    starred: record.starred,
+                };
+                // TRF-D05: the listing mirrors the fixture identity verbatim; only
+                // the partial-failure child is withheld, so its enqueue-time
+                // resolve still fails the way the replayed test records it.
+                let withheld = self.scenario == TransferScenario::FolderPartial
+                    && record.entry == PARTIAL_FAIL_CHILD;
+                let identity = (!folder && !withheld)
+                    .then_some(download)
+                    .flatten()
+                    .map(|record| record.identity.into());
+                FolderItem { entry, identity }
             })
             .collect();
-        children.sort_by(|a, b| a.id.0.cmp(&b.id.0));
+        children.sort_by(|a, b| a.entry.id.0.cmp(&b.entry.id.0));
         let offset = cursor
             .map(|value| {
                 value

@@ -8,6 +8,7 @@ use mypikpak_domain::{
 
 use crate::transfers::{
     download::worker::{WorkerContext, run_worker},
+    engine::core::WorkerReport,
     ports::DeleteOutcome,
     state::{candidate_name, random_tag, stable_code},
     store_call::store_call,
@@ -122,8 +123,18 @@ impl super::core::Engine {
         };
         let view = self.tasks.get(id).unwrap().view();
         self.emit(TransferUpdate::Task(view));
-        let handle = tokio::spawn(run_worker(context));
-        self.workers.lock().unwrap().insert(attempt, handle);
+        // TRF-D06: supervised, so a panic inside the provider or the staging
+        // layer still reports the task out of the active states.
+        self.spawn_supervised(
+            "download",
+            attempt,
+            run_worker(context),
+            WorkerReport::Failed {
+                id: id.clone(),
+                attempt,
+                error: DomainError::NetworkFailed,
+            },
+        );
         self.update_counts();
     }
 

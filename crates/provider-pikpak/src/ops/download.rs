@@ -3,12 +3,12 @@ use std::sync::{Arc, Mutex};
 
 use mypikpak_core::transfers::ports::{Clock, TransferFuture, TransferRemote};
 use mypikpak_domain::{
-    drive::{DriveEntry, EntryCategory, EntryId},
+    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
     error::DomainError,
     session::AccountScope,
     transfers::{
         ChunkFuture, ChunkSource, DownloadSource, DownloadSourceKind, DownloadSourceToken,
-        DownloadStream, FolderPage,
+        DownloadStream, FolderItem, FolderPage,
     },
 };
 
@@ -22,8 +22,11 @@ use crate::wire::{decode_entry, decode_file};
 
 /// PV-19: missing `expire` means a registered 10-minute default.
 const LINK_DEFAULT_TTL_MS: u64 = 600_000;
-/// PV-06: directory pages are 100 per page.
-const FOLDER_CHILD_PAGE_SIZE: u32 = 100;
+/// DL-ENQ: folder expansion lists children 500 per page, the same page width
+/// the browse continuation and the full scan already use against the live
+/// service (PV-06 records the official directory page at 100; this is a
+/// deliberate request-count choice, not a protocol difference).
+const FOLDER_CHILD_PAGE_SIZE: u32 = 500;
 
 /// PV-20 link statuses that mean the signed URL is no longer usable; the
 /// handle is dropped and core re-resolves (`TransferSourceExpired`).
@@ -134,20 +137,53 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakDownload<
 }
 
 /// PV-19 identity rule: `gcid` (or `hash`) plus size; when neither
-/// content id is present, `id + size + modified_time`.
+/// content id is present, `id + size + modified_time`. One format for both
+/// the PV-19 detail answer (TRN-01) and the DRV-01 listing row (TRF-D05),
+/// so the two paths cannot drift.
+fn identity_shape(
+    content_id: Option<&str>,
+    id: &str,
+    size: Option<u64>,
+    modified_at: Option<&str>,
+) -> String {
+    match content_id {
+        Some(content_id) => format!("{}:{}", content_id, size.unwrap_or_default()),
+        None => format!(
+            "{}:{}:{}",
+            id,
+            size.unwrap_or_default(),
+            modified_at.unwrap_or_default()
+        ),
+    }
+}
+
 fn identity_of(link: &DownloadWire) -> String {
     if link.folder {
         return format!("folder:{}", link.id);
     }
-    match &link.content_id {
-        Some(content_id) => format!("{}:{}", content_id, link.size.unwrap_or_default()),
-        None => format!(
-            "{}:{}:{}",
-            link.id,
-            link.size.unwrap_or_default(),
-            link.modified_time.clone().unwrap_or_default()
-        ),
+    identity_shape(
+        link.content_id.as_deref(),
+        &link.id,
+        link.size,
+        link.modified_time.as_deref(),
+    )
+}
+
+/// TRF-D05: the same identity for a listing row, so folder enqueue never
+/// resolves the children one by one. `None` for a folder row. The row is
+/// decoded by the listing path (`u64_lenient` size, trimmed id), so when the
+/// two shapes disagree the worker adopts the detail value at start with no
+/// progress, which is the designed reconciliation.
+pub(crate) fn identity_of_entry(entry: &DriveEntry) -> Option<String> {
+    if entry.kind == EntryKind::Folder {
+        return None;
     }
+    Some(identity_shape(
+        entry.content_hash.as_deref(),
+        &entry.id.0,
+        entry.size_bytes,
+        entry.modified_at.as_deref(),
+    ))
 }
 
 impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> TransferRemote
@@ -315,6 +351,13 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> TransferRemote
                 .map(decode_entry)
                 .collect::<Result<Vec<DriveEntry>, _>>()
                 .map_err(|_| DomainError::DriveInvalidResponse)?;
+            let items = items
+                .into_iter()
+                .map(|entry| FolderItem {
+                    identity: identity_of_entry(&entry),
+                    entry,
+                })
+                .collect();
             Ok(FolderPage {
                 items,
                 next_cursor: next,

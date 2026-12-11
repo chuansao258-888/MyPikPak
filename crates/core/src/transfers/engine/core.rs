@@ -25,7 +25,7 @@ use crate::{
     session::SessionService,
     transfers::{
         ports::{
-            Clock, PreparedCommit, SegmentCheckpoint, TransferFileSystem, TransferRemote,
+            Clock, DiagSink, PreparedCommit, SegmentCheckpoint, TransferFileSystem, TransferRemote,
             TransferStore,
         },
         rate::RateLimiter,
@@ -272,6 +272,8 @@ pub(in crate::transfers) struct Engine {
     /// TRF-U05 (f): a handle to the engine's own command channel, so a
     /// spawned delay can re-enter the actor without any shared mutable state.
     pub(in crate::transfers) commands: mpsc::UnboundedSender<EngineCommand>,
+    /// TRF-D06: where a supervised worker panic is recorded; owned by the shell.
+    pub(in crate::transfers) diag: Option<DiagSink>,
 }
 
 impl Engine {

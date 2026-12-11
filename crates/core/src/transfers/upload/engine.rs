@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 use super::ports::{UploadCheckpoint, UploadMultipartCheckpoint, UploadRemoteRef};
 use super::runner::{UploadFence, UploadWorker, WorkerOutcome};
 use crate::transfers::{
-    engine::core::Engine,
+    engine::core::{Engine, WorkerReport},
     runtime::Runtime,
     state::{PROGRESS_TICK_MS, stable_code, transient_upload_code},
     store_call::store_call,
@@ -188,8 +188,18 @@ impl Engine {
             upload_byte_budget: std::sync::Arc::clone(&self.upload_byte_budget),
             rate: std::sync::Arc::clone(&self.rate),
         };
-        let handle = tokio::spawn(worker.run());
-        self.workers.lock().unwrap().insert(attempt, handle);
+        // TRF-D06: the same supervision as the download worker; a panic settles
+        // the row through the upload worker's own failure report.
+        self.spawn_supervised(
+            "upload",
+            attempt,
+            worker.run(),
+            WorkerReport::UploadSettled {
+                id: id.clone(),
+                attempt,
+                status: WorkerOutcome::Failed(DomainError::NetworkFailed),
+            },
+        );
     }
 
     /// The persisted multipart breakpoint (TRF-U04), if any.

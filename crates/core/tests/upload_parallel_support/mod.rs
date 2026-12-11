@@ -513,6 +513,7 @@ pub async fn make_service(
             drive,
             completion: Arc::new(UploadCompletionSlot::new()),
         }),
+        None,
     );
     (fixture, sid, service)
 }

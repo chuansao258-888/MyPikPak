@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed},
     },
 };
 
@@ -13,7 +13,7 @@ use mypikpak_domain::{
     session::AccountScope,
     transfers::{
         ChunkFuture, ChunkSource, DownloadSource, DownloadSourceKind, DownloadSourceToken,
-        DownloadStream, FolderPage,
+        DownloadStream, FolderItem, FolderPage,
     },
 };
 use tokio::sync::oneshot;
@@ -31,7 +31,7 @@ pub struct SourceSpec {
 pub struct FakeRemote {
     pub clock: Arc<TestClock>,
     pub sources: Mutex<HashMap<String, SourceSpec>>,
-    pub folders: Mutex<HashMap<String, Vec<DriveEntry>>>,
+    pub folders: Mutex<HashMap<String, Vec<FolderItem>>>,
     pub resolve_log: Mutex<Vec<String>>,
     pub open_log: Mutex<Vec<(String, u64)>>,
     pub folder_log: Mutex<Vec<(String, Option<String>)>>,
@@ -46,6 +46,16 @@ pub struct FakeRemote {
     pub gate_after_bytes: AtomicU64,
     pub duplicate_folder_cursor: AtomicBool,
     pub empty_folders: AtomicBool,
+    /// Listing rows per page; the provider adapters use their own widths.
+    pub folder_page_width: AtomicUsize,
+    /// TRF-D06: a chunk read at or past this offset panics the worker task.
+    pub panic_chunks_at: AtomicU64,
+}
+
+/// The identity a listing row carries for `add_file`, so the TRF-D05 path and
+/// the resolve path agree unless a test says otherwise.
+pub fn listing_identity(id: &str) -> String {
+    format!("identity:{id}")
 }
 
 impl FakeRemote {
@@ -68,6 +78,8 @@ impl FakeRemote {
             gate_after_bytes: AtomicU64::new(0),
             duplicate_folder_cursor: AtomicBool::new(false),
             empty_folders: AtomicBool::new(false),
+            folder_page_width: AtomicUsize::new(2),
+            panic_chunks_at: AtomicU64::new(u64::MAX),
         }
     }
 
@@ -79,12 +91,12 @@ impl FakeRemote {
                 name: name.into(),
                 category,
                 total,
-                identity: format!("identity:{id}"),
+                identity: listing_identity(id),
             },
         );
     }
 
-    pub fn add_folder(&self, id: &str, name: &str, children: Vec<DriveEntry>) {
+    pub fn add_folder(&self, id: &str, name: &str, children: Vec<FolderItem>) {
         self.sources.lock().unwrap().insert(
             id.into(),
             SourceSpec {
@@ -106,6 +118,10 @@ impl FakeRemote {
         self.open_log.lock().unwrap().len()
     }
 
+    pub fn folder_count(&self) -> usize {
+        self.folder_log.lock().unwrap().len()
+    }
+
     pub fn gate_first_chunk(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
         let (entered_tx, entered_rx) = oneshot::channel();
         let (release_tx, release_rx) = oneshot::channel();
@@ -114,7 +130,7 @@ impl FakeRemote {
     }
 }
 
-pub fn file_entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
+pub fn file_entry(id: &str, name: &str, category: EntryCategory, total: u64) -> DriveEntry {
     DriveEntry {
         width: None,
         height: None,
@@ -122,8 +138,8 @@ pub fn file_entry(id: &str, name: &str, category: EntryCategory) -> DriveEntry {
         name: name.into(),
         kind: EntryKind::File,
         category,
-        size_bytes: None,
-        content_hash: None,
+        size_bytes: Some(total),
+        content_hash: Some(format!("hash:{id}")),
         modified_at: None,
         created_at: None,
         starred: false,
@@ -143,6 +159,36 @@ pub fn folder_entry(id: &str, name: &str) -> DriveEntry {
         modified_at: None,
         created_at: None,
         starred: false,
+    }
+}
+
+/// TRF-D05: a listed file row that carries its identity, the normal shape.
+pub fn file_item(id: &str, name: &str, category: EntryCategory, total: u64) -> FolderItem {
+    FolderItem {
+        entry: file_entry(id, name, category, total),
+        identity: Some(listing_identity(id)),
+    }
+}
+
+/// TRF-D05: a listed file row without an identity, which sends the enqueue
+/// back to the per-file resolve for that row.
+pub fn file_item_without_identity(
+    id: &str,
+    name: &str,
+    category: EntryCategory,
+    total: u64,
+) -> FolderItem {
+    FolderItem {
+        entry: file_entry(id, name, category, total),
+        identity: None,
+    }
+}
+
+/// A listed folder row; a folder never has a download identity.
+pub fn folder_item(id: &str, name: &str) -> FolderItem {
+    FolderItem {
+        entry: folder_entry(id, name),
+        identity: None,
     }
 }
 
@@ -229,6 +275,7 @@ impl TransferRemote for FakeRemote {
                     fail_after: self.midstream_fail_after.lock().unwrap().take(),
                     gate: self.chunk_gate.lock().unwrap().take(),
                     gate_after: self.gate_after_bytes.load(Relaxed),
+                    panic_at: self.panic_chunks_at.load(Relaxed),
                 }),
             })
         })
@@ -262,7 +309,8 @@ impl TransferRemote for FakeRemote {
                 })
                 .transpose()?
                 .unwrap_or(0);
-            let end = offset + 2;
+            let width = self.folder_page_width.load(Relaxed);
+            let end = offset + width;
             let next_cursor = if end < children.len() {
                 Some(end.to_string())
             } else if self.duplicate_folder_cursor.load(Relaxed) && offset > 0 {
@@ -271,7 +319,7 @@ impl TransferRemote for FakeRemote {
                 None
             };
             Ok(FolderPage {
-                items: children.iter().skip(offset).take(2).cloned().collect(),
+                items: children.iter().skip(offset).take(width).cloned().collect(),
                 next_cursor,
             })
         })
@@ -284,6 +332,7 @@ struct MemChunks {
     fail_after: Option<u64>,
     gate: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
     gate_after: u64,
+    panic_at: u64,
 }
 
 impl ChunkSource for MemChunks {
@@ -299,6 +348,10 @@ impl ChunkSource for MemChunks {
             }
             if self.position >= self.total {
                 return Ok(None);
+            }
+            // TRF-D06: the worker task dies inside a provider read.
+            if self.position >= self.panic_at {
+                panic!("synthetic provider panic");
             }
             if self
                 .fail_after

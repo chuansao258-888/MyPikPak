@@ -22,6 +22,9 @@ pub use fixture::{accepted_item, drain_events, pattern, sample_identity, sample_
 #[allow(unused_imports)]
 pub use fs::{FakeFs, FsEntry, join_path};
 #[allow(unused_imports)]
-pub use remote::{FakeRemote, SourceSpec, file_entry, folder_entry};
+pub use remote::{
+    FakeRemote, SourceSpec, file_entry, file_item, file_item_without_identity, folder_entry,
+    folder_item, listing_identity,
+};
 pub use session::Identity;
 pub use store::MemStore;

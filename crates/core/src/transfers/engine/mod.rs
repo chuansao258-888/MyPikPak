@@ -5,3 +5,4 @@ pub(super) mod projection;
 pub(super) mod recovery;
 pub(super) mod report;
 pub(super) mod start;
+pub(super) mod supervise;

@@ -187,9 +187,19 @@ pub struct DownloadSource {
     pub expires_at_ms: u64,
 }
 
+/// One DRV-01 listing row plus the provider's download identity for it, when
+/// the row carries enough to compute one (TRF-D05). `None` for folders and for
+/// rows the provider cannot identify, which sends core back to the per-file
+/// resolve for that row only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderItem {
+    pub entry: DriveEntry,
+    pub identity: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderPage {
-    pub items: Vec<DriveEntry>,
+    pub items: Vec<FolderItem>,
     pub next_cursor: Option<String>,
 }
 

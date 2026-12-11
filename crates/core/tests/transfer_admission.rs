@@ -1,7 +1,7 @@
 #[path = "transfer_common.rs"]
 mod common;
 
-use common::{Fixture, file_entry, folder_entry};
+use common::{Fixture, file_item, file_item_without_identity, folder_item};
 use mypikpak_core::transfers::ports::TransferStore;
 use mypikpak_domain::{drive::EntryCategory, error::DomainError, transfers::TransferState};
 
@@ -84,14 +84,14 @@ async fn folder_expansion_persists_one_task_per_file_with_relative_directories()
         "fold",
         "旅行照片",
         vec![
-            file_entry("c1", "a.bin", EntryCategory::Doc),
-            folder_entry("sub", "海岸与灯塔"),
+            file_item("c1", "a.bin", EntryCategory::Doc, 4_096),
+            folder_item("sub", "海岸与灯塔"),
         ],
     );
     f.remote.add_folder(
         "sub",
         "海岸与灯塔",
-        vec![file_entry("c2", "b.bin", EntryCategory::Doc)],
+        vec![file_item("c2", "b.bin", EntryCategory::Doc, 8_192)],
     );
     let session = f.login("synthetic-a").await;
     let outcome = f.enqueue(&session, "req-1", &["fold"]).await.unwrap();
@@ -123,12 +123,15 @@ async fn folder_child_failure_rejects_the_whole_folder_and_keeps_other_entries()
         .add_file("ok", "ok.bin", EntryCategory::Other, 1024);
     f.remote.add_file("c1", "a.bin", EntryCategory::Doc, 4096);
     f.remote.add_file("c2", "b.bin", EntryCategory::Doc, 4096);
+    // TRF-D05 / DLE-PR-1: only a row the listing could not identify is
+    // resolved at enqueue time, and that is where a child failure still
+    // rejects the whole folder. Rows with an identity fail in their own task.
     f.remote.add_folder(
         "fold",
         "broken",
         vec![
-            file_entry("c1", "a.bin", EntryCategory::Doc),
-            file_entry("c2", "b.bin", EntryCategory::Doc),
+            file_item_without_identity("c1", "a.bin", EntryCategory::Doc, 4_096),
+            file_item_without_identity("c2", "b.bin", EntryCategory::Doc, 4_096),
         ],
     );
     f.remote
@@ -184,7 +187,12 @@ async fn folder_limits_reject_the_whole_folder() {
         let id = format!("bulk-{index}");
         f.remote
             .add_file(&id, &format!("{id}.bin"), EntryCategory::Other, 16);
-        children.push(file_entry(&id, &format!("{id}.bin"), EntryCategory::Other));
+        children.push(file_item(
+            &id,
+            &format!("{id}.bin"),
+            EntryCategory::Other,
+            16,
+        ));
     }
     f.remote.add_folder("bulk", "bulk", children);
     let session = f.login("synthetic-a").await;
@@ -199,9 +207,9 @@ async fn folder_limits_reject_the_whole_folder() {
         let child = if depth == 33 {
             f2.remote
                 .add_file("leaf", "leaf.bin", EntryCategory::Other, 16);
-            file_entry("leaf", "leaf.bin", EntryCategory::Other)
+            file_item("leaf", "leaf.bin", EntryCategory::Other, 16)
         } else {
-            folder_entry(&format!("level-{}", depth + 1), "nested")
+            folder_item(&format!("level-{}", depth + 1), "nested")
         };
         f2.remote.add_folder(&id, "nested", vec![child]);
     }
@@ -224,10 +232,11 @@ async fn duplicate_folder_cursor_is_rejected_as_invalid_response() {
         "dup",
         (1..=3)
             .map(|index| {
-                file_entry(
+                file_item(
                     &format!("c{index}"),
                     &format!("c{index}.bin"),
                     EntryCategory::Other,
+                    16,
                 )
             })
             .collect(),

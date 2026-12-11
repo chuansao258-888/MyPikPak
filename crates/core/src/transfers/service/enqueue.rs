@@ -8,7 +8,7 @@ use mypikpak_domain::{
     error::DomainError,
     session::AccountScope,
     transfers::{
-        DownloadSourceKind, RequestItem, RequestItemOutcome, StagingState, TransferId,
+        DownloadSourceKind, FolderItem, RequestItem, RequestItemOutcome, StagingState, TransferId,
         TransferRequestRecord, TransferState, TransferTask,
     },
 };
@@ -297,7 +297,11 @@ impl super::facade::TransferService {
                                 tasks.truncate(base_len);
                                 (stable_code(error), source.name.clone())
                             })?;
-                        for child in page.items {
+                        for FolderItem {
+                            entry: child,
+                            identity,
+                        } in page.items
+                        {
                             match child.kind {
                                 mypikpak_domain::drive::EntryKind::Folder => {
                                     let segment =
@@ -317,21 +321,31 @@ impl super::facade::TransferService {
                                         tasks.truncate(base_len);
                                         return Err(("transfer_folder_limit", source.name.clone()));
                                     }
-                                    let child_source = remote
-                                        .resolve_source(account, &child.id)
-                                        .await
-                                        .map_err(|error| {
-                                            tasks.truncate(base_len);
-                                            (stable_code(error), source.name.clone())
-                                        })?;
+                                    // TRF-D05: the listing row already carries the
+                                    // identity and size, so a folder costs one request
+                                    // per page, not one per file. A row without an
+                                    // identity is resolved on its own at enqueue time.
+                                    let (identity, size_bytes) = match identity {
+                                        Some(identity) => (identity, child.size_bytes),
+                                        None => {
+                                            let resolved = remote
+                                                .resolve_source(account, &child.id)
+                                                .await
+                                                .map_err(|error| {
+                                                    tasks.truncate(base_len);
+                                                    (stable_code(error), source.name.clone())
+                                                })?;
+                                            (resolved.identity, resolved.size_bytes)
+                                        }
+                                    };
                                     let task = self
                                         .task_from_source(
                                             account,
                                             &child.id,
                                             &child.name,
                                             child.category,
-                                            &child_source.identity,
-                                            child_source.size_bytes,
+                                            &identity,
+                                            size_bytes,
                                             &dir,
                                             destination,
                                             request_id,

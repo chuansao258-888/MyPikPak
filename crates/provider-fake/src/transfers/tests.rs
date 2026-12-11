@@ -394,7 +394,42 @@ async fn folder_pages_reuse_the_drive_tree_and_partial_scenario_fails_one_child(
             .items
             .iter()
             .chain(&second.items)
-            .any(|entry| entry.id.0 == "travel-folder-sub")
+            .any(|item| item.entry.id.0 == "travel-folder-sub")
+    );
+    // TRF-D05: a listing row mirrors the fixture download identity verbatim and
+    // a folder row never carries one.
+    let listed = |id: &str| {
+        first
+            .items
+            .iter()
+            .chain(&second.items)
+            .find(|item| item.entry.id.0 == id)
+            .expect("listed child")
+    };
+    assert_eq!(
+        listed("travel-img-1").identity.as_deref(),
+        Some("synthetic-object:travel-img-1:v1")
+    );
+    assert_eq!(
+        listed("travel-img-1").entry.size_bytes,
+        Some(262_144),
+        "the listing row keeps the fixture byte count"
+    );
+    assert_eq!(listed("travel-folder-sub").identity, None);
+    let partial_api = FakeTransfer::new(TransferScenario::FolderPartial, TestClock::new());
+    assert_eq!(
+        partial_api
+            .list_folder_children(&account, &folder, None)
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .find(|item| item.entry.id.0 == PARTIAL_FAIL_CHILD)
+            .expect("partial child is listed")
+            .identity,
+        None,
+        "TRF-D05: the partial-failure child lists without an identity, so enqueue \
+         still resolves it and the folder still fails at enqueue time"
     );
     assert_eq!(
         api.list_folder_children(&account, &EntryId("fixture-folder-empty".into()), None)

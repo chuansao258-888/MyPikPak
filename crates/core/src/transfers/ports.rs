@@ -13,6 +13,11 @@ use mypikpak_domain::{
 
 pub type TransferFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DomainError>> + Send + 'a>>;
 
+/// One redacted diagnostic line per call, the same shape the search and
+/// thumbnail services take (BRW-B19b): the shell owns the destination and the
+/// transfer layer never names a path, id list or URL in it.
+pub type DiagSink = Arc<dyn Fn(String) + Send + Sync>;
+
 pub trait TransferRemote: Send + Sync {
     fn resolve_source<'a>(
         &'a self,

@@ -741,6 +741,7 @@ impl Env {
                 drive,
                 completion: Arc::clone(&self.completion),
             }),
+            None,
         )
     }
 
@@ -796,6 +797,7 @@ impl Env {
                 drive,
                 completion: Arc::clone(&self.completion),
             }),
+            None,
         )
     }
 

@@ -304,8 +304,8 @@ async fn unknown_handle_maps_to_expired() {
 
 #[tokio::test]
 async fn folder_children_pages() {
-    // PV-06/PV-19: folder downloads enumerate children through the
-    // existing directory listing (100/page, opaque page token cursor).
+    // PV-06/PV-19/DL-ENQ: folder downloads enumerate children through the
+    // existing directory listing (500/page, opaque page token cursor).
     let first = page_body(
         vec![folder_body("c1", "one"), file_row("c2", "two.txt")],
         "T2",
@@ -320,7 +320,7 @@ async fn folder_children_pages() {
     assert_eq!(page.next_cursor.as_deref(), Some("T2"));
     let request = &api.requests()[0];
     assert_eq!(query_value(request, "parent_id"), Some("fld-1"));
-    assert_eq!(query_value(request, "limit"), Some("100"));
+    assert_eq!(query_value(request, "limit"), Some("500"));
     assert!(query_value(request, "page_token").is_none());
     let page = timed(dl.list_folder_children(
         &tcommon::account(),
@@ -330,7 +330,7 @@ async fn folder_children_pages() {
     .await
     .unwrap();
     assert_eq!(page.items.len(), 1);
-    assert_eq!(page.items[0].id, EntryId("c3".to_owned()));
+    assert_eq!(page.items[0].entry.id, EntryId("c3".to_owned()));
     assert_eq!(page.next_cursor, None);
     let request = &api.requests()[1];
     assert_eq!(query_value(request, "page_token"), Some("T2"));

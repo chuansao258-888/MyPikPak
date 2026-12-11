@@ -37,6 +37,7 @@ struct FsInner {
     finalize_log: Vec<String>,
     finalize_gate: Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>,
     fail_method: Option<(&'static str, DomainError)>,
+    panic_method: Option<&'static str>,
     cross_volume: bool,
     identity_unavailable: bool,
 }
@@ -71,6 +72,12 @@ impl FakeFs {
 
     pub fn fail_next(&self, method: &'static str, error: DomainError) {
         self.inner.lock().unwrap().fail_method = Some((method, error));
+    }
+
+    /// TRF-D06: the next call of `method` panics the worker task instead of
+    /// answering, standing in for a crash inside the provider or staging layer.
+    pub fn panic_next(&self, method: &'static str) {
+        self.inner.lock().unwrap().panic_method = Some(method);
     }
 
     pub fn put_staging(&self, path: &str, owner: &str, bytes: u64, identity: Option<FileIdentity>) {
@@ -154,6 +161,11 @@ impl FakeFs {
 
     pub fn finalize_log(&self) -> Vec<String> {
         self.inner.lock().unwrap().finalize_log.clone()
+    }
+
+    fn take_writer_sync_panic(&self) -> bool {
+        let mut inner = self.inner.lock().unwrap();
+        inner.panic_method.take() == Some("writer_sync_data")
     }
 
     fn check_fail(inner: &mut FsInner, method: &'static str) -> Result<(), DomainError> {
@@ -548,6 +560,11 @@ impl StagingWriter for MemWriter {
 
     fn sync_data<'a>(&'a mut self) -> TransferFuture<'a, Option<FileIdentity>> {
         Box::pin(async move {
+            // TRF-D06: the panic is raised with no lock held, so the rest of the
+            // fixture still answers after the worker task dies.
+            if self.fs.take_writer_sync_panic() {
+                panic!("synthetic provider panic");
+            }
             let mut inner = self.fs.inner.lock().unwrap();
             if inner.identity_unavailable {
                 return Ok(None);

@@ -267,6 +267,8 @@ type PartResponse = (String, u64, Option<UploadReceipt>);
 pub struct UploadPeer {
     pub plan: UploadPlan,
     pub lost: AtomicBool,
+    /// TRF-D06: the whole-file write panics the worker task instead of answering.
+    pub panic_whole: AtomicBool,
     pub report_unknown: AtomicBool,
     pub reject_part: Mutex<Option<DomainError>>,
     pub probes: AtomicUsize,
@@ -284,6 +286,7 @@ impl UploadPeer {
         Self {
             plan,
             lost: AtomicBool::new(false),
+            panic_whole: AtomicBool::new(false),
             report_unknown: AtomicBool::new(false),
             reject_part: Mutex::new(None),
             probes: AtomicUsize::new(0),
@@ -354,6 +357,9 @@ impl UploadRemote for UploadPeer {
         bytes: Vec<u8>,
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
+            if self.panic_whole.load(Relaxed) {
+                panic!("synthetic provider panic");
+            }
             assert_eq!(bytes, [0, 1, 2, 3, 4, 5]);
             self.finish(write)
         })
@@ -545,6 +551,7 @@ impl UploadFixture {
                 drive,
                 completion: Arc::new(UploadCompletionSlot::new()),
             }),
+            None,
         )
     }
 

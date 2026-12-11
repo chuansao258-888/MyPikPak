@@ -21,7 +21,7 @@ use crate::{
             actor::spawn_command_loop,
             core::{Engine, EngineCommand},
         },
-        ports::{Clock, TransferFileSystem, TransferRemote, TransferStore},
+        ports::{Clock, DiagSink, TransferFileSystem, TransferRemote, TransferStore},
         power::PowerSignal,
         rate::RateLimiter,
         scheduler::Scheduler,
@@ -92,6 +92,7 @@ impl TransferService {
             clock,
             rate_bytes_per_sec,
             None,
+            None,
         )
     }
 
@@ -105,6 +106,8 @@ impl TransferService {
         clock: Arc<dyn Clock>,
         rate_bytes_per_sec: u64,
         upload: Option<UploadAssembly>,
+        // TRF-D06: sink for the fixed-shape worker diagnostics (`worker_panic`).
+        diag: Option<DiagSink>,
     ) -> Arc<Self> {
         let rate = Arc::new(RateLimiter::new(Arc::clone(&clock), rate_bytes_per_sec));
         let (command_tx, command_rx) = mpsc::unbounded_channel();
@@ -145,6 +148,7 @@ impl TransferService {
             active_count: Arc::clone(&active_count),
             power: power.clone(),
             commands: command_tx.clone(),
+            diag,
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();

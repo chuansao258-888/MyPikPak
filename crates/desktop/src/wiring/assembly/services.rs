@@ -138,6 +138,11 @@ impl AppState {
             transfers.clock.clone(),
             DOWNLOAD_RATE_BYTES_PER_SEC,
             upload_assembly,
+            // TRF-D06: a supervised worker panic is recorded as one fixed-shape
+            // warn line (no path, entry or link).
+            Some(Arc::new(|line| {
+                crate::wiring::diag_log(crate::wiring::DiagLogLevel::Warn, "transfer", &line)
+            })),
         );
         let cloud = CloudService::new(
             capability.clone(),
