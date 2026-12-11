@@ -566,7 +566,11 @@ it("ux_04_r2_collections_multi_selection_actions_are_in_the_context_menu", async
 
 it("col_ux_download_calls_transfer_port", async () => {
   const { port } = await setup();
-  const enqueue = vi.fn().mockResolvedValue({ acceptedTransferIds: [] });
+  const enqueue = vi.fn().mockResolvedValue({
+    acceptedTransferIds: ["collection-transfer"],
+    snapshot: { sessionId: "s", revision: 1, tasks: [] },
+    partialFailures: [],
+  });
   const transfer = {
     getSnapshot: vi.fn().mockResolvedValue({ sessionId: "s", revision: 1, tasks: [] }),
     subscribe: vi.fn(() => () => {}),

@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 
 use mypikpak_core::transfers::ports::{
@@ -25,6 +26,7 @@ pub struct MemStore {
     inner: Mutex<MemInner>,
     pub fail_next: Mutex<Option<StorageError>>,
     pub calls: Mutex<Vec<&'static str>>,
+    pub batch_write_elapsed: Mutex<Option<Duration>>,
 }
 
 impl MemStore {
@@ -148,6 +150,33 @@ impl TransferStore for MemStore {
             task.updated_at_ms += 1;
             Ok(())
         })
+    }
+
+    fn save_task_states(
+        &self,
+        rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)],
+    ) -> Result<(), StorageError> {
+        let started = Instant::now();
+        let result = self.logged("save_task_states", |inner| {
+            if rows
+                .iter()
+                .any(|(id, _, _, _)| !inner.tasks.contains_key(id))
+            {
+                return Err(StorageError::Failed);
+            }
+            for (id, state, error_code, transferred_bytes) in rows {
+                let task = Self::task_mut(inner, id)?;
+                task.state = *state;
+                task.error_code = error_code.map(str::to_string);
+                if let Some(bytes) = transferred_bytes {
+                    task.transferred_bytes = *bytes;
+                }
+                task.updated_at_ms += 1;
+            }
+            Ok(())
+        });
+        *self.batch_write_elapsed.lock().unwrap() = Some(started.elapsed());
+        result
     }
 
     fn checkpoint_progress(

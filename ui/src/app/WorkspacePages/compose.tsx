@@ -2,12 +2,14 @@ import { memo, useEffect, useState } from "react";
 import type { WorkspacePagesProps } from "./props";
 import { WorkspacePagesContent } from "./content";
 import { areWorkspacePagesPropsEqual } from "./compare";
-import { loadCollections, loadHistory, loadTrash } from "./pageLoads";
+import { loadArchive, loadBatchRename, loadCloudDownloads, loadCollections, loadHistory, loadShares, loadTransfers, loadTrash } from "./pageLoads";
 import { useCollectionSidebarDrop } from "../hooks/useCollectionSidebarDrop";
+import { usePagePrefetch } from "../hooks/usePagePrefetch";
 
 export const WorkspacePages = memo(function WorkspacePages(props: WorkspacePagesProps) {
   const { openCollectionPicker, activePage, sessionId, sharePort, historyPort, canListTrash, trashPort, batchRename, collectionMemberships, collectionQuickAdd } = props;
   useCollectionSidebarDrop(openCollectionPicker);
+  const prefetchedSnapshots = usePagePrefetch(props);
   const inFilesGroup = activePage === "files" || activePage === "recent" || activePage === "starred";
   const [sharesVisitedSession, setSharesVisitedSession] = useState<string | null>(null);
   const [historyVisitedSession, setHistoryVisitedSession] = useState<string | null>(null);
@@ -45,11 +47,16 @@ export const WorkspacePages = memo(function WorkspacePages(props: WorkspacePages
 
   // PERF-R9-02: prefetch secondary chunks during idle time after first paint (skipped in test).
   useEffect(() => {
-    if (import.meta.env.MODE === "test") return;
+    if ((import.meta.env.MODE === "test" || import.meta.env.DEV) && new URLSearchParams(window.location.search).get("noPreload") === "1") return;
     const prefetch = () => {
       void loadCollections().catch(() => undefined);
       void loadTrash().catch(() => undefined);
       void loadHistory().catch(() => undefined);
+      void loadShares().catch(() => undefined);
+      void loadTransfers().catch(() => undefined);
+      void loadCloudDownloads().catch(() => undefined);
+      void loadArchive().catch(() => undefined);
+      void loadBatchRename().catch(() => undefined);
     };
     const ric = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -63,5 +70,5 @@ export const WorkspacePages = memo(function WorkspacePages(props: WorkspacePages
     return () => window.clearTimeout(timer);
   }, []);
 
-  return <WorkspacePagesContent props={props} inFilesGroup={inFilesGroup} isSharesActive={isSharesActive} isHistoryActive={isHistoryActive} isTrashActive={isTrashActive} mountShares={mountShares} mountHistory={mountHistory} mountTrash={mountTrash} batchSucceeded={batchSucceeded} batchFailed={batchFailed} collectionMemberships={collectionMemberships} collectionQuickAdd={collectionQuickAdd} />;
+  return <WorkspacePagesContent props={props} prefetchedSnapshots={prefetchedSnapshots} inFilesGroup={inFilesGroup} isSharesActive={isSharesActive} isHistoryActive={isHistoryActive} isTrashActive={isTrashActive} mountShares={mountShares} mountHistory={mountHistory} mountTrash={mountTrash} batchSucceeded={batchSucceeded} batchFailed={batchFailed} collectionMemberships={collectionMemberships} collectionQuickAdd={collectionQuickAdd} />;
 }, areWorkspacePagesPropsEqual);

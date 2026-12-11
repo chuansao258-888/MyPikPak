@@ -40,6 +40,7 @@ export interface UseHistoryOptions {
   reloadToken?: number;
   onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+  initialSnapshot?: HistoryListResult | null;
 }
 
 function entriesEqual(a: HistoryEntry, b: HistoryEntry): boolean {
@@ -82,11 +83,12 @@ export function useHistory({
   reloadToken = 0,
   onSessionChanged,
   onPublishFeedback,
+  initialSnapshot,
 }: UseHistoryOptions) {
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [entries, setEntries] = useState<HistoryEntry[]>(() => initialSnapshot ? videoHistoryEntries(initialSnapshot.entries) : []);
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [viewMode, setViewMode] = useState<HistoryViewMode>("list");
-  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">(initialSnapshot ? "ready" : "loading");
   const [error, setError] = useState<HistoryPortError | null>(null);
   const [confirm, setConfirm] = useState<ClearConfirmState | null>(null);
   const [selection, setSelection] = useState<ListSelection>({ selectedIds: [], anchorId: null });
@@ -105,7 +107,7 @@ export function useHistory({
   activeSessionIdRef.current = sessionId;
   const activeRef = useRef(active);
   activeRef.current = active;
-  const hasLoadedRef = useRef(false);
+  const hasLoadedRef = useRef(Boolean(initialSnapshot));
   const pendingInitialLoadRef = useRef(false);
   const prevActiveRef = useRef(active);
   const listSeqRef = useRef(0);
@@ -267,8 +269,15 @@ export function useHistory({
     listSeqRef.current += 1;
     tokenSeqRef.current += 1;
     clearSeqRef.current += 1;
-    hasLoadedRef.current = false;
-    setEntries([]);
+    hasLoadedRef.current = Boolean(initialSnapshot);
+    if (initialSnapshot) {
+      setEntries(videoHistoryEntries(initialSnapshot.entries));
+      setNextCursor(initialSnapshot.nextCursor ?? null);
+      setNextPageToken(initialSnapshot.nextPageToken ?? null);
+      setLoadStatus("ready");
+    } else {
+      setEntries([]);
+    }
     setOwnerSessionId(sessionId);
     setNextCursor(null);
     setNextPageToken(null);
@@ -282,7 +291,10 @@ export function useHistory({
     setDeleteConfirm(null);
     setDeleteError(null);
     deleteSeqRef.current += 1;
-    if (activeRef.current) {
+    if (activeRef.current && initialSnapshot) {
+      pendingInitialLoadRef.current = false;
+      void loadList("all", sessionId, false, { silent: true });
+    } else if (activeRef.current) {
       pendingInitialLoadRef.current = false;
       void loadList("all", sessionId, true);
     } else {
@@ -294,7 +306,7 @@ export function useHistory({
       tokenSeqRef.current += 1;
       clearSeqRef.current += 1;
     };
-  }, [sessionId, loadList]);
+  }, [sessionId, loadList, initialSnapshot]);
 
   useEffect(() => {
     const activated = !prevActiveRef.current && active;

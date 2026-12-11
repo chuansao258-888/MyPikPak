@@ -58,6 +58,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "pagination-evicted",
   "transfer-fail-once",
   "transfer-capability-off",
+  "transfer-enqueue-fail",
   "transfer-dest-unavailable",
   "transfer-pick-cancel",
   "transfer-missing-file",

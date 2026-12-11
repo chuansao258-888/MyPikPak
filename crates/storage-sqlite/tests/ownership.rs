@@ -292,3 +292,49 @@ fn save_task_state_updates_state_error_and_progress() {
         Err(StorageError::Failed)
     );
 }
+
+#[test]
+fn save_task_states_commits_all_rows_or_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(&dir);
+    insert(
+        &store,
+        &request(
+            "req-1",
+            "digest-1",
+            vec![accepted_item("e1", "t1"), accepted_item("e2", "t2")],
+        ),
+        &[task("t1", "req-1", "e1"), task("t2", "req-1", "e2")],
+    );
+    let t1 = TransferId("t1".into());
+    let t2 = TransferId("t2".into());
+    store
+        .save_task_states(&[
+            (t1.clone(), TransferState::Paused, None, None),
+            (t2.clone(), TransferState::Paused, None, None),
+        ])
+        .unwrap();
+    assert!(
+        store
+            .load_account(ACCOUNT)
+            .unwrap()
+            .iter()
+            .all(|task| task.state == TransferState::Paused)
+    );
+
+    let missing = TransferId("missing".into());
+    assert_eq!(
+        store.save_task_states(&[
+            (t1.clone(), TransferState::Queued, None, None),
+            (missing, TransferState::Queued, None, None),
+        ]),
+        Err(StorageError::Failed)
+    );
+    assert!(
+        store
+            .load_account(ACCOUNT)
+            .unwrap()
+            .iter()
+            .all(|task| task.state == TransferState::Paused)
+    );
+}

@@ -157,6 +157,10 @@ pub trait TransferStore: Send + Sync {
         error_code: Option<&str>,
         transferred_bytes: Option<u64>,
     ) -> Result<(), StorageError>;
+    fn save_task_states(
+        &self,
+        rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)],
+    ) -> Result<(), StorageError>;
     fn checkpoint_progress(
         &self,
         id: &TransferId,

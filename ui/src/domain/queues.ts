@@ -8,6 +8,7 @@ export interface QueueSummaryItem {
   source: QueueKind;
   /** Optional 0..100 progress percentage for active tasks. */
   progressPercent?: number;
+  pendingRequestId?: string;
 }
 
 export interface QueueSectionSummary {

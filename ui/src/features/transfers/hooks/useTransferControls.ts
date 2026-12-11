@@ -3,7 +3,9 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError } from "../state/reducer";
 import type { PageNotice } from "../state/types";
-import type { TransferControlAction, TransferPort, TransferPortError, TransferTask } from "../state/types";
+import type { TransferControlAction, TransferPort, TransferPortError, TransferStateName, TransferTask } from "../state/types";
+import { clearOptimisticTransferStates, setOptimisticTransferStates } from "../state/reducer";
+import type { TransfersState } from "../state/types";
 
 export interface TransferControlsParams {
   sessionId: string;
@@ -11,6 +13,10 @@ export interface TransferControlsParams {
   mountedRef: RefObject<boolean>;
   onSessionChangedRef: RefObject<(error: TransferPortError, expectedSessionId: string) => void>;
   applySnapshot: (raw: unknown) => void;
+  updateTransfers: (updater: (prev: TransfersState) => TransfersState) => void;
+  tasks: TransferTask[];
+  onOptimisticControl: (ids: string[], state: TransferStateName) => void;
+  onHubReconcile: (snapshot: { tasks: TransferTask[] }, settledIds?: string[]) => void;
   setNotice: Dispatch<SetStateAction<PageNotice | null>>;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
 }
@@ -21,6 +27,10 @@ export function useTransferControls({
   mountedRef,
   onSessionChangedRef,
   applySnapshot,
+  updateTransfers,
+  tasks,
+  onOptimisticControl,
+  onHubReconcile,
   setNotice,
   onReconcileUpload,
 }: TransferControlsParams) {
@@ -33,6 +43,21 @@ export function useTransferControls({
     const transferIds = requestedIds.filter((id) => !pending.has(id));
     if (transferIds.length === 0) return;
     for (const id of transferIds) pending.add(id);
+    const optimisticStates = transferIds.flatMap((id) => {
+      const task = tasks.find((item) => item.transferId === id);
+      if (!task || task.queueKind === "upload") return [];
+      const optimisticState = action === "pause"
+        ? task.state === "queued" || task.state === "running" ? "pausing" : null
+        : action === "resume" && task.state === "paused" ? "queued"
+          : action === "retry" && task.state === "failed" ? "queued" : null;
+      return optimisticState ? [{ id, state: optimisticState as TransferStateName }] : [];
+    });
+    for (const item of optimisticStates) onOptimisticControl([item.id], item.state);
+    updateTransfers((prev) => {
+      let next = prev;
+      for (const item of optimisticStates) next = setOptimisticTransferStates(next, [item.id], item.state);
+      return next;
+    });
     setBusyIds([...pending]);
     const release = () => {
       for (const id of transferIds) pending.delete(id);
@@ -42,14 +67,21 @@ export function useTransferControls({
       (result) => {
         if (!mountedRef.current) return;
         release();
+        updateTransfers((prev) => clearOptimisticTransferStates(prev, transferIds));
         applySnapshot(result.snapshot);
+        onHubReconcile(result.snapshot, transferIds);
         if (result.skippedCount > 0) {
+          void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
+            applySnapshot(snapshot);
+            onHubReconcile(snapshot, transferIds);
+          }, () => undefined);
           setNotice({ tone: "info", message: zhCN.transfers.skippedCount(result.skippedCount) });
         }
       },
       (error) => {
         if (!mountedRef.current) return;
         release();
+        updateTransfers((prev) => clearOptimisticTransferStates(prev, transferIds));
         const parsed = parseTransferPortError(error);
         if (parsed.code === "session_changed") {
           onSessionChangedRef.current(parsed, sessionId);
@@ -60,9 +92,13 @@ export function useTransferControls({
           message: resolveMessage(parsed.messageKey),
           retry: parsed.retry === "manual" ? () => runControl(transferIds, action) : undefined,
         });
+        void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
+          applySnapshot(snapshot);
+          onHubReconcile(snapshot, transferIds);
+        }, () => undefined);
       },
     );
-  }, [sessionId, applySnapshot]);
+  }, [sessionId, tasks, applySnapshot, updateTransfers, onHubReconcile, onOptimisticControl]);
 
   const handleReveal = (task: TransferTask) => {
     void portRef.current.reveal({ transferId: task.transferId, expectedSessionId: sessionId }).then(

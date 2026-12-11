@@ -34,6 +34,7 @@ export interface FloatingBubbleProps {
   onOpenFailed: (kind: FailedKind) => void;
   /** BUB-2c/2d: the app refreshes its listings after a bubble mutation. */
   onChanged?: () => void;
+  onDeletePending?: (requestIds: string[]) => void;
 }
 
 function clampInsets(next: Insets, width: number, height: number, box: number): Insets {
@@ -63,7 +64,7 @@ interface ConfirmRequest {
 
 export function FloatingBubble({
   sessionId, summary, cloudPort, transferPort, canRemoveCloud = false,
-  onOpenCreate, onOpenFull, onOpenFailed, onChanged,
+  onOpenCreate, onOpenFull, onOpenFailed, onChanged, onDeletePending,
 }: FloatingBubbleProps) {
   const current = summary && summary.sessionId === sessionId ? summary : null;
   const cloud = current?.cloud;
@@ -201,7 +202,9 @@ export function FloatingBubble({
               expectedSessionId: sessionId, scope: "completed", deleteFiles: deleteCloudFiles,
             });
           }
-          const downloadIds = rows.filter((row) => row.source === "download").map((row) => row.taskId);
+          const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
+          if (pendingIds.length) onDeletePending?.(pendingIds);
+          const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
           const uploadIds = rows.filter((row) => row.source === "upload").map((row) => row.taskId);
           if (transferPort) {
             if (downloadIds.length > 0) {
@@ -216,7 +219,9 @@ export function FloatingBubble({
             }
           }
         } else {
-          const ids = rows.map((row) => row.taskId);
+          const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
+          if (pendingIds.length) onDeletePending?.(pendingIds);
+          const ids = rows.filter((row) => !row.pendingRequestId).map((row) => row.taskId);
           if (ids.length > 0 && transferPort) {
             await transferPort.removeRecords({
               transferIds: ids,
@@ -227,7 +232,9 @@ export function FloatingBubble({
         }
       } else {
         const cloudIds = rows.filter((row) => row.source === "cloud").map((row) => row.taskId);
-        const downloadIds = rows.filter((row) => row.source === "download").map((row) => row.taskId);
+        const pendingIds = [...new Set(rows.map((row) => row.pendingRequestId).filter((id): id is string => Boolean(id)))];
+        if (pendingIds.length) onDeletePending?.(pendingIds);
+        const downloadIds = rows.filter((row) => row.source === "download" && !row.pendingRequestId).map((row) => row.taskId);
         const uploadIds = rows.filter((row) => row.source === "upload").map((row) => row.taskId);
         if (cloudPort && canRemoveCloud) {
           for (const taskId of cloudIds) {
@@ -254,7 +261,7 @@ export function FloatingBubble({
       setConfirm(null);
       onChanged?.();
     }
-  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, onChanged]);
+  }, [tab, cloudPort, canRemoveCloud, transferPort, sessionId, onChanged, onDeletePending]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;

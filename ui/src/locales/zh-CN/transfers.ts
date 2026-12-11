@@ -9,6 +9,9 @@ export const transfers = {
   selectionCountText: (count: number) => `已选 ${count} 项`,
   toggleAllSelectionLabel: (allSelected: boolean) => (allSelected ? "取消全选" : "全选"),
   state: {
+    preparing: "正在准备…",
+    preparingFolder: "正在准备文件夹…",
+    notAdded: "未加入（可重试）",
     queued: "排队中",
     running: "下载中",
     pausing: "正在暂停",

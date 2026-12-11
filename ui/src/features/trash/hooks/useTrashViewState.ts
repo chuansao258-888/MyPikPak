@@ -21,6 +21,7 @@ export interface TrashViewStateArgs {
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision?: () => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+  initialSnapshot?: import("../state/types").TrashListOutput | null;
 }
 
 /** Page state, cross-cutting refs and the session/list-fetch side effects (moved verbatim from TrashPage.tsx). */
@@ -33,12 +34,13 @@ export function useTrashViewState({
   onSessionChanged,
   onContentRevision,
   onPublishFeedback,
+  initialSnapshot,
 }: TrashViewStateArgs) {
   const [viewState, setViewState] = useState<{
     trash: TrashState;
     sessionChangedError: { error: DrivePortError; epoch: number } | null;
   }>(() => ({
-    trash: createInitialTrashState(sessionId),
+    trash: initialSnapshot ? hydrateTrashSnapshot(createInitialTrashState(sessionId), initialSnapshot) : createInitialTrashState(sessionId),
     sessionChangedError: null,
   }));
   const state = viewState.trash;
@@ -114,7 +116,7 @@ export function useTrashViewState({
     }
     let cancelled = false;
     const boot = async () => {
-      const loadSnapshot = trashPortRef.current.loadSnapshot;
+      const loadSnapshot = initialSnapshot ? undefined : trashPortRef.current.loadSnapshot;
       if (loadSnapshot) {
         try {
           const snapshot = await loadSnapshot({ expectedSessionId: sessionId });
@@ -134,7 +136,7 @@ export function useTrashViewState({
     return () => {
       cancelled = true;
     };
-  }, [sessionId, canList, updateTrash]);
+  }, [sessionId, canList, updateTrash, initialSnapshot]);
 
   // TRH-B01: the mounted shell keeps rows while hidden; becoming active again
   // (or a re-click while active) re-requests page 1 in place. The first active

@@ -29,6 +29,11 @@ export function TaskStatus({ task, now }: { task: TransferTask; now: () => Date 
       </span>
     );
   }
+  if (task.state === "preparing" || task.state === "notAdded") {
+    const pendingLabel = task.state === "preparing" && task.category === "folder"
+      ? zhCN.transfers.state.preparingFolder : zhCN.transfers.state[task.state];
+    return <span className="mp-task-status"><span className="mp-task-status-text">{pendingLabel}</span></span>;
+  }
   if (task.state === "failed") return <span className="mp-task-status">{zhCN.transfers.state.failed}</span>;
   const fraction =
     task.totalBytes !== null && task.totalBytes > 0

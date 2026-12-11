@@ -66,6 +66,7 @@ export interface TrashPageProps {
   /** Bumped after restore/delete so the files page re-reads its current directory. */
   onContentRevision?: () => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+  prefetchedSnapshot?: import("./state/types").TrashListOutput | null;
 }
 
 export function TrashPage({
@@ -79,6 +80,7 @@ export function TrashPage({
   onSessionChanged,
   onContentRevision,
   onPublishFeedback,
+  prefetchedSnapshot,
 }: TrashPageProps) {
   const {
     viewState, state, page, tail, missingParent, setMissingParent, repick, setRepick,
@@ -87,7 +89,7 @@ export function TrashPage({
     canEmpty, updateTrash, showToast,
   } = useTrashViewState({
     sessionId, trashPort, canList, active, refreshSignal,
-    onSessionChanged, onContentRevision, onPublishFeedback,
+    onSessionChanged, onContentRevision, onPublishFeedback, initialSnapshot: prefetchedSnapshot,
   });
 
   const {

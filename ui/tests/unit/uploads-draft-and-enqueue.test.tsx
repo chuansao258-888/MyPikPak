@@ -71,7 +71,7 @@ it("retains drafts on picker cancellation, dedupes only grant IDs, and submits t
   expect(screen.queryByRole("heading", { name: "传输" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "传输" }));
   expect(await screen.findByRole("heading", { name: "传输" })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "本地上传" }));
+  await user.click(await screen.findByRole("button", { name: "本地上传" }));
   expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByText(/failed\.txt/)).toBeVisible();
 });

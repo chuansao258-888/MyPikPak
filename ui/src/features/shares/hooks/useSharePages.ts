@@ -21,6 +21,7 @@ export function useSharePages(
   revision: number,
   active = true,
   loadSnapshot?: SharePort["loadSnapshot"],
+  prefetchedSnapshot?: SharePage | null,
 ) {
   const [load, setLoad] = useState(hydrating);
   const loadRef = useRef(load);
@@ -134,6 +135,13 @@ export function useSharePages(
   // silently. No snapshot (or a failed snapshot read) keeps the old loading read.
   const hydrate = useCallback(async () => {
     const requested = currentEpoch();
+    if (prefetchedSnapshot) {
+      page1Ids.current = new Set(prefetchedSnapshot.items.map((item) => item.id));
+      hydrateCursor(prefetchedSnapshot.nextCursor);
+      setLoad({ page: prefetchedSnapshot, status: "ready", error: null });
+      await fetch(null, { silent: true, forceSilent: true });
+      return;
+    }
     if (loadSnapshot) {
       try {
         const snapshot = await loadSnapshot({ expectedSessionId: sessionId, statusFilter: filter });
@@ -151,7 +159,7 @@ export function useSharePages(
     }
     if (currentEpoch() !== requested) return;
     await fetch(null, { silent: false });
-  }, [fetch, filter, sessionId, loadSnapshot, currentEpoch, hydrateCursor]);
+  }, [fetch, filter, sessionId, loadSnapshot, currentEpoch, hydrateCursor, prefetchedSnapshot]);
 
   useLayoutEffect(() => {
     const keyChanged =

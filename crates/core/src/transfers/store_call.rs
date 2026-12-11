@@ -58,6 +58,12 @@ impl TransferStore for NullStore {
     ) -> Result<(), StorageError> {
         Err(StorageError::Failed)
     }
+    fn save_task_states(
+        &self,
+        _rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)],
+    ) -> Result<(), StorageError> {
+        Err(StorageError::Failed)
+    }
     fn checkpoint_progress(
         &self,
         _id: &TransferId,

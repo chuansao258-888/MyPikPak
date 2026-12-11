@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { CloudSnapshot } from "../../domain/cloud";
+import type { DrivePortError } from "../../domain/drive";
 import type { CloudPort } from "../../features/cloud-downloads";
 import type { DriveEntry } from "../../features/files";
 import type { QueueSectionSummary, QueueSummary } from "../../features/floating-bubble";
-import { parseTransferPortError, type EnqueueResult, type TransferFilter, type TransferPort, type TransferTask } from "../../features/transfers";
+import { parseTransferPortError, transferFailureMessageKey, type EnqueueResult, type TransferFilter, type TransferPort, type TransferStateName, type TransferTask } from "../../features/transfers";
 import { createQueueHub } from "../../ipc/queueHub";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
+import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransfer, type OptimisticTransferMap } from "./optimisticTransfers";
+import { clearPendingDownload, findPendingDownload, markPendingDownload, revokeRequestId, upsertPendingDownload, type PendingDownload } from "./pendingDownloads";
 
 interface UseTransferHubOptions {
   sessionId: string | undefined;
@@ -20,6 +23,7 @@ interface UseTransferHubOptions {
   askBeforeDownload?: boolean;
   setActivePage: Dispatch<SetStateAction<AppRoute>>;
   setContentRevision: Dispatch<SetStateAction<number>>;
+  onSessionChanged?: (error: DrivePortError, expectedSessionId: string) => void;
   /** ACC-Q01: quota refresh after uploads turn completed; TRF-U06 coalesces
    * uploads' completions to at most one call per second (no contentRevision
    * bump — the listing refreshes from the published DriveChange). */
@@ -39,6 +43,7 @@ export function useTransferHub({
   cloudSnapshot,
   askBeforeDownload = true,
   setActivePage,
+  onSessionChanged = () => undefined,
   onUploadCompleted,
   onEnqueuedNotice,
 }: UseTransferHubOptions) {
@@ -49,6 +54,17 @@ export function useTransferHub({
   const [transferFilter, setTransferFilter] = useState<TransferFilter | undefined>();
   const [transferEpoch, setTransferEpoch] = useState(0);
   const [transferTasks, setTransferTasks] = useState<TransferTask[]>([]);
+  const [pendingDownloads, setPendingDownloads] = useState<PendingDownload[]>([]);
+  const pendingDownloadsRef = useRef<PendingDownload[]>([]);
+  const revokedRequestIdsRef = useRef<Set<string>>(new Set());
+  const [optimisticOverrides, setOptimisticOverrides] = useState<OptimisticTransferMap>(new Map());
+  const optimisticOverridesRef = useRef<OptimisticTransferMap>(new Map());
+
+  const updatePendingDownloads = useCallback((update: (items: PendingDownload[]) => PendingDownload[]) => {
+    const next = update(pendingDownloadsRef.current);
+    pendingDownloadsRef.current = next;
+    setPendingDownloads(next);
+  }, []);
 
   const queue = useMemo(() => transferPort && sessionId
     ? createQueueHub(transferPort, sessionId) : transferPort, [transferPort, sessionId]);
@@ -58,6 +74,12 @@ export function useTransferHub({
     setTransferFilter(undefined);
     setTransferEpoch(0);
     setTransferSnapshotReady(false);
+    pendingDownloadsRef.current = [];
+    setPendingDownloads([]);
+    revokedRequestIdsRef.current = new Set();
+    setOptimisticOverrides(new Map());
+    optimisticOverridesRef.current = new Map();
+    setTransferTasks([]);
   }, [sessionId]);
 
   useEffect(() => {
@@ -84,7 +106,7 @@ export function useTransferHub({
     const flush = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
-      if (activeSessionIdRef.current === sessionId) setTransferTasks([...tasks.values()]);
+      if (activeSessionIdRef.current === sessionId) setTransferTasks(applyOptimisticTransfers([...tasks.values()], optimisticOverridesRef.current));
     };
     const unsubscribe = queue.subscribe({
       expectedSessionId: sessionId,
@@ -126,20 +148,70 @@ export function useTransferHub({
     };
   }, [activeSessionIdRef, queue, sessionId, onUploadCompleted]);
 
+  const pendingRows = useMemo<TransferTask[]>(() => pendingDownloads
+    .filter((pending) => pending.sessionId === sessionId && !pending.revoked)
+    .flatMap((pending) => pending.entries.map((entry) => {
+      const failure = pending.failures?.find((item) => item.entryId === entry.id);
+      const isRejected = pending.status === "rejected";
+      const error = isRejected && failure
+        ? { code: failure.code, messageKey: transferFailureMessageKey(failure.code), retry: "manual" as const }
+        : pending.status === "notAdded" ? pending.error : undefined;
+      return {
+        transferId: `pending:${pending.requestId}:${entry.id}`,
+        queueKind: "download" as const,
+        sourceEntryId: entry.id,
+        name: entry.name,
+        category: entry.category,
+        transferredBytes: 0,
+        totalBytes: entry.kind === "file" ? entry.sizeBytes : null,
+        speedBytesPerSec: null,
+        state: isRejected ? "failed" as const : pending.status === "preparing" ? "preparing" as const : "notAdded" as const,
+        destinationLabel: "下载",
+        completedAt: null,
+        canDeleteLocalFile: false,
+        pendingKind: pending.status,
+        pendingRequestId: pending.requestId,
+        pendingEntryIds: pending.entryIds,
+        ...(error ? { error } : {}),
+      };
+    })), [pendingDownloads, sessionId]);
+  const hubTransferTasks = useMemo(() => applyOptimisticTransfers(transferTasks, optimisticOverrides), [transferTasks, optimisticOverrides]);
+  const transferRows = useMemo(() => [...hubTransferTasks, ...pendingRows], [hubTransferTasks, pendingRows]);
+
+  const setHubOptimistic = useCallback((ids: string[], state: TransferStateName) => {
+    const next = setOptimisticTransfer(optimisticOverridesRef.current, ids, state);
+    optimisticOverridesRef.current = next;
+    setOptimisticOverrides(next);
+    setTransferTasks((tasks) => applyOptimisticTransfers(tasks, next));
+  }, []);
+  const clearHubOptimistic = useCallback((ids: string[]) => {
+    const next = clearOptimisticTransfers(optimisticOverridesRef.current, ids);
+    optimisticOverridesRef.current = next;
+    setOptimisticOverrides(next);
+  }, []);
+  const reconcileHubSnapshot = useCallback((snapshot: { tasks: TransferTask[] }, settledIds: string[] = []) => {
+    const next = clearOptimisticTransfers(optimisticOverridesRef.current, settledIds);
+    optimisticOverridesRef.current = next;
+    setOptimisticOverrides(next);
+    setTransferTasks(applyOptimisticTransfers(snapshot.tasks, next));
+  }, []);
+
   const queueSummary = useMemo<QueueSummary | null>(() => {
     if (!sessionId) return null;
     // BUB-2a: every tab carries its full list; the panel scrolls instead of
     // truncating, so nothing is silently hidden from the bubble.
     const sectionFor = (kind: "upload" | "download"): QueueSectionSummary => {
-      const scoped = transferTasks.filter((task) => (task.queueKind ?? "download") === kind);
+      const actualScoped = hubTransferTasks.filter((task) => (task.queueKind ?? "download") === kind);
+      const scoped = kind === "download" ? [...actualScoped, ...pendingRows] : actualScoped;
       const active = scoped.filter((task) =>
-        task.state === "queued" || task.state === "running" || task.state === "pausing");
+        task.state === "preparing" || task.state === "queued" || task.state === "running" || task.state === "pausing");
       return {
         activeCount: active.length,
         completedCount: scoped.filter((task) => task.state === "completed").length,
-        failedCount: scoped.filter((task) => task.state === "failed").length,
+        failedCount: scoped.filter((task) => task.state === "failed" || task.state === "notAdded").length,
         recent: active.map((task) => ({
           taskId: task.transferId,
+          ...(task.pendingRequestId ? { pendingRequestId: task.pendingRequestId } : {}),
           name: task.name,
           state: task.state,
           source: kind,
@@ -172,10 +244,11 @@ export function useTransferHub({
     // BUB-2a: the 已完成 tab merges finished and failed rows from all queues.
     const finishedState = (state: string) => state === "completed" || state === "failed";
     const completedRows = [
-      ...(transferTasks
-        .filter((task) => finishedState(task.state))
+      ...([...hubTransferTasks, ...pendingRows]
+        .filter((task) => finishedState(task.state) || task.state === "notAdded")
         .map((task) => ({
           taskId: task.transferId,
+          ...(task.pendingRequestId ? { pendingRequestId: task.pendingRequestId } : {}),
           name: task.name,
           state: task.state,
           source: (task.queueKind ?? "download") === "upload"
@@ -187,83 +260,207 @@ export function useTransferHub({
         }))),
     ];
     return { sessionId, cloud, upload, download, completedRows };
-  }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, transferTasks]);
+  }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, hubTransferTasks, pendingRows]);
 
-  const handleEnqueued = useCallback((result: EnqueueResult, onEnqueued?: () => void) => {
-    setDownloadRequest(null);
-    if (result.acceptedTransferIds.length > 0) onEnqueued?.();
-    const partialMsg = result.partialFailures.length > 0
-      ? zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"))
-      : null;
-    setTransferNotice(partialMsg);
-    setQueueKind("download");
-    setTransferFilter(undefined);
-    setTransferEpoch((n) => n + 1);
-    const action = { label: "查看", onClick: () => { setQueueKind("download"); setTransferFilter(undefined); setActivePage("transfers"); } };
-    if (partialMsg) {
-      onEnqueuedNotice?.(partialMsg, "alert", action);
-    } else if (result.acceptedTransferIds.length > 0) {
-      onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(result.acceptedTransferIds.length), "check", action);
+  const viewTransfersAction = useCallback(() => ({
+    label: "查看",
+    onClick: () => { setQueueKind("download"); setTransferFilter(undefined); setActivePage("transfers"); },
+  }), [setActivePage]);
+
+  const clearRevokedRequest = useCallback((requestId: string) => {
+    const next = new Set(revokedRequestIdsRef.current);
+    next.delete(requestId);
+    revokedRequestIdsRef.current = next;
+  }, []);
+
+  const finishEnqueue = useCallback(async (
+    pending: PendingDownload,
+    result: EnqueueResult,
+    onEnqueued?: () => void,
+  ) => {
+    if (activeSessionIdRef.current !== pending.sessionId) {
+      updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
+      clearRevokedRequest(pending.requestId);
+      return;
     }
-  }, [onEnqueuedNotice, setActivePage]);
+    reconcileHubSnapshot(result.snapshot);
+    setTransferSnapshotReady(true);
+    const wasRevoked = revokedRequestIdsRef.current.has(pending.requestId);
+    updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
+    if (wasRevoked) {
+      if (result.acceptedTransferIds.length > 0 && transferPort) {
+        try {
+          const cancelled = await transferPort.controlTask({
+            transferIds: result.acceptedTransferIds,
+            action: "cancel",
+            expectedSessionId: pending.sessionId,
+          });
+          reconcileHubSnapshot(cancelled.snapshot);
+        } catch {
+          try {
+            const snapshot = await transferPort.getSnapshot({ expectedSessionId: pending.sessionId });
+            reconcileHubSnapshot(snapshot);
+          } catch { /* keep the placeholder hidden; a later queue event reconciles the hub */ }
+        }
+      }
+      clearRevokedRequest(pending.requestId);
+      return;
+    }
+
+    if (result.acceptedTransferIds.length > 0) onEnqueued?.();
+    const rejectedIds = new Set(result.partialFailures.map((failure) => failure.entryId));
+    if (rejectedIds.size > 0) {
+      const rejectedEntries = pending.entries.filter((entry) => rejectedIds.has(entry.id));
+      const rejectedPending: PendingDownload = {
+        ...pending,
+        entries: rejectedEntries,
+        entryIds: rejectedEntries.map((entry) => entry.id),
+        status: "rejected",
+        revoked: false,
+        failures: result.partialFailures.map(({ entryId, code }) => ({ entryId, code })),
+      };
+      updatePendingDownloads((items) => upsertPendingDownload(items, rejectedPending));
+      const notice = zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"));
+      setTransferNotice(notice);
+      onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
+    } else if (result.acceptedTransferIds.length > 0) {
+      setTransferNotice(null);
+      onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(result.acceptedTransferIds.length), "check", viewTransfersAction());
+    } else {
+      const notice = zhCN.transfers.downloadDialog.emptyFolderReason;
+      setTransferNotice(notice);
+      setQueueKind("download");
+      setTransferFilter(undefined);
+      setActivePage("transfers");
+    }
+  }, [activeSessionIdRef, clearRevokedRequest, onEnqueuedNotice, reconcileHubSnapshot, setActivePage, transferPort, updatePendingDownloads, viewTransfersAction]);
+
+  const failEnqueue = useCallback((pending: PendingDownload, raw: unknown) => {
+    const error = parseTransferPortError(raw);
+    if (error.code === "session_changed") {
+      updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
+      clearRevokedRequest(pending.requestId);
+      onSessionChanged(error, pending.sessionId);
+      return;
+    }
+    updatePendingDownloads((items) => markPendingDownload(items, pending.requestId, "notAdded", { error }));
+    const notice = resolveMessage(error.messageKey);
+    setTransferNotice(notice);
+    onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
+  }, [clearRevokedRequest, onEnqueuedNotice, onSessionChanged, updatePendingDownloads, viewTransfersAction]);
+
+  const enqueuePending = useCallback((pending: PendingDownload, destinationGrant: string, onEnqueued?: () => void) => {
+    if (!transferPort) return;
+    const request = { ...pending, destinationGrant };
+    updatePendingDownloads((items) => markPendingDownload(items, pending.requestId, "preparing", { destinationGrant, error: undefined }));
+    void transferPort.enqueueDownload({
+      entryIds: pending.entryIds,
+      destinationGrant,
+      expectedSessionId: pending.sessionId,
+      requestId: pending.requestId,
+    }).then((result) => finishEnqueue(request, result, onEnqueued), (error: unknown) => failEnqueue(request, error));
+  }, [failEnqueue, finishEnqueue, transferPort, updatePendingDownloads]);
+
+  const prepareAndEnqueue = useCallback((pending: PendingDownload, onEnqueued?: () => void) => {
+    if (!transferPort) return;
+    void transferPort.prepareDestination({ expectedSessionId: pending.sessionId }).then((destination) => {
+      if (activeSessionIdRef.current !== pending.sessionId) {
+        updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
+        clearRevokedRequest(pending.requestId);
+        return;
+      }
+      if (destination.fellBack) {
+        updatePendingDownloads((items) => clearPendingDownload(items, pending.requestId));
+        clearRevokedRequest(pending.requestId);
+        setDownloadRequest({ entries: pending.entries, onEnqueued });
+        return;
+      }
+      enqueuePending(pending, destination.destinationGrant, onEnqueued);
+    }, (error: unknown) => failEnqueue(pending, error));
+  }, [activeSessionIdRef, clearRevokedRequest, enqueuePending, failEnqueue, transferPort, updatePendingDownloads]);
+
+  const startDownload = useCallback((entries: DriveEntry[], destination?: { destinationGrant: string; destinationLabel: string }, onEnqueued?: () => void) => {
+    if (!transferPort || !canDownload || !sessionId || entries.length === 0) return;
+    const entryIds = entries.map((entry) => entry.id);
+    if (findPendingDownload(pendingDownloadsRef.current, entryIds)) {
+      onEnqueuedNotice?.("正在加入下载队列", "check", viewTransfersAction());
+      return;
+    }
+    const pending: PendingDownload = {
+      requestId: crypto.randomUUID(),
+      sessionId,
+      entries,
+      entryIds,
+      destinationKey: destination?.destinationGrant ?? "",
+      status: "preparing",
+      revoked: false,
+      ...(destination ? { destinationGrant: destination.destinationGrant } : {}),
+    };
+    pendingDownloadsRef.current = upsertPendingDownload(pendingDownloadsRef.current, pending);
+    setPendingDownloads(pendingDownloadsRef.current);
+    setTransferNotice(null);
+    onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(entries.length), "check", viewTransfersAction());
+    if (destination) enqueuePending(pending, destination.destinationGrant, onEnqueued);
+    else prepareAndEnqueue(pending, onEnqueued);
+  }, [canDownload, enqueuePending, onEnqueuedNotice, prepareAndEnqueue, sessionId, transferPort, viewTransfersAction]);
+
+  const retryPendingDownload = useCallback((requestId: string) => {
+    const pending = pendingDownloadsRef.current.find((item) => item.requestId === requestId);
+    if (!pending) return;
+    if (pending.status === "rejected") {
+      updatePendingDownloads((items) => clearPendingDownload(items, requestId));
+      const destination = pending.destinationGrant ? { destinationGrant: pending.destinationGrant, destinationLabel: "下载" } : undefined;
+      startDownload(pending.entries, destination);
+      return;
+    }
+    const retry = { ...pending, status: "preparing" as const, revoked: false };
+    updatePendingDownloads((items) => upsertPendingDownload(items, retry));
+    clearRevokedRequest(requestId);
+    if (pending.destinationGrant) enqueuePending(retry, pending.destinationGrant);
+    else prepareAndEnqueue(retry);
+  }, [clearRevokedRequest, enqueuePending, prepareAndEnqueue, startDownload, updatePendingDownloads]);
+
+  const revokePendingDownload = useCallback((requestIds: string[]) => {
+    const pending = pendingDownloadsRef.current.filter((item) => requestIds.includes(item.requestId));
+    const cancellable = pending.filter((item) => item.status !== "rejected");
+    let nextRevoked = revokedRequestIdsRef.current;
+    for (const item of cancellable) nextRevoked = revokeRequestId(nextRevoked, item.requestId);
+    revokedRequestIdsRef.current = nextRevoked;
+    updatePendingDownloads((items) => items.filter((item) => !requestIds.includes(item.requestId)));
+    for (const item of cancellable) {
+      if (item.status === "notAdded") {
+        const retry = { ...item, status: "preparing" as const, revoked: true };
+        if (item.destinationGrant) enqueuePending(retry, item.destinationGrant);
+        else prepareAndEnqueue(retry);
+      }
+    }
+  }, [enqueuePending, prepareAndEnqueue, updatePendingDownloads]);
+
+  const removePendingRows = useCallback((tasks: TransferTask[]) => {
+    const rejectedIds = tasks.filter((task) => task.pendingKind === "rejected").map((task) => task.pendingRequestId).filter((id): id is string => Boolean(id));
+    const requestIds = tasks.filter((task) => task.pendingKind !== "rejected").map((task) => task.pendingRequestId).filter((id): id is string => Boolean(id));
+    if (rejectedIds.length) updatePendingDownloads((items) => items.filter((item) => !rejectedIds.includes(item.requestId)));
+    if (requestIds.length) revokePendingDownload([...new Set(requestIds)]);
+  }, [revokePendingDownload, updatePendingDownloads]);
 
   const handleDownload = useCallback((entries: DriveEntry[], onEnqueued?: () => void) => {
     if (!transferPort || !canDownload || entries.length === 0) return;
-    if (!askBeforeDownload && sessionId) {
-      const expected = sessionId;
-      void transferPort.prepareDestination({ expectedSessionId: expected })
-        .then(
-          (dest) => {
-            if (activeSessionIdRef.current !== expected) return;
-            if (dest.fellBack) {
-              setDownloadRequest({ entries, onEnqueued });
-              return;
-            }
-            const reqId = crypto.randomUUID();
-            return transferPort.enqueueDownload({
-              entryIds: entries.map((entry) => entry.id),
-              destinationGrant: dest.destinationGrant,
-              expectedSessionId: expected,
-              requestId: reqId,
-            }).then(
-              (result) => {
-                if (activeSessionIdRef.current !== expected) return;
-                if (result.acceptedTransferIds.length > 0) {
-                  handleEnqueued(result, onEnqueued);
-                } else {
-                  setDownloadRequest({ entries, onEnqueued });
-                }
-              },
-              (err) => {
-                if (activeSessionIdRef.current !== expected) return;
-                const parsed = parseTransferPortError(err);
-                if (parsed.retry === "reconcile" || parsed.code === "outcome_unknown") {
-                  const notice = resolveMessage(parsed.messageKey);
-                  setTransferNotice(notice);
-                  setQueueKind("download");
-                  setTransferEpoch((n) => n + 1);
-                  onEnqueuedNotice?.(notice, "alert");
-                  return;
-                }
-                setDownloadRequest({ entries, onEnqueued });
-              },
-            );
-          },
-          () => {
-            if (activeSessionIdRef.current === expected) {
-              setDownloadRequest({ entries, onEnqueued });
-            }
-          },
-        );
+    if (!askBeforeDownload) {
+      startDownload(entries, undefined, onEnqueued);
       return;
     }
     setDownloadRequest({ entries, onEnqueued });
-  }, [transferPort, canDownload, askBeforeDownload, sessionId, activeSessionIdRef, handleEnqueued, onEnqueuedNotice]);
+  }, [transferPort, canDownload, askBeforeDownload, startDownload]);
+
+  const handleEnqueued = useCallback((result: EnqueueResult, onEnqueued?: () => void) => {
+    setDownloadRequest(null);
+    reconcileHubSnapshot(result.snapshot);
+    if (result.acceptedTransferIds.length > 0) onEnqueued?.();
+  }, [reconcileHubSnapshot]);
 
   const handleTransfersNav = useCallback(() => {
     setQueueKind("download");
     setTransferFilter(undefined);
-    setTransferEpoch((n) => n + 1);
     setActivePage("transfers");
   }, [setActivePage]);
 
@@ -278,7 +475,16 @@ export function useTransferHub({
     queue,
     queueSummary,
     transferTasks,
+    transferRows,
     transferSnapshotReady,
+    pendingDownloads,
+    retryPendingDownload,
+    revokePendingDownload,
+    removePendingRows,
+    setHubOptimistic,
+    clearHubOptimistic,
+    reconcileHubSnapshot,
+    optimisticOverrides,
     downloadRequest,
     setDownloadRequest,
     transferNotice,
@@ -290,6 +496,7 @@ export function useTransferHub({
     transferEpoch,
     setTransferEpoch,
     handleDownload,
+    startDownload,
     handleEnqueued,
     handleTransfersNav,
     openTransfersQueue,

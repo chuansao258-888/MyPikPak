@@ -3,8 +3,45 @@ use std::sync::Arc;
 use mypikpak_desktop::wiring::notifications::{
     MAX_SEEN_TERMINAL_EVENTS, NotificationBridge, notification_copy,
 };
-use mypikpak_domain::settings::{NotificationKind, NotificationPermission, TerminalEvent};
+use mypikpak_domain::settings::{
+    NotificationKind, NotificationPermission, TerminalEvent, TerminalSource,
+};
 use mypikpak_provider_fake::settings::FakeNotificationPort;
+
+fn terminal_event(source: TerminalSource, kind: NotificationKind) -> TerminalEvent {
+    TerminalEvent {
+        task_id: "task".into(),
+        kind,
+        revision: 1,
+        source,
+    }
+}
+
+#[test]
+fn notif_download_completed_is_silent() {
+    assert!(!NotificationBridge::accept_event(&terminal_event(
+        TerminalSource::Download,
+        NotificationKind::TaskCompleted
+    )));
+}
+
+#[test]
+fn notif_download_failed_still_notifies() {
+    assert!(NotificationBridge::accept_event(&terminal_event(
+        TerminalSource::Download,
+        NotificationKind::TaskFailed
+    )));
+}
+
+#[test]
+fn notif_upload_and_cloud_completed_unchanged() {
+    for source in [TerminalSource::Upload, TerminalSource::Cloud] {
+        assert!(NotificationBridge::accept_event(&terminal_event(
+            source,
+            NotificationKind::TaskCompleted
+        )));
+    }
+}
 
 #[test]
 fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
@@ -21,6 +58,7 @@ fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
             task_id: "t-base".to_owned(),
             kind: NotificationKind::TaskCompleted,
             revision: 1,
+            source: TerminalSource::Upload,
         }]);
         assert!(
             !bridge
@@ -28,6 +66,7 @@ fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
                     task_id: "t-base".to_owned(),
                     kind: NotificationKind::TaskCompleted,
                     revision: 1,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );
@@ -40,6 +79,7 @@ fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
                     task_id: "t-1".to_owned(),
                     kind: NotificationKind::TaskCompleted,
                     revision: 2,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );
@@ -49,6 +89,7 @@ fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
                     task_id: "t-1".to_owned(),
                     kind: NotificationKind::TaskCompleted,
                     revision: 2,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );
@@ -62,6 +103,7 @@ fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
                     task_id: "t-2".to_owned(),
                     kind: NotificationKind::TaskFailed,
                     revision: 3,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );
@@ -76,6 +118,7 @@ fn notification_bridge_respects_baseline_dedupe_switches_and_permission() {
                     task_id: "t-3".to_owned(),
                     kind: NotificationKind::TaskFailed,
                     revision: 4,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );
@@ -112,6 +155,7 @@ fn notification_bridge_bounds_seen_ring_and_evicts_oldest_first() {
                         task_id: format!("t-{i}"),
                         kind: NotificationKind::TaskCompleted,
                         revision: i as u64,
+                        source: TerminalSource::Upload,
                     })
                     .await
             );
@@ -125,6 +169,7 @@ fn notification_bridge_bounds_seen_ring_and_evicts_oldest_first() {
                     task_id: format!("t-{MAX_SEEN_TERMINAL_EVENTS}"),
                     kind: NotificationKind::TaskCompleted,
                     revision: MAX_SEEN_TERMINAL_EVENTS as u64,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );
@@ -134,6 +179,7 @@ fn notification_bridge_bounds_seen_ring_and_evicts_oldest_first() {
                     task_id: "t-0".to_owned(),
                     kind: NotificationKind::TaskCompleted,
                     revision: 0,
+                    source: TerminalSource::Upload,
                 })
                 .await
         );

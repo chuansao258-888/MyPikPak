@@ -24,6 +24,7 @@ import { useFacetSnapshotPrefetch } from "./hooks/useFacetSnapshotPrefetch";
 import "./files.css";
 import { useFilesNavigation } from "./hooks/useFilesNavigation";
 import { useThumbnails } from "./hooks/useThumbnails";
+import { thumbnailUrlCache } from "../../components/thumbnailUrlCache";
 import { useBatchOperations, type TrashUndoResult } from "./hooks/useBatchOperations";
 import { useNameDialog } from "./hooks/useNameDialog";
 import { useTarPack } from "./hooks/useTarPack";
@@ -591,6 +592,13 @@ export function FilesPage({
               ? thumbnailUrls.get(detail.initialEntry.previewChildren[0].id) ?? null
               : null
           }
+          thumbnailCached={Boolean(detail.initialEntry && (detail.initialEntry.kind === "file"
+            ? thumbnailUrlCache.hasUrl(sessionId, detail.entryId, detail.initialEntry.modifiedAt)
+            : detail.initialEntry.previewChildren?.[0] && thumbnailUrlCache.hasUrl(
+              sessionId,
+              detail.initialEntry.previewChildren[0].id,
+              detail.initialEntry.previewChildren[0].modifiedAt,
+            )))}
           onNotify={showToast}
           close={() => nav.closeDetails(true)}
           retry={() => nav.requestDetails(detail.entryId, detail.anchor)}

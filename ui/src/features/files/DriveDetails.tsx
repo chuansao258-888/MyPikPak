@@ -46,6 +46,7 @@ export function DriveDetails({
   initialEntry,
   thumbnailUrl,
   previewUrl,
+  thumbnailCached = false,
   onNotify,
   close,
   retry,
@@ -55,6 +56,7 @@ export function DriveDetails({
   initialEntry?: DriveEntry | null;
   thumbnailUrl?: string | null;
   previewUrl?: string | null;
+  thumbnailCached?: boolean;
   onNotify?: (message: string, icon?: "check" | "alert") => void;
   close: () => void;
   retry: () => void;
@@ -180,7 +182,7 @@ export function DriveDetails({
                     <Icon name="folder" size={44} />
                     {activeMediaUrl && !thumbFailed ? (
                       <img
-                        className={`mp-detail-folder-preview${thumbLoaded ? " mp-thumb-fade-in" : ""}`}
+                        className={`mp-detail-folder-preview${thumbLoaded && !thumbnailCached ? " mp-thumb-fade-in" : ""}`}
                         src={activeMediaUrl}
                         alt=""
                         onLoad={() => setThumbLoaded(true)}
@@ -190,7 +192,7 @@ export function DriveDetails({
                   </div>
                 ) : activeMediaUrl && !thumbFailed ? (
                   <img
-                    className={`mp-detail-thumb-img${thumbLoaded ? " mp-thumb-fade-in" : ""}`}
+                    className={`mp-detail-thumb-img${thumbLoaded && !thumbnailCached ? " mp-thumb-fade-in" : ""}`}
                     src={activeMediaUrl}
                     alt=""
                     onLoad={() => setThumbLoaded(true)}

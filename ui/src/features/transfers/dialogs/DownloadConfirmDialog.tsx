@@ -3,12 +3,10 @@ import { Button, Icon, InlineNotice } from "../../../components";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
 import type { DriveEntry } from "../../../domain/drive";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
+import { parseTransferPortError } from "../state/reducer";
 import { formatBytes } from "../state/format";
-import { parseTransferPortError, transferFailureMessageKey } from "../state/reducer";
 import type {
   DestinationDescriptor,
-  EnqueueResult,
-  PartialFailure,
   TransferPort,
   TransferPortError,
 } from "../state/types";
@@ -20,7 +18,8 @@ export interface DownloadConfirmDialogProps {
   sessionId: string;
   transferPort: TransferPort;
   onClose: () => void;
-  onEnqueued: (result: EnqueueResult) => void;
+  onStartDownload?: (entries: DriveEntry[], destination: DestinationDescriptor, onEnqueued?: () => void) => void;
+  onEnqueued?: () => void;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
 }
 
@@ -30,6 +29,7 @@ export function DownloadConfirmDialog({
   sessionId,
   transferPort,
   onClose,
+  onStartDownload,
   onEnqueued,
   onSessionChanged,
 }: DownloadConfirmDialogProps) {
@@ -40,14 +40,10 @@ export function DownloadConfirmDialog({
   const restoreTarget = useRef<HTMLElement | null>(null);
   const outsidePointerDown = useRef(false);
   const closing = useRef(false);
-  const requestId = useRef<string | null>(null);
   const [destination, setDestination] = useState<DestinationDescriptor | null>(null);
   const [preparing, setPreparing] = useState(true);
   const [picking, setPicking] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [destError, setDestError] = useState<TransferPortError | null>(null);
-  const [enqueueError, setEnqueueError] = useState<TransferPortError | null>(null);
-  const [failures, setFailures] = useState<PartialFailure[] | null>(null);
 
   const openDependency = openRequest ?? entries;
   useEffect(() => {
@@ -66,7 +62,7 @@ export function DownloadConfirmDialog({
   }, []);
 
   const requestClose = () => {
-    if (busy || closing.current) return;
+    if (closing.current) return;
     closing.current = true;
     closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
   };
@@ -98,7 +94,7 @@ export function DownloadConfirmDialog({
   }, []);
 
   const handleChangeDestination = () => {
-    if (picking || busy) return;
+    if (picking) return;
     setPicking(true);
     setDestError(null);
     void transferPort.pickDestination({ expectedSessionId: sessionId }).then(
@@ -107,7 +103,6 @@ export function DownloadConfirmDialog({
         setPicking(false);
         if (!result.cancelled) {
           setDestination(result.destination);
-          requestId.current = null;
         }
       },
       (error) => {
@@ -124,38 +119,10 @@ export function DownloadConfirmDialog({
   };
 
   const handleConfirm = () => {
-    if (!destination || busy || picking) return;
-    requestId.current ??= crypto.randomUUID();
-    setBusy(true);
-    setEnqueueError(null);
-    setFailures(null);
-    void transferPort.enqueueDownload({
-      entryIds: entries.map((entry) => entry.id),
-      destinationGrant: destination.destinationGrant,
-      expectedSessionId: sessionId,
-      requestId: requestId.current,
-    }).then(
-      (result) => {
-        if (!mounted.current) return;
-        setBusy(false);
-        if (result.acceptedTransferIds.length > 0) {
-          closing.current = true;
-          closeNativeDialogAnimated(dialog.current, restoreTarget.current, () => onEnqueued(result));
-          return;
-        }
-        setFailures(result.partialFailures);
-      },
-      (error) => {
-        if (!mounted.current) return;
-        setBusy(false);
-        const parsed = parseTransferPortError(error);
-        if (parsed.code === "session_changed") {
-          onSessionChanged(parsed, sessionId);
-          return;
-        }
-        setEnqueueError(parsed);
-      },
-    );
+    if (!destination || picking) return;
+    closing.current = true;
+    onStartDownload?.(entries, destination, onEnqueued);
+    closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
   };
 
   const first = entries[0];
@@ -204,29 +171,19 @@ export function DownloadConfirmDialog({
               <span className="mp-download-dest" role="status">
                 {picking ? labels.picking : destination ? destination.destinationLabel : preparing ? labels.preparing : "—"}
               </span>
-              <button type="button" className="mp-download-change" disabled={preparing || picking || busy}
+              <button type="button" className="mp-download-change" disabled={preparing || picking}
                 onClick={handleChangeDestination}>{labels.change}</button>
             </div>
             {destError ? (
               <InlineNotice tone="error" message={resolveMessage(destError.messageKey)}
                 action={<Button variant="secondary" size="sm" disabled={picking} onClick={handleChangeDestination}>{labels.pickDirectory}</Button>} />
             ) : null}
-            {enqueueError ? (
-              <InlineNotice tone="error" message={resolveMessage(enqueueError.messageKey)} />
-            ) : null}
-            {failures ? (
-              <InlineNotice tone="error" message={
-                failures.length === 0
-                  ? labels.emptyFolderReason
-                  : `${labels.zeroAccepted}${failures.map((failure) => `${failure.name}（${resolveMessage(transferFailureMessageKey(failure.code))}）`).join("、")}`
-              } />
-            ) : null}
           </div>
         </div>
         <footer className="mp-dialog-footer">
-          <Button variant="secondary" disabled={busy} onClick={requestClose}>{labels.cancel}</Button>
-          <Button variant="primary" disabled={!destination || busy || picking} onClick={handleConfirm}>
-            {busy ? labels.enqueueing : labels.confirm}
+          <Button variant="secondary" onClick={requestClose}>{labels.cancel}</Button>
+          <Button variant="primary" disabled={!destination || picking} onClick={handleConfirm}>
+            {labels.confirm}
           </Button>
         </footer>
       </div>

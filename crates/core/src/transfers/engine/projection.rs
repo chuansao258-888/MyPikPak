@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::atomic::Ordering};
 
 use mypikpak_domain::{
-    settings::{NotificationKind, TerminalEvent},
+    settings::{NotificationKind, TerminalEvent, TerminalSource},
     transfers::{TransferId, TransferState},
 };
 use tokio::sync::mpsc;
@@ -42,6 +42,11 @@ impl super::core::Engine {
                     task_id: runtime.task.transfer_id.0.clone(),
                     kind,
                     revision: self.terminal_revision,
+                    source: if runtime.upload.is_some() {
+                        TerminalSource::Upload
+                    } else {
+                        TerminalSource::Download
+                    },
                 })
             })
             .collect();
@@ -146,6 +151,11 @@ pub(in crate::transfers) fn record_terminal_transition(
                 task_id: view.transfer_id.0.clone(),
                 kind,
                 revision: *terminal_revision,
+                source: if view.upload.is_some() {
+                    TerminalSource::Upload
+                } else {
+                    TerminalSource::Download
+                },
             })
         }
         _ => {

@@ -9,17 +9,17 @@ export interface VisibleTransfersParams {
   busyIds: string[];
 }
 
-export function useVisibleTransfers({ state, queueKind, upload, busyIds }: VisibleTransfersParams) {
+export function useVisibleTransfers({ state, queueKind, upload }: VisibleTransfersParams) {
   const visible = visibleTransferTasks(state);
   const currentTasks = state.tasks.filter((task) => (task.queueKind ?? "download") === queueKind);
   const selectedTasks = currentTasks.filter((task) => state.selectedIds.includes(task.transferId));
   const allVisibleSelected = visible.length > 0 && visible.every((task) => state.selectedIds.includes(task.transferId));
   const pauseCandidates = currentTasks.filter((task) =>
-    (task.state === "queued" || task.state === "running") && !busyIds.includes(task.transferId));
+    (task.state === "queued" || task.state === "running"));
   const resumeCandidates = currentTasks.filter((task) => task.state === "paused"
-    && !(upload && task.error?.code === "source_unreadable") && !busyIds.includes(task.transferId));
+    && !(upload && task.error?.code === "source_unreadable"));
   const retryCandidates = currentTasks.filter((task) =>
-    task.state === "failed" && task.error?.retry === "manual" && !busyIds.includes(task.transferId));
+    task.state === "failed" && task.error?.retry === "manual");
   const activeCount = currentTasks.filter((task) => task.state !== "completed").length;
   const completedCount = currentTasks.length - activeCount;
   return {

@@ -1,4 +1,7 @@
 import { createSidebarNavItems, type AppRoute } from "../routes";
+import { startTransition } from "react";
+import { flushSync } from "react-dom";
+import { isPageModuleResolved } from "../WorkspacePages/pageLoads";
 
 export function useAppSidebarNavigation({
   activePage,
@@ -54,7 +57,11 @@ export function useAppSidebarNavigation({
         return;
       }
       setFilesSearchOrigin(null);
-      setActivePage(page);
+      if (page !== "pinned" && isPageModuleResolved(page)) {
+        flushSync(() => setActivePage(page));
+      } else {
+        startTransition(() => setActivePage(page));
+      }
     },
   });
 }

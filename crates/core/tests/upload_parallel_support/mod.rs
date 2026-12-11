@@ -143,6 +143,12 @@ impl TransferStore for CheckpointMemStore {
     ) -> Result<(), StorageError> {
         self.inner.save_task_state(id, state, error, bytes)
     }
+    fn save_task_states(
+        &self,
+        rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)],
+    ) -> Result<(), StorageError> {
+        self.inner.save_task_states(rows)
+    }
     fn checkpoint_progress(&self, id: &TransferId, bytes: u64) -> Result<(), StorageError> {
         self.inner.checkpoint_progress(id, bytes)
     }

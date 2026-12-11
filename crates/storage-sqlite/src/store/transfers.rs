@@ -238,6 +238,46 @@ impl TransferStore for SqliteTransferStore {
         })
     }
 
+    fn save_task_states(
+        &self,
+        rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)],
+    ) -> Result<(), StorageError> {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(id, state, error_code, bytes)| {
+                (
+                    id.0.clone(),
+                    state_str(*state),
+                    error_code.map(str::to_string),
+                    bytes.map(|value| value as i64),
+                )
+            })
+            .collect();
+        self.call(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|_| StorageError::Failed)?;
+            let timestamp = now_ms() as i64;
+            {
+                let mut statement = tx
+                    .prepare_cached(
+                        "UPDATE transfers SET state = ?2, error_code = ?3,
+                         transferred_bytes = COALESCE(?4, transferred_bytes), updated_at = ?5
+                         WHERE transfer_id = ?1",
+                    )
+                    .map_err(|_| StorageError::Failed)?;
+                for (id, state, error_code, bytes) in rows {
+                    affected(
+                        statement
+                            .execute(params![id, state, error_code, bytes, timestamp])
+                            .map_err(|_| StorageError::Failed)?,
+                    )?;
+                }
+            }
+            tx.commit().map_err(|_| StorageError::Failed)
+        })
+    }
+
     fn checkpoint_progress(
         &self,
         id: &TransferId,

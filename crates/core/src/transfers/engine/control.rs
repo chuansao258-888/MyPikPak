@@ -22,6 +22,123 @@ impl super::core::Engine {
     ) -> Result<ControlOutcome, DomainError> {
         let mut skipped = 0u64;
         let mut to_start = false;
+
+        if matches!(
+            action,
+            ControlAction::Pause | ControlAction::Resume | ControlAction::Retry
+        ) {
+            let mut seen = std::collections::HashSet::new();
+            let mut updates = Vec::new();
+            let mut uploads = Vec::new();
+
+            for id in ids {
+                if !seen.insert(id.clone()) {
+                    skipped += 1;
+                    continue;
+                }
+                let Some(runtime) = self.tasks.get(&id) else {
+                    skipped += 1;
+                    continue;
+                };
+                if runtime.upload.is_some() {
+                    uploads.push(id);
+                    continue;
+                }
+
+                if matches!(action, ControlAction::Resume | ControlAction::Retry) {
+                    self.capability.require_enabled(ENQUEUE_OPERATION)?;
+                }
+                if runtime.committing {
+                    skipped += 1;
+                    continue;
+                }
+                let next_state = match action {
+                    ControlAction::Pause => match runtime.task.state {
+                        TransferState::Queued => Some(TransferState::Paused),
+                        TransferState::Running => Some(TransferState::Pausing),
+                        _ => None,
+                    },
+                    ControlAction::Resume if runtime.task.state == TransferState::Paused => {
+                        Some(TransferState::Queued)
+                    }
+                    ControlAction::Retry if runtime.task.state == TransferState::Failed => {
+                        Some(TransferState::Queued)
+                    }
+                    _ => None,
+                };
+                if let Some(state) = next_state {
+                    updates.push((id, state));
+                } else {
+                    skipped += 1;
+                }
+            }
+
+            if !updates.is_empty() {
+                let rows: Vec<_> = updates
+                    .iter()
+                    .map(|(id, state)| (id.clone(), *state, None, None))
+                    .collect();
+                store_call(&self.store, move |store| {
+                    let borrowed: Vec<_> = rows
+                        .iter()
+                        .map(|(id, state, error, bytes)| (id.clone(), *state, *error, *bytes))
+                        .collect();
+                    store.save_task_states(&borrowed)
+                })
+                .await?;
+
+                for (id, state) in updates {
+                    if action == ControlAction::Pause && state == TransferState::Paused {
+                        self.scheduler.remove_queued(&id);
+                    } else if matches!(action, ControlAction::Resume | ControlAction::Retry) {
+                        self.scheduler.enqueue(id.clone());
+                        to_start = true;
+                    }
+                    let (view, stop) = {
+                        let runtime = self.tasks.get_mut(&id).expect("validated download task");
+                        runtime.task.state = state;
+                        if matches!(action, ControlAction::Resume | ControlAction::Retry) {
+                            runtime.task.error_code = None;
+                        }
+                        if action == ControlAction::Retry {
+                            runtime.cancel_pending = false;
+                            runtime.restarted_from_scratch = false;
+                            runtime.candidate_attempt = 0;
+                        }
+                        let stop = (action == ControlAction::Pause
+                            && state == TransferState::Pausing)
+                            .then(|| runtime.stop.clone())
+                            .flatten();
+                        (runtime.view(), stop)
+                    };
+                    self.emit(TransferUpdate::Task(view));
+                    if let Some(stop) = stop {
+                        let _ = stop.try_send(());
+                    }
+                }
+            }
+
+            for id in uploads {
+                if matches!(action, ControlAction::Resume | ControlAction::Retry) {
+                    self.capability.require_enabled(UPLOAD_ENQUEUE_OPERATION)?;
+                }
+                if self.control_upload(action, &id).await? {
+                    to_start |= matches!(action, ControlAction::Resume | ControlAction::Retry);
+                } else {
+                    skipped += 1;
+                }
+            }
+
+            if to_start {
+                self.pump().await;
+            }
+            self.update_counts();
+            return Ok(ControlOutcome {
+                snapshot: self.snapshot(),
+                skipped_count: skipped,
+            });
+        }
+
         for id in ids {
             if self
                 .tasks

@@ -4,7 +4,9 @@ use std::{
 };
 
 use mypikpak_core::{cloud::CloudService, settings::NotificationPort, transfers::TransferService};
-use mypikpak_domain::settings::{NotificationKind, NotificationPermission, TerminalEvent};
+use mypikpak_domain::settings::{
+    NotificationKind, NotificationPermission, TerminalEvent, TerminalSource,
+};
 use tokio::sync::mpsc;
 
 pub use crate::platform::notifications::notification_copy;
@@ -44,6 +46,9 @@ pub struct NotificationBridge {
 }
 
 impl NotificationBridge {
+    pub fn accept_event(event: &TerminalEvent) -> bool {
+        !(event.source == TerminalSource::Download && event.kind == NotificationKind::TaskCompleted)
+    }
     pub fn new(port: Arc<dyn NotificationPort>) -> Self {
         Self {
             port,
@@ -70,6 +75,9 @@ impl NotificationBridge {
     /// Processes a single terminal event: enforces switches, dedupes by
     /// `(task_id, revision)`, and checks permission before calling `deliver`.
     pub async fn handle_event(&self, event: TerminalEvent) -> bool {
+        if !Self::accept_event(&event) {
+            return false;
+        }
         let (completed_on, failed_on) = *self.switches.lock().unwrap();
         let allowed = match event.kind {
             NotificationKind::TaskCompleted => completed_on,

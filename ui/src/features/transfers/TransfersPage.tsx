@@ -23,11 +23,14 @@ import type {
   TransferFilter,
   TransferPort,
   TransferPortError,
+  TransferStateName,
   TransferTask,
 } from "./state/types";
 import { isActiveState } from "./state/types";
 
 const systemNow = () => new Date();
+const EMPTY_HUB_TASKS: TransferTask[] = [];
+const EMPTY_HUB_OPTIMISTIC: ReadonlyMap<string, { state: TransferStateName; since: number }> = new Map();
 
 export interface TransfersPageProps {
   sessionId: string;
@@ -36,6 +39,13 @@ export interface TransfersPageProps {
   canUpload?: boolean;
   queueKind?: "download" | "upload";
   initialFilter?: TransferFilter;
+  hubTasks?: TransferTask[];
+  hubSnapshotReady?: boolean;
+  hubOptimistic?: ReadonlyMap<string, { state: TransferStateName; since: number }>;
+  onRetryPending?: (requestId: string) => void;
+  onRemovePendingRows?: (tasks: TransferTask[]) => void;
+  onOptimisticControl?: (ids: string[], state: TransferStateName) => void;
+  onHubReconcile?: (snapshot: { tasks: TransferTask[] }, settledIds?: string[]) => void;
   onQueueChange?: (kind: "download" | "upload") => void;
   onReselectUpload?: (task: TransferTask) => void;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
@@ -51,6 +61,13 @@ export function TransfersPage({
   canUpload = false,
   queueKind = "download",
   initialFilter,
+  hubTasks = EMPTY_HUB_TASKS,
+  hubSnapshotReady = false,
+  hubOptimistic = EMPTY_HUB_OPTIMISTIC,
+  onRetryPending = () => undefined,
+  onRemovePendingRows = () => undefined,
+  onOptimisticControl = () => undefined,
+  onHubReconcile = () => undefined,
   onQueueChange,
   onReselectUpload,
   onReconcileUpload,
@@ -71,12 +88,19 @@ export function TransfersPage({
   const {
     state, setSyncEpoch, mountedRef, portRef, onSessionChangedRef, updateTransfers, applySnapshot,
   } = useTransfersSubscription({
-    sessionId, transferPort, queueKind, initialFilter, onSessionChanged, setNotice,
+    sessionId, transferPort, queueKind, initialFilter, hubTasks, hubSnapshotReady, hubOptimistic, onSessionChanged, setNotice,
   });
 
   const { busyIds, runControl, handleReveal, reconcile } = useTransferControls({
-    sessionId, portRef, mountedRef, onSessionChangedRef, applySnapshot, setNotice, onReconcileUpload,
+    sessionId, portRef, mountedRef, onSessionChangedRef, applySnapshot, updateTransfers, tasks: state.tasks, onOptimisticControl, onHubReconcile, setNotice, onReconcileUpload,
   });
+
+  const requestDelete = (tasks: TransferTask[], origin: HTMLElement | null) => {
+    const pending = tasks.filter((task) => task.pendingKind);
+    const persistent = tasks.filter((task) => !task.pendingKind);
+    if (pending.length > 0) onRemovePendingRows(pending);
+    if (persistent.length > 0) setDeleteSelection({ tasks: persistent, origin });
+  };
 
   useLayoutEffect(() => {
     page.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
@@ -89,7 +113,7 @@ export function TransfersPage({
   const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
   const selectionActions: SelectionAction[][] = [[{
     id: "delete", icon: <Icon name="trash" />, label: deleteLabel,
-    tone: "danger", onSelect: () => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement }),
+    tone: "danger", onSelect: () => requestDelete(selectedTasks, document.activeElement as HTMLElement),
   }]];
 
   const windowed = useWindowedList(visible.length, 56);
@@ -102,40 +126,54 @@ export function TransfersPage({
   };
 
   const rowActions = (task: TransferTask) => {
-    const busy = busyIds.includes(task.transferId);
+    if (task.pendingKind) {
+      return <>
+        {task.pendingKind !== "preparing" ? (
+          <button type="button" className="mp-task-btn mp-task-btn--primary"
+            onClick={() => task.pendingRequestId && onRetryPending(task.pendingRequestId)}>
+            <Icon name="retry" size={14} /><span>{zhCN.transfers.retry}</span>
+          </button>
+        ) : null}
+        <IconButton size="sm" className="mp-task-icon-action"
+          label={`${zhCN.files.more} ${task.name}`}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+          }}><Icon name="ellipsis" size={16} /></IconButton>
+      </>;
+    }
     return (
       <>
         {isActiveState(task.state) ? (
           <IconButton size="sm" label={`${zhCN.transfers.pause} ${task.name}`} className="mp-task-icon-action"
-            disabled={task.state === "pausing" || busy}
+            disabled={task.state === "pausing"}
             onClick={() => runControl([task.transferId], "pause")}>
             <Icon name="pause" size={16} />
           </IconButton>
         ) : null}
         {task.state === "paused" && canRun && !(upload && task.error?.code === "source_unreadable") ? (
           <button type="button" className="mp-task-btn mp-task-btn--primary"
-            disabled={busy}
             onClick={() => runControl([task.transferId], "resume")}>
             <Icon name="play" size={14} />
             <span>{zhCN.transfers.resume}</span>
           </button>
         ) : null}
         {task.state === "failed" && canRun && (!upload || task.error?.retry === "manual") ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary" disabled={busy}
+          <button type="button" className="mp-task-btn mp-task-btn--primary"
             onClick={() => runControl([task.transferId], "retry")}>
             <Icon name="retry" size={14} />
             <span>{zhCN.transfers.retry}</span>
           </button>
         ) : null}
         {upload && onReconcileUpload && task.error?.code === "outcome_unknown" ? (
-          <IconButton size="sm" className="mp-task-icon-action" disabled={busy}
+          <IconButton size="sm" className="mp-task-icon-action"
             label={`${uploadLabels.reconcile} ${task.name}`} onClick={() => reconcile(task.transferId)}>
             <Icon name="refresh" size={14} />
           </IconButton>
         ) : null}
         {upload && onReselectUpload && (task.error?.code === "source_changed"
           || (task.state === "paused" && task.error?.code === "source_unreadable")) ? (
-          <button type="button" className="mp-task-btn mp-task-btn--primary" disabled={busy}
+          <button type="button" className="mp-task-btn mp-task-btn--primary"
             onClick={() => onReselectUpload(task)}>{uploadLabels.reselect}</button>
         ) : null}
         {!upload && task.state === "completed" ? (
@@ -145,7 +183,7 @@ export function TransfersPage({
             <span>{zhCN.transfers.reveal}</span>
           </button>
         ) : null}
-        <IconButton size="sm" className="mp-task-icon-action" disabled={busy}
+        <IconButton size="sm" className="mp-task-icon-action"
           label={`${zhCN.files.more} ${task.name}`}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
@@ -203,7 +241,7 @@ export function TransfersPage({
       {state.selectedIds.length > 0 ? (
         <div className="mp-header-actions">
           <HeaderActionButton tone="danger"
-            onClick={() => setDeleteSelection({ tasks: selectedTasks, origin: document.activeElement as HTMLElement })}>
+            onClick={() => requestDelete(selectedTasks, document.activeElement as HTMLElement)}>
             <Icon name="trash" size={14} />
             <span>{deleteLabel}</span>
           </HeaderActionButton>
@@ -310,7 +348,7 @@ export function TransfersPage({
       {rowMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={rowMenu.anchor}
         position={rowMenu.position} onClose={() => setRowMenu(null)}>
         <button type="button" role="menuitem" onClick={() => {
-          setDeleteSelection({ tasks: [rowMenu.task], origin: rowMenu.anchor });
+          requestDelete([rowMenu.task], rowMenu.anchor);
           setRowMenu(null);
         }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</button>
       </DriveMenu> : null}

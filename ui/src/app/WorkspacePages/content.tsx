@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { PageShell } from "./pageShells";
 import type { WorkspacePagesContentState } from "./props";
 import {
   ArchivePreviewPage,
@@ -21,12 +22,14 @@ import type { DrivePortError } from "../../features/files";
 import { DuplicatesView } from "../../features/duplicates";
 import { zhCN } from "../../locales/zh-CN";
 
-export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
+export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
   const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
+  const [collectionsMounted, setCollectionsMounted] = useState(activePage === "collections");
+  useEffect(() => { if (activePage === "collections") setCollectionsMounted(true); }, [activePage]);
   const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
   useEffect(() => { setCollectionFolderTarget(null); }, [sessionId]);
   const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
@@ -47,7 +50,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
   const batchResults = batchRename.summary?.results ?? [];
   const batchNoticeItems = batchResults.map((result) => ({ entryId: result.entryId, name: result.outcome === "succeeded" ? batchRename.summary?.kind === "undo" ? result.originalName : result.newName : result.originalName, outcome: result.outcome }));
   return (
-    <Suspense fallback={null}>
+    <>
       {activePage === "transfers" && queue ? (
         <>
           {transferNotice ? <InlineNotice tone="warning" message={transferNotice} /> : null}
@@ -55,7 +58,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           {queueKind === "upload" && upload.uploadAdmission && upload.uploadAdmission.items.some((item) => !item.uploadId && !item.emptyDirectory) ? (
             <UploadAdmissionNotice result={upload.uploadAdmission} onClose={() => upload.setUploadAdmission(null)} />
           ) : null}
-          <TransfersPage
+          <Suspense fallback={<PageShell title={zhCN.transfers.title} />}><TransfersPage
             key={`${sessionId}:${queueKind}:${transferEpoch}`}
             sessionId={sessionId}
             transferPort={queue}
@@ -63,9 +66,17 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             canUpload={canUpload}
             queueKind={queueKind}
             initialFilter={transferFilter}
+            hubTasks={transfers.transferRows}
+            hubSnapshotReady={transfers.transferSnapshotReady}
+            hubOptimistic={transfers.optimisticOverrides}
+            onRetryPending={transfers.retryPendingDownload}
+            onRemovePendingRows={transfers.removePendingRows}
+            onOptimisticControl={transfers.setHubOptimistic}
+            onHubReconcile={transfers.reconcileHubSnapshot}
             onQueueChange={(kind) => {
               transfers.setTransferFilter(undefined);
               transfers.setQueueKind(kind);
+              transfers.setTransferEpoch((value) => value + 1);
             }}
             onReselectUpload={canUpload ? (task: TransferTask) => void upload.pickUpload("files", task) : undefined}
             onReconcileUpload={uploadPort?.reconcileUpload
@@ -77,7 +88,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
               transfers.setTransferNotice(null);
               onActivePageChange("files");
             }}
-          />
+          /></Suspense>
         </>
       ) : null}
       <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
@@ -152,14 +163,15 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
                 sessionId={sessionId}
                 transferPort={transferPort}
                 onClose={() => transfers.setDownloadRequest(null)}
-                onEnqueued={(result) => transfers.handleEnqueued(result, downloadRequest.onEnqueued)}
+                onStartDownload={(entries, destination, onEnqueued) => transfers.startDownload(entries, destination, onEnqueued)}
+                onEnqueued={downloadRequest.onEnqueued}
                 onSessionChanged={onSessionChanged}
               />
             </Suspense>
           ) : null}
-      {activePage === "collections" && collectionsPort && <CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
+      {collectionsMounted && collectionsPort && <div className="mp-collections-keepalive" style={{ display: activePage === "collections" ? "flex" : "none", flex: "1 1 auto", minHeight: 0, flexDirection: "column" }} aria-hidden={activePage !== "collections" || undefined} inert={activePage !== "collections"}><Suspense fallback={<PageShell title="Collections" />}><CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
-        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} />}
+        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} active={activePage === "collections"} /></Suspense></div>}
       {mountTrash && trashPort ? (
         <div
           key={`${sessionId}:trash`}
@@ -173,7 +185,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           aria-hidden={!isTrashActive || undefined}
           inert={!isTrashActive}
         >
-          <TrashPage
+          <Suspense fallback={<PageShell title={zhCN.trash.title} />}><TrashPage
             sessionId={sessionId}
             trashPort={trashPort}
             canList={canListTrash}
@@ -184,7 +196,8 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             onSessionChanged={onSessionChanged}
             onContentRevision={onContentRevision}
             onPublishFeedback={onPublishFeedback}
-          />
+            prefetchedSnapshot={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.trash : null}
+          /></Suspense>
         </div>
       ) : null}
       {mountShares && sharePort?.list ? (
@@ -200,7 +213,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           aria-hidden={!isSharesActive || undefined}
           inert={!isSharesActive}
         >
-          <SharesPage
+          <Suspense fallback={<PageShell title="Shares" />}><SharesPage
             sessionId={sessionId}
             port={sharePort}
             active={isSharesActive}
@@ -208,16 +221,18 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             contentRevision={contentRevision}
             onSessionChanged={onSessionChanged}
             onPublishFeedback={onPublishFeedback}
-          />
+            prefetchedSnapshot={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.shares : null}
+          /></Suspense>
         </div>
       ) : null}
       {activePage === "cloud" && cloudPort && canListCloud ? (
-        <CloudTasksPage
+        <Suspense fallback={<PageShell title={zhCN.cloud.entry} />}><CloudTasksPage
           key={`${sessionId}:${cloud.cloudPageEpoch}`}
           sessionId={sessionId}
           port={cloudPort}
           snapshot={cloud.cloudSnapshot.snapshot}
           snapshotError={cloud.cloudSnapshot.snapshotError}
+          prefetchedPage={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.cloud : null}
           canCreate={canCreateCloud}
           canRemove={canRemoveCloud}
           canReconcile={canReconcileCloud}
@@ -226,9 +241,10 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           onNewTask={cloud.openCloudCreate}
           onSessionChanged={onSessionChanged}
           onPublishFeedback={onPublishFeedback}
-        />
+        /></Suspense>
       ) : null}
       {activePage === "archive" && archiveRequest && archivePort ? (
+        <Suspense fallback={<PageShell title={archiveRequest.name} />}>
         <ArchivePreviewPage
           key={`${sessionId}:${archiveRequest.fileId}`}
           sessionId={sessionId}
@@ -242,6 +258,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           onSessionChanged={onSessionChanged}
           onPublishFeedback={onPublishFeedback}
         />
+        </Suspense>
       ) : null}
       {mountHistory && historyPort ? (
         <div
@@ -256,7 +273,7 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           aria-hidden={!isHistoryActive || undefined}
           inert={!isHistoryActive}
         >
-          <HistoryPage
+          <Suspense fallback={<PageShell title={zhCN.history.title} />}><HistoryPage
             sessionId={sessionId}
             historyPort={historyPort}
             thumbnailPort={drivePort}
@@ -282,7 +299,8 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
             }}
             onSessionChanged={onSessionChanged}
             onPublishFeedback={onPublishFeedback}
-          />
+            prefetchedSnapshot={prefetchedSnapshots.sessionId === sessionId ? prefetchedSnapshots.history : null}
+          /></Suspense>
         </div>
       ) : null}
       {batchRename.request ? (
@@ -322,6 +340,6 @@ export function WorkspacePagesContent({ props, inFilesGroup, isSharesActive, isH
           />
         </>
       ) : null}
-    </Suspense>
+    </>
   );
 }

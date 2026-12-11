@@ -368,7 +368,7 @@ it("UX-1 announces an accepted upload politely, shows an in-place toast, and sta
   const toast = document.querySelector<HTMLElement>(".mp-toast")!;
   await user.click(within(toast).getByRole("button", { name: "查看" }));
   expect(await screen.findByRole("heading", { name: "传输" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("button", { name: "本地上传" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("§5 announces the login quietly without a visible toast", async () => {

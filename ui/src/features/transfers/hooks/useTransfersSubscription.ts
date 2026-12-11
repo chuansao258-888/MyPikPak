@@ -10,12 +10,17 @@ import {
   parseTransferSnapshot,
   settleTransfersFailure,
 } from "../state/reducer";
-import type { PageNotice, TransferFilter, TransferPort, TransferPortError, TransfersState } from "../state/types";
+import type { PageNotice, TransferFilter, TransferPort, TransferPortError, TransferStateName, TransferTask, TransfersState } from "../state/types";
+
+type HubOptimisticMap = ReadonlyMap<string, { state: TransferStateName; since: number }>;
 
 export interface TransfersSubscriptionParams {
   sessionId: string;
   transferPort: TransferPort;
   queueKind: "download" | "upload";
+  hubTasks: TransferTask[];
+  hubSnapshotReady: boolean;
+  hubOptimistic: HubOptimisticMap;
   initialFilter?: TransferFilter;
   onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   setNotice: Dispatch<SetStateAction<PageNotice | null>>;
@@ -25,6 +30,9 @@ export function useTransfersSubscription({
   sessionId,
   transferPort,
   queueKind,
+  hubTasks,
+  hubSnapshotReady,
+  hubOptimistic,
   initialFilter,
   onSessionChanged,
   setNotice,
@@ -32,6 +40,10 @@ export function useTransfersSubscription({
   const [state, setState] = useState<TransfersState>(() => ({
     ...createInitialTransfersState(sessionId),
     queueKind,
+    tasks: hubTasks,
+    revision: hubSnapshotReady ? 0 : -1,
+    loadStatus: hubSnapshotReady ? "ready" : "loading",
+    optimistic: new Map(hubOptimistic),
     ...(initialFilter ? { filter: initialFilter } : {}),
   }));
   const [syncEpoch, setSyncEpoch] = useState(0);
@@ -44,6 +56,16 @@ export function useTransfersSubscription({
   const updateTransfers = useCallback((updater: (prev: TransfersState) => TransfersState) => {
     setState((prev) => updater(prev));
   }, []);
+
+  useEffect(() => {
+    updateTransfers((prev) => ({
+      ...prev,
+      tasks: hubTasks,
+      selectedIds: prev.selectedIds.filter((id) => hubTasks.some((task) => task.transferId === id)),
+      loadStatus: hubSnapshotReady ? "ready" : prev.loadStatus,
+      optimistic: new Map(hubOptimistic),
+    }));
+  }, [hubTasks, hubSnapshotReady, hubOptimistic, updateTransfers]);
 
   useEffect(() => {
     mountedRef.current = true;

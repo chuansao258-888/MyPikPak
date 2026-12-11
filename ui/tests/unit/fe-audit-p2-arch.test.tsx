@@ -178,30 +178,27 @@ describe("FE-P2-02 dialog dismissal contracts", () => {
     id: "entry-1", name: "fixture.bin", kind: "file", category: "other", sizeBytes: 100, modifiedAt: null, starred: false,
   };
 
-  it("DownloadConfirmDialog keeps Escape/backdrop dismissal and blocks close while enqueuing", async () => {
+  it("DownloadConfirmDialog delegates enqueue and keeps Escape/backdrop dismissal during close", async () => {
     const transferPort = port();
-    const enqueue = deferred<Awaited<ReturnType<typeof transferPort.enqueueDownload>>>();
-    vi.mocked(transferPort.enqueueDownload).mockReturnValue(enqueue.promise);
     const onClose = vi.fn();
+    const onStartDownload = vi.fn();
     render(<DownloadConfirmDialog entries={[entry]} sessionId="session-1" transferPort={transferPort}
-      onClose={onClose} onEnqueued={vi.fn()} onSessionChanged={vi.fn()} />);
+      onClose={onClose} onStartDownload={onStartDownload} onSessionChanged={vi.fn()} />);
     await screen.findByText("下载", { exact: true });
 
     fireEvent.click(screen.getByRole("button", { name: "确认下载" }));
-    expect(transferPort.enqueueDownload).toHaveBeenCalledOnce();
+    expect(onStartDownload).toHaveBeenCalledOnce();
+    expect(transferPort.enqueueDownload).not.toHaveBeenCalled();
 
     const dialog = document.querySelector<HTMLDialogElement>("dialog.mp-download-dialog")!;
     dialog.querySelector<HTMLElement>(".mp-dialog-surface")!.getBoundingClientRect = rect;
     fireEvent.keyDown(dialog, { key: "Escape" });
     fireEvent.pointerDown(dialog, { button: 0, clientX: 500, clientY: 500 });
     fireEvent.pointerUp(dialog, { button: 0, clientX: 500, clientY: 500 });
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
 
-    await act(async () => {
-      enqueue.resolve({ acceptedTransferIds: [], partialFailures: [], snapshot: snapshot(1) });
-    });
     fireEvent.keyDown(dialog, { key: "Escape" });
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("TransferDeleteDialog keeps Escape/backdrop dismissal and blocks close while busy", async () => {

@@ -134,6 +134,7 @@ export function createInitialTransfersState(sessionId: string): TransfersState {
     selectedIds: [],
     loadStatus: "loading",
     error: null,
+    optimistic: new Map(),
   };
 }
 
@@ -145,11 +146,15 @@ function pruneSelection(selectedIds: string[], tasks: TransferTask[]): string[] 
 export function applyTransferSnapshot(state: TransfersState, snapshot: TransferSnapshot): TransfersState {
   if (snapshot.sessionId !== state.sessionId || snapshot.revision < state.revision ||
       (snapshot.revision === state.revision && state.loadStatus === "ready")) return state;
+  const tasks = snapshot.tasks.map((task) => {
+    const optimistic = state.optimistic.get(task.transferId);
+    return optimistic ? { ...task, state: optimistic.state } : task;
+  });
   return {
     ...state,
     revision: snapshot.revision,
-    tasks: snapshot.tasks,
-    selectedIds: pruneSelection(state.selectedIds, snapshot.tasks),
+    tasks,
+    selectedIds: pruneSelection(state.selectedIds, tasks),
     loadStatus: "ready",
     error: null,
   };
@@ -168,11 +173,13 @@ export function applyTransferEvent(
     return { state, notifySessionChanged: false };
   }
   const { update } = event;
+  const incoming = update.type === "task" && state.optimistic.has(update.task.transferId)
+    ? { ...update.task, state: state.optimistic.get(update.task.transferId)!.state } : update.type === "task" ? update.task : null;
   const tasks = update.type === "removed"
     ? state.tasks.filter((task) => task.transferId !== update.transferId)
     : state.tasks.some((task) => task.transferId === update.task.transferId)
-      ? state.tasks.map((task) => task.transferId === update.task.transferId ? update.task : task)
-      : [...state.tasks, update.task];
+      ? state.tasks.map((task) => task.transferId === update.task.transferId ? incoming! : task)
+      : [...state.tasks, incoming!];
   return {
     state: {
       ...state,
@@ -186,6 +193,22 @@ export function applyTransferEvent(
   };
 }
 
+export function setOptimisticTransferStates(state: TransfersState, ids: string[], nextState: TransferStateName, since = Date.now()): TransfersState {
+  const optimistic = new Map(state.optimistic);
+  const tasks = state.tasks.map((task) => {
+    if (!ids.includes(task.transferId)) return task;
+    optimistic.set(task.transferId, { state: nextState, since });
+    return { ...task, state: nextState };
+  });
+  return { ...state, tasks, optimistic };
+}
+
+export function clearOptimisticTransferStates(state: TransfersState, ids: string[]): TransfersState {
+  const optimistic = new Map(state.optimistic);
+  for (const id of ids) optimistic.delete(id);
+  return { ...state, optimistic };
+}
+
 export function setTransferFilter(state: TransfersState, filter: TransferFilter): TransfersState {
   if (state.filter === filter) return state;
   return { ...state, filter, selectedIds: [] };
@@ -194,7 +217,7 @@ export function setTransferFilter(state: TransfersState, filter: TransferFilter)
 export function visibleTransferTasks(state: TransfersState): TransferTask[] {
   return state.tasks.filter((task) => {
     if ((task.queueKind ?? "download") !== (state.queueKind ?? "download")) return false;
-    if (state.filter === "failed") return task.state === "failed";
+    if (state.filter === "failed") return task.state === "failed" || task.state === "notAdded";
     return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
   });
 }

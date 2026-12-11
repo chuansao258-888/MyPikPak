@@ -105,14 +105,14 @@ describe("Settings transfer, download and notifications sections", () => {
     expect(await screen.findByRole("dialog", { name: "确认清理索引缓存？" })).toBeInTheDocument();
   });
 
-  it("M7B-U-12 & M7B-U-13: unknown outcome does not open dialog; definite failure/rejection opens dialog with fresh requestId", async () => {
+  it("M7B-U-12: unknown and definite enqueue failures stay in the transfer hub without reopening confirmation", async () => {
     const seenRequestIds: string[] = [];
     const unknownPort = createTransferMock(async ({ requestId }) => {
       seenRequestIds.push(requestId);
       throw { code: "outcome_unknown", messageKey: "transfers.outcome_unknown", retry: "reconcile" };
     });
 
-    function HubHarness({ transferPort }: { transferPort: TransferPort }) {
+    function HubHarness({ transferPort, entry = sampleEntry }: { transferPort: TransferPort; entry?: DriveEntry }) {
       const ref = useRef<string | null>("s1");
       const [page, setPage] = useState<AppRoute>("files");
       const [, setRev] = useState(0);
@@ -133,7 +133,7 @@ describe("Settings transfer, download and notifications sections", () => {
           <span data-testid="page">{page}</span>
           <span data-testid="notice">{hub.transferNotice ?? ""}</span>
           <span data-testid="has-dialog">{String(Boolean(hub.downloadRequest))}</span>
-          <button type="button" onClick={() => hub.handleDownload([sampleEntry])}>dl</button>
+          <button type="button" onClick={() => hub.handleDownload([entry])}>dl</button>
         </div>
       );
     }
@@ -150,12 +150,13 @@ describe("Settings transfer, download and notifications sections", () => {
       seenRequestIds.push(requestId);
       throw { code: "network_failed", messageKey: "transfers.enqueue_failed", retry: "manual" };
     });
-    rerender(<HubHarness transferPort={failPort} />);
+    rerender(<HubHarness transferPort={failPort} entry={{ ...sampleEntry, id: "sample-entry-2" }} />);
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
-    await waitFor(() => expect(screen.getByTestId("has-dialog")).toHaveTextContent("true"));
-    // downloadRequest has no carried-over requestId, so DownloadConfirmDialog generates a fresh one.
+    await waitFor(() => expect(screen.getByTestId("notice").textContent).not.toBe(""));
+    expect(screen.getByTestId("page")).toHaveTextContent("files");
+    expect(screen.getByTestId("has-dialog")).toHaveTextContent("false");
     expect(seenRequestIds).toHaveLength(2);
   });
 

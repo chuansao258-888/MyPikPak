@@ -38,6 +38,12 @@ function createPort(list: HistoryPort["list"]): HistoryPort {
 }
 
 describe("HistoryPage keep-alive and silent refresh", () => {
+  it("prefetched_snapshot_paints_rows_on_first_mount", () => {
+    const port = createPort(vi.fn(() => new Promise<HistoryListResult>(() => undefined)));
+    render(<HistoryPage sessionId="prefetch-session" historyPort={port} prefetchedSnapshot={{ entries: [makeEntry("prefetched", "预取快照首帧.mp4")] }} />);
+    expect(screen.getByText("预取快照首帧.mp4")).toBeVisible();
+  });
+
   it("hs_05_first_paint_from_snapshot_then_revalidate", async () => {
     const refresh = deferred<HistoryListResult>();
     const port = createPort(vi.fn(() => refresh.promise));

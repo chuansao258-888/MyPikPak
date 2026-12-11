@@ -349,11 +349,19 @@ pub enum NotificationKind {
     TaskFailed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalSource {
+    Download,
+    Upload,
+    Cloud,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TerminalEvent {
     pub task_id: String,
     pub kind: NotificationKind,
     pub revision: u64,
+    pub source: TerminalSource,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]

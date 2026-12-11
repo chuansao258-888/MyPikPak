@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 
 use mypikpak_domain::{
     cloud::{TarTaskSnapshot, TarTaskState},
-    settings::{NotificationKind, TerminalEvent},
+    settings::{NotificationKind, TerminalEvent, TerminalSource},
 };
 use tokio::sync::mpsc;
 
@@ -170,6 +170,7 @@ pub(in crate::cloud) fn emit_terminal(inner: &mut Inner, task_id: String, kind: 
         task_id,
         kind,
         revision: inner.terminal_revision,
+        source: TerminalSource::Cloud,
     };
     if inner.terminal_baseline.len() >= MAX_CLOUD_TERMINAL_BASELINE {
         inner.terminal_baseline.pop_front();

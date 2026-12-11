@@ -170,6 +170,7 @@ export function App({
     sessionId, activeSessionIdRef, transferPort, canDownload, canUpload, cloudPort, canListCloud,
     cloudSnapshot: cloud.cloudSnapshot.snapshot, askBeforeDownload: prefs.askBeforeDownload,
     setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
+    onSessionChanged: sessionLife.handleSessionChanged,
     onEnqueuedNotice: feedback.publishFeedback,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
@@ -491,6 +492,7 @@ export function App({
         <FloatingBubble key={`${session.sessionId}:bubble`} sessionId={session.sessionId}
           summary={transfers.queueSummary} cloudPort={canRemoveCloud ? cloudPort : undefined}
           transferPort={transferPort} canRemoveCloud={canRemoveCloud}
+          onDeletePending={transfers.revokePendingDownload}
           onChanged={() => setContentRevision((n) => n + 1)}
           onOpenCreate={appActions.handleBubbleOpenCreate}
           onOpenFull={appActions.handleBubbleOpenFull} onOpenFailed={appActions.handleBubbleOpenFailed} />

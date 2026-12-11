@@ -71,6 +71,7 @@ interface Props {
   onNavigateFiles?: () => void;
   /** BRN-01/BRN-08: App-owned batch rename entry; the collection refreshes once after the batch. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
+  active?: boolean;
   worksPort?: CollectionWorksPort;
   searchDrive?: (input: ImportSearchInput) => Promise<ImportSearchOutput>;
   folderListing?: {
@@ -82,7 +83,7 @@ interface Props {
   };
 }
 
-export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename, worksPort, searchDrive, folderListing }: Props) {
+export function CollectionsPage({ port, sessionId, drivePort, trashPort, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename, worksPort, searchDrive, folderListing, active = true }: Props) {
   const collections = useCollections(port, sessionId, accountLabel);
   const childNodes = useMemo(
     () => collections.tree.filter((node) => node.parentId === collections.activeId),
@@ -114,6 +115,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   const workDetail = useWorkDetail(worksPort, sessionId, workFolder?.id ?? null);
   const preferenceKey = collectionPreferenceKey(accountLabel, sessionId, collections.activeId);
   const sidebar = useCollectionSidebar(accountLabel ?? sessionId);
+  useEffect(() => { if (!active) sidebar.close(); }, [active, sidebar.close]);
   const { preferences, updatePreferences } = useCollectionPreferences(preferenceKey);
   const view = preferences.view;
   const viewAnimRef = useRef<Animation | null>(null);

@@ -4,6 +4,8 @@ export type { DriveCategory } from "../../../domain/drive";
 export type TransferPortError = DrivePortError;
 
 export type TransferStateName =
+  | "preparing"
+  | "notAdded"
   | "queued"
   | "running"
   | "pausing"
@@ -27,6 +29,9 @@ export interface TransferTask {
   completedAt: string | null;
   canDeleteLocalFile: boolean;
   error?: TransferPortError;
+  pendingKind?: "preparing" | "notAdded" | "rejected";
+  pendingRequestId?: string;
+  pendingEntryIds?: string[];
 }
 
 export interface TransferSnapshot {
@@ -124,9 +129,10 @@ export interface TransfersState {
   selectedIds: string[];
   loadStatus: TransfersLoadStatus;
   error: TransferPortError | null;
+  optimistic: Map<string, { state: TransferStateName; since: number }>;
 }
 
-export const ACTIVE_STATES: readonly TransferStateName[] = ["queued", "running", "pausing"];
+export const ACTIVE_STATES: readonly TransferStateName[] = ["preparing", "queued", "running", "pausing"];
 export const TERMINAL_STATES: readonly TransferStateName[] = ["paused", "failed", "completed"];
 
 export function isActiveState(state: TransferStateName): boolean {

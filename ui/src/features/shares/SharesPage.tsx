@@ -25,10 +25,11 @@ interface Confirmation {
   origin: HTMLElement | null;
 }
 
-export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now, onPublishFeedback, active = true }: {
+export function SharesPage({ port, sessionId, contentRevision, onSessionChanged, now, onPublishFeedback, active = true, prefetchedSnapshot }: {
   port: SharePort; sessionId: string; contentRevision: number; onSessionChanged: SessionChanged; now?: () => Date;
   onPublishFeedback?: (message: string, icon?: IconName) => void;
   active?: boolean;
+  prefetchedSnapshot?: import("./state/types").SharePage | null;
 }) {
   const [filter, setFilter] = useState<ShareFilter>("all");
   const [selection, setSelection] = useState<SharesSelection>(emptySelection);
@@ -62,6 +63,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     contentRevision + revision,
     active,
     port.loadSnapshot,
+    prefetchedSnapshot,
   );
   const activeRef = useRef(active);
   activeRef.current = active;

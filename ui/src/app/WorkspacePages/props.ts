@@ -103,6 +103,7 @@ export interface WorkspacePagesProps {
 
 export interface WorkspacePagesContentState {
   props: WorkspacePagesProps;
+  prefetchedSnapshots: import("../hooks/usePagePrefetch").PrefetchedPageSnapshots;
   collectionMemberships: ReturnType<typeof import("../hooks/useCollectionMemberships").useCollectionMemberships>;
   collectionQuickAdd: ReturnType<typeof import("../hooks/useCollectionQuickAdd").useCollectionQuickAdd>;
   inFilesGroup: boolean;

@@ -26,6 +26,7 @@ Apply the latest explicit user decision, accepted plan and architecture decision
 - **ARC-03** Use narrow visibility and explicit DTOs. Keep credentials, signed URLs, absolute paths and native handles in their owning boundary. Document exceptions for an approved user action.
 - **CONS-01** Use the established local style. Rust modules and commands use `snake_case`, Rust types use `PascalCase`, and IPC DTOs use `camelCase` on the wire.
 - **CONS-02** Update command registration, window permissions, DTOs, examples, fixtures and docs together. Keep state and error meanings aligned between backend and UI.
+- **UX-01** User actions answer at once. A user action (download, upload, pause, resume, cancel, remove, retry, and any similar command) updates the interface in the same frame it is accepted: the row, button state or confirmation appears before any network call, disk scan or bulk store write finishes. The slow work continues in the background and reconciles the interface through events. A failure reconciles the interface to the authoritative state (re-read from the backend, never a stale local copy) and shows the error in the page; it never leaves the interface waiting on a spinner for work the user does not have to watch. Requests stay idempotent (request id), so a retried or duplicated action cannot double-apply. Tests prove both halves: the optimistic state is visible before the backend answers, and a backend failure reconciles it to the re-read state.
 
 ## Errors, testing and security
 

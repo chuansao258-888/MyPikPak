@@ -45,6 +45,7 @@ export interface CloudTasksPageProps {
   onNewTask: (origin: HTMLElement | null) => void;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: IconName) => void;
+  prefetchedPage?: import("./state/types").CloudPage | null;
 }
 
 export function CloudTasksPage({
@@ -60,11 +61,12 @@ export function CloudTasksPage({
   onNewTask,
   onSessionChanged,
   onPublishFeedback,
+  prefetchedPage,
 }: CloudTasksPageProps) {
   const {
     tasks, setTasks, pending, setPending, nextCursor, status, append, error,
     notice, setNotice, handleFailure, loadFirst, loadMore,
-  } = useCloudTasks({ sessionId, port, snapshot, refreshToken, onSessionChanged });
+  } = useCloudTasks({ sessionId, port, snapshot, refreshToken, onSessionChanged, initialPage: prefetchedPage });
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
   const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);

@@ -69,6 +69,7 @@ impl TransferStore for UploadStore {
         fn clear_segments(&self, id: &TransferId) -> ();
         fn load_account(&self, account: &str) -> Vec<TransferTask>;
         fn save_task_state(&self, id: &TransferId, state: TransferState, error: Option<&str>, bytes: Option<u64>) -> ();
+        fn save_task_states(&self, rows: &[(TransferId, TransferState, Option<&str>, Option<u64>)]) -> ();
         fn checkpoint_progress(&self, id: &TransferId, bytes: u64) -> ();
         fn record_staging(&self, id: &TransferId, file: &StagingFile) -> ();
         fn record_commit_intent(&self, id: &TransferId, intent: &CommitIntent) -> ();

@@ -19,6 +19,7 @@ export interface UseCloudTasksArgs {
   snapshot: CloudSnapshot | null;
   refreshToken: number;
   onSessionChanged: (error: CloudPortError, expectedSessionId: string) => void;
+  initialPage?: CloudPage | null;
 }
 
 export function useCloudTasks({
@@ -27,13 +28,14 @@ export function useCloudTasks({
   snapshot,
   refreshToken,
   onSessionChanged,
+  initialPage,
 }: UseCloudTasksArgs) {
-  const [tasks, setTasks] = useState<CloudTask[]>([]);
-  const [pending, setPending] = useState<PendingSubmission[]>([]);
-  const [status, setStatus] = useState<LoadStatus>("hydrating");
+  const [tasks, setTasks] = useState<CloudTask[]>(() => initialPage?.tasks ?? []);
+  const [pending, setPending] = useState<PendingSubmission[]>(() => initialPage?.pending ?? []);
+  const [status, setStatus] = useState<LoadStatus>(initialPage ? "ready" : "hydrating");
   const [error, setError] = useState<CloudPortError | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "warning" | "error"; message: string } | null>(null);
-  const hydratedSession = useRef<string | null>(null);
+  const hydratedSession = useRef<string | null>(initialPage ? sessionId : null);
   const tasksRef = useRef<CloudTask[]>([]);
   tasksRef.current = tasks;
   const prevActive = useRef<string[]>([]);
@@ -82,6 +84,11 @@ export function useCloudTasks({
   useEffect(() => {
     let cancelled = false;
     const boot = async () => {
+      if (initialPage && hydratedSession.current === sessionId) {
+        hydrate(initialPage.nextCursor);
+        await loadFirst(true);
+        return;
+      }
       if (hydratedSession.current !== sessionId && port.loadSnapshot) {
         let snapshot: CloudPage | null = null;
         try {
@@ -110,7 +117,7 @@ export function useCloudTasks({
       cancelled = true;
       invalidate();
     };
-  }, [loadFirst, refreshToken, sessionId, port, hydrate, invalidate]);
+  }, [loadFirst, refreshToken, sessionId, port, hydrate, invalidate, initialPage]);
 
   const loadMore = useCallback(async () => {
     await loadMorePage(

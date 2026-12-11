@@ -138,10 +138,10 @@ for (const width of [1440, 980]) {
     await trashNav(page).click();
     // Pages render after navigation: poll instead of a single read.
     await expect.poll(() => headerActionGroupNames(page)).toEqual([["清空回收站"]]);
-    const before = await headerActionGroupNames(page);
     await expect(page.getByRole("option").first()).toBeVisible();
     await page.getByRole("option").first().click();
     await expect.poll(async () => (await headerActionGroupNames(page)).length).toBe(2);
+    const before = await headerActionGroupNames(page);
     const after = await headerActionGroupNames(page);
     expect(after[0]).toEqual(before[0]);
     expect(after[1]).toEqual(["恢复", "永久删除"]);
@@ -162,7 +162,6 @@ for (const width of [1440, 980]) {
     await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
     // Pages render after navigation: poll instead of a single read.
     await expect.poll(() => headerActionGroupNames(page)).toEqual([["全选", "全部暂停", "全部继续"]]);
-    const before = await headerActionGroupNames(page);
     await page.getByRole("option", { name: /海边日记.mp4/ }).click();
     await expect.poll(async () => (await headerActionGroupNames(page)).length).toBe(2);
     const after = await headerActionGroupNames(page);

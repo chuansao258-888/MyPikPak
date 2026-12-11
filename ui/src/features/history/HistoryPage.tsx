@@ -45,6 +45,7 @@ export interface HistoryPageProps {
   onOpenContainingFolder?: (entry: HistoryEntry) => void;
   onSessionChanged?: (error: HistoryPortError, expectedSessionId: string) => void;
   onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+  prefetchedSnapshot?: import("./state/types").HistoryListResult | null;
 }
 
 const FILTER_OPTIONS: { value: HistoryFilter; label: string }[] = [
@@ -76,6 +77,7 @@ export function HistoryPage({
   onOpenContainingFolder,
   onSessionChanged,
   onPublishFeedback,
+  prefetchedSnapshot,
 }: HistoryPageProps) {
   const {
     entries,
@@ -104,6 +106,7 @@ export function HistoryPage({
     reloadToken,
     onSessionChanged,
     onPublishFeedback,
+    initialSnapshot: prefetchedSnapshot,
   });
   const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({
     sessionId,

@@ -211,6 +211,10 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
       if (!canDownload) {
         throw { code: "unsupported_capability", messageKey: "ipc.unsupported_capability", retry: "none" };
       }
+      // UX-01 acceptance: the enqueue fails after the optimistic row is shown, so it settles to 「未加入」.
+      if (options.scenario === "transfer-enqueue-fail") {
+        throw { code: "storage_failed", messageKey: "transfer.storage_failed", retry: "manual" };
+      }
       const key = `${entryIds.join(",")}|${destinationGrant}`;
       const replay = replays.get(requestId);
       if (replay) {
