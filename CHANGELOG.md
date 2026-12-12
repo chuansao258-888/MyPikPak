@@ -6,6 +6,29 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+First stable release of the 0.9 line; it includes everything in 0.9.0-beta.1.
+
+### Added
+
+- **Transfer speed.** Every running download shows its own speed at the right end of its status line, and the total speed of the current queue (download or upload) appears next to 「未完成 / 已完成」 while something is running.
+
+### Changed
+
+- **Newest transfers on top.** New tasks appear at the top of the Transfers list instead of the bottom; the completed list is ordered by completion time, newest first. Progress updates never move a row.
+- Pause all on a large queue updates the rows in one pass (2,500 tasks: about 12 ms instead of 620 ms).
+
+### Fixed
+
+- **Images without a server thumbnail show their picture.** When PikPak has no thumbnail for an image of 4 MiB or less (for example a work cover), the app reads the original once and caches it, so grids, covers and search no longer fall back to a folder icon. Videos and larger files are never downloaded for this.
+- The 「已加入下载队列」 toast no longer flashes twice when a download is accepted.
+- Deleting a 「未加入」 download no longer adds it back if the server accepts it late.
+- Play history: clearing or deleting records is no longer undone by a reload that was already in flight, and a failed confirming read keeps the result; resuming uses the newest record of a file; filtered views fill short pages and keep the saved filter.
+- Trash keeps its last list when the network fails, and My shares filters no longer show the 「全部」 list.
+- Opening one folder no longer waits for a slow refresh of another folder.
+- Opening a menu while another one is closing no longer loses keyboard focus, so Escape closes it.
+
 ## [0.9.0-beta.1] - 2026-12-12
 
 ### Added
