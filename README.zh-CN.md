@@ -16,7 +16,7 @@
 
 > MyPikPak 是第三方开源客户端，与 PikPak 官方没有关联。
 >
-> **仍在早期开发中。** MyPikPak 目前处于早期开发阶段，可能存在 bug，遇到问题欢迎在 [Issues](https://github.com/chuansao258-888/MyPikPak/issues) 反馈。
+> **仍在早期开发中。** MyPikPak 目前处于早期开发阶段，可能存在 bug。
 
 ## 合集：在云盘之上建你自己的片库
 
