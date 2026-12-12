@@ -1,61 +1,81 @@
 # MyPikPak Engineering Standards
 
-This is the shared standard for the Rust desktop rewrite. The target stack is a Rust core, a Tauri host and a TypeScript web interface. The repository is currently in design. Build and test commands become authoritative when the workspace manifests and CI implement them.
+Shared, tracked standard for the Rust rewrite (Rust core, Tauri host, TypeScript UI). It applies to every plan, implementation, review and review fix.
 
-Apply the latest explicit user decision, accepted plan and architecture decisions, this standard, and local conventions in that order. Cite applicable rule IDs in plans, implementation evidence, reviews, and bounded review fixes. Record the scope, reason, risk and verification of any exception.
+## Scope and precedence
 
-## Clean code and logic
+- Product: unofficial Windows client for PikPak (local-first drive index, transfers, collections, viewer, player); see `README.md`. Languages: Rust 2024 (`crates/*`, `tools/api-probe`), TypeScript/React (`ui/`), SQL migrations (`crates/storage-sqlite/migrations/`), PowerShell (`scripts/`, `tools/`), Markdown/JSON/TSV (`docs/`, `specs/`, `DESIGN.md`, `CHANGELOG*.md`).
+- Validation commands live in `AGENTS.md` → Commands. There is no CI, so nothing runs them automatically. `AGENTS.md` and `docs/` are local and Git-ignored; read them from the main working copy.
+- Precedence: latest explicit user decision → accepted plan and architecture decisions → this standard → local conventions. Plans cite the applicable rule IDs in an Architecture Contract, implementations give conformance evidence, reviews cite violated IDs, and any exception records scope, reason, risk and verification.
+- All families apply to every change; `DOC-02`–`DOC-08` govern this repository's documentation system.
 
-- **CLEAN-01** Keep the main flow readable with named guard clauses and explicit failure branches. Review nesting and indirect dispatch where they obscure behavior.
-- **CLEAN-02** Keep each unit cohesive and related rules near their state. Split on responsibility or an actual boundary.
-- **CLEAN-03** Use domain names consistently in commands, types, tables, tests and logs. Name predicates and units clearly.
-- **CLEAN-04** Comments explain invariants, protocol exceptions and design reasons. Update them with behavior changes.
-- **CLEAN-05** Make validation, normalization, unit conversion and redaction explicit. Preserve nullability and field meaning across boundaries.
-- **CLEAN-06** Use size and complexity as review signals. Keep complicated behavior only when a concrete need and tests justify it.
-- **LOGIC-01** Assign each important mutable state and business rule an authoritative owner. Remove superseded authorities.
-- **LOGIC-02** Distinguish legal empty, rejection, invalid input, dependency failure, timeout, cancellation, conflict and deliberate fallback.
-- **LOGIC-03** Specify ordering and commit boundaries. Account or attempt changes must fence stale mutations. Define recovery where external and local commits can diverge.
+## Code and logic
 
-## Simplicity, architecture and consistency
+| ID | Rule |
+|---|---|
+| CLEAN-01 | Readable main flow: named guard clauses, explicit failure branches; question nesting or indirection that hides behaviour. |
+| CLEAN-02 | Cohesive units; rules live next to their state; split on responsibility or a real boundary. |
+| CLEAN-03 | One domain name per concept across commands, types, tables, tests and logs; name predicates and units clearly. |
+| CLEAN-04 | Comments explain invariants, protocol exceptions and design reasons, and change with the behaviour. |
+| CLEAN-05 | Validation, normalization, unit conversion and redaction are explicit; nullability and field meaning survive boundaries. |
+| CLEAN-06 | Size and complexity are review signals; keep complexity only with a concrete need and tests. |
+| LOGIC-01 | Each important mutable state and business rule has one authoritative owner; remove superseded ones. |
+| LOGIC-02 | Distinguish legal empty, rejection, invalid input, dependency failure, timeout, cancellation, conflict and deliberate fallback. |
+| LOGIC-03 | Specify ordering and commit boundaries; account or attempt changes fence stale mutations; define recovery when external and local commits diverge. |
 
-- **SIMP-01** Make the smallest complete change inside the reviewed scope. Remove obsolete code introduced or replaced by that change.
-- **SIMP-02** Add a parameter, retry, cache, fallback or abstraction only for a current requirement, real trigger and focused test. State why a direct approach is insufficient.
-- **SIMP-03** Keep dependencies explicit. Avoid global mutable service locators, generic dispatch and generic containers that mix business ownership.
-- **ARC-01** Organize code by capability and change reason.
-- **ARC-02** The core stays independent of the Tauri runtime. The desktop shell composes core modules and platform integrations. Capability modules interact using explicit types and use cases. Provider wire shapes, SQL representation and FFI stay at their boundaries.
-- **ARC-03** Use narrow visibility and explicit DTOs. Keep credentials, signed URLs, absolute paths and native handles in their owning boundary. Document exceptions for an approved user action.
-- **CONS-01** Use the established local style. Rust modules and commands use `snake_case`, Rust types use `PascalCase`, and IPC DTOs use `camelCase` on the wire.
-- **CONS-02** Update command registration, window permissions, DTOs, examples, fixtures and docs together. Keep state and error meanings aligned between backend and UI.
-- **UX-01** User actions answer at once. A user action (download, upload, pause, resume, cancel, remove, retry, and any similar command) updates the interface in the same frame it is accepted: the row, button state or confirmation appears before any network call, disk scan or bulk store write finishes. The slow work continues in the background and reconciles the interface through events. A failure reconciles the interface to the authoritative state (re-read from the backend, never a stale local copy) and shows the error in the page; it never leaves the interface waiting on a spinner for work the user does not have to watch. Requests stay idempotent (request id), so a retried or duplicated action cannot double-apply. Tests prove both halves: the optimistic state is visible before the backend answers, and a backend failure reconciles it to the re-read state.
+## Simplicity, architecture, consistency, UX
 
-## Errors, testing and security
+| ID | Rule |
+|---|---|
+| SIMP-01 | Smallest complete change in the reviewed scope; remove code it obsoletes. |
+| SIMP-02 | Add a parameter, retry, cache, fallback or abstraction only for a current requirement with a real trigger and a test; say why the direct way is not enough. |
+| SIMP-03 | Explicit dependencies; no global mutable service locators or generic containers mixing business ownership. |
+| ARC-01 | Organize code by capability and change reason. |
+| ARC-02 | Core is independent of Tauri; the desktop shell composes core and platform integrations; provider wire shapes, SQL and FFI stay at their boundaries. |
+| ARC-03 | Narrow visibility and explicit DTOs; credentials, signed URLs, absolute paths and native handles stay in their owning boundary. |
+| CONS-01 | Local style: Rust `snake_case` modules/commands and `PascalCase` types; IPC DTOs `camelCase` on the wire. |
+| CONS-02 | Change command registration, window permissions, DTOs, examples, fixtures and docs together; keep state and error meanings aligned between backend and UI. |
+| UX-01 | A user action updates the UI in the frame it is accepted (row, button state or confirmation) before any network, disk scan or bulk write finishes; the slow work reconciles through events. A failure reconciles to the re-read authoritative state and shows the error in the page. Requests are idempotent (request id). Tests prove the optimistic state before the backend answers and the reconciliation after a failure. |
+| UX-02 | `DESIGN.md` is the UI/UX standard for every visible change: cite its rules (including the cross-page CONS-R rules) in plans and reviews, verify affected states and recovery paths with screenshot acceptance, and record shared design decisions there. |
 
-- **ERR-01** Validate input and scope at ingress before side effects. Return a stable, meaningful error code and redacted context.
-- **ERR-02** Preserve timeout, cancellation and dependency failures in outcomes. Never equate success of one step with completion of a subsequent side effect.
-- **ERR-03** Bound retries and polling. Separate transient failure, permission restriction and unknown outcome. Require reconciliation before replaying uncertain writes.
-- **TEST-01** Verify observable behavior, ordering, payloads and state transitions. Keep default tests deterministic using local fixtures, fake clocks and explicit transport seams.
-- **TEST-02** Test relevant negative, boundary and concurrent cases. Regressions need assertions that fail on the original behavior.
-- **TEST-03** Verify from targeted to full suite, then check runtime and build when applicable. Report which checks actually ran. A real provider run requires a separate evidence record.
-- **SEC-01** Grant least privilege and check resource ownership. Keep live credentials, device IDs, presigned links, private paths, and raw account/provider data out of fixtures, logs and Git.
-- **OBS-01** Record stable outcome codes, durations, counts and safe operation IDs where needed to diagnose failures. Keep diagnostic output bounded and redacted.
+## Errors, tests, security, observability
 
-## Documentation and verification evidence
+| ID | Rule |
+|---|---|
+| ERR-01 | Validate input and scope at ingress before side effects; return a stable error code with redacted context. |
+| ERR-02 | Keep timeout, cancellation and dependency failures in outcomes; one step's success never implies a later side effect. |
+| ERR-03 | Bound retries and polling; separate transient failure, permission restriction and unknown outcome; reconcile before replaying uncertain writes. |
+| TEST-01 | Test observable behaviour, ordering, payloads and state transitions; default tests are deterministic (local fixtures, fake clocks, transport seams). |
+| TEST-02 | Cover negative, boundary and concurrent cases; a regression test fails on the original behaviour. |
+| TEST-03 | Verify targeted → full → runtime/build as applicable; report which checks actually ran; a real provider run needs its own evidence record. |
+| SEC-01 | Least privilege and ownership checks; no live credentials, device ids, presigned links, private paths or raw account/provider data in fixtures, logs or Git. |
+| OBS-01 | Record stable outcome codes, durations, counts and safe operation ids where diagnosis needs them; keep output bounded and redacted. |
 
-- **DOC-01** Update applicable schema, architecture and workflow docs alongside behavior. Keep English and Chinese public README files paired. Keep tracked replay inputs in `specs/` or the test locations used by CI.
-- **DOC-02** One home per rule: behaviour rules live in the module contract (`docs/architecture/modules/**`) or interface spec (`specs/`); plans and reviews link to rule IDs instead of restating them. Rule IDs are never renumbered or reused; changes record date, reason and source; review-round rulings are folded into the owning contract before implementation.
-- **DOC-03** Typed documents in a predictable layout with an index per folder (`docs/README.md`): plans (temporary), architecture/contracts (current truth), specs (interfaces), archive. Run logs, prompts, screenshots and transcripts stay in `.local/`, not `docs/`.
-- **DOC-04** Every plan and contract starts with a dated status line (PLANNED, IN REVIEW, IMPLEMENTED (commit), VERIFIED-LIVE (evidence), DONE, CANCELLED, ARCHIVED). Every ruling records date, decider, the user's words when the user decided, and evidence by `path:line` or measurement.
-- **DOC-05** Lead with the current state; rules as tables (ID, MUST, test); about 600 lines per document at most; cite code by `path:line`; no logs or secrets; every relative link resolves.
-- **DOC-06** Archive, never silently delete: move outdated or finished documents to `docs/archive/` with an index row (date, reason, successor) and repoint inbound links; review the tree at each release.
-- **CHANGE-01** Remove superseded configuration and dead paths. Preserve unrelated user files and changes.
-- **CHANGE-02** Inspect branch and status before editing. Stage only reviewed files for accepted checkpoints. Keep reviews and fixes on the feature branch.
-- **EVID-01** Review decisions cite concrete code, tests or runtime results. Label design, captured behavior, synthetic fixtures and live verification clearly.
+## Documentation, change and evidence
 
-## Stack-specific profile
+| ID | Rule |
+|---|---|
+| DOC-01 | Update schema, architecture and workflow docs with behaviour; keep English/Chinese README pairs; tracked replay inputs live in `specs/` or test folders. |
+| DOC-02 | One home per rule: behaviour rules in the module contract (`docs/architecture/modules/**`) or interface spec (`specs/`); others link by ID. IDs are never renumbered or reused; changes record date, reason and source; review rulings are folded into the owning contract before implementation. |
+| DOC-03 | Typed layout with an index per folder (`docs/README.md`): plans (temporary), architecture/contracts (current truth), specs, archive. Logs, prompts, screenshots and transcripts stay in `.local/`. |
+| DOC-04 | Plans and contracts start with a dated status line (PLANNED, IN REVIEW, IMPLEMENTED (commit), VERIFIED-LIVE (evidence), DONE, CANCELLED, ARCHIVED). Rulings record date, decider, the user's words when the user decided, and `path:line` or measured evidence. |
+| DOC-05 | Current state first; rules as tables (ID, MUST, test); about 600 lines per document at most; cite code by `path:line`; no logs or secrets; relative links resolve. |
+| DOC-06 | Archive, never silently delete: move outdated documents to `docs/archive/` with an index row (date, reason, successor) and repoint links; review the tree each release. |
+| DOC-07 | A product-facing repository keeps `docs/prd.md` (G-, M-, FR-, NFR-, SR-, UR-), `docs/tech-spec.md` (ADR-, API-, TH-) and `docs/test-report.md` (TC-, BUG-); every P0 requirement and metric traces to design, test and measured result; unrun tests read `NOT RUN`, unmeasured values `TBD`. Status 2026-12-12: none exists; creating them is a product decision. |
+| DOC-08 | Load the fewest documents sufficient for the task: `AGENTS.md`, this standard, `docs/README.md`, then only the contracts, specs and plans the task touches; `docs/archive/` only for historical evidence. Every document states owner and scope. |
+| CHANGE-01 | Remove superseded configuration and dead paths; preserve unrelated user files and changes. |
+| CHANGE-02 | Inspect branch and status before editing; stage only reviewed files for accepted checkpoints; keep reviews and fixes on the feature branch. |
+| EVID-01 | Review decisions cite concrete code, tests or runtime results; label design, captured behaviour, synthetic fixtures and live verification. |
 
-- Rust uses typed enums for meaningful state and failure categories, narrow module visibility and small named boundary conversions. FFI stays in platform adapters with documented lifetimes and callback ownership. Keep blocking filesystem and native work off UI paths.
-- TypeScript uses typed IPC wrappers and runtime validation where untrusted input enters. UI derives display state from snapshots and events, with explicit cancel and resync behavior.
-- SQLite schema changes use ordered migrations. Treat local commits, filesystem operations and remote mutations as separate effects. Document crash windows and observed recovery.
-- Markdown, JSON and YAML use stable operation IDs and schema versions. Keep examples synthetic and refer to exact allowed paths and command names.
+## Stack profile
 
-Before handoff, confirm rule ownership, permission scope, commit boundaries, redaction, behavior tests, and cleanup. Record evidence for the changed surfaces and check the planned commands against the actual workspace.
+- **Rust:** typed enums for state and failure categories, narrow module visibility, small named boundary conversions; FFI only in platform adapters with documented lifetimes and callback ownership; blocking filesystem and native work off UI paths. fmt and clippy run with defaults (no pinned toolchain or config).
+- **TypeScript/React** (`strict`, `noUncheckedIndexedAccess`): IPC wrappers generated from Rust DTOs; runtime validation where untrusted input enters; display state derived from snapshots and events with explicit cancel and resync. No lint config, so `tsc --noEmit` plus unit and guard tests are the static checks.
+- **SQL:** append-only, ordered, checksummed migrations (LF via `.gitattributes`); local commits, filesystem operations and remote mutations are separate effects with documented crash windows and recovery.
+- **PowerShell:** `$ErrorActionPreference = 'Stop'`, `Set-StrictMode`, `-LiteralPath`, propagate child exit codes.
+- **Python** (`ui/tests/compose_fe01.py`): local evidence helper only, never a build or release step.
+- **Markdown/JSON/TSV:** stable operation IDs and schema versions; synthetic examples; exact paths and command names.
+
+## Decision gates
+
+Before editing, answer: where the behaviour belongs and who owns its state (LOGIC-01, ARC-01); whether an authoritative rule or real abstraction already exists (DOC-02, SIMP-02); which branches, states, transactions, fallbacks and public surfaces the change adds (SIMP-01, ARC-03, CONS-02); what can be removed or done more directly (CHANGE-01); which rule IDs and tests prove it (TEST-01, EVID-01). Before handoff, confirm rule ownership, permission scope, commit boundaries, redaction, behaviour tests and cleanup.
