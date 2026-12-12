@@ -1,9 +1,11 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   Button,
   ContentHeaderTools,
   FilterChips,
   InlineNotice,
   PageHeader,
+  SelectAllButton,
   SelectionSummary,
   type CollectionViewMode,
 } from "../../../../components";
@@ -24,6 +26,7 @@ interface SearchResultsHeaderProps {
   viewMode: CollectionViewMode;
   onChannelViewMode?: (mode: CollectionViewMode) => void;
   onClearSelection: () => void;
+  onSelectAll: (ids: string[]) => void;
 }
 
 export function SearchResultsHeader({
@@ -37,7 +40,22 @@ export function SearchResultsHeader({
   viewMode,
   onChannelViewMode,
   onClearSelection,
+  onSelectAll,
 }: SearchResultsHeaderProps) {
+  // SEL-R3: scope is every loaded hit in display order (virtualised offscreen included).
+  const loadedIds = useMemo(() => state.items.map((hit) => hit.id), [state.items]);
+  // CONS-R9 (SEL-A05): the same 1120 px narrow-window rule as FilesPage.tsx:128-130.
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 1120 : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 1120px)");
+    const update = () => setIsCompactViewport(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
   const coverageLabel = state.coverage.source === "server" ? zhCN.search.coverageServer : null;
   const building = indexStatus?.phase === "building";
   const failed = indexStatus?.phase === "failed";
@@ -55,11 +73,16 @@ export function SearchResultsHeader({
         pinned
         title={zhCN.search.resultsTitle(state.keyword)}
         metaState={state.loadStatus === "loading" ? "loading" : state.loadStatus === "error" ? "failed" : "ready"}
-        rightSlot={<SelectionSummary count={state.selectedIds.length}
-          text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
-          onClear={onClearSelection} />}
+        rightSlot={<div className="mp-header-end">
+          {/* SEL-R2: 全选/取消全选 is an independent action before the trailing summary. */}
+          <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds}
+            disabled={state.items.length === 0} onChange={onSelectAll} />
+          <SelectionSummary count={state.selectedIds.length}
+            text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+            onClear={onClearSelection} />
+        </div>}
         tools={<ContentHeaderTools sortControl={onChangeSort ? (
-          <DriveSort compact={false} query={{ ...resolvedSort, filterCategory: "all" }} onChange={onChangeSort} />
+          <DriveSort compact={isCompactViewport} query={{ ...resolvedSort, filterCategory: "all" }} onChange={onChangeSort} />
         ) : undefined} viewMode={viewMode}
           labels={{
             title: zhCN.search.resultsTitle(state.keyword), breadcrumbNavLabel: zhCN.files.breadcrumbNavLabel,
@@ -90,7 +113,9 @@ export function SearchResultsHeader({
               message={zhCN.search.indexBuildingBanner(indexStatus?.indexedEntries ?? 0, indexStatus?.scannedDirectories ?? 0)}
               action={<Button variant="secondary" size="sm" onClick={onCancelRebuild}>{zhCN.search.cancelBuild}</Button>}
             />
-          ) : failed ? (
+          ) : failed && state.items.length > 0 ? (
+            // CONS-R10 (CON-P-7): with results the failure stays an InlineNotice + 「重试」;
+            // without results the canvas shows the single shared failure state instead.
             <InlineNotice
               tone="error"
               message={zhCN.search.indexFailedBanner(failedReason)}

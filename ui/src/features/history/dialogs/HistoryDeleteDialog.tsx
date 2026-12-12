@@ -33,7 +33,8 @@ export function HistoryDeleteDialog({ confirm, onCancel, onConfirm }: HistoryDel
         <Button variant="secondary" disabled={confirm.submitting} onClick={onCancel}>
           {zhCN.history.clearCancel}
         </Button>
-        <Button variant="primary" className="mp-btn-danger-solid" disabled={confirm.submitting} onClick={onConfirm}>
+        {/* CONS-R13: 删除记录 confirm is a danger-tint secondary, not solid red. */}
+        <Button variant="secondary" className="mp-btn--danger-tint" disabled={confirm.submitting} onClick={onConfirm}>
           {zhCN.history.deleteConfirm}
         </Button>
       </div>

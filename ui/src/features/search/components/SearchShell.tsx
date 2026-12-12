@@ -42,6 +42,8 @@ interface SearchShellProps {
   onContentRevision?: () => void;
   /** BRN-01: App-owned batch rename entry shared with the Files page. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
+  /** CONS-R11 (SEL-A04): the App-owned pin controller, the same instance FilesPage gets. */
+  localPins?: import("./SearchResultsPage/types").SearchResultsPageProps["localPins"];
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   now?: () => Date;
   displayModes?: DriveDisplayModesController;
@@ -85,6 +87,7 @@ export function SearchShell({
   onPublishFeedback,
   onContentRevision,
   onBatchRename,
+  localPins,
   onSessionChanged,
   now,
   displayModes,
@@ -188,6 +191,7 @@ export function SearchShell({
           now={now}
           onSessionChanged={onSessionChanged}
           onBatchRename={onBatchRename}
+          localPins={localPins}
         />
       </div>
     ) : null}

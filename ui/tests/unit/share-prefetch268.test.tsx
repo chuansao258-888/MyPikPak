@@ -63,12 +63,13 @@ describe("shares prefetch is filter-scoped (AUD-R08)", () => {
     renderPage(port, allPage());
 
     expect(await screen.findByText("永久分享.mp4")).toBeVisible();
-    expect(screen.getByRole("button", { name: `撤销分享 ${permanent.name}` })).toBeEnabled();
+    // CONS-R8 (SEL-A06): the row action verb is 取消分享.
+    expect(screen.getByRole("button", { name: `取消分享 ${permanent.name}` })).toBeEnabled();
     fireEvent.click(chip("已过期"));
     // Stale rows are dropped before the filtered read lands, so the permanent share
     // can neither be seen nor actioned under 已过期.
     expect(screen.queryByText("永久分享.mp4")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: `撤销分享 ${permanent.name}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `取消分享 ${permanent.name}` })).not.toBeInTheDocument();
 
     expect(await screen.findByText("过期分享.zip")).toBeVisible();
     expect(calls.some((call) => call.statusFilter === "expired")).toBe(true);
@@ -101,7 +102,9 @@ describe("shares prefetch is filter-scoped (AUD-R08)", () => {
     expect(await screen.findByText("永久分享.mp4")).toBeVisible();
 
     fireEvent.click(chip("已过期"));
-    expect(await screen.findByRole("button", { name: "重新读取" })).toBeVisible();
+    // CONS-R10: first-load failure without data shows the centred failure state with 重试.
+    expect(await screen.findByRole("heading", { name: "无法读取分享列表" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
     expect(screen.queryByText("永久分享.mp4")).not.toBeInTheDocument();
     expect(document.querySelector(".mp-share-tail")?.getAttribute("data-pagination-status")).toBe("initial_error");
   });
@@ -117,7 +120,7 @@ describe("shares prefetch is filter-scoped (AUD-R08)", () => {
     expect(await screen.findByText("过期分享.zip")).toBeVisible();
     await waitFor(() => expect(calls.some((call) => call.statusFilter === "expired")).toBe(true));
     expect(screen.queryByText("永久分享.mp4")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
     expect(screen.getByText("过期分享.zip")).toBeVisible();
   });
 

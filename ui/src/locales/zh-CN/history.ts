@@ -7,12 +7,12 @@ export const history = {
   gridViewLabel: "网格视图",
   listViewLabel: "列表视图",
   clearAll: "清除播放历史",
-  clearItem: "清除记录",
-  // TOP-R7: selected-rows delete (token-free confirm).
+  // CONS-R8 (CON-A-3): one verb 「删除记录」 for removing entries everywhere
+  // (row button, bar, menu, dialog confirm); 「清除播放历史」 stays page-level only.
   deleteSelected: "删除记录",
   deleteConfirmTitle: (count: number) => `删除 ${count} 条播放记录？`,
   deleteConfirmDesc: "只删除记录，不会删除文件。",
-  deleteConfirm: "确认删除",
+  deleteConfirm: "删除记录",
   deleteSuccess: (count: number) => `已删除 ${count} 条记录`,
   deleteFailedNotice: "删除播放记录失败，请重试。",
   deleteCapNotice: "一次最多删除 5000 条",
@@ -20,7 +20,10 @@ export const history = {
   replay: "重新播放",
   openContainingFolder: "打开所在文件夹",
   openFolderFailed: "无法打开所在文件夹，请重试。",
-  removeFromHistory: "从历史中移除",
+  // CONS-R8 (CON-P-5): the row button repeats the removal verb 「删除记录」.
+  removeFromHistory: "删除记录",
+  rowMenuLabel: "播放历史条目操作",
+  blankMenuLabel: "播放历史空白处操作",
   unavailableLabel: "已失效",
   groupToday: "今天",
   groupYesterday: "昨天",
@@ -30,17 +33,19 @@ export const history = {
   emptyDesc: "播放过的视频会出现在这里",
   filteredEmptyTitle: "没有符合条件的播放记录",
   filteredEmptyDesc: "切换筛选条件以查看其他播放记录。",
+  // CONS-R10: first-load failure without data shows the shared failure state.
+  loadErrorTitle: "播放历史加载失败",
   loadErrorDesc: "无法读取播放历史，请重试。",
   retryLoad: "重试",
   clearDialogTitle: "清除播放历史？",
   clearAllConfirmBody: (count: number) =>
     `将清除全部 ${count} 条播放记录。此操作会同步清除 PikPak 播放历史，不影响云盘文件。`,
+  // CON-P-5: single-item removal speaks with the 删除记录 verb (title = deleteConfirmTitle(1)).
   clearItemConfirmBody: (name: string) =>
-    `将清除「${name}」的播放记录。此操作会同步清除 PikPak 播放历史，不影响云盘文件。`,
+    `将删除「${name}」的播放记录。此操作会同步删除 PikPak 播放历史，不影响云盘文件。`,
   clearCancel: "取消",
   clearConfirm: "确认清除",
   clearSuccessAll: "已清除全部播放历史",
-  clearSuccessItem: "已清除播放记录",
   clearInvalidatedNotice: "确认状态已过期，已刷新待清除范围，请再次确认。",
   clearFailedNotice: "清除播放历史失败，请重试。",
   // AUD-R10: short-page auto fill continuation affordances.

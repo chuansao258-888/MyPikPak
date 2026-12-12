@@ -11,10 +11,10 @@ export {
   parseTransferPortError,
   parseTransferSnapshot,
   partitionByActivity,
+  replaceTransferSelection,
   selectTransferTask,
   setTransferFilter,
   settleTransfersFailure,
-  toggleSelectAllVisible,
   transferFailureMessageKey,
   visibleTransferTasks,
 } from "./state/reducer";

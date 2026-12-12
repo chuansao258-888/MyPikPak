@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DriveMenu } from "../../components/DriveMenu";
-import { useBlankContextMenu } from "../../components/useBlankClickClear";
+import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
@@ -10,11 +10,15 @@ import {
   IconButton,
   InlineNotice,
   PageHeader,
+  SelectAllButton,
   SelectionActionBar,
+  SelectionActionMenuItems,
+  SelectionCircle,
   SelectionSummary,
   type CollectionEntry,
   type SelectionAction,
 } from "../../components";
+import { handleListShortcut } from "../../components/listShortcuts";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { useThumbnails } from "../../components/useThumbnails";
 import { zhCN } from "../../locales/zh-CN";
@@ -99,6 +103,7 @@ export function HistoryPage({
     selectedIds,
     selectHistoryEntry,
     clearHistorySelection,
+    replaceHistorySelection,
     deleteConfirm,
     openDeleteConfirm,
     cancelDeleteConfirm,
@@ -231,7 +236,7 @@ export function HistoryPage({
 
   const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   useBlankContextMenu(pageRef, active, (anchor, x, y) => {
-    clearHistorySelection();
+    // CONS-R3: right-click on the blank only opens the page menu; it never changes the selection.
     setBlankContext({ anchor, x, y });
   });
 
@@ -244,22 +249,38 @@ export function HistoryPage({
     () => new Map(entries.map((entry) => [entry.entryId, entry])),
     [entries],
   );
-  const deleteGroups: SelectionAction[][] = [[{
+  // SEL-R3: the group toggle spans every loaded entry in display order, offscreen rows alike.
+  const selectableIds = useMemo(
+    () => groups.flatMap((group) => group.entries.map((entry) => entry.entryId)),
+    [groups],
+  );
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  // CONS-R4/CONS-R6: the row menu and the bar render the same descriptors, same names and order.
+  const deleteGroupsFor = (origin: HTMLElement | null): SelectionAction[][] => [[{
     id: "delete-records", icon: <Icon name="trash" size={18} />, label: zhCN.history.deleteSelected,
     tone: "danger", disabled: overDeleteCap,
-    onSelect: () => openDeleteConfirm(document.activeElement as HTMLElement),
+    onSelect: () => openDeleteConfirm(origin),
   }]];
+  const deleteGroups = deleteGroupsFor(document.activeElement as HTMLElement);
   const listRef = useRef<HTMLDivElement>(null);
+  // CON-S-1 (CONS-R3): left-click on the list blank clears the selection.
+  const handleBlankClearKey = useBlankClickClear(listRef, clearHistorySelection);
+  // CON-S-2 / CON-R-4 (CONS-R4): row right-click menu.
+  const [rowContext, setRowContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
 
   const resumeEntry = (entry: HistoryEntry) => {
     if (entry.status !== "unavailable") onPlayEntry?.(entry);
   };
 
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      clearHistorySelection();
-      return;
-    }
+    // CONS-R5: the shared keyboard contract — Ctrl/Cmd+A selects exactly the 全选 button's
+    // id set (CONS-R1); Delete opens the same confirm as the bar's 删除记录 (CONS-R6).
+    if (handleListShortcut(event, {
+      onSelectAll: () => replaceHistorySelection(selectableIds),
+      onDelete: canDeleteRecords
+        ? () => openDeleteConfirm(document.activeElement as HTMLElement)
+        : undefined,
+    })) return;
     const row = (event.target as HTMLElement).closest<HTMLElement>(".mp-history-row");
     if (!row || (event.target as HTMLElement).closest("button")) return;
     const entryId = row.dataset.entryId ?? "";
@@ -283,7 +304,10 @@ export function HistoryPage({
       const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>(".mp-history-row") ?? []);
       const next = rows[rows.indexOf(row) + (event.key === "ArrowDown" ? 1 : -1)];
       next?.focus();
+      return;
     }
+    // CONS-R3: Esc clears the selection (the shared hook skips while a menu/dialog is open).
+    handleBlankClearKey(event);
   };
 
   return (
@@ -316,6 +340,10 @@ export function HistoryPage({
         }
         rightSlot={
           <div className="mp-header-end">
+            {/* SEL-R2: the group toggle precedes the destructive actions. */}
+            <SelectAllButton ids={selectableIds} selectedIds={selectedIds}
+              onChange={replaceHistorySelection}
+              disabled={loadStatus !== "ready" || entries.length === 0} />
             {/* TOP-R2b: 清除播放历史 never hides on selection; the selection delete
                 action is appended after the page-level button. */}
             <div className="mp-header-actions">
@@ -346,7 +374,10 @@ export function HistoryPage({
         }
       />
 
-      {error ? (
+      {/* CONS-R10: a refresh failure with data already shown keeps the rows and
+          shows the inline notice; the first-load failure (no data) uses the shared
+          failure state below. */}
+      {error && entries.length > 0 ? (
         <div className="mp-history-error">
           <InlineNotice
             tone="error"
@@ -390,6 +421,15 @@ export function HistoryPage({
         />
       ) : null}
 
+      {error && entries.length === 0 ? (
+        <EmptyState
+          icon="alert"
+          title={zhCN.history.loadErrorTitle}
+          description={zhCN.history.loadErrorDesc}
+          action={<Button variant="primary" onClick={retryLoad}><Icon name="retry" size={16} /><span>{zhCN.history.retryLoad}</span></Button>}
+        />
+      ) : null}
+
       {entries.length === 0 && (loadStatus === "loading"
         || (loadStatus === "ready" && !error && hasMore && fillHalted === null)) ? (
         <EmptyState icon="clock" title={LOADING_COPY} description={zhCN.files.loadingDesc} />
@@ -402,7 +442,7 @@ export function HistoryPage({
               <h2 className="mp-history-group-title">{group.label}</h2>
               {group.entries.map((entry) => {
                 const unavailable = entry.status === "unavailable";
-                const selected = selectedIds.includes(entry.entryId);
+                const selected = selectedIdSet.has(entry.entryId);
                 const completed = !unavailable && entry.durationMs > 0 && entry.positionMs / entry.durationMs >= 0.99;
                 const percent = entry.durationMs > 0
                   ? Math.min(100, Math.round((entry.positionMs / entry.durationMs) * 100))
@@ -427,6 +467,16 @@ export function HistoryPage({
                       range: event.shiftKey,
                     })}
                     onDoubleClick={() => resumeEntry(entry)}
+                    onContextMenu={(event: React.MouseEvent<HTMLDivElement>) => {
+                      if (!canDeleteRecords) return;
+                      // CONS-R4: right-clicking an unselected row narrows the set to it;
+                      // a selected row keeps the set. The menu mirrors the bar (CONS-R6).
+                      event.preventDefault();
+                      if (!selectedIdSet.has(entry.entryId)) {
+                        selectHistoryEntry(entry.entryId, { additive: false, range: false });
+                      }
+                      setRowContext({ anchor: event.currentTarget, x: event.clientX, y: event.clientY });
+                    }}
                   >
                     <div className={`mp-history-thumb${unavailable ? " mp-history-thumb--unavailable" : ""}`}>
                       {imageUrl && !unavailable ? (
@@ -439,11 +489,10 @@ export function HistoryPage({
                           onError={() => onThumbnailError(entry.entryId, imageUrl)}
                         />
                       ) : <Icon name={entryVisual("file", entry.category).icon} size={20} />}
-                      {selected ? (
-                        <span className="mp-type-check-badge" aria-hidden="true">
-                          <Icon name="check" size={10} />
-                        </span>
-                      ) : null}
+                      {/* SEL-R1: the badge variant rides the thumb itself; the ring keeps
+                          clear of the progress track (history.css override). */}
+                      <SelectionCircle badge entryId={entry.entryId} name={entry.name}
+                        selected={selected} onSelect={selectHistoryEntry} />
                       {entry.durationMs > 0 && !unavailable ? (
                         <>
                           <span className="mp-history-thumb-duration">{formatDurationMs(entry.durationMs)}</span>
@@ -505,6 +554,19 @@ export function HistoryPage({
       ) : null}
 
       <SelectionActionBar open={showDeleteActions} groups={deleteGroups} />
+      {rowContext ? (
+        <DriveMenu className="mp-context-menu" label={zhCN.history.rowMenuLabel} anchor={rowContext.anchor}
+          dismissOnAnchorClick
+          position={{ left: Math.max(8, Math.min(rowContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(rowContext.y, window.innerHeight - 110)) }}
+          onClose={(restore) => {
+            // CONS-R5: Esc closes the menu and restores focus to the row that opened it.
+            if (restore) rowContext.anchor.focus({ preventScroll: true });
+            setRowContext(null);
+          }}>
+          <SelectionActionMenuItems groups={deleteGroupsFor(rowContext.anchor)}
+            onSelect={(action) => { setRowContext(null); action.onSelect(); }} />
+        </DriveMenu>
+      ) : null}
       <HistoryClearDialog
         confirm={confirm}
         onCancel={cancelClearConfirm}
@@ -516,7 +578,7 @@ export function HistoryPage({
         onConfirm={() => void submitDeleteConfirm()}
       />
       {blankContext ? (
-        <DriveMenu className="mp-context-menu" label="播放历史空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
+        <DriveMenu className="mp-context-menu" label={zhCN.history.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
           position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
           <button type="button" role="menuitem" onClick={() => { setBlankContext(null); retryLoad(); }}>

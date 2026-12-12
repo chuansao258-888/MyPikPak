@@ -20,9 +20,14 @@ interface Props {
   childPreviews?: ReadonlyMap<string, readonly string[]>;
   onImport?: () => void;
   selectionSummary?: ReactNode;
+  /** SEL-R2: rendered before the trailing selection summary, only on selectable views. */
+  selectAll?: ReactNode;
+  /** CONS-R9: title-row refresh; rendered as the shared 28 px IconButton like FilesPage. */
+  onRefresh?: () => void;
+  refreshLabel?: string;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary }: Props) {
+export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   const path = collectionPath(tree, activeId);
   const workOpen = Boolean(work);
@@ -50,9 +55,13 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
     </div>
     {!workOpen && <div className="mp-cinema-title"><h1 tabIndex={-1} title={title}>{title}</h1>
       <span className="mp-cinema-meta">{meta}</span>
-      {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list. */}
-      {selectionSummary}
-      {showViewToggle && <div className="mp-view-toggle mp-cinema-view-toggle mp-lit">
+      {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list.
+          SEL-R2: 全选 joins the same pushed group, before the summary; the 40px title row already fits the 36px button. */}
+      {/* CONS-R9: refresh is a title-row tool in the same centred group (tools → 全选 → summary). */}
+      {(selectAll || (onRefresh && refreshLabel)) ? <div className="mp-header-end" style={{ marginInlineStart: "auto", alignSelf: "center", display: "inline-flex", alignItems: "center", gap: 8 }}>
+        {onRefresh && refreshLabel && <IconButton size="sm" className="mp-glass mp-lit mp-press" label={refreshLabel} onClick={onRefresh}><Icon name="refresh" size={15} /></IconButton>}
+        {selectAll}{selectionSummary}</div> : selectionSummary}
+      {showViewToggle && <div className="mp-view-toggle mp-cinema-view-toggle mp-lit" style={selectAll || (onRefresh && refreshLabel) ? { marginInlineStart: 0 } : undefined}>
         <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}>海报</IconButton>
         <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}>列表</IconButton>
       </div>}

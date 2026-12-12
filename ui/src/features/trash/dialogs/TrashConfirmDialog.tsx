@@ -18,7 +18,8 @@ export function TrashConfirmDialog({ confirm, onSubmit, onClose }: TrashConfirmD
       </h2>}
       footer={<>
         <Button variant="secondary" data-dialog-cancel>{zhCN.files.cancelLabel}</Button>
-        <Button variant="secondary" onClick={onSubmit}>
+        {/* CONS-R13: 永久删除 / 清空回收站 confirm is a danger-tint secondary. */}
+        <Button variant="secondary" className="mp-btn--danger-tint" onClick={onSubmit}>
           {confirm.mode === "delete_selected" ? zhCN.trash.confirmPermanentDeleteLabel : zhCN.trash.confirmEmptyLabel}
         </Button>
       </>}

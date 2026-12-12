@@ -1,23 +1,38 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { FilterChips } from "../../components/FilterChips";
-import { BatchResultNotice, Button, Dialog, EmptyState, HeaderActionButton, Icon, InlineNotice, PageHeader, SelectionActionBar, SelectionCircle, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
+import { BatchResultNotice, Button, Dialog, EmptyState, HeaderActionButton, Icon, IconButton, InlineNotice, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
-import { useBlankContextMenu } from "../../components/useBlankClickClear";
-import { ShareTable, type ShareTableColumn } from "../../components/ShareTable";
+import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
+import { handleListShortcut } from "../../components/listShortcuts";
 import { formatByteSize, formatListTime } from "../../domain/format";
-import { IconButton } from "../../components/IconButton";
 import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { shareTexts } from "../../locales/zh-CN/shares";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
 import { useSharePages } from "./hooks/useSharePages";
-import { emptySelection, selectSharesEntry, toggleSharesAll, type SharesSelection } from "./state/selection";
+import { emptySelection, selectSharesEntry, type SharesSelection } from "./state/selection";
 import { shareStatusLabel } from "./state/shareStatus";
 import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./state/types";
 
 const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
 const statistic = (value: number | null) => value ?? "—";
+
+interface ShareColumn {
+  heading: string;
+  align: "start" | "center" | "end";
+  width?: number;
+  numeric?: boolean;
+  compactHidden?: boolean;
+}
+
+// CONS-R4: the shared blank hooks treat these selectors as list content (NON_BLANK_*);
+// the table is rendered here so every row keeps matching them without editing the hooks.
+function columnClassName(column: ShareColumn) {
+  return `mp-share-table-align--${column.align}${column.numeric ? " mp-share-table-numeric" : ""}${column.compactHidden ? " mp-share-table-col--compact-hidden" : ""}`;
+}
+
 interface Confirmation {
   records: ShareRecord[];
   token: string | null;
@@ -43,6 +58,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [revision, setRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const [rowMenu, setRowMenu] = useState<{ record: ShareRecord; anchor: HTMLElement; x: number; y: number } | null>(null);
   const [isCompactTable, setIsCompactTable] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1180 : false,
   );
@@ -55,6 +71,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     return () => mq.removeEventListener("change", update);
   }, []);
   const busy = useRef(false);
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   // AUD-R08: rows from the previous scope cannot be actioned, so drop its selection with them.
   const prevScope = useRef({ sessionId, filter });
   useLayoutEffect(() => {
@@ -114,22 +131,25 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       selectedIds: previous.selectedIds.filter((id) => !ids.has(id)),
       anchorId: previous.anchorId && ids.has(previous.anchorId) ? null : previous.anchorId,
     }));
-    setRemoved((previous) => new Set([...previous, ...succeeded.map((item) => item.entryId)]));
-    if (onPublishFeedback) onPublishFeedback("已撤销分享");
-    else setNotice("已撤销分享");
+    setRemoved((previous) => new Set([...previous, ...ids]));
+    // CONS-R8: the one verb for this action is 取消分享; the copy lives in the locale.
+    if (onPublishFeedback) onPublishFeedback(shareTexts.revokeSuccess);
+    else setNotice(shareTexts.revokeSuccess);
   };
 
-  const activateRow = useCallback((record: ShareRecord, origin: HTMLElement, modifiers: { additive: boolean; range: boolean }) => {
-    if (modifiers.additive || modifiers.range) {
-      setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, record.id, modifiers));
-      return;
-    }
+  // CONS-R2 (updated rule, table lists): the row body click only selects — plain single,
+  // Ctrl toggle, Shift range, via the same selectSharesEntry as the badges. 分享详情 opens on
+  // double-click, Enter or the name button, never on a plain click.
+  const selectRow = useCallback((record: ShareRecord, modifiers: { additive: boolean; range: boolean }) => {
+    setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, record.id, modifiers));
+  }, []);
+  const openDetails = useCallback((record: ShareRecord, origin: HTMLElement) => {
     if (port.get) setDetail({ id: record.id, origin });
-    else setSelection({ selectedIds: [record.id], anchorId: record.id });
   }, [port]);
 
-  const toggleRow = useCallback((entryId: string) => {
-    setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, entryId, { additive: true, range: false }));
+  // SEL-A03 (CONS-R2): the badge forwards its Shift state too, so icon Shift == body Shift.
+  const toggleRow = useCallback((entryId: string, modifiers: { additive: boolean; range: boolean }) => {
+    setSelection((previous) => selectSharesEntry(visibleIdsRef.current, previous, entryId, { additive: true, range: modifiers.range }));
   }, []);
 
   const issue = useCallback(async (records: ShareRecord[], reconfirm = false, origin: HTMLElement | null = null) => {
@@ -149,20 +169,43 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
 
   const revoke = async () => {
     if (!confirmation || !port.revoke || busy.current) return;
-    if (!confirmation.token) { void issue(confirmation.records, confirmation.reconfirm); return; }
+    if (!confirmation.token) { void issue(confirmation.records, confirmation.reconfirm, confirmation.origin); return; }
     busy.current = true;
     setPending(true);
     setError(null);
+    const ids = confirmation.records.map((record) => record.id);
+    const idSet = new Set(ids);
+    // UX-01 / CONS-R7 (CON-P-3): the confirmed rows disappear in the same frame the
+    // confirmation is accepted; a failure below rolls them back in-page.
+    setRemoved((previous) => new Set([...previous, ...ids]));
+    setSelection((previous) => ({
+      selectedIds: previous.selectedIds.filter((id) => !idSet.has(id)),
+      anchorId: previous.anchorId && idSet.has(previous.anchorId) ? null : previous.anchorId,
+    }));
+    // CONS-R7: the dialog closes with the rows; a failure below reopens it with the error.
+    const token = confirmation.token;
+    setConfirmation(null);
     try {
-      const { results } = await port.revoke({ expectedSessionId: sessionId, confirmationToken: confirmation.token });
-      removeSucceeded(results);
-      setConfirmation(null);
+      const { results } = await port.revoke({ expectedSessionId: sessionId, confirmationToken: token });
+      const succeeded = new Set(results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
+      const rolledBack = ids.filter((id) => !succeeded.has(id));
+      if (rolledBack.length) setRemoved((previous) => { const next = new Set(previous); rolledBack.forEach((id) => next.delete(id)); return next; });
+      if (succeeded.size) {
+        if (onPublishFeedback) onPublishFeedback(shareTexts.revokeSuccess);
+        else setNotice(shareTexts.revokeSuccess);
+      }
       setBatchError(null);
       if (results.some((item) => item.outcome !== "succeeded")) setBatch(results);
       reload();
     } catch (failure) {
       const parsed = shareError(failure, sessionId, onSessionChanged);
       const invalidated = parsed.code === "confirmation_invalidated";
+      // UX-01: rollback on failure — rows (and their selection) return, the error shows in the dialog.
+      setRemoved((previous) => { const next = new Set(previous); ids.forEach((id) => next.delete(id)); return next; });
+      setSelection((previous) => ({
+        selectedIds: [...previous.selectedIds, ...ids.filter((id) => !previous.selectedIds.includes(id))],
+        anchorId: previous.anchorId,
+      }));
       setError(parsed);
       setConfirmation({ records: confirmation.records, token: null, reconfirm: invalidated, origin: confirmation.origin });
       if (invalidated) reload();
@@ -192,11 +235,15 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   );
   const visibleIdsRef = useRef<string[]>([]);
   visibleIdsRef.current = visible.map((record) => record.id);
+  const visibleIds = useMemo(() => visible.map((record) => record.id), [visible]);
+  // SEL-R3: Set membership keeps row and action filtering O(1) per record.
+  const selectedIdSet = useMemo(() => new Set(selection.selectedIds), [selection.selectedIds]);
   const selectedRecords = useMemo(
-    () => visible.filter((record) => selection.selectedIds.includes(record.id)),
-    [visible, selection.selectedIds],
+    () => visible.filter((record) => selectedIdSet.has(record.id)),
+    [visible, selectedIdSet],
   );
   const canRevoke = Boolean(port.issueConfirmation && port.revoke);
+  const revokeBlocked = pending || !canRevoke || !selectedRecords.some((record) => record.status === "active");
 
   // SHR-UI-R6: batch copy joins one link (and its password) per line through copyLink.
   const batchCopy = async () => {
@@ -218,15 +265,19 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   };
 
   const clearSelection = () => setSelection(emptySelection);
-  const allSelected = visible.length > 0 && visibleIdsRef.current.every((id) => selection.selectedIds.includes(id));
-  const someSelected = selection.selectedIds.length > 0 && !allSelected;
+  // CONS-R1/R5: Ctrl+A resolves to exactly the same id set as the 全选 button; Delete runs
+  // the same function as the bottom-bar 取消分享 (opens the T4 confirm, CONS-R6).
+  const selectAllLoaded = useCallback(() => {
+    setSelection({ selectedIds: [...visibleIdsRef.current], anchorId: null });
+  }, []);
+  const revokeSelectionShortcut = useCallback(() => {
+    if (revokeBlocked || !selectedRecords.length) return;
+    void issue(selectedRecords);
+  }, [revokeBlocked, selectedRecords, issue]);
 
-  const columns: ShareTableColumn[] = [
-    {
-      heading: "名称", align: "start",
-      header: <SelectionCircle focusable entryId="*" name="全选" label="全选" selected={allSelected} indeterminate={someSelected}
-        onSelect={() => setSelection((previous) => toggleSharesAll(visibleIdsRef.current, previous))} />,
-    },
+  const columns: ShareColumn[] = [
+    // SEL-R2: the superseded header checkbox is gone; the group toggle lives in the header.
+    { heading: "名称", align: "start" },
     { heading: "分享时间", align: "start", width: 108, numeric: true },
     { heading: "浏览", align: "end", width: 64, numeric: true },
     { heading: "转存", align: "end", width: 64, numeric: true },
@@ -238,16 +289,41 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     { heading: "", align: "end" },
   ];
 
-  const rows = useMemo(() => visible.map((record) => {
-    const isSelected = selection.selectedIds.includes(record.id);
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, record: ShareRecord) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === " ") {
+      event.preventDefault();
+      toggleRow(record.id, { additive: true, range: false });
+    } else if (event.key === "Enter") {
+      // CONS-R5: Enter on a focused row opens 分享详情 (details, not selection).
+      event.preventDefault();
+      openDetails(record, event.currentTarget);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const index = visibleIds.indexOf(record.id);
+      const nextId = visibleIds[index + (event.key === "ArrowDown" ? 1 : -1)];
+      if (!nextId) return;
+      if (event.shiftKey) setSelection((previous) => selectSharesEntry(visibleIds, previous, nextId, { additive: false, range: true }));
+      rowRefs.current.get(nextId)?.focus({ preventScroll: false });
+    }
+  };
+
+  const rows = visible.map((record) => {
+    const isSelected = selectedIdSet.has(record.id);
     const visual = shareEntryVisual(record.name, record.fileCount, record.entryKind);
+    // SEL-R1: the badge overlays the icon tile as a sibling of the name button, so no button
+    // nests; the badge click toggles additively and the row click single-selects (CONS-R2).
     const nameCell = (
       <div className="mp-share-row-name-cell">
-        <SelectionCircle focusable entryId={record.id} name={record.name} selected={isSelected} onSelect={toggleRow} />
-        <button type="button" className="mp-share-row-name" title={record.name}>
+        <span className="mp-selection-tile">
           <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
             <Icon name={visual.icon} size={18} />
           </span>
+          <SelectionCircle badge entryId={record.id} name={record.name} selected={isSelected} onSelect={toggleRow} />
+        </span>
+        {/* CONS-R2: the name is part of the row — a single click selects like files;
+            double-click or Enter opens 分享详情. */}
+        <button type="button" className="mp-share-row-name" title={record.name} tabIndex={-1}>
           <span className="mp-file-row-name-text">
             <span className="mp-file-row-name" title={record.name}>{record.name}</span>
             {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
@@ -255,53 +331,80 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         </button>
       </div>
     ) as ReactNode;
-    return {
-      id: record.id, selected: isSelected,
-      onSelect: (event: MouseEvent<HTMLTableRowElement>) => activateRow(record, event.currentTarget, {
-        additive: event.ctrlKey || event.metaKey, range: event.shiftKey,
-      }),
-      cells: [
-        nameCell,
-        formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
-        statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
-        formatByteSize(record.sizeBytes, "file", "—"),
-        <span className="mp-share-status" data-status={record.status}>{shareStatusLabel(record)}</span>,
-        canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
-          label={`撤销分享 ${record.name}`} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>
-          <Icon name="ellipsis" size={16} />
-        </IconButton> : null,
-      ],
-    };
-  }), [visible, selection.selectedIds, canRevoke, now, activateRow, toggleRow, issue]);
+    const cells: ReactNode[] = [
+      nameCell,
+      formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
+      statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
+      formatByteSize(record.sizeBytes, "file", "—"),
+      <span className="mp-share-status" data-status={record.status}>{shareStatusLabel(record)}</span>,
+      canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
+        label={shareTexts.revokeRowAction(record.name)} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>
+        <Icon name="ellipsis" size={16} />
+      </IconButton> : null,
+    ];
+    return (
+      // CON-R-1 (CONS-R5): rows are focusable and carry the selection state for AT, like
+      // FileRow/TaskRow. The tabIndex also marks the row as list content for the shared
+      // blank hooks, so a click/right-click on any cell never counts as blank (SEL-A02).
+      <tr key={record.id} data-selected={isSelected} aria-selected={isSelected} tabIndex={0}
+        ref={(el) => { if (el) rowRefs.current.set(record.id, el); else rowRefs.current.delete(record.id); }}
+        onClick={(event: MouseEvent<HTMLTableRowElement>) => selectRow(record, {
+          additive: event.ctrlKey || event.metaKey, range: event.shiftKey,
+        })}
+        // CONS-R2: double-click opens 分享详情; the two plain clicks already left the
+        // selection on this row (single-select is idempotent).
+        onDoubleClick={(event: MouseEvent<HTMLTableRowElement>) => openDetails(record, event.currentTarget)}
+        onMouseDown={(event) => { if (event.shiftKey) event.preventDefault(); }}
+        onContextMenu={(event: MouseEvent<HTMLTableRowElement>) => {
+          // CONS-R4: any cell right-click is a row right-click. A selected row keeps the
+          // bulk set; an unselected row collapses the selection to itself.
+          event.preventDefault();
+          if (!selectedIdSet.has(record.id)) setSelection({ selectedIds: [record.id], anchorId: record.id });
+          setRowMenu({ record, anchor: event.currentTarget, x: event.clientX, y: event.clientY });
+        }}
+        onKeyDown={(event) => handleRowKeyDown(event, record)}>
+        {cells.map((cell, index) => <td key={columns[index]!.heading || "actions"} className={columnClassName(columns[index]!)}>{cell}</td>)}
+      </tr>
+    );
+  });
 
   const selectionGroups: readonly (readonly SelectionAction[])[] = [
     [{ id: "copy-links", icon: <Icon name="copy" />, label: "复制链接", onSelect: () => void batchCopy(), disabled: pending || !port.get }],
-    [{ id: "revoke-shares", icon: <Icon name="unlink" />, label: "取消分享", tone: "danger", onSelect: () => void issue(selectedRecords), disabled: pending || !canRevoke || !selectedRecords.some((record) => record.status === "active") }],
+    [{ id: "revoke-shares", icon: <Icon name="unlink" />, label: shareTexts.revokeAction, tone: "danger", onSelect: () => void issue(selectedRecords), disabled: revokeBlocked }],
   ];
 
   const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
+  // CONS-R3: blank left-click and Esc clear the selection; blank right-click only gives the
+  // page menu (rows are excluded as list content via their tabIndex, so this never fires on them).
+  const handleClearKey = useBlankClickClear(page, clearSelection);
   useBlankContextMenu(page, active, (anchor, x, y) => {
     clearSelection();
     setBlankContext({ anchor, x, y });
   });
+  const clampMenuPosition = (x: number, y: number, width: number, height: number) => ({
+    left: Math.max(8, Math.min(x, window.innerWidth - width)),
+    top: Math.max(8, Math.min(y, window.innerHeight - height)),
+  });
 
-  return <div className="mp-shares-page mp-page" ref={page}>
+  return <div className="mp-shares-page mp-page" ref={page} onKeyDown={handleClearKey}>
     <PageHeader className="mp-share-page-header" title="我的分享"
-      controls={<IconButton size="md" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
+      controls={<IconButton size="sm" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" size={15} />
       </IconButton>}
       // TOP-R1: tools → actions → summary, the summary last (DESIGN-PREF-44).
       rightSlot={<div className="mp-header-end">
+        {/* SEL-R2: the group toggle sits before the destructive actions and the summary. */}
+        <SelectAllButton ids={visibleIds} selectedIds={selection.selectedIds}
+          onChange={(ids) => setSelection({ selectedIds: [...ids], anchorId: null })}
+          disabled={visibleIds.length === 0} />
         {selection.selectedIds.length > 0 ? <div className="mp-header-actions">
           <HeaderActionButton disabled={pending || !port.get} onClick={() => void batchCopy()}>
             <Icon name="copy" size={14} />
             <span>复制链接</span>
           </HeaderActionButton>
-          <HeaderActionButton tone="danger"
-            disabled={pending || !canRevoke || !selectedRecords.some((record) => record.status === "active")}
-            onClick={() => void issue(selectedRecords)}>
+          <HeaderActionButton tone="danger" disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>
             <Icon name="unlink" size={14} />
-            <span>取消分享</span>
+            <span>{shareTexts.revokeAction}</span>
           </HeaderActionButton>
         </div> : null}
         <SelectionSummary count={selection.selectedIds.length} text={zhCN.files.selectionCountText(selection.selectedIds.length)}
@@ -315,16 +418,35 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       </button>)}
     </FilterChips>
     {load.status === "loading" ? <p role="status">正在读取分享…</p> : null}
-    {load.page ? <ShareTable columns={columns} rows={rows} /> : null}
-    {load.status === "ready" && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}
+    {/* CONS-R10: a first-load failure without data is the shared centred failure state with 重试. */}
+    {!load.page && load.status === "initial_error" ? <EmptyState icon="share" title={shareTexts.loadFailedTitle}
+      description={resolveMessage(load.error?.messageKey ?? "share.load_failed")}
+      action={<Button variant="primary" onClick={reload}><Icon name="retry" size={16} /><span>{shareTexts.retryAction}</span></Button>} /> : null}
+    {load.page ? <div className="mp-share-table-wrap" onKeyDown={(event) => {
+      if (handleListShortcut(event, { onSelectAll: selectAllLoaded, onDelete: revokeSelectionShortcut })) return;
+      handleClearKey(event);
+    }}>
+      <table className="mp-share-table" aria-label="分享列表">
+        <colgroup>
+          {columns.map((column) => <col key={column.heading} className={column.compactHidden ? "mp-share-table-col--compact-hidden" : undefined} style={column.width ? { width: column.width } : undefined} />)}
+        </colgroup>
+        <thead><tr>{columns.map((column) => <th key={column.heading} scope="col" className={columnClassName(column)}>
+          {column.heading || <span className="mp-sr-only">操作</span>}
+        </th>)}</tr></thead>
+        <tbody>{rows}</tbody>
+      </table>
+    </div> : null}
+    {load.status === "ready" && !load.error && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}
     <div ref={tail} data-pagination-status={load.status} className="mp-share-tail">
       {load.status === "appending" && load.page?.nextCursor ? <p role="status">正在加载更多…</p> : null}
       {load.status === "duplicate" ? <InlineNotice tone="warning" message="已停止加载重复的分享分页。" /> : null}
-      {load.error ? <InlineNotice tone="error" message={resolveMessage(load.error.messageKey)} action={
-        load.status === "reload" || ((load.status === "initial_error" || load.status === "refresh_error") && load.error.retry === "manual")
-          ? <Button variant="secondary" onClick={reload}>重新读取</Button>
+      {load.error && load.page ? <InlineNotice tone="error" message={resolveMessage(load.error.messageKey)} action={
+        // CONS-R10: with data already shown, the failure keeps the inline notice; the retry
+        // button label is the shared 重试 (CONS-R8).
+        (load.status === "reload" || load.status === "refresh_error" || (load.status === "initial_error" && load.error.retry === "manual"))
+          ? <Button variant="secondary" onClick={reload}>{shareTexts.retryAction}</Button>
           : load.status === "append_error" && load.error.retry === "manual"
-            ? <Button variant="secondary" onClick={() => void fetch(load.page?.nextCursor ?? null)}>重试加载更多</Button>
+            ? <Button variant="secondary" onClick={() => void fetch(load.page?.nextCursor ?? null)}>{shareTexts.retryAction}</Button>
             : undefined
       } /> : null}
       {load.status === "ready" && load.page?.nextCursor ? (
@@ -341,16 +463,18 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     {confirmation ? <Dialog open closeDisabled={pending} onClose={() => setConfirmation(null)}
       className="mp-share-dialog mp-share-revoke mp-dialog-panel--alert" labelledBy="mp-share-revoke-title"
       originElement={confirmation.origin}>
-      <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">{confirmation.records.length > 1 ? "撤销这些分享？" : "撤销这个分享？"}</h2></header>
+      {/* CONS-R8: title names the object and the count; the confirm button repeats the one
+          verb 取消分享; the dismiss button uses 保留 so closing never shares the action word. */}
+      <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">{shareTexts.revokeConfirmTitle(confirmation.records.length)}</h2></header>
       <div className="mp-dialog-body">
-        <p className="mp-dialog-desc">撤销后原链接失效；源文件不受影响。</p>
+        <p className="mp-dialog-desc">{shareTexts.revokeConfirmBody}</p>
         <ul>{confirmation.records.map((record) => <li key={record.id}>{record.name}</li>)}</ul>
         {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
       </div>
       <footer className="mp-dialog-footer">
-        <Button variant="secondary" data-dialog-cancel disabled={pending}>取消</Button>
-        <Button variant="secondary" disabled={pending}
-          onClick={() => void revoke()}>{confirmation.token ? "确认撤销" : confirmation.reconfirm ? "重新确认" : "重试确认"}</Button>
+        <Button variant="secondary" data-dialog-cancel disabled={pending}>{shareTexts.keepAction}</Button>
+        {/* CONS-R13: the T4 confirm is the shared danger-tint secondary (light red), rightmost; 保留 stays plain. */}
+        <Button variant="secondary" className="mp-btn--danger-tint" disabled={pending} onClick={() => void revoke()}>{shareTexts.revokeAction}</Button>
       </footer>
     </Dialog> : null}
     {notice ? <Toast message={notice} onDone={() => setNotice(null)} /> : null}
@@ -360,9 +484,26 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       reconcileLabel={zhCN.files.reconcileLabel} closeLabel="关闭" onClose={() => { setBatch([]); setBatchError(null); }}
       onReconcile={receipt && !pending ? () => void reconcile() : undefined} /> : null}
     <ShareFeedback error={batchError} onReload={() => { reload(); setBatchError(null); setBatch([]); }} />
+    {rowMenu ? (
+      // CONS-R4/R6: the row menu reuses the bottom-bar descriptors (same names, same order,
+      // same functions; 取消分享 stays permission-filtered like the bar button).
+      <DriveMenu className="mp-context-menu" label="分享操作" anchor={rowMenu.anchor} dismissOnAnchorClick
+        position={clampMenuPosition(rowMenu.x, rowMenu.y, 223, 96)}
+        onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
+        <SelectionActionMenuItems groups={selectionGroups} onSelect={(action) => {
+          const anchor = rowMenu.anchor;
+          // The contextmenu handler already narrowed the selection when the row was unselected,
+          // so the menu always acts on the same set the header/bottom bar shows.
+          const targets = selectedIdSet.has(rowMenu.record.id) ? selectedRecords : [rowMenu.record];
+          setRowMenu(null);
+          if (action.id === "copy-links") void batchCopy();
+          else void issue(targets, false, anchor);
+        }} />
+      </DriveMenu>
+    ) : null}
     {blankContext ? (
       <DriveMenu className="mp-context-menu" label="分享空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
-        position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 80)) }}
+        position={clampMenuPosition(blankContext.x, blankContext.y, 223, 80)}
         onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
         <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void refresh(); }}>
           <Icon name="refresh" size={16} />刷新

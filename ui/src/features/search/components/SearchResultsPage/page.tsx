@@ -67,6 +67,7 @@ export function SearchResultsPage({
   now = systemNow,
   onSessionChanged,
   onBatchRename,
+  localPins,
 }: SearchResultsPageProps) {
   const [state, setState] = useState(() => createSearchState(sessionId));
   const stateRef = useRef(state);
@@ -191,7 +192,8 @@ export function SearchResultsPage({
     return state.items.map((hit) => {
       const cached = cache.entries.get(hit);
       const previewChildren = hit.kind === "folder" ? folderPreviews.get(hit.id) : undefined;
-      if (cached && cached.previewChildren === previewChildren) return cached;
+      const pinned = localPins?.pinnedIds.has(hit.id);
+      if (cached && cached.previewChildren === previewChildren && cached.pinned === pinned) return cached;
       const asDriveEntry: DriveEntry = {
         id: hit.id, name: hit.name, kind: hit.kind, category: hit.category,
         sizeBytes: hit.sizeBytes, modifiedAt: hit.modifiedAt, starred: hit.starred,
@@ -201,11 +203,13 @@ export function SearchResultsPage({
         previewChildren,
         secondaryLabel: hit.locationLabel,
         highlight: highlightSegments(hit.name, hit.matchedRanges),
+        // CONS-R11 (SEL-A04): same pinned badge as FilesPage (FilesPage.tsx:261-268).
+        pinned,
       };
       cache.entries.set(hit, entry);
       return entry;
     });
-  }, [state.items, state.epoch, now, folderPreviews]);
+  }, [state.items, state.epoch, now, folderPreviews, localPins?.pinnedIds]);
   const selectedEntries = useMemo(
     () => getSelectedEntries(state.items, state.selectedIds),
     [state.items, state.selectedIds],
@@ -238,10 +242,48 @@ export function SearchResultsPage({
   const selectionBarOpen = isSelectionBarOpen({
     selectedCount: state.selectedIds.length, drivePort, onShare, onDownload, moveToTrash,
   });
+  // CONS-R11 (SEL-A04): pin/unpin through the same useLocalPins instance FilesPage gets from
+  // App (content.tsx:101). Search hits span folders, so each pin records the hit's own
+  // parentId — otherwise the 已固定 page would open the wrong path.
+  const togglePins = useCallback((ids: string[]) => {
+    if (!localPins || ids.length === 0) return;
+    const idSet = new Set(ids);
+    if (ids.every((id) => localPins.pinnedIds.has(id))) {
+      void localPins.unpinEntries(ids);
+      return;
+    }
+    const byParent = new Map<string | null, DriveEntry[]>();
+    for (const hit of stateRef.current.items) {
+      if (!idSet.has(hit.id) || localPins.pinnedIds.has(hit.id)) continue;
+      const group = byParent.get(hit.parentId) ?? [];
+      group.push({
+        id: hit.id, name: hit.name, kind: hit.kind, category: hit.category,
+        sizeBytes: hit.sizeBytes, modifiedAt: hit.modifiedAt, starred: hit.starred,
+      });
+      byParent.set(hit.parentId, group);
+    }
+    for (const [parentId, entries] of byParent) void localPins.pinEntries(entries, parentId);
+  }, [localPins]);
+  // CONS-R5 (CON-A-4): the shared list keyboard contract, wired once via FileList props.
+  const listKeyboard = {
+    // CONS-R1: Ctrl+A selects exactly the header 全选 button's id set (all loaded hits).
+    onSelectAllKey: () => setState((prev) => ({
+      ...prev, selectedIds: prev.items.map((hit) => hit.id), selectionAnchorId: null,
+    })),
+    // CONS-R6: Delete runs the bottom-bar 移到回收站 function itself (immediate + undo, OQ-03).
+    onDeleteKey: moveToTrash ? () => selection.batchOps.openTrashConfirm() : undefined,
+    // CONS-R5: F2 renames the single selection through the existing rename dialog.
+    onRenameKey: drivePort.renameEntry && state.selectedIds.length === 1 ? () => {
+      const entry = selectedEntries[0];
+      if (!entry) return;
+      const origin = page.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entry.id)}"]`) ?? null;
+      selection.nameDlg.openNameDialog("rename", entry, origin);
+    } : undefined,
+  };
   // COL-R09 / SRC-B03: the shared context menu on loaded hits.
   const contextMenu = useSearchContextMenu({
     sessionId, epoch: state.epoch, active, drivePort, stateRef, setState,
-    onAddToCollections, onShare, onDownload, moveToTrash, onOpenMedia,
+    onAddToCollections, onShare, onDownload, moveToTrash, onOpenMedia, localPins,
   });
   const contextHit = contextMenu.openContext
     ? state.items.find((item) => item.id === contextMenu.openContext?.entryId) ?? null
@@ -307,6 +349,7 @@ export function SearchResultsPage({
         sort={sort ?? { sortField: "modifiedAt", sortDirection: "desc", foldersFirst: true }}
         onChangeSort={onChangeSort} viewMode={viewMode} onChannelViewMode={onChannelViewMode}
         onClearSelection={() => setState((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
+        onSelectAll={(ids) => setState((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))}
       />
       <SearchResultsCanvas
         state={state} setState={setState} indexStatus={indexStatus} onRebuild={onRebuild}
@@ -314,6 +357,7 @@ export function SearchResultsPage({
         active={active} viewMode={viewMode} handleOpen={handleOpen} handleLoadMore={handleLoadMore}
         onContext={contextMenu.handleContext} thumbnailUrls={thumbnailUrls} onThumbnailError={onThumbnailError} onThumbnailLoad={onThumbnailLoad}
         collectionMemberships={collectionMemberships}
+        onSelectAllKey={listKeyboard.onSelectAllKey} onDeleteKey={listKeyboard.onDeleteKey} onRenameKey={listKeyboard.onRenameKey}
         onVisibleEntriesChange={onVisibleSearchEntriesChange}
         onItemDragStart={onAddToCollections ? (event, entryId) => {
           event.dataTransfer.setData("application/x-mypikpak-collection", JSON.stringify({
@@ -330,6 +374,7 @@ export function SearchResultsPage({
         onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
         state={state} selectedEntries={selectedEntries} allSelectedStarred={allSelectedStarred}
         selectionBarOpen={selectionBarOpen} selection={selection} openBatchRename={openBatchRename}
+        localPins={localPins} onTogglePins={togglePins}
         openDetails={openDetails}
         onAddToCollectionsSelected={onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined}
         onOpenTarDialog={() => undefined} contextMenu={contextMenu} contextHit={contextHit}

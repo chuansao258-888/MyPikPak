@@ -23,7 +23,8 @@ test("shares keeps rows, scroll position and hides controls from role queries wh
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   // Hidden kept-alive controls must not be reachable by role queries.
   await expect(page.getByRole("table", { name: "分享列表" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "撤销分享" })).toHaveCount(0);
+  // CONS-R8: the row/header action verb is 取消分享 now; hidden pages must still expose none.
+  await expect(page.getByRole("button", { name: /^取消分享/ })).toHaveCount(0);
 
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
   await expect(page.getByText("正在读取分享…")).toHaveCount(0);

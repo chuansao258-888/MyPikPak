@@ -11,6 +11,7 @@ import {
   SelectionActionMenuItems,
   SelectionSummary,
   PageHeader,
+  SelectAllButton,
   TrashHeaderTools,
   ViewToggle,
 } from "../../components";
@@ -118,6 +119,9 @@ export function TrashPage({
     [state.items],
   );
 
+  // SEL-R3: select-all scope is the loaded rows in display order; O(n) over loaded ids.
+  const loadedIds = useMemo(() => state.items.map((item) => item.id), [state.items]);
+
   const selectionBarOpen = state.selectedIds.length > 0 && (canRestore || canDelete);
   const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   // TRH-B03: once page 1 has settled, visible rows or a positive count enable 清空;
@@ -166,6 +170,10 @@ export function TrashPage({
             emptyLabel="" onRefresh={handleRefresh} /> : null}</>}
         rightSlot={<>
           <div className="mp-header-end">
+            {/* SEL-R2: 全选/取消全选 precedes the destructive actions and the trailing summary. */}
+            {canList ? <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds}
+                disabled={state.items.length === 0}
+                onChange={(ids) => updateTrash((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))} /> : null}
             {/* TOP-R2b: selecting never removes a page-level button — 清空回收站 stays;
                 the selection actions are appended after it (supersedes TOP-PR-1). */}
             {canList && canEmpty ? <div className="mp-header-actions"><HeaderActionButton
@@ -246,6 +254,11 @@ export function TrashPage({
                 }}
                 onSelect={handleSelectEntry}
                 onOpen={() => undefined}
+                // CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 永久删除, the same
+                // confirm as the bottom bar (CONS-R6 → startPermanentDelete). Trash has no rename,
+                // so no F2 handler. The old window-level Delete listener is removed (useTrashMutations).
+                onSelectAllKey={() => updateTrash((prev) => ({ ...prev, selectedIds: loadedIds, selectionAnchorId: null }))}
+                onDeleteKey={canDelete ? () => { if (state.selectedIds.length > 0) startPermanentDelete(state.selectedIds, null); } : undefined}
                 onContext={(entry, anchor, x, y) => {
                   if (!state.selectedIds.includes(entry.id)) handleSelectEntry(entry.id, { additive: false, range: false });
                   setContext({ anchor, x, y });

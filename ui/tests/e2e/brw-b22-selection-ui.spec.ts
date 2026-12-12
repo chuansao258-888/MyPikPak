@@ -98,6 +98,66 @@ for (const width of [1440, 980]) {
 }
 
 for (const width of [1440, 980]) {
+  test(`brw_b22 files list: tile badge alignment, live hit area at rest, click selects without opening (${width}px)`, async ({ page }) => {
+    await openM4(page);
+    await setViewport(page, width);
+    await page.getByRole("button", { name: "列表视图" }).click();
+    await expect(page.getByRole("option").first()).toBeVisible();
+
+    const row = page.getByRole("option").first();
+    const tile = row.locator(".mp-selection-tile .mp-type-tile");
+    const badge = row.locator(".mp-selection-tile button.mp-select-circle--badge");
+    const tileBox = (await tile.boundingBox())!;
+    const badgeBox = (await badge.boundingBox())!;
+    // The badge covers the whole 30 px tile (hit area >= 28) with aligned edges.
+    expect(badgeBox.width).toBeGreaterThanOrEqual(28);
+    expect(Math.abs(badgeBox.x - tileBox.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(badgeBox.y - tileBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(badgeBox.width - tileBox.width)).toBeLessThanOrEqual(1);
+
+    // The control is live at rest: the unchecked ring fades, not the button.
+    await page.mouse.move(5, 5);
+    expect(await badge.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    const ringOpacity = await badge.locator(".mp-select-circle-ring")
+      .evaluate((el) => getComputedStyle(el).opacity);
+    expect(ringOpacity).toBe("0");
+
+    // A real Playwright click selects additively and never opens the entry.
+    await badge.click();
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('.mp-selection-header [aria-label="已选 1 项"]')).toBeVisible();
+    await expect(row.locator(".mp-file-row-name")).toBeVisible();
+
+    // Checked dot: the 14 px ring (plus its border) overhangs the tile's bottom-right by ~4 px.
+    const dotBox = (await badge.locator(".mp-select-circle-ring").boundingBox())!;
+    expect(dotBox.width).toBeGreaterThanOrEqual(14);
+    expect(dotBox.width).toBeLessThanOrEqual(18);
+    expect(Math.abs(dotBox.x + dotBox.width - (tileBox.x + tileBox.width) - 4)).toBeLessThanOrEqual(2);
+    expect(Math.abs(dotBox.y + dotBox.height - (tileBox.y + tileBox.height) - 4)).toBeLessThanOrEqual(2);
+
+    // SEL-F1: selection mode must not light up other rows — a different unselected row's ring
+    // stays hidden at rest, reveals on the badge's own hover, and sits at the same corner.
+    const otherRow = page.getByRole("option").nth(1);
+    const otherTile = otherRow.locator(".mp-selection-tile .mp-type-tile");
+    const otherBadge = otherRow.locator(".mp-selection-tile button.mp-select-circle--badge");
+    const otherRing = otherBadge.locator(".mp-select-circle-ring");
+    await page.mouse.move(5, 5);
+    await expect.poll(() => otherRing.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+
+    await otherBadge.hover();
+    await expect.poll(() => otherRing.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    const otherTileBox = (await otherTile.boundingBox())!;
+    const uncheckedDotBox = (await otherRing.boundingBox())!;
+    expect(uncheckedDotBox.width).toBeGreaterThanOrEqual(14);
+    expect(uncheckedDotBox.width).toBeLessThanOrEqual(18);
+    expect(Math.abs(uncheckedDotBox.x + uncheckedDotBox.width - (otherTileBox.x + otherTileBox.width) - 4)).toBeLessThanOrEqual(2);
+    expect(Math.abs(uncheckedDotBox.y + uncheckedDotBox.height - (otherTileBox.y + otherTileBox.height) - 4)).toBeLessThanOrEqual(2);
+
+    await page.screenshot({ path: path.join(SHOT_DIR, `files-badge-${width}.png`) });
+  });
+}
+
+for (const width of [1440, 980]) {
   for (const view of ["list", "grid"] as const) {
     test(`brw_b22 files: circles select additively, summary sits in the header (${view} ${width}px)`, async ({ page }) => {
       await openM4(page);

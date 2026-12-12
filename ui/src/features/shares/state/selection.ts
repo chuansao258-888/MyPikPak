@@ -27,9 +27,3 @@ export function selectSharesEntry(
     ? { selectedIds: selection.selectedIds.filter((item) => item !== id), anchorId: id }
     : { selectedIds: [...selection.selectedIds, id], anchorId: id };
 }
-
-export function toggleSharesAll(ids: readonly string[], selection: SharesSelection): SharesSelection {
-  if (!ids.length) return selection;
-  const allSelected = ids.every((id) => selection.selectedIds.includes(id));
-  return { selectedIds: allSelected ? [] : [...ids], anchorId: allSelected ? null : selection.anchorId };
-}

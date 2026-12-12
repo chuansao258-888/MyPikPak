@@ -38,6 +38,10 @@ interface FilesBodyProps {
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onItemDragStart?: (event: React.DragEvent, entryId: string) => void;
   suppressArrivalFade?: boolean;
+  /** CONS-R5: keyboard contract forwarded to FileList (see listShortcuts.ts). */
+  onSelectAllKey?: () => void;
+  onDeleteKey?: () => void;
+  onRenameKey?: () => void;
 }
 
 export function FilesBody({
@@ -63,6 +67,9 @@ export function FilesBody({
   collectionMemberships,
   onItemDragStart,
   suppressArrivalFade = false,
+  onSelectAllKey,
+  onDeleteKey,
+  onRenameKey,
 }: FilesBodyProps) {
   const isPendingFolder = (entry: CollectionEntry) => entry.id.startsWith("pending:");
   const loading = state.loadStatus === "loading";
@@ -172,6 +179,9 @@ export function FilesBody({
         collectionMemberships={collectionMemberships}
         onItemDragStart={onItemDragStart}
         suppressArrivalFade={suppressArrivalFade}
+        onSelectAllKey={onSelectAllKey}
+        onDeleteKey={onDeleteKey}
+        onRenameKey={onRenameKey}
       />
 
       <div ref={tailRef} data-pagination-status={state.paginationStatus}>

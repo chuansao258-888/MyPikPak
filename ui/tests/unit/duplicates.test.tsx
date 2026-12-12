@@ -89,8 +89,8 @@ describe("duplicate finder UI", () => {
     expect(hook.current.notice?.succeeded).toEqual(["remove"]);
   });
   it("dup_07_view_refresh_after_cleanup", async () => {
-    const p = port(); renderView(p); fireEvent.click(await screen.findByRole("button", { name: "移入回收站" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移入回收站" }));
+    const p = port(); renderView(p); fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
     await waitFor(() => expect(p.find).toHaveBeenCalledTimes(2), { timeout: 1_000 });
   });
   it("dup_07_chunks_over_128", async () => {

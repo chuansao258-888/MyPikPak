@@ -117,7 +117,7 @@ it("STU-B04 shares keep the snapshot silently when the refresh fails", async () 
   await waitFor(() => expect(list).toHaveBeenCalled());
   expect(screen.getByText("快照分享.mp4")).toBeVisible();
   expect(screen.queryByText("正在读取分享…")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
 });
 
 function cloudPort(overrides: Partial<CloudPort>): CloudPort {

@@ -390,7 +390,7 @@ test("negative, retry, empty directory, duplicate cursor, and rapid race scenari
   await page.goto("/?scenario=root-fail-once&chrome=hidden&delayMs=20");
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByText("暂时无法读取此目录")).toBeVisible();
-  await page.getByRole("button", { name: "重试加载" }).click();
+  await page.getByRole("button", { name: "重试" }).click();
   await expect(page.getByRole("option", { name: /海边日记.mp4/ })).toBeVisible();
 
   // 4. Append failure -> keeps loaded items -> retry succeeds

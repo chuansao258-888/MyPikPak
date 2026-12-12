@@ -434,12 +434,14 @@ export function toggleSelectAllTrash(state: TrashState): TrashState {
   if (state.items.length === 0) {
     return state;
   }
+  const selected = new Set(state.selectedIds);
   const allSelected =
     state.selectedIds.length === state.items.length &&
-    state.items.every((item) => state.selectedIds.includes(item.id));
+    state.items.every((item) => selected.has(item.id));
   return {
     ...state,
     selectedIds: allSelected ? [] : state.items.map((item) => item.id),
+    selectionAnchorId: null,
   };
 }
 

@@ -208,7 +208,7 @@ describe("SharesPage keep-alive and silent refresh", () => {
       expect(list).toHaveBeenCalledTimes(2);
     });
     // STU-B04: a failed silent revalidation keeps the rows and is silent.
-    expect(screen.queryByRole("button", { name: "重新读取" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
     expect(screen.getByText("保留的分享.mp4")).toBeVisible();
     expect(screen.queryByText("暂无分享")).not.toBeInTheDocument();
   });

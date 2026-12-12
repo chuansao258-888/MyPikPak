@@ -73,10 +73,11 @@ export function BubbleConfirm({ mode, tab, rows, busy, onCancel, onConfirm }: Bu
       ) : null}
       <div className="mp-bubble-confirm-actions">
         <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>{labels.cancel}</Button>
+        {/* CONS-R13: when files are deleted the confirm is a danger-tint secondary, not solid red. */}
         <Button
-          variant="primary"
+          variant={destructive ? "secondary" : "primary"}
           size="sm"
-          className={destructive ? "mp-btn-danger-solid" : undefined}
+          className={destructive ? "mp-btn--danger-tint" : undefined}
           disabled={busy}
           onClick={() => onConfirm({ deleteLocalFiles, deleteCloudFiles })}
         >

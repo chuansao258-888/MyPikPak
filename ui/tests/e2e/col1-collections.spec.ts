@@ -117,8 +117,8 @@ test("COL-1 collections assign together, remove and undo without trash", async (
   await showCollectionTreeIfNeeded(page);
   await page.getByRole("button", { name: "系列", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(name) }).click();
-  await page.getByRole("button", { name: "删除云盘原文件" }).click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "移入回收站" })).toBeVisible();
+  await page.getByRole("button", { name: "移到回收站" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "移到回收站" })).toBeVisible();
 });
 
 test("COL-R10-02 opening a collection folder navigates into it in Files", async ({ page }) => {

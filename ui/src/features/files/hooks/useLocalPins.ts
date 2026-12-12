@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatEntryModified, formatEntrySize } from "../format";
 import type { DriveEntry, DrivePort, LocalPin } from "../state/types";
 
-export function useLocalPins(sessionId: string | undefined, drivePort: DrivePort) {
+export function useLocalPins(
+  sessionId: string | undefined,
+  drivePort: DrivePort,
+  /** CONS-R7 / UX-01: invoked once per operation that rolled back, so the caller can show the page error. */
+  onWriteError?: (error: unknown) => void,
+) {
   const [snapshot, setSnapshot] = useState<{ sessionId: string; pins: LocalPin[] }>({ sessionId: "", pins: [] });
+  // CONS-R11: size/modified captured from the drive entry at pin time; the pin snapshot carries none.
+  const [knownMeta, setKnownMeta] = useState<ReadonlyMap<string, { sizeLabel: string; modifiedLabel: string }>>(() => new Map());
   const current = useRef(sessionId);
   const versions = useRef(new Map<string, number>());
   const pending = useRef(new Map<string, Promise<void>>());
@@ -43,11 +51,33 @@ export function useLocalPins(sessionId: string | undefined, drivePort: DrivePort
       return operation;
     }));
     if (current.current !== sessionId) return;
-    const failed = new Set(entries.filter((entry, index) => results[index]?.status === "rejected" && versions.current.get(entry.entryId) === operationVersions.get(entry.entryId)).map((pin) => pin.entryId));
-    if (failed.size) setSnapshot((state) => ({ sessionId, pins: [...previous.filter((pin) => failed.has(pin.entryId)), ...state.pins.filter((pin) => !failed.has(pin.entryId))] }));
-  }, [sessionId, drivePort, pins]);
-  const pinEntries = useCallback((entries: DriveEntry[], parentId: string | null) => update(entries.map((entry) => ({ entryId: entry.id, parentId, name: entry.name, entryKind: entry.kind, category: entry.category, pinnedAt: Date.now() })), true), [update]);
+    const failed = new Set<string>();
+    let failureReason: unknown;
+    entries.forEach((entry, index) => {
+      const result = results[index];
+      if (result?.status === "rejected" && versions.current.get(entry.entryId) === operationVersions.get(entry.entryId)) {
+        if (!failed.has(entry.entryId)) failureReason = result.reason;
+        failed.add(entry.entryId);
+      }
+    });
+    if (failed.size) {
+      setSnapshot((state) => ({ sessionId, pins: [...previous.filter((pin) => failed.has(pin.entryId)), ...state.pins.filter((pin) => !failed.has(pin.entryId))] }));
+      // CONS-R7 / UX-01: a rolled-back pin/unpin is surfaced through the existing write-error channel.
+      onWriteError?.(failureReason);
+    }
+  }, [sessionId, drivePort, pins, onWriteError]);
+  const pinEntries = useCallback((entries: DriveEntry[], parentId: string | null) => {
+    // CONS-R11: capture the drive entry's size/modified at pin time so the pinned page can show
+    // known metadata (the pin snapshot itself carries none).
+    const now = new Date();
+    setKnownMeta((prev) => {
+      const next = new Map(prev);
+      for (const entry of entries) next.set(entry.id, { sizeLabel: formatEntrySize(entry), modifiedLabel: formatEntryModified(entry, now) });
+      return next;
+    });
+    return update(entries.map((entry) => ({ entryId: entry.id, parentId, name: entry.name, entryKind: entry.kind, category: entry.category, pinnedAt: Date.now() })), true);
+  }, [update]);
   const unpinEntries = useCallback((ids: string[]) => update(pins.filter((pin) => ids.includes(pin.entryId)), false), [update, pins]);
   const pinnedIds = useMemo(() => new Set(pins.map((pin) => pin.entryId)) as ReadonlySet<string>, [pins]);
-  return { pins, pinnedIds, pinEntries, unpinEntries };
+  return { pins, pinnedIds, knownMeta, pinEntries, unpinEntries };
 }

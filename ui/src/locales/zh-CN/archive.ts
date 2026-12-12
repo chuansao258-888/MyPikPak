@@ -50,6 +50,9 @@ export const archive = {
   unselectItem: (name: string) => `取消选择 ${name}`,
   directory: "文件夹",
   openDir: (name: string) => `打开 ${name}`,
+  // CON-R-4 (CONS-R4): row context menu; names match the existing buttons.
+  entryMenuAria: "条目操作",
+  openAction: "打开",
   loadMore: "加载更多",
   loadingMore: "正在加载…",
   appendError: "加载下一页失败，已保留当前条目。",

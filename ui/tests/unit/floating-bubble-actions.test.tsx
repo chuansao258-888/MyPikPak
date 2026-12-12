@@ -197,7 +197,7 @@ describe("BUB-3-03 destructive confirmations", () => {
     const checked = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件/ });
     fireEvent.click(checked);
     const destructive = within(dialog).getByRole("button", { name: "清除并删除文件" });
-    expect(destructive).toHaveClass("mp-btn-danger-solid");
+    expect(destructive).toHaveClass("mp-btn--danger-tint"); // CONS-R13: danger-tint secondary, not solid red
     fireEvent.click(destructive);
     await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledTimes(2));
     expect(transferPort.removeRecords).toHaveBeenLastCalledWith({

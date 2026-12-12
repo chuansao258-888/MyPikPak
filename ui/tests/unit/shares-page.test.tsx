@@ -4,7 +4,7 @@ import { SharesPage } from "../../src/features/shares";
 import type { SharePage } from "../../src/features/shares/state/types";
 import { detail, record, sharePort } from "./share-fixture";
 
-it("displays the aligned action column and no invented counts; a row click opens details", async () => {
+it("displays the aligned action column and no invented counts; a row double-click opens details", async () => {
   const list = vi.fn().mockResolvedValue({ items: [record], counts: null, nextCursor: null });
   const get = vi.fn().mockResolvedValue(detail);
   render(<SharesPage sessionId="session" port={sharePort({ list, get })} contentRevision={0} onSessionChanged={vi.fn()} />);
@@ -15,7 +15,8 @@ it("displays the aligned action column and no invented counts; a row click opens
   expect(screen.queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();
   expect(screen.getAllByRole("cell", { name: "—" })).toHaveLength(3);
   const row = (await screen.findAllByRole("row"))[1]!;
-  fireEvent.click(row);
+  // CONS-R2 (supersedes the old click-opens-details assertion): double-click opens details.
+  fireEvent.doubleClick(row);
   expect(await screen.findByRole("dialog", { name: "分享详情" })).toBeVisible();
   expect(get).toHaveBeenCalledExactlyOnceWith({ expectedSessionId: "session", shareId: "share-a" });
 });

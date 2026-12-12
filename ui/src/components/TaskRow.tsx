@@ -1,5 +1,6 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { Icon } from "./Icon";
+import { SelectionCircle } from "./SelectionCircle";
 import type { EntryCategory } from "./FileCard";
 
 export interface TaskRowProps {
@@ -39,6 +40,10 @@ export function TaskRow({
 }: TaskRowProps) {
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button")) return;
+    // CONS-R2 (SEL-PR-4): the transfer queue has no range selection, so Shift is ignored
+    // on both surfaces and degrades to the plain-click semantics of each — body Shift+click
+    // == body click (single select), badge Shift+click == badge click (additive toggle).
+    // Keeping the badge path on the same onSelect keeps both results equal per surface.
     onSelect(taskId, event.ctrlKey || event.metaKey);
   };
 
@@ -69,13 +74,13 @@ export function TaskRow({
       onKeyDown={handleKeyDown}
       onContextMenu={onContextMenu ? (event) => { event.preventDefault(); onContextMenu(taskId, event.currentTarget, event.clientX, event.clientY); } : undefined}
     >
-      <span className={`mp-task-tile mp-tile-${category}`} aria-hidden="true">
-        <Icon name={category} size={16} />
-        {selected ? (
-          <span className="mp-type-check-badge">
-            <Icon name="check" size={10} />
-          </span>
-        ) : null}
+      <span className="mp-selection-tile">
+        <span className={`mp-task-tile mp-tile-${category}`} aria-hidden="true">
+          <Icon name={category} size={16} />
+        </span>
+        {/* CONS-R2: the badge discards SelectionCircle's modifiers on purpose — transfers
+            never range-select, so Shift here equals a plain badge click (additive toggle). */}
+        <SelectionCircle badge entryId={taskId} name={name} selected={selected} onSelect={(id) => onSelect(id, true)} />
       </span>
       <span className="mp-task-info">
         <span className="mp-task-name" title={name}>{name}</span>

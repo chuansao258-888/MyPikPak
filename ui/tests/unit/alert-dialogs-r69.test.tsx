@@ -62,7 +62,7 @@ it("ui_r69_cleanup_dialog_uses_alert_layout_and_desc", () => {
   expect(buttons).toHaveLength(2);
   expect(buttons[0]).toHaveTextContent("取消");
   expect(buttons[0]!.className).not.toContain("mp-btn--danger-tint");
-  expect(buttons[1]).toHaveTextContent("移入回收站");
+  expect(buttons[1]).toHaveTextContent("移到回收站");
   expect(buttons[1]!.className).toContain("mp-btn--danger-tint");
 
   fireEvent.click(buttons[0]!);
@@ -206,7 +206,7 @@ describe("ui_r69 page-level alerts keep business classes", () => {
   it("ui_r69_shares_revoke_dialog_uses_alert_layout", () => {
     const source = readSrc("src/features/shares/SharesPage.tsx");
     expect(source).toContain('className="mp-share-dialog mp-share-revoke mp-dialog-panel--alert"');
-    expect(source).toContain('<p className="mp-dialog-desc">撤销后原链接失效；源文件不受影响。</p>');
+    expect(source).toContain('<p className="mp-dialog-desc">{shareTexts.revokeConfirmBody}</p>');
   });
 
   it("ui_r69_workspace_logout_and_window_close_dialogs_use_alert_layout", () => {

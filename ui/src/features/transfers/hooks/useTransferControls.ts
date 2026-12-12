@@ -3,8 +3,8 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { parseTransferPortError } from "../state/reducer";
 import type { PageNotice } from "../state/types";
-import type { TransferControlAction, TransferPort, TransferPortError, TransferStateName, TransferTask } from "../state/types";
-import { clearOptimisticTransferStates, setOptimisticTransferStates } from "../state/reducer";
+import type { FailedFileDelete, TransferControlAction, TransferPort, TransferPortError, TransferSnapshot, TransferStateName, TransferTask } from "../state/types";
+import { clearOptimisticTransferStates, clearTransfersRemoval, partitionByActivity, removeTransfersOptimistic, setOptimisticTransferStates } from "../state/reducer";
 import type { TransfersState } from "../state/types";
 
 // AUD-R04: the hub hands back the settlement for this exact optimistic batch;
@@ -131,6 +131,89 @@ export function useTransferControls({
     );
   }, [sessionId, tasks, mountedRef, applySnapshot, updateTransfers, onHubReconcile, onOptimisticControl]);
 
+  // CON-P-2 (UX-01 / CONS-R7): cancel + 移除记录 share one optimistic path. The confirmed
+  // rows are hidden in the same frame (the dialog closes without waiting for the port),
+  // the authoritative snapshot settles them, and a failure un-hides the rows with an
+  // in-page notice + 重试. An id whose command is still in flight ignores repeat calls.
+  const executeDelete = useCallback((requested: TransferTask[], deleteLocalFiles: boolean) => {
+    const pending = controlInFlight.current;
+    const entries = requested.filter((task) => !pending.has(task.transferId));
+    if (entries.length === 0) return;
+    const transferIds = entries.map((task) => task.transferId);
+    for (const id of transferIds) pending.add(id);
+    if (mountedRef.current) setBusyIds([...pending]);
+    const since = Date.now();
+    updateTransfers((prev) => removeTransfersOptimistic(prev, transferIds, since));
+    const release = () => {
+      for (const id of transferIds) pending.delete(id);
+      if (mountedRef.current) setBusyIds([...pending]);
+    };
+    const { active, terminal } = partitionByActivity(entries);
+    const reportRemove = (result: { missingLocalFileNames: string[]; failedFileDeletes: FailedFileDelete[] }) => {
+      if (!mountedRef.current) return;
+      const messages: string[] = [];
+      if (result.missingLocalFileNames.length > 0) {
+        messages.push(zhCN.transfers.missingFiles(result.missingLocalFileNames.join("、")));
+      }
+      for (const failure of result.failedFileDeletes) {
+        messages.push(failure.code === "ownership_unconfirmed"
+          ? zhCN.transfers.deleteFileOwnershipUnconfirmed(failure.name)
+          : zhCN.transfers.deleteFileFailed(failure.name));
+      }
+      if (messages.length) setNotice({ tone: "error", message: messages.join(" ") });
+    };
+    const fail = (raw: unknown) => {
+      release();
+      updateTransfers((prev) => clearTransfersRemoval(prev, transferIds, since));
+      const parsed = parseTransferPortError(raw);
+      if (parsed.code === "session_changed") {
+        if (mountedRef.current) onSessionChangedRef.current(parsed, sessionId);
+        return;
+      }
+      if (mountedRef.current) {
+        setNotice({
+          tone: "error",
+          message: resolveMessage(parsed.messageKey),
+          retry: parsed.retry === "manual" ? () => executeDelete(entries, deleteLocalFiles) : undefined,
+        });
+      }
+      // UX-01: after rolling back, re-read the authoritative state once.
+      void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
+        (snapshot) => {
+          if (mountedRef.current) applySnapshot(snapshot);
+          onHubReconcile(snapshot, transferIds);
+        },
+        () => undefined,
+      );
+    };
+    const cancelStep: Promise<TransferSnapshot | null> = active.length === 0
+      ? Promise.resolve(null)
+      : portRef.current.controlTask({ transferIds: active.map((task) => task.transferId), action: "cancel", expectedSessionId: sessionId })
+        .then((result) => {
+          if (result.skippedCount > 0 && mountedRef.current) {
+            setNotice({ tone: "info", message: zhCN.transfers.skippedCount(result.skippedCount) });
+          }
+          return result.snapshot;
+        });
+    void cancelStep.then((cancelSnapshot) => {
+      if (terminal.length === 0) return cancelSnapshot;
+      return portRef.current.removeRecords({
+        transferIds: terminal.map((task) => task.transferId), deleteLocalFiles, expectedSessionId: sessionId,
+      }).then((result) => {
+        reportRemove(result);
+        return result.snapshot;
+      });
+    }).then((finalSnapshot) => {
+      release();
+      if (finalSnapshot) {
+        if (mountedRef.current) applySnapshot(finalSnapshot);
+        onHubReconcile(finalSnapshot, transferIds);
+      }
+      // The rows are gone from the authoritative snapshot; withdraw the hide markers.
+      updateTransfers((prev) => clearTransfersRemoval(prev, transferIds, since));
+    }, fail);
+  }, [sessionId, mountedRef, applySnapshot, updateTransfers, onHubReconcile, onSessionChangedRef]);
+
   const handleReveal = (task: TransferTask) => {
     void portRef.current.reveal({ transferId: task.transferId, expectedSessionId: sessionId }).then(
       (result) => {
@@ -181,5 +264,5 @@ export function useTransferControls({
     });
   };
 
-  return { busyIds, controlInFlight, runControl, handleReveal, reconcile };
+  return { busyIds, controlInFlight, runControl, executeDelete, handleReveal, reconcile };
 }

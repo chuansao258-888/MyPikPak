@@ -87,7 +87,7 @@ export function SearchOverlay({
               <Button variant="secondary" size="sm" onClick={() => setConfirmClear(false)}>
                 {zhCN.search.cancel}
               </Button>
-              <Button variant="primary" size="sm" className="mp-btn-danger-solid" onClick={() => { onClearHistory(); setConfirmClear(false); }}>
+              <Button variant="secondary" size="sm" className="mp-btn--danger-tint" onClick={() => { onClearHistory(); setConfirmClear(false); }}>
                 {zhCN.search.clearHistory}
               </Button>
             </span>

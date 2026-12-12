@@ -5,7 +5,7 @@ import { Dialog, useCursorPagination } from "../../src/components";
 import type { DriveEntry } from "../../src/domain/drive";
 import { DownloadConfirmDialog } from "../../src/features/transfers";
 import { TransferDeleteDialog } from "../../src/features/transfers/dialogs/TransferDeleteDialog";
-import { deferred, port, snapshot, task } from "./transfer-fixture";
+import { deferred, port, task } from "./transfer-fixture";
 
 afterEach(cleanup);
 
@@ -201,25 +201,26 @@ describe("FE-P2-02 dialog dismissal contracts", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("TransferDeleteDialog keeps Escape/backdrop dismissal and blocks close while busy", async () => {
-    const transferPort = port();
-    const control = deferred<Awaited<ReturnType<typeof transferPort.controlTask>>>();
-    vi.mocked(transferPort.controlTask).mockReturnValue(control.promise);
+  // CON-P-2 supersedes the old "dialog stays open while the cancel request is in flight"
+  // contract: confirming now hands the command to the page (optimistic) and closes at once.
+  it("TransferDeleteDialog confirming executes once, closes without waiting, and blocks re-close", async () => {
+    const onExecute = vi.fn();
     const onClose = vi.fn();
-    render(<TransferDeleteDialog tasks={[task()]} sessionId="session-1" transferPort={transferPort}
-      onClose={onClose} onSnapshot={vi.fn()} onNotice={vi.fn()} onSessionChanged={vi.fn()} />);
+    render(<TransferDeleteDialog tasks={[task()]} onExecute={onExecute} onClose={onClose} />);
 
     const dialog = document.querySelector<HTMLDialogElement>("dialog.mp-delete-dialog")!;
     dialog.querySelector<HTMLElement>(".mp-dialog-surface")!.getBoundingClientRect = rect;
-    fireEvent.click(screen.getByRole("button", { name: "取消这项下载" }));
-    expect(transferPort.controlTask).toHaveBeenCalledOnce();
+    const confirm = screen.getByRole("button", { name: "取消这项下载" });
+    fireEvent.click(confirm);
+    expect(onExecute).toHaveBeenCalledOnce();
+    expect(onExecute).toHaveBeenCalledWith([expect.objectContaining({ transferId: "task-1" })], false);
+    // CONS-R7: a repeat click while in flight never re-fires the command.
+    fireEvent.click(confirm);
+    expect(onExecute).toHaveBeenCalledOnce();
 
     fireEvent.keyDown(dialog, { key: "Escape" });
     fireEvent.pointerDown(dialog, { button: 0, clientX: 500, clientY: 500 });
     fireEvent.pointerUp(dialog, { button: 0, clientX: 500, clientY: 500 });
-    expect(onClose).not.toHaveBeenCalled();
-
-    await act(async () => { control.resolve({ snapshot: snapshot(1), skippedCount: 0 }); });
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

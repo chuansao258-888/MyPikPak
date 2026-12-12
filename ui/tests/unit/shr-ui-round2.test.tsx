@@ -8,7 +8,8 @@ afterEach(cleanup);
 
 async function renderListWithDetail(port: ReturnType<typeof sharePort>) {
   render(<SharesPage sessionId="session" port={port} contentRevision={0} onSessionChanged={vi.fn()} />);
-  fireEvent.click((await screen.findAllByRole("row"))[1]!);
+  // CONS-R2: table rows open 分享详情 on double-click, not on a plain click.
+  fireEvent.doubleClick((await screen.findAllByRole("row"))[1]!);
   return await screen.findByRole("dialog", { name: "分享详情" });
 }
 
@@ -103,12 +104,13 @@ it("shr_ui_r6_batch_copy_and_revoke", async () => {
   expect(copyInput.passcode).toBeNull();
 
   fireEvent.click(within(document.querySelector<HTMLElement>(".mp-content-title-row")!).getByRole("button", { name: "取消分享" }));
-  expect(await screen.findByRole("dialog", { name: "撤销这些分享？" })).toBeVisible();
+  // CONS-R8 (SEL-A06): the dialog title names the count and object; the confirm button repeats the verb.
+  const confirm = await screen.findByRole("dialog", { name: "取消 2 个分享？" });
   expect(issueConfirmation).toHaveBeenCalledWith({ expectedSessionId: "session", shareIds: ["share-a", "share-b"] });
-  fireEvent.click(screen.getByRole("button", { name: "确认撤销" }));
+  fireEvent.click(within(confirm).getByRole("button", { name: "取消分享" }));
   await waitFor(() => expect(revoke).toHaveBeenCalledTimes(1));
   expect(revoke.mock.calls[0]![0].confirmationToken).toBe("token-2");
-  expect(await screen.findByText("已撤销分享")).toBeVisible();
+  expect(await screen.findByText("已取消分享")).toBeVisible();
   expect(screen.queryByText("批量甲.mp4")).toBeNull();
   expect(screen.queryByText("批量乙.zip")).toBeNull();
 });

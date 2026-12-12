@@ -166,14 +166,19 @@
   overflow: hidden;
 }
 
+/* SEL-R1: no reserved selection column; the badge rides the 30 px icon tile. */
 .mp-archive-entry {
   display: grid;
-  grid-template-columns: 24px 30px minmax(0, 1fr) 28px;
+  grid-template-columns: 30px minmax(0, 1fr) 28px;
   align-items: center;
   gap: 10px;
   min-height: 52px;
   padding: 0 12px;
   border-top: 1px solid var(--surface-row-separator);
+}
+
+.mp-archive-entry .mp-selection-tile {
+  justify-self: start;
 }
 
 .mp-archive-entry:first-child {
@@ -184,22 +189,13 @@
   background: rgba(15, 23, 42, 0.035);
 }
 
-.mp-archive-entry .mp-checkbox {
-  align-items: center;
-  gap: 0;
+/* SEL-M: a selected row keeps the shared tint token, hover included. */
+.mp-archive-entry[data-selected="true"] {
+  background: var(--color-accent-tint-row);
 }
 
-.mp-archive-entry .mp-checkbox .mp-checkbox-box {
-  margin-block-start: 0;
-}
-
-.mp-archive-entry .mp-checkbox-text {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.mp-archive-entry[data-selected="true"]:hover {
+  background: var(--color-accent-tint-row);
 }
 
 .mp-archive-entry-name {

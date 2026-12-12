@@ -11,7 +11,7 @@ test("trash row and header tools match the adopted shared component geometry", a
   const toolsBounds = (await tools.boundingBox())!;
   expect(Math.abs(rowBounds.height - 56)).toBeLessThanOrEqual(2);
   expect(Math.abs(toolsBounds.height - 32)).toBeLessThanOrEqual(2);
-  await expect(tools.locator(".mp-trash-refresh")).toHaveCSS("height", "32px");
+  await expect(tools.locator(".mp-trash-refresh")).toHaveCSS("height", "28px"); // CONS-R9: shared sm refresh
   // TOP-R1 / TOP-R2b (DESIGN-PREF-44): 清空回收站 is no longer a tools-cluster button; it is the
   // title row's page-level action (HeaderActionButton, the summary's 36 px height), placed after
   // the tools and before the selection summary.

@@ -65,7 +65,7 @@ describe("FE-P2-05 i18n cleanup", () => {
 
   it("exports the duplicates and collections locale namespaces", () => {
     expect(zhCN.duplicates.title).toBe("重复文件");
-    expect(zhCN.duplicates.cleanupTitle(2)).toBe("将 2 个重复文件移入回收站？");
+    expect(zhCN.duplicates.cleanupTitle(2)).toBe("将 2 个重复文件移到回收站？");
     expect(zhCN.collections.removeAction).toBe("移出合集");
     expect(zhCN.collections.addedToCollection("合集", 2)).toBe("已加入 合集 等 2 个合集");
     expect(zhCN.shell.navPinned).toBe("已固定");

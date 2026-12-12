@@ -531,37 +531,38 @@
   justify-content: center;
 }
 
-.mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+/* CONS-R13: one danger-tint confirm in every dialog footer (alert panels and native dialogs alike). */
+.mp-dialog-footer .mp-btn.mp-btn--danger-tint {
   background: color-mix(in srgb, var(--color-danger) 10%, var(--surface-secondary-btn-bg));
   border-color: color-mix(in srgb, var(--color-danger) 24%, transparent);
   color: var(--color-danger);
 }
 
-.mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint:hover:not(:disabled) {
+.mp-dialog-footer .mp-btn.mp-btn--danger-tint:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-danger) 16%, var(--surface-secondary-btn-bg));
 }
 
 @supports not (background: color-mix(in srgb, red 10%, white)) {
-  .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+  .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
     background: var(--color-danger-tint);
     border-color: var(--color-danger-border);
   }
 }
 
 @media (prefers-contrast: more) {
-  .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+  .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
     background: var(--surface-secondary-btn-bg);
     border-color: var(--color-danger);
   }
 }
 
-:root[data-high-contrast="true"] .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+:root[data-high-contrast="true"] .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
   background: var(--surface-secondary-btn-bg);
   border-color: var(--color-danger);
 }
 
 @media (forced-colors: active) {
-  .mp-dialog-panel--alert .mp-dialog-footer .mp-btn--danger-tint {
+  .mp-dialog-footer .mp-btn.mp-btn--danger-tint {
     border-color: ButtonText;
     color: ButtonText;
   }

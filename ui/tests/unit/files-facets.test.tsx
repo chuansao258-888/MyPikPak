@@ -240,7 +240,7 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
     const starredBtn = within(nav).getByRole("button", { name: /已加星标/ });
 
     // 1. 全部文件: page-1 error -> re-click 全部文件 -> re-requests page 1 and succeeds; re-click again -> re-requests.
-    await screen.findByRole("button", { name: "重试加载" });
+    await screen.findByRole("button", { name: "重试" });
     expect(listDirectory).toHaveBeenCalledTimes(1);
     fireEvent.click(allFilesBtn);
     await screen.findByText("海边日记.mp4");
@@ -250,7 +250,7 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
 
     // 2. 最近添加: page-1 error -> re-click 最近添加 -> re-requests page 1 and succeeds; re-click again -> re-requests.
     fireEvent.click(recentBtn);
-    await screen.findByRole("button", { name: "重试加载" });
+    await screen.findByRole("button", { name: "重试" });
     fireEvent.click(recentBtn);
     await screen.findByText("recent-海边日记.mp4");
     fireEvent.click(recentBtn);
@@ -262,7 +262,7 @@ describe("files facets (M7-D02, M7-AC-06)", () => {
 
     // 3. 已加星标: page-1 error -> re-click 已加星标 -> re-requests page 1 and succeeds.
     fireEvent.click(starredBtn);
-    await screen.findByRole("button", { name: "重试加载" });
+    await screen.findByRole("button", { name: "重试" });
     fireEvent.click(starredBtn);
     await screen.findByText("starred-海边日记.mp4");
     const starredCalls = listFacet.mock.calls.filter((c) => c[0].facet === "starred");

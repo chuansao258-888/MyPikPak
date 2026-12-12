@@ -288,7 +288,7 @@ describe("login state and session isolation (FE-AC-02)", () => {
     });
 
     expect(await screen.findByText("暂时无法读取此目录")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "重试加载" }));
+    await user.click(screen.getByRole("button", { name: "重试" }));
     expect(await screen.findByText("恢复成功文件.mp4")).toBeInTheDocument();
     expect(listMock).toHaveBeenCalledTimes(2);
   });

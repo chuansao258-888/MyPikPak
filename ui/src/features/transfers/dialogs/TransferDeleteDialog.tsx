@@ -1,44 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Checkbox, Icon, InlineNotice } from "../../../components";
+import { Button, Checkbox, Icon } from "../../../components";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../../components/motion";
-import { resolveMessage, zhCN } from "../../../locales/zh-CN";
-import { parseTransferPortError, partitionByActivity } from "../state/reducer";
-import type { FailedFileDelete, TransferPort, TransferPortError, TransferSnapshot, TransferTask } from "../state/types";
+import { zhCN } from "../../../locales/zh-CN";
+import { partitionByActivity } from "../state/reducer";
+import type { TransferTask } from "../state/types";
 
 export interface TransferDeleteDialogProps {
   tasks: TransferTask[];
-  sessionId: string;
-  transferPort: TransferPort;
+  /** CON-P-2 (CONS-R7): the page owns the optimistic projection, the port calls, the
+   * rollback and the notice. Confirming hands the choice here and closes in the same
+   * frame — the dialog never waits on the backend. */
+  onExecute: (tasks: TransferTask[], deleteLocalFiles: boolean) => void;
   onClose: () => void;
-  onSnapshot: (snapshot: TransferSnapshot) => void;
-  onNotice: (tone: "info" | "error", message: string) => void;
-  onSessionChanged: (error: TransferPortError, expectedSessionId: string) => void;
   /** §2.5: upload-branch shared Dialog origin; the download branch keeps its native restore target. */
   originElement?: HTMLElement | null;
 }
 
 export function TransferDeleteDialog({
   tasks,
-  sessionId,
-  transferPort,
+  onExecute,
   onClose,
-  onSnapshot,
-  onNotice,
-  onSessionChanged,
   originElement,
 }: TransferDeleteDialogProps) {
-  const mounted = useRef(true);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const restoreTarget = useRef<HTMLElement | null>(null);
   const outsidePointerDown = useRef(false);
   const closing = useRef(false);
-  const cancelledActive = useRef(false);
   const uploadOnly = tasks.every((task) => task.queueKind === "upload");
   const [deleteFiles, setDeleteFiles] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<TransferPortError | null>(null);
 
   useEffect(() => {
     const node = dialog.current;
@@ -53,92 +44,21 @@ export function TransferDeleteDialog({
   const { active, terminal } = partitionByActivity(tasks);
   const mode = terminal.length === 0 ? "cancel" : active.length === 0 ? "remove" : "mixed";
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const fail = (raw: unknown) => {
-    if (!mounted.current) return;
-    setBusy(false);
-    const parsed = parseTransferPortError(raw);
-    if (parsed.code === "session_changed") {
-      onSessionChanged(parsed, sessionId);
-      onClose();
-      return;
-    }
-    setError(parsed);
-  };
-
-  const reportRemove = (result: {
-    snapshot: TransferSnapshot;
-    missingLocalFileNames: string[];
-    failedFileDeletes: FailedFileDelete[];
-  }) => {
-    onSnapshot(result.snapshot);
-    const messages: string[] = [];
-    if (result.missingLocalFileNames.length > 0) {
-      messages.push(zhCN.transfers.missingFiles(result.missingLocalFileNames.join("、")));
-    }
-    for (const failure of result.failedFileDeletes) {
-      messages.push(failure.code === "ownership_unconfirmed"
-        ? zhCN.transfers.deleteFileOwnershipUnconfirmed(failure.name)
-        : zhCN.transfers.deleteFileFailed(failure.name));
-    }
-    if (messages.length) onNotice("error", messages.join(" "));
-  };
-
   const closeAfterSuccess = () => {
     closing.current = true;
     closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
   };
 
   const handleConfirm = () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const cancelActive = () =>
-      transferPort.controlTask({
-        transferIds: active.map((task) => task.transferId),
-        action: "cancel",
-        expectedSessionId: sessionId,
-      }).then((result) => {
-        if (!mounted.current) return null;
-        cancelledActive.current = true;
-        onSnapshot(result.snapshot);
-        if (result.skippedCount > 0) onNotice("info", zhCN.transfers.skippedCount(result.skippedCount));
-        return result;
-      });
-    const removeTerminal = () =>
-      transferPort.removeRecords({
-        transferIds: terminal.map((task) => task.transferId),
-        deleteLocalFiles: deleteFiles,
-        expectedSessionId: sessionId,
-      }).then((result) => {
-        if (!mounted.current) return;
-        reportRemove(result);
-        closeAfterSuccess();
-      });
-    if (mode === "cancel") {
-      void cancelActive().then((result) => {
-        if (result && mounted.current) closeAfterSuccess();
-      }, fail);
-      return;
-    }
-    if (mode === "remove") {
-      void removeTerminal().catch(fail);
-      return;
-    }
-    const pending = cancelledActive.current ? Promise.resolve(null) : cancelActive();
-    void pending.then(() => {
-      if (!mounted.current) return;
-      return removeTerminal();
-    }).catch(fail);
+    // CONS-R7: a repeat click while the command is in flight is ignored (the dialog is
+    // already closing); CONS-R6 keeps this on the same executeDelete the bar uses.
+    if (closing.current) return;
+    onExecute(tasks, deleteFiles);
+    closeAfterSuccess();
   };
 
   const requestNativeClose = () => {
-    if (busy || closing.current) return;
+    if (closing.current) return;
     closing.current = true;
     closeNativeDialogAnimated(dialog.current, restoreTarget.current, onClose);
   };
@@ -211,13 +131,13 @@ export function TransferDeleteDialog({
             ))}
           </ul>
           {renderDeleteFilesOption()}
-          {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
         </div>
         <footer className="mp-dialog-footer">
-          <Button variant="secondary" disabled={busy} onClick={requestNativeClose}>
+          <Button variant="secondary" onClick={requestNativeClose}>
             {mode === "cancel" ? zhCN.transfers.cancelDialog.keep : zhCN.transfers.removeDialog.cancel}
           </Button>
-          <Button variant="secondary" disabled={busy} onClick={handleConfirm}>{confirmLabel}</Button>
+          {/* CONS-R13: 取消/删除传输任务 confirm is a danger-tint secondary. */}
+          <Button variant="secondary" className="mp-btn--danger-tint" onClick={handleConfirm}>{confirmLabel}</Button>
         </footer>
       </div>
     </dialog>

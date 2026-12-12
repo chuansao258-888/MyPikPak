@@ -18,10 +18,14 @@ export function HistoryClearDialog({
   if (!confirm) return null;
 
   const count = confirm.affectedCount ?? (confirm.scope.kind === "item" ? 1 : 0);
-  const bodyText =
-    confirm.scope.kind === "all"
-      ? zhCN.history.clearAllConfirmBody(count)
-      : zhCN.history.clearItemConfirmBody(confirm.entryName ?? confirm.scope.entryId);
+  // CON-P-5 (CONS-R8): a single-item removal speaks the 删除记录 verb with object +
+  // count; only the page-level clear-all keeps 「清除播放历史」 (different scope).
+  const isItem = confirm.scope.kind === "item";
+  const titleText = isItem ? zhCN.history.deleteConfirmTitle(count) : zhCN.history.clearDialogTitle;
+  const bodyText = confirm.scope.kind === "item"
+    ? zhCN.history.clearItemConfirmBody(confirm.entryName ?? confirm.scope.entryId)
+    : zhCN.history.clearAllConfirmBody(count);
+  const confirmLabel = isItem ? zhCN.history.deleteConfirm : zhCN.history.clearConfirm;
 
   return (
     <Dialog
@@ -33,7 +37,7 @@ export function HistoryClearDialog({
       onClose={onCancel}
     >
       <div className="mp-dialog-header">
-        <h2 id={titleId}>{zhCN.history.clearDialogTitle}</h2>
+        <h2 id={titleId}>{titleText}</h2>
       </div>
       <div className="mp-dialog-body">
         <p className="mp-dialog-desc">{bodyText}</p>
@@ -52,12 +56,12 @@ export function HistoryClearDialog({
           {zhCN.history.clearCancel}
         </Button>
         <Button
-          variant="primary"
-          className="mp-btn-danger-solid"
+          variant="secondary"
+          className="mp-btn--danger-tint"
           disabled={confirm.loadingToken || confirm.submitting || !confirm.token}
           onClick={onConfirm}
         >
-          {zhCN.history.clearConfirm}
+          {confirmLabel}
         </Button>
       </div>
     </Dialog>

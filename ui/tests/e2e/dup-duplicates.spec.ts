@@ -26,11 +26,11 @@ for (const width of [1440, 980]) {
     const keepButtons = page.getByRole("button", { name: "保留这一份" });
     await expect(keepButtons).toHaveCount(2, { timeout: 5_000 });
     await expect(keepButtons.first()).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "移入回收站" }).click({ timeout: 5_000 });
+    await page.getByRole("button", { name: "移到回收站" }).click({ timeout: 5_000 });
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: /将 1 个重复文件移入回收站/ })).toBeVisible({ timeout: 5_000 });
-    await dialog.getByRole("button", { name: "移入回收站" }).click({ timeout: 5_000 });
-    await expect(page.getByText(/已移入回收站 1 个/)).toBeVisible({ timeout: 5_000 });
+    await expect(dialog.getByRole("heading", { name: /将 1 个重复文件移到回收站/ })).toBeVisible({ timeout: 5_000 });
+    await dialog.getByRole("button", { name: "移到回收站" }).click({ timeout: 5_000 });
+    await expect(page.getByText(/已移到回收站 1 个/)).toBeVisible({ timeout: 5_000 });
     await page.getByRole("button", { name: "撤销" }).click({ timeout: 5_000 });
     await expect(page.getByText(/共 1 组 · 可释放/)).toBeVisible({ timeout: 5_000 });
   });

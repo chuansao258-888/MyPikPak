@@ -1,4 +1,4 @@
-import { useCallback, useState, type MutableRefObject } from "react";
+import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import type { BatchConfirmItem } from "../../../components";
 import { newRequestId } from "../../../domain/id";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
@@ -37,6 +37,9 @@ export function useBatchOperations({
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [batch, setBatch] = useState<BatchPanelState | null>(null);
+  // CONS-R7: while one batch of a kind is in flight, a repeat click is ignored so the same-frame
+  // double-click issues exactly one IPC (UX-01). Cleared when the batch settles or fails.
+  const inFlight = useRef<Set<string>>(new Set());
 
   const finishBatch = useCallback(
     (kind: BatchKind, results: BatchItemResult[], targetFolderId: string | null, currentParentId: string | null, starred: boolean, receipt: string | null) => {
@@ -80,6 +83,11 @@ export function useBatchOperations({
 
   const runBatch = useCallback(
     (kind: BatchKind, entryIds: string[], targetFolderId: string | null, starred: boolean, previous?: BatchPanelState) => {
+      // CONS-R7: ignore a repeat of the same batch while one is in flight (same-frame double click → one IPC).
+      // Keyed by kind + target + starred: another file's batch, or unstar right after star, still runs.
+      const flightKey = `${kind}:${starred}:${targetFolderId ?? ""}:${[...entryIds].sort().join(",")}`;
+      if (entryIds.length === 0 || inFlight.current.has(flightKey)) return;
+      inFlight.current.add(flightKey);
       const currentParentId = stateRef.current.parentId;
       const input = { entryIds, expectedSessionId: sessionId, requestId: newRequestId() };
       const entries = new Map(stateRef.current.items.map((item) => [item.id, item]));
@@ -120,6 +128,7 @@ export function useBatchOperations({
       if (kind === "trash") onTrashSucceeded?.(entryIds, { toast: true });
       if (kind === "star") announce(zhCN.files.starredAnnouncement(starred, entryIds.length));
       const settle = (results: BatchItemResult[]) => {
+        inFlight.current.delete(flightKey);
         const succeeded = results.filter((item) => item.outcome === "succeeded").map((item) => operationIds.get(item.entryId)!).filter(Boolean);
         const failed = results.filter((item) => item.outcome === "failed").map((item) => operationIds.get(item.entryId)!).filter(Boolean);
         updateFiles((prev) => {
@@ -132,6 +141,7 @@ export function useBatchOperations({
         finishBatch(kind, [...retained, ...results], targetFolderId, currentParentId, starred, null);
       };
       const fail = (error: unknown) => {
+        inFlight.current.delete(flightKey);
         const parsed = parseDrivePortError(error);
         if (parsed.retry !== "reconcile" || !parsed.operationId) {
           updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [...operationIds.values()]));
@@ -154,7 +164,12 @@ export function useBatchOperations({
         void drivePort.setStarred({ ...input, starred }).then(settle, fail);
         return;
       }
-      if (kind === "trash" && moveToTrash) void moveToTrash(input).then(settle, fail);
+      if (kind === "trash" && moveToTrash) {
+        void moveToTrash(input).then(settle, fail);
+        return;
+      }
+      // No dispatch path matched (capability missing) — release the in-flight guard.
+      inFlight.current.delete(flightKey);
     },
     [drivePort, finishBatch, handleWriteError, moveToTrash, sessionId, stateRef, updateFiles],
   );
@@ -212,15 +227,12 @@ export function useBatchOperations({
     }
   }, []);
 
-  const openTrashConfirmForEntries = useCallback((entries: DriveEntry[], origin: HTMLElement | null = null) => {
+  const openTrashConfirmForEntries = useCallback((entries: DriveEntry[], _origin: HTMLElement | null = null) => {
     if (!moveToTrash || entries.length === 0) return;
-    setConfirm({
-      mode: "trash",
-      targetId: null,
-      items: entries.map((item) => ({ id: item.id, name: item.name, sizeBytes: item.sizeBytes })),
-      origin,
-    });
-  }, [moveToTrash]);
+    // CONS-R6 (CON-A-1): 移到回收站 is undoable (OQ-03), so the context menu / host action use the
+    // SAME contract as the bottom bar and Delete — run at once, the T2 capsule offers 撤销. No confirm dialog.
+    runBatch("trash", entries.map((item) => item.id), null, false);
+  }, [moveToTrash, runBatch]);
 
   const confirmPicker = useCallback((target: { id: string | null }) => {
     const current = picker;

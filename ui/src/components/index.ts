@@ -56,6 +56,7 @@ export { SelectionActionBar, SelectionActionMenuItems, type SelectionAction } fr
 export { SelectionSummary } from "./ContentHeader";
 export { HeaderActionButton } from "./HeaderActionButton";
 export { selectInList, type ListSelection } from "./selection/listSelection";
+export { SelectAllButton, type SelectAllButtonProps } from "./SelectAllButton";
 export { SelectionCircle, type SelectionCircleProps } from "./SelectionCircle";
 export { Slider, type SliderProps } from "./Slider";
 export { TaskRow, type TaskRowProps } from "./TaskRow";

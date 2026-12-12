@@ -194,7 +194,7 @@ export function CloudTasksPage({
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
-              <IconButton size="md" className="mp-glass mp-lit mp-press" label={labels.refresh} disabled={status === "loading"}
+              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} disabled={status === "loading"}
                 onClick={() => void loadFirst()}>
                 <Icon name="refresh" size={15} />
               </IconButton>
@@ -362,7 +362,8 @@ export function CloudTasksPage({
         </div>
         <footer className="mp-dialog-footer">
           <Button variant="secondary" data-dialog-cancel>{labels.keep}</Button>
-          <Button variant="primary" disabled={busyRemove} onClick={() => void confirmRemove()}>{labels.removeConfirm}</Button>
+          {/* CONS-R13: 删除云下载任务 confirm is a danger-tint secondary. */}
+          <Button variant="secondary" className="mp-btn--danger-tint" disabled={busyRemove} onClick={() => void confirmRemove()}>{labels.removeConfirm}</Button>
         </footer>
       </Dialog>
 

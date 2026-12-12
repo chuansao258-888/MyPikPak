@@ -25,6 +25,7 @@ import {
 } from "./useVirtualRows";
 import { buildEntryLookup, createCollectionEvents } from "./fileListNavigation";
 import { useBlankClickClear } from "./useBlankClickClear";
+import { handleListShortcut } from "./listShortcuts";
 
 export interface FileListLabels {
   collectionAriaLabel: string;
@@ -69,6 +70,10 @@ export interface FileListProps {
    * mount/append fade-in is skipped (the DRV-R1.5 fade stays for later content).
    */
   suppressArrivalFade?: boolean;
+  /** CONS-R5: Ctrl/Cmd+A, Delete and F2 inside the list (see listShortcuts.ts). */
+  onSelectAllKey?: () => void;
+  onDeleteKey?: () => void;
+  onRenameKey?: () => void;
 }
 
 export function FileList({
@@ -95,6 +100,9 @@ export function FileList({
   collectionMemberships,
   onItemDragStart,
   suppressArrivalFade = false,
+  onSelectAllKey,
+  onDeleteKey,
+  onRenameKey,
 }: FileListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
@@ -215,13 +223,17 @@ export function FileList({
       return;
     }
     const focusedId = focusedIdRef.current;
-    if (
-      focusedId
-      && !itemRefs.current.has(focusedId)
-      && entryLookupRef.current.has(focusedId)
-      && document.activeElement === document.body
-    ) {
-      getListElement()?.focus({ preventScroll: true });
+    if (!focusedId || !entryLookupRef.current.has(focusedId)) return;
+    const active = document.activeElement;
+    // CON-R-3 (CONS-R5): a focused row scrolled out of the virtual window drops DOM focus to
+    // <body>/the list container while the anchor id is kept. When that row is recycled back in,
+    // return focus to it so arrow keys continue from the same row; while it is still out of the
+    // window keep focus on the container (preserving the anchor). Never steal focus from a real
+    // control the user moved to (menus, dialogs, inputs).
+    if (active === document.body || active === containerRef.current || active === getListElement()) {
+      const rowEl = itemRefs.current.get(focusedId);
+      if (rowEl) rowEl.focus({ preventScroll: true });
+      else getListElement()?.focus({ preventScroll: true });
     }
   }, [endIndex, getListElement, items, selectedIds, startIndex]);
 
@@ -489,7 +501,10 @@ export function FileList({
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
-        onKeyDown={(event) => { collectionEvents.onKeyDown(event); handleClearKey(event); }}
+        onKeyDown={(event) => {
+          if (handleListShortcut(event, { onSelectAll: onSelectAllKey, onDelete: onDeleteKey, onRename: onRenameKey })) return;
+          collectionEvents.onKeyDown(event); handleClearKey(event);
+        }}
         role="listbox"
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}
@@ -542,7 +557,10 @@ export function FileList({
         style={spacerStyle}
         tabIndex={-1}
         {...collectionEvents}
-        onKeyDown={(event) => { collectionEvents.onKeyDown(event); handleClearKey(event); }}
+        onKeyDown={(event) => {
+          if (handleListShortcut(event, { onSelectAll: onSelectAllKey, onDelete: onDeleteKey, onRename: onRenameKey })) return;
+          collectionEvents.onKeyDown(event); handleClearKey(event);
+        }}
         role="listbox"
         aria-multiselectable="true"
         aria-label={labels.collectionAriaLabel}

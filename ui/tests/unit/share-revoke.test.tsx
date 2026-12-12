@@ -14,17 +14,26 @@ it("requires a renewed decision when the previous token is invalidated", async (
   const publishFeedback = vi.fn();
   render(<SharesPage sessionId="session" port={sharePort({ list, issueConfirmation, revoke })} contentRevision={0}
     onSessionChanged={vi.fn()} onPublishFeedback={publishFeedback} />);
-  fireEvent.click(await screen.findByRole("button", { name: /撤销分享/ }));
-  const confirm = within(await screen.findByRole("dialog", { name: "撤销这个分享？" }));
-  expect(confirm.getByText("撤销后原链接失效；源文件不受影响。")).toBeVisible();
+  // CONS-R8 (SEL-A06): one verb 取消分享 across entry, dialog and feedback.
+  fireEvent.click(await screen.findByRole("button", { name: /取消分享/ }));
+  const confirm = within(await screen.findByRole("dialog", { name: "取消 1 个分享？" }));
+  expect(confirm.getByText("取消后原链接失效；源文件不受影响。")).toBeVisible();
   expect(confirm.getByText(record.name)).toBeVisible();
-  fireEvent.click(await confirm.findByRole("button", { name: "确认撤销" }));
-  fireEvent.click(await confirm.findByRole("button", { name: "重新确认" }));
-  expect(revoke).toHaveBeenCalledTimes(1);
-  fireEvent.click(await confirm.findByRole("button", { name: "确认撤销" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: /撤销分享/ })).toBeNull());
-  expect(publishFeedback).toHaveBeenCalledExactlyOnceWith("已撤销分享");
-  expect(screen.queryByText("已撤销分享")).toBeNull();
-  expect(screen.queryByRole("button", { name: /撤销分享/ })).toBeNull();
+  const first = await confirm.findByRole("button", { name: "取消分享" });
+  fireEvent.click(first);
+  fireEvent.click(first); // CONS-R7: the dialog closes on the first click, so a repeat cannot double-submit
+  await waitFor(() => expect(revoke).toHaveBeenCalledTimes(1));
+  // the invalidated token reopens the dialog; the user renews the decision, then confirms again
+  const renewed = () => within(screen.getByRole("dialog", { name: "取消 1 个分享？" }));
+  await waitFor(() => expect(renewed().getByRole("button", { name: "取消分享" })).toBeEnabled());
+  fireEvent.click(renewed().getByRole("button", { name: "取消分享" }));
+  await waitFor(() => expect(issueConfirmation).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(renewed().getByRole("button", { name: "取消分享" })).toBeEnabled());
+  fireEvent.click(renewed().getByRole("button", { name: "取消分享" }));
+  await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /取消分享 测试文件/ })).toBeNull());
+  expect(publishFeedback).toHaveBeenCalledExactlyOnceWith("已取消分享");
+  expect(screen.queryByText("已取消分享")).toBeNull();
+  expect(screen.queryByRole("button", { name: /取消分享 测试文件/ })).toBeNull();
   expect(revoke.mock.calls.map(([input]) => input.confirmationToken)).toEqual(["older", "newer"]);
 });

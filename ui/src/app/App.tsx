@@ -1,4 +1,4 @@
-import { PinnedEntriesPage, useLocalPins } from "../features/files";
+import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, BatchResultNotice, Button, InlineNotice, Toast } from "../components";
 import type { DriveEntry } from "../features/files";
@@ -198,7 +198,9 @@ export function App({
     handleSessionChanged: sessionLife.handleSessionChanged,
   });
   const duplicatesFlow = useDuplicatesFlow({ sessionId: sessionId ?? "", port: duplicatesPort, activePage, setActivePage });
-  const localPins = useLocalPins(isRestoring ? undefined : sessionId, drivePort);
+  // CONS-R7: a rolled-back pin/unpin shows the write error (T3) instead of failing silently.
+  const localPins = useLocalPins(isRestoring ? undefined : sessionId, drivePort,
+    (error) => feedback.publishFeedback(resolveMessage(parseDrivePortError(error).messageKey), "alert"));
   const mediaFeedback = useWorkspaceFeedback({
     sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
     onShare: (entries, origin) => setShareRequest({ sessionId: sessionId!, entries, origin }),
@@ -321,6 +323,7 @@ export function App({
         sessionId={session.sessionId}
         searchPort={searchPort}
         drivePort={drivePort}
+        localPins={drivePort.listPins && drivePort.pinEntry && drivePort.unpinEntry ? localPins : undefined}
         shareResolve={sharePort?.resolve}
         clipboardSharePrefill={clipboard.shareCodePrefill}
         canDownload={Boolean(transferPort && canDownload)}
@@ -439,6 +442,7 @@ export function App({
           <PinnedEntriesPage
             key={session.sessionId}
             pins={localPins.pins}
+            knownMeta={localPins.knownMeta}
             canUnpin={Boolean(drivePort.unpinEntry)}
             onOpen={entryActions.handleOpenPinnedEntry}
             onUnpin={(ids) => { void localPins.unpinEntries(ids); }}

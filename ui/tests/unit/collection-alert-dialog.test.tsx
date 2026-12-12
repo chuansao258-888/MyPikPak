@@ -37,14 +37,14 @@ it("ui_r69_collection_trash_dialog_uses_alert_layout_and_desc", () => {
   expect(dialog.className).toContain("mp-dialog-panel--alert");
   const body = dialog.querySelector(".mp-dialog-body");
   expect(body).not.toBeNull();
-  const desc = within(body as HTMLElement).getByText("将 2 个项目移入回收站，并从所有合集中移除。");
+  const desc = within(body as HTMLElement).getByText("将 2 个项目移到回收站，并从所有合集中移除。");
   expect(desc.className).toContain("mp-dialog-desc");
 
   const buttons = within(dialog).getAllByRole("button");
   expect(buttons).toHaveLength(2);
   expect(buttons[0]).toHaveTextContent("取消");
   expect(buttons[0]!.className).not.toContain("mp-btn--danger-tint");
-  expect(buttons[1]).toHaveTextContent("移入回收站");
+  expect(buttons[1]).toHaveTextContent("移到回收站");
   expect(buttons[1]!.className).toContain("mp-btn--danger-tint");
 
   fireEvent.click(buttons[0]!);

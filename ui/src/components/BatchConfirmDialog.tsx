@@ -19,7 +19,7 @@ export interface BatchConfirmDialogProps {
   countText: (count: number) => string;
   sizeUnknownText: (count: number) => string;
   items: readonly BatchConfirmItem[];
-  /** Red primary confirm (Figma 105 移到回收站 / 174 永久删除). */
+  /** CONS-R13: T4 destructive confirm (移到回收站 / 永久删除) as a danger-tint secondary, not solid red. */
   danger?: boolean;
   /** §2.5: visible click caller passes its trigger; keyboard/programmatic callers pass null. */
   originElement?: HTMLElement | null;
@@ -109,8 +109,8 @@ export function BatchConfirmDialog({
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel>{cancelLabel}</Button>
         <Button
-          variant="primary"
-          className={danger ? "mp-btn-danger-solid" : undefined}
+          variant={danger ? "secondary" : "primary"}
+          className={danger ? "mp-btn--danger-tint" : undefined}
           disabled={remaining.length === 0}
           onClick={() => onConfirm(remaining)}
         >

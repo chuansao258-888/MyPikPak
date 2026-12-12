@@ -1,50 +1,70 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+// CON-P-2 supersedes the old dialog-level port contract (TransferDeleteDialog used to run
+// controlTask/removeRecords and close only after the reply): execution now lives in the
+// page's optimistic path (useTransferControls.executeDelete), so these behaviour checks —
+// the cancel/remove request shapes, the 同时删除本地文件 checkbox and the ownership/missing
+// reports — drive TransfersPage and assert the same requests.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { TransferDeleteDialog } from "../../src/features/transfers/dialogs/TransferDeleteDialog";
+import { TransfersPage } from "../../src/features/transfers";
 import type { TransferTask } from "../../src/features/transfers";
 import { port, snapshot, task } from "./transfer-fixture";
 
 afterEach(cleanup);
 
-function open(tasks: TransferTask[], transferPort = port()) {
-  const onClose = vi.fn();
-  const onNotice = vi.fn();
-  render(<TransferDeleteDialog tasks={tasks} sessionId="session-1" transferPort={transferPort}
-    onClose={onClose} onSnapshot={vi.fn()} onNotice={onNotice} onSessionChanged={vi.fn()} />);
-  return { transferPort, onClose, onNotice };
+function mountTasks(initialFilter: "active" | "completed" | "failed", ...tasks: TransferTask[]) {
+  const transferPort = port();
+  vi.mocked(transferPort.subscribe).mockImplementation(({ onEvent }) => {
+    onEvent({ kind: "snapshot", ...snapshot(0, ...tasks) });
+    return vi.fn();
+  });
+  render(<TransfersPage sessionId="session-1" transferPort={transferPort} initialFilter={initialFilter}
+    onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
+  return transferPort;
+}
+
+function openDeleteFromBar() {
+  const bar = document.querySelector<HTMLElement>(".mp-selection-bar");
+  const button = bar?.querySelector<HTMLButtonElement>("button");
+  if (!button) throw new Error("selection bar delete button missing");
+  fireEvent.click(button);
 }
 
 it("cancels active tasks without requesting a record removal", async () => {
-  const { transferPort, onClose } = open([task()]);
-  expect(screen.queryByRole("checkbox")).toBeNull();
+  const transferPort = mountTasks("active", task());
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  openDeleteFromBar();
+  // CON-P-2: the cancel-mode dialog offers no local-file checkbox.
+  expect(within(screen.getByRole("dialog")).queryByRole("checkbox")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "取消这项下载" }));
-  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  expect(transferPort.controlTask).toHaveBeenCalledExactlyOnceWith({
+  await waitFor(() => expect(transferPort.controlTask).toHaveBeenCalledOnce());
+  expect(transferPort.controlTask).toHaveBeenCalledWith({
     transferIds: ["task-1"], action: "cancel", expectedSessionId: "session-1",
   });
   expect(transferPort.removeRecords).not.toHaveBeenCalled();
 });
 
 it("requires an explicit check to delete an owned completed file and reports a missing file", async () => {
-  const transferPort = port();
+  const transferPort = mountTasks("completed", task("completed"));
   vi.mocked(transferPort.removeRecords).mockResolvedValue({
     snapshot: snapshot(1), missingLocalFileNames: ["fixture.bin"], failedFileDeletes: [],
   });
-  const { onNotice } = open([task("completed")], transferPort);
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  openDeleteFromBar();
   const checkbox = screen.getByRole("checkbox", { name: "同时删除本地文件" });
   expect(checkbox).not.toBeChecked();
   expect(screen.getByRole("button", { name: "仅移除记录" })).toBeVisible();
   fireEvent.click(checkbox);
   fireEvent.click(screen.getByRole("button", { name: "移除记录与文件" }));
-  await waitFor(() => expect(onNotice).toHaveBeenCalledWith("error", expect.stringContaining("fixture.bin")));
+  await waitFor(() => expect(screen.getByText(/以下本地文件已不存在：fixture.bin/)).toBeVisible());
   expect(transferPort.removeRecords).toHaveBeenCalledExactlyOnceWith({
     transferIds: ["task-1"], deleteLocalFiles: true, expectedSessionId: "session-1",
   });
 });
 
 it("chk_1_paused_records_offer_delete_files_option", async () => {
-  const transferPort = port();
-  open([task("paused")], transferPort);
+  const transferPort = mountTasks("active", task("paused"));
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  openDeleteFromBar();
   const checkbox = screen.getByRole("checkbox", { name: "同时删除本地文件" });
   expect(checkbox).toBeVisible();
   expect(checkbox).toBeEnabled();
@@ -60,7 +80,9 @@ it("chk_1_paused_records_offer_delete_files_option", async () => {
 });
 
 it("chk_1_completed_records_show_single_line_option", () => {
-  open([task("completed")]);
+  mountTasks("completed", task("completed"));
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  openDeleteFromBar();
   const checkbox = screen.getByRole("checkbox", { name: "同时删除本地文件" });
   expect(checkbox).toBeVisible();
   expect(checkbox).toBeEnabled();
@@ -71,11 +93,13 @@ it("chk_1_completed_records_show_single_line_option", () => {
 });
 
 it("mixed removal passes deleteLocalFiles for the terminal subset only", async () => {
-  const transferPort = port();
-  open([
+  const transferPort = mountTasks("active",
     task("running"),
     { ...task("paused"), transferId: "task-2", name: "second.bin" },
-  ], transferPort);
+  );
+  fireEvent.click(screen.getByRole("option", { name: /fixture.bin/ }));
+  fireEvent.click(screen.getByRole("option", { name: /second.bin/ }), { ctrlKey: true });
+  openDeleteFromBar();
   fireEvent.click(screen.getByRole("checkbox", { name: "同时删除本地文件" }));
   fireEvent.click(screen.getByRole("button", { name: "移除记录与文件" }));
   await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledExactlyOnceWith({

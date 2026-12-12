@@ -191,7 +191,7 @@ it("col_2g_stale_membership_result_dropped", async () => {
 it("col_2a_nonempty_delete_confirm_then_undo_restores_tree", async () => {
   const { port, a, b } = await setup(); await port.create({ expectedSessionId: "s", parentId: a.collectionId, name: "子" }); const feedback = vi.fn();
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onPublishFeedback={feedback} />);
-  await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }); fireEvent.click(screen.getByRole("button", { name: "演员 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "删除合集" }));
+  await within(await screen.findByRole("tree", { name: "合集树" })).findByRole("button", { name: "演员" }); fireEvent.click(await screen.findByRole("button", { name: "演员 操作" })); fireEvent.click(screen.getByRole("menuitem", { name: "删除合集" }));
   fireEvent.click(await screen.findByRole("button", { name: "删除合集" }));
   await waitFor(() => expect(port.listTree({ expectedSessionId: "s" })).resolves.toHaveLength(1));
   const undo = feedback.mock.calls.at(-1)![2] as { onClick: () => void }; await act(async () => undo.onClick());
@@ -452,10 +452,10 @@ it("col_r10_07_trash_confirm_is_destructive_with_body", async () => {
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} trashPort={{ moveToTrash: trash }} onPublishFeedback={() => {}} />);
   fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.click(await screen.findByRole("option", { name: /说明/ }));
-  fireEvent.click(screen.getByRole("button", { name: "删除云盘原文件" }));
+  fireEvent.click(screen.getByRole("button", { name: "移到回收站" }));
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText(/1 个项目移入回收站，并从所有合集中移除/)).toBeInTheDocument();
-  const confirm = within(dialog).getByRole("button", { name: "移入回收站" });
+  expect(within(dialog).getByText(/1 个项目移到回收站，并从所有合集中移除/)).toBeInTheDocument();
+  const confirm = within(dialog).getByRole("button", { name: "移到回收站" });
   expect(confirm.className).toContain("mp-btn--danger-tint");
   expect(confirm.className).not.toContain("mp-btn--primary");
 });
@@ -532,7 +532,7 @@ it("col_ux_context_menu_offers_download_and_reveal", async () => {
   fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
   fireEvent.contextMenu(await screen.findByRole("option", { name: /说明/ }));
   const menu = await screen.findByRole("menu");
-  for (const name of ["打开", "下载到 PC", "分享", "打开所在文件夹", "加入合集", "移出合集", "删除云盘原文件"]) expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+  for (const name of ["打开", "下载到 PC", "分享", "打开所在文件夹", "加入合集", "移出合集", "移到回收站"]) expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
   const selectionBar = document.querySelector<HTMLElement>('.mp-selection-bar[data-open="true"]')!;
   const actionNames = Array.from(selectionBar.querySelectorAll("button")).map((button) => button.getAttribute("aria-label") ?? button.title);
   const menuNames = within(menu).getAllByRole("menuitem").map((item) => item.textContent?.trim());

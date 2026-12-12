@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
+import { handleListShortcut } from "../../components/listShortcuts";
+import { useBlankClickClear } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
@@ -49,6 +51,7 @@ export function ArchivePreviewPage({
   onPublishFeedback,
 }: ArchivePreviewPageProps) {
   const extractOperation = useRef<string | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   const { notice, setNotice, toast, setToast, showToast, handleFailure } = useArchiveFeedback({
     sessionId,
@@ -60,10 +63,13 @@ export function ArchivePreviewPage({
     innerPath, entries, nextCursor, status, append, error, meta, password, selected, segments, allLoadedSelected,
     passwordOpen, passwordInput, passwordError, unlocking,
     setInnerPath, setPassword, setUnlockEpoch, setPasswordOpen, setPasswordInput, setPasswordError,
-    loadMore, toggleEntry, toggleAll, openWithPassword, submitPassword,
+    loadMore, selectEntry, selectOnly, clearSelection, toggleAll, openWithPassword, submitPassword,
   } = useArchiveBrowser({
     port, sessionId, archiveFileId, archiveName, handleFailure, setNotice, extractOperation,
   });
+
+  // CONS-R3 (CON-S-5): left-click on the blank area clears the selection.
+  useBlankClickClear(pageRef, clearSelection);
 
   const {
     choosing, setChoosing, target, setTarget, confirmOpen, setConfirmOpen, busy, job, setJob, watching, setWatching,
@@ -95,7 +101,16 @@ export function ArchivePreviewPage({
   };
 
   return (
-    <div className="mp-archive-page mp-page">
+    <div ref={pageRef} className="mp-archive-page mp-page" onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+      // CONS-R5: Ctrl+A runs the same function as the 全选 button; Delete/F2 do not
+      // exist on this page (archive: none). ESC clears (CONS-R3) unless a menu/dialog owns it.
+      if (handleListShortcut(event, { onSelectAll: toggleAll })) return;
+      if (event.key === "Escape" && selected.size > 0
+        && !(event.target as Element).closest?.('[role="dialog"], dialog, [role="menu"]')) {
+        event.preventDefault();
+        clearSelection();
+      }
+    }}>
       <PageHeader title={meta.name} meta={labels.subtitle}
         controls={<div className="mp-transfers-actions" role="group" aria-label={labels.toolbarAria}>
               <Button variant="secondary" size="sm" onClick={backToFiles}>
@@ -177,7 +192,10 @@ export function ArchivePreviewPage({
           entries={entries}
           selected={selected}
           navigate={navigate}
-          toggleEntry={toggleEntry}
+          selectEntry={selectEntry}
+          selectOnly={selectOnly}
+          canExtract={canExtract && status === "ready"}
+          onExtractSelected={startConfirm}
         />
       )}
 

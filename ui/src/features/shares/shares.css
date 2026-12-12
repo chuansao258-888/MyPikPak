@@ -115,9 +115,10 @@
    absorbs whatever width the hidden columns and the compact action track free. */
 .mp-share-table col:last-child { width: 100px; }
 .mp-share-table th, .mp-share-table td { box-sizing: border-box; text-align: left; padding-inline: 8px; }
-/* SHR-UI-R8: the card row insets match the title row (30px both sides). */
-.mp-share-table th:first-child, .mp-share-table td:first-child { padding-left: 30px; }
-.mp-share-table th:last-child, .mp-share-table td:last-child { padding-right: 30px; }
+/* CONS-R12 (user 2026-12-13 「空隙太大了，跟其他页面不一样」, supersedes SHR-UI-R8's 30px):
+   row insets match the shared file list (.mp-file-row padding 0 16px). */
+.mp-share-table th:first-child, .mp-share-table td:first-child { padding-left: 16px; }
+.mp-share-table th:last-child, .mp-share-table td:last-child { padding-right: 16px; }
 .mp-share-table .mp-share-table-align--start { text-align: left; }
 .mp-share-table .mp-share-table-align--center { text-align: center; }
 .mp-share-table .mp-share-table-align--end { text-align: right; }
@@ -131,15 +132,19 @@
 }
 .mp-share-table tbody tr {
   height: 56px; cursor: pointer; user-select: none;
-  /* top inset separator, 30px side insets — matching the R8 table card frame. */
+  /* top inset separator, 16px side insets like .mp-file-row::before (CONS-R12). */
   background-image: linear-gradient(var(--surface-row-separator), var(--surface-row-separator));
-  background-position: 30px 0;
-  background-size: calc(100% - 60px) 1px;
+  background-position: 16px 0;
+  background-size: calc(100% - 32px) 1px;
   background-repeat: no-repeat;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .mp-share-table tbody tr[data-selected=true] { background-color: var(--color-accent-tint-row); }
 .mp-share-table tbody tr:hover { background-color: rgba(15, 23, 42, 0.04); }
+/* CON-R-1 (CONS-R5): keyboard focus ring on rows, same geometry as history/file rows. */
+.mp-share-table tbody tr:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: -2px; }
+/* Reveal the unchecked badge ring while the row itself holds keyboard focus (selection-circle.css). */
+.mp-share-table tbody tr:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 1; }
 .mp-external-items button[aria-pressed=true] { background: rgb(0 122 255 / 8%); }
 .mp-external-items button:hover { background: rgb(0 122 255 / 12%); }
 .mp-share-row-name {
@@ -149,10 +154,6 @@
 }
 .mp-share-row-name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .mp-share-row-name .mp-file-row-name-text { max-width: min(30vw, 370px); }
-/* SHR-UI-R6: the shared BRW-B22a circle (20px check in a 28px hit area, role=checkbox),
-   always revealed in this table (the list hover/.mp-selecting reveal is files-only). */
-.mp-share-table .mp-select-circle { opacity: 1; pointer-events: auto; }
-.mp-share-table th .mp-select-circle { display: inline-grid; margin-inline-end: 8px; vertical-align: middle; }
 /* SHR-UI-R7 status wording with a leading dot (never colour alone). */
 .mp-share-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-ink-secondary); }
 .mp-share-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
@@ -173,7 +174,7 @@
 @media (max-width: 1180px) {
   .mp-share-table { min-width: 0; }
   .mp-share-table .mp-share-table-col--compact-hidden { display: none; }
-  /* SHR-UI-F4: the action track must fit padding(30)+28px button so the cell never
+  /* SHR-UI-F4: the action track must fit padding(16)+28px button so the cell never
      clips its content (a clipped cell renders a ghost text-overflow ellipsis). */
   .mp-share-table col:last-child { width: 68px; }
 }

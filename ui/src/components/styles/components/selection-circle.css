@@ -60,6 +60,61 @@
   pointer-events: auto;
 }
 
+/* SEL-R1 / SEL-F1: row badge (FileRow / TaskRow / history / shares) — the check rides the
+   30 px tile instead of a reserved leading slot. The tile wrapper is the positioning host;
+   the control covers the whole tile (>= 28 px hit area), stays visible and clickable at all
+   times, and only the unchecked ring fades. Both states share the 14 px bottom-right corner
+   geometry; the unchecked ring is hidden at rest and appears only on the badge's own
+   hover/:focus-visible or a keyboard-focused row — never via .mp-selecting (revealing every
+   unselected ring read as a selection). History owns its inset override in history.css.
+   Theme tokens only. */
+.mp-selection-tile {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+
+.mp-select-circle--badge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 3;
+  transition: none;
+}
+
+/* Approved-demo geometry: checked AND unchecked share the 14 px dot at the tile's
+   bottom-right (-4 overhang); history re-insets via its own sheet. */
+.mp-select-circle--badge .mp-select-circle-ring {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 14px;
+  height: 14px;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+/* Checked: accent fill, primary-fg border. */
+.mp-select-circle--badge[aria-checked="true"] .mp-select-circle-ring,
+.mp-select-circle--badge[aria-checked="mixed"] .mp-select-circle-ring {
+  background: var(--color-accent);
+  border-color: var(--color-primary-fg);
+}
+
+/* Unchecked: hidden at rest; the ring (not the control) reveals on the badge's own
+   hover/:focus-visible, or when the row itself holds keyboard focus. */
+.mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring { opacity: 0; }
+
+.mp-select-circle--badge:hover[aria-checked="false"] .mp-select-circle-ring,
+.mp-select-circle--badge:focus-visible[aria-checked="false"] .mp-select-circle-ring,
+.mp-file-row:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring,
+.mp-task-row:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring,
+.mp-history-row:focus-visible .mp-select-circle--badge[aria-checked="false"] .mp-select-circle-ring {
+  opacity: 1;
+}
+
 @media (forced-colors: active) {
   .mp-select-circle[aria-checked="true"] .mp-select-circle-ring,
   .mp-select-circle[aria-checked="mixed"] .mp-select-circle-ring {

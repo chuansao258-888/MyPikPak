@@ -8,6 +8,7 @@ import {
   parseTransferEvent,
   parseTransferPortError,
   parseTransferSnapshot,
+  selectableTransferIds,
   settleTransfersFailure,
 } from "../state/reducer";
 import type { PageNotice, TransferFilter, TransferPort, TransferPortError, TransferStateName, TransferTask, TransfersState } from "../state/types";
@@ -44,6 +45,7 @@ export function useTransfersSubscription({
     revision: hubSnapshotReady ? 0 : -1,
     loadStatus: hubSnapshotReady ? "ready" : "loading",
     optimistic: new Map(hubOptimistic),
+    optimisticRemoving: new Map(),
     ...(initialFilter ? { filter: initialFilter } : {}),
   }));
   const [syncEpoch, setSyncEpoch] = useState(0);
@@ -58,13 +60,16 @@ export function useTransfersSubscription({
   }, []);
 
   // AUD-R07: Set-based pruning — a thousand-item hub refresh must stay O(n).
+  // CON-P-2: rows hidden by an in-flight removal stay hidden even when the hub still
+  // lists them; CONS-R1: selection is narrowed to the current queue+filter visible set.
   useEffect(() => {
     updateTransfers((prev) => {
-      const alive = new Set(hubTasks.map((task) => task.transferId));
+      const tasks = hubTasks.filter((task) => !prev.optimisticRemoving.has(task.transferId));
+      const selectable = selectableTransferIds(prev, tasks);
       return {
         ...prev,
-        tasks: hubTasks,
-        selectedIds: prev.selectedIds.filter((id) => alive.has(id)),
+        tasks,
+        selectedIds: prev.selectedIds.filter((id) => selectable.has(id)),
         loadStatus: hubSnapshotReady ? "ready" : prev.loadStatus,
         optimistic: new Map(hubOptimistic),
       };

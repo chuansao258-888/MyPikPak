@@ -135,12 +135,22 @@ export function createInitialTransfersState(sessionId: string): TransfersState {
     loadStatus: "loading",
     error: null,
     optimistic: new Map(),
+    optimisticRemoving: new Map(),
   };
 }
 
-function pruneSelection(selectedIds: string[], tasks: TransferTask[]): string[] {
-  const ids = new Set(tasks.map((task) => task.transferId));
-  return selectedIds.filter((id) => ids.has(id));
+// CONS-R1 (SEL-A01): the selection is narrowed to the ids that are currently visible in
+// the active queue + filter. A hidden task is never an operation target.
+// A task is selectable/visible only while it is in the current queue and filter and not
+// hidden by an in-flight optimistic removal. Used to narrow the selection on every change.
+export function selectableTransferIds(state: TransfersState, tasks: TransferTask[]): Set<string> {
+  const queue = state.queueKind ?? "download";
+  return new Set(tasks.filter((task) => {
+    if ((task.queueKind ?? "download") !== queue) return false;
+    if (state.optimisticRemoving.has(task.transferId)) return false;
+    if (state.filter === "failed") return task.state === "failed" || task.state === "notAdded";
+    return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
+  }).map((task) => task.transferId));
 }
 
 export function applyTransferSnapshot(state: TransfersState, snapshot: TransferSnapshot): TransfersState {
@@ -154,7 +164,8 @@ export function applyTransferSnapshot(state: TransfersState, snapshot: TransferS
     ...state,
     revision: snapshot.revision,
     tasks,
-    selectedIds: pruneSelection(state.selectedIds, tasks),
+    // CONS-R1: selection is one set = selected ∩ visible(queue, filter, not being removed).
+    selectedIds: state.selectedIds.filter((id) => selectableTransferIds(state, tasks).has(id)),
     loadStatus: "ready",
     error: null,
   };
@@ -173,19 +184,28 @@ export function applyTransferEvent(
     return { state, notifySessionChanged: false };
   }
   const { update } = event;
+  // CON-P-2: while a removal is in flight the row is hidden; a task delta must not
+  // re-show it, a removed delta confirms it and withdraws the hide marker.
+  let optimisticRemoving = state.optimisticRemoving;
+  if (update.type === "removed" && state.optimisticRemoving.has(update.transferId)) {
+    optimisticRemoving = new Map(state.optimisticRemoving);
+    optimisticRemoving.delete(update.transferId);
+  }
+  const hidden = update.type === "task" && state.optimisticRemoving.has(update.task.transferId);
   const incoming = update.type === "task" && state.optimistic.has(update.task.transferId)
     ? { ...update.task, state: state.optimistic.get(update.task.transferId)!.state } : update.type === "task" ? update.task : null;
   const tasks = update.type === "removed"
     ? state.tasks.filter((task) => task.transferId !== update.transferId)
-    : state.tasks.some((task) => task.transferId === update.task.transferId)
-      ? state.tasks.map((task) => task.transferId === update.task.transferId ? incoming! : task)
-      : [...state.tasks, incoming!];
+    : hidden ? state.tasks
+      : state.tasks.some((task) => task.transferId === update.task!.transferId)
+        ? state.tasks.map((task) => task.transferId === update.task!.transferId ? incoming! : task)
+        : [...state.tasks, incoming!];
+  const next = { ...state, revision: event.revision, tasks, optimisticRemoving };
   return {
     state: {
-      ...state,
-      revision: event.revision,
-      tasks,
-      selectedIds: pruneSelection(state.selectedIds, tasks),
+      ...next,
+      // CONS-R1: selection = selected ∩ visible (queue, filter, not being removed).
+      selectedIds: state.selectedIds.filter((id) => selectableTransferIds(next, tasks).has(id)),
       loadStatus: "ready",
       error: null,
     },
@@ -203,7 +223,10 @@ export function setOptimisticTransferStates(state: TransfersState, changes: Read
     optimistic.set(task.transferId, { state: nextState, since });
     return { ...task, state: nextState };
   });
-  return { ...state, tasks, optimistic };
+  // CONS-R1: an optimistic state move (e.g. retry under 失败) can leave the current
+  // filter — the selection narrows with it.
+  return { ...state, tasks, optimistic,
+    selectedIds: state.selectedIds.filter((id) => selectableTransferIds(state, tasks).has(id)) };
 }
 
 // AUD-R04: when `since` is given, only overrides from that call are cleared — an
@@ -232,9 +255,41 @@ export function clearOptimisticTransferStates(
   return { ...state, tasks, optimistic };
 }
 
+// CON-P-2 (CONS-R7): optimistic record removal. Cancel and 移除记录 delete rows, so the
+// same-frame projection is a hide, not a state override — the task stays in `tasks` so a
+// failed command can un-hide it (UX-01 rollback). Mirrors setOptimisticTransferStates.
+export function removeTransfersOptimistic(state: TransfersState, ids: readonly string[], since = Date.now()): TransfersState {
+  if (ids.length === 0) return state;
+  const optimisticRemoving = new Map(state.optimisticRemoving);
+  for (const id of ids) optimisticRemoving.set(id, since);
+  return {
+    ...state,
+    optimisticRemoving,
+    // CONS-R1: hidden rows are never operation targets.
+    selectedIds: state.selectedIds.filter((id) => !optimisticRemoving.has(id)),
+  };
+}
+
+// Withdraw the hide for `ids` (only those from this `since` batch) — rollback on failure,
+// or finalisation once the authoritative snapshot has settled the row away.
+export function clearTransfersRemoval(state: TransfersState, ids: readonly string[], since?: number): TransfersState {
+  const optimisticRemoving = new Map(state.optimisticRemoving);
+  let changed = false;
+  for (const id of ids) {
+    const token = optimisticRemoving.get(id);
+    if (token === undefined || (since !== undefined && token !== since)) continue;
+    optimisticRemoving.delete(id);
+    changed = true;
+  }
+  return changed ? { ...state, optimisticRemoving } : state;
+}
+
 export function setTransferFilter(state: TransfersState, filter: TransferFilter): TransfersState {
   if (state.filter === filter) return state;
-  return { ...state, filter, selectedIds: [] };
+  // CONS-R1: the selection narrows to what stays visible under the new filter rather than
+  // being wiped — a failed task selected under 未完成 is still a target under 失败.
+  const next = { ...state, filter };
+  return { ...next, selectedIds: state.selectedIds.filter((id) => selectableTransferIds(next, state.tasks).has(id)) };
 }
 
 // TRF-UI-04: display order is newest-first; state.tasks keeps creation order, so
@@ -242,6 +297,7 @@ export function setTransferFilter(state: TransfersState, filter: TransferFilter)
 export function visibleTransferTasks(state: TransfersState): TransferTask[] {
   const current = state.tasks.filter((task) => {
     if ((task.queueKind ?? "download") !== (state.queueKind ?? "download")) return false;
+    if (state.optimisticRemoving.has(task.transferId)) return false;
     if (state.filter === "failed") return task.state === "failed" || task.state === "notAdded";
     return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
   }).reverse();
@@ -256,7 +312,8 @@ export function visibleTransferTasks(state: TransfersState): TransferTask[] {
 }
 
 export function selectTransferTask(state: TransfersState, transferId: string, additive: boolean): TransfersState {
-  if (!state.tasks.some((task) => task.transferId === transferId)) return state;
+  // CONS-R1: hidden rows (other queue/filter, or in-flight removal) are never selectable.
+  if (!selectableTransferIds(state, state.tasks).has(transferId)) return state;
   if (!additive) return { ...state, selectedIds: [transferId] };
   const exists = state.selectedIds.includes(transferId);
   return {
@@ -267,16 +324,12 @@ export function selectTransferTask(state: TransfersState, transferId: string, ad
   };
 }
 
-export function toggleSelectAllVisible(state: TransfersState): TransfersState {
-  const visible = visibleTransferTasks(state);
-  if (visible.length === 0) return state;
-  const selected = new Set(state.selectedIds);
-  const allSelected = visible.every((task) => selected.has(task.transferId));
-  if (!allSelected) {
-    return { ...state, selectedIds: [...new Set([...state.selectedIds, ...visible.map((task) => task.transferId)])] };
-  }
-  const visibleIds = new Set(visible.map((task) => task.transferId));
-  return { ...state, selectedIds: state.selectedIds.filter((id) => !visibleIds.has(id)) };
+// SEL-R3: the group toggle replaces the selection with exactly the visible loaded ids
+// (the button passes every id or none); partial or hidden selections never survive it.
+// CONS-R1: ids outside the current queue+filter are dropped here too.
+export function replaceTransferSelection(state: TransfersState, ids: readonly string[]): TransfersState {
+  const selectable = selectableTransferIds(state, state.tasks);
+  return { ...state, selectedIds: ids.filter((id) => selectable.has(id)) };
 }
 
 export function settleTransfersFailure(state: TransfersState, error: TransferPortError): TransfersState {

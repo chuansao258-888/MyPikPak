@@ -59,7 +59,7 @@ test("G1: external share page uses shared PageHeader and file-list row geometry"
   expect(alignment.iconInsetLeft).toBeGreaterThanOrEqual(12);
 });
 
-test("G2: shares table hides secondary columns at 980x700 without clipping 撤销分享, keeps full columns at 1440", async ({ page }) => {
+test("G2: shares table hides secondary columns at 980x700 without clipping 取消分享, keeps full columns at 1440", async ({ page }) => {
   await openM6(page);
   await sharesNav(page).click();
   const table = page.getByRole("table", { name: "分享列表" });
@@ -76,7 +76,7 @@ test("G2: shares table hides secondary columns at 980x700 without clipping 撤�
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
 
-  const revokeBtn = table.getByRole("button", { name: "撤销分享" }).first();
+  const revokeBtn = table.getByRole("button", { name: /^取消分享/ }).first();
   await expect(revokeBtn).toBeVisible();
   const rects = await page.evaluate(() => {
     const wrapRect = document.querySelector<HTMLElement>(".mp-share-table-wrap")!.getBoundingClientRect();

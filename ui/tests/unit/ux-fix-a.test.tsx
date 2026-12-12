@@ -64,7 +64,7 @@ it("ux_01_nav_indicator_follows_resize", () => {
 it("ux_02_share_rows_use_kind_icon", async () => {
   const list = vi.fn().mockResolvedValue({ items: [{ ...record, name: "视频.mp4", fileCount: 1 }], counts: null, nextCursor: null });
   render(<SharesPage sessionId="session" port={sharePort({ list })} contentRevision={0} onSessionChanged={vi.fn()} />);
-  const row = await screen.findByRole("button", { name: /视频\.mp4/ });
+  const row = (await screen.findByRole("button", { name: /视频\.mp4/ })).closest(".mp-share-row-name-cell")!;
   expect(row.querySelector("[data-icon='video']")).not.toBeNull();
   expect(row.querySelector(".mp-tile-video")).not.toBeNull();
 });

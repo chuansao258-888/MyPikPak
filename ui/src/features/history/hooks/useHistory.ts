@@ -101,9 +101,14 @@ export function useHistory({
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const entryIdsRef = useRef<string[]>([]);
+  const entriesRef = useRef<HistoryEntry[]>(entries);
+  entriesRef.current = entries;
   const selectionRef = useRef<ListSelection>(selection);
   selectionRef.current = selection;
   const deleteSeqRef = useRef(0);
+  // CONS-R7: repeated clicks while a removal is in flight are ignored.
+  const deleteBusyRef = useRef(false);
+  const clearBusyRef = useRef(false);
   const [nextCursor, setNextCursor] = useState<HistoryListResult["nextCursor"]>(null);
   const [nextPageToken, setNextPageToken] = useState<HistoryListResult["nextPageToken"]>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -344,6 +349,9 @@ export function useHistory({
     setDeleteConfirm(null);
     setDeleteError(null);
     deleteSeqRef.current += 1;
+    // The fence above strands any in-flight removal; free its duplicate-click guard.
+    deleteBusyRef.current = false;
+    clearBusyRef.current = false;
     if (activeRef.current) {
       pendingInitialLoadRef.current = false;
       void loadList("all", sessionId, true);
@@ -512,13 +520,34 @@ export function useHistory({
   }, []);
 
   const submitClearConfirm = useCallback(async () => {
-    if (!confirm || !confirm.token || confirm.submitting || confirm.loadingToken) {
+    if (!confirm || !confirm.token || confirm.submitting || confirm.loadingToken || clearBusyRef.current) {
       return;
     }
     const reqSessionId = activeSessionIdRef.current;
     const seq = ++clearSeqRef.current;
-    const { scope, token } = confirm;
-    setConfirm((prev) => (prev ? { ...prev, submitting: true, notice: null } : null));
+    const { scope, token, entryName, origin } = confirm;
+    // CON-P-4 (UX-01, CONS-R7): the rows leave in the same frame as the confirm;
+    // the port answer only settles or rolls them back (rollback is fenced by seq).
+    const snapshotEntries = entriesRef.current;
+    const snapshotSelection = selectionRef.current;
+    clearBusyRef.current = true;
+    // AUD-R02: an in-flight list/append must not repaint the removed rows.
+    listSeqRef.current += 1;
+    tokenSeqRef.current += 1;
+    prefetchConsumedRef.current = true;
+    userTouchedRef.current = true;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setLoadMoreError(false);
+    if (scope.kind === "all") {
+      setEntries([]);
+      setNextCursor(null);
+      setNextPageToken(null);
+    } else {
+      setEntries((prev) => prev.filter((entry) => entry.entryId !== scope.entryId));
+    }
+    setConfirm(null);
+    setDeleteError(null);
 
     try {
       await portRef.current.clear({
@@ -532,24 +561,9 @@ export function useHistory({
       ) {
         return;
       }
-      // AUD-R02: a successful clear invalidates every list, append and snapshot painted before it.
-      listSeqRef.current += 1;
-      tokenSeqRef.current += 1;
-      prefetchConsumedRef.current = true;
-      userTouchedRef.current = true;
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-      setLoadMoreError(false);
-      if (scope.kind === "all") {
-        setEntries([]);
-        setNextCursor(null);
-        setNextPageToken(null);
-      } else {
-        setEntries((prev) => prev.filter((entry) => entry.entryId !== scope.entryId));
-      }
-      setConfirm(null);
       onPublishFeedback?.(
-        scope.kind === "all" ? zhCN.history.clearSuccessAll : zhCN.history.clearSuccessItem,
+        // CON-P-5: single-item removal reports with the 删除记录 verb + count.
+        scope.kind === "all" ? zhCN.history.clearSuccessAll : zhCN.history.deleteSuccess(1),
         "check",
       );
     } catch (err) {
@@ -560,35 +574,33 @@ export function useHistory({
         return;
       }
       const parsed = normalizeHistoryError(err);
+      // CON-P-4: undo the optimistic removal before reporting.
+      setEntries(snapshotEntries);
+      setSelection(snapshotSelection);
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
-        setConfirm(null);
         onSessionChanged?.(parsed, reqSessionId);
         return;
       }
       if (parsed.code === "confirmation_invalidated") {
-        setConfirm((prev) =>
-          prev
-            ? {
-                ...prev,
-                token: null,
-                loadingToken: true,
-                submitting: false,
-                notice: zhCN.history.clearInvalidatedNotice,
-              }
-            : null,
-        );
+        // The pending scope changed server-side: reopen the confirm with a fresh token.
+        setConfirm({
+          scope,
+          entryName,
+          token: null,
+          affectedCount: null,
+          loadingToken: true,
+          submitting: false,
+          notice: zhCN.history.clearInvalidatedNotice,
+          origin,
+        });
         void requestClearToken(scope, reqSessionId, zhCN.history.clearInvalidatedNotice);
         return;
       }
-      setConfirm((prev) =>
-        prev
-          ? {
-              ...prev,
-              submitting: false,
-              notice: zhCN.history.clearFailedNotice,
-            }
-          : null,
+      setDeleteError(
+        scope.kind === "all" ? zhCN.history.clearFailedNotice : zhCN.history.deleteFailedNotice,
       );
+    } finally {
+      if (clearSeqRef.current === seq) clearBusyRef.current = false;
     }
   }, [confirm, onPublishFeedback, onSessionChanged, requestClearToken]);
 
@@ -614,6 +626,11 @@ export function useHistory({
     setSelection({ selectedIds: [], anchorId: null });
   }, []);
 
+  // SEL-R3: the group toggle replaces the selection outright; no anchor survives it.
+  const replaceHistorySelection = useCallback((ids: readonly string[]) => {
+    setSelection({ selectedIds: [...ids], anchorId: null });
+  }, []);
+
   const openDeleteConfirm = useCallback((origin: HTMLElement | null) => {
     const ids = selectionRef.current.selectedIds;
     if (ids.length === 0 || ids.length > HISTORY_DELETE_MAX_ENTRIES) return;
@@ -630,40 +647,44 @@ export function useHistory({
     const pending = deleteConfirm;
     const port = portRef.current;
     const deleteEntries = port.deleteEntries?.bind(port);
-    if (!pending || pending.submitting || !deleteEntries) return;
+    if (!pending || pending.submitting || deleteBusyRef.current || !deleteEntries) return;
     const reqSessionId = activeSessionIdRef.current;
     const seq = ++deleteSeqRef.current;
     const ids = new Set(pending.entryIds);
-    setDeleteConfirm((prev) => (prev ? { ...prev, submitting: true } : prev));
+    // CON-P-4 (UX-01, CONS-R7): the rows leave in the same frame as the confirm;
+    // on failure they are restored by seq (supersedes the TOP-PR-5 refresh-wins rule).
+    const snapshotEntries = entriesRef.current;
+    const snapshotSelection = selectionRef.current;
+    deleteBusyRef.current = true;
+    listSeqRef.current += 1;
+    tokenSeqRef.current += 1;
+    prefetchConsumedRef.current = true;
+    userTouchedRef.current = true;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setLoadMoreError(false);
+    setEntries((prev) => prev.filter((entry) => !ids.has(entry.entryId)));
+    setDeleteConfirm(null);
+    setDeleteError(null);
     try {
       await deleteEntries({ entryIds: [...ids], expectedSessionId: reqSessionId });
       if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
-      // AUD-R02: a successful delete invalidates every list, append and snapshot painted before it.
-      listSeqRef.current += 1;
-      tokenSeqRef.current += 1;
-      prefetchConsumedRef.current = true;
-      userTouchedRef.current = true;
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-      setLoadMoreError(false);
-      setEntries((prev) => prev.filter((entry) => !ids.has(entry.entryId)));
-      setSelection({ selectedIds: [], anchorId: null });
-      setDeleteConfirm(null);
       onPublishFeedback?.(zhCN.history.deleteSuccess(ids.size), "check");
     } catch (err) {
       if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
       const parsed = normalizeHistoryError(err);
-      setDeleteConfirm(null);
+      // CON-P-4: roll the optimistic removal (and the selection it pruned) back.
+      setEntries(snapshotEntries);
+      setSelection(snapshotSelection);
       setDeleteError(zhCN.history.deleteFailedNotice);
-      // TOP-PR-5: only a failure before the first batch (validation, wrong session)
-      // keeps the selection; otherwise the refreshed result wins.
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
         onSessionChangedRef.current?.(parsed, reqSessionId);
         return;
       }
       if (parsed.code === "invalid_input") return;
-      setSelection({ selectedIds: [], anchorId: null });
       void loadList(filterRef.current, reqSessionId, false, { silent: true });
+    } finally {
+      if (deleteSeqRef.current === seq) deleteBusyRef.current = false;
     }
   }, [deleteConfirm, onPublishFeedback]);
 
@@ -687,6 +708,7 @@ export function useHistory({
     selectedIds: selection.selectedIds,
     selectHistoryEntry,
     clearHistorySelection,
+    replaceHistorySelection,
     deleteConfirm,
     openDeleteConfirm,
     cancelDeleteConfirm,

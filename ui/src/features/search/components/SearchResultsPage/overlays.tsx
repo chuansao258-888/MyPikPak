@@ -23,6 +23,9 @@ interface SearchResultsOverlaysProps extends Pick<SearchResultsPageProps,
   openDetails(entryId: string, anchor: HTMLElement): void;
   onAddToCollectionsSelected?: () => void;
   onOpenTarDialog(): void;
+  /** CONS-R11 (SEL-A04): shared pin controller + the page's grouped toggle. */
+  localPins?: SearchResultsPageProps["localPins"];
+  onTogglePins(ids: string[]): void;
   contextMenu: ContextMenu;
   contextHit: SearchHit | null;
   details: { entryId: string; anchor: HTMLElement; epoch: number; result: DetailResult | null; initialEntry: DriveEntry | null } | null;
@@ -56,6 +59,8 @@ export function SearchResultsOverlays({
   openDetails,
   onAddToCollectionsSelected,
   onOpenTarDialog,
+  localPins,
+  onTogglePins,
   contextMenu,
   contextHit,
   details,
@@ -64,9 +69,14 @@ export function SearchResultsOverlays({
   retryDetails,
   navigateDetails,
 }: SearchResultsOverlaysProps) {
+  // CONS-R11 (SEL-A04): the bar gains 固定/取消固定 exactly like FilesPage (FilesPage.tsx:345),
+  // which createSelectionActionGroups renders in the same name/order/position.
   const selectionBarProps = {
-    open: selectionBarOpen, onAddToCollections: onAddToCollectionsSelected, drivePort,
+    open: selectionBarOpen || Boolean(localPins && selectedEntries.length > 0),
+    onAddToCollections: onAddToCollectionsSelected, drivePort,
     selectedIds: state.selectedIds, selectedEntries, items: state.items, allSelectedStarred,
+    allSelectedPinned: state.selectedIds.length > 0 && state.selectedIds.every((id) => localPins?.pinnedIds.has(id)),
+    onTogglePin: localPins ? () => onTogglePins(state.selectedIds) : undefined,
     hasMoveToTrash: Boolean(moveToTrash), hasCreateTarPack: false,
     onShare, onRunStar: selection.batchOps.runStar, onRequestDetails: openDetails,
     onDownload, onOpenTarDialog, onOpenPicker: selection.batchOps.openPicker,
@@ -102,6 +112,7 @@ export function SearchResultsOverlays({
           target={contextMenu.openContext} hit={contextHit}
           drivePort={drivePort} selectedIds={state.selectedIds} selectedEntries={selectedEntries}
           allSelectedStarred={allSelectedStarred}
+          localPins={localPins} onTogglePins={onTogglePins}
           onAddToCollections={onAddToCollections} recentCollections={recentCollections} onQuickAddToCollection={onQuickAddToCollection} onShare={onShare} onDownload={onDownload} moveToTrash={moveToTrash}
           onOpenFolder={onOpenFolder} onOpenLocation={onOpenLocation} onOpenMedia={onOpenMedia}
           onDetails={openDetails} onStar={selection.batchOps.runStar}

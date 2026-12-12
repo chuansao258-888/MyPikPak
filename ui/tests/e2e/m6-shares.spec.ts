@@ -19,7 +19,7 @@ test("fb_1a_no_item_count_under_titles; list, details edit and renewed revoke co
   await page.getByRole("button", { name: "全部 5" }).click();
   const name = table.getByRole("row").filter({ hasText: "海边日记.mp4" })
     .getByRole("button", { name: /^海边日记/ });
-  await name.click();
+  await name.dblclick(); // CONS-R2: double-click opens 分享详情, a single click selects
   const detail = page.getByRole("dialog", { name: "分享详情" });
   await expect(detail).toBeVisible();
   await expectDialogCentred(page, detail);
@@ -29,14 +29,15 @@ test("fb_1a_no_item_count_under_titles; list, details edit and renewed revoke co
   await expect(detail.getByRole("button", { name: "保存有效期" })).toHaveCount(0);
   await expect(detail.getByText("14 天后过期").first()).toBeVisible();
   await detail.getByRole("button", { name: "取消分享" }).click();
-  const confirm = page.getByRole("dialog", { name: "撤销这个分享？" });
+  // CONS-R8 (SEL-A06): one verb 取消分享 in title, body, confirm button and feedback.
+  const confirm = page.getByRole("dialog", { name: "取消 1 个分享？" });
   await expectDialogCentred(page, confirm);
-  await expect(confirm.getByText("撤销后原链接失效；源文件不受影响。")).toBeVisible();
-  await confirm.getByRole("button", { name: "确认撤销" }).click();
-  await expect(confirm.getByText("撤销确认已失效，请重新确认。")).toBeVisible();
-  await confirm.getByRole("button", { name: "重新确认" }).click();
-  await confirm.getByRole("button", { name: "确认撤销" }).click();
-  await expect(page.getByText("已撤销分享")).toBeVisible();
+  await expect(confirm.getByText("取消后原链接失效；源文件不受影响。")).toBeVisible();
+  await confirm.getByRole("button", { name: "取消分享" }).click();
+  await expect(confirm.getByText("取消分享的确认已失效，请重新确认。")).toBeVisible();
+  await confirm.getByRole("button", { name: "取消分享" }).click();
+  await confirm.getByRole("button", { name: "取消分享" }).click();
+  await expect(page.locator(".mp-toast-text", { hasText: "已取消分享" })).toBeVisible();
   await expect(name).toHaveCount(0);
   await expect(page.getByRole("button", { name: "全部 4" })).toBeVisible();
   await expect(page.getByText("来自分享的文件")).toHaveCount(0);
@@ -46,7 +47,8 @@ test("append errors use explicit retry and retain first-page rows", async ({ pag
   await openM6(page, "append-error");
   await sharesNav(page).click();
   await expect(page.getByRole("row")).toHaveCount(3);
-  await page.getByRole("button", { name: "重试加载更多" }).click();
+  // CONS-R10: the append-failure retry button label is the shared 重试.
+  await page.getByRole("button", { name: "重试", exact: true }).click();
   await expect(page.getByRole("row")).toHaveCount(6);
 });
 
@@ -77,7 +79,8 @@ test("shr_ui_r1_detail_centred", async ({ page }) => {
   await expect(table.getByText("永久有效")).toBeVisible();
   for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
-    await table.getByRole("row").filter({ hasText: "海边日记.mp4" }).click();
+    // CONS-R2: rows open 分享详情 on double-click (plain click only selects).
+    await table.getByRole("row").filter({ hasText: "海边日记.mp4" }).dblclick();
     const detail = page.getByRole("dialog", { name: "分享详情" });
     await expect(detail.getByText("查看分享文件")).toBeVisible();
     const drift = await detail.evaluate((node) => {
@@ -97,7 +100,8 @@ test("shr_ui_r2_r4_r5_detail_parity", async ({ page }) => {
     await sharesNav(page).click();
     await page.setViewportSize({ width: size.width, height: size.height });
     const table = page.getByRole("table", { name: "分享列表" });
-    await table.getByRole("row").filter({ hasText: "海边日记.mp4" }).click();
+    // CONS-R2: double-click opens the details dialog.
+    await table.getByRole("row").filter({ hasText: "海边日记.mp4" }).dblclick();
     const detail = page.getByRole("dialog", { name: "分享详情" });
     // R1: no ✕; the panel hugs its content instead of the old 623.6px frame.
     await expect(detail.locator(".mp-detail-close")).toHaveCount(0);
@@ -126,7 +130,7 @@ test("shr_ui_r2_r4_r5_detail_parity", async ({ page }) => {
     await detail.getByRole("button", { name: "查看分享文件" }).click();
     await expect(page.getByText("行程计划.pdf")).toBeVisible();
     await page.getByRole("button", { name: "返回文件列表" }).click();
-    await table.getByRole("row").filter({ hasText: "海边日记.mp4" }).click();
+    await table.getByRole("row").filter({ hasText: "海边日记.mp4" }).dblclick();
     await detail.getByRole("button", { name: "关闭" }).click();
     await expect(detail).toHaveCount(0);
   }
@@ -144,9 +148,22 @@ test("shr_ui_r6_r7_list_selection_and_status_words", async ({ page }) => {
     for (const word of ["永久有效", "4 天后过期", "分享已过期", "已取消分享"]) {
       await expect(table.getByText(word, { exact: true }).first(), `${word} at ${size.width}`).toBeVisible();
     }
-    // R6: leading circles + header select-all.
-    await expect(table.getByRole("checkbox", { name: "全选" })).toBeVisible();
+    // SEL-R2: the superseded header checkbox is gone; the group toggle is a header button
+    // that changes the real selection in both directions (5 loaded shares in 全部).
+    await expect(table.getByRole("row").first().getByRole("checkbox")).toHaveCount(0);
     const rows = table.getByRole("row");
+    await rows.nth(1).getByRole("checkbox").click();
+    await rows.nth(3).getByRole("checkbox").click();
+    await expect(page.getByLabel("已选 2 项")).toBeVisible();
+    const selectAll = page.getByRole("button", { name: "全选", exact: true });
+    await expect(selectAll).toBeVisible();
+    await selectAll.click();
+    await expect(page.getByLabel("已选 5 项")).toBeVisible();
+    const deselectAll = page.getByRole("button", { name: "取消全选", exact: true });
+    await expect(deselectAll).toBeVisible();
+    await deselectAll.click();
+    await expect(page.getByLabel(/已选/)).toHaveCount(0);
+    // R6: leading badges restore the 2-item selection for the flows below.
     await rows.nth(1).getByRole("checkbox").click();
     await rows.nth(3).getByRole("checkbox").click();
     await expect(page.getByLabel("已选 2 项")).toBeVisible();
@@ -173,9 +190,10 @@ test("shr_ui_r6_r7_list_selection_and_status_words", async ({ page }) => {
     await expect(page.getByText("正在加载更多…")).toHaveCount(0);
     // Batch revoke opens the confirmation listing every name.
     await bar.getByRole("button", { name: "取消分享" }).click();
-    const confirm = page.getByRole("dialog", { name: "撤销这些分享？" });
+    const confirm = page.getByRole("dialog", { name: "取消 3 个分享？" });
     await expect(confirm.getByRole("listitem")).toHaveCount(3);
-    await confirm.getByRole("button", { name: "取消" }).click();
+    // CONS-R8: the dismiss button is 保留, never the action verb.
+    await confirm.getByRole("button", { name: "保留" }).click();
     await expect(confirm).toHaveCount(0);
     // Clear through the summary capsule.
     await page.locator(".mp-selection-header").getByRole("button", { name: "取消选择" }).click();

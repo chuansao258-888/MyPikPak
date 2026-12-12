@@ -46,4 +46,6 @@ export interface SearchResultsPageProps {
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   /** BRN-01/BRN-08: App-owned batch rename entry over the selected hits. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
+  /** CONS-R11 (SEL-A04): the App-owned pin controller shared with FilesPage (content.tsx:101). */
+  localPins?: ReturnType<typeof import("../../../files").useLocalPins>;
 }

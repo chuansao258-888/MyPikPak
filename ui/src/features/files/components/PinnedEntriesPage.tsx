@@ -6,9 +6,11 @@ import {
   FileList,
   Icon,
   PageHeader,
+  SelectAllButton,
   SelectionActionBar,
   SelectionSummary,
   SelectionActionMenuItems,
+  selectInList,
   type SelectionAction,
   type CollectionEntry,
 } from "../../../components";
@@ -19,53 +21,56 @@ export interface PinnedEntriesPageProps {
   /** PIN-1-R1: the local pin list itself is the row source; nothing is fetched per row. */
   pins: readonly LocalPin[];
   canUnpin?: boolean;
+  /**
+   * CONS-R11: known size/modified for a pin, taken from already-loaded drive entries in memory.
+   * The pin snapshot itself carries no metadata, so an absent entry renders an empty cell — never 「未知」.
+   */
+  knownMeta?: ReadonlyMap<string, { sizeLabel?: string; modifiedLabel?: string }>;
   onOpen: (pin: LocalPin) => void;
   onUnpin: (entryIds: string[]) => void;
 }
 
-export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: PinnedEntriesPageProps) {
+export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, onUnpin }: PinnedEntriesPageProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   const entryIds = useMemo(() => pins.map((pin) => pin.entryId), [pins]);
-  const selection = useMemo(() => selectedIds.filter((id) => entryIds.includes(id)), [entryIds, selectedIds]);
+  // Set membership keeps pruning/includes O(n) over loaded ids — never a nested includes.
+  const entryIdSet = useMemo(() => new Set(entryIds), [entryIds]);
+  const selection = useMemo(() => selectedIds.filter((id) => entryIdSet.has(id)), [entryIdSet, selectedIds]);
+  const selectionSet = useMemo(() => new Set(selection), [selection]);
   const items = useMemo<CollectionEntry[]>(() => pins.map((pin) => ({
     id: pin.entryId,
     name: pin.name,
     kind: pin.entryKind,
     category: pin.category,
     pinned: true,
-    sizeLabel: zhCN.unknownMeta,
-    modifiedLabel: zhCN.unknownMeta,
-  })), [pins]);
+    // CONS-R11: known size/modified when the caller has the drive entry in memory; empty otherwise (never 「未知」).
+    sizeLabel: knownMeta?.get(pin.entryId)?.sizeLabel ?? "",
+    modifiedLabel: knownMeta?.get(pin.entryId)?.modifiedLabel ?? "",
+  })), [pins, knownMeta]);
 
   const pinById = useMemo(() => new Map(pins.map((pin) => [pin.entryId, pin])), [pins]);
   const groups: SelectionAction[][] = [canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: "取消固定",
     onSelect: () => onUnpin(selection) }] : []];
 
   const handleSelect = (entryId: string, modifiers: { additive: boolean; range: boolean }) => {
-    const target = entryIds.indexOf(entryId);
-    if (target < 0) return;
-    const anchor = anchorId === null ? -1 : entryIds.indexOf(anchorId);
-    if (modifiers.range && anchor >= 0) {
-      const range = entryIds.slice(Math.min(anchor, target), Math.max(anchor, target) + 1);
-      setSelectedIds((previous) => (modifiers.additive ? [...new Set([...previous, ...range])] : range));
-      return;
-    }
-    if (!modifiers.additive) {
-      setSelectedIds([entryId]);
-    } else {
-      setSelectedIds((previous) => (previous.includes(entryId) ? previous.filter((id) => id !== entryId) : [...previous, entryId]));
-    }
-    setAnchorId(entryId);
+    const next = selectInList(entryIds, { selectedIds, anchorId }, entryId, modifiers);
+    setSelectedIds(next.selectedIds);
+    setAnchorId(next.anchorId);
   };
 
   return (
     <section className="mp-page" aria-label="已固定">
       <PageHeader
         title="已固定"
-        rightSlot={<SelectionSummary count={selection.length} text={zhCN.files.selectionCountText(selection.length)}
-          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
+        rightSlot={<div className="mp-header-end">
+          {/* SEL-R2: 全选/取消全选 before the trailing summary; SEL-R3 resets the anchor. */}
+          <SelectAllButton ids={entryIds} selectedIds={selection} disabled={items.length === 0}
+            onChange={(ids) => { setSelectedIds(ids); setAnchorId(null); }} />
+          <SelectionSummary count={selection.length} text={zhCN.files.selectionCountText(selection.length)}
+            clearLabel={zhCN.bubble.clearSelection} onClear={() => { setSelectedIds([]); setAnchorId(null); }} />
+        </div>}
       />
       {items.length === 0 ? (
         <EmptyState icon="folder" title="尚无固定的项目" description="在文件或文件夹上选择「固定」，它就会出现在这里。" />
@@ -83,15 +88,19 @@ export function PinnedEntriesPage({ pins, canUnpin = true, onOpen, onUnpin }: Pi
             starredLabel: zhCN.files.starredLabel,
           }}
           onSelect={handleSelect}
-          onClearSelection={() => setSelectedIds([])}
+          onClearSelection={() => { setSelectedIds([]); setAnchorId(null); }}
           onContext={(entry, anchor, x, y) => {
-            if (!selection.includes(entry.id)) setSelectedIds([entry.id]);
+            if (!selectionSet.has(entry.id)) setSelectedIds([entry.id]);
             setContext({ anchor, x, y });
           }}
           onOpen={(entry) => {
             const pin = pinById.get(entry.id);
             if (pin) onOpen(pin);
           }}
+          // CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 取消固定, the same function as
+          // the bottom bar (CONS-R6). The pinned list has no rename, so no F2 handler.
+          onSelectAllKey={() => { setSelectedIds(entryIds); setAnchorId(null); }}
+          onDeleteKey={canUnpin ? () => { if (selection.length > 0) onUnpin(selection); } : undefined}
           rowActions={canUnpin ? (entry) => (
             <Button variant="secondary" size="sm" aria-label={`取消固定 ${entry.name}`} onClick={() => onUnpin([entry.id])}>
               取消固定

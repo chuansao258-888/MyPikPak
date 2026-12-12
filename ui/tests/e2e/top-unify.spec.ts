@@ -93,7 +93,8 @@ for (const width of [1440, 980]) {
     await deleteButton.click();
     const confirm = page.getByRole("dialog", { name: "删除 2 条播放记录？" });
     await expect(confirm.getByText("只删除记录，不会删除文件。")).toBeVisible();
-    await confirm.getByRole("button", { name: "确认删除" }).click();
+    // CONS-R8 (CON-A-3): the confirm repeats the verb 删除记录.
+    await confirm.getByRole("button", { name: "删除记录" }).click();
     await expect(rows).toHaveCount(3);
     await expect(page.getByText("已删除 2 条记录")).toBeVisible();
     await expect(page.locator(".mp-selection-header")).toHaveCount(0);

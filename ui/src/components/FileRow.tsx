@@ -96,24 +96,26 @@ export const FileRow = memo(function FileRow({
       onKeyDown={handleKeyDown}
     >
       <div className="mp-file-row-name-cell">
-        <SelectionCircle entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
-        <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
-          <Icon name={visual.icon} size={18} />
-          {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
-            <img
-              ref={thumb.imgRef}
-              className={`mp-file-row-thumb-img${thumb.loaded ? ` is-loaded${thumb.cached ? "" : " mp-thumb-fade-in"}` : ""}${thumb.cached ? " is-cached" : ""}`}
-              src={resolvedThumbUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onLoad={thumb.onLoad}
-              onError={() => {
-                thumb.onError();
-                if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl);
-              }}
-            />
-          ) : null}
+        <span className="mp-selection-tile">
+          <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
+            <Icon name={visual.icon} size={18} />
+            {entry.kind === "file" && resolvedThumbUrl && !thumb.failed ? (
+              <img
+                ref={thumb.imgRef}
+                className={`mp-file-row-thumb-img${thumb.loaded ? ` is-loaded${thumb.cached ? "" : " mp-thumb-fade-in"}` : ""}${thumb.cached ? " is-cached" : ""}`}
+                src={resolvedThumbUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onLoad={thumb.onLoad}
+                onError={() => {
+                  thumb.onError();
+                  if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl);
+                }}
+              />
+            ) : null}
+          </span>
+          <SelectionCircle badge entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
         </span>
         <div className="mp-file-row-name-text">
           <span className="mp-file-row-name-line"><span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>

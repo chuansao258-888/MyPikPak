@@ -36,6 +36,10 @@ interface SearchResultsCanvasProps {
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
   onVisibleEntriesChange(entries: readonly CollectionEntry[]): void;
   onItemDragStart?: (event: DragEvent, entryId: string) => void;
+  /** CONS-R5 (CON-A-4): shared list keyboard contract forwarded to FileList. */
+  onSelectAllKey?: () => void;
+  onDeleteKey?: () => void;
+  onRenameKey?: () => void;
 }
 
 export function SearchResultsCanvas({
@@ -59,6 +63,9 @@ export function SearchResultsCanvas({
   collectionMemberships,
   onVisibleEntriesChange,
   onItemDragStart,
+  onSelectAllKey,
+  onDeleteKey,
+  onRenameKey,
 }: SearchResultsCanvasProps) {
   const nothingQueryableAndIdle = indexStatus !== null
     && indexStatus.phase === "not_built"
@@ -66,6 +73,11 @@ export function SearchResultsCanvas({
     && state.items.length === 0
     && state.loadStatus !== "loading"
     && state.loadStatus !== "error";
+  // CONS-R10 (CON-P-7): a failed index must never share the screen with 「没有匹配结果」.
+  const indexFailed = indexStatus?.phase === "failed";
+  const failedReason = indexStatus?.lastError
+    ? (zhCN.search.indexErrorReasons[indexStatus.lastError] ?? indexStatus.lastError)
+    : zhCN.search.indexErrorUnknown;
 
   return (
     <div ref={page} className="mp-page-canvas">
@@ -84,14 +96,30 @@ export function SearchResultsCanvas({
           title={zhCN.search.resultsErrorTitle}
           description={zhCN.search.resultsErrorDesc}
           action={state.error?.retry === "manual" ? (
+            // CONS-R10/R8: first-load failure without data → 共用失败状态 + 「重试」.
             <Button variant="primary" onClick={() => setState((prev) => beginRetryInitial(prev))}>
               <Icon name="retry" size={16} />
-              <span>{zhCN.files.retryLoad}</span>
+              <span>{zhCN.search.retry}</span>
             </Button>
           ) : undefined}
         />
       ) : state.loadStatus === "empty" ? (
-        <EmptyState icon="folder" title={zhCN.search.resultsEmptyTitle} description={zhCN.search.resultsEmptyDesc} />
+        // CONS-R10 (CON-P-7): index failed and nothing loaded → failure state, not 「没有匹配结果」.
+        indexFailed ? (
+          <EmptyState
+            icon="alert"
+            title={zhCN.search.indexFailedBanner(failedReason)}
+            description={zhCN.search.indexFailedEmptyDesc}
+            action={(
+              <Button variant="primary" onClick={onRebuild}>
+                <Icon name="retry" size={16} />
+                <span>{zhCN.search.retry}</span>
+              </Button>
+            )}
+          />
+        ) : (
+          <EmptyState icon="folder" title={zhCN.search.resultsEmptyTitle} description={zhCN.search.resultsEmptyDesc} />
+        )
       ) : (
         <>
           <FileList
@@ -122,21 +150,27 @@ export function SearchResultsCanvas({
             collectionMemberships={collectionMemberships}
             onVisibleEntriesChange={onVisibleEntriesChange}
             onItemDragStart={onItemDragStart}
+            onSelectAllKey={onSelectAllKey}
+            onDeleteKey={onDeleteKey}
+            onRenameKey={onRenameKey}
           />
           <div ref={tail} data-pagination-status={state.paginationStatus}>
             {state.error && ["append_error", "reload_required", "stopped_duplicate_cursor"].includes(state.paginationStatus) ? (
               <InlineNotice
                 tone={state.paginationStatus === "stopped_duplicate_cursor" ? "warning" : "error"}
                 message={zhCN.search.appendFailed}
-                action={state.paginationStatus === "reload_required" ? (
-                  <Button variant="secondary" size="sm" onClick={() => setState((prev) => beginRetryInitial(prev))}>
-                    {zhCN.files.reloadInitial}
-                  </Button>
-                ) : state.paginationStatus === "append_error" && state.error.retry === "manual" ? (
-                  <Button variant="secondary" size="sm" onClick={() => setState((prev) => beginLoadMore(prev, true))}>
-                    {zhCN.files.retryAppend}
-                  </Button>
-                ) : undefined}
+                action={(
+                  // CONS-R10/R8: failure with results already shown → InlineNotice + 「重试」.
+                  state.paginationStatus === "reload_required" ? (
+                    <Button variant="secondary" size="sm" onClick={() => setState((prev) => beginRetryInitial(prev))}>
+                      {zhCN.search.retry}
+                    </Button>
+                  ) : state.paginationStatus === "append_error" && state.error.retry === "manual" ? (
+                    <Button variant="secondary" size="sm" onClick={() => setState((prev) => beginLoadMore(prev, true))}>
+                      {zhCN.search.retry}
+                    </Button>
+                  ) : undefined
+                )}
               />
             ) : null}
           </div>

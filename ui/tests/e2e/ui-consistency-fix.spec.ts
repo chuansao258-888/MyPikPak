@@ -56,7 +56,7 @@ test("shares list mirrors the files LIST visual language", async ({ page }) => {
       cellFontSize: cell.fontSize,
       separator: row.backgroundImage,
       wrapRadius: cs(".mp-share-table-wrap").borderRadius,
-      tile: box(".mp-share-row-name .mp-type-tile"),
+      tile: box(".mp-share-row-name-cell .mp-selection-tile .mp-type-tile"),
       nameFontSize: name.fontSize,
       secondaryFontSize: secondary.fontSize,
       rowPaddingLeft: box(".mp-share-row-name-cell").left - box(".mp-share-table tbody tr").left,
@@ -69,10 +69,10 @@ test("shares list mirrors the files LIST visual language", async ({ page }) => {
   expect(Math.abs(geometry.headerHeight - 36)).toBeLessThanOrEqual(1);
   expect(geometry.headerFontSize).toBe("13px");
   expect(geometry.headerColor).toBe("rgb(89, 89, 89)");
-  // Rows: same 56px height, 14px cells, 30px side insets (SHR-UI-R8), inset top separator.
+  // Rows: same 56px height, 14px cells, 16px side insets like .mp-file-row (CONS-R12 supersedes SHR-UI-R8's 30px).
   expect(Math.abs(geometry.rowHeight - 56)).toBeLessThanOrEqual(2);
   expect(geometry.cellFontSize).toBe("14px");
-  expect(Math.abs(geometry.rowPaddingLeft - 30)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.rowPaddingLeft - 16)).toBeLessThanOrEqual(1);
   expect(geometry.separator).toContain("linear-gradient");
   // Panel surface mirrors .mp-list-panel (24px radius); name cell = tile + name + secondary.
   expect(geometry.wrapRadius).toBe("24px");
@@ -182,7 +182,7 @@ test("trash tools share the title row and retain the specified geometry", async 
   });
   expect(Math.abs(geometry.centers[0]! - geometry.centers[1]!)).toBeLessThanOrEqual(2);
   expect(Math.abs(geometry.centers[0]! - geometry.centers[2]!)).toBeLessThanOrEqual(2);
-  expect(Math.abs(geometry.heights.refresh - 32)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.heights.refresh - 28)).toBeLessThanOrEqual(1); // CONS-R9: refresh is the shared sm IconButton
   expect(Math.abs(geometry.heights.empty - 36)).toBeLessThanOrEqual(1);
   expect(geometry.gap).toBeGreaterThanOrEqual(12);
   if (process.env.ROUND5_CAPTURE === "1") {

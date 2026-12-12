@@ -139,7 +139,7 @@ it("trash_prefetch_before_and_after_mount: an uncached first failure stays a ret
   await screen.findByText("暂时无法读取回收站");
   expect(screen.queryByRole("option")).toBeNull();
 
-  const retry = screen.getByRole("button", { name: "重试加载" });
+  const retry = screen.getByRole("button", { name: "重试" });
   list.mockReturnValue(Promise.resolve(authoritative([entry("a", "文件A")])));
   fireEvent.click(retry);
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));

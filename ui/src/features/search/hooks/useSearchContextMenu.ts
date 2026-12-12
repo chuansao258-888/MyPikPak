@@ -27,13 +27,16 @@ export interface UseSearchContextMenuOptions {
   onDownload?: (entries: DriveEntry[]) => void;
   moveToTrash?: unknown;
   onOpenMedia?: (entry: { id: string; name: string; category: string }) => void;
+  /** CONS-R11 (SEL-A04): pins count as a write capability, like FilesPage.tsx:314. */
+  localPins?: unknown;
 }
 
 export function useSearchContextMenu(o: UseSearchContextMenuOptions) {
   const [context, setContext] = useState<SearchContextMenuTarget | null>(null);
   // SRC-B03 mirrors the Files gating: a read-only port only menus single (or zero) selections.
   const hasWritePort = hasWriteCapabilities(o.drivePort, o.moveToTrash, o.onShare)
-    || Boolean(o.onAddToCollections);
+    || Boolean(o.onAddToCollections)
+    || Boolean(o.localPins && o.drivePort.pinEntry && o.drivePort.unpinEntry);
   const openContext = context !== null
     && context.sessionId === o.sessionId
     && context.epoch === o.epoch

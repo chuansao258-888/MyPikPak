@@ -373,7 +373,8 @@ describe("TOP-R5 history selection model", () => {
     fireEvent.click(within(row).getByRole("button", { name: "继续播放" }));
     expect(play).toHaveBeenCalledTimes(3);
     expect(document.querySelector(".mp-selection-header")).toBeNull();
-    fireEvent.click(within(row).getByRole("button", { name: /从历史中移除/ }));
+    // CON-P-5 (CONS-R8): the row removal verb is 删除记录.
+    fireEvent.click(within(row).getByRole("button", { name: /删除记录/ }));
     expect(document.querySelector(".mp-selection-header")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "取消" }));
     // Keyboard arrows move focus across rows.
@@ -398,7 +399,8 @@ describe("TOP-R7 history delete flow", () => {
     expect(dialog).toHaveTextContent("只删除记录，不会删除文件。");
     // TOP-PR-7: the confirm is token-free.
     expect(issueClearToken).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "确认删除" }));
+    // CONS-R8 (CON-A-3): the confirm repeats the verb 删除记录.
+    fireEvent.click(within(dialog).getByRole("button", { name: "删除记录" }));
 
     await waitFor(() => expect(deleteEntries).toHaveBeenCalledWith(
       { entryIds: ["h-1", "h-2"], expectedSessionId: "s" }));
@@ -408,17 +410,18 @@ describe("TOP-R7 history delete flow", () => {
     expect(document.querySelector(".mp-selection-header")).toBeNull();
     expect(feedback).toHaveBeenCalledWith("已删除 2 条记录", "check");
 
-    // Failure after a batch landed (storage_failed): selection clears, list revalidates,
-    // the page shows an error notice (TOP-PR-5).
+    // CON-P-4 (UX-01/CONS-R7, supersedes TOP-PR-5 refresh-wins): a storage_failed
+    // rollback restores the rows and the selection, shows the notice, then revalidates.
     cleanup();
     const failing = vi.fn().mockRejectedValue({ code: "storage_failed", retry: "manual" });
     const port = await mountHistory({ deleteEntries: failing });
     fireEvent.click(historyRowAt(0));
     fireEvent.click(within(document.querySelector<HTMLElement>(".mp-content-title-row")!).getByRole("button", { name: /删除记录/ }));
     const confirm2 = await screen.findByRole("dialog");
-    fireEvent.click(within(confirm2).getByRole("button", { name: "确认删除" }));
+    fireEvent.click(within(confirm2).getByRole("button", { name: "删除记录" }));
     await waitFor(() => expect(screen.getByText("删除播放记录失败，请重试。")).toBeTruthy());
-    expect(document.querySelector(".mp-selection-header")).toBeNull();
+    expect(screen.queryByText("视频 1.mp4")).toBeTruthy();
+    expect(within(document.querySelector<HTMLElement>(".mp-selection-header")!).getByLabelText("已选 1 项")).toBeTruthy();
     await waitFor(() => expect((port.list as Mock).mock.calls.length).toBeGreaterThan(1));
 
     // Validation failure (before any batch): the selection is kept.
@@ -428,7 +431,7 @@ describe("TOP-R7 history delete flow", () => {
     fireEvent.click(historyRowAt(0));
     fireEvent.click(within(document.querySelector<HTMLElement>(".mp-content-title-row")!).getByRole("button", { name: /删除记录/ }));
     const confirm3 = await screen.findByRole("dialog");
-    fireEvent.click(within(confirm3).getByRole("button", { name: "确认删除" }));
+    fireEvent.click(within(confirm3).getByRole("button", { name: "删除记录" }));
     await waitFor(() => expect(screen.getByText("删除播放记录失败，请重试。")).toBeTruthy());
     expect(within(document.querySelector<HTMLElement>(".mp-selection-header")!).getByLabelText("已选 1 项")).toBeTruthy();
   });

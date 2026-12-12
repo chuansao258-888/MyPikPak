@@ -367,7 +367,8 @@ describe("search results page (M7-AC-06)", () => {
     });
     renderPage(searchPort);
     await screen.findByText("搜索失败");
-    expect(screen.getByRole("button", { name: "重试加载" })).toBeInTheDocument();
+    // CONS-R8/CONS-R10 supersede the old 「重试加载」 wording: the retry verb is 重试.
+    expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
   });
 
   it("chip toggling re-queries with the exclusive filter (epoch reset)", async () => {

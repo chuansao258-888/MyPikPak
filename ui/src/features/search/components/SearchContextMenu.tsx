@@ -30,6 +30,9 @@ export interface SearchContextMenuProps {
   onDismiss(): void;
   onClose(restoreFocus: boolean): void;
   selectionActionGroups?: readonly (readonly SelectionAction[])[];
+  /** CONS-R11 (SEL-A04): pin capability parity with FilesPage's context menu. */
+  localPins?: { pinnedIds: ReadonlySet<string> } | null;
+  onTogglePins?(ids: string[]): void;
 }
 
 /** COL-R09 / SRC-B03: the shared Files context menu over search hits, same
@@ -41,7 +44,8 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
   const scopedIds = selectedIds.includes(hit.id) ? selectedIds : [hit.id];
   const firstGroupCount = Number(singleContextEntry && (hit.kind === "folder" || canOpenMediaEntry(hit, p.onOpenMedia)))
     + Number(singleContextEntry && Boolean(p.onOpenLocation)) + Number(singleContextEntry && Boolean(drivePort.getEntry));
-  const middleGroupCount = Number(Boolean(drivePort.setStarred)) + Number(Boolean(onAddToCollections));
+  const middleGroupCount = Number(Boolean(drivePort.setStarred)) + Number(Boolean(p.localPins)) + Number(Boolean(onAddToCollections));
+  const scopedAllPinned = scopedIds.length > 0 && scopedIds.every((id) => p.localPins?.pinnedIds.has(id));
   const fileActionCount = Number(Boolean(drivePort.renameEntry && selectedIds.length === 1))
     + Number(Boolean(p.onBatchRename && selectedIds.length >= 2))
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
@@ -80,6 +84,12 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
       ) : null}
       {firstGroupCount > 0 && middleGroupCount > 0 ? <DriveMenuSeparator /> : null}
       {actionsById.get("star") ? <SelectionActionMenuItems groups={[[actionsById.get("star")!]]} onSelect={invoke} /> : null}
+      {/* CONS-R11 (SEL-A04) / CONS-R4+R8: 固定/取消固定 sits after 星标 like FilesPage.tsx:513-518. */}
+      {p.localPins ? (
+        <button type="button" role="menuitem" onClick={() => { p.onDismiss(); p.onTogglePins?.(scopedIds); }}>
+          <Icon name="pin" size={16} />{scopedAllPinned ? zhCN.search.unpin : zhCN.search.pin}
+        </button>
+      ) : null}
       {onAddToCollections ? (
         <CollectionRecentSubmenu recent={p.recentCollections ?? []} onChoose={(id) => { p.onQuickAddToCollection?.(scopedIds, id); p.onDismiss(); }} onChoosePicker={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })} />
       ) : null}

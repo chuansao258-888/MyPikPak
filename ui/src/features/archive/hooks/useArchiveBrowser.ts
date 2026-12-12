@@ -79,6 +79,7 @@ export function useArchiveBrowser({
           }
           setEntries(safe);
           setSelected(new Set(safe.map((entry) => entry.path)));
+          selectionAnchor.current = null;
           setStatus("ready");
           setUnlocking(false);
         },
@@ -137,15 +138,47 @@ export function useArchiveBrowser({
   const segments = innerPath === null ? [] : innerPath.split("/").filter(Boolean);
   const allLoadedSelected = entries.length > 0 && entries.every((entry) => selected.has(entry.path));
 
-  const toggleEntry = (path: string) => {
+  const selectionAnchor = useRef<string | null>(null);
+
+  // CONS-R2 (CON-S-5): one selection function for badge and body; Shift ranges in
+  // display order (the entries array), so Shift on the badge == Shift on the body.
+  const selectEntry = (path: string, modifiers: { additive: boolean; range: boolean }) => {
     selectedTouched.current = true;
     extractOperation.current = null;
+    const target = entries.findIndex((entry) => entry.path === path);
+    if (target < 0) return;
     setSelected((prev) => {
+      if (modifiers.range) {
+        const anchor = selectionAnchor.current === null
+          ? -1
+          : entries.findIndex((entry) => entry.path === selectionAnchor.current);
+        if (anchor >= 0) {
+          const ids = entries.slice(Math.min(anchor, target), Math.max(anchor, target) + 1).map((entry) => entry.path);
+          return new Set(modifiers.additive ? [...prev, ...ids] : ids);
+        }
+      }
+      if (!modifiers.additive) return new Set([path]);
       const next = new Set(prev);
       if (next.has(path)) next.delete(path);
       else next.add(path);
       return next;
     });
+    if (!modifiers.range) selectionAnchor.current = path;
+  };
+
+  const selectOnly = (path: string) => {
+    selectedTouched.current = true;
+    extractOperation.current = null;
+    selectionAnchor.current = path;
+    setSelected(new Set([path]));
+  };
+
+  // CONS-R3 (CON-S-5): user Esc / blank click clears; the auto-default select on
+  // open (SEL-PR-4) stays, but touched stops loadMore from re-selecting.
+  const clearSelection = () => {
+    selectedTouched.current = true;
+    selectionAnchor.current = null;
+    setSelected(new Set());
   };
 
   const toggleAll = () => {
@@ -194,7 +227,9 @@ export function useArchiveBrowser({
     setPasswordInput,
     setPasswordError,
     loadMore,
-    toggleEntry,
+    selectEntry,
+    selectOnly,
+    clearSelection,
     toggleAll,
     openWithPassword,
     submitPassword,

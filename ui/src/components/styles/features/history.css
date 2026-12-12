@@ -65,8 +65,15 @@
   background: var(--color-accent-tint-row);
 }
 
-/* TOP-R5: the selected-row check badge sits inside the (clipping) history thumbnail. */
-.mp-history-thumb .mp-type-check-badge {
+/* SEL-R1: the history badge uses the (clipping) thumb as its .mp-selection-tile wrapper;
+   the ring sits at right 4 / bottom 8 to stay clear of the progress track. */
+.mp-history-thumb .mp-select-circle--badge {
+  inset: 0;
+}
+
+.mp-history-thumb .mp-select-circle--badge .mp-select-circle-ring {
+  top: auto;
+  left: auto;
   right: 4px;
   bottom: 8px;
 }

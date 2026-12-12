@@ -366,20 +366,8 @@ export function useTrashMutations({
     };
   }, [active, state.paginationStatus, state.items, state.viewMode, handleLoadMore]);
 
-  // Del key: permanent-delete confirmation for the current selection (M-03 selection-bar behavior)
-  useEffect(() => {
-    if (!active || confirm || state.selectedIds.length === 0 || !canDelete) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-      if (event.key === "Delete") {
-        event.preventDefault();
-        startPermanentDelete(state.selectedIds, null);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [active, confirm, state.selectedIds, canDelete, startPermanentDelete]);
+  // CONS-R5: the Delete → 永久删除 keyboard contract now lives on the list (TrashPage FileList
+  // onDeleteKey → startPermanentDelete). The window-level listener is removed so the key fires once.
 
   return {
     resolveWriteError,

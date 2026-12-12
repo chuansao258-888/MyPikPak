@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, HeaderActionButton, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, HeaderActionButton, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
+import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
@@ -16,9 +17,9 @@ import { useTransfersSubscription } from "./hooks/useTransfersSubscription";
 import { useVisibleTransfers } from "./hooks/useVisibleTransfers";
 import {
   beginTransfersReload,
+  replaceTransferSelection,
   selectTransferTask,
   setTransferFilter,
-  toggleSelectAllVisible,
 } from "./state/reducer";
 import type {
   PageNotice,
@@ -93,7 +94,9 @@ export function TransfersPage({
     sessionId, transferPort, queueKind, initialFilter, hubTasks, hubSnapshotReady, hubOptimistic, onSessionChanged, setNotice,
   });
 
-  const { busyIds, runControl, handleReveal, reconcile } = useTransferControls({
+  const {
+    busyIds, runControl, executeDelete, handleReveal, reconcile,
+  } = useTransferControls({
     sessionId, portRef, mountedRef, onSessionChangedRef, applySnapshot, updateTransfers, tasks: state.tasks, onOptimisticControl, onHubReconcile, setNotice, onReconcileUpload,
   });
 
@@ -109,7 +112,7 @@ export function TransfersPage({
   }, []);
 
   const {
-    visible, currentTasks, selectedTasks, allVisibleSelected, pauseCandidates, resumeCandidates,
+    visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
     retryCandidates, activeCount, completedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
   const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
@@ -213,10 +216,9 @@ export function TransfersPage({
   // worst case (upload queue, segmented control, 取消全选 selected) the full-label row
   // fits one line at 980, so no icon-only collapse is needed.
   const pageActions = (
-    <HeaderActionButton disabled={visible.length === 0}
-      onClick={() => updateTransfers((prev) => toggleSelectAllVisible(prev))}>
-      <span>{zhCN.transfers.toggleAllSelectionLabel(allVisibleSelected)}</span>
-    </HeaderActionButton>
+    <SelectAllButton ids={visible.map((task) => task.transferId)} selectedIds={state.selectedIds}
+      onChange={(ids) => updateTransfers((prev) => replaceTransferSelection(prev, ids))}
+      disabled={visible.length === 0} />
   );
   const pauseResumeActions = (
     <>
@@ -240,7 +242,7 @@ export function TransfersPage({
         {pageActions}
         {pauseResumeActions}
       </div>
-      {state.selectedIds.length > 0 ? (
+      {selectedTasks.length > 0 ? (
         <div className="mp-header-actions">
           <HeaderActionButton tone="danger"
             onClick={() => requestDelete(selectedTasks, document.activeElement as HTMLElement)}>
@@ -249,8 +251,9 @@ export function TransfersPage({
           </HeaderActionButton>
         </div>
       ) : null}
-      <SelectionSummary count={state.selectedIds.length}
-        text={zhCN.transfers.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
+      {/* SEL-A01 (CONS-R1): the count and every bulk target read the one visible-intersected set. */}
+      <SelectionSummary count={selectedTasks.length}
+        text={zhCN.transfers.selectionCountText(selectedTasks.length)} clearLabel={zhCN.bubble.clearSelection}
         onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} />
     </div>
   );
@@ -271,7 +274,9 @@ export function TransfersPage({
         ) : undefined}
         rightSlot={headerEnd}
       />
-      <SelectionActionBar open={state.selectedIds.length > 0} groups={selectionActions} />
+      {/* CON-R-6 (CONS-R5): the selection bar is rendered AFTER the list in the DOM so
+          Tab reaches its buttons at the end of the list instead of jumping back to the
+          header/filter chips; it stays fixed-position visually. */}
 
       <div className="mp-page-canvas">
       <div className="mp-transfers-filter-row">
@@ -315,6 +320,13 @@ export function TransfersPage({
         <div ref={windowed.ref} style={windowed.style} className="mp-task-list mp-glass-panel" role="listbox" aria-multiselectable="true"
           aria-label={zhCN.transfers.collectionAriaLabel}
           onKeyDown={(event) => {
+            // CONS-R5: Ctrl/Cmd+A selects the same ids as the 全选 button; Delete runs the
+            // page's primary removal — the same requestDelete the bottom bar uses (CONS-R6).
+            // Transfers has no rename capability, so F2 is intentionally not wired.
+            if (handleListShortcut(event, {
+              onSelectAll: () => updateTransfers((prev) => replaceTransferSelection(prev, visible.map((task) => task.transferId))),
+              onDelete: () => requestDelete(selectedTasks, document.activeElement as HTMLElement),
+            })) return;
             handleClearKey(event);
             if (event.key === "Home" || event.key === "End") {
               event.preventDefault();
@@ -352,18 +364,21 @@ export function TransfersPage({
           ))}
         </div>
       )}
+      {/* CON-R-2 (CONS-R5): DriveMenu hands back restoreFocus; the page returns it to the
+          anchor row — same contract as the files/trash pages. */}
       {rowMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={rowMenu.anchor}
-        position={rowMenu.position} onClose={() => setRowMenu(null)}>
+        position={rowMenu.position} onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
         <button type="button" role="menuitem" onClick={() => {
           requestDelete([rowMenu.task], rowMenu.anchor);
           setRowMenu(null);
         }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</button>
       </DriveMenu> : null}
       {contextMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={contextMenu.anchor}
-        position={contextMenu.position} onClose={() => setContextMenu(null)}>
+        position={contextMenu.position} onClose={(restore) => { if (restore) contextMenu.anchor.focus({ preventScroll: true }); setContextMenu(null); }}>
         <SelectionActionMenuItems groups={selectionActions} onSelect={(action) => { setContextMenu(null); action.onSelect(); }} />
       </DriveMenu> : null}
       </div>
+      <SelectionActionBar open={selectedTasks.length > 0} groups={selectionActions} />
 
       {upload && canRun && retryCandidates.length > 0 ? (
         <Button variant="primary" onClick={() => runControl(retryCandidates.map((task) => task.transferId), "retry")}>
@@ -378,13 +393,9 @@ export function TransfersPage({
       {deleteSelection ? (
         <TransferDeleteDialog
           tasks={deleteSelection.tasks}
-          sessionId={sessionId}
-          transferPort={transferPort}
           originElement={deleteSelection.origin}
+          onExecute={(tasks, deleteLocalFiles) => executeDelete(tasks, deleteLocalFiles)}
           onClose={() => setDeleteSelection(null)}
-          onSnapshot={(snapshot) => applySnapshot(snapshot)}
-          onNotice={(tone, message) => setNotice({ tone, message })}
-          onSessionChanged={(error, expectedSessionId) => onSessionChangedRef.current(error, expectedSessionId)}
         />
       ) : null}
     </div>

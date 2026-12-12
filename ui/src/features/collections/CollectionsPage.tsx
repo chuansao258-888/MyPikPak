@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, EmptyState, FileList, Icon, InlineNotice, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
+import { Button, EmptyState, FileList, Icon, InlineNotice, SelectAllButton, SelectionActionBar, SelectionSummary, type SelectionAction } from "../../components";
+import { areAllSelected } from "../../components/SelectAllButton";
+import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
@@ -458,7 +460,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
   actions.push({ id: "collections", icon: <Icon name="collection" />, label: t.addAction, onSelect: () => setPicker(selected) });
   if (onDownload) actions.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(chosen) });
   if (onShare) actions.push({ id: "share", icon: <Icon name="share" />, label: t.shareAction, onSelect: () => onShare(chosen, document.activeElement as HTMLElement) });
-  if (trashPort?.moveToTrash) actions.push({ id: "trash", icon: <Icon name="trash" />, label: t.deleteCloudOriginal, tone: "danger", onSelect: () => setConfirm(true) });
+  if (trashPort?.moveToTrash) actions.push({ id: "trash", icon: <Icon name="trash" />, label: t.moveToTrashAction, tone: "danger", onSelect: () => setConfirm(true) });
   const openBatchRename = onBatchRename && drivePort.getEntry && chosen.length >= 2
     ? () => onBatchRename({
         entries: chosen.map((entry) => ({ id: entry.id, name: entry.name, kind: entry.kind })),
@@ -490,6 +492,18 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     ? visibleEntries.length
     : [...shelves.values()].reduce((total, shelf) => total + shelf.count, 0);
   const selectableEntries = routeFolder ? folderRows : visibleEntries;
+  // SEL-R3: select-all scope is the loaded, filtered rows in display order (O(n) over loaded ids).
+  const selectableIds = useMemo(() => selectableEntries.map((entry) => entry.id), [selectableEntries]);
+  // SEL-R3: filter or route changes must never leave hidden selections behind.
+  useEffect(() => {
+    const visible = new Set(selectableIds);
+    setSelected((old) => {
+      if (old.length === 0) return old;
+      const next = old.filter((id) => visible.has(id));
+      return next.length === old.length ? old : next;
+    });
+    setSelectionAnchorId((old) => (old !== null && !visible.has(old) ? null : old));
+  }, [selectableIds]);
   const openSelection = useCallback((id: string, modifiers: { additive: boolean; range: boolean }) => {
     const target = selectableEntries.findIndex((entry) => entry.id === id);
     if (target < 0) return;
@@ -512,6 +526,11 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
     });
     if (!modifiers.range) setSelectionAnchorId(id);
   }, [selectableEntries, selectionAnchorId]);
+  // CONS-R5/R1: Ctrl+A replaces with the exact 全选 button scope (never a union with hidden leftovers).
+  const selectAllFromKeyboard = useCallback(() => {
+    setSelected(areAllSelected(selectableIds, selected) ? [] : [...selectableIds]);
+    setSelectionAnchorId(null);
+  }, [selectableIds, selected]);
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
     if (event.altKey && event.key === "ArrowLeft" && (trail.length > 0 || workFolder || collections.activeId)) {
       event.preventDefault();
@@ -525,14 +544,12 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
       event.preventDefault();
       sidebar.close(true);
     }
-    if (
-      event.key === "Delete"
-      && routeFolder === null
-      && selected.length
-      && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement).tagName)
-    ) {
-      event.preventDefault();
-      void remove();
+    // CONS-R5: keyboard contract; the list-level FileList props consume first
+    // (defaultPrevented), so this fallback covers grid views exactly once.
+    if (routeFolder === null && selected.length) {
+      if (handleListShortcut(event, { onSelectAll: selectAllFromKeyboard, onDelete: () => { void remove(); } })) return;
+    } else {
+      if (handleListShortcut(event, { onSelectAll: selectAllFromKeyboard })) return;
     }
   }}>
     {sidebar.isNarrow && sidebar.drawerOpen && <button type="button" aria-label={t.closeTreeAriaLabel} className="mp-collection-drawer-scrim" onClick={() => sidebar.close(true)} />}
@@ -595,10 +612,14 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         onSort={(sortField, sortDirection) => updatePreferences((old) => ({ ...old, sortField, sortDirection }))}
         onIncludeDescendants={(value) => { setIncludeDescendants(value); const key = `mypikpak.collections.include-descendants:${encodeURIComponent(accountLabel ?? sessionId)}:${collections.activeId}`; try { localStorage.setItem(key, String(value)); } catch { /* Remembering is best-effort. */ } }}
         onSelect={(id) => { collections.setActiveId(id); setSelected([]); }} treeCollapsed={sidebar.collapsed} onShowTree={sidebar.open} childPreviews={childPreviews}
+        onRefresh={() => { void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }} refreshLabel={zhCN.files.refreshLabel}
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
         work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
         selectionSummary={<SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
-          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />} />
+          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />}
+        selectAll={collections.activeId !== null && !workFolder ? <SelectAllButton ids={selectableIds} selectedIds={selected}
+          disabled={selectableIds.length === 0}
+          onChange={(ids) => { setSelected(ids); setSelectionAnchorId(null); }} /> : undefined} />
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
       <SelectionActionBar open={selected.length > 0} groups={[actions]} />
       {error || collections.error ? <InlineNotice tone="error" message={error || t.loadFailed} /> : null}
@@ -648,7 +669,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
           setSelected([]);
         }}
       />
-        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}>{view === "grid" && worksPort ? <PosterWall entries={folderRows} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = folderRows.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; if (cover) return [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }]; return entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FolderBrowse scopeKey={routeKey} entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} restoringIds={folderListing?.restoringIds} onOpen={openRoutedEntry} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} />}<div ref={folderListing?.tailRef} aria-hidden="true" /></div>
+        : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}>{view === "grid" && worksPort ? <PosterWall entries={folderRows} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = folderRows.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; if (cover) return [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }]; return entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FolderBrowse scopeKey={routeKey} entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} restoringIds={folderListing?.restoringIds} onOpen={openRoutedEntry} onSelect={openSelection} onSelectAllKey={selectAllFromKeyboard} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} />}<div ref={folderListing?.tailRef} aria-hidden="true" /></div>
         : collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>{t.emptyTitle}</h2><p>{t.emptyDescription}</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>{t.create}</Button><Button variant="secondary" onClick={onNavigateFiles}>{t.goToFiles}</Button></div>
         : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls} onOpen={(id) => collections.setActiveId(id)} />
         : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0
@@ -660,9 +681,11 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         : view === "grid" ? <PosterWall entries={visibleEntries} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, additive) => openSelection(id, { additive, range: false })} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
         labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, colAddedAt: t.addedAtLabel, folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel }}
         onSelect={openSelection}
+        onSelectAllKey={selectAllFromKeyboard}
+        onDeleteKey={() => { void remove(); }}
         onClearSelection={() => setSelected([])} onOpen={(entry) => { const found = entries.find((item) => item.id === entry.id); if (found) openRoutedEntry(found); }}
         thumbnailUrls={thumbnailUrls} onVisibleEntriesChange={onVisibleEntriesChange}
-        onItemDragStart={(event, entryId) => treeDrag.start(event, { kind: "entries", entryIds: selected.includes(entryId) ? selected : [entryId] })}
+        onItemDragStart={(event, entryId) => treeDrag.start(event, { kind: "entries", entryIds: selectedSet.has(entryId) ? selected : [entryId] })}
         onThumbnailError={onThumbnailError}
         onThumbnailLoad={onThumbnailLoad}
         onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ x, y, anchor }); }} />}

@@ -243,15 +243,17 @@ describe("HistoryPage interactions, M8-R27, FB-1c, MU-15..MU-18", () => {
     fireEvent.click(screen.getByRole("button", { name: "可续播" }));
     await waitFor(() => expect(screen.queryByText("失效视频.mp4")).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "从历史中移除 可续播视频.mp4" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "确认清除" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "确认清除" }));
+    // CON-P-5 (CONS-R8, supersedes the TOP-R7 item wording): single-item removal
+    // speaks 删除记录 on the row button, dialog title and confirm.
+    fireEvent.click(screen.getByRole("button", { name: "删除记录 可续播视频.mp4" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "删除记录" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "删除记录" }));
 
     await waitFor(() => {
       expect(screen.getByText("确认状态已过期，已刷新待清除范围，请再次确认。")).toBeInTheDocument();
     });
-    await waitFor(() => expect(screen.getByRole("button", { name: "确认清除" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "确认清除" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "删除记录" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "删除记录" }));
 
     await waitFor(() => expect(screen.queryByText("失效视频.mp4")).not.toBeInTheDocument());
   });

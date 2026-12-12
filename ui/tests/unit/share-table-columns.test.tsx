@@ -13,6 +13,7 @@ it("uses each declared alignment on matching share headers and cells, with revok
     expect(headers[index]!.className).toContain(activeCells[index]!.className.match(/mp-share-table-align--\w+/)![0]);
   }
   expect(within(activeCells[5]!).queryByRole("button")).toBeNull();
-  expect(within(activeCells[7]!).getByRole("button", { name: /撤销分享/ })).toBeInTheDocument();
-  expect(within(rows[2]!).queryByRole("button", { name: /撤销分享/ })).toBeNull();
+  // CONS-R8 (SEL-A06): the row action uses the one verb 取消分享.
+  expect(within(activeCells[7]!).getByRole("button", { name: /取消分享/ })).toBeInTheDocument();
+  expect(within(rows[2]!).queryByRole("button", { name: /取消分享/ })).toBeNull();
 });

@@ -130,6 +130,9 @@ export interface TransfersState {
   loadStatus: TransfersLoadStatus;
   error: TransferPortError | null;
   optimistic: Map<string, { state: TransferStateName; since: number }>;
+  /** CON-P-2 (CONS-R7): ids hidden by an in-flight cancel/remove; the row stays in
+   * `tasks` so a failed command can simply un-hide it (UX-01 rollback). */
+  optimisticRemoving: Map<string, number>;
 }
 
 export const ACTIVE_STATES: readonly TransferStateName[] = ["preparing", "queued", "running", "pausing"];

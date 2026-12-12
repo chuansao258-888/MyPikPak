@@ -14,7 +14,7 @@ import { TarTaskPanel } from "./components/TarTaskPanel";
 import { FilesBody } from "./components/FilesBody";
 import { BackUpButton } from "./components/BackUpButton";
 import { FilesBreadcrumbs } from "./components/FilesBreadcrumbs";
-import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
+import { Button, CollectionRecentSubmenu, ContentHeaderTools, Icon, IconButton, PageHeader, SelectAllButton, SelectionActionMenuItems, SelectionSummary, type BreadcrumbItem, type CollectionEntry, type RecentCollection } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { DropOverlay, useFileDrop, type DropPort, type UploadDroppedEvent, type UploadTarget } from "../uploads";
 import { toCollectionEntry } from "./format";
@@ -268,6 +268,8 @@ export function FilesPage({
       return { ...entry, pinned: localPins?.pinnedIds.has(item.id), changeHighlighted: highlightedEntryIds.includes(item.id) };
     });
   }, [state.items, state.collectionEpoch, now, folderPreviews, localPins?.pinnedIds, highlightedEntryIds]);
+  // SEL-R3: the header 全选 scope is every loaded selectable id in display order (pinned first).
+  const selectionScopeIds = useMemo(() => collectionItems.map((item) => item.id), [collectionItems]);
   const allSelectedPinned = selectedEntries.length > 0 && selectedEntries.every((entry) => localPins?.pinnedIds.has(entry.id));
   const togglePin = () => { if (!localPins) return; if (allSelectedPinned) void localPins.unpinEntries(selectedEntries.map((entry) => entry.id)); else void localPins.pinEntries(selectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId); };
   const compact = isCompactViewport && compactToolbar;
@@ -351,19 +353,20 @@ export function FilesPage({
   const selectionActionGroups = createSelectionActionGroups(selectionBarProps);
   const selectionActionById = new Map(selectionActionGroups.flat().map((action) => [action.id, action]));
 
+  // CONS-R5: the keyboard contract lives on the list (FileList → listShortcuts). Ctrl/Cmd+A mirrors
+  // the 全选 button's scope (CONS-R1); Delete = the page's primary removal, the same function as the
+  // bottom bar (CONS-R6 → openTrashConfirm); F2 opens the rename dialog for a single selection.
+  // The old page-level Delete handler is removed so the key fires exactly once.
+  const onSelectAllKey = useCallback(() => {
+    updateFiles((prev) => ({ ...prev, selectedIds: selectionScopeIds, selectionAnchorId: null }));
+  }, [selectionScopeIds, updateFiles]);
+  const onRenameKey = useMemo(() => {
+    if (!drivePort.renameEntry) return undefined;
+    return () => { if (selectedEntries.length === 1) nameDlg.openNameDialog("rename", selectedEntries[0], null); };
+  }, [drivePort.renameEntry, nameDlg, selectedEntries]);
+
   return (
-    <div
-      ref={page}
-      className="mp-files-root"
-      onKeyDown={(event) => {
-        if (event.key === "Delete" && state.selectedIds.length > 0 && moveToTrash) {
-          const target = event.target as HTMLElement;
-          if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
-          event.preventDefault();
-          batchOps.openTrashConfirm();
-        }
-      }}
-    >
+    <div ref={page} className="mp-files-root">
       {compact && canList ? createPortal(
         <DriveToolbarMore
           onCreate={drivePort.createFolder && !facetList ? (origin) => nameDlg.openNameDialog("create", undefined, origin) : undefined}
@@ -412,8 +415,13 @@ export function FilesPage({
             </IconButton>
           ) : null}
         </>}
-        rightSlot={<SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
-          clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />}
+        rightSlot={<>
+          <SelectAllButton ids={selectionScopeIds} selectedIds={state.selectedIds}
+            label={zhCN.transfers.toggleAllSelectionLabel}
+            onChange={(ids) => updateFiles((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))} />
+          <SelectionSummary count={state.selectedIds.length} text={zhCN.files.selectionCountText(state.selectedIds.length)}
+            clearLabel={zhCN.bubble.clearSelection} onClear={() => updateFiles((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))} />
+        </>}
       >
         {isRoot ? null : (
           <FilesBreadcrumbs segments={state.breadcrumbs} label={zhCN.files.breadcrumbNavLabel}
@@ -448,6 +456,9 @@ export function FilesPage({
           onThumbnailLoad={onThumbnailLoad}
           restoringIds={listing.restoringIds}
           suppressArrivalFade={listing.suppressArrivalFade}
+          onSelectAllKey={onSelectAllKey}
+          onDeleteKey={moveToTrash ? batchOps.openTrashConfirm : undefined}
+          onRenameKey={onRenameKey}
           onContext={(entry: CollectionEntry, anchor: HTMLElement, x: number, y: number) => {
             if (!hasWritePort && (state.selectedIds.length > 1 || (!drivePort.getEntry && !onDownload && entry.kind !== "folder" && !canOpenMediaEntry(entry, onOpenMedia)))) return;
             if (hasWritePort && !state.selectedIds.includes(entry.id)) {

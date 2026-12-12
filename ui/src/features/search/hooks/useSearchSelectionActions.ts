@@ -74,17 +74,23 @@ export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
         return beginRetryInitial(prev);
       }
       if (next.items !== mirror.items) contentDirty.current = true;
-      const byId = new Map(next.items.map((item) => [item.id, item]));
+      const previousById = new Map(prev.items.map((hit) => [hit.id, hit]));
+      // Walk the mirror order so a rollback (UX-01) re-inserts an optimistically
+      // removed hit at its old index; mirror items are the same runtime hit objects.
+      const items: typeof prev.items = [];
+      for (const merged of next.items) {
+        const hit = previousById.get(merged.id);
+        if (!hit) {
+          items.push(merged as unknown as (typeof prev.items)[number]);
+          continue;
+        }
+        items.push(merged.name === hit.name && merged.starred === hit.starred
+          ? hit
+          : { ...hit, name: merged.name, starred: merged.starred });
+      }
       return {
         ...prev,
-        items: prev.items
-          .filter((hit) => byId.has(hit.id))
-          .map((hit) => {
-            const merged = byId.get(hit.id)!;
-            return merged.name === hit.name && merged.starred === hit.starred
-              ? hit
-              : { ...hit, name: merged.name, starred: merged.starred };
-          }),
+        items,
         selectedIds: next.selectedIds,
         pendingOverlay: next.pendingOverlay as typeof prev.pendingOverlay,
       };

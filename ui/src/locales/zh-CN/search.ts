@@ -63,4 +63,11 @@ export const search = {
   retryBuild: "重试",
   cancelBuild: "取消构建",
   rebuild: "重建索引",
+  // CONS-R10 (CON-P-7): index failure with no results replaces 「没有匹配结果」.
+  indexFailedEmptyDesc: "索引不可用，暂时没有可搜索的结果。",
+  // CONS-R8: the one failure-retry word across the page.
+  retry: "重试",
+  // CONS-R11 (SEL-A04): pin verbs identical to FilesPage (FilesPage.tsx:518, SelectionBar.tsx:42).
+  pin: "固定",
+  unpin: "取消固定",
 } as const;

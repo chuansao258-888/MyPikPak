@@ -47,6 +47,6 @@ test("creation exposes a new directory load failure and retry", async ({ page })
   await dialog.getByRole("textbox").fill("重试目录");
   await dialog.getByRole("button", { name: "创建" }).click();
   await expect(page.getByRole("heading", { name: "重试目录" })).toBeVisible();
-  await page.getByRole("button", { name: "重试加载", exact: true }).click();
+  await page.getByRole("button", { name: "重试", exact: true }).click();
   await expect(page.getByText("此文件夹为空", { exact: true })).toBeVisible();
 });
