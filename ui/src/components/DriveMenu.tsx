@@ -58,7 +58,10 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
     exitMotion.current = exit;
     exit.finished.then(() => {
       if (token.current !== closingToken) return;
-      close.current(true);
+      // Restore focus to the anchor only if it is still ours: another menu opened during
+      // the exit animation owns focus now and must keep it (Escape has to reach it).
+      const active = document.activeElement;
+      close.current(!active || active === document.body || Boolean(menu.current?.contains(active)));
     }).catch(() => undefined);
   };
   const dismiss = useRef(closeMenu);

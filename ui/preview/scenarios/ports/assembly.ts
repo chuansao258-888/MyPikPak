@@ -104,10 +104,18 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       { account: "synthetic-a", parent: "brw16-recent-folder", entry: { id: "brw16-recent-child-2", name: "精选备注.txt", kind: "file" as const, category: "doc" as const, sizeBytes: 1024, modifiedAt: "2026-10-10T09:00:00+08:00", starred: false } },
     );
     // Enough starred rows that the Starred list overflows the viewport with the folder low in it.
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 26; i += 1) {
       records.push({ account: "synthetic-a", parent: null, entry: {
         id: `brw16-star-fill-${i}`, name: `星标补位-${String(i).padStart(2, "0")}.jpg`, kind: "file", category: "image",
-        sizeBytes: 4096, modifiedAt: `2026-11-${String(19 - (i % 18)).padStart(2, "0")}T09:00:00+08:00`, starred: true,
+        sizeBytes: 4096, modifiedAt: `2026-11-${String(26 - i).padStart(2, "0")}T09:00:00+08:00`, starred: true,
+      } });
+    }
+    // BRW-B16 recent fill: root-level (added) rows with November modifiedAt. The 0.8.0 rule lists
+    // what was added — folder contents never join the Recent list — so only root rows count here.
+    for (let i = 0; i < 26; i += 1) {
+      records.push({ account: "synthetic-a", parent: null, entry: {
+        id: `brw16-recent-fill-${i}`, name: `最近补位-${String(i).padStart(2, "0")}.jpg`, kind: "file", category: "image",
+        sizeBytes: 4096, modifiedAt: `2026-11-${String(26 - i).padStart(2, "0")}T08:30:00+08:00`, starred: false,
       } });
     }
   }

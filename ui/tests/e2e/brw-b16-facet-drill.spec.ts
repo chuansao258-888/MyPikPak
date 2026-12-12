@@ -32,9 +32,13 @@ for (const c of CASES) {
     // Sort the folder low: switch 文件夹优先 off (per-facet display mode, other views untouched).
     await page.getByRole("button", { name: "排序" }).click();
     await page.getByRole("menuitemcheckbox", { name: "文件夹优先" }).click();
-    await expect(page.locator("[data-pagination-status]")).toHaveAttribute("data-pagination-status", "exhausted", { timeout: 10_000 });
-    const listSize = Number(await list.getByRole("option").first().getAttribute("aria-setsize"));
-    expect(listSize).toBeGreaterThan(20);
+    // The status still reads "exhausted" from before the sort until the re-sorted reload starts,
+    // so read the size only from an exhausted state, polling until the reload has settled.
+    const exhaustedSize = async () => (await page.locator("[data-pagination-status]").getAttribute("data-pagination-status")) === "exhausted"
+      ? Number(await list.getByRole("option").first().getAttribute("aria-setsize")) : 0;
+    // Sorting never changes the total, so the size the poll settled on is the list size.
+    let listSize = 0;
+    await expect.poll(async () => (listSize = await exhaustedSize()), { timeout: 10_000 }).toBeGreaterThan(20);
 
     // 1. scroll the facet list a bit, in steps: the virtualised window mounts the deep row
     // only once it is near the viewport. Every step is a real scroll, tracked by the snapshot.
