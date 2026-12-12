@@ -2,69 +2,79 @@
 
 # MyPikPak
 
-**A lightweight, local-first PikPak client for Windows**
-
-Local index · Full-text search · Collections & Pins · Built-in player · No telemetry · Open source
+**A fast, local-first PikPak client for Windows, with a library you can organise yourself**
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-[简体中文](README.zh-CN.md) · [Why MyPikPak](#why-mypikpak) · [Screenshots](#screenshots) · [vs. official](#compared-with-the-official-client) · [Download](#download-and-install) · [Project structure](#project-structure) · [Changelog](CHANGELOG.md)
-
-![MyPikPak](assets/readme/files-grid.webp)
+[简体中文](README.zh-CN.md) · [Collections](#collections-your-own-library-on-top-of-the-cloud) · [Performance](#performance) · [Download](#download-and-install) · [Changelog](CHANGELOG.md)
 
 </div>
 
+![A documentary collection shown as a poster wall](assets/readme/collections-wall.webp)
+
 > MyPikPak is an independent, open-source client. It is not affiliated with or endorsed by PikPak.
 
-## Why MyPikPak
+## Collections: your own library on top of the cloud
 
-MyPikPak covers standard PikPak operations (browsing, search, transfers, cloud downloads, shares, archives, trash, multi-method sign-in, media playback, batch rename, duplicate finder, and system/HTTP/SOCKS5 proxy), and focuses on what the official Electron client does poorly or lacks:
+Cloud folders follow how files were uploaded. Collections follow how you want to watch, read and find them, without moving or copying anything in the cloud.
 
-- **⚡ Local-first & built for huge libraries**
-  Your drive is mirrored in SQLite. Folders, Recent and Starred open locally in ~14 ms, then reconcile in the background with a 30 s cooldown. For libraries with hundreds of thousands of files: covering preview indexes, viewport-lazy folder covers, local paging, virtualized lists, zero-rerender isolation during background transfers, and foreground QoS so index builds automatically yield to browsing.
-- **🔍 True full-text search (SQLite FTS5)**
-  Answers 1–2 character queries in ~175 ms across ~1 million files and uses a trigram index for longer queries, with category filters. Interrupted index builds resume where they stopped instead of starting over.
-- **🗂️ Local multi-level collections & pins**
-  Organize files and folders into a multi-level local collections tree (drag to reorder or re-parent, keyboard-navigable tree, breadcrumbs, optional "include sub-collections" view) or pin favorites to the sidebar and top of each folder — pure local indexing with zero cloud writes, automatic rename/move/trash sync, deleting a collection can be undone, and removing from a collection is always separate from deleting cloud files.
-- **🖼️ Persistent thumbnail cache & snappier media**
-  Thumbnails are cached on disk and in a 64 MiB memory LRU keyed by `(file, modified_at)` instead of re-downloading every time PikPak rotates signed URLs. Includes a `libmpv` hardware-decoded player (with 60 s streaming descriptor caching) and an image viewer with background `Image.decode()` pre-decoding.
-- **🧲 Non-intrusive desktop workflow**
-  Copy a PikPak share link or magnet link (even inside a block of text) and switch back for an instant preview dialog; optional Windows `magnet:` browser protocol handler. Starting downloads or uploads keeps you on your current page with toast feedback and a full scrollable floating bubble (live percentages, multi-select delete, bulk clear).
-- **🪶 Lightweight, private & open source**
-  Built with Rust + system WebView2: `38.9 MB` installer (~130 MB installed, 98 MB of which is `libmpv`) vs. ~427 MB for the official Electron client. No telemetry, no Sentry crash reporting, Windows Credential Manager storage, and 100% open source (GPL-2.0-or-later).
+- **Many levels, many memberships.** Build a tree of collections and sub-collections. One file or folder can sit in several collections at once. Drag to reorder or to move a collection under another.
+- **Folders become works.** A folder of episodes shows up as one *work*: its cover is picked from the images inside (a poster, otherwise a video frame). Its page lists the episodes with subtitles paired, shows where you stopped, and resumes with one click.
+- **Built for browsing.** Show a collection as a poster wall or as a list. Collections can include their sub-collections. A sidebar tree and breadcrumbs keep you oriented.
+- **Import from the whole drive.** Search the drive from inside a collection, pick files and folders across several folders, and add them in one go.
+- **Always in sync, never destructive.** Renames, moves and deletions in the cloud are reflected automatically. Removing something from a collection never deletes the cloud file, and deleting a collection can be undone.
+- **Purely local.** Collections live in your local database and write nothing to your PikPak account. Pins put favourite folders in the sidebar and at the top of each folder in the same way.
 
-## Screenshots
+![A work page with episodes, resume position and stills](assets/readme/collections-work.webp)
 
-| Files (grid) | Files (list) |
+## Performance
+
+MyPikPak keeps a local copy of your drive's index in SQLite. Pages read that copy first, then refresh from PikPak in the background. You see your files at once, even with hundreds of thousands of them.
+
+| What you do | How long it takes |
 |---|---|
-| ![Files grid](assets/readme/files-grid.webp) | ![Files list](assets/readme/files-list.webp) |
-| **Floating bubble & selection bar** | **Context menu** |
-| ![Floating bubble](assets/readme/floating-bubble.webp) | ![Context menu](assets/readme/context-menu.webp) |
-| **Search** | **Transfers** |
-| ![Search](assets/readme/search.webp) | ![Transfers](assets/readme/transfers.webp) |
-| **Trash** | **My shares** |
-| ![Trash](assets/readme/trash.webp) | ![Shares](assets/readme/shares.webp) |
-| **Cloud download** | **Details** |
-| ![Cloud download](assets/readme/cloud-create.webp) | ![Details](assets/readme/details.webp) |
+| Open a folder, Recent or Starred | about 14 ms from the local index, then a silent refresh |
+| First rows of any page after start-up | within 300 ms on an index of 1 million entries, also while the index is being rebuilt |
+| Search with 1–2 characters | about 175 ms over about 1 million files (SQLite FTS5 + trigram index) |
+| Pause, resume or retry 1,344 downloads at once | under 100 ms, written as one database transaction |
+| Click Download, Pause or Delete | the interface updates in the same frame; the slow work runs in the background |
+| Install | about 40 MB installer, about 130 MB installed (98 MB of that is the `libmpv` player) |
 
-<sub>Screenshots use demo data, not a real account.</sub>
+How it stays fast:
+
+- **Local first, network second.** Every page paints from local data or its last saved snapshot and revalidates quietly. A spinner only appears when nothing local exists yet.
+- **Your clicks go first.** The index builder works in small batches and yields to whatever you are doing. Interrupted index builds resume where they stopped.
+- **Large lists stay smooth.** Lists and grids are virtualised, folder covers load only when visible, and background transfers never re-render the page you are reading.
+- **Thumbnails are kept.** They are cached on disk and in memory by file and modification time, so they are not downloaded again each time PikPak rotates its links.
+- **No flashing pages.** Page code and the last page snapshots load during idle time after start-up, so the first visit to a page shows content straight away.
+
+![Searching a large library](assets/readme/search.webp)
+
+## Everything else you need
+
+- **Files:** grid and list views, selection with mouse or keyboard, right-click menus, details with folder sizes, batch rename, duplicate finder.
+- **Media:** a hardware-decoded `libmpv` player with multi-connection streaming, an image viewer, and play history with resume.
+- **Transfers:** segmented downloads with resume, uploads by drag and drop, a floating progress bubble, cloud (offline) downloads, archive preview and extraction.
+- **Sharing:** create and manage shares. Copy a PikPak share link or a magnet link and MyPikPak offers a preview when you switch back. Optionally handles `magnet:` links from the browser.
+- **Sign-in and network:** several sign-in methods, credentials in the Windows Credential Manager, and system, HTTP or SOCKS5 proxy.
+- **Private:** no telemetry, no crash reporting. The client only talks to PikPak.
+
+<sub>Screenshots use a demo account with fictional titles. The photos are from [Unsplash](https://unsplash.com) (via Picsum) and are used under the Unsplash licence.</sub>
 
 ## Compared with the official client
 
-The comparison is against the official Windows client 2.16.1. Each official behaviour was read from its installed package or measured live.
+Compared with the official Windows client 2.16.1. Each official behaviour was read from its installed package or measured live.
 
 | | Official 2.16.1 | MyPikPak |
 |---|---|---|
 | Stack | Electron (bundled Chromium + Node.js) | Rust + system WebView2 |
-| Installed size | about 427 MB | about 130 MB (38.9 MB installer) |
-| Search | Scans a local IndexedDB | SQLite FTS5 + trigram full-text index (~175 ms over ~1 M files) |
-| Building the local index | Restarts from scratch after an interruption | Resumes where it stopped; yields to foreground browsing (QoS); skips bad records |
-| Local organization | Cloud folders only | Multi-level local collections & sidebar/in-folder pins (zero cloud writes) |
-| Your own changes | Appear after the next sync | Written straight into the local index |
-| Thumbnails | Re-downloaded whenever signed URLs rotate | Disk + 64 MiB memory LRU cache keyed by file and modification time |
-| Clipboard & `magnet:` | Basic | Auto-detect share/magnet preview modals, `magnet:` protocol, scrollable bubble |
+| Installed size | about 427 MB | about 130 MB |
+| Your own organisation | Cloud folders only | Local collections, works and pins, with no cloud writes |
+| Search | Scans a local IndexedDB | SQLite FTS5 + trigram full-text index |
+| Local index after an interruption | Starts again from scratch | Resumes where it stopped |
+| Thumbnails | Downloaded again when links rotate | Cached on disk and in memory |
 | Telemetry | Bundles Sentry crash reporting | None |
 | Source | Closed | Open (GPL-2.0-or-later) |
 
@@ -72,38 +82,11 @@ The comparison is against the official Windows client 2.16.1. Each official beha
 - **Downloads.** It uses Xunlei's P2SP/DCDN download SDK, which can be faster when the server throttles. MyPikPak uses segmented HTTP downloads with resume.
 - **Updates.** MyPikPak does not update itself yet.
 
-## Project structure
-
-```text
-MyPikPak/
-├── crates/
-│   ├── domain/             # Shared domain models, errors and settings keys
-│   ├── core/               # Business services & port traits (no I/O: drive, search, transfers, cloud, playback, collections, pins, thumbnails, QoS)
-│   ├── storage-sqlite/     # SQLite migrations (0001–0020), FTS5 search index, covering preview index, local pins & collections
-│   ├── provider-pikpak/    # PikPak HTTP/OSS protocol adapter
-│   ├── provider-fake/      # Offline deterministic provider for tests & debug builds (excluded from release builds)
-│   └── desktop/            # Tauri 2 host, typed IPC commands, window lifecycle, Windows Credential Manager, libmpv integration
-├── ui/
-│   ├── src/
-│   │   ├── app/            # Workspace shell, routing, render-isolated WorkspacePages, hooks & dialogs
-│   │   ├── assets/         # App icon and 5 built-in WebP wallpapers
-│   │   ├── components/     # Reusable Apple-inspired glass UI primitives & virtualization hooks
-│   │   ├── domain/         # Frontend domain types and formatters
-│   │   ├── features/       # Isolated feature modules (files, collections, batch-rename, search, transfers, cloud-downloads, floating-bubble, clipboard, shares, archive, trash, viewer, player, history, settings, account, login, uploads)
-│   │   ├── ipc/            # Generated TypeScript IPC bindings and typed adapters
-│   │   └── locales/        # Localization strings (zh-CN)
-│   └── tests/              # Vitest unit suites (605 tests) and Playwright E2E specs
-├── specs/                  # Provider operation catalog (catalog.json) and capability gates
-├── scripts/                # Release build (build-release.ps1) and libmpv vendoring scripts
-├── tools/                  # Live API probe and release verification scripts
-└── assets/readme/          # Demo screenshots used in README
-```
-
 ## Download and install
 
 1. Install the [official PikPak Windows client](https://mypikpak.com) first. Installing is enough; you don't need to sign in to it.
 2. Download `MyPikPak_x.y.z_x64-setup.exe` from [Releases](https://github.com/chuansao258-888/MyPikPak/releases).
-3. Run it. It installs for your user only; no administrator rights needed.
+3. Run it. It installs for your user only, without administrator rights.
 4. Open MyPikPak and sign in with your PikPak account.
 
 **Requirements:** Windows 10 or 11 (64-bit), the Microsoft Edge WebView2 runtime, and the official PikPak Windows client. Windows 11 includes WebView2; on Windows 10, install it from Microsoft if it is missing.
@@ -114,29 +97,26 @@ MyPikPak/
 No. MyPikPak is an independent open-source project. You sign in with your own PikPak account.
 
 **Where is my data?**
-The local database, caches and settings are in `%APPDATA%\com.mypikpak.client.v2`. Your sign-in is in the Windows Credential Manager. After uninstalling, delete that folder to remove all local data.
+The local database, caches, collections and settings are in `%APPDATA%\com.mypikpak.client.v2`. Your sign-in is in the Windows Credential Manager. After uninstalling, delete that folder to remove all local data.
+
+**Are my collections stored in PikPak?**
+No. Collections and pins exist only on this computer. Back up the data folder above if you want to keep them.
 
 **Does it send usage data anywhere?**
 No. The client only talks to PikPak's servers. There are no analytics and no crash reporting.
 
 **Why do I need the official client installed?**
-Connecting to PikPak needs a set of client parameters. MyPikPak does not ship them; at startup it reads them from the official client on your computer and saves them in its local data folder. Without the official client, the sign-in page asks you to install it; after installing, reopen MyPikPak.
+Connecting to PikPak needs a set of client parameters. MyPikPak does not ship them; at startup it reads them from the official client on your computer and saves them in its local data folder.
 
 **Can I use it alongside the official client?**
 Yes. They don't interfere with each other.
-
-**What about the earlier Electron version of MyPikPak?**
-The new version uses its own data folder, so you need to sign in once more. The old code is kept at Git commit `63aa6fc`.
 
 ## Build from source
 
 <details>
 <summary>Developer notes (click to expand)</summary>
 
-**Prerequisites:**
-- stable Rust (edition 2024)
-- Node.js 24
-- the Tauri CLI: `cargo install tauri-cli --version "^2"`
+**Prerequisites:** stable Rust (edition 2024), Node.js 24, and the Tauri CLI (`cargo install tauri-cli --version "^2"`).
 
 **Run in development**
 
@@ -160,7 +140,7 @@ npm --prefix ui run test
 npm --prefix ui run test:e2e
 ```
 
-The automated tests: 1,400+ Rust tests, 605 UI unit tests and 237+ end-to-end tests, plus 98 screens compared pixel by pixel.
+The automated tests: 1,400+ Rust tests, 1,085 UI unit tests and 453 end-to-end tests, plus about 100 screens compared pixel by pixel.
 
 **Build the installer**
 
@@ -188,11 +168,11 @@ flowchart LR
 |---|---|
 | `crates/domain` | Shared domain types |
 | `crates/core` | Services, ports and business rules |
-| `crates/storage-sqlite` | Local database and index |
+| `crates/storage-sqlite` | Local database, migrations and the search index |
 | `crates/provider-pikpak` | PikPak API provider |
 | `crates/provider-fake` | Offline provider for tests and debug builds |
 | `crates/desktop` | Tauri host, IPC, windows, libmpv |
-| `ui/` | React UI and tests |
+| `ui/` | React UI, unit tests and end-to-end tests |
 
 See also: [visual style](DESIGN.md) · [engineering standards](ENGINEERING_STANDARDS.md)
 
