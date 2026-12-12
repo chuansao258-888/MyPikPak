@@ -321,7 +321,7 @@ export function useTransferHub({
       };
       updatePendingDownloads((items) => upsertPendingDownload(items, rejectedPending));
       const notice = zhCN.transfers.partialFailed(result.partialFailures.map((failure) => failure.name).join("、"));
-      setTransferNotice(notice);
+      setTransferNotice(null);
       onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
     } else if (result.acceptedTransferIds.length > 0) {
       setTransferNotice(null);
@@ -345,7 +345,7 @@ export function useTransferHub({
     }
     updatePendingDownloads((items) => markPendingDownload(items, pending.requestId, "notAdded", { error }));
     const notice = resolveMessage(error.messageKey);
-    setTransferNotice(notice);
+    setTransferNotice(null);
     onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
   }, [clearRevokedRequest, onEnqueuedNotice, onSessionChanged, updatePendingDownloads, viewTransfersAction]);
 

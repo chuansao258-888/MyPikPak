@@ -45,4 +45,7 @@ test("ux01 failed enqueue settles the optimistic row to 未加入 with retry", a
   await expect(row).toHaveAttribute("data-state", "preparing");
   await expect(row).toHaveAttribute("data-state", "notAdded", { timeout: 5_000 });
   await expect(row.getByRole("button", { name: /重试/ })).toBeVisible();
+  const errorText = "本地下载记录存储不可用，未加入队列；登录与浏览不受影响。";
+  await expect(row.locator(".mp-task-failure")).toHaveText(errorText);
+  await expect(page.locator(".mp-inline-notice").filter({ hasText: errorText })).toHaveCount(0);
 });

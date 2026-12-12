@@ -107,6 +107,8 @@ describe("Settings transfer, download and notifications sections", () => {
 
   it("M7B-U-12: unknown and definite enqueue failures stay in the transfer hub without reopening confirmation", async () => {
     const seenRequestIds: string[] = [];
+    const onEnqueuedNotice = vi.fn();
+    const alertCalls = () => onEnqueuedNotice.mock.calls.filter(([, icon]) => icon === "alert");
     const unknownPort = createTransferMock(async ({ requestId }) => {
       seenRequestIds.push(requestId);
       throw { code: "outcome_unknown", messageKey: "transfers.outcome_unknown", retry: "reconcile" };
@@ -127,12 +129,15 @@ describe("Settings transfer, download and notifications sections", () => {
         askBeforeDownload: false,
         setActivePage: setPage,
         setContentRevision: setRev,
+        onEnqueuedNotice,
       });
+      const row = hub.transferRows.find((task) => task.sourceEntryId === entry.id);
       return (
         <div>
           <span data-testid="page">{page}</span>
           <span data-testid="notice">{hub.transferNotice ?? ""}</span>
           <span data-testid="has-dialog">{String(Boolean(hub.downloadRequest))}</span>
+          <span data-testid={`row-${entry.id}`} data-pending-kind={row?.pendingKind}>{row?.error?.code}</span>
           <button type="button" onClick={() => hub.handleDownload([entry])}>dl</button>
         </div>
       );
@@ -142,7 +147,11 @@ describe("Settings transfer, download and notifications sections", () => {
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
-    await waitFor(() => expect(screen.getByTestId("notice").textContent).not.toBe(""));
+    const unknownRow = screen.getByTestId("row-f1");
+    await waitFor(() => expect(unknownRow).toHaveAttribute("data-pending-kind", "notAdded"), { timeout: 1_000 });
+    expect(unknownRow).toHaveTextContent("outcome_unknown");
+    expect(alertCalls()).toHaveLength(1);
+    expect(screen.getByTestId("notice")).toBeEmptyDOMElement();
     expect(screen.getByTestId("page")).toHaveTextContent("files");
     expect(screen.getByTestId("has-dialog")).toHaveTextContent("false");
 
@@ -154,10 +163,15 @@ describe("Settings transfer, download and notifications sections", () => {
     await act(async () => {
       fireEvent.click(screen.getByText("dl"));
     });
-    await waitFor(() => expect(screen.getByTestId("notice").textContent).not.toBe(""));
+    const failedRow = screen.getByTestId("row-sample-entry-2");
+    await waitFor(() => expect(failedRow).toHaveAttribute("data-pending-kind", "notAdded"), { timeout: 1_000 });
+    expect(failedRow).toHaveTextContent("network_failed");
+    expect(alertCalls()).toHaveLength(2);
+    expect(screen.getByTestId("notice")).toBeEmptyDOMElement();
     expect(screen.getByTestId("page")).toHaveTextContent("files");
     expect(screen.getByTestId("has-dialog")).toHaveTextContent("false");
     expect(seenRequestIds).toHaveLength(2);
+    expect(seenRequestIds[1]).not.toBe(seenRequestIds[0]);
   });
 
   it("M7B-I-01: askBeforeDownload=false opens dialog when fellBack=true and enqueues directly when fellBack=false", async () => {

@@ -65,6 +65,35 @@ describe("UX-01 download and transfer hub", () => {
     expect(onEnqueuedNotice).toHaveBeenLastCalledWith("正在加入下载队列", "check", expect.any(Object));
   });
 
+  it("ux01_partial_failure_row_and_toast_no_banner", async () => {
+    const transferPort = port();
+    const enqueue = deferred<Awaited<ReturnType<TransferPort["enqueueDownload"]>>>();
+    vi.mocked(transferPort.enqueueDownload).mockReturnValueOnce(enqueue.promise);
+    const { result, onEnqueuedNotice } = createHub(transferPort);
+    act(() => result.current.startDownload([entry, entry2], destination));
+    act(() => result.current.setTransferNotice("文件夹为空，没有可下载的文件。"));
+    const accepted = { ...task("queued"), sourceEntryId: entry.id, name: entry.name };
+    await act(async () => enqueue.resolve({
+      acceptedTransferIds: [accepted.transferId],
+      partialFailures: [{ entryId: entry2.id, name: entry2.name, code: "drive_not_found" }],
+      snapshot: snapshot(1, accepted),
+    }));
+
+    expect(result.current.transferRows).toEqual([
+      accepted,
+      expect.objectContaining({
+        sourceEntryId: entry2.id,
+        pendingKind: "rejected",
+        state: "failed",
+        error: expect.objectContaining({ code: "drive_not_found" }),
+      }),
+    ]);
+    expect(onEnqueuedNotice.mock.calls.filter(([, icon]) => icon === "alert")).toEqual([
+      [expect.stringContaining(entry2.name), "alert", expect.objectContaining({ label: "查看" })],
+    ]);
+    expect(result.current.transferNotice).toBeNull();
+  });
+
   it("ux01_download_partial_failure_retries_only_rejected_with_new_request", async () => {
     const transferPort = port();
     const rejected = { entryId: entry2.id, name: entry2.name, code: "drive_not_found" };
@@ -73,12 +102,13 @@ describe("UX-01 download and transfer hub", () => {
     });
     const { result } = createHub(transferPort);
     act(() => result.current.startDownload([entry, entry2], destination));
-    await waitFor(() => expect(result.current.transferRows.some((row) => row.pendingKind === "rejected")).toBe(true));
+    await waitFor(() => expect(result.current.transferRows.some((row) => row.pendingKind === "rejected")).toBe(true), { timeout: 1_000 });
     const firstRequestId = vi.mocked(transferPort.enqueueDownload).mock.calls[0]![0].requestId;
     act(() => result.current.retryPendingDownload(firstRequestId));
     expect(transferPort.enqueueDownload).toHaveBeenCalledTimes(2);
     expect(vi.mocked(transferPort.enqueueDownload).mock.calls[1]![0].entryIds).toEqual([entry2.id]);
     expect(vi.mocked(transferPort.enqueueDownload).mock.calls[1]![0].requestId).not.toBe(firstRequestId);
+    expect(result.current.transferNotice).toBeNull();
   });
 
   it("ux01_enqueue_lost_response_retry_does_not_duplicate", async () => {
@@ -88,12 +118,14 @@ describe("UX-01 download and transfer hub", () => {
     vi.mocked(transferPort.enqueueDownload).mockReturnValueOnce(replay.promise);
     const { result } = createHub(transferPort);
     act(() => result.current.startDownload([entry], destination));
-    await waitFor(() => expect(result.current.transferRows[0]?.pendingKind).toBe("notAdded"));
+    await waitFor(() => expect(result.current.transferRows[0]?.pendingKind).toBe("notAdded"), { timeout: 1_000 });
     const requestId = vi.mocked(transferPort.enqueueDownload).mock.calls[0]![0].requestId;
     act(() => result.current.retryPendingDownload(requestId));
     expect(vi.mocked(transferPort.enqueueDownload).mock.calls[1]![0].requestId).toBe(requestId);
+    expect(result.current.transferNotice).toBeNull();
     await act(async () => replay.resolve({ acceptedTransferIds: ["task-1"], partialFailures: [], snapshot: snapshot(2, task("queued")) }));
-    await waitFor(() => expect(result.current.pendingDownloads).toHaveLength(0));
+    await waitFor(() => expect(result.current.pendingDownloads).toHaveLength(0), { timeout: 1_000 });
+    expect(result.current.transferNotice).toBeNull();
   });
 
   it("ux01_empty_folder_clears_pending_with_notice", async () => {
