@@ -26,6 +26,7 @@ mod stream_proxy;
 mod streams;
 mod subtitle_link;
 mod thumb_assembly;
+mod thumbnail_fallback;
 mod thumbnail_handles;
 
 pub(crate) use proxy::read_boot_preferences;

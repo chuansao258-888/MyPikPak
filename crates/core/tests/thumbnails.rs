@@ -15,8 +15,8 @@ use mypikpak_core::{
     search::{IndexPatch, IndexedEntry},
     session::SessionService,
     thumbnails::{
-        THUMBNAIL_CONCURRENCY, ThumbnailCacheStore, ThumbnailCancelToken, ThumbnailService,
-        ThumbnailSize, normalize_modified_at,
+        THUMBNAIL_CONCURRENCY, ThumbnailCacheStore, ThumbnailCancelToken,
+        ThumbnailOriginalFallback, ThumbnailService, ThumbnailSize, normalize_modified_at,
     },
 };
 use mypikpak_domain::{
@@ -1903,4 +1903,253 @@ async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
             .any(|(tag, ids)| *tag == "large" && ids.contains(&"s-2".to_owned())),
         "large prepare refreshed independently: {refreshes:?}"
     );
+}
+
+/// THC-B19: the CDN leg of a fetch that refuses the rendition.
+#[derive(Default)]
+struct UnreadableRemote {
+    calls: AtomicUsize,
+}
+
+impl ThumbnailContentRemote for UnreadableRemote {
+    fn known_links<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_ids: &'a [EntryId],
+        _size: ThumbnailSize,
+    ) -> DriveFuture<'a, Vec<(EntryId, mypikpak_domain::settings::SecretText)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn report_dead_link<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+        _dead_url: &'a mypikpak_domain::settings::SecretText,
+    ) -> DriveFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn thumbnail_bytes<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry_id: &'a EntryId,
+    ) -> DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(DomainError::SourceUnreadable)
+        })
+    }
+}
+
+/// THC-B19 fake of the narrow original port. It mirrors the desktop gate (the
+/// indexed category and the declared size are checked against the budget) and
+/// counts the body reads it actually allowed.
+#[derive(Default)]
+struct GatedFallback {
+    index: Mutex<HashMap<String, (EntryCategory, u64)>>,
+    asked: Mutex<Vec<String>>,
+    body_reads: AtomicUsize,
+}
+
+impl GatedFallback {
+    fn with(entries: &[(&str, EntryCategory, u64)]) -> Self {
+        Self {
+            index: Mutex::new(
+                entries
+                    .iter()
+                    .map(|(id, category, size)| ((*id).to_owned(), (*category, *size)))
+                    .collect(),
+            ),
+            asked: Mutex::new(Vec::new()),
+            body_reads: AtomicUsize::new(0),
+        }
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    fn body_reads(&self) -> usize {
+        self.body_reads.load(Ordering::SeqCst)
+    }
+}
+
+impl ThumbnailOriginalFallback for GatedFallback {
+    fn original_image<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        entry: &'a EntryId,
+        max_bytes: usize,
+    ) -> mypikpak_core::drive::DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            self.asked.lock().unwrap().push(entry.0.clone());
+            let Some((category, size)) = self.index.lock().unwrap().get(&entry.0).copied() else {
+                return Err(DomainError::SourceUnreadable);
+            };
+            if category != EntryCategory::Image || size > max_bytes as u64 {
+                return Err(DomainError::SourceUnreadable);
+            }
+            self.body_reads.fetch_add(1, Ordering::SeqCst);
+            Ok(format!("original-{}", entry.0).into_bytes())
+        })
+    }
+}
+
+/// A fallback whose own read fails (no link, a dead body, an empty answer).
+#[derive(Default)]
+struct FailingFallback {
+    calls: AtomicUsize,
+}
+
+impl ThumbnailOriginalFallback for FailingFallback {
+    fn original_image<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _entry: &'a EntryId,
+        _max_bytes: usize,
+    ) -> mypikpak_core::drive::DriveFuture<'a, Vec<u8>> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(DomainError::NetworkFailed)
+        })
+    }
+}
+
+const B19_WAIT: Duration = Duration::from_secs(10);
+
+/// THC-B09a: every leg of a fetch is bounded, so a stalled fake can never hang
+/// the suite.
+async fn b19_settled<T>(what: &str, fut: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(B19_WAIT, fut)
+        .await
+        .unwrap_or_else(|_| panic!("{what} did not settle in time"))
+}
+
+#[tokio::test]
+async fn thc_b19_unreadable_small_image_uses_original_and_caches() {
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let remote = Arc::new(UnreadableRemote::default());
+    let fallback = Arc::new(GatedFallback::with(&[(
+        "small.jpg",
+        EntryCategory::Image,
+        200_640,
+    )]));
+    let store = Arc::new(MemPersistentStore::default());
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), Some(store.clone()))
+        .with_original_fallback(Some(fallback.clone()));
+    let acct = AccountScope::from("acct-1");
+    let entry = EntryId("small.jpg".into());
+
+    let got = b19_settled(
+        "the first grid fetch",
+        svc.fetch_thumbnail(&acct, &entry, Some("t1"), None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(got, b"original-small.jpg");
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(fallback.body_reads(), 1);
+
+    // The same service answers the next visit from its memory LRU.
+    let again = b19_settled(
+        "the second grid fetch",
+        svc.fetch_thumbnail(&acct, &entry, Some("t1"), None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(again, got);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(fallback.body_reads(), 1);
+
+    // The fallback bytes were stored under this entry's own key, so a restarted
+    // service (empty memory LRU) is a pure cache hit: no remote, no fallback.
+    wait_for_disk_write(&store, "acct-1", "small.jpg", Some("t1")).await;
+    let (cap2, session2, _sid2) = make_session("acct-1").await;
+    let remote2 = Arc::new(UnreadableRemote::default());
+    let fallback2 = Arc::new(GatedFallback::with(&[(
+        "small.jpg",
+        EntryCategory::Image,
+        200_640,
+    )]));
+    let svc2 = ThumbnailService::new(cap2, session2, Some(remote2.clone()), Some(store.clone()))
+        .with_original_fallback(Some(fallback2.clone()));
+    let restarted = b19_settled(
+        "the restarted fetch",
+        svc2.fetch_thumbnail(&acct, &entry, Some("t1"), None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(restarted, b"original-small.jpg");
+    assert_eq!(remote2.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(fallback2.body_reads(), 0);
+}
+
+#[tokio::test]
+async fn thc_b19_never_falls_back_for_video_or_large_image() {
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let remote = Arc::new(UnreadableRemote::default());
+    let fallback = Arc::new(GatedFallback::with(&[
+        ("clip.mp4", EntryCategory::Video, 1024),
+        ("huge.jpg", EntryCategory::Image, 5 * 1024 * 1024),
+    ]));
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), None)
+        .with_original_fallback(Some(fallback.clone() as Arc<dyn ThumbnailOriginalFallback>));
+    let acct = AccountScope::from("acct-1");
+
+    for id in ["clip.mp4", "huge.jpg"] {
+        let outcome = b19_settled(
+            "an unreadable rendition",
+            svc.fetch_thumbnail(&acct, &EntryId(id.into()), Some("t1"), None),
+        )
+        .await;
+        assert_eq!(
+            outcome.unwrap_err(),
+            DomainError::SourceUnreadable,
+            "{id} keeps the original error"
+        );
+    }
+    // Both ids were offered to the port and refused by its gate: a video never
+    // reaches the original read, and a 5 MiB declared size never pulls a body.
+    assert_eq!(
+        fallback.asked(),
+        vec!["clip.mp4".to_owned(), "huge.jpg".to_owned()]
+    );
+    assert_eq!(fallback.body_reads(), 0);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn thc_b19_fallback_failure_keeps_source_unreadable() {
+    let (cap, session, _sid) = make_session("acct-1").await;
+    let remote = Arc::new(UnreadableRemote::default());
+    let fallback = Arc::new(FailingFallback::default());
+    let store = Arc::new(MemPersistentStore::default());
+    let svc = ThumbnailService::new(cap, session, Some(remote.clone()), Some(store.clone()))
+        .with_original_fallback(Some(fallback.clone()));
+    let acct = AccountScope::from("acct-1");
+    let entry = EntryId("gone.jpg".into());
+
+    let outcome = b19_settled(
+        "the failing fallback fetch",
+        svc.fetch_thumbnail(&acct, &entry, Some("t1"), None),
+    )
+    .await;
+    assert_eq!(outcome.unwrap_err(), DomainError::SourceUnreadable);
+    // One fallback attempt per worker run, nothing cached behind it.
+    assert_eq!(fallback.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 1);
+    assert!(!store.contains("acct-1", "gone.jpg", Some("t1"), ThumbnailSize::Grid));
+
+    // A second visit is a new run: one remote leg, one fallback leg, so the
+    // failure cannot stack into a retry loop inside a single fetch.
+    let again = b19_settled(
+        "the repeat failing fallback fetch",
+        svc.fetch_thumbnail(&acct, &entry, Some("t1"), None),
+    )
+    .await;
+    assert_eq!(again.unwrap_err(), DomainError::SourceUnreadable);
+    assert_eq!(fallback.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(remote.calls.load(Ordering::SeqCst), 2);
+    assert!(!store.contains("acct-1", "gone.jpg", Some("t1"), ThumbnailSize::Grid));
 }

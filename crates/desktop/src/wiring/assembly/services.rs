@@ -14,14 +14,17 @@ use crate::platform::{
     upload_fs::NativeSources,
 };
 use mypikpak_core::{
-    capability::CatalogError,
+    capability::{AdapterKind, CatalogError},
     cloud::CloudService,
     drive::{DriveRemote, DriveService, FolderDisplayStore, InMemoryFolderDisplayStore},
     search::SearchService,
     session::{AuthRemote, CredentialStore, SessionService},
     settings::SettingsClock,
     share::ShareService,
-    thumbnails::{DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailService},
+    thumbnails::{
+        DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailOriginalFallback,
+        ThumbnailService,
+    },
     transfers::{TransferService, UploadAssembly, UploadCompletionSlot},
     trash::TrashService,
 };
@@ -55,6 +58,7 @@ impl AppState {
             services,
         } = gate_services(login_enabled, remote, drive, transfers, services, catalog)?;
         let ServiceAssemblies {
+            adapter_kind,
             trash,
             token_source,
             share,
@@ -185,6 +189,21 @@ impl AppState {
                 DEFAULT_THUMBNAIL_DISK_CAP_BYTES,
             )) as Arc<dyn ThumbnailCacheStore>
         });
+        // THC-B19: only the real provider assembly can read an original, so the
+        // fake/dev assemblies keep an unreadable rendition an error.
+        let original_fallback: Option<Arc<dyn ThumbnailOriginalFallback>> = match (
+            adapter_kind,
+            search_store_for_playback.as_ref(),
+            playback.media_content.as_ref(),
+        ) {
+            (AdapterKind::Real, Some(store), Some(content)) => Some(Arc::new(
+                crate::wiring::thumbnail_fallback::SearchGatedOriginalFallback::new(
+                    store.clone(),
+                    content.clone(),
+                ),
+            )),
+            _ => None,
+        };
         let thumbnails = Arc::new(
             ThumbnailService::new(
                 capability.clone(),
@@ -195,6 +214,7 @@ impl AppState {
             .with_foreground_gate(foreground_gate.clone())
             // THC-B12: lets clear_account (THC-B07) and logout drop the rows.
             .with_link_store(thumbnail_link_store)
+            .with_original_fallback(original_fallback)
             // DIAG-2: prepare/fetch phase timings go to the rolling log at Debug.
             .with_diag(Arc::new(|line| {
                 crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "thumb", &line)

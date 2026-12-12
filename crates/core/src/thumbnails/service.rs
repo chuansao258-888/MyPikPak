@@ -18,7 +18,10 @@ use crate::{
     capability::CapabilityService,
     drive::{LIST_OPERATION, ThumbnailContentRemote},
     session::SessionService,
-    thumbnails::{ThumbnailSize, link_store::ThumbnailLinkStore},
+    thumbnails::{
+        THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES, ThumbnailOriginalFallback, ThumbnailSize,
+        link_store::ThumbnailLinkStore,
+    },
 };
 
 /// R59-F C1: cache keys store the modified time as UTC epoch milliseconds so
@@ -371,6 +374,9 @@ pub struct ThumbnailService {
     /// THC-S14 (PR-3b): per-account direct-load retry breakers (PR-9: keyed
     /// by the committed account scope, never the session id).
     direct_breakers: Mutex<HashMap<AccountScope, DirectBreaker>>,
+    /// THC-B19: narrow original-image read for a rendition that came back
+    /// `SourceUnreadable`; `None` (the fake/dev assembly) keeps today's error.
+    original_fallback: Option<Arc<dyn ThumbnailOriginalFallback>>,
 }
 
 impl ThumbnailService {
@@ -414,6 +420,7 @@ impl ThumbnailService {
             link_store: None,
             diag: None,
             direct_breakers: Mutex::new(HashMap::new()),
+            original_fallback: None,
         }
     }
 
@@ -431,6 +438,16 @@ impl ThumbnailService {
 
     pub fn with_link_store(mut self, store: Option<Arc<dyn ThumbnailLinkStore>>) -> Self {
         self.link_store = store;
+        self
+    }
+
+    /// THC-B19: installs the original-image fallback port. Without it an
+    /// unreadable rendition stays an error.
+    pub fn with_original_fallback(
+        mut self,
+        fallback: Option<Arc<dyn ThumbnailOriginalFallback>>,
+    ) -> Self {
+        self.original_fallback = fallback;
         self
     }
 
@@ -1006,6 +1023,7 @@ impl ThumbnailService {
         let entry = entry_id.clone();
         let modified = modified_key.clone();
         let remote_owned = Arc::clone(remote);
+        let fallback = self.original_fallback.clone();
         let diag = self.diag.clone();
         let (tx, rx) = oneshot::channel();
         tokio::spawn(async move {
@@ -1013,38 +1031,49 @@ impl ThumbnailService {
             // outcome are measured here, so the line appears even when the
             // caller scrolled away and cancelled while the fetch ran.
             let remote_started = tokio::time::Instant::now();
-            let result = match remote_owned
+            let mut result = remote_owned
                 .thumbnail_bytes_sized(&account, &entry, size)
-                .await
+                .await;
+            // THC-B19: an unreadable rendition (no link, or a non-2xx after the
+            // provider's one re-resolve) falls back to the original for the
+            // small indexed images the port accepts. Both current renditions
+            // (Grid, Large) qualify; the read runs once per key inside this
+            // permit, and a refused or failed fallback keeps the original
+            // `SourceUnreadable` so no retry loop can form.
+            if matches!(result, Err(DomainError::SourceUnreadable))
+                && let Some(fallback) = fallback.as_ref()
+                && let Ok(bytes) = fallback
+                    .original_image(&account, &entry, THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES)
+                    .await
+                && !bytes.is_empty()
             {
-                Ok(bytes) => {
-                    if !bytes.is_empty() {
-                        let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
-                        mem_cache
-                            .lock()
-                            .unwrap()
-                            .insert(worker_key, Arc::clone(&shared));
-                        if let Some(disk) = disk {
-                            // THC-B09: disk write is blocking I/O on a worker; the
-                            // response never waits for it.
-                            let account_id = account.clone();
-                            let disk_entry = entry.0.clone();
-                            let disk_modified = modified.clone();
-                            drop(tokio::task::spawn_blocking(move || {
-                                disk.put(
-                                    &account_id,
-                                    &disk_entry,
-                                    disk_modified.as_deref(),
-                                    size,
-                                    &shared,
-                                );
-                            }));
-                        }
-                    }
-                    Ok(bytes)
+                result = Ok(bytes);
+            }
+            if let Ok(bytes) = &result
+                && !bytes.is_empty()
+            {
+                let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
+                mem_cache
+                    .lock()
+                    .unwrap()
+                    .insert(worker_key, Arc::clone(&shared));
+                if let Some(disk) = disk {
+                    // THC-B09: disk write is blocking I/O on a worker; the
+                    // response never waits for it.
+                    let account_id = account.clone();
+                    let disk_entry = entry.0.clone();
+                    let disk_modified = modified.clone();
+                    drop(tokio::task::spawn_blocking(move || {
+                        disk.put(
+                            &account_id,
+                            &disk_entry,
+                            disk_modified.as_deref(),
+                            size,
+                            &shared,
+                        );
+                    }));
                 }
-                Err(error) => Err(error),
-            };
+            }
             if let Some(sink) = &diag {
                 sink(format!(
                     "thumb fetch wait_prepare_ms={wait_prepare_ms} permit_wait_ms={permit_wait_ms} remote_ms={} outcome={}",
