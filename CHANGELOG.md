@@ -6,6 +6,31 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
+### Added
+
+- **One selection look on every list.** A selected row is tinted and its icon carries a blue check badge; clicking the icon toggles it. Every multi-select page (files, recent, starred, search, pinned, collections, trash, My shares, transfers, play history, archive preview) has a 全选 / 取消全选 button in the title row that covers every loaded row in the current filter.
+- **Keyboard on every list:** Ctrl+A selects all, Delete runs the page's own remove action (the same one as the bottom bar), F2 renames a single selection where renaming exists. Esc and a click on empty space clear the selection.
+- **Right-click menus on every list with row actions**, including play history and archive entries. Right-clicking a selected row keeps the selection; right-clicking another row selects only that row.
+- **Pin from search results**, like everywhere else the same file appears. The Pinned page shows the size and date it knows instead of 「未知」.
+
+### Changed
+
+- **Actions answer at once everywhere.** Cancelling or removing transfers, cancelling shares and deleting play history now update the list in the same moment; on failure the rows come back with an error on the page.
+- **Moving to trash behaves the same from every entry:** context menu, bottom bar and Delete all move at once and offer 撤销, instead of the menu asking first.
+- **My shares:** a click selects a row, a double-click or Enter opens 分享详情; Shift-selecting a range works from the icon too.
+- **One word per action:** 移到回收站, 取消分享 (as in the official client), 删除记录 for play history, and 重试 for every retry.
+- **Same controls on every page:** 28 px refresh buttons, the compact sort icon in narrow windows on search too, one centred failure state with 重试, 16 px list insets (My shares no longer sits further in), and one light-red style for every destructive confirm button.
+
+### Fixed
+
+- Selecting all unfinished transfers and letting one finish no longer leaves the finished task in the selection and the delete dialog.
+- Searching while the index has failed no longer shows 「没有匹配结果」 next to the failure.
+- A failed move to trash from search results puts the hit back where it was.
+- Closing a transfer menu with Esc returns focus to its row, and keyboard focus survives scrolling a long list away and back.
+- Two trash moves of different files in quick succession both run (the second is no longer dropped).
+
 ## [0.9.0] - 2026-12-12
 
 First stable release of the 0.9 line; it includes everything in 0.9.0-beta.1.
