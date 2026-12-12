@@ -57,14 +57,18 @@ export function useTransfersSubscription({
     setState((prev) => updater(prev));
   }, []);
 
+  // AUD-R07: Set-based pruning — a thousand-item hub refresh must stay O(n).
   useEffect(() => {
-    updateTransfers((prev) => ({
-      ...prev,
-      tasks: hubTasks,
-      selectedIds: prev.selectedIds.filter((id) => hubTasks.some((task) => task.transferId === id)),
-      loadStatus: hubSnapshotReady ? "ready" : prev.loadStatus,
-      optimistic: new Map(hubOptimistic),
-    }));
+    updateTransfers((prev) => {
+      const alive = new Set(hubTasks.map((task) => task.transferId));
+      return {
+        ...prev,
+        tasks: hubTasks,
+        selectedIds: prev.selectedIds.filter((id) => alive.has(id)),
+        loadStatus: hubSnapshotReady ? "ready" : prev.loadStatus,
+        optimistic: new Map(hubOptimistic),
+      };
+    });
   }, [hubTasks, hubSnapshotReady, hubOptimistic, updateTransfers]);
 
   useEffect(() => {

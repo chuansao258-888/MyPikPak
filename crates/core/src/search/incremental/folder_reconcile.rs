@@ -20,7 +20,6 @@ use crate::{
     drive::DriveRemote,
     search::{SearchService, local::folder::ReconcileCommit, local::rows::filter_entries},
 };
-use tokio::sync::Mutex;
 
 use super::reconcile_scope::ScopeEpochs;
 
@@ -72,15 +71,6 @@ fn log_reconcile(
     ));
 }
 
-async fn epoch_is_current(
-    scope_epochs: &Mutex<ScopeEpochs>,
-    account: &AccountScope,
-    parent: Option<&str>,
-    epoch: u64,
-) -> bool {
-    scope_epochs.lock().await.is_current(account, parent, epoch)
-}
-
 enum CommitOutcome {
     Committed,
     /// The user reopened the folder (scope epoch moved): never retried.
@@ -91,13 +81,15 @@ enum CommitOutcome {
     Discarded,
 }
 
-/// BRW-B05a: the last currency check and the write share one `scope_epochs`
-/// guard, so a page-1 reopen of the same folder either supersedes this reconcile
-/// outright or waits for it. Sync by construction: a std guard never spans an
-/// await.
+/// BRW-B05a / AUD-R05: the last currency check and the write share one
+/// per-scope `(account, parent)` gate, so a page-1 reopen of the same folder
+/// either supersedes this reconcile outright or waits for it — while a reopen of
+/// any other folder takes a different gate and never waits behind this folder's
+/// storage I/O. The gate is held from the final check through `reconcile_folder`'s
+/// `mark_folder_coverage`, exactly serializing reopen-bump against this commit.
 async fn commit_if_current(
     search: &SearchService,
-    scope_epochs: &Mutex<ScopeEpochs>,
+    scope_epochs: &Arc<ScopeEpochs>,
     account: &AccountScope,
     parent_id: Option<&EntryId>,
     epoch: u64,
@@ -106,13 +98,13 @@ async fn commit_if_current(
 ) -> Result<CommitOutcome, DomainError> {
     let parent = parent_id.map(|id| id.0.as_str());
     let lock_started = search.monotonic_ms();
-    let guard = scope_epochs.lock().await;
+    let guard = scope_epochs.acquire(account, parent).await;
     search.diag_line(format!(
         "reconcile stage=commit_lock parent={} wait_ms={}",
         if parent.is_none() { "root" } else { "folder" },
         search.monotonic_ms().saturating_sub(lock_started),
     ));
-    if !guard.is_current(account, parent, epoch) {
+    if !scope_epochs.guard_is_current(&guard, epoch) {
         return Ok(CommitOutcome::SupersededScope);
     }
     let commit_started = search.monotonic_ms();
@@ -140,7 +132,7 @@ async fn commit_if_current(
 pub(super) async fn crawl_and_reconcile(
     inner: &Arc<dyn DriveRemote>,
     search: &SearchService,
-    scope_epochs: &Mutex<ScopeEpochs>,
+    scope_epochs: &Arc<ScopeEpochs>,
     account: &AccountScope,
     query: &DriveListQuery,
     epoch: u64,
@@ -163,7 +155,7 @@ pub(super) async fn crawl_and_reconcile(
         let mut pages = 0usize;
         let mut superseded = false;
         loop {
-            if !epoch_is_current(scope_epochs, account, parent, epoch).await {
+            if !scope_epochs.is_current(account, parent, epoch) {
                 superseded = true;
                 break;
             }
@@ -187,7 +179,7 @@ pub(super) async fn crawl_and_reconcile(
             // BRW-B05a: currency is checked after every page response, before the
             // continuation cursor is inspected, so the final page cannot slip a
             // stale write past a page-1 reopen of the same folder.
-            if !epoch_is_current(scope_epochs, account, parent, epoch).await {
+            if !scope_epochs.is_current(account, parent, epoch) {
                 superseded = true;
                 break;
             }

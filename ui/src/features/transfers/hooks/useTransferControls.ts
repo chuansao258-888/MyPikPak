@@ -7,6 +7,10 @@ import type { TransferControlAction, TransferPort, TransferPortError, TransferSt
 import { clearOptimisticTransferStates, setOptimisticTransferStates } from "../state/reducer";
 import type { TransfersState } from "../state/types";
 
+// AUD-R04: the hub hands back the settlement for this exact optimistic batch;
+// controls must call it on every command-completion path, mounted or not.
+export type ControlSettlement = (snapshot: { tasks: TransferTask[]; revision?: number } | null) => void;
+
 export interface TransferControlsParams {
   sessionId: string;
   portRef: RefObject<TransferPort>;
@@ -15,7 +19,7 @@ export interface TransferControlsParams {
   applySnapshot: (raw: unknown) => void;
   updateTransfers: (updater: (prev: TransfersState) => TransfersState) => void;
   tasks: TransferTask[];
-  onOptimisticControl: (ids: string[], state: TransferStateName) => void;
+  onOptimisticControl: (changes: ReadonlyMap<string, TransferStateName>) => ControlSettlement | void;
   onHubReconcile: (snapshot: { tasks: TransferTask[] }, settledIds?: string[]) => void;
   setNotice: Dispatch<SetStateAction<PageNotice | null>>;
   onReconcileUpload?: (id: string) => Promise<{ outcome: "confirmed" | "unknown" | "failed" }>;
@@ -40,65 +44,92 @@ export function useTransferControls({
 
   const runControl = useCallback((requestedIds: string[], action: TransferControlAction) => {
     const pending = controlInFlight.current;
-    const transferIds = requestedIds.filter((id) => !pending.has(id));
+    const transferIds: string[] = [];
+    for (const id of requestedIds) {
+      if (pending.has(id)) continue;
+      pending.add(id);
+      transferIds.push(id);
+    }
     if (transferIds.length === 0) return;
-    for (const id of transferIds) pending.add(id);
-    const optimisticStates = transferIds.flatMap((id) => {
-      const task = tasks.find((item) => item.transferId === id);
-      if (!task || task.queueKind === "upload") return [];
-      const optimisticState = action === "pause"
-        ? task.state === "queued" || task.state === "running" ? "pausing" : null
+    // AUD-R07: one pass over the task list builds the whole batch projection;
+    // uploads and uncontrollable entries keep their authoritative state.
+    const requested = new Set(transferIds);
+    const changes = new Map<string, TransferStateName>();
+    const previous = new Map<string, TransferStateName>();
+    for (const task of tasks) {
+      if (!requested.has(task.transferId) || task.queueKind === "upload") continue;
+      const nextState = action === "pause"
+        ? task.state === "running" ? "pausing" : task.state === "queued" ? "paused" : null
         : action === "resume" && task.state === "paused" ? "queued"
           : action === "retry" && task.state === "failed" ? "queued" : null;
-      return optimisticState ? [{ id, state: optimisticState as TransferStateName }] : [];
-    });
-    for (const item of optimisticStates) onOptimisticControl([item.id], item.state);
-    updateTransfers((prev) => {
-      let next = prev;
-      for (const item of optimisticStates) next = setOptimisticTransferStates(next, [item.id], item.state);
-      return next;
-    });
+      if (!nextState) continue;
+      previous.set(task.transferId, task.state);
+      changes.set(task.transferId, nextState);
+    }
     setBusyIds([...pending]);
     const release = () => {
       for (const id of transferIds) pending.delete(id);
-      setBusyIds([...pending]);
+      if (mountedRef.current) setBusyIds([...pending]);
+    };
+    const since = Date.now();
+    const settledIds = [...changes.keys()];
+    const settle = changes.size > 0 ? onOptimisticControl(changes) : undefined;
+    if (changes.size > 0) updateTransfers((prev) => setOptimisticTransferStates(prev, changes, since));
+    const deliver = (result: { tasks: TransferTask[]; revision?: number } | null) => {
+      // AUD-R04: settlement is the hub's job and must run even after page unmount.
+      if (typeof settle === "function") settle(result);
+      else if (result) onHubReconcile(result, transferIds);
+    };
+    const localSettle = (restore: boolean) => {
+      if (!mountedRef.current) return;
+      updateTransfers((prev) => clearOptimisticTransferStates(prev, settledIds, since, restore ? previous : undefined));
     };
     void portRef.current.controlTask({ transferIds, action, expectedSessionId: sessionId }).then(
       (result) => {
-        if (!mountedRef.current) return;
         release();
-        updateTransfers((prev) => clearOptimisticTransferStates(prev, transferIds));
-        applySnapshot(result.snapshot);
-        onHubReconcile(result.snapshot, transferIds);
+        localSettle(false);
+        if (mountedRef.current) applySnapshot(result.snapshot);
         if (result.skippedCount > 0) {
-          void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
-            applySnapshot(snapshot);
-            onHubReconcile(snapshot, transferIds);
-          }, () => undefined);
-          setNotice({ tone: "info", message: zhCN.transfers.skippedCount(result.skippedCount) });
-        }
-      },
-      (error) => {
-        if (!mountedRef.current) return;
-        release();
-        updateTransfers((prev) => clearOptimisticTransferStates(prev, transferIds));
-        const parsed = parseTransferPortError(error);
-        if (parsed.code === "session_changed") {
-          onSessionChangedRef.current(parsed, sessionId);
+          if (mountedRef.current) setNotice({ tone: "info", message: zhCN.transfers.skippedCount(result.skippedCount) });
+          // Skipped entries: one authoritative read-back settles the hub; if it fails,
+          // the command's own snapshot is still the freshest data for the settled ids.
+          void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
+            (snapshot) => {
+              if (mountedRef.current) applySnapshot(snapshot);
+              deliver(snapshot);
+            },
+            () => deliver(result.snapshot),
+          );
           return;
         }
-        setNotice({
-          tone: "error",
-          message: resolveMessage(parsed.messageKey),
-          retry: parsed.retry === "manual" ? () => runControl(transferIds, action) : undefined,
-        });
-        void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then((snapshot) => {
-          applySnapshot(snapshot);
-          onHubReconcile(snapshot, transferIds);
-        }, () => undefined);
+        deliver(result.snapshot);
+      },
+      (error) => {
+        release();
+        const parsed = parseTransferPortError(error);
+        localSettle(true);
+        if (parsed.code === "session_changed") {
+          deliver(null);
+          if (mountedRef.current) onSessionChangedRef.current(parsed, sessionId);
+          return;
+        }
+        if (mountedRef.current) {
+          setNotice({
+            tone: "error",
+            message: resolveMessage(parsed.messageKey),
+            retry: parsed.retry === "manual" ? () => runControl(transferIds, action) : undefined,
+          });
+        }
+        void portRef.current.getSnapshot({ expectedSessionId: sessionId }).then(
+          (snapshot) => {
+            if (mountedRef.current) applySnapshot(snapshot);
+            deliver(snapshot);
+          },
+          () => deliver(null),
+        );
       },
     );
-  }, [sessionId, tasks, applySnapshot, updateTransfers, onHubReconcile, onOptimisticControl]);
+  }, [sessionId, tasks, mountedRef, applySnapshot, updateTransfers, onHubReconcile, onOptimisticControl]);
 
   const handleReveal = (task: TransferTask) => {
     void portRef.current.reveal({ transferId: task.transferId, expectedSessionId: sessionId }).then(

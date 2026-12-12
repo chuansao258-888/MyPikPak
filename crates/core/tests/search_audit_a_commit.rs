@@ -417,3 +417,256 @@ async fn brw_b05a_bump_during_commit_is_serialized() {
         "BRW-B05a: the bump lands after the commit, so the reopen reads it"
     );
 }
+
+/// AUD-R05: the old cross-folder `scope_epochs` lock let an unrelated folder's
+/// page-1 read stall behind a committed folder's storage write. With a
+/// per-`(account, parent)` gate, freezing folder `dir`'s commit must not stop a
+/// different folder from completing its page-1 read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn brw_unrelated_folder_read_during_commit() {
+    use mypikpak_core::capability::{AdapterKind, CapabilityService};
+    use mypikpak_core::search::SearchService;
+    use mypikpak_core::session::{LOGIN_OPERATION, SessionService};
+
+    const CATALOG: &str = include_str!("../../../specs/providers/pikpak/catalog.json");
+
+    let account: AccountScope = "acc-r05-unrelated".to_owned();
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed(folder("dir", "Videos"), None),
+        listed(doc("doc-1", "notes.txt"), Some("dir")),
+        listed(folder("other", "Music"), None),
+        listed(doc("other-1", "song.txt"), Some("other")),
+    ]);
+    let store = Arc::new(GatedStore::default());
+    let clock = Arc::new(FakeClock::new(10_000));
+    let wired = vec![
+        (LOGIN_OPERATION, AdapterKind::Fake),
+        ("drive.list.children", AdapterKind::Fake),
+    ];
+    let capability = Arc::new(CapabilityService::new(CATALOG, &wired).unwrap());
+    let identity = Arc::new(Identity::default());
+    *identity.account.lock().unwrap() = account.to_string();
+    let auth: Arc<dyn mypikpak_core::session::AuthRemote> = identity.clone();
+    let credentials: Arc<dyn mypikpak_core::session::CredentialStore> = identity.clone();
+    let session = Arc::new(SessionService::new(
+        "audit-a".into(),
+        Arc::clone(&capability),
+        Some(auth),
+        credentials,
+    ));
+    let service = Arc::new(SearchService::new(
+        Arc::clone(&capability),
+        Arc::clone(&session),
+        Some(Arc::clone(&source) as Arc<dyn SearchIndexSource>),
+        Some(Arc::clone(&store) as Arc<dyn SearchIndexStore>),
+        None,
+        clock,
+    ));
+    let attempt = session.start_login().await.unwrap();
+    session.run_login(&attempt.attempt_id).await;
+    let sid = session
+        .restore_or_get_session()
+        .await
+        .unwrap()
+        .session
+        .unwrap()
+        .session_id;
+    for _ in 0..400 {
+        if service.status(&sid).unwrap().phase != SearchIndexPhase::Building {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        service.status(&sid).unwrap().phase,
+        SearchIndexPhase::Active
+    );
+
+    let inner = Arc::new(Recorded::default());
+    inner.queue_reconcile(DrivePage {
+        items: vec![doc("fresh-file", "fresh.txt")],
+        next_cursor: None,
+    });
+    let observed = Arc::new(ObservedDriveRemote::new(
+        Arc::clone(&inner) as Arc<dyn mypikpak_core::drive::DriveRemote>,
+        Arc::clone(&service),
+    ));
+
+    // Open `dir`, then drive its reconcile to the frozen commit.
+    let first = observed
+        .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
+        .await
+        .unwrap();
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+    let (entered, release_tx) = store.arm();
+    let reconcile = {
+        let observed = Arc::clone(&observed);
+        let account = account.clone();
+        tokio::spawn(async move {
+            observed
+                .list_directory(
+                    &account,
+                    &drive_query("dir", FilterCategory::All, Some(cursor)),
+                )
+                .await
+        })
+    };
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("dir's reconcile commit started");
+    assert!(!reconcile.is_finished(), "dir's commit is held open");
+
+    // A different folder's page-1 read must land well under 300 ms while `dir`
+    // is frozen: it takes its own gate, never the committed one.
+    let unrelated = tokio::time::timeout(
+        Duration::from_millis(300),
+        observed.list_directory(&account, &drive_query("other", FilterCategory::All, None)),
+    )
+    .await
+    .expect("AUD-R05: an unrelated folder is not blocked by another folder's commit")
+    .expect("read");
+    assert!(
+        sorted_ids(&unrelated.items).contains(&"other-1".to_owned()),
+        "the unrelated folder reads its own local rows"
+    );
+
+    let _ = release_tx.send(());
+    reconcile.await.expect("task").expect("reconcile read");
+}
+
+/// AUD-R05: the 256-scope FIFO must never evict a scope whose gate is actively
+/// held. A reopen of the committing folder arriving after eviction pressure still
+/// finds the *same* live gate and blocks behind the commit, rather than minting a
+/// second gate that lets the reopen read inside the write.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn brw_epoch_eviction_keeps_active_gate() {
+    use mypikpak_core::capability::{AdapterKind, CapabilityService};
+    use mypikpak_core::search::SearchService;
+    use mypikpak_core::session::{LOGIN_OPERATION, SessionService};
+
+    const CATALOG: &str = include_str!("../../../specs/providers/pikpak/catalog.json");
+
+    let account: AccountScope = "acc-r05-eviction".to_owned();
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().extend([
+        listed(folder("dir", "Videos"), None),
+        listed(doc("doc-1", "notes.txt"), Some("dir")),
+    ]);
+    let store = Arc::new(GatedStore::default());
+    let clock = Arc::new(FakeClock::new(10_000));
+    let wired = vec![
+        (LOGIN_OPERATION, AdapterKind::Fake),
+        ("drive.list.children", AdapterKind::Fake),
+    ];
+    let capability = Arc::new(CapabilityService::new(CATALOG, &wired).unwrap());
+    let identity = Arc::new(Identity::default());
+    *identity.account.lock().unwrap() = account.to_string();
+    let auth: Arc<dyn mypikpak_core::session::AuthRemote> = identity.clone();
+    let credentials: Arc<dyn mypikpak_core::session::CredentialStore> = identity.clone();
+    let session = Arc::new(SessionService::new(
+        "audit-a".into(),
+        Arc::clone(&capability),
+        Some(auth),
+        credentials,
+    ));
+    let service = Arc::new(SearchService::new(
+        Arc::clone(&capability),
+        Arc::clone(&session),
+        Some(Arc::clone(&source) as Arc<dyn SearchIndexSource>),
+        Some(Arc::clone(&store) as Arc<dyn SearchIndexStore>),
+        None,
+        clock,
+    ));
+    let attempt = session.start_login().await.unwrap();
+    session.run_login(&attempt.attempt_id).await;
+    let sid = session
+        .restore_or_get_session()
+        .await
+        .unwrap()
+        .session
+        .unwrap()
+        .session_id;
+    for _ in 0..400 {
+        if service.status(&sid).unwrap().phase != SearchIndexPhase::Building {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        service.status(&sid).unwrap().phase,
+        SearchIndexPhase::Active
+    );
+
+    let inner = Arc::new(Recorded::default());
+    inner.queue_reconcile(DrivePage {
+        items: vec![doc("fresh-file", "fresh.txt")],
+        next_cursor: None,
+    });
+    let observed = Arc::new(ObservedDriveRemote::new(
+        Arc::clone(&inner) as Arc<dyn mypikpak_core::drive::DriveRemote>,
+        Arc::clone(&service),
+    ));
+
+    let first = observed
+        .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
+        .await
+        .unwrap();
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+    let (entered, release_tx) = store.arm();
+    let reconcile = {
+        let observed = Arc::clone(&observed);
+        let account = account.clone();
+        tokio::spawn(async move {
+            observed
+                .list_directory(
+                    &account,
+                    &drive_query("dir", FilterCategory::All, Some(cursor)),
+                )
+                .await
+        })
+    };
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("dir's reconcile commit started");
+
+    // Overflow the 256-scope FIFO with unrelated folders while `dir` commits.
+    for index in 0..300 {
+        let parent = format!("filler-{index}");
+        let _ = observed
+            .list_directory(&account, &drive_query(&parent, FilterCategory::All, None))
+            .await
+            .expect("filler page-1 read");
+    }
+
+    // The committing folder's gate stayed live through the eviction, so a reopen
+    // still blocks behind it — no second gate, no read inside the write.
+    let reads_at_freeze = store.folder_reads.load(Relaxed);
+    let reopen = {
+        let observed = Arc::clone(&observed);
+        let account = account.clone();
+        tokio::spawn(async move {
+            observed
+                .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
+                .await
+        })
+    };
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert!(
+        !reopen.is_finished(),
+        "AUD-R05: the active gate survived eviction, so the reopen still waits"
+    );
+    assert_eq!(
+        store.folder_reads.load(Relaxed),
+        reads_at_freeze,
+        "AUD-R05: the blocked reopen performed no local read at all"
+    );
+
+    let _ = release_tx.send(());
+    let _ = tokio::time::timeout(Duration::from_secs(5), reopen)
+        .await
+        .expect("the reopen finishes")
+        .expect("task")
+        .expect("read");
+    reconcile.await.expect("task").expect("reconcile read");
+}

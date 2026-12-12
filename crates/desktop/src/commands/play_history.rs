@@ -1,6 +1,9 @@
 use std::{collections::HashSet, time::Instant};
 
-use mypikpak_domain::playback::{HistoryClearToken, HistoryFilter};
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{HistoryClearScope, HistoryClearToken, HistoryFilter},
+};
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
@@ -52,7 +55,7 @@ fn matches_history_filter(entry: &HistoryEntryDto, filter: HistoryFilter) -> boo
 async fn first_history_page(
     state: &AppState,
     expected_session_id: &str,
-) -> Result<(Vec<HistoryEntryDto>, Option<String>), mypikpak_domain::error::DomainError> {
+) -> Result<(Vec<HistoryEntryDto>, Option<String>), DomainError> {
     let page = state
         .play_history
         .list_server_page(expected_session_id, None)
@@ -101,6 +104,52 @@ async fn refresh_history_snapshots(
         }
     }
     refreshed
+}
+
+/// AUD-R03: the server write of clear / delete has committed (the returned
+/// `historyClearEpoch` is real), so a failing confirming first-page read must not
+/// misreport the command. Rebuild from the cached pages instead: a full clear
+/// empties all three snapshots; an id-scoped change filters each readable page by
+/// file id, keeping non-target rows and the page's own cursor. Unreadable pages
+/// are skipped, never fabricated. Returns the `history:all` rows (or an empty
+/// supplement) for the command DTO.
+async fn fallback_after_committed_write(
+    state: &AppState,
+    expected_session_id: &str,
+    removed: Option<&[String]>,
+) -> PlayHistoryListResultDto {
+    let removed_ids = removed.map(|ids| ids.iter().cloned().collect::<HashSet<String>>());
+    let mut fallback = PlayHistoryListResultDto {
+        entries: Vec::new(),
+        next_cursor: None,
+        next_page_token: None,
+    };
+    for filter in [
+        HistoryFilter::All,
+        HistoryFilter::Resumable,
+        HistoryFilter::Unavailable,
+    ] {
+        let page = match &removed_ids {
+            None => fallback.clone(),
+            Some(ids) => {
+                let cached = load_page_snapshot(state, expected_session_id, snapshot_key(filter))
+                    .await
+                    .and_then(|json| serde_json::from_str::<PlayHistoryListResultDto>(&json).ok());
+                let Some(mut cached) = cached else { continue };
+                cached
+                    .entries
+                    .retain(|entry| !ids.contains(&entry.entry_id));
+                if filter == HistoryFilter::All {
+                    fallback = cached.clone();
+                }
+                cached
+            }
+        };
+        if let Some(payload) = snapshot_payload(&page) {
+            save_page_snapshot(state, expected_session_id, snapshot_key(filter), payload).await;
+        }
+    }
+    fallback
 }
 
 #[tauri::command]
@@ -220,23 +269,37 @@ pub async fn play_history_clear<R: Runtime>(
             .await
         {
             Ok((_, history_clear_epoch)) => {
-                match first_history_page(state.inner(), &input.expected_session_id).await {
-                    Ok((events, next_page_token)) => {
-                        let all = refresh_history_snapshots(
-                            state.inner(),
-                            &input.expected_session_id,
-                            &events,
-                            next_page_token.as_deref(),
-                        )
-                        .await;
-                        Ok(PlayHistoryClearResultDto {
-                            entries: all.entries,
-                            next_page_token: all.next_page_token,
-                            history_clear_epoch,
-                        })
-                    }
-                    Err(error) => Err(IpcError::playback(error, "play_history_clear")),
-                }
+                let page = match first_history_page(state.inner(), &input.expected_session_id).await
+                {
+                    Ok((events, next_page_token)) => Ok(refresh_history_snapshots(
+                        state.inner(),
+                        &input.expected_session_id,
+                        &events,
+                        next_page_token.as_deref(),
+                    )
+                    .await),
+                    // A session switch keeps its own meaning even after the write.
+                    Err(DomainError::SessionChanged) => Err(IpcError::playback(
+                        DomainError::SessionChanged,
+                        "play_history_clear",
+                    )),
+                    // AUD-R03: the clear landed; the confirming read is a supplement,
+                    // not a precondition, so fall back to the cached pages.
+                    Err(_) => Ok(fallback_after_committed_write(
+                        state.inner(),
+                        &input.expected_session_id,
+                        match &input.scope {
+                            HistoryClearScope::All => None,
+                            HistoryClearScope::Entry(id) => Some(std::slice::from_ref(&id.0)),
+                        },
+                    )
+                    .await),
+                };
+                page.map(|page| PlayHistoryClearResultDto {
+                    entries: page.entries,
+                    next_page_token: page.next_page_token,
+                    history_clear_epoch,
+                })
             }
             Err(error) => Err(IpcError::playback(error, "play_history_clear")),
         }
@@ -293,23 +356,33 @@ pub async fn play_history_delete<R: Runtime>(
                 .await
             {
                 Ok((_, history_clear_epoch)) => {
-                    match first_history_page(state.inner(), &input.expected_session_id).await {
-                        Ok((events, next_page_token)) => {
-                            let all = refresh_history_snapshots(
+                    let page =
+                        match first_history_page(state.inner(), &input.expected_session_id).await {
+                            Ok((events, next_page_token)) => Ok(refresh_history_snapshots(
                                 state.inner(),
                                 &input.expected_session_id,
                                 &events,
                                 next_page_token.as_deref(),
                             )
-                            .await;
-                            Ok(PlayHistoryClearResultDto {
-                                entries: all.entries,
-                                next_page_token: all.next_page_token,
-                                history_clear_epoch,
-                            })
-                        }
-                        Err(error) => Err(IpcError::playback(error, "play_history_delete")),
-                    }
+                            .await),
+                            Err(DomainError::SessionChanged) => Err(IpcError::playback(
+                                DomainError::SessionChanged,
+                                "play_history_delete",
+                            )),
+                            // AUD-R03: same as clear — the deletion is committed, so the
+                            // failed confirming read falls back to the cached pages.
+                            Err(_) => Ok(fallback_after_committed_write(
+                                state.inner(),
+                                &input.expected_session_id,
+                                Some(entry_ids.as_slice()),
+                            )
+                            .await),
+                        };
+                    page.map(|page| PlayHistoryClearResultDto {
+                        entries: page.entries,
+                        next_page_token: page.next_page_token,
+                        history_clear_epoch,
+                    })
                 }
                 Err(error) => {
                     // TOP-PR-5: a batch failed → stop, still try one best-effort refresh so the

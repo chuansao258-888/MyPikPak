@@ -9,6 +9,7 @@ import { formatBytes } from "./state/format";
 import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
 import { TaskStatus } from "./components/TaskStatus";
 import { useTransferControls } from "./hooks/useTransferControls";
+import type { ControlSettlement } from "./hooks/useTransferControls";
 import { useTaskListNavigation } from "./hooks/useTaskListNavigation";
 import { useTransfersSubscription } from "./hooks/useTransfersSubscription";
 import { useVisibleTransfers } from "./hooks/useVisibleTransfers";
@@ -44,7 +45,7 @@ export interface TransfersPageProps {
   hubOptimistic?: ReadonlyMap<string, { state: TransferStateName; since: number }>;
   onRetryPending?: (requestId: string) => void;
   onRemovePendingRows?: (tasks: TransferTask[]) => void;
-  onOptimisticControl?: (ids: string[], state: TransferStateName) => void;
+  onOptimisticControl?: (changes: ReadonlyMap<string, TransferStateName>) => ControlSettlement | void;
   onHubReconcile?: (snapshot: { tasks: TransferTask[] }, settledIds?: string[]) => void;
   onQueueChange?: (kind: "download" | "upload") => void;
   onReselectUpload?: (task: TransferTask) => void;
@@ -252,6 +253,8 @@ export function TransfersPage({
         onClear={() => updateTransfers((prev) => ({ ...prev, selectedIds: [] }))} />
     </div>
   );
+  // AUD-R07: one Set per render keeps row selection O(1) on thousand-item queues.
+  const selectedIdSet = new Set(state.selectedIds);
   return (
     <div ref={page} className="mp-transfers-page mp-page">
       <PageHeader
@@ -331,10 +334,10 @@ export function TransfersPage({
               category={task.category}
               metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
               state={task.state}
-              selected={state.selectedIds.includes(task.transferId)}
+              selected={selectedIdSet.has(task.transferId)}
               onSelect={(id, additive) => updateTransfers((prev) => selectTransferTask(prev, id, additive))}
               onContextMenu={(id, anchor, x, y) => {
-                if (!state.selectedIds.includes(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));
+                if (!selectedIdSet.has(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));
                 setContextMenu({ task, anchor, position: { left: Math.max(8, Math.min(x, window.innerWidth - 223)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) } });
               }}
               onArrowNav={handleArrowNav}

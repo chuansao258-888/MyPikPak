@@ -26,6 +26,9 @@ impl HistoryService {
 
     /// TOP-PR-4: monotonic history-change barrier; delete and clear both advance it so
     /// in-flight first-page reads can detect that their snapshot write is already stale.
+    /// AUD-R02: every read-derived cache commit re-checks this barrier inside the
+    /// `play_cache` lock; every mutation bumps it and drops the account cache in that
+    /// same locked step, so no await can open a window between the two.
     pub fn clear_epoch_value(&self) -> u64 {
         self.clear_epoch.load(std::sync::atomic::Ordering::Acquire)
     }
@@ -44,6 +47,7 @@ impl HistoryService {
         page_token: Option<&str>,
     ) -> Result<ServerPlayPage, DomainError> {
         let (account, epoch) = self.fence(expected_session_id)?;
+        let clear_epoch = self.clear_epoch_value();
         let remote = self
             .remote
             .as_ref()
@@ -51,7 +55,7 @@ impl HistoryService {
         let page = remote.list_play(page_token).await?;
         self.refence(expected_session_id, epoch)?;
         if page_token.is_none() {
-            self.remember_page(&account, &page.events);
+            self.remember_page(&account, &page.events, clear_epoch);
         }
         Ok(page)
     }
@@ -61,6 +65,7 @@ impl HistoryService {
         expected_session_id: &str,
     ) -> Result<(String, u64, Vec<ServerPlayEvent>), DomainError> {
         let (account, epoch) = self.fence(expected_session_id)?;
+        let clear_epoch = self.clear_epoch_value();
         let remote = self
             .remote
             .as_ref()
@@ -78,7 +83,7 @@ impl HistoryService {
             let page = remote.list_play(token.as_deref()).await?;
             self.refence(expected_session_id, epoch)?;
             if token.is_none() {
-                self.remember_page(&account, &page.events);
+                self.remember_page(&account, &page.events, clear_epoch);
             }
             all.extend(page.events);
             token = page.next_page_token;
@@ -101,6 +106,7 @@ impl HistoryService {
         scope: HistoryClearScope,
     ) -> Result<(HistoryClearToken, u64), DomainError> {
         let (account, epoch) = self.fence(expected_session_id)?;
+        let clear_epoch = self.clear_epoch_value();
         let remote = self
             .remote
             .as_ref()
@@ -118,7 +124,7 @@ impl HistoryService {
             let page = remote.list_play(token.as_deref()).await?;
             self.refence(expected_session_id, epoch)?;
             if token.is_none() {
-                self.remember_page(&account, &page.events);
+                self.remember_page(&account, &page.events, clear_epoch);
             }
             count += page
                 .events
@@ -199,21 +205,28 @@ impl HistoryService {
             }
         };
         self.refence(expected_session_id, epoch)?;
-        self.play_cache.lock().unwrap().remove(&account);
+        // AUD-R02: the barrier bump and the account cache drop happen as one step inside
+        // the play_cache lock, so a page read that captured the old epoch can never land
+        // its commit after this point.
+        let new_epoch = {
+            let mut cache = self.play_cache.lock().unwrap();
+            let new_epoch = self
+                .clear_epoch
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+                + 1;
+            cache.remove(&account);
+            new_epoch
+        };
+        self.mark_sessions_stale(&account, |entry_id| match &scope {
+            HistoryClearScope::All => true,
+            HistoryClearScope::Entry(id) => id.0 == entry_id,
+        });
         if let Some(store) = self.subtitle_choice_store.as_ref() {
             let store = Arc::clone(store);
             let account = account.clone();
             let clear_scope = scope.clone();
             let _ = tokio::task::spawn_blocking(move || store.clear(&account, &clear_scope)).await;
         }
-        self.mark_sessions_stale(&account, |entry_id| match &scope {
-            HistoryClearScope::All => true,
-            HistoryClearScope::Entry(id) => id.0 == entry_id,
-        });
-        let new_epoch = self
-            .clear_epoch
-            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
-            + 1;
         Ok((deleted, new_epoch))
     }
 
@@ -251,13 +264,18 @@ impl HistoryService {
             }
         }
         // TOP-PR-5: batches already committed stay deleted, so the cache, live sessions and
-        // the snapshot barrier move on before any error is returned.
-        self.play_cache.lock().unwrap().remove(&account);
+        // the snapshot barrier move on before any error is returned. AUD-R02: the barrier
+        // bump and the cache drop are one locked step, never split by an await.
+        let new_epoch = {
+            let mut cache = self.play_cache.lock().unwrap();
+            let new_epoch = self
+                .clear_epoch
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+                + 1;
+            cache.remove(&account);
+            new_epoch
+        };
         self.mark_sessions_stale(&account, |entry_id| wanted.contains(entry_id));
-        let new_epoch = self
-            .clear_epoch
-            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
-            + 1;
         outcome?;
         Ok((ids.len() as u64, new_epoch))
     }
@@ -274,7 +292,14 @@ impl HistoryService {
             .ok_or(DomainError::UnsupportedCapability)?;
         remote.delete_play(ids).await?;
         self.refence(expected_session_id, epoch)?;
-        self.play_cache.lock().unwrap().remove(&account);
+        // AUD-R02: same locked bump-and-drop as the other mutations, so an in-flight page
+        // read cannot commit over the just-deleted events.
+        {
+            let mut cache = self.play_cache.lock().unwrap();
+            self.clear_epoch
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            cache.remove(&account);
+        }
         Ok(())
     }
 
@@ -298,12 +323,15 @@ impl HistoryService {
             None
         } else {
             let remote = self.remote.as_ref()?;
+            let clear_epoch = self.clear_epoch_value();
             let page = tokio::time::timeout(Duration::from_millis(1_500), remote.list_play(None))
                 .await
                 .ok()?
                 .ok()?;
             self.refence(expected_session_id, epoch).ok()?;
-            self.remember_page(&account, &page.events);
+            // AUD-R02: the resume-miss read is fenced like every other read, so a page
+            // that resolves after a clear/delete cannot restore a stale resume point.
+            self.remember_page(&account, &page.events, clear_epoch);
             self.play_cache
                 .lock()
                 .unwrap()
@@ -430,7 +458,13 @@ impl HistoryService {
         }
     }
 
-    fn remember_page(&self, account: &str, events: &[ServerPlayEvent]) {
+    /// AUD-R09: one row per file, keeping the newest valid `updated_time`; equal times keep
+    /// the earlier row, unparseable times rank lowest, and unavailable or entry-less events
+    /// are never cached. AUD-R02: the commit is fenced — `expected_epoch` is captured before
+    /// the read and re-checked inside the play_cache lock, so a page that resolves after a
+    /// clear/delete (which bumps the barrier and drops the cache in that same locked step)
+    /// can never restore stale resume data.
+    fn remember_page(&self, account: &str, events: &[ServerPlayEvent], expected_epoch: u64) {
         let mut progress = HashMap::new();
         for event in events {
             if let Some(entry) = &event.entry
@@ -439,15 +473,20 @@ impl HistoryService {
                 let updated_at =
                     mypikpak_domain::time::parse_rfc3339_utc_ms(Some(&event.updated_time))
                         .unwrap_or(i64::MIN);
-                progress.insert(
-                    entry.entry_id.0.clone(),
-                    (event.play_seconds, event.play_duration, updated_at),
-                );
+                progress
+                    .entry(entry.entry_id.0.clone())
+                    .and_modify(|kept: &mut (u64, u64, i64)| {
+                        if updated_at > kept.2 {
+                            *kept = (event.play_seconds, event.play_duration, updated_at);
+                        }
+                    })
+                    .or_insert((event.play_seconds, event.play_duration, updated_at));
             }
         }
-        self.play_cache
-            .lock()
-            .unwrap()
-            .insert(account.to_owned(), progress);
+        let mut cache = self.play_cache.lock().unwrap();
+        if self.clear_epoch.load(std::sync::atomic::Ordering::Acquire) != expected_epoch {
+            return;
+        }
+        cache.insert(account.to_owned(), progress);
     }
 }

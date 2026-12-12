@@ -8,7 +8,7 @@ import { parseTransferPortError, transferFailureMessageKey, type EnqueueResult, 
 import { createQueueHub } from "../../ipc/queueHub";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type { AppRoute } from "../routes";
-import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransfer, type OptimisticTransferMap } from "./optimisticTransfers";
+import { applyOptimisticTransfers, clearOptimisticTransfers, setOptimisticTransfersBatch, type OptimisticTransferMap } from "./optimisticTransfers";
 import { clearPendingDownload, findPendingDownload, markPendingDownload, revokeRequestId, upsertPendingDownload, type PendingDownload } from "./pendingDownloads";
 
 interface UseTransferHubOptions {
@@ -59,6 +59,14 @@ export function useTransferHub({
   const revokedRequestIdsRef = useRef<Set<string>>(new Set());
   const [optimisticOverrides, setOptimisticOverrides] = useState<OptimisticTransferMap>(new Map());
   const optimisticOverridesRef = useRef<OptimisticTransferMap>(new Map());
+  // R04: the last authoritative (un-optimistic) rows and their revision, so a failed
+  // control can withdraw its override and fall back to this data instead of guessing.
+  const authoritativeTasksRef = useRef<TransferTask[]>([]);
+  const authoritativeRevisionRef = useRef(0);
+  // R04: a per-id generation token lets a stale settle closure clear only the override
+  // it created, never a newer one ("旧操作不得清后发覆盖").
+  const optimisticTokensRef = useRef<Map<string, number>>(new Map());
+  const optimisticTokenSeqRef = useRef(0);
 
   const updatePendingDownloads = useCallback((update: (items: PendingDownload[]) => PendingDownload[]) => {
     const next = update(pendingDownloadsRef.current);
@@ -79,6 +87,10 @@ export function useTransferHub({
     revokedRequestIdsRef.current = new Set();
     setOptimisticOverrides(new Map());
     optimisticOverridesRef.current = new Map();
+    authoritativeTasksRef.current = [];
+    authoritativeRevisionRef.current = 0;
+    optimisticTokensRef.current = new Map();
+    optimisticTokenSeqRef.current = 0;
     setTransferTasks([]);
   }, [sessionId]);
 
@@ -106,7 +118,11 @@ export function useTransferHub({
     const flush = () => {
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
-      if (activeSessionIdRef.current === sessionId) setTransferTasks(applyOptimisticTransfers([...tasks.values()], optimisticOverridesRef.current));
+      if (activeSessionIdRef.current === sessionId) {
+        const raw = [...tasks.values()];
+        authoritativeTasksRef.current = raw;
+        setTransferTasks(raw);
+      }
     };
     const unsubscribe = queue.subscribe({
       expectedSessionId: sessionId,
@@ -129,6 +145,7 @@ export function useTransferHub({
         } else {
           return;
         }
+        if (event.revision >= 0) authoritativeRevisionRef.current = Math.max(authoritativeRevisionRef.current, event.revision);
         const observed = event.kind === "delta" && event.update.type === "task"
           ? [event.update.task] : event.kind === "snapshot" ? event.tasks : [];
         for (const task of observed) {
@@ -178,23 +195,76 @@ export function useTransferHub({
   const hubTransferTasks = useMemo(() => applyOptimisticTransfers(transferTasks, optimisticOverrides), [transferTasks, optimisticOverrides]);
   const transferRows = useMemo(() => [...hubTransferTasks, ...pendingRows], [hubTransferTasks, pendingRows]);
 
-  const setHubOptimistic = useCallback((ids: string[], state: TransferStateName) => {
-    const next = setOptimisticTransfer(optimisticOverridesRef.current, ids, state);
-    optimisticOverridesRef.current = next;
-    setOptimisticOverrides(next);
-    setTransferTasks((tasks) => applyOptimisticTransfers(tasks, next));
-  }, []);
   const clearHubOptimistic = useCallback((ids: string[]) => {
     const next = clearOptimisticTransfers(optimisticOverridesRef.current, ids);
-    optimisticOverridesRef.current = next;
-    setOptimisticOverrides(next);
+    if (next !== optimisticOverridesRef.current) {
+      optimisticOverridesRef.current = next;
+      setOptimisticOverrides(next);
+    }
+    for (const id of ids) optimisticTokensRef.current.delete(id);
   }, []);
-  const reconcileHubSnapshot = useCallback((snapshot: { tasks: TransferTask[] }, settledIds: string[] = []) => {
-    const next = clearOptimisticTransfers(optimisticOverridesRef.current, settledIds);
-    optimisticOverridesRef.current = next;
-    setOptimisticOverrides(next);
-    setTransferTasks(applyOptimisticTransfers(snapshot.tasks, next));
+
+  const reconcileHubSnapshot = useCallback((snapshot: { tasks: TransferTask[]; revision?: number }, settledIds: string[] = []) => {
+    if (settledIds.length > 0) {
+      const next = clearOptimisticTransfers(optimisticOverridesRef.current, settledIds);
+      if (next !== optimisticOverridesRef.current) {
+        optimisticOverridesRef.current = next;
+        setOptimisticOverrides(next);
+      }
+      for (const id of settledIds) optimisticTokensRef.current.delete(id);
+    }
+    const revision = snapshot.revision;
+    // R04: only a late command settle can be stale; never let it overwrite fresher authoritative rows.
+    if (typeof revision === "number" && revision >= 0) {
+      if (revision < authoritativeRevisionRef.current) return;
+      authoritativeRevisionRef.current = revision;
+    }
+    authoritativeTasksRef.current = snapshot.tasks;
+    setTransferTasks(snapshot.tasks);
   }, []);
+
+  // R04/R07: apply a whole control batch (one update, single scan) and return a settle closure.
+  // The controls lane invokes the closure on every completion path, independent of whether the
+  // transfers page is still mounted. Uploads and unknown rows are left untouched.
+  const setHubOptimistic = useCallback((changes: ReadonlyMap<string, TransferStateName>) => {
+    const capturedSessionId = sessionId;
+    const applied = new Map<string, number>();
+    const rawIndex = new Map(authoritativeTasksRef.current.map((task) => [task.transferId, task] as const));
+    const eligible = new Map<string, TransferStateName>();
+    for (const [id, state] of changes) {
+      const task = rawIndex.get(id);
+      if (!task || task.queueKind === "upload") continue;
+      eligible.set(id, state);
+      const token = ++optimisticTokenSeqRef.current;
+      optimisticTokensRef.current.set(id, token);
+      applied.set(id, token);
+    }
+    if (applied.size > 0) {
+      const next = setOptimisticTransfersBatch(optimisticOverridesRef.current, eligible);
+      optimisticOverridesRef.current = next;
+      setOptimisticOverrides(next);
+    }
+    return (snapshot: { tasks: TransferTask[]; revision?: number } | null) => {
+      if (activeSessionIdRef.current !== capturedSessionId) return;
+      const settledIds = [...applied]
+        .filter(([id, token]) => optimisticTokensRef.current.get(id) === token)
+        .map(([id]) => id);
+      if (settledIds.length > 0) {
+        const next = clearOptimisticTransfers(optimisticOverridesRef.current, settledIds);
+        if (next !== optimisticOverridesRef.current) {
+          optimisticOverridesRef.current = next;
+          setOptimisticOverrides(next);
+        }
+        for (const id of settledIds) optimisticTokensRef.current.delete(id);
+      }
+      if (!snapshot) {
+        // R04: the read-only snapshot also failed, so keep the last authoritative rows and just withdraw.
+        setTransferTasks(authoritativeTasksRef.current);
+        return;
+      }
+      reconcileHubSnapshot(snapshot);
+    };
+  }, [activeSessionIdRef, reconcileHubSnapshot, sessionId]);
 
   const queueSummary = useMemo<QueueSummary | null>(() => {
     if (!sessionId) return null;
@@ -420,21 +490,35 @@ export function useTransferHub({
     else prepareAndEnqueue(retry);
   }, [clearRevokedRequest, enqueuePending, prepareAndEnqueue, startDownload, updatePendingDownloads]);
 
+  // AUD-R01: deleting a pending download must never use enqueue/prepare to probe an
+  // un-added state. Definite failures just clear locally; still-in-flight requests are
+  // marked so a late accepted result cancels exactly once (finishEnqueue); an unknown
+  // result is reconciled read-only via getSnapshot and keeps an indeterminate notice.
   const revokePendingDownload = useCallback((requestIds: string[]) => {
-    const pending = pendingDownloadsRef.current.filter((item) => requestIds.includes(item.requestId));
-    const cancellable = pending.filter((item) => item.status !== "rejected");
+    const target = new Set(requestIds);
+    const victims = pendingDownloadsRef.current.filter((item) => target.has(item.requestId));
+    if (victims.length === 0) return;
     let nextRevoked = revokedRequestIdsRef.current;
-    for (const item of cancellable) nextRevoked = revokeRequestId(nextRevoked, item.requestId);
-    revokedRequestIdsRef.current = nextRevoked;
-    updatePendingDownloads((items) => items.filter((item) => !requestIds.includes(item.requestId)));
-    for (const item of cancellable) {
-      if (item.status === "notAdded") {
-        const retry = { ...item, status: "preparing" as const, revoked: true };
-        if (item.destinationGrant) enqueuePending(retry, item.destinationGrant);
-        else prepareAndEnqueue(retry);
+    let hasIndeterminate = false;
+    for (const item of victims) {
+      if (item.status === "preparing") {
+        nextRevoked = revokeRequestId(nextRevoked, item.requestId);
+      } else if (item.status === "notAdded" && item.error && item.error.retry !== "none") {
+        hasIndeterminate = true;
       }
     }
-  }, [enqueuePending, prepareAndEnqueue, updatePendingDownloads]);
+    revokedRequestIdsRef.current = nextRevoked;
+    updatePendingDownloads((items) => items.filter((item) => !target.has(item.requestId)));
+    if (hasIndeterminate) {
+      setTransferNotice(resolveMessage("drive.mutation_unknown"));
+      if (transferPort && sessionId) {
+        void transferPort.getSnapshot({ expectedSessionId: sessionId }).then(
+          (snapshot) => { if (activeSessionIdRef.current === sessionId) reconcileHubSnapshot(snapshot); },
+          () => undefined,
+        );
+      }
+    }
+  }, [activeSessionIdRef, reconcileHubSnapshot, sessionId, transferPort, updatePendingDownloads]);
 
   const removePendingRows = useCallback((tasks: TransferTask[]) => {
     const rejectedIds = tasks.filter((task) => task.pendingKind === "rejected").map((task) => task.pendingRequestId).filter((id): id is string => Boolean(id));

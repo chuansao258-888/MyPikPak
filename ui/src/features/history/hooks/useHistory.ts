@@ -4,6 +4,7 @@ import { selectInList, type ListSelection } from "../../../components/selection/
 import { zhCN } from "../../../locales/zh-CN";
 import type {
   HistoryClearScope,
+  HistoryCursor,
   HistoryEntry,
   HistoryFilter,
   HistoryListResult,
@@ -76,6 +77,11 @@ function videoHistoryEntries(entries: HistoryEntry[]): HistoryEntry[] {
   return entries.filter((entry) => entry.category === "video");
 }
 
+function cursorsEqual(a: HistoryCursor | null, b: HistoryCursor | null): boolean {
+  if (!a || !b) return !a && !b;
+  return a.updatedAt === b.updatedAt && a.entryId === b.entryId;
+}
+
 export function useHistory({
   port,
   sessionId,
@@ -85,10 +91,10 @@ export function useHistory({
   onPublishFeedback,
   initialSnapshot,
 }: UseHistoryOptions) {
-  const [entries, setEntries] = useState<HistoryEntry[]>(() => initialSnapshot ? videoHistoryEntries(initialSnapshot.entries) : []);
+  const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [viewMode, setViewMode] = useState<HistoryViewMode>("list");
-  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">(initialSnapshot ? "ready" : "loading");
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<HistoryPortError | null>(null);
   const [confirm, setConfirm] = useState<ClearConfirmState | null>(null);
   const [selection, setSelection] = useState<ListSelection>({ selectedIds: [], anchorId: null });
@@ -101,13 +107,21 @@ export function useHistory({
   const [nextCursor, setNextCursor] = useState<HistoryListResult["nextCursor"]>(null);
   const [nextPageToken, setNextPageToken] = useState<HistoryListResult["nextPageToken"]>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
   const [ownerSessionId, setOwnerSessionId] = useState(sessionId);
 
   const activeSessionIdRef = useRef(sessionId);
   activeSessionIdRef.current = sessionId;
   const activeRef = useRef(active);
   activeRef.current = active;
-  const hasLoadedRef = useRef(Boolean(initialSnapshot));
+  const hasLoadedRef = useRef(false);
+  // AUD-R11: the prefetched snapshot is an `all`-filter read tagged with its session;
+  // it is consumed at most once and never re-applied after manual work.
+  const prefetchRef = useRef<{ sessionId: string; snapshot: HistoryListResult } | null>(
+    initialSnapshot ? { sessionId, snapshot: initialSnapshot } : null,
+  );
+  const prefetchConsumedRef = useRef(false);
+  const userTouchedRef = useRef(false);
   const pendingInitialLoadRef = useRef(false);
   const prevActiveRef = useRef(active);
   const listSeqRef = useRef(0);
@@ -134,6 +148,10 @@ export function useHistory({
         setLoadStatus("loading");
         setError(null);
       }
+      // AUD-R10: a new page load owns the list; any in-flight append chain is fenced by seq.
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      setLoadMoreError(false);
       let snapshotPainted = false;
 
       try {
@@ -161,7 +179,28 @@ export function useHistory({
           }
         }
 
-        if (readViewPrefFirst && portRef.current.snapshot) {
+        // AUD-R11: only a saved preference matching `all` may consume the prefetch.
+        if (readViewPrefFirst && resolvedFilter === "all") {
+          const prefetch = prefetchRef.current;
+          if (
+            prefetch &&
+            prefetch.sessionId === reqSessionId &&
+            !prefetchConsumedRef.current &&
+            !userTouchedRef.current
+          ) {
+            snapshotPainted = true;
+            prefetchConsumedRef.current = true;
+            setOwnerSessionId(reqSessionId);
+            setEntries(videoHistoryEntries(prefetch.snapshot.entries));
+            setNextCursor(prefetch.snapshot.nextCursor ?? null);
+            setNextPageToken(prefetch.snapshot.nextPageToken ?? null);
+            hasLoadedRef.current = true;
+            setError(null);
+            setLoadStatus("ready");
+          }
+        }
+
+        if (readViewPrefFirst && !snapshotPainted && portRef.current.snapshot) {
           const snapshot = await portRef.current
             .snapshot({ filter: resolvedFilter, expectedSessionId: reqSessionId })
             .catch(() => null);
@@ -203,6 +242,7 @@ export function useHistory({
         }
 
         hasLoadedRef.current = true;
+        prefetchConsumedRef.current = true;
         setOwnerSessionId(reqSessionId);
         setEntries((prev) => reconcileHistoryEntries(prev, videoHistoryEntries(result.entries)));
         setNextCursor(result.nextCursor ?? null);
@@ -231,12 +271,13 @@ export function useHistory({
   );
 
   const loadMore = useCallback(async () => {
-    const cursor = nextCursor;
-    const pageToken = nextPageToken;
+    const cursor = nextCursor ?? null;
+    const pageToken = nextPageToken ?? null;
     const reqSessionId = activeSessionIdRef.current;
     if ((!cursor && !pageToken) || loadingMoreRef.current || !activeRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
+    userTouchedRef.current = true;
     const seq = listSeqRef.current;
     try {
       const result = await portRef.current.list({
@@ -245,6 +286,7 @@ export function useHistory({
         pageToken,
         expectedSessionId: reqSessionId,
       });
+      // AUD-R02: responses fenced out by a clear/delete/reload must not touch rows or cursors.
       if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
       if (!result || !Array.isArray(result.entries)) return;
       setEntries((prev) => {
@@ -252,16 +294,31 @@ export function useHistory({
         for (const entry of videoHistoryEntries(result.entries)) byId.set(entry.entryId, entry);
         return [...byId.values()];
       });
-      setNextCursor(result.nextCursor ?? null);
-      setNextPageToken(result.nextPageToken ?? null);
+      const resultCursor = result.nextCursor ?? null;
+      const resultToken = result.nextPageToken ?? null;
+      // AUD-R10: a response repeating the request cursor would loop forever; stop.
+      if (cursorsEqual(resultCursor, cursor) && resultToken === pageToken) {
+        setNextCursor(null);
+        setNextPageToken(null);
+      } else {
+        setNextCursor(resultCursor);
+        setNextPageToken(resultToken);
+      }
+      setLoadMoreError(false);
     } catch (err) {
+      if (activeSessionIdRef.current !== reqSessionId || listSeqRef.current !== seq) return;
       const parsed = normalizeHistoryError(err);
       if (parsed.code === "session_changed" || parsed.code === "stale_session") {
         onSessionChangedRef.current?.(parsed, reqSessionId);
+      } else {
+        setLoadMoreError(true);
       }
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      // AUD-R02: a stale continuation's finally must not reset the current chain's loading.
+      if (activeSessionIdRef.current === reqSessionId && listSeqRef.current === seq) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }, [nextCursor, nextPageToken]);
 
@@ -269,20 +326,16 @@ export function useHistory({
     listSeqRef.current += 1;
     tokenSeqRef.current += 1;
     clearSeqRef.current += 1;
-    hasLoadedRef.current = Boolean(initialSnapshot);
-    if (initialSnapshot) {
-      setEntries(videoHistoryEntries(initialSnapshot.entries));
-      setNextCursor(initialSnapshot.nextCursor ?? null);
-      setNextPageToken(initialSnapshot.nextPageToken ?? null);
-      setLoadStatus("ready");
-    } else {
-      setEntries([]);
-    }
+    hasLoadedRef.current = false;
+    prefetchConsumedRef.current = false;
+    userTouchedRef.current = false;
     setOwnerSessionId(sessionId);
+    setEntries([]);
     setNextCursor(null);
     setNextPageToken(null);
     setLoadingMore(false);
     loadingMoreRef.current = false;
+    setLoadMoreError(false);
     setFilter("all");
     setViewMode("list");
     setError(null);
@@ -291,10 +344,7 @@ export function useHistory({
     setDeleteConfirm(null);
     setDeleteError(null);
     deleteSeqRef.current += 1;
-    if (activeRef.current && initialSnapshot) {
-      pendingInitialLoadRef.current = false;
-      void loadList("all", sessionId, false, { silent: true });
-    } else if (activeRef.current) {
+    if (activeRef.current) {
       pendingInitialLoadRef.current = false;
       void loadList("all", sessionId, true);
     } else {
@@ -306,7 +356,13 @@ export function useHistory({
       tokenSeqRef.current += 1;
       clearSeqRef.current += 1;
     };
-  }, [sessionId, loadList, initialSnapshot]);
+  }, [sessionId, loadList]);
+
+  // AUD-R11: a late or replaced prefetch prop must never reset the chosen filter
+  // or a dirtied list; it only feeds the next guarded bootstrap consumption.
+  useEffect(() => {
+    if (initialSnapshot) prefetchRef.current = { sessionId, snapshot: initialSnapshot };
+  }, [initialSnapshot, sessionId]);
 
   useEffect(() => {
     const activated = !prevActiveRef.current && active;
@@ -325,6 +381,7 @@ export function useHistory({
       if (nextFilter === filter) return;
       const prevFilter = filter;
       const reqSessionId = activeSessionIdRef.current;
+      userTouchedRef.current = true;
       setFilter(nextFilter);
       setSelection({ selectedIds: [], anchorId: null });
       void loadList(nextFilter, reqSessionId, false);
@@ -475,6 +532,14 @@ export function useHistory({
       ) {
         return;
       }
+      // AUD-R02: a successful clear invalidates every list, append and snapshot painted before it.
+      listSeqRef.current += 1;
+      tokenSeqRef.current += 1;
+      prefetchConsumedRef.current = true;
+      userTouchedRef.current = true;
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      setLoadMoreError(false);
       if (scope.kind === "all") {
         setEntries([]);
         setNextCursor(null);
@@ -573,6 +638,14 @@ export function useHistory({
     try {
       await deleteEntries({ entryIds: [...ids], expectedSessionId: reqSessionId });
       if (activeSessionIdRef.current !== reqSessionId || deleteSeqRef.current !== seq) return;
+      // AUD-R02: a successful delete invalidates every list, append and snapshot painted before it.
+      listSeqRef.current += 1;
+      tokenSeqRef.current += 1;
+      prefetchConsumedRef.current = true;
+      userTouchedRef.current = true;
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      setLoadMoreError(false);
       setEntries((prev) => prev.filter((entry) => !ids.has(entry.entryId)));
       setSelection({ selectedIds: [], anchorId: null });
       setDeleteConfirm(null);
@@ -607,6 +680,7 @@ export function useHistory({
     loadMore,
     hasMore: Boolean(nextCursor || nextPageToken),
     loadingMore,
+    loadMoreError,
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,

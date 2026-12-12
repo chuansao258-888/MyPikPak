@@ -193,20 +193,43 @@ export function applyTransferEvent(
   };
 }
 
-export function setOptimisticTransferStates(state: TransfersState, ids: string[], nextState: TransferStateName, since = Date.now()): TransfersState {
+// AUD-R07: one batch Map so a 2500-item 全部暂停 stays a single O(tasks) pass.
+export function setOptimisticTransferStates(state: TransfersState, changes: ReadonlyMap<string, TransferStateName>, since = Date.now()): TransfersState {
+  if (changes.size === 0) return state;
   const optimistic = new Map(state.optimistic);
   const tasks = state.tasks.map((task) => {
-    if (!ids.includes(task.transferId)) return task;
+    const nextState = changes.get(task.transferId);
+    if (nextState === undefined) return task;
     optimistic.set(task.transferId, { state: nextState, since });
     return { ...task, state: nextState };
   });
   return { ...state, tasks, optimistic };
 }
 
-export function clearOptimisticTransferStates(state: TransfersState, ids: string[]): TransfersState {
+// AUD-R04: when `since` is given, only overrides from that call are cleared — an
+// older command settling must not strand-clear a newer override on the same task.
+// `restore` re-projects task states captured before the override (read-back failed).
+export function clearOptimisticTransferStates(
+  state: TransfersState,
+  ids: readonly string[],
+  since?: number,
+  restore?: ReadonlyMap<string, TransferStateName>,
+): TransfersState {
   const optimistic = new Map(state.optimistic);
-  for (const id of ids) optimistic.delete(id);
-  return { ...state, optimistic };
+  const cleared = new Set<string>();
+  for (const id of ids) {
+    const entry = optimistic.get(id);
+    if (!entry || (since !== undefined && entry.since !== since)) continue;
+    optimistic.delete(id);
+    cleared.add(id);
+  }
+  if (!restore || cleared.size === 0) return { ...state, optimistic };
+  const tasks = state.tasks.map((task) => {
+    if (!cleared.has(task.transferId)) return task;
+    const previous = restore.get(task.transferId);
+    return previous !== undefined && previous !== task.state ? { ...task, state: previous } : task;
+  });
+  return { ...state, tasks, optimistic };
 }
 
 export function setTransferFilter(state: TransfersState, filter: TransferFilter): TransfersState {
@@ -237,13 +260,13 @@ export function selectTransferTask(state: TransfersState, transferId: string, ad
 export function toggleSelectAllVisible(state: TransfersState): TransfersState {
   const visible = visibleTransferTasks(state);
   if (visible.length === 0) return state;
-  const allSelected = visible.every((task) => state.selectedIds.includes(task.transferId));
-  return {
-    ...state,
-    selectedIds: allSelected
-      ? state.selectedIds.filter((id) => !visible.some((task) => task.transferId === id))
-      : [...new Set([...state.selectedIds, ...visible.map((task) => task.transferId)])],
-  };
+  const selected = new Set(state.selectedIds);
+  const allSelected = visible.every((task) => selected.has(task.transferId));
+  if (!allSelected) {
+    return { ...state, selectedIds: [...new Set([...state.selectedIds, ...visible.map((task) => task.transferId)])] };
+  }
+  const visibleIds = new Set(visible.map((task) => task.transferId));
+  return { ...state, selectedIds: state.selectedIds.filter((id) => !visibleIds.has(id)) };
 }
 
 export function settleTransfersFailure(state: TransfersState, error: TransferPortError): TransfersState {

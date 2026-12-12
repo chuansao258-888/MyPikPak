@@ -58,6 +58,7 @@ export function useTrashViewState({
   const onContentRevisionRef = useRef(onContentRevision);
   onContentRevisionRef.current = onContentRevision;
   const lastExecutedScopeRef = useRef<string | null>(null);
+  const prefetchedSnapshotConsumedRef = useRef(initialSnapshot != null);
   const lastSessionPropRef = useRef<string>(sessionId);
   const lastActionRef = useRef<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null; origin: HTMLElement | null } | null>(null);
   const lastRestoreTargetRef = useRef<string | null>(null);
@@ -91,6 +92,7 @@ export function useTrashViewState({
     }
     lastSessionPropRef.current = sessionId;
     lastExecutedScopeRef.current = null;
+    prefetchedSnapshotConsumedRef.current = false;
     setViewState({
       trash: createInitialTrashState(sessionId),
       sessionChangedError: null,
@@ -108,28 +110,59 @@ export function useTrashViewState({
     }
   }, [viewState.sessionChangedError, state.requestEpoch, state.sessionId, sessionId]);
 
-  // STU-B04: paint the persisted first page before any server request. A
-  // missing or failed snapshot falls back to the ordinary loading read.
+  // STU-B04 / AUD-R06: paint the persisted first page before any server request.
+  // Hydration queues exactly one silent rediscover; it is never replaced by a
+  // clearing retry-initial, and a late prefetch may not overwrite settled rows.
+  // A missing or failed snapshot falls back to the ordinary loading read.
   useEffect(() => {
     if (!canList) {
       return;
     }
+    if (initialSnapshot) {
+      if (prefetchedSnapshotConsumedRef.current) {
+        return;
+      }
+      prefetchedSnapshotConsumedRef.current = true;
+      updateTrash((prev) =>
+        prev.loadStatus === "hydrating" && prev.inFlight === null
+          ? hydrateTrashSnapshot(prev, initialSnapshot)
+          : prev,
+      );
+      return;
+    }
     let cancelled = false;
     const boot = async () => {
-      const loadSnapshot = initialSnapshot ? undefined : trashPortRef.current.loadSnapshot;
+      const loadSnapshot = trashPortRef.current.loadSnapshot;
       if (loadSnapshot) {
         try {
           const snapshot = await loadSnapshot({ expectedSessionId: sessionId });
-          if (!cancelled && snapshot) {
-            updateTrash((prev) => hydrateTrashSnapshot(prev, snapshot));
+          if (cancelled) {
+            return;
+          }
+          if (snapshot) {
+            updateTrash((prev) =>
+              prev.loadStatus === "hydrating" && prev.inFlight === null
+                ? hydrateTrashSnapshot(prev, snapshot)
+                : prev,
+            );
             return;
           }
         } catch {
+          if (cancelled) {
+            return;
+          }
           // Snapshot is a best-effort paint; fall through to the server read.
         }
       }
       if (!cancelled) {
-        updateTrash(beginTrashRetryInitial);
+        updateTrash((prev) => {
+          if (prev.inFlight !== null) {
+            return prev;
+          }
+          return prev.loadStatus === "hydrating" || prev.loadStatus === "error"
+            ? beginTrashRetryInitial(prev)
+            : beginTrashRefresh(prev, true);
+        });
       }
     };
     void boot();

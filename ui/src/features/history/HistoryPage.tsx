@@ -33,6 +33,8 @@ import type {
 
 const systemNow = () => new Date();
 const EMPTY_THUMBNAIL_PORT: ThumbnailPort = {};
+// AUD-R10: one automatic run adds at most this many pages before handing control back.
+const HISTORY_AUTO_FILL_MAX = 3;
 
 export interface HistoryPageProps {
   sessionId: string;
@@ -88,6 +90,9 @@ export function HistoryPage({
     changeFilter,
     retryLoad,
     loadMore,
+    hasMore,
+    loadingMore,
+    loadMoreError,
     openClearConfirm,
     cancelClearConfirm,
     submitClearConfirm,
@@ -119,6 +124,9 @@ export function HistoryPage({
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
   const savedScrollTop = useRef(0);
+  // AUD-R10: automatic short-page fill budget and its halted outcome for the current run.
+  const fillAttemptsRef = useRef(0);
+  const [fillHalted, setFillHalted] = useState<"capped" | "error" | null>(null);
 
   useEffect(() => {
     const targets = entries.filter((entry) => entry.status !== "unavailable").map(entryAsCollectionEntry);
@@ -132,6 +140,9 @@ export function HistoryPage({
     const record = () => {
       if (activeRef.current) savedScrollTop.current = scroll.scrollTop;
       if (activeRef.current && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 100) {
+        // A user-driven continuation starts a fresh automatic run.
+        fillAttemptsRef.current = 0;
+        setFillHalted(null);
         void loadMoreRef.current();
       }
     };
@@ -144,12 +155,52 @@ export function HistoryPage({
     const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
     if (!scroll) return;
     scroll.scrollTop = savedScrollTop.current;
+    // AUD-R10: a synthetic bottom hit while the user sits at the top of a short page is not
+    // a user-driven continuation; the auto-fill effect owns that case.
+    if (savedScrollTop.current <= 0) return;
     const raf = requestAnimationFrame(() => {
       scroll.scrollTop = savedScrollTop.current;
       scroll.dispatchEvent(new Event("scroll"));
     });
     return () => cancelAnimationFrame(raf);
   }, [active]);
+
+  // AUD-R10: switching page/session/activation starts a fresh automatic run.
+  useEffect(() => {
+    fillAttemptsRef.current = 0;
+    setFillHalted(null);
+  }, [active, filter, sessionId]);
+
+  // AUD-R10: after every page result or activation, measure the real scroll container and
+  // fill short pages in order while a cursor remains, capped per automatic run.
+  useEffect(() => {
+    if (!active || loadStatus !== "ready") return;
+    if (loadingMore) return;
+    if (!hasMore) {
+      setFillHalted((prev) => (prev ? null : prev));
+      return;
+    }
+    if (loadMoreError) {
+      setFillHalted((prev) => (prev === "error" ? prev : "error"));
+      return;
+    }
+    if (fillHalted) return;
+    const scroll = pageRef.current?.closest<HTMLElement>(".mp-content-scroll");
+    if (!scroll) return;
+    if (scroll.scrollHeight > scroll.clientHeight + 1) return;
+    if (fillAttemptsRef.current >= HISTORY_AUTO_FILL_MAX) {
+      setFillHalted("capped");
+      return;
+    }
+    fillAttemptsRef.current += 1;
+    void loadMoreRef.current();
+  }, [active, loadStatus, entries, hasMore, loadingMore, loadMoreError, fillHalted, filter]);
+
+  const continueFill = () => {
+    fillAttemptsRef.current = 0;
+    setFillHalted(null);
+    void loadMoreRef.current();
+  };
 
   const groups = useMemo(
     () => groupHistoryEntries(entries, now()),
@@ -311,7 +362,27 @@ export function HistoryPage({
         </div>
       ) : null}
 
-      {loadStatus === "ready" && !error && entries.length === 0 ? (
+      {!error && fillHalted === "error" && hasMore ? (
+        <div className="mp-history-error">
+          <InlineNotice
+            tone="error"
+            message={zhCN.history.appendFailedNotice}
+            action={<Button variant="secondary" size="sm" onClick={continueFill}>{zhCN.history.appendRetryAction}</Button>}
+          />
+        </div>
+      ) : null}
+
+      {!error && fillHalted === "capped" && hasMore ? (
+        <div className="mp-history-error">
+          <InlineNotice
+            tone="info"
+            message={zhCN.history.appendCappedNotice}
+            action={<Button variant="secondary" size="sm" onClick={continueFill}>{zhCN.history.appendContinueAction}</Button>}
+          />
+        </div>
+      ) : null}
+
+      {loadStatus === "ready" && !error && entries.length === 0 && !hasMore ? (
         <EmptyState
           icon="clock"
           title={filter === "all" ? zhCN.history.emptyTitle : zhCN.history.filteredEmptyTitle}
@@ -319,7 +390,8 @@ export function HistoryPage({
         />
       ) : null}
 
-      {loadStatus === "loading" && entries.length === 0 ? (
+      {entries.length === 0 && (loadStatus === "loading"
+        || (loadStatus === "ready" && !error && hasMore && fillHalted === null)) ? (
         <EmptyState icon="clock" title={LOADING_COPY} description={zhCN.files.loadingDesc} />
       ) : null}
 

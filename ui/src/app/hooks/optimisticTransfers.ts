@@ -22,6 +22,13 @@ export function setOptimisticTransfer(overrides: OptimisticTransferMap, ids: str
   return next;
 }
 
+/** R07: apply a whole control batch in a single scan so the hub updates once per batch. */
+export function setOptimisticTransfersBatch(overrides: OptimisticTransferMap, changes: ReadonlyMap<string, TransferStateName>, since = Date.now()): OptimisticTransferMap {
+  const next = new Map(overrides);
+  for (const [id, state] of changes) next.set(id, { state, since });
+  return next;
+}
+
 export function clearOptimisticTransfers(overrides: OptimisticTransferMap, ids: string[]): OptimisticTransferMap {
   const next = new Map(overrides);
   for (const id of ids) next.delete(id);

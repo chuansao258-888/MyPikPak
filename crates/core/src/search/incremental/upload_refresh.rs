@@ -113,7 +113,7 @@ impl UploadCompletionObserver for ObservedDriveRemote {
 async fn refresh_folder(
     inner: &Arc<dyn DriveRemote>,
     search: &Arc<SearchService>,
-    scope_epochs: &Arc<tokio::sync::Mutex<ScopeEpochs>>,
+    scope_epochs: &Arc<ScopeEpochs>,
     account: &AccountScope,
     parent: Option<&str>,
 ) -> bool {
@@ -127,7 +127,7 @@ async fn refresh_folder(
         .unwrap()
         .reconcile_cooldowns
         .remove(&(account.clone(), parent.map(str::to_owned)));
-    let Some(epoch) = scope_epochs.lock().await.current(account, parent) else {
+    let Some(epoch) = scope_epochs.current(account, parent) else {
         // The folder was never opened through the observed remote in this
         // process: there is no live listing to gain the new row.
         search.diag_line("upload_refresh outcome=no_scope");

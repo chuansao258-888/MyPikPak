@@ -23,7 +23,6 @@ use crate::{
     },
     trash::{TrashFuture, TrashRemote},
 };
-use tokio::sync::Mutex;
 
 use super::{
     browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs, upload_refresh,
@@ -65,7 +64,7 @@ pub struct ObservedDriveRemote {
     pub(super) inner: Arc<dyn DriveRemote>,
     pub(super) search: Arc<SearchService>,
     tracker: StdMutex<BrowseTracker>,
-    pub(super) scope_epochs: Arc<Mutex<ScopeEpochs>>,
+    pub(super) scope_epochs: Arc<ScopeEpochs>,
     pub(super) upload_refresh: Arc<StdMutex<upload_refresh::UploadRefreshRegistry>>,
     starred_reconcile: Arc<StdMutex<HashSet<String>>>,
     /// BRW-B20b: ids listed by the latest Recent server-fallback chain per
@@ -82,7 +81,7 @@ impl ObservedDriveRemote {
             inner,
             search,
             tracker: StdMutex::default(),
-            scope_epochs: Arc::new(Mutex::new(ScopeEpochs::new())),
+            scope_epochs: Arc::new(ScopeEpochs::new()),
             upload_refresh: Arc::new(StdMutex::default()),
             starred_reconcile: Arc::new(StdMutex::new(HashSet::new())),
             recent_server_chains: StdMutex::new(HashMap::new()),
@@ -237,9 +236,8 @@ impl DriveRemote for ObservedDriveRemote {
                 let lock_started = self.search.monotonic_ms();
                 let epoch = self
                     .scope_epochs
-                    .lock()
-                    .await
-                    .bump(account, query.parent_id.as_ref().map(|id| id.0.as_str()));
+                    .bump(account, query.parent_id.as_ref().map(|id| id.0.as_str()))
+                    .await;
                 let lock_ms = self.search.monotonic_ms().saturating_sub(lock_started);
                 if lock_ms > 100 {
                     self.search.diag_line(format!(

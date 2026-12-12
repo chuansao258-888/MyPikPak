@@ -30,6 +30,9 @@ pub struct HistoryService {
     pub(super) sessions: Mutex<HashMap<SessionKey, SessionState>>,
     pub(super) play_cache: Mutex<AccountPlayCache>,
     pub(super) tokens: Mutex<VecDeque<TokenRecord>>,
+    /// AUD-R02 / TOP-PR-4: history-change barrier. Mutations bump it and drop the account
+    /// cache inside one `play_cache` lock step; read-derived commits re-check it under the
+    /// same lock, so a pre-mutation read can never land after the invalidation.
     pub(super) clear_epoch: AtomicU64,
     pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
 }

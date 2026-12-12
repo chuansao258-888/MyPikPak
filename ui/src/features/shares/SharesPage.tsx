@@ -55,6 +55,13 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     return () => mq.removeEventListener("change", update);
   }, []);
   const busy = useRef(false);
+  // AUD-R08: rows from the previous scope cannot be actioned, so drop its selection with them.
+  const prevScope = useRef({ sessionId, filter });
+  useLayoutEffect(() => {
+    if (prevScope.current.sessionId === sessionId && prevScope.current.filter === filter) return;
+    prevScope.current = { sessionId, filter };
+    setSelection(emptySelection);
+  }, [sessionId, filter]);
   const { load, page, tail, fetch } = useSharePages(
     port.list,
     sessionId,
@@ -303,7 +310,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     <div className="mp-page-canvas">
     <FilterChips ariaLabel="分享状态筛选">
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
-        aria-pressed={filter === key} key={key} onClick={() => { setFilter(key); clearSelection(); }}>
+        aria-pressed={filter === key} key={key} onClick={() => setFilter(key)}>
         {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
       </button>)}
     </FilterChips>

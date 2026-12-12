@@ -135,7 +135,9 @@ export function useSharePages(
   // silently. No snapshot (or a failed snapshot read) keeps the old loading read.
   const hydrate = useCallback(async () => {
     const requested = currentEpoch();
-    if (prefetchedSnapshot) {
+    // AUD-R08: the prefetch is an "all" read, so it may only be painted under the
+    // "all" filter; other filters read their own persisted page.
+    if (filter === "all" && prefetchedSnapshot) {
       page1Ids.current = new Set(prefetchedSnapshot.items.map((item) => item.id));
       hydrateCursor(prefetchedSnapshot.nextCursor);
       setLoad({ page: prefetchedSnapshot, status: "ready", error: null });
@@ -177,6 +179,7 @@ export function useSharePages(
     if (keyChanged) {
       resetPagination();
       page1Ids.current.clear();
+      setLoad(active ? loading : hydrating);
       if (active) {
         pendingFullLoad.current = false;
         void hydrate();

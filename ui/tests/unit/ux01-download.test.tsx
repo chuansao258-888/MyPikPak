@@ -31,7 +31,7 @@ function renderTransfers({ transferPort, tasks, initialFilter, onRemovePendingRo
   tasks: TransferTask[];
   initialFilter?: "active" | "completed" | "failed";
   onRemovePendingRows?: (tasks: TransferTask[]) => void;
-  onOptimisticControl?: (ids: string[], state: TransferTask["state"]) => void;
+  onOptimisticControl?: (changes: ReadonlyMap<string, TransferTask["state"]>) => void;
 }) {
   return {
     onRemovePendingRows,
@@ -208,7 +208,7 @@ describe("UX-01 download and transfer hub", () => {
     renderTransfers({ transferPort, tasks: [running], onOptimisticControl });
     fireEvent.click(screen.getByRole("button", { name: "暂停 fixture.bin" }));
     expect(document.querySelector('[data-task-id="task-1"]')).toHaveAttribute("data-state", "pausing");
-    expect(onOptimisticControl).toHaveBeenCalledWith(["task-1"], "pausing");
+    expect(onOptimisticControl).toHaveBeenCalledWith(new Map([["task-1", "pausing"]]));
     await act(async () => control.resolve({ snapshot: snapshot(1, { ...running, state: "pausing" }), skippedCount: 0 }));
     await waitFor(() => expect(document.querySelector('[data-task-id="task-1"]')).toHaveAttribute("data-state", "pausing"));
   });
@@ -259,7 +259,7 @@ describe("UX-01 download and transfer hub", () => {
     const requestId = result.current.pendingDownloads[0]!.requestId;
     const subscribe = vi.mocked(transferPort.subscribe).mock.calls[0]?.[0];
     act(() => subscribe?.onEvent({ kind: "snapshot", ...snapshot(1, { ...task("running"), transferId: "task-1" }) }));
-    act(() => result.current.setHubOptimistic(["task-1"], "pausing"));
+    act(() => result.current.setHubOptimistic(new Map([["task-1", "pausing"]])));
     rerender();
     expect(result.current.transferRows.find((row) => row.pendingRequestId === requestId)?.pendingKind).toBe("preparing");
     expect(result.current.transferRows.find((row) => row.transferId === "task-1")?.state).toBe("pausing");
@@ -272,13 +272,14 @@ describe("UX-01 download and transfer hub", () => {
     const onOptimisticControl = vi.fn();
     renderTransfers({ transferPort, tasks: [queued, running], onOptimisticControl });
     fireEvent.click(screen.getByRole("button", { name: "全部暂停" }));
-    expect(onOptimisticControl).toHaveBeenCalledWith(["queued"], "pausing");
-    expect(onOptimisticControl).toHaveBeenCalledWith(["running"], "pausing");
+    // AUD-R07: one exact batch — queued pauses straight to paused, running to pausing.
+    expect(onOptimisticControl).toHaveBeenCalledOnce();
+    expect(onOptimisticControl).toHaveBeenCalledWith(new Map([["queued", "paused"], ["running", "pausing"]]));
     cleanup();
     const paused = { ...task("paused"), transferId: "paused" };
     const resumeHub = vi.fn();
     renderTransfers({ transferPort: port(), tasks: [paused], onOptimisticControl: resumeHub });
     fireEvent.click(screen.getByRole("button", { name: "全部继续" }));
-    expect(resumeHub).toHaveBeenCalledWith(["paused"], "queued");
+    expect(resumeHub).toHaveBeenCalledWith(new Map([["paused", "queued"]]));
   });
 });

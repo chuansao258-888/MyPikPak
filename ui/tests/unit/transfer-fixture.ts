@@ -3,8 +3,9 @@ import type { TransferPort, TransferSnapshot, TransferStateName, TransferTask } 
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => { resolve = settle; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((settle, fail) => { resolve = settle; reject = fail; });
+  return { promise, resolve, reject };
 }
 
 export function task(state: TransferStateName = "running"): TransferTask {

@@ -43,6 +43,11 @@ export const history = {
   clearSuccessItem: "已清除播放记录",
   clearInvalidatedNotice: "确认状态已过期，已刷新待清除范围，请再次确认。",
   clearFailedNotice: "清除播放历史失败，请重试。",
+  // AUD-R10: short-page auto fill continuation affordances.
+  appendCappedNotice: "已自动加载 3 页，仍有更多播放记录。",
+  appendContinueAction: "继续加载",
+  appendFailedNotice: "加载后续播放记录失败，请重试。",
+  appendRetryAction: "重试",
   viewSaveFailedNotice: "视图偏好保存失败，已恢复原视图。",
   progressWatched: (position: string, duration: string) => `${position} / ${duration}`,
   progressLine: (time: string, position: string, duration: string, percent: number) =>
