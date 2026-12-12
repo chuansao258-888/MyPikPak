@@ -472,7 +472,7 @@ export function App({
       </SearchShell>
       {feedback.appToast ? (
         <Toast key={feedback.appToast.key} message={feedback.appToast.message} icon={feedback.appToast.icon}
-          action={feedback.appToast.action} onDone={feedback.dismissAppToast} />
+          action={feedback.appToast.action} renewal={feedback.appToast.renewal} onDone={feedback.dismissAppToast} />
       ) : null}
       {/* CLIP-3a: one clipboard modal at a time, magnet first; a pending share
           hit shows once the magnet dialog is dismissed. */}

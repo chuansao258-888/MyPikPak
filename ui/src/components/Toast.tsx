@@ -13,6 +13,8 @@ export interface ToastProps {
   /** At most one action (§9 T2), e.g. 撤销 / 查看. */
   action?: ToastAction;
   onDone: () => void;
+  /** A new value restarts the countdown (same toast published again) without replaying the entrance. */
+  renewal?: number;
 }
 
 /** OQ-01 (user 2026-11-24): transient success stays 4 s and pauses while hovered or focused. */
@@ -23,7 +25,7 @@ const EXIT_MS = 154;
  * §9 T2 capsule: one line, ✓ + result + optional action, bottom-centre, role="status".
  * The countdown pauses on hover and on focus-within so the action stays reachable by mouse and keyboard.
  */
-export function Toast({ message, icon = "check", action, onDone }: ToastProps) {
+export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: ToastProps) {
   const host = useRef<HTMLDivElement>(null);
   const anim = useRef<Animation | null>(null);
   const onDoneRef = useRef(onDone);
@@ -31,6 +33,8 @@ export function Toast({ message, icon = "check", action, onDone }: ToastProps) {
   const [held, setHeld] = useState(0);
   const remaining = useRef(TOAST_VISIBLE_MS);
   const startedAt = useRef(0);
+  const exitAnim = useRef<Animation | null>(null);
+  const lastRenewal = useRef(renewal);
 
   useEffect(() => {
     runInterruptibleAnimation(
@@ -48,6 +52,11 @@ export function Toast({ message, icon = "check", action, onDone }: ToastProps) {
 
   useEffect(() => {
     if (held > 0) return undefined;
+    if (lastRenewal.current !== renewal) {
+      lastRenewal.current = renewal;
+      remaining.current = TOAST_VISIBLE_MS;
+      exitAnim.current?.cancel();
+    }
     startedAt.current = Date.now();
     const timer = window.setTimeout(() => {
       const reduced = isReducedMotionActive();
@@ -57,17 +66,18 @@ export function Toast({ message, icon = "check", action, onDone }: ToastProps) {
           : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(8px)" }],
         { duration: reduced ? 120 : EXIT_MS, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
       );
+      exitAnim.current = exit ?? null;
       if (!exit) {
         onDoneRef.current();
         return;
       }
-      exit.finished?.then(() => onDoneRef.current()).catch(() => undefined);
+      exit.finished?.then(() => { if (exitAnim.current === exit) onDoneRef.current(); }).catch(() => undefined);
     }, remaining.current);
     return () => {
       window.clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
     };
-  }, [held]);
+  }, [held, renewal]);
 
   const hold = () => setHeld((value) => value + 1);
   const release = () => setHeld((value) => Math.max(0, value - 1));

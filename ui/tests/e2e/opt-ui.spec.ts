@@ -49,3 +49,23 @@ test("ux01 failed enqueue settles the optimistic row to 未加入 with retry", a
   await expect(row.locator(".mp-task-failure")).toHaveText(errorText);
   await expect(page.locator(".mp-inline-notice").filter({ hasText: errorText })).toHaveCount(0);
 });
+
+test("ux01 the enqueue toast mounts once (no flash when the backend answers)", async ({ page }) => {
+  await signIn(page, 1440);
+  await page.evaluate(() => {
+    const w = window as Window & { __toastMounts?: number };
+    w.__toastMounts = 0;
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof HTMLElement && (node.matches(".mp-toast") || node.querySelector(".mp-toast"))) w.__toastMounts! += 1;
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole("option", { name: /海边日记.mp4/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "下载到 PC" }).click();
+  await page.getByRole("dialog", { name: "下载到 PC" }).getByRole("button", { name: "确认下载" }).click({ timeout: 5_000 });
+  await expect(page.locator(".mp-toast")).toContainText("已加入下载队列", { timeout: 500 });
+  // delayMs=1200: wait past the backend answer, then the toast must still be the first mount.
+  await page.waitForTimeout(2_500);
+  expect(await page.evaluate(() => (window as Window & { __toastMounts?: number }).__toastMounts)).toBe(1);
+});

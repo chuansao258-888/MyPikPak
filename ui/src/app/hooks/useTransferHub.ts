@@ -324,8 +324,8 @@ export function useTransferHub({
       setTransferNotice(null);
       onEnqueuedNotice?.(notice, "alert", viewTransfersAction());
     } else if (result.acceptedTransferIds.length > 0) {
+      // UX-01: the success toast was already shown on click; a second one would re-animate (flash).
       setTransferNotice(null);
-      onEnqueuedNotice?.(zhCN.transfers.enqueuedToast(result.acceptedTransferIds.length), "check", viewTransfersAction());
     } else {
       const notice = zhCN.transfers.downloadDialog.emptyFolderReason;
       setTransferNotice(notice);
