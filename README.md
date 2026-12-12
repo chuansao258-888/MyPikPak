@@ -15,6 +15,8 @@
 ![A documentary collection shown as a poster wall](assets/readme/collections-wall.webp)
 
 > MyPikPak is an independent, open-source client. It is not affiliated with or endorsed by PikPak.
+>
+> **Early development.** MyPikPak is still in early development and may have bugs. Please report problems in [Issues](https://github.com/chuansao258-888/MyPikPak/issues).
 
 ## Collections: your own library on top of the cloud
 

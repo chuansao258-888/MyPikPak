@@ -153,15 +153,16 @@
 .mp-work-heading { min-width: 0; }
 .mp-work-heading h1 { margin-bottom: 10px; overflow-wrap: anywhere; }
 .mp-work-facts, .mp-work-also { display: flex; flex-wrap: wrap; align-items: center; font-size: 13.5px; }
-.mp-work-facts { gap: 18px; color: var(--color-ink-secondary); }
-.mp-work-also { gap: 8px; margin: 12px 0 20px; color: var(--color-ink-secondary); }
+/* The facts row always keeps 18px above the action row, with or without 「也在」. */
+.mp-work-facts { gap: 18px; margin-bottom: 18px; color: var(--color-ink-secondary); }
+.mp-work-also { gap: 8px; margin: -6px 0 18px; color: var(--color-ink-secondary); }
 .mp-work-also button { padding: 4px 11px; border: 0; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 0 0 1px var(--surface-border-color); color: var(--color-accent-text); font-size: 13px; cursor: pointer; }
 .mp-work-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .mp-work-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; font-weight: 600; cursor: pointer; }
 .mp-work-actions .mp-work-primary { height: 40px; padding: 0 20px 0 16px; border-radius: 20px; background: var(--color-primary-bg); color: var(--color-primary-fg); font-size: 14px; }
 .mp-work-actions .mp-work-secondary { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface-secondary-btn-bg); color: var(--color-ink-primary); font-size: 13px; }
 .mp-work-actions .mp-work-more { width: 36px; height: 36px; padding: 0; border-radius: 50%; background: var(--surface-secondary-btn-bg); color: var(--color-ink-primary); }
-.mp-work-resume { margin: 10px 0 0; font-size: 13px; color: var(--color-ink-secondary); }
+.mp-work-resume { margin: 12px 0 0; font-size: 13px; color: var(--color-ink-secondary); }
 .mp-work-section { margin-top: 26px; }
 .mp-work-section h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--color-ink-primary); }
 .mp-work-section h2 small { color: var(--color-ink-secondary); font-size: 12px; font-weight: 400; }
