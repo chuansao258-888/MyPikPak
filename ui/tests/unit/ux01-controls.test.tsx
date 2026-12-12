@@ -26,12 +26,13 @@ function createHub(transferPort: TransferPort) {
 
 function mixedTasks(): TransferTask[] {
   const list: TransferTask[] = [];
-  for (let i = 0; i < 1200; i += 1) list.push({ ...task("queued"), transferId: `q-${i}`, sourceEntryId: `e-q-${i}`, name: `q-${i}.bin` });
   for (let i = 0; i < 1200; i += 1) list.push({ ...task("running"), transferId: `r-${i}`, sourceEntryId: `e-r-${i}`, name: `r-${i}.bin` });
   for (let i = 0; i < 100; i += 1) list.push({ ...task("running"), transferId: `u-${i}`, sourceEntryId: `e-u-${i}`, name: `u-${i}.bin`, queueKind: "upload" as const });
   list.push({ ...task("pausing"), transferId: "p-1", sourceEntryId: "e-p-1", name: "p-1.bin" });
   list.push({ ...task("completed"), transferId: "c-1", sourceEntryId: "e-c-1", name: "c-1.bin" });
   list.push({ ...task("failed"), transferId: "f-1", sourceEntryId: "e-f-1", name: "f-1.bin" });
+  // TRF-UI-04: newest first, so the queued rows (created last) are the windowed top rows.
+  for (let i = 0; i < 1200; i += 1) list.push({ ...task("queued"), transferId: `q-${i}`, sourceEntryId: `e-q-${i}`, name: `q-${i}.bin` });
   return list;
 }
 
@@ -64,8 +65,8 @@ describe("UX-01 transfer controls (AUD-R04 / AUD-R07)", () => {
     expect(transferPort.controlTask).toHaveBeenCalledOnce();
     expect(vi.mocked(transferPort.controlTask).mock.calls[0]![0].transferIds).toHaveLength(2400);
     // Same-frame projection: the rows are updated before the backend replies.
-    expect(document.querySelector('[data-task-id="q-0"]')).toHaveAttribute("data-state", "paused");
-    expect(document.querySelector('[data-task-id="q-1"]')).toHaveAttribute("data-state", "paused");
+    expect(document.querySelector('[data-task-id="q-1199"]')).toHaveAttribute("data-state", "paused");
+    expect(document.querySelector('[data-task-id="q-1198"]')).toHaveAttribute("data-state", "paused");
 
     // Delayed reply with partial skips: exactly one authoritative read-back,
     // settled through the settlement callback (not the legacy reconcile).
@@ -79,7 +80,7 @@ describe("UX-01 transfer controls (AUD-R04 / AUD-R07)", () => {
     expect(settle).toHaveBeenCalledWith(expect.objectContaining({ revision: 3 }));
     expect(onHubReconcile).not.toHaveBeenCalled();
     // Skipped queued items fall back to the authoritative state, no stranded override.
-    expect(document.querySelector('[data-task-id="q-0"]')).toHaveAttribute("data-state", "queued");
+    expect(document.querySelector('[data-task-id="q-1199"]')).toHaveAttribute("data-state", "queued");
   });
 
   it("ux01_pause_all_uploads_are_never_optimistically_changed", async () => {

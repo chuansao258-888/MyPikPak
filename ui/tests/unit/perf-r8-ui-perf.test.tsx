@@ -48,5 +48,5 @@ it("perf_r8_transfers_page_virtualizes_large_queue", () => {
   });
   render(<TransfersPage sessionId="session-1" transferPort={source} onBackToFiles={vi.fn()} onSessionChanged={vi.fn()} />);
   expect(screen.getAllByRole("option").length).toBeLessThan(60);
-  expect(screen.getByText("file-0")).toBeVisible();
+  expect(screen.getByText("file-499")).toBeVisible();
 });

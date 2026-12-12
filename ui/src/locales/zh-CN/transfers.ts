@@ -8,6 +8,8 @@ export const transfers = {
   resumeAll: "全部继续",
   selectionCountText: (count: number) => `已选 ${count} 项`,
   toggleAllSelectionLabel: (allSelected: boolean) => (allSelected ? "取消全选" : "全选"),
+  totalSpeedDownload: (speed: string) => `总下载速度 ${speed}`,
+  totalSpeedUpload: (speed: string) => `总上传速度 ${speed}`,
   state: {
     preparing: "正在准备…",
     preparingFolder: "正在准备文件夹…",

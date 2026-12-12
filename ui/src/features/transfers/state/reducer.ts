@@ -237,11 +237,21 @@ export function setTransferFilter(state: TransfersState, filter: TransferFilter)
   return { ...state, filter, selectedIds: [] };
 }
 
+// TRF-UI-04: display order is newest-first; state.tasks keeps creation order, so
+// progress and state deltas never move a row.
 export function visibleTransferTasks(state: TransfersState): TransferTask[] {
-  return state.tasks.filter((task) => {
+  const current = state.tasks.filter((task) => {
     if ((task.queueKind ?? "download") !== (state.queueKind ?? "download")) return false;
     if (state.filter === "failed") return task.state === "failed" || task.state === "notAdded";
     return state.filter === "completed" ? task.state === "completed" : task.state !== "completed";
+  }).reverse();
+  if (state.filter !== "completed") return current;
+  // Stable sort over the reversed list: completedAt descending, a missing time sorts
+  // last; equal keys keep reverse creation order.
+  return current.sort((a, b) => {
+    const left = a.completedAt ?? "";
+    const right = b.completedAt ?? "";
+    return left === right ? 0 : left < right ? 1 : -1;
   });
 }
 

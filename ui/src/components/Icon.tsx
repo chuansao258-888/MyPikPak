@@ -25,6 +25,7 @@ export type IconName =
   | "alert"
   | "logout"
   | "download"
+  | "upload"
   | "pause"
   | "play"
   | "trash"
@@ -220,6 +221,13 @@ function renderIconPaths(name: IconName) {
         <>
           <path d="M12 4v10M8 10.5l4 4 4-4" />
           <path d="M5 19h14" />
+        </>
+      );
+    case "upload":
+      return (
+        <>
+          <path d="M12 20V10M8 13.5l4-4 4 4" />
+          <path d="M5 5h14" />
         </>
       );
     case "pause":

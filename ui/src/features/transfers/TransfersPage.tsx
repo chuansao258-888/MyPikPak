@@ -8,6 +8,7 @@ import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { formatBytes } from "./state/format";
 import { TransferDeleteDialog } from "./dialogs/TransferDeleteDialog";
 import { TaskStatus } from "./components/TaskStatus";
+import { TransferTotalSpeed } from "./components/TransferTotalSpeed";
 import { useTransferControls } from "./hooks/useTransferControls";
 import type { ControlSettlement } from "./hooks/useTransferControls";
 import { useTaskListNavigation } from "./hooks/useTaskListNavigation";
@@ -108,7 +109,7 @@ export function TransfersPage({
   }, []);
 
   const {
-    visible, selectedTasks, allVisibleSelected, pauseCandidates, resumeCandidates,
+    visible, currentTasks, selectedTasks, allVisibleSelected, pauseCandidates, resumeCandidates,
     retryCandidates, activeCount, completedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
   const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
@@ -273,7 +274,10 @@ export function TransfersPage({
       <SelectionActionBar open={state.selectedIds.length > 0} groups={selectionActions} />
 
       <div className="mp-page-canvas">
-      <div className="mp-transfers-filter-row">{filterChips}</div>
+      <div className="mp-transfers-filter-row">
+        {filterChips}
+        <TransferTotalSpeed tasks={currentTasks} upload={upload} />
+      </div>
 
       {notice ? (
         <InlineNotice tone={notice.tone} message={notice.message}
