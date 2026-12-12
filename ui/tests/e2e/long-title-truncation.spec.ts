@@ -42,7 +42,8 @@ async function headerGeometry(title: Locator) {
     return {
       titleRight: titleBox.right,
       titleWidth: titleBox.width,
-      toggleRight: trailing.getBoundingClientRect().right,
+      // SEL-R2: 全选 / the selection summary now end the row, so measure its last control.
+      toggleRight: Math.max(...[...row.querySelectorAll<HTMLElement>("button")].filter((b) => b.offsetParent !== null).map((b) => b.getBoundingClientRect().right)),
       firstX: first.getBoundingClientRect().x,
       contentRight: rowBox.right - (Number.parseFloat(getComputedStyle(row).paddingRight) || 0),
     };

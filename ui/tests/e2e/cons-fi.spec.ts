@@ -48,12 +48,13 @@ for (const [w, h] of VIEWPORTS) {
       await row.click({ button: "right" });
       await page.getByRole("menuitem", { name: "固定" }).click();
       await navTo(page, "已固定").click();
-      const pinned = page.getByRole("option", { name: /旅行照片/ });
+      // Scope to the 已固定 page: during the page switch the outgoing files card with the same name is still visible.
+      const pinned = page.getByRole("region", { name: "已固定" }).locator("[role='option']", { hasText: "旅行照片" });
       await expect(pinned.first()).toBeVisible();
       const count = await pinned.count();
       await pinned.first().click();
       await pinned.first().press("Delete");
-      await expect(page.getByRole("option", { name: /旅行照片/ })).toHaveCount(count - 1);
+      await expect(page.getByRole("region", { name: "已固定" }).locator("[role='option']", { hasText: "旅行照片" })).toHaveCount(count - 1);
     });
 
     // CON-P-6 (CONS-R11): the pinned page shows known metadata and never 「未知」.
