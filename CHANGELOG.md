@@ -6,6 +6,32 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.9.0-beta.1] - 2026-12-12
+
+### Added
+
+- **Drag files from Explorer onto the window to upload them** into the folder you are viewing. A ring outlines the drop target and the files stay visible underneath.
+- **Play history selection and delete.** Select records with the mouse or keyboard and delete them; Enter or double-click resumes playback.
+- **Header buttons on every page.** Trash, My shares, Transfers and Play history get rectangular action buttons in the title row plus the same icon capsule as All files; selecting items never hides the page's own buttons.
+
+### Changed
+
+- **Actions respond instantly.** Download, pause, resume, retry and delete update the interface in the same frame; the slow work runs in the background and the row settles when it finishes. A download that cannot be added becomes a 「未加入（可重试）」 row with a retry button.
+- **Pages no longer flash on first open.** Page code and the last page snapshots load while the app is idle, so the first visit to a page shows content straight away; cached thumbnails appear without fading in.
+- **Completed downloads no longer raise a Windows notification.**
+- **Thumbnails load sooner and more reliably**: known links load directly, slow tiles upgrade on a short schedule, and dead links are probed instead of retried blindly.
+- An opened folder refreshes from the server after 250 ms instead of 1 s.
+
+### Fixed
+
+- Downloading a large folder no longer hangs on 「正在加入下载队列…」 (one listing instead of one request per file; 1,344 files in seconds).
+- Tasks could stay in 「正在暂停」 forever after a stream error; transfer workers are now supervised and a crashed one fails its task instead.
+- Transient upload failures are retried, and completed uploads appear in the open folder without a full reload.
+- A failed download shows its error once (in the row and a toast) instead of three times.
+- The app window could be scrolled out of place by keyboard focus; lists keep clear of the floating ball.
+- On a work page, the facts line no longer touches the Play button row.
+- WMV files play by their extension.
+
 ## [0.8.1-beta.2] - 2026-12-10
 
 ### Fixed
