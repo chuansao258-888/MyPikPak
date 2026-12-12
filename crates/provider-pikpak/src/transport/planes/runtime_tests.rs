@@ -44,6 +44,9 @@ fn px_03_inflight_request_finishes_on_old_client() {
                 Err(error) => panic!("old-client request did not arrive: {error}"),
             }
         };
+        // On Windows an accepted socket inherits the listener's non-blocking mode; without
+        // this the read races the request and returns WouldBlock (seen as an empty request).
+        stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
@@ -80,6 +83,9 @@ fn px_03_inflight_request_finishes_on_old_client() {
                 Err(error) => panic!("new-client request did not arrive: {error}"),
             }
         };
+        // On Windows an accepted socket inherits the listener's non-blocking mode; without
+        // this the read races the request and returns WouldBlock (seen as an empty request).
+        stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
@@ -199,6 +205,9 @@ fn direct_env_proxy_check() {
                 Err(error) => panic!("loopback request did not arrive: {error}"),
             }
         };
+        // On Windows an accepted socket inherits the listener's non-blocking mode; without
+        // this the read races the request and returns WouldBlock (seen as an empty request).
+        stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
