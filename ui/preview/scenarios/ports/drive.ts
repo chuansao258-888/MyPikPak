@@ -12,6 +12,7 @@ export function createSyntheticDrivePort(
   changeSubscribers: Set<(event: { accountScope: string; parents: (string | null)[]; facets: never[] }) => void>,
   driveSession: { current: string }, faultState: ReturnType<typeof createDriveFaultState>,
   readDisplayModes: (key: string) => FolderDisplayMode[], baseDelay: number,
+  thumbnailUrl?: (entryId: string) => string | undefined,
 ): DrivePort {
   const notFound = { code: "drive_not_found", messageKey: "drive.not_found", retry: "none" };
   const pinsByAccount = new Map<string, import("../../../src/features/files/state/types").LocalPin[]>();
@@ -64,7 +65,7 @@ export function createSyntheticDrivePort(
         }
         return { items: entries.slice(0, 100), nextCursor: "lr1:preview" };
       }
-      const width = input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
+      const width = options.scenario === "showcase" ? 40 : input.parentId === "fixture-folder-travel" ? 4 : input.parentId === "fixture-folder-dup" ? 1 : 8;
       const start = input.cursor ? Number(input.cursor) : 0;
       const end = start + width;
       const repeated = input.parentId === "fixture-folder-dup" && start > 0;
@@ -93,6 +94,8 @@ export function createSyntheticDrivePort(
       options.driveTest?.thumbnailCalls?.push(...input.entries.map((entry) => input.size ? { ...entry, size: input.size } : entry));
       const hueOf = (id: string) => [...id].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
       return input.entries.map(({ entryId }) => {
+        const image = thumbnailUrl?.(entryId);
+        if (image) return { entryId, url: image };
         if (input.size === "large") return { entryId, url: makeSyntheticSvgUrl("", 960, 540, hueOf(entryId)) };
         const cinemaCover = options.scenario === "col3-cinema" ? /^col3-work-(\d+)-cover$/.exec(entryId) : null;
         const url = cinemaCover

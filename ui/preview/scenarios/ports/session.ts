@@ -1,5 +1,6 @@
 import type { LoginMethod, SessionPort, SessionStartCallbacks } from "../../../src/features/login";
 import type { PreviewPortsOptions } from "./types";
+import { showcaseAccount } from "../showcase";
 
 export interface SessionPreviewState {
   attemptCounter: number; activeTimers: Map<string, number[]>; authAttempts: number; activeSessionId: string | null;
@@ -7,6 +8,7 @@ export interface SessionPreviewState {
 }
 
 export function createSyntheticSessionPort(options: PreviewPortsOptions, state: SessionPreviewState, baseDelay: number): SessionPort {
+  const showcaseLabel = options.scenario === "showcase" ? showcaseAccount.label : undefined;
   const clearTimers = (attemptId: string) => {
     const ids = state.activeTimers.get(attemptId) ?? [];
     for (const id of ids) window.clearTimeout(id);
@@ -60,7 +62,7 @@ export function createSyntheticSessionPort(options: PreviewPortsOptions, state: 
           attemptId,
           session: {
             sessionId,
-            accountLabel: state.attemptCounter % 2 === 1 ? "演示账号 A" : "演示账号 B",
+            accountLabel: showcaseLabel ?? (state.attemptCounter % 2 === 1 ? "演示账号 A" : "演示账号 B"),
           },
         });
       };
@@ -154,7 +156,7 @@ export function createSyntheticSessionPort(options: PreviewPortsOptions, state: 
             callbacks.onResult({
               ok: true,
               attemptId,
-              session: { sessionId, accountLabel: "演示账号 A" },
+              session: { sessionId, accountLabel: showcaseLabel ?? "演示账号 A" },
             });
           };
       window.setTimeout(() => {

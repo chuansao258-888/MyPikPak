@@ -26,6 +26,7 @@ export function createSyntheticSearch(
   initialPhase: PreviewSearchPhase,
   /** R63-3 preview knob: hold the query so the search loading state can be observed. */
   queryDelayMs = 30,
+  records = driveFixtures,
 ) {
   let phase: PreviewSearchPhase = initialPhase;
   let history: string[] = [];
@@ -71,7 +72,7 @@ export function createSyntheticSearch(
         return { items: [], nextCursor: null, coverage: { source: "none", completeness: "none", reason: null } };
       }
       const needle = keyword.toLowerCase();
-      const rows = driveFixtures.filter((record) => record.account === account);
+      const rows = records.filter((record) => record.account === account);
       const hits = rows
         .filter((record) => record.entry.name.toLowerCase().includes(needle))
         .filter((record) => {
@@ -146,7 +147,7 @@ export function createSyntheticSearch(
     async siblingNames(input) {
       const account = accountFor(input.expectedSessionId);
       await wait(10);
-      const rows = driveFixtures.filter((row) => row.account === account);
+      const rows = records.filter((row) => row.account === account);
       return input.entryIds.flatMap((entryId) => {
         const row = rows.find((candidate) => candidate.entry.id === entryId);
         if (!row) return [];

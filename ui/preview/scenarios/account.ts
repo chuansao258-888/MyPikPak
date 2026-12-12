@@ -13,12 +13,13 @@ export interface PreviewAccountQuotaHandle {
 export function createSyntheticAccountPort(
   mode: PreviewAccountMode = "default",
   webManagement = true,
+  profile?: { label: string; usedBytes: number; totalBytes: number },
 ): { port: AccountPort; quota: PreviewAccountQuotaHandle } {
   const quota: PreviewAccountQuotaHandle = {
     calls: { getSecuritySummary: 0 },
     shiftUsedBytes: () => undefined,
   };
-  let usedBytes = mode === "near-full" ? 940 * 1024 ** 3 : 128 * 1024 ** 3;
+  let usedBytes = profile?.usedBytes ?? (mode === "near-full" ? 940 * 1024 ** 3 : 128 * 1024 ** 3);
   quota.shiftUsedBytes = (deltaBytes) => {
     usedBytes = Math.max(0, usedBytes + deltaBytes);
   };
@@ -82,9 +83,9 @@ export function createSyntheticAccountPort(
           summaryAvailable: true,
         };
       }
-      const storage = { usedBytes, totalBytes: mode === "near-full" ? 1000 * 1024 ** 3 : 1024 * 1024 ** 3 };
+      const storage = { usedBytes, totalBytes: profile?.totalBytes ?? (mode === "near-full" ? 1000 * 1024 ** 3 : 1024 * 1024 ** 3) };
       return {
-        accountLabel: "测试账号",
+        accountLabel: profile?.label ?? "测试账号",
         tierLabel: "高级会员",
         passwordSet: true,
         phoneMasked: "138****8888",

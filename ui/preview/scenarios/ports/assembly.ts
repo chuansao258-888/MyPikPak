@@ -36,6 +36,9 @@ import { createSyntheticCollections } from "../collections";
 import { createSyntheticCollectionWorks, seedCinemaRecords } from "../collectionWorks";
 import type { DuplicatesPort } from "../../../src/domain/duplicates";
 import { createSyntheticDuplicatesPort } from "../duplicates";
+import type { HistoryPort } from "../../../src/features/history";
+import { createSyntheticHistoryPort } from "../history";
+import { createShowcase, seedShowcaseCollections, showcaseAccount, showcaseHistory, showcaseTransfers } from "../showcase";
 import {
 } from "../driveFaults";
 
@@ -67,6 +70,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   searchCalls?: { query: number; status: number; rebuild: number; cancel: number };
   settingsPort?: SettingsPort;
   accountPort?: AccountPort;
+  historyPort?: HistoryPort;
   accountQuotaTest?: PreviewAccountQuotaHandle;
   tarNameManagedByServer: boolean;
   driveChangeTest?: {
@@ -80,7 +84,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   // Preview data is deliberately session-local. Product persistence belongs
   // to the Rust display-mode store; preview must not mutate browser storage.
   const displayModes = new Map<string, FolderDisplayMode[]>();
-  const records = driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
+  const showcase = options.scenario === "showcase" ? createShowcase() : undefined;
+  const records = showcase?.records ?? driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
   if (options.scenario === "duplicates") records.push(...duplicatePreviewDriveFixtures);
   if (options.scenario === "long-title") {
     for (const row of records) {
@@ -131,6 +136,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     if (expectedSessionId !== sessionState.activeSessionId) {
       throw { code: "session_changed", messageKey: "session.changed", retry: "none" };
     }
+    if (showcase) return showcaseAccount.scope;
     return sessionState.attemptCounter % 2 === 1 ? "synthetic-a" : "synthetic-b";
   }
 
@@ -144,7 +150,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
 
 
 
-  const drivePort = createSyntheticDrivePort(options, accountFor, records, displayModes, changeSubscribers, driveSession, faultState, readDisplayModes, baseDelay);
+  const drivePort = createSyntheticDrivePort(options, accountFor, records, displayModes, changeSubscribers, driveSession, faultState, readDisplayModes, baseDelay, showcase?.thumbnailUrl);
 
   const transferScenario = options.scenario === "m7b" && options.activeTransfers
     ? "ui-active-transfers"
@@ -153,6 +159,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     scenario: transferScenario,
     baseDelayMs: options.baseDelayMs,
     accountFor,
+    ...(showcase ? { seedTasks: showcaseTransfers(records), records } : {}),
   });
 
   const uploadPreview = options.scenario.startsWith("m5a-");
@@ -160,9 +167,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const m7bPreview = options.scenario === "m7b" || options.scenario === "quota-normal" || options.scenario === "quota-near-full";
   const uploadsPreview = uploadPreview || m5bPreview || (m7bPreview && !options.activeTransfers);
   const duplicatesPreview = options.scenario === "duplicates";
-  const appearancePreview = m7bPreview || duplicatesPreview || options.scenario === "col3-cinema";
+  const appearancePreview = m7bPreview || duplicatesPreview || options.scenario === "col3-cinema" || showcase;
   const account = appearancePreview
-    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement)
+    ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement, showcase ? showcaseAccount : undefined)
     : undefined;
   const brnPreview = options.scenario === "brn";
   const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview || brnPreview
@@ -173,7 +180,19 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
-  const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port, options.driveTest);
+  const history = showcase ? showcaseHistory(showcase) : undefined;
+  const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port, options.driveTest,
+    showcase ? { thumbnailUrl: showcase.thumbnailUrl, history } : undefined);
+  if (showcase) {
+    const listTree = collections.port.listTree;
+    let seed: Promise<void> | undefined;
+    collections.port.listTree = async (input) => {
+      accountFor(input.expectedSessionId);
+      seed ??= seedShowcaseCollections(collections.port, input.expectedSessionId);
+      await seed;
+      return listTree(input);
+    };
+  }
   if (options.scenario === "col-r10") {
     const listTree = collections.port.listTree.bind(collections.port);
     let seeded = false;
@@ -244,8 +263,8 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const archivePort = m5bPreview || m7bPreview ? createSyntheticArchive(accountFor) : undefined;
-  const search = options.scenario === "m7a" || m7bPreview || brnPreview
-    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs)
+  const search = options.scenario === "m7a" || m7bPreview || brnPreview || showcase
+    ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs, showcase?.records)
     : undefined;
   const settingsPort = m7bPreview || options.scenario === "col3-cinema"
     ? createSyntheticSettingsPort(options.settingsMode)
@@ -255,6 +274,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   return {
     sessionPort, drivePort, collectionsPort: collections.port, collectionWorksPort: collectionWorks, duplicatesPort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
+    ...(history ? { historyPort: createSyntheticHistoryPort("history-list", history) } : {}),
     ...(settingsPort ? { settingsPort } : {}),
     ...(accountPort ? { accountPort, accountQuotaTest: account!.quota } : {}),
     tarNameManagedByServer: false,

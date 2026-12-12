@@ -8,12 +8,14 @@ import type {
   TransferTask,
   TransferUpdate,
 } from "../../src/features/transfers";
-import { fixtureEntries, folderFiles } from "../fixtures/drive";
+import { fixtureEntries, folderFiles, type driveFixtures } from "../fixtures/drive";
 
 export interface SyntheticTransferOptions {
   scenario: string;
   baseDelayMs?: number;
   accountFor: (expectedSessionId: string) => string;
+  seedTasks?: TransferTask[];
+  records?: typeof driveFixtures;
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -83,12 +85,12 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
     return account;
   };
 
-  const seedMixed = (sessionId: string) => {
+  const seedTasks = (sessionId: string) => {
     // "ui-active-transfers" (UI restyle golden): same seed, but the running task stays running so the
     // in-progress states (sidebar badge, logout confirmation) are reproducible.
-    if (seeded || (options.scenario !== "transfer-mixed" && options.scenario !== "ui-active-transfers")) return;
+    if (seeded || (!options.seedTasks && options.scenario !== "transfer-mixed" && options.scenario !== "ui-active-transfers")) return;
     seeded = true;
-    const seed: TransferTask[] = [
+    const seed: TransferTask[] = options.seedTasks ?? [
       {
         transferId: "preview-transfer-1", sourceEntryId: "fixture-image-1", name: "海岸日出.jpg",
         category: "image", transferredBytes: 5803867, totalBytes: 12897484, speedBytesPerSec: 262144,
@@ -120,7 +122,7 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
     ];
     for (const task of seed) tasks.set(task.transferId, task);
     transferSeq = seed.length;
-    if (options.scenario !== "ui-active-transfers") scheduleRunning(sessionId, "preview-transfer-1");
+    if (options.scenario === "transfer-mixed") scheduleRunning(sessionId, "preview-transfer-1");
   };
 
   const scheduleRunning = (sessionId: string, id: string) => {
@@ -165,7 +167,7 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
     async getSnapshot({ expectedSessionId }) {
       await wait(baseDelay);
       ensureAccount(expectedSessionId);
-      seedMixed(expectedSessionId);
+      seedTasks(expectedSessionId);
       return snapshot(expectedSessionId);
     },
 
@@ -174,7 +176,7 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
       const first = window.setTimeout(() => {
         try {
           ensureAccount(expectedSessionId);
-          seedMixed(expectedSessionId);
+          seedTasks(expectedSessionId);
           onEvent({ kind: "snapshot", ...snapshot(expectedSessionId) });
         } catch {
           // session fence: stale session subscriptions stay silent
@@ -221,7 +223,7 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
         if (replay.key === key) return replay.result;
         throw { code: "request_conflict", messageKey: "ipc.request_conflict", retry: "none" };
       }
-      const catalog = fixtureEntries(account);
+      const catalog = fixtureEntries(account, options.records);
       const partialFailures: PartialFailure[] = [];
       const files: DriveEntry[] = [];
       const seen = new Set<string>();
@@ -231,7 +233,7 @@ export function createSyntheticTransferPort(options: SyntheticTransferOptions): 
           partialFailures.push({ entryId, name: entryId, code: "drive_not_found" });
           continue;
         }
-        const expanded = entry.kind === "folder" ? folderFiles(account, entry.id) : [entry];
+        const expanded = entry.kind === "folder" ? folderFiles(account, entry.id, options.records) : [entry];
         for (const file of expanded) {
           if (!seen.has(file.id)) {
             seen.add(file.id);

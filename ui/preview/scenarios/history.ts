@@ -13,7 +13,7 @@ export type PreviewHistoryMode =
   | "history-empty"
   | "history-error";
 
-export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPort {
+export function createSyntheticHistoryPort(mode: PreviewHistoryMode, initialEvents?: HistoryEntry[]): HistoryPort {
   let viewMode: HistoryViewMode = mode === "history-grid" ? "grid" : "list";
   let savedFilter: HistoryFilter = "all";
   let initialLoadErrorPending = mode === "history-error";
@@ -23,8 +23,8 @@ export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPor
 
   // Server-shaped fixture: one file can carry several TYPE_PLAY events; the newest
   // event per file is the visible row (TOP-PR-3, hist-1 has two events).
-  let events: HistoryEntry[] =
-    mode === "history-empty"
+  let events: HistoryEntry[] = initialEvents ??
+    (mode === "history-empty"
       ? []
       : [
           {
@@ -93,7 +93,7 @@ export function createSyntheticHistoryPort(mode: PreviewHistoryMode): HistoryPor
             durationMs: 900_000,
             thumbnailUrl: makeSyntheticSvgUrl("去年年会", 320, 180, 275),
           },
-        ];
+        ]);
 
   // One row per file: the newest event wins, mirroring how the server page dedups.
   const rows = (): HistoryEntry[] => {

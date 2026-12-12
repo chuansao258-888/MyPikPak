@@ -61,6 +61,7 @@ export type PreviewScenarioId =
   | "drive-events"
   | "col-r10"
   | "col3-cinema"
+  | "showcase"
   | "duplicates";
 
 export interface PreviewPortsOptions {

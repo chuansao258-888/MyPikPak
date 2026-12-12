@@ -1,6 +1,7 @@
 import type { CollectionsPort } from "../../src/domain/collections";
 import type { CollectionWorksPort, WorkCover, WorkSummary } from "../../src/domain/collectionWorks";
 import type { DriveEntry } from "../../src/domain/drive";
+import type { HistoryEntry } from "../../src/features/history";
 import type { driveFixtures } from "../fixtures/drive";
 import { makeSyntheticSvgUrl } from "./viewer";
 
@@ -40,8 +41,16 @@ export function seedCinemaRecords(account: string, records: Row[], large: boolea
   return { works, plain, nested, loose };
 }
 
-export function createSyntheticCollectionWorks(records: Row[], accountFor: (session: string) => string, collections: CollectionsPort, driveTest?: { coverImageCalls?: { entryId: string; modifiedAt?: string | null }[] }): CollectionWorksPort {
+export function createSyntheticCollectionWorks(
+  records: Row[],
+  accountFor: (session: string) => string,
+  collections: CollectionsPort,
+  driveTest?: { coverImageCalls?: { entryId: string; modifiedAt?: string | null }[] },
+  media?: { thumbnailUrl: (entryId: string) => string | undefined; history?: HistoryEntry[] },
+): CollectionWorksPort {
   const manual = new Map<string, string>();
+  const workHistory = new Map(media?.history?.map(({ entryId, positionMs, durationMs, status }) =>
+    [entryId, { positionMs, durationMs, status }]));
   const children = (account: string, id: string) => records.filter((row) => row.account === account && row.parent === id).map((row) => row.entry);
   const inspect = (account: string, folderId: string) => {
     const rows = children(account, folderId);
@@ -60,7 +69,7 @@ export function createSyntheticCollectionWorks(records: Row[], accountFor: (sess
           : index === 1
             ? { positionMs: 1_200_000, durationMs: 1_200_000, status: "resumable" }
             : null
-        : null,
+        : workHistory.get(video.id) ?? null,
     }));
     const first = videos[0];
     const summary: WorkSummary = {
@@ -103,6 +112,8 @@ export function createSyntheticCollectionWorks(records: Row[], accountFor: (sess
       driveTest?.coverImageCalls?.push({ entryId, modifiedAt });
       const entry = records.find((row) => row.account === accountFor(expectedSessionId) && row.entry.id === entryId)?.entry;
       if (!entry || entry.category !== "image") throw new Error("viewer.unsupported");
+      const url = media?.thumbnailUrl(entryId);
+      if (url) return { url };
       const hue = [...entryId].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
       return { url: makeSyntheticSvgUrl("", COL3G_FIXTURE_ORIGINAL_WIDTH, 1000, hue) };
     },

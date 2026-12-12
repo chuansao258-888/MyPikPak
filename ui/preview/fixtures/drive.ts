@@ -82,12 +82,12 @@ export function directoryEntries(account: string, query: DriveListInput, geometr
   });
 }
 
-export function fixtureEntries(account: string): DriveEntry[] {
-  return driveFixtures.filter((record) => record.account === account).map((record) => record.entry);
+export function fixtureEntries(account: string, records = driveFixtures): DriveEntry[] {
+  return records.filter((record) => record.account === account).map((record) => record.entry);
 }
 
-export function folderFiles(account: string, folderId: string): DriveEntry[] {
-  const rows = driveFixtures.filter((record) => record.account === account);
+export function folderFiles(account: string, folderId: string, records = driveFixtures): DriveEntry[] {
+  const rows = records.filter((record) => record.account === account);
   const files: DriveEntry[] = [];
   const queue = [folderId];
   while (queue.length > 0) {

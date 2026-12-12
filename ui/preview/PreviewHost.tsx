@@ -24,6 +24,7 @@ import {
   type PreviewSettingsMode,
   type PreviewViewerScenario,
 } from "./scenarios";
+import { showcaseClock } from "./scenarios/showcase";
 import "./PreviewHost.css";
 
 const VIEWER_SCENARIOS: PreviewViewerScenario[] = [
@@ -80,6 +81,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "drive-events",
   "col-r10",
   "col3-cinema",
+  "showcase",
   "duplicates",
   ...VIEWER_SCENARIOS,
   ...HISTORY_SCENARIOS,
@@ -364,14 +366,14 @@ export function PreviewHost() {
     [isPlayer, initial.shareScenario, resetTick],
   );
   const historyPort = useMemo(
-    () => (isHistory && initial.mediaResolve ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined),
-    [isHistory, initial.mediaResolve, scenario, resetTick],
+    () => initial.mediaResolve ? ports.historyPort ?? (isHistory ? createSyntheticHistoryPort(scenario as PreviewHistoryMode) : undefined) : undefined,
+    [ports.historyPort, isHistory, initial.mediaResolve, scenario, resetTick],
   );
   const subtitlePreview = new URLSearchParams(window.location.search).get("subtitlePreview") === "1";
   const previewPlayback = useMemo(() => {
-    if ((!isHistory && !initial.mediaPlayback) || !initial.mediaResolve) return undefined;
+    if ((!isHistory && !ports.historyPort && !initial.mediaPlayback) || !initial.mediaResolve) return undefined;
     return createPreviewPlayback(initial.mediaFail, initial.mediaDelayMs, subtitlePreview);
-  }, [isHistory, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick, subtitlePreview]);
+  }, [isHistory, ports.historyPort, initial.mediaPlayback, initial.mediaResolve, initial.mediaFail, initial.mediaDelayMs, resetTick, subtitlePreview]);
 
   useEffect(() => {
     if (previewPlayback) {
@@ -453,7 +455,7 @@ export function PreviewHost() {
         tarNameManagedByServer={ports.tarNameManagedByServer}
         historyPort={historyPort}
         workspacePlayback={previewPlayback}
-        now={geometry || shareLifecycle || isHistory ? geometryClock : undefined}
+        now={ports.historyPort ? showcaseClock : geometry || shareLifecycle || isHistory ? geometryClock : undefined}
         windowClosePort={windowClose?.port}
       />
     );
@@ -516,6 +518,7 @@ export function PreviewHost() {
               <option value="history-empty">播放历史 · 空状态</option>
               <option value="history-error">播放历史 · 读取失败</option>
               <option value="col3-cinema">影库 · 海报墙</option>
+              <option value="showcase">README 展示</option>
             </select>
           </label>
           <label className="mp-preview-toggle">
@@ -562,7 +565,7 @@ export function PreviewHost() {
         sharePort={shareLifecycle || m7a || m7b ? share.port : undefined}
         tarNameManagedByServer={ports.tarNameManagedByServer}
         historyPort={historyPort}
-        now={shareLifecycle || isHistory ? geometryClock : undefined}
+        now={ports.historyPort ? showcaseClock : shareLifecycle || isHistory ? geometryClock : undefined}
         windowClosePort={windowClose?.port} />
     </>
   );
