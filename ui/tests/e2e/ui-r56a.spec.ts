@@ -62,8 +62,8 @@ test("cloud textarea has no resize grip, uses a thin scrollbar, and grows only t
   expect(initial.scrollbarWidth).toBe("thin");
 
   await textarea.fill("one\ntwo\nthree");
-  const threeLines = await textarea.evaluate((element) => element.getBoundingClientRect().height);
-  expect(threeLines).toBeGreaterThan(initial.height);
+  // The auto-grow runs after the input commits, so poll the height instead of one synchronous read.
+  await expect.poll(() => textarea.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(initial.height);
   await textarea.fill(Array.from({ length: 10 }, (_, index) => `line-${index}`).join("\n"));
   const capped = await textarea.evaluate((element) => ({
     height: element.getBoundingClientRect().height,
