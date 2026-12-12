@@ -16,6 +16,16 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: `${directory}/${name}` });
 }
 
+// A lazy page chunk paints PageShell (the page title and nothing else) until it resolves —
+// see first-paint.spec.ts (fp_no_suspense_blank_on_first_visit, fp_preloaded_page_renders_without_shell).
+// Title-row geometry is only defined on the settled page, so gate on the shell being gone.
+async function pageSettled(page: Page) {
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+  // The shell mounts a tick after the nav click, so also wait for the real page's title-row controls.
+  await expect(page.locator(".mp-content-title-row:visible button:visible").first()).toBeVisible();
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+}
+
 async function selectFirstFile(page: Page) {
   const item = page.getByRole("option").first();
   await expect(item).toBeVisible();
@@ -71,6 +81,7 @@ test("page-title controls align at 32px and shares matches the files title scale
   await capture(page, "r6-recent.png");
   await openM4(page);
   await trashNav(page).click();
+  await pageSettled(page);
   checks.push(await page.getByRole("heading", { name: "回收站", exact: true }).locator("xpath=../..").evaluate((header) => {
     const title = header.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
     const control = header.querySelector<HTMLElement>(".mp-view-toggle")!.getBoundingClientRect();
@@ -78,6 +89,7 @@ test("page-title controls align at 32px and shares matches the files title scale
   }));
   await signIn(page, "m5a-uploads");
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
+  await pageSettled(page);
   checks.push(await page.locator(".mp-transfers-page .mp-content-header").evaluate((header) => {
     const title = header.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
     const control = header.querySelector<HTMLElement>(".mp-transfer-scope")!.getBoundingClientRect();

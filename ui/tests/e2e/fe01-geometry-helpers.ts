@@ -16,7 +16,10 @@ export async function open(page: Page, width = 1440, height = 900, scenario = "n
 
 export async function signIn(page: Page, itemCount = 4) {
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
-  await expect(page.getByRole("option")).toHaveCount(itemCount);
+  // FE-PERF-01/03: rows are virtualised, so a compact viewport mounts fewer options than the
+  // fixture holds (980x700 grid: 15 of the 16 root rows). The loaded total is the option's
+  // aria-setsize, which is what this gate is about.
+  await expect(page.getByRole("option").first()).toHaveAttribute("aria-setsize", String(itemCount));
 }
 
 export async function settle(page: Page) {

@@ -12,7 +12,12 @@ test("trash row and header tools match the adopted shared component geometry", a
   expect(Math.abs(rowBounds.height - 56)).toBeLessThanOrEqual(2);
   expect(Math.abs(toolsBounds.height - 32)).toBeLessThanOrEqual(2);
   await expect(tools.locator(".mp-trash-refresh")).toHaveCSS("height", "32px");
-  await expect(tools.locator(".mp-trash-empty-btn")).toHaveCSS("height", "32px");
+  // TOP-R1 / TOP-R2b (DESIGN-PREF-44): 清空回收站 is no longer a tools-cluster button; it is the
+  // title row's page-level action (HeaderActionButton, the summary's 36 px height), placed after
+  // the tools and before the selection summary.
+  const emptyAction = page.locator(".mp-content-title-row .mp-header-actions .mp-header-action");
+  await expect(emptyAction).toHaveText("清空回收站");
+  await expect(emptyAction).toHaveCSS("height", "36px");
 });
 
 test("create and picker use the adopted dialog and row dimensions", async ({ page }) => {

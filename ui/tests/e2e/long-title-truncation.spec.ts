@@ -56,6 +56,16 @@ async function signIn(page: Page, scenario: string, width: number) {
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
 }
 
+// Until a lazy page chunk resolves, the app paints PageShell: the page title with no controls
+// (first-paint.spec.ts: fp_no_suspense_blank_on_first_visit / fp_preloaded_page_renders_without_shell).
+// The shell's heading is visible, so it must not be mistaken for the settled page.
+async function pageSettled(page: Page) {
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+  // The shell mounts a tick after the nav click, so also wait for the real page's title-row controls.
+  await expect(page.locator(".mp-content-title-row:visible button:visible").first()).toBeVisible();
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+}
+
 for (const width of [1440, 980]) {
   test(`hdr_2_files_controls_trailing_at_${width}`, async ({ page }) => {
     await signIn(page, "long-title", width);
@@ -93,6 +103,7 @@ for (const width of [1440, 980]) {
 
     await signIn(page, "m4-writes", width);
     await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
+    await pageSettled(page);
     await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible();
     expect(Math.abs(await rightmostControlRight(row) - await contentRight(row))).toBeLessThanOrEqual(1);
     // A long title does not move the toggle.
@@ -106,11 +117,13 @@ for (const width of [1440, 980]) {
 
     await signIn(page, "m5a-uploads", width);
     await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
+    await pageSettled(page);
     await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
     expect(Math.abs(await rightmostControlRight(row) - await contentRight(row))).toBeLessThanOrEqual(1);
 
     await signIn(page, "history-list", width);
     await page.getByRole("button", { name: "播放历史" }).click();
+    await pageSettled(page);
     await expect(page.getByRole("heading", { name: "播放历史", exact: true })).toBeVisible();
     expect(Math.abs(await rightmostControlRight(row) - await contentRight(row))).toBeLessThanOrEqual(1);
   });

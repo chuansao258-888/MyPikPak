@@ -205,8 +205,13 @@ test("complete happy path, offline isolation, 1440x900 & 980x700 geometry, scrol
   expect(midListState.opacity).toBeGreaterThan(0.72);
   expect(midListState.opacity).toBeLessThan(0.99);
 
-  await gridBtn.click();
-  const handoffGridState = await page.locator(".mp-file-grid").evaluate((el) => {
+  // FE-01-IR-01: the handoff has to be read in the frame React commits the grid in. A Playwright
+  // click round-trip can outlast the 200 ms UI-R68b view-switch motion, which would let the list
+  // animation settle first and start a fresh two-keyframe entrance instead of the interrupted one.
+  const handoffGridState = await page.evaluate(async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label="网格视图"]')!.click();
+    await new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); });
+    const el = document.querySelector<HTMLElement>(".mp-file-grid")!;
     const cs = getComputedStyle(el);
     const anim = el.getAnimations()[0];
     const keyframes = anim?.effect instanceof KeyframeEffect ? anim.effect.getKeyframes() : [];

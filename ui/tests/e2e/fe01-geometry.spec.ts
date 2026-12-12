@@ -69,7 +69,10 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   ];
   if (compact) {
     boxes.push(
-      measure(page.locator(".mp-page-slot"), "内容槽", [76, 128, 888, 572]),
+      // 2026-12-11 floating-ball clearance: with a list on screen the scroller reserves
+      // padding-bottom 84 (content.css `.mp-content-scroll:has([role=listbox]…) { padding-bottom: 84px }`),
+      // so the slot's 100% min-height stops 84 px above the viewport bottom (572 → 488).
+      measure(page.locator(".mp-page-slot"), "内容槽", [76, 128, 888, 488]),
       // UXC-A + unified trailing 32px refresh button (+8px gap = 40px shift).
       measure(page.locator(".mp-sort-icon"), "排序", [804, 86, 32, 32]),
       measure(page.locator(".mp-view-toggle"), "视图切换", [848, 86, 76, 32]),

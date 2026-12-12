@@ -170,16 +170,20 @@ test("trash tools share the title row and retain the specified geometry", async 
   const tools = page.locator(".mp-trash-header-tools");
   await expect(tools).toBeVisible();
   const geometry = await tools.evaluate((node) => {
-    const title = document.querySelector<HTMLElement>(".mp-page:has(.mp-trash-header-tools) .mp-page-title")!.getBoundingClientRect();
+    const row = node.closest<HTMLElement>(".mp-content-title-row")!;
+    const title = row.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
     const refresh = node.querySelector<HTMLElement>(".mp-trash-refresh")!.getBoundingClientRect();
-    const empty = node.querySelector<HTMLElement>(".mp-trash-empty-btn")!.getBoundingClientRect();
+    // TOP-R1 / TOP-R2b (DESIGN-PREF-44, TOP-PR-6): 清空回收站 left the tools cluster and became
+    // the title row's page-level action, 36 px like the selection summary, between tools and summary.
+    const empty = row.querySelector<HTMLElement>(".mp-header-actions .mp-header-action")!.getBoundingClientRect();
     const count = node.querySelector<HTMLElement>(".mp-trash-count")!.getBoundingClientRect();
     const panel = document.querySelector<HTMLElement>(".mp-list-panel")!.getBoundingClientRect();
-    return { centers: [title, refresh, empty].map((box) => box.y + box.height / 2), heights: [refresh.height, empty.height], gap: panel.top - Math.max(refresh.bottom, empty.bottom), countHeight: count.height };
+    return { centers: [title, refresh, empty].map((box) => box.y + box.height / 2), heights: { refresh: refresh.height, empty: empty.height }, gap: panel.top - Math.max(refresh.bottom, empty.bottom), countHeight: count.height };
   });
   expect(Math.abs(geometry.centers[0]! - geometry.centers[1]!)).toBeLessThanOrEqual(2);
   expect(Math.abs(geometry.centers[0]! - geometry.centers[2]!)).toBeLessThanOrEqual(2);
-  expect(geometry.heights.every((height) => Math.abs(height - 32) <= 1)).toBe(true);
+  expect(Math.abs(geometry.heights.refresh - 32)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.heights.empty - 36)).toBeLessThanOrEqual(1);
   expect(geometry.gap).toBeGreaterThanOrEqual(12);
   if (process.env.ROUND5_CAPTURE === "1") {
     await expect.poll(() => page.evaluate(() => document.getAnimations().every((a) => a.playState === "finished" || a.playState === "idle"))).toBe(true);
