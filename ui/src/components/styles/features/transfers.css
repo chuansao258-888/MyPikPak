@@ -22,11 +22,35 @@
 .mp-transfers-filter-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   min-height: 60px;
 }
 .mp-transfers-filter-row .mp-filter-chips { margin: 0; }
+
+/* TRF-UI-03: per-row speed hugs the right end of its status line. */
+.mp-task-speed {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* TRF-UI-03: the current queue's aggregate speed, right after the filter chips.
+   Quiet read-out, not a control: no border, no background, not focusable. */
+.mp-transfer-total-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mp-transfer-total-speed-icon { color: var(--color-accent-text); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
 .mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
 .mp-task-list { overflow: hidden; border-radius: 14px; }

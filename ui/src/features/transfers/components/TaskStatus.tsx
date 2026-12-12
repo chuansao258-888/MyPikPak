@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon, ProgressBar } from "../../../components";
 import { formatListTime } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
+import { formatBytes } from "../state/format";
 import { isActiveState } from "../state/types";
 import type { TransferTask } from "../state/types";
 
@@ -42,11 +43,16 @@ export function TaskStatus({ task, now }: { task: TransferTask; now: () => Date 
   const percent = fraction === null ? null : Math.floor(fraction * 100);
   const stateLabel = task.queueKind === "upload" && task.state === "running"
     ? zhCN.uploads.running : zhCN.transfers.state[task.state];
+  // TRF-UI-03: a running task's own speed; other states never show one.
+  const speed = task.state === "running" ? task.speedBytesPerSec : null;
   return (
     <span className="mp-task-status">
       <span className="mp-task-status-text">
         {stateLabel}
         {percent !== null && task.state !== "queued" ? ` ${percent}%` : ""}
+        {speed !== null && speed > 0 ? (
+          <span className="mp-task-speed">{`${formatBytes(speed)}/s`}</span>
+        ) : null}
       </span>
       <ProgressBar
         value={task.state === "queued" ? null : fraction}

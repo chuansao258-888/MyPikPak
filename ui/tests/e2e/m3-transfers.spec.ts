@@ -48,6 +48,36 @@ for (const width of [1440, 980]) {
   });
 }
 
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 980, height: 720 }]) {
+  test(`trf_ui_03_total_speed_next_to_filters at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?scenario=ui-active-transfers&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: /传输/ }).click();
+    await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible();
+    // ui-active-transfers seeds a running task, so the total sits right after the chips.
+    const total = page.locator(".mp-transfer-total-speed");
+    await expect(total).toBeVisible();
+    const chip = page.getByRole("button", { name: "已完成", exact: true });
+    await expect(chip).toBeVisible();
+    const chipBox = await chip.boundingBox();
+    const totalBox = await total.boundingBox();
+    expect(chipBox).not.toBeNull();
+    expect(totalBox).not.toBeNull();
+    expect(totalBox!.x - (chipBox!.x + chipBox!.width)).toBeGreaterThanOrEqual(0);
+    expect(totalBox!.x - (chipBox!.x + chipBox!.width)).toBeLessThanOrEqual(16);
+    expect(Math.abs((totalBox!.y + totalBox!.height / 2) - (chipBox!.y + chipBox!.height / 2)))
+      .toBeLessThanOrEqual(2);
+    const style = await total.evaluate((node) => {
+      const cs = getComputedStyle(node);
+      return { borderStyle: cs.borderTopStyle, borderWidth: cs.borderTopWidth, background: cs.backgroundColor };
+    });
+    expect(style.borderStyle).toBe("none");
+    expect(style.borderWidth).toBe("0px");
+    expect(style.background).toBe("rgba(0, 0, 0, 0)");
+  });
+}
+
 // E2E-BASE K04/K05 ruling: enqueue stays on the current page until 查看.
 async function openEnqueuedDownload(page: Page) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
