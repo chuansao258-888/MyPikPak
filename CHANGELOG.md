@@ -6,6 +6,22 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.11.0-beta.1] - 2026-12-14
+
+### Added
+
+- **Library (影库) with local-index work discovery.** Pick cloud folders as library roots from the Library header, empty state, or the Files folder menu. Works are discovered immediately from SQLite without scanning the network, and keep their metadata when moved or renamed inside a root.
+- **Metadata scraping and Kodi NFO write-back.** Scrape metadata from the official DMM/FANZA GraphQL source (with JavDB as a text-only fallback), fetch unwatermarked official landscape covers (`fanart.jpg`) and actor avatars (`.actors/`), preview additive-only changes in an in-page panel, and write `movie.nfo` and `fanart.jpg` back to each work's cloud folder. Replaced files move to Trash and are never permanently deleted; interrupted writes resume from the step where they stopped. Existing `movie.nfo` files import automatically.
+- **Entity views and multi-dimension filtering.** Browse **Works**, **Actors**, **Series**, **Studios**, **Tags**, and **Lists** (manual collections) in one Library page. Filter by multiple actors and tags (AND) with live counts, open entity pages with stackable filters, and jump from any clickable metadata field on a work page.
+- **Tag editing everywhere.** Add or remove tags inline on a work page (with two-row collapse, autocomplete, and optimistic rollback), batch-edit tags across selected works with coverage counts, and rename, merge, or delete tags globally; user-removed tags stay removed on later scrapes.
+
+### Changed
+
+- **Sidebar entry renamed to Library (影库).** Manual collections now live in the **Lists (片单)** segment inside Library while keeping all existing collection features.
+- **Two-column work page layout.** On windows wider than 760 px, the cover sits on the left with metadata and actions on the right, and episodes sit full-width below so the first screen shows cover, metadata, and videos together.
+- **Poster card states and import dialog polish.** Hover deepens the shadow without a border ring; selected and keyboard-focused cards use an inset ring that is never clipped; empty states centre vertically; the shared import dialog drops the redundant column header and location label.
+- **README updated** for Library, with fresh screenshots showing the complete sidebar.
+
 ## [0.10.0] - 2026-12-13
 
 ### Added
