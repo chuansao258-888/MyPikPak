@@ -19,6 +19,8 @@ mod drive;
 mod drive_write;
 #[path = "ipc_permissions/duplicates.rs"]
 mod duplicates;
+#[path = "ipc_permissions/library.rs"]
+mod library;
 #[path = "ipc_permissions/m7a.rs"]
 mod m7a;
 #[path = "ipc_permissions/net_page_snapshots.rs"]

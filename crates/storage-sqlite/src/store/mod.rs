@@ -21,6 +21,7 @@ mod display_modes;
 mod duplicates;
 mod facet_snapshots;
 mod ledger;
+mod library;
 mod local_pins;
 mod page_snapshots;
 mod preferences;

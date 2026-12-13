@@ -76,6 +76,7 @@ pub struct AppState {
     pub drive: Arc<DriveService>,
     pub pins: Option<Arc<mypikpak_core::drive::LocalPinService>>,
     pub collections: Option<Arc<mypikpak_core::collections::CollectionService>>,
+    pub library: Option<Arc<mypikpak_core::library::LibraryService>>,
     pub display_store: Arc<dyn FolderDisplayStore>,
     pub trash: TrashService,
     pub share: Arc<ShareService>,

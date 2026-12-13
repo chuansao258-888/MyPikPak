@@ -1,0 +1,276 @@
+use mypikpak_core::library::LibraryStore;
+use mypikpak_domain::library::{FacetFilter, WorkSort};
+use mypikpak_storage_sqlite::SqliteTransferStore;
+use rusqlite::{Connection, params};
+
+fn fixture() -> (tempfile::TempDir, SqliteTransferStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("library.sqlite3")).unwrap();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    for (id, root, code, at) in [
+        ("w1", "r", "A-1", 10_i64),
+        ("w2", "r", "A-2", 10),
+        ("w3", "r", "B-1", 5),
+    ] {
+        c.execute("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a',?1,?2,'scraped',1,?3,?4,1)",params![id,root,code,at]).unwrap();
+    }
+    for (id, kind, name) in [
+        (1, "actor", "Actor A"),
+        (2, "actor", "Actor B"),
+        (3, "series", "Series X"),
+        (4, "series", "Series Y"),
+        (5, "studio", "Studio"),
+        (6, "label", "Label"),
+    ] {
+        c.execute("INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name) VALUES(?1,'a',?2,?3,lower(?3))",params![id,kind,name]).unwrap();
+    }
+    for (w, e, k, o) in [
+        ("w1", 1, "actor", 0),
+        ("w1", 2, "actor", 1),
+        ("w2", 1, "actor", 0),
+        ("w3", 2, "actor", 0),
+        ("w1", 3, "series", 0),
+        ("w2", 3, "series", 0),
+        ("w3", 4, "series", 0),
+        ("w1", 5, "studio", 0),
+        ("w2", 5, "studio", 0),
+        ("w1", 6, "label", 0),
+        ("w3", 6, "label", 0),
+    ] {
+        c.execute("INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES('a',?1,?2,?3,?4)",params![w,e,k,o]).unwrap();
+    }
+    (dir, store)
+}
+
+fn perf_work_fixture(count: usize) -> (tempfile::TempDir, SqliteTransferStore) {
+    let (dir, store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    let tx = c.unchecked_transaction().unwrap();
+    tx.execute("DELETE FROM library_work_entities", []).unwrap();
+    tx.execute("DELETE FROM library_works", []).unwrap();
+    {
+        let mut work = tx.prepare("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a',?1,'r','scraped',1,?2,?3,1)").unwrap();
+        let mut relation = tx.prepare("INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES('a',?1,1,'actor',0)").unwrap();
+        for i in 0..count {
+            let id = format!("perf-{i:05}");
+            work.execute(params![id, format!("ABP-{i:05}"), i as i64])
+                .unwrap();
+            relation.execute([id]).unwrap();
+        }
+    }
+    tx.commit().unwrap();
+    c.execute_batch("ANALYZE").unwrap();
+    (dir, store)
+}
+
+fn timed_best_of_five(mut operation: impl FnMut()) -> std::time::Duration {
+    (0..5)
+        .map(|_| {
+            let start = std::time::Instant::now();
+            operation();
+            start.elapsed()
+        })
+        .min()
+        .unwrap()
+}
+
+#[test]
+fn lib_b05_and_across_and_within() {
+    let (_dir, store) = fixture();
+    let filter = FacetFilter {
+        actor_ids: vec![1, 2],
+        series_id: Some(3),
+        ..Default::default()
+    };
+    let page = LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
+    assert_eq!(
+        page.0
+            .iter()
+            .map(|w| w.folder_id.as_str())
+            .collect::<Vec<_>>(),
+        ["w1", "w2"]
+    );
+}
+
+#[test]
+fn lib_b05_single_valued_dims() {
+    let (_dir, store) = fixture();
+    let filter = FacetFilter {
+        series_id: Some(3),
+        ..Default::default()
+    };
+    let page = LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
+    assert_eq!(page.0.len(), 2);
+}
+
+#[test]
+fn lib_b05_counts_under_other_filters() {
+    let (_dir, store) = fixture();
+    let filter = FacetFilter {
+        series_id: Some(3),
+        ..Default::default()
+    };
+    let actors = LibraryStore::facets(&store, "a", &filter, "actor", None, 20).unwrap();
+    assert_eq!(actors.iter().find(|v| v.entity_id == 1).unwrap().count, 2);
+    assert_eq!(actors.iter().find(|v| v.entity_id == 2).unwrap().count, 1);
+}
+
+#[test]
+fn lib_b05_sort_ties() {
+    let (_dir, store) = fixture();
+    let page = LibraryStore::works_page(
+        &store,
+        "a",
+        &FacetFilter::default(),
+        WorkSort::Added,
+        None,
+        20,
+    )
+    .unwrap();
+    assert_eq!(
+        page.0
+            .iter()
+            .take(2)
+            .map(|w| w.folder_id.as_str())
+            .collect::<Vec<_>>(),
+        ["w1", "w2"]
+    );
+}
+
+#[test]
+fn lib_b15_query_plans_match() {
+    let (dir, _store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    for i in 0..2_000 {
+        c.execute("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a',?1,'r','scraped',1,?2,?3,1)",params![format!("bulk-{i:05}"),format!("A-{i}"),i]).unwrap();
+    }
+    c.execute_batch("ANALYZE").unwrap();
+    let plan = |sql: &str| {
+        let mut q = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        q.query_map([], |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    };
+    let home = plan(
+        "SELECT discovered_at,folder_id FROM library_works WHERE account_scope='a' AND visible=1 ORDER BY discovered_at DESC,folder_id LIMIT 20",
+    );
+    assert!(home.contains("idx_library_works_added"), "{home}");
+    let and = plan(
+        "WITH hit AS (SELECT folder_id FROM library_work_entities INDEXED BY idx_library_we_entity WHERE account_scope='a' AND entity_id IN (1,2) GROUP BY folder_id HAVING COUNT(*)=2) SELECT w.folder_id FROM hit CROSS JOIN library_works w WHERE w.account_scope='a' AND w.folder_id=hit.folder_id ORDER BY w.folder_id",
+    );
+    assert!(and.contains("idx_library_we_entity"), "{and}");
+    assert!(and.contains("PRIMARY KEY"), "{and}");
+    let candidate = plan(
+        "WITH hit AS (SELECT folder_id FROM library_work_entities INDEXED BY idx_library_we_entity WHERE account_scope='a' AND entity_id IN (1,2) GROUP BY folder_id HAVING COUNT(*)=2) SELECT we.entity_id FROM hit CROSS JOIN library_work_entities we ON we.account_scope='a' AND we.folder_id=hit.folder_id WHERE +we.kind='actor'",
+    );
+    assert!(candidate.contains("PRIMARY KEY"), "{candidate}");
+    let facet = plan(
+        "SELECT entity_id FROM library_work_entities WHERE account_scope='a' AND kind='actor' GROUP BY entity_id",
+    );
+    assert!(facet.contains("idx_library_we_kind"), "{facet}");
+}
+
+#[test]
+#[ignore = "scale perf test; run explicitly on the perf lane"]
+fn lib_b02_sync_20k_works_on_1m_index_under_2s() {
+    let (dir, store) = fixture();
+    let c = Connection::open(dir.path().join("library.sqlite3")).unwrap();
+    let tx = c.unchecked_transaction().unwrap();
+    tx.execute("INSERT INTO library_roots(account_scope,root_id,content_kind,added_at) VALUES('a','root','jav',1)", []).unwrap();
+    tx.execute("INSERT INTO search_index_generations(account_scope,generation,state,started_at) VALUES('a',1,'active',1)", []).unwrap();
+    tx.execute("INSERT INTO search_folder_coverage(account_scope,generation,parent_id,complete) VALUES('a',1,'root',1)", []).unwrap();
+    {
+        let mut entry = tx.prepare("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,?1,?2,?3,lower(?3),?4,?5)").unwrap();
+        let mut coverage = tx.prepare("INSERT INTO search_folder_coverage(account_scope,generation,parent_id,complete) VALUES('a',1,?1,1)").unwrap();
+        entry
+            .execute(params![
+                "root",
+                Option::<String>::None,
+                "Root",
+                "folder",
+                "folder"
+            ])
+            .unwrap();
+        for i in 0..20_000 {
+            let folder = format!("work-{i:05}");
+            entry
+                .execute(params![
+                    folder,
+                    "root",
+                    format!("ABP-{i:05}"),
+                    "folder",
+                    "folder"
+                ])
+                .unwrap();
+            coverage.execute([&folder]).unwrap();
+            entry
+                .execute(params![
+                    format!("{folder}-video"),
+                    &folder,
+                    format!("ABP-{i:05}.mp4"),
+                    "file",
+                    "video"
+                ])
+                .unwrap();
+        }
+        for i in 0..959_999 {
+            entry
+                .execute(params![
+                    format!("noise-{i:06}"),
+                    "outside",
+                    format!("document-{i:06}.txt"),
+                    "file",
+                    "doc"
+                ])
+                .unwrap();
+        }
+    }
+    tx.commit().unwrap();
+    c.execute_batch("ANALYZE").unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(LibraryStore::sync_now(&store, "a").unwrap().0, 20_000);
+    assert!(start.elapsed().as_secs_f64() < 2.0);
+}
+#[test]
+#[ignore = "scale perf test; run explicitly on the perf lane"]
+fn lib_b15_home_first_page_under_300ms_20k() {
+    let (_dir, store) = perf_work_fixture(20_000);
+    let best = timed_best_of_five(|| {
+        let page = LibraryStore::works_page(
+            &store,
+            "a",
+            &FacetFilter::default(),
+            WorkSort::Added,
+            None,
+            20,
+        )
+        .unwrap();
+        assert_eq!(page.0.len(), 20);
+        assert_eq!(page.2, 20_000);
+    });
+    assert!(
+        best.as_millis() < 240,
+        "best-of-five {best:?}; budget 300ms with 20% headroom"
+    );
+}
+#[test]
+#[ignore = "scale perf test; run explicitly on the perf lane"]
+fn lib_b15_filter_under_150ms() {
+    let (_dir, store) = perf_work_fixture(20_000);
+    let filter = FacetFilter {
+        actor_ids: vec![1],
+        ..Default::default()
+    };
+    let best = timed_best_of_five(|| {
+        let page =
+            LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
+        assert_eq!(page.0.len(), 20);
+        assert_eq!(page.2, 20_000);
+    });
+    assert!(
+        best.as_millis() < 120,
+        "best-of-five {best:?}; budget 150ms with 20% headroom"
+    );
+}

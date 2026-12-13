@@ -81,6 +81,7 @@ const VALID_SCENARIOS: PreviewScenarioId[] = [
   "drive-events",
   "col-r10",
   "col3-cinema",
+  "library",
   "showcase",
   "duplicates",
   ...VIEWER_SCENARIOS,
@@ -433,6 +434,7 @@ export function PreviewHost() {
         drivePort={ports.drivePort}
         collectionsPort={ports.collectionsPort}
         collectionWorksPort={ports.collectionWorksPort}
+        libraryPort={ports.libraryPort}
         duplicatesPort={ports.duplicatesPort}
         transferPort={ports.transferPort}
         uploadPort={ports.uploadPort}

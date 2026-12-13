@@ -104,6 +104,9 @@ impl SearchService {
                         false
                     } else {
                         self.invalidate_cache_bytes(&build.account);
+                        if let Some(observer) = &self.index_change_observer {
+                            observer.generation_activated(&build.account);
+                        }
                         true
                     }
                 }

@@ -8,6 +8,7 @@ export function areWorkspacePagesPropsEqual(prev: WorkspacePagesProps, next: Wor
     || prev.isRestoring !== next.isRestoring
     || prev.now !== next.now
     || prev.collectionsPort !== next.collectionsPort
+    || prev.libraryPort !== next.libraryPort
     || prev.collectionMemberships.badges !== next.collectionMemberships.badges
     || prev.collectionMemberships.onVisibleEntriesChange !== next.collectionMemberships.onVisibleEntriesChange
     || prev.collectionQuickAdd.recent !== next.collectionQuickAdd.recent

@@ -18,8 +18,8 @@ use super::{
     drive_changes::DriveChangeSubscriber,
     incremental::changes_since::L3AccountState,
     ports::{
-        GenerationState, IndexedEntry, SearchClock, SearchIndexSource, SearchIndexStore,
-        SearchRemote,
+        GenerationState, IndexChangeObserver, IndexedEntry, SearchClock, SearchIndexSource,
+        SearchIndexStore, SearchRemote,
     },
     query::assemble_state,
 };
@@ -114,6 +114,7 @@ pub struct SearchService {
     /// BRW-B19b: optional diagnostics sink (same shape as `ThumbnailService`'s
     /// DIAG-2 sink). Core has no logger; the host wires this to its log.
     pub(super) diag: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    pub(super) index_change_observer: Option<Arc<dyn IndexChangeObserver>>,
 }
 
 impl SearchService {
@@ -141,6 +142,7 @@ impl SearchService {
             cache_bytes_debounce_ms: std::sync::atomic::AtomicU64::new(2_000),
             cache_bytes_wake: tokio::sync::Notify::new(),
             diag: None,
+            index_change_observer: None,
         }
     }
 
@@ -148,6 +150,11 @@ impl SearchService {
     /// lines). Without it nothing is measured or emitted.
     pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self {
         self.diag = Some(sink);
+        self
+    }
+
+    pub fn with_index_change_observer(mut self, observer: Arc<dyn IndexChangeObserver>) -> Self {
+        self.index_change_observer = Some(observer);
         self
     }
 

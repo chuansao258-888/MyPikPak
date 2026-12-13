@@ -13,6 +13,7 @@ import type { useTransferHub } from "../hooks/useTransferHub";
 import type { useUploadFlow } from "../hooks/useUploadFlow";
 import type { AppRoute } from "../routes";
 import type { CollectionsPort } from "../../domain/collections";
+import type { LibraryPort } from "../../domain/library";
 import type { CollectionWorksPort } from "../../domain/collectionWorks";
 import type { BatchRenameController, BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { DuplicateScope, DuplicatesPort } from "../../domain/duplicates";
@@ -21,6 +22,7 @@ import type { useCollectionQuickAdd } from "../hooks/useCollectionQuickAdd";
 
 export interface WorkspacePagesProps {
   collectionsPort?: CollectionsPort;
+  libraryPort?: LibraryPort;
   /** FE-P2-03: the single App-owned membership/quick-add state shared with search. */
   collectionMemberships: ReturnType<typeof useCollectionMemberships>;
   collectionQuickAdd: ReturnType<typeof useCollectionQuickAdd>;

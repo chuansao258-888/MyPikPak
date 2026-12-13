@@ -15,7 +15,7 @@ export function useAppSidebarNavigation({
   showTrash,
   canListShares,
   hasHistory,
-  hasCollections,
+  hasLibrary,
   hasPins,
   onTransfers,
   onTrash,
@@ -31,7 +31,7 @@ export function useAppSidebarNavigation({
   showTrash: boolean;
   canListShares: boolean;
   hasHistory: boolean;
-  hasCollections: boolean;
+  hasLibrary: boolean;
   hasPins: boolean;
   onTransfers: () => void;
   onTrash: () => void;
@@ -44,7 +44,7 @@ export function useAppSidebarNavigation({
     showTrash,
     canListShares,
     hasHistory,
-    hasCollections,
+    hasLibrary,
     hasPins,
     onFiles: () => { clearSearchForSidebarNavigation(); setFilesSearchOrigin(null); filesNav.handleFilesNav(); },
     onTransfers: () => { clearSearchForSidebarNavigation(); setFilesSearchOrigin(null); onTransfers(); },

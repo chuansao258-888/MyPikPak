@@ -62,6 +62,7 @@ pub struct HostServices {
     pub display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>,
     pub pin_store: Option<Arc<dyn mypikpak_core::drive::LocalPinStore>>,
     pub collection_store: Option<Arc<dyn mypikpak_core::collections::CollectionStore>>,
+    pub library_store: Option<Arc<dyn mypikpak_core::library::LibraryStore>>,
     pub settings: SettingsAssembly,
     pub wallpaper_store: Option<Arc<WindowsWallpaperStore>>,
     pub subtitle_choice_store: Option<Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>>,
@@ -87,6 +88,7 @@ pub(super) type PersistedStores = (
     Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
     Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
     Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
+    Arc<dyn mypikpak_core::library::LibraryStore>,
 );
 
 pub fn data_dir<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<PathBuf> {
@@ -144,26 +146,27 @@ pub fn production_host_services<R: Runtime>(
         ));
         let pref_store = stored
             .as_ref()
-            .map(|(_, _, _, prefs, _, _, _, _, _, _, _)| prefs.clone())
+            .map(|(_, _, _, prefs, _, _, _, _, _, _, _, _)| prefs.clone())
             .unwrap_or_else(|| Arc::new(UnavailablePreferenceStore));
         let subtitle_choice_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, _, _, store, _)| store.clone());
+            .map(|(_, _, _, _, _, _, _, _, _, store, _, _)| store.clone());
         let thumbnail_link_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, _, _, _, links)| links.clone());
+            .map(|(_, _, _, _, _, _, _, _, _, _, links, _)| links.clone());
         let display_store = stored
             .as_ref()
-            .map(|(_, _, _, _, display, _, _, _, _, _, _)| display.clone());
+            .map(|(_, _, _, _, display, _, _, _, _, _, _, _)| display.clone());
         let pin_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, pins, _, _, _, _, _)| pins.clone());
+            .map(|(_, _, _, _, _, pins, _, _, _, _, _, _)| pins.clone());
         let collection_store = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, collections, _, _, _, _)| collections.clone());
+            .map(|(_, _, _, _, _, _, collections, _, _, _, _, _)| collections.clone());
+        let library_store = stored.as_ref().map(|stores| stores.11.clone());
         let page_snapshots = stored
             .as_ref()
-            .map(|(_, _, _, _, _, _, _, snapshots, _, _, _)| snapshots.clone());
+            .map(|(_, _, _, _, _, _, _, snapshots, _, _, _, _)| snapshots.clone());
         let upload_handle = handle.clone();
         let upload_picker: UploadPicker = Arc::new(move |folder| {
             let handle = upload_handle.clone();
@@ -181,10 +184,10 @@ pub fn production_host_services<R: Runtime>(
             clock,
             transfer_store: stored
                 .as_ref()
-                .map(|(store, _, _, _, _, _, _, _, _, _, _)| store.clone()),
+                .map(|(store, _, _, _, _, _, _, _, _, _, _, _)| store.clone()),
             ledger: stored
                 .as_ref()
-                .map(|(_, ledger, _, _, _, _, _, _, _, _, _)| ledger.clone()),
+                .map(|(_, ledger, _, _, _, _, _, _, _, _, _, _)| ledger.clone()),
             transfer_fs: Arc::new(WindowsTransferFs::new(
                 data_dir.join(STAGING_DIR),
                 Arc::new(ShellRevealer),
@@ -193,14 +196,15 @@ pub fn production_host_services<R: Runtime>(
             upload_picker: Some(upload_picker),
             search_store: stored
                 .as_ref()
-                .map(|(_, _, search, _, _, _, _, _, _, _, _)| search.clone()),
+                .map(|(_, _, search, _, _, _, _, _, _, _, _, _)| search.clone()),
             duplicates_store: stored
                 .as_ref()
-                .map(|(_, _, _, _, _, _, _, _, duplicates, _, _)| duplicates.clone()),
+                .map(|(_, _, _, _, _, _, _, _, duplicates, _, _, _)| duplicates.clone()),
             page_snapshots,
             display_store,
             pin_store,
             collection_store,
+            library_store,
             settings: SettingsAssembly {
                 store: pref_store,
                 secrets: Some(Arc::new(WindowsSecretStore::new())),
@@ -245,6 +249,7 @@ pub fn production_host_services<R: Runtime>(
             display_store: None,
             pin_store: None,
             collection_store: None,
+            library_store: None,
             settings: SettingsAssembly {
                 store: Arc::new(UnavailablePreferenceStore),
                 secrets: None,
@@ -326,6 +331,7 @@ pub fn production_state<R: Runtime>(
                 display_store: host.display_store,
                 pin_store: host.pin_store,
                 collection_store: host.collection_store,
+                library_store: host.library_store,
                 thumbnail_remote: None,
                 thumbnail_link_store: None,
                 thumbnail_data_dir: host.data_dir,
@@ -538,7 +544,8 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
                 store.clone() as Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>,
                 store.clone() as Arc<dyn mypikpak_core::duplicates::DuplicatesStore>,
                 store.clone() as Arc<dyn mypikpak_core::playback::ports::SubtitleChoiceStore>,
-                store as Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
+                store.clone() as Arc<dyn mypikpak_core::thumbnails::ThumbnailLinkStore>,
+                store as Arc<dyn mypikpak_core::library::LibraryStore>,
             ))
         }
         Err(error) => {

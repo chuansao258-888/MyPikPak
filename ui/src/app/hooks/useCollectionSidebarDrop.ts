@@ -5,7 +5,7 @@ type DragPayload = { kind: "entries"; entryIds: string[] };
 
 export function useCollectionSidebarDrop(onOpenPicker?: (entryIds: string[]) => void) {
   useEffect(() => {
-    const target = document.querySelector<HTMLButtonElement>('.mp-nav-item[aria-label="合集"]');
+    const target = document.querySelector<HTMLButtonElement>('.mp-nav-item[aria-label="影库"]');
     if (!target || !onOpenPicker) return;
     const isCollectionDrag = (event: DragEvent) => event.dataTransfer?.types.includes(MIME) ?? false;
     const clearHighlight = () => { delete target.dataset.collectionsDrop; target.style.removeProperty("outline"); target.style.removeProperty("outline-offset"); target.style.removeProperty("background-color"); };

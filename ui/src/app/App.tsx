@@ -52,7 +52,7 @@ export function App({
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
   canListDrive = true, canListTrash = false,
   windowClosePort, settingsPort, accountPort, tarNameManagedByServer = false, historyPort, workspacePlayback, onPlayHistoryEntry,
-  clipboardPort, collectionsPort, collectionWorksPort, duplicatesPort,
+  clipboardPort, collectionsPort, collectionWorksPort, libraryPort, duplicatesPort,
 }: AppProps) {
   const [activePage, setActivePage] = useState<AppRoute>("files");
   const [shareRequest, setShareRequest] = useState<{ sessionId: string; entries: DriveEntry[]; origin: HTMLElement | null } | null>(null);
@@ -274,7 +274,7 @@ export function App({
     showTrash: canListTrash && Boolean(trashPort),
     canListShares: Boolean(sharePort?.list),
     hasHistory: Boolean(historyPort),
-    hasCollections: Boolean(collectionsPort),
+    hasLibrary: Boolean(libraryPort),
     hasPins: Boolean(drivePort.listPins) && (localPins.pins.length > 0 || activePage === "pinned"),
     onTransfers: transfers.handleTransfersNav,
     onTrash: appActions.handleTrashNav,
@@ -314,7 +314,7 @@ export function App({
           logoutPending={logoutGuard.logoutPending} accountLabel={session.accountLabel}
           onLogout={(origin) => logoutGuard.requestLogout(origin)} />
       </>}
-      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history", "collections", "duplicates"].includes(activePage)
+      transitionKey={["transfers", "trash", "shares", "cloud", "archive", "recent", "starred", "pinned", "search", "external", "history", "library", "duplicates"].includes(activePage)
         ? `${session.sessionId}:${activePage}` : transitionKey}
       transitionDirection={transitionDirection}
     >
@@ -397,6 +397,7 @@ export function App({
         {upload.uploadError && !upload.draft ? <InlineNotice tone="error" message={resolveMessage(upload.uploadError.messageKey)} /> : null}
         <WorkspacePages
           collectionsPort={collectionsPort}
+          libraryPort={libraryPort}
           collectionMemberships={collectionMemberships}
           collectionQuickAdd={collectionQuickAdd}
           collectionWorksPort={collectionWorksPort}

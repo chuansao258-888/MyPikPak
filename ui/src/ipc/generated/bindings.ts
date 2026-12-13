@@ -47,6 +47,14 @@ export const commands = {
 	 *  (> 32 MiB) or undecodable originals fall back to SIZE_LARGE in core.
 	 */
 	collectionWorkCoverImage: (input: CollectionWorkCoverImageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("collection_work_cover_image", { input }, options),
+	libraryRootsList: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryRootDto[]>("library_roots_list", { input }, options),
+	libraryRootsImport: (input: LibraryRootsImportInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryRootsImportDto>("library_roots_import", { input }, options),
+	libraryRootRemove: (input: LibraryRootRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_root_remove", { input }, options),
+	libraryRootsContains: (input: LibraryRootsContainsInput, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("library_roots_contains", { input }, options),
+	libraryWorksPage: (input: LibraryWorksPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorksPageDto_Serialize>("library_works_page", { input }, options),
+	libraryFacets: (input: LibraryFacetsInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryFacetValueDto_Serialize[]>("library_facets", { input }, options),
+	librarySyncNow: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<[number, number]>("library_sync_now", { input }, options),
+	librarySetManualCode: (input: LibrarySetManualCodeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_set_manual_code", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
 	driveSetStarred: (input: DriveSetStarredInputDto, options?: InvokeOptions) => __TAURI_INVOKE<BatchResultsDto_Serialize>("drive_set_starred", { input }, options),
@@ -1697,6 +1705,162 @@ export type IpcError_Serialize = {
 	messageKey: string,
 	retry: RetryPolicy,
 	operationId?: string,
+};
+
+export type LibraryFacetFilterDto = LibraryFacetFilterDto_Serialize | LibraryFacetFilterDto_Deserialize;
+
+export type LibraryFacetFilterDto_Deserialize = {
+	actorIds: number[],
+	seriesId?: number | null,
+	studioId?: number | null,
+	labelIds: number[],
+	state?: string | null,
+};
+
+export type LibraryFacetFilterDto_Serialize = {
+	actorIds: number[],
+	seriesId: number | null,
+	studioId: number | null,
+	labelIds: number[],
+	state: string | null,
+};
+
+export type LibraryFacetValueDto = LibraryFacetValueDto_Serialize | LibraryFacetValueDto_Deserialize;
+
+export type LibraryFacetValueDto_Deserialize = {
+	entityId: number,
+	name: string,
+	count: number,
+	avatarEntryId?: string | null,
+};
+
+export type LibraryFacetValueDto_Serialize = {
+	entityId: number,
+	name: string,
+	count: number,
+	avatarEntryId: string | null,
+};
+
+export type LibraryFacetsInput = LibraryFacetsInput_Serialize | LibraryFacetsInput_Deserialize;
+
+export type LibraryFacetsInput_Deserialize = {
+	expectedSessionId: string,
+	filter: LibraryFacetFilterDto_Deserialize,
+	kind: string,
+	query?: string | null,
+	limit: number,
+};
+
+export type LibraryFacetsInput_Serialize = {
+	expectedSessionId: string,
+	filter: LibraryFacetFilterDto_Serialize,
+	kind: string,
+	query: string | null,
+	limit: number,
+};
+
+export type LibraryRootDto = {
+	rootId: string,
+	contentKind: string,
+	addedAtMs: number,
+};
+
+export type LibraryRootRemoveInput = {
+	expectedSessionId: string,
+	rootId: string,
+};
+
+export type LibraryRootsContainsInput = {
+	expectedSessionId: string,
+	entryIds: string[],
+};
+
+export type LibraryRootsImportDto = {
+	added: number,
+	merged: number,
+	alreadyIn: number,
+};
+
+export type LibraryRootsImportInput = {
+	expectedSessionId: string,
+	folderIds: string[],
+	contentKind: string,
+};
+
+export type LibrarySessionInput = {
+	expectedSessionId: string,
+};
+
+export type LibrarySetManualCodeInput = LibrarySetManualCodeInput_Serialize | LibrarySetManualCodeInput_Deserialize;
+
+export type LibrarySetManualCodeInput_Deserialize = {
+	expectedSessionId: string,
+	folderId: string,
+	code?: string | null,
+};
+
+export type LibrarySetManualCodeInput_Serialize = {
+	expectedSessionId: string,
+	folderId: string,
+	code: string | null,
+};
+
+export type LibraryWorkDto = LibraryWorkDto_Serialize | LibraryWorkDto_Deserialize;
+
+export type LibraryWorkDto_Deserialize = {
+	folderId: string,
+	rootId: string,
+	state: string,
+	visible: boolean,
+	code?: string | null,
+	manualCode?: string | null,
+	title?: string | null,
+	releaseDate?: string | null,
+	discoveredAtMs: number,
+};
+
+export type LibraryWorkDto_Serialize = {
+	folderId: string,
+	rootId: string,
+	state: string,
+	visible: boolean,
+	code: string | null,
+	manualCode: string | null,
+	title: string | null,
+	releaseDate: string | null,
+	discoveredAtMs: number,
+};
+
+export type LibraryWorksPageDto = LibraryWorksPageDto_Serialize | LibraryWorksPageDto_Deserialize;
+
+export type LibraryWorksPageDto_Deserialize = {
+	works: LibraryWorkDto_Deserialize[],
+	nextCursor?: string | null,
+	total: number,
+};
+
+export type LibraryWorksPageDto_Serialize = {
+	works: LibraryWorkDto_Serialize[],
+	nextCursor: string | null,
+	total: number,
+};
+
+export type LibraryWorksPageInput = LibraryWorksPageInput_Serialize | LibraryWorksPageInput_Deserialize;
+
+export type LibraryWorksPageInput_Deserialize = {
+	expectedSessionId: string,
+	filter: LibraryFacetFilterDto_Deserialize,
+	sort: string,
+	cursor?: string | null,
+	limit: number,
+};
+
+export type LibraryWorksPageInput_Serialize = {
+	expectedSessionId: string,
+	filter: LibraryFacetFilterDto_Serialize,
+	sort: string,
+	cursor: string | null,
+	limit: number,
 };
 
 export type LineCheckDto = LineCheckDto_Serialize | LineCheckDto_Deserialize;

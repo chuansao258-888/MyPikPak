@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { DriveEntry } from "../../../../domain/drive";
-import { DriveMenu } from "../../../../components/DriveMenu";
-import { Icon } from "../../../../components/Icon";
+import type { DriveEntry } from "./types";
+import { DriveMenu } from "../DriveMenu";
+import { Icon } from "../Icon";
 interface Props { stills: DriveEntry[]; coverId: string | null; thumbnails: ReadonlyMap<string, string>; onOpen: (entry: DriveEntry) => void; onReveal?: (entry: DriveEntry) => void; onSetCover: (entry: DriveEntry) => void }
 export function WorkStills({ stills, coverId, thumbnails, onOpen, onReveal = () => {}, onSetCover }: Props) {
   const [menu, setMenu] = useState<{ entry: DriveEntry; anchor: HTMLElement; x: number; y: number } | null>(null);

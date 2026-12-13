@@ -108,6 +108,9 @@ impl SearchService {
             if !has_active {
                 let l2 = state.l2_entries.entry(account.clone()).or_default();
                 apply_l2_patches(l2, &patches);
+                if let Some(observer) = &self.index_change_observer {
+                    observer.patches_applied(account, &affected_parents(&patches));
+                }
             }
         }
         let outcome = if let Some(store) = self.store.as_ref() {
@@ -119,6 +122,12 @@ impl SearchService {
             self.invalidate_mutation(account);
         }
         let outcome = outcome?;
+        if outcome.applied
+            && !patches.is_empty()
+            && let Some(observer) = &self.index_change_observer
+        {
+            observer.patches_applied(account, &affected_parents(&patches));
+        }
         if deferred {
             return Ok((outcome, change.filter(|_| outcome.applied)));
         }
@@ -638,6 +647,31 @@ impl SearchService {
         ));
         Ok(())
     }
+}
+
+fn affected_parents(patches: &[IndexPatch]) -> Vec<String> {
+    let mut parents = Vec::new();
+    for patch in patches {
+        match patch {
+            IndexPatch::Upsert(entry) => parents.extend(entry.parent_id.iter().cloned()),
+            IndexPatch::Move {
+                entry_id,
+                parent_id,
+                ..
+            } => {
+                parents.push(entry_id.clone());
+                parents.extend(parent_id.iter().cloned());
+            }
+            IndexPatch::ReconcileParent { parent_id, .. } => {
+                parents.extend(parent_id.iter().cloned())
+            }
+            IndexPatch::Delete(entry_id) => parents.push(entry_id.clone()),
+            _ => {}
+        }
+    }
+    parents.sort();
+    parents.dedup();
+    parents
 }
 
 pub(in crate::search) fn apply_l2_patches(

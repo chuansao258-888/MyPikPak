@@ -32,6 +32,8 @@ import { createSyntheticAccountPort, type PreviewAccountQuotaHandle } from "../a
 import type { AccountPort } from "../../../src/features/account";
 import type { CollectionsPort } from "../../../src/domain/collections";
 import type { CollectionWorksPort } from "../../../src/domain/collectionWorks";
+import type { LibraryPort } from "../../../src/domain/library";
+import { createSyntheticLibrary } from "../library";
 import { createSyntheticCollections } from "../collections";
 import { createSyntheticCollectionWorks, seedCinemaRecords } from "../collectionWorks";
 import type { DuplicatesPort } from "../../../src/domain/duplicates";
@@ -51,6 +53,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   drivePort: DrivePort;
   collectionsPort: CollectionsPort;
   collectionWorksPort: CollectionWorksPort;
+  libraryPort?: LibraryPort;
   duplicatesPort?: DuplicatesPort;
   transferPort: TransferPort;
   canDownload: boolean;
@@ -87,6 +90,18 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const showcase = options.scenario === "showcase" ? createShowcase() : undefined;
   const records = showcase?.records ?? driveFixtures.map((row) => ({ ...row, entry: { ...row.entry } }));
   if (options.scenario === "duplicates") records.push(...duplicatePreviewDriveFixtures);
+  if (options.scenario === "library") {
+    const libraryRoots: [string, string][] = [["lib-root-a", "影库示例 A"], ["lib-root-b", "影库示例 B"]];
+    for (const [rootId, name] of libraryRoots) {
+      records.push({ account: "synthetic-a", parent: null, entry: { id: rootId, name, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
+    }
+    for (let i = 0; i < 40; i += 1) {
+      const n = String(i + 1).padStart(2, "0"); const id = `lib-work-${n}`; const rootId = i < 20 ? "lib-root-a" : "lib-root-b";
+      records.push({ account: "synthetic-a", parent: rootId, entry: { id, name: i % 7 === 0 ? `示例片段 ${n}` : `ABP-${100 + i} 示例作品 ${n}`, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: `2026-12-${String(i % 28 + 1).padStart(2, "0")}T00:00:00Z`, starred: false } });
+      records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-video`, name: `ABP-${100 + i}.mp4`, kind: "file", category: "video", sizeBytes: 800000000 + i, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
+    }
+    records.push({ account: "synthetic-a", parent: "lib-root-a", entry: { id: "lib-root-a-video", name: "HEYZO-010120-001.mp4", kind: "file", category: "video", sizeBytes: 980000000, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
+  }
   if (options.scenario === "long-title") {
     for (const row of records) {
       if (row.entry.id === "fixture-folder-travel") row.entry.name = "旅行照片非常长的文件夹名称".repeat(18);
@@ -188,6 +203,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     })
     : undefined;
   const collections = createSyntheticCollections(accountFor, (account, id) => records.find((row) => row.account === account && row.entry.id === id)?.entry ?? null);
+  const libraryPort = createSyntheticLibrary(accountFor);
   const history = showcase ? showcaseHistory(showcase) : undefined;
   const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port, options.driveTest,
     showcase ? { thumbnailUrl: showcase.thumbnailUrl, history } : undefined);
@@ -229,6 +245,17 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         const actor = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "周屿", parentId: actors.collectionId });
         await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: [...works, plain, loose], addCollectionIds: [library.collectionId], removeCollectionIds: [] });
         await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: works[1] ? [works[1]] : [], addCollectionIds: [actor.collectionId], removeCollectionIds: [] });
+      }
+      return listTree(input);
+    };
+  }
+  if (options.scenario === "library") {
+    const listTree = collections.port.listTree.bind(collections.port); let seeded = false;
+    collections.port.listTree = async (input) => {
+      if (!seeded) {
+        seeded = true;
+        const list = await collections.port.create({ expectedSessionId: input.expectedSessionId, name: "预览片单", parentId: null });
+        await collections.port.setMemberships({ expectedSessionId: input.expectedSessionId, entryIds: ["lib-work-01", "lib-work-02"], addCollectionIds: [list.collectionId], removeCollectionIds: [] });
       }
       return listTree(input);
     };
@@ -280,7 +307,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const accountPort = account?.port;
   const duplicatesPort = duplicatesPreview ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
   return {
-    sessionPort, drivePort, collectionsPort: collections.port, collectionWorksPort: collectionWorks, duplicatesPort, transferPort, canDownload, trashPort,
+    sessionPort, drivePort, collectionsPort: collections.port, collectionWorksPort: collectionWorks, ...(libraryPort ? { libraryPort } : {}), duplicatesPort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),
     ...(history ? { historyPort: createSyntheticHistoryPort("history-list", history) } : {}),
     ...(settingsPort ? { settingsPort } : {}),

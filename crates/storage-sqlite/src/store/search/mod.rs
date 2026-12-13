@@ -16,7 +16,7 @@ use crate::store::SqliteTransferStore;
 
 impl SqliteTransferStore {
     /// Single-writer dispatch shared by the search write concerns below.
-    pub(super) fn call_search<T>(
+    pub(in crate::store) fn call_search<T>(
         &self,
         job: impl FnOnce(&mut rusqlite::Connection) -> Result<T, DomainError> + Send + 'static,
     ) -> Result<T, DomainError>
@@ -31,7 +31,7 @@ impl SqliteTransferStore {
 
     /// STU-B05: builder batches are background work; a queued foreground write
     /// is always admitted first.
-    pub(super) fn call_search_background<T>(
+    pub(in crate::store) fn call_search_background<T>(
         &self,
         job: impl FnOnce(&mut rusqlite::Connection) -> Result<T, DomainError> + Send + 'static,
     ) -> Result<T, DomainError>
@@ -44,7 +44,7 @@ impl SqliteTransferStore {
 
     /// Read-only WAL dispatch for UI-facing search/status/directory reads so
     /// they never queue behind the single writer thread (PERF-F02).
-    pub(super) fn call_search_read<T>(
+    pub(in crate::store) fn call_search_read<T>(
         &self,
         job: impl FnOnce(&rusqlite::Connection) -> Result<T, DomainError> + Send + 'static,
     ) -> Result<T, DomainError>

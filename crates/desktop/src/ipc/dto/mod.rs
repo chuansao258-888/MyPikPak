@@ -7,6 +7,7 @@ pub mod common;
 pub mod diagnostics;
 pub mod drive;
 pub mod duplicates;
+pub mod library;
 pub mod play_history;
 pub mod playback;
 pub mod player;

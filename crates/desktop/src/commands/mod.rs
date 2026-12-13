@@ -6,6 +6,7 @@ pub mod collections;
 pub mod diagnostics;
 pub mod drive;
 pub mod duplicates;
+pub mod library;
 pub mod page_snapshot;
 pub mod pins;
 pub mod play_history;

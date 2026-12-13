@@ -7,6 +7,7 @@ pub mod drive;
 pub mod drive_sort;
 pub mod duplicates;
 pub mod error;
+pub mod library;
 pub mod playback;
 pub mod search;
 pub mod session;

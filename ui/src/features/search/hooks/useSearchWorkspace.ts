@@ -16,7 +16,7 @@ export interface SearchWorkspaceQuery {
 /** FE-NAV-08: a share opened from search returns to whichever page launched it. */
 export type SearchNavigationTarget =
   | "files" | "search" | "external" | "recent" | "starred" | "pinned" | "collections"
-  | "duplicates" | "history" | "shares" | "transfers" | "trash" | "cloud" | "archive";
+  | "duplicates" | "history" | "shares" | "transfers" | "trash" | "cloud" | "archive" | "library";
 
 interface UseSearchWorkspaceOptions {
   activePage: string;

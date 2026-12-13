@@ -342,6 +342,7 @@ pub fn build_real_state(
         display_store: Some(db.clone()),
         pin_store: Some(db.clone()),
         collection_store: Some(db.clone()),
+        library_store: None,
         settings: SettingsAssembly {
             store: Arc::new(UnavailablePreferenceStore),
             secrets: Some(Arc::new(InMemorySecretStore::default())),

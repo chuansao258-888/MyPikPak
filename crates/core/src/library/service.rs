@@ -1,0 +1,124 @@
+use super::LibraryStore;
+use crate::session::SessionService;
+use mypikpak_domain::{
+    error::DomainError,
+    library::{FacetFilter, FacetValue, LibraryRoot, LibraryWork, WorkSort},
+};
+use std::sync::Arc;
+
+pub struct LibraryService {
+    session: Arc<SessionService>,
+    store: Arc<dyn LibraryStore>,
+}
+
+impl LibraryService {
+    pub fn new(session: Arc<SessionService>, store: Arc<dyn LibraryStore>) -> Self {
+        Self { session, store }
+    }
+    fn account_epoch(&self, expected: &str) -> Result<(u64, String), DomainError> {
+        self.session
+            .with_committed_account(expected, None, |epoch, account| {
+                Ok((epoch, account.to_string()))
+            })
+    }
+    fn refence(&self, expected: &str, epoch: u64, account: &str) -> Result<(), DomainError> {
+        self.session
+            .with_committed_account(expected, Some(epoch), |_, current| {
+                if current == account {
+                    Ok(())
+                } else {
+                    Err(DomainError::SessionChanged)
+                }
+            })
+    }
+    pub fn roots(&self, expected: &str) -> Result<Vec<LibraryRoot>, DomainError> {
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.roots(&account)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+    pub fn import_roots(
+        &self,
+        expected: &str,
+        ids: &[String],
+        now: i64,
+    ) -> Result<(usize, usize, usize), DomainError> {
+        if ids.is_empty() || ids.len() > 100 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.import_roots(&account, ids, now)?;
+        self.store.sync_now(&account)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+    pub fn remove_root(&self, expected: &str, id: &str) -> Result<(), DomainError> {
+        let (epoch, account) = self.account_epoch(expected)?;
+        self.store.remove_root(&account, id)?;
+        self.refence(expected, epoch, &account)
+    }
+    pub fn roots_contains(
+        &self,
+        expected: &str,
+        ids: &[String],
+    ) -> Result<Vec<String>, DomainError> {
+        if ids.len() > 500 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.roots_contains(&account, ids)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+    pub fn works_page(
+        &self,
+        expected: &str,
+        filter: &FacetFilter,
+        sort: WorkSort,
+        after: Option<&str>,
+        limit: u32,
+    ) -> Result<(Vec<LibraryWork>, Option<String>, u64), DomainError> {
+        if limit == 0 || limit > 96 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self
+            .store
+            .works_page(&account, filter, sort, after, limit)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+    pub fn facets(
+        &self,
+        expected: &str,
+        filter: &FacetFilter,
+        kind: &str,
+        query: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<FacetValue>, DomainError> {
+        if limit == 0 || limit > 200 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.facets(&account, filter, kind, query, limit)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+    pub fn set_manual_code(
+        &self,
+        expected: &str,
+        folder: &str,
+        code: Option<&str>,
+        now: i64,
+    ) -> Result<(), DomainError> {
+        let (epoch, account) = self.account_epoch(expected)?;
+        self.store.set_manual_code(&account, folder, code, now)?;
+        self.refence(expected, epoch, &account)
+    }
+    pub fn sync_now(&self, expected: &str) -> Result<(u64, u64), DomainError> {
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.sync_now(&account)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+}

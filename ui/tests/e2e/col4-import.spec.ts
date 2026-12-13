@@ -8,13 +8,14 @@ for (const width of [1440, 980]) {
     // The Files grid is virtualised, so its option count depends on the width; wait for the page instead.
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
     await page.getByRole("button", { name: /^私人影库 合集/ }).dblclick();
     await expect(page.getByRole("heading", { name: "私人影库", exact: true })).toBeVisible();
     const headerCount = page.locator(".mp-cinema-meta");
     const countBefore = Number((await headerCount.innerText()).match(/\d+/)?.[0]);
-    await page.getByRole("button", { name: "导入…" }).click();
+    await page.locator(".mp-collection-import-trigger").click();
     const dialog = page.getByRole("dialog", { name: "导入到「私人影库」" });
     await expect(dialog).toBeVisible();
     const rootFile = dialog.getByRole("option", { name: /2026 夏季归档/ });
@@ -43,7 +44,8 @@ for (const width of [1440, 980]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
     await page.getByRole("button", { name: /^私人影库 合集/ }).dblclick();
     await expect(page.getByRole("heading", { name: "私人影库", exact: true })).toBeVisible();

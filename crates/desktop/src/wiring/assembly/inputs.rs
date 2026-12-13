@@ -34,6 +34,7 @@ pub(in crate::wiring) struct ServiceAssemblies {
     pub(in crate::wiring) pin_store: Option<Arc<dyn mypikpak_core::drive::LocalPinStore>>,
     pub(in crate::wiring) collection_store:
         Option<Arc<dyn mypikpak_core::collections::CollectionStore>>,
+    pub(in crate::wiring) library_store: Option<Arc<dyn mypikpak_core::library::LibraryStore>>,
     pub(in crate::wiring) thumbnail_remote: Option<Arc<dyn ThumbnailContentRemote>>,
     /// THC-B12 (TL-PR-5): persisted thumbnail links for the clear paths
     /// (THC-B07, logout); `None` in the fake assembly.

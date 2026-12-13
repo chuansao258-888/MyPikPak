@@ -6,6 +6,7 @@ import {
   BatchRenameDialog,
   CloudTasksPage,
   CollectionsPage,
+  LibraryPage,
   DownloadConfirmDialog,
   HistoryPage,
   ProgressView,
@@ -23,14 +24,14 @@ import { DuplicatesView } from "../../features/duplicates";
 import { zhCN } from "../../locales/zh-CN";
 
 export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
-  const { collectionsPort, collectionWorksPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
+  const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
   const { queue, transferNotice, queueKind, transferFilter, transferEpoch, downloadRequest } = transfers;
   const collectionFolderPageRef = useRef<HTMLDivElement>(null);
   const collectionFolderTailRef = useRef<HTMLDivElement>(null);
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
-  const [collectionsMounted, setCollectionsMounted] = useState(activePage === "collections");
-  useEffect(() => { if (activePage === "collections") setCollectionsMounted(true); }, [activePage]);
-  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "collections" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  const [libraryMounted, setLibraryMounted] = useState(activePage === "library");
+  useEffect(() => { if (activePage === "library") setLibraryMounted(true); }, [activePage]);
+  const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "library" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
   useEffect(() => { setCollectionFolderTarget(null); }, [sessionId]);
   const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
     if (!folderId) { setCollectionFolderTarget(null); return; }
@@ -169,9 +170,9 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
               />
             </Suspense>
           ) : null}
-      {collectionsMounted && collectionsPort && <div className="mp-collections-keepalive" style={{ display: activePage === "collections" ? "flex" : "none", flex: "1 1 auto", minHeight: 0, flexDirection: "column" }} aria-hidden={activePage !== "collections" || undefined} inert={activePage !== "collections"}><Suspense fallback={<PageShell title="Collections" />}><CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
+      {libraryMounted && libraryPort ? <div className="mp-library-keepalive" style={{ display: activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "library" || undefined} inert={activePage !== "library"}><Suspense fallback={<PageShell title="影库" />}><LibraryPage libraryPort={libraryPort} drivePort={drivePort} sessionId={sessionId} accountKey={accountLabel ?? sessionId} onPublishFeedback={onPublishFeedback} collectionsContent={(segmentActive) => collectionsPort ? <div className="mp-collections-keepalive" style={{ display: segmentActive && activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0, flexDirection: "column" }} aria-hidden={!segmentActive || activePage !== "library" || undefined} inert={!segmentActive || activePage !== "library"}><CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
-        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} active={activePage === "collections"} /></Suspense></div>}
+        onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} active={segmentActive && activePage === "library"} /></div> : null} /></Suspense></div> : null}
       {mountTrash && trashPort ? (
         <div
           key={`${sessionId}:trash`}

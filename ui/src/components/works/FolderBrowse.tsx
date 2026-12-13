@@ -1,0 +1,9 @@
+import type { DriveEntry } from "./types";
+import { FileList } from "../FileList";
+import { driveEntryToListItem } from "./driveEntryToListItem";
+import type { CollectionViewMode } from "../ContentHeader";
+
+interface Props { entries: DriveEntry[]; view: CollectionViewMode; selected: string[]; scopeKey?: string; thumbnails: ReadonlyMap<string, string>; restoringIds?: ReadonlySet<string>; onOpen: (entry: DriveEntry) => void; /** SEL-A03 (CONS-R2): forward the original modifiers; the badge and the body must range identically. */ onSelect: (id: string, mods: { additive: boolean; range: boolean }) => void; onClearSelection?: () => void; onVisible: (items: readonly ReturnType<typeof driveEntryToListItem>[]) => void; onContext: (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => void; /** CONS-R5: keyboard contract, same handlers as the 全选 / removal buttons. */ onSelectAllKey?: () => void; onDeleteKey?: () => void; onRenameKey?: () => void }
+export function FolderBrowse({ entries, view, selected, scopeKey, thumbnails, restoringIds, onOpen, onSelect, onClearSelection, onVisible, onContext, onSelectAllKey, onDeleteKey, onRenameKey }: Props) {
+  return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=".mp-cinema-stage" restoringIds={restoringIds} labels={{ collectionAriaLabel: "文件与文件夹列表", colName: "名称", colSize: "大小", colModified: "修改时间", folderKindLabel: "文件夹", starredLabel: "已加星标" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;
+}

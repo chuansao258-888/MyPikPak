@@ -3,6 +3,7 @@ import type { ArchivePort } from "../features/archive";
 import type { ClipboardPort } from "../features/clipboard";
 import type { CloudPort } from "../features/cloud-downloads";
 import type { CollectionsPort } from "../domain/collections";
+import type { LibraryPort } from "../domain/library";
 import type { CollectionWorksPort } from "../domain/collectionWorks";
 import type { DuplicatesPort } from "../domain/duplicates";
 import type { DrivePort } from "../features/files";
@@ -23,6 +24,7 @@ export interface AppProps {
   drivePort: DrivePort;
   collectionsPort?: CollectionsPort;
   collectionWorksPort?: CollectionWorksPort;
+  libraryPort?: LibraryPort;
   duplicatesPort?: DuplicatesPort;
   transferPort?: TransferPort;
   canDownload?: boolean;

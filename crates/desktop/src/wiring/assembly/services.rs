@@ -36,6 +36,36 @@ use std::{
     },
 };
 
+struct LibrarySyncObserver {
+    sender: std::sync::mpsc::Sender<(String, Vec<String>)>,
+}
+impl LibrarySyncObserver {
+    fn new(store: Arc<dyn mypikpak_core::library::LibraryStore>) -> Arc<Self> {
+        let (sender, receiver) = std::sync::mpsc::channel::<(String, Vec<String>)>();
+        std::thread::Builder::new()
+            .name("library-index-sync".into())
+            .spawn(move || {
+                while let Ok((account, parents)) = receiver.recv() {
+                    let _ = if parents.is_empty() {
+                        store.sync_now(&account)
+                    } else {
+                        store.sync_parents(&account, &parents)
+                    };
+                }
+            })
+            .expect("library sync worker thread");
+        Arc::new(Self { sender })
+    }
+}
+impl mypikpak_core::search::IndexChangeObserver for LibrarySyncObserver {
+    fn generation_activated(&self, account: &str) {
+        let _ = self.sender.send((account.to_owned(), Vec::new()));
+    }
+    fn patches_applied(&self, account: &str, parent_ids: &[String]) {
+        let _ = self.sender.send((account.to_owned(), parent_ids.to_vec()));
+    }
+}
+
 /// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
 const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
 impl AppState {
@@ -74,6 +104,7 @@ impl AppState {
             display_store,
             pin_store,
             collection_store,
+            library_store,
             thumbnail_remote,
             thumbnail_link_store,
             thumbnail_data_dir,
@@ -93,21 +124,25 @@ impl AppState {
         let foreground_gate = Arc::new(mypikpak_core::drive::ForegroundActivityGate::default());
         let search_store_for_playback = search.store.clone();
         let duplicates_store = search.duplicates_store.clone();
+        let mut search = SearchService::new(
+            capability.clone(),
+            session.clone(),
+            search.source,
+            search.store,
+            search.remote,
+            search.clock,
+        );
+        if let Some(store) = library_store.clone() {
+            search = search.with_index_change_observer(LibrarySyncObserver::new(store));
+        }
         let search_service = Arc::new(
-            SearchService::new(
-                capability.clone(),
-                session.clone(),
-                search.source,
-                search.store,
-                search.remote,
-                search.clock,
-            )
-            .with_display_store(display_store.clone())
-            .with_foreground_gate(foreground_gate.clone())
-            // BRW-B19b: reconcile / L3 debug lines go to the rolling log.
-            .with_diag(Arc::new(|line| {
-                crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "search", &line)
-            })),
+            search
+                .with_display_store(display_store.clone())
+                .with_foreground_gate(foreground_gate.clone())
+                // BRW-B19b: reconcile / L3 debug lines go to the rolling log.
+                .with_diag(Arc::new(|line| {
+                    crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "search", &line)
+                })),
         );
         let (drive, trash, observed_drive) =
             search_wiring::observe_remotes(drive, trash, &search_service);
@@ -254,6 +289,12 @@ impl AppState {
             settings_clock,
         );
         Ok(Self {
+            library: library_store.map(|store| {
+                Arc::new(mypikpak_core::library::LibraryService::new(
+                    session.clone(),
+                    store,
+                ))
+            }),
             collections: collection_store.map(|store| {
                 Arc::new(mypikpak_core::collections::CollectionService::new(
                     session.clone(),

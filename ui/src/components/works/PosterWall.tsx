@@ -1,0 +1,57 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { DriveEntry, WorkSummary } from "./types";
+import { useVirtualRows } from "../useVirtualRows";
+import { useBlankClickClear } from "../useBlankClickClear";
+import { PosterCard } from "./PosterCard";
+
+interface Props {
+  entries: DriveEntry[];
+  summaries: Record<string, WorkSummary>;
+  thumbnailUrls: ReadonlyMap<string, string>;
+  selectedIds: string[];
+  onVisible: (start: number, end: number, visibleStart: number, visibleEnd: number) => void;
+  onOpen: (entry: DriveEntry) => void;
+  onPlay: (entry: DriveEntry) => void;
+  onSelect: (id: string, additive: boolean) => void;
+  onClearSelection?: () => void;
+  onContext: (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => void;
+}
+
+export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(240);
+  const { startIndex, endIndex, visibleStartIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
+    itemCount: entries.length, viewMode: "grid", containerRef, listBodyRef: listRef,
+    rowHeight, scrollSelector: ".mp-cinema-stage", overscanViewport: true,
+  });
+  useEffect(() => {
+    if (endIndex >= startIndex) onVisible(startIndex, endIndex, visibleStartIndex, visibleEndIndex);
+  }, [startIndex, endIndex, visibleStartIndex, visibleEndIndex, onVisible]);
+  useLayoutEffect(() => {
+    const card = listRef.current?.querySelector<HTMLElement>(".mp-work-poster-card");
+    if (!card) return;
+    const measure = () => {
+      const height = card.getBoundingClientRect().height;
+      if (height > 0) setRowHeight(height);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [entries, startIndex]);
+
+  return <div className="mp-work-poster-scroll" ref={containerRef}>
+    <div className="mp-work-poster-wall" role="listbox" aria-label="文件与文件夹列表" ref={listRef} style={spacerStyle} onKeyDown={handleClearKey}>
+      {entries.slice(startIndex, endIndex + 1).map((entry) => {
+        const summary = summaries[entry.id];
+        const coverId = summary?.cover?.entryId ?? entry.id;
+        return <PosterCard key={entry.id} entry={entry} summary={summary} thumbnailUrl={thumbnailUrls.get(coverId)}
+          selected={selectedIds.includes(entry.id)} onOpen={() => onOpen(entry)} onPlay={() => onPlay(entry)}
+          onSelect={(additive) => onSelect(entry.id, additive)} onContext={(anchor, x, y) => onContext(entry, anchor, x, y)} />;
+      })}
+    </div>
+  </div>;
+}

@@ -7,6 +7,7 @@ pub mod desktop_policy;
 pub mod drive;
 pub mod duplicates;
 pub mod ledger;
+pub mod library;
 pub mod playback;
 pub mod search;
 pub mod session;

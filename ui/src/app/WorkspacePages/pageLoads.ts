@@ -3,6 +3,7 @@ import { createPreloadableModule, preloadableLazy } from "./preloadable";
 // PERF-R9-02 / FE-P2-04: keep FilesPage eager for instant first paint; lazy-load
 // secondary routes and dialogs so their chunks stay out of the first-paint graph.
 const collectionsModule = createPreloadableModule(() => import("../../features/collections"));
+const libraryModule = createPreloadableModule(() => import("../../features/library"));
 const historyModule = createPreloadableModule(() => import("../../features/history"));
 const trashModule = createPreloadableModule(() => import("../../features/trash"));
 const archiveModule = createPreloadableModule(() => import("../../features/archive"));
@@ -20,7 +21,7 @@ export const loadShares = sharesModule.load;
 export const loadTransfers = transfersModule.load;
 export const loadBatchRename = batchRenameModule.load;
 
-export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "history" | "cloud" | "archive" | "collections") {
+export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "history" | "cloud" | "archive" | "library") {
   switch (page) {
     case "transfers": return transfersModule.getResolved() !== undefined;
     case "trash": return trashModule.getResolved() !== undefined;
@@ -28,11 +29,12 @@ export function isPageModuleResolved(page: "transfers" | "trash" | "shares" | "h
     case "history": return historyModule.getResolved() !== undefined;
     case "cloud": return cloudDownloadsModule.getResolved() !== undefined;
     case "archive": return archiveModule.getResolved() !== undefined;
-    case "collections": return collectionsModule.getResolved() !== undefined;
+    case "library": return libraryModule.getResolved() !== undefined;
   }
 }
 
 export const CollectionsPage = preloadableLazy(collectionsModule, (m) => m.CollectionsPage);
+export const LibraryPage = preloadableLazy(libraryModule, (m) => m.LibraryPage);
 export const HistoryPage = preloadableLazy(historyModule, (m) => m.HistoryPage);
 export const TrashPage = preloadableLazy(trashModule, (m) => m.TrashPage);
 export const ArchivePreviewPage = preloadableLazy(archiveModule, (m) => m.ArchivePreviewPage);

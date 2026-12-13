@@ -180,6 +180,7 @@ pub fn build_pikpak_state_with_catalog(
         display_store: host.display_store,
         pin_store: host.pin_store,
         collection_store: host.collection_store,
+        library_store: host.library_store,
         thumbnail_remote: Some(drive.clone()),
         thumbnail_link_store: host.thumbnail_link_store,
         thumbnail_data_dir: host.data_dir,

@@ -15,7 +15,8 @@ async function start(page: Page, width: number, params = "") {
   await page.goto(`/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1${params}`, { timeout: 12_000 });
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await expect(heading(page, "我的影库")).toBeVisible();
   await expect(shelf(page)).toBeVisible();
 }

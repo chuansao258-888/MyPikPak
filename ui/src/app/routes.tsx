@@ -3,7 +3,7 @@ import { zhCN } from "../locales/zh-CN";
 
 export type AppRoute =
   | "files" | "transfers" | "trash" | "shares" | "cloud" | "archive" | "duplicates"
-  | "recent" | "starred" | "pinned" | "search" | "external" | "history" | "collections";
+  | "recent" | "starred" | "pinned" | "search" | "external" | "history" | "library" | "collections";
 
 interface FacetNavItemsOptions {
   activePage: AppRoute;
@@ -17,12 +17,13 @@ interface SidebarNavItemsOptions extends FacetNavItemsOptions {
   showTrash: boolean;
   canListShares: boolean;
   hasHistory?: boolean;
+  hasLibrary?: boolean;
   hasCollections?: boolean;
   hasPins?: boolean;
   onFiles: () => void;
   onTransfers: () => void;
   onTrash: () => void;
-  onNavigate: (page: "recent" | "starred" | "pinned" | "shares" | "history" | "collections") => void;
+  onNavigate: (page: "recent" | "starred" | "pinned" | "shares" | "history" | "library") => void;
 }
 
 export function createSidebarNavItems({
@@ -33,6 +34,7 @@ export function createSidebarNavItems({
   showTrash,
   canListShares,
   hasHistory = false,
+  hasLibrary = false,
   hasCollections = false,
   hasPins = false,
   onFiles,
@@ -51,7 +53,7 @@ export function createSidebarNavItems({
     ...createFacetNavItems({ activePage, canListFacet, onNavigate }),
     // PIN-1-R1: a single normal nav entry; the pinned names live in the content area.
     ...(hasPins ? [{ id: "pinned", label: zhCN.shell.navPinned, icon: "pin" as const, active: activePage === "pinned", onSelect: () => onNavigate("pinned") }] : []),
-    ...(hasCollections ? [{ id: "collections", label: zhCN.shell.navCollections, icon: "collection" as const, active: activePage === "collections", onSelect: () => onNavigate("collections") }] : []),
+    ...(hasLibrary || hasCollections ? [{ id: "collections", label: zhCN.shell.navLibrary, icon: "collection" as const, active: activePage === "library", onSelect: () => onNavigate("library") }] : []),
     ...(hasTransfers ? [{
       id: "transfers",
       label: zhCN.shell.navTransfers,

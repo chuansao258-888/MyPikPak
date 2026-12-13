@@ -87,6 +87,13 @@ pub struct PatchOutcome {
     pub removed_rows: usize,
 }
 
+/// Lightweight hook for derived local indexes. Implementations enqueue work;
+/// callers never wait for the observer to recompute its projection.
+pub trait IndexChangeObserver: Send + Sync {
+    fn generation_activated(&self, account: &str);
+    fn patches_applied(&self, account: &str, parent_ids: &[String]);
+}
+
 /// One directory snapshot row for the generation under construction. Only
 /// visible metadata is stored: no local paths, URLs or credentials (SEC-01).
 #[derive(Clone, Debug, PartialEq, Eq)]

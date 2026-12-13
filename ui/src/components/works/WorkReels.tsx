@@ -1,6 +1,6 @@
-import type { WorkDetail } from "../../../../domain/collectionWorks";
-import { Icon } from "../../../../components/Icon";
-import { formatByteSize, formatMediaDuration } from "../../../../domain/format";
+import type { WorkDetail } from "./types";
+import { Icon } from "../Icon";
+import { formatByteSize, formatMediaDuration } from "../../domain/format";
 
 export function formatWorkTime(ms: number): string {
   return formatMediaDuration(ms);

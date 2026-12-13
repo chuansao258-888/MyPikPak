@@ -59,7 +59,7 @@ describe("FE-P2-05 i18n cleanup", () => {
 
     const routes = await readFile("src/app/routes.tsx", "utf8");
     expect(routes).toContain("zhCN.shell.navPinned");
-    expect(routes).toContain("zhCN.shell.navCollections");
+    expect(routes).toContain("zhCN.shell.navLibrary");
     expect(routes).not.toContain('"已固定"');
   });
 
@@ -69,6 +69,6 @@ describe("FE-P2-05 i18n cleanup", () => {
     expect(zhCN.collections.removeAction).toBe("移出合集");
     expect(zhCN.collections.addedToCollection("合集", 2)).toBe("已加入 合集 等 2 个合集");
     expect(zhCN.shell.navPinned).toBe("已固定");
-    expect(zhCN.shell.navCollections).toBe("合集");
+    expect(zhCN.shell.navLibrary).toBe("影库");
   });
 });

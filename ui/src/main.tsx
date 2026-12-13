@@ -21,6 +21,7 @@ import { createWorkspacePlaybackAdapter } from "./ipc/playbackAdapter";
 import { createCollectionsAdapter } from "./ipc/collectionsAdapter";
 import { createCollectionWorksAdapter } from "./ipc/collectionWorksAdapter";
 import { createDuplicatesAdapter } from "./ipc/duplicatesAdapter";
+import { createLibraryAdapter } from "./ipc/libraryAdapter";
 import { installGlobalDiagnosticsListeners } from "./ipc/diagnostics";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
@@ -45,6 +46,7 @@ void getCapabilities().then((capabilities) => {
       {...createWindowCloseAdapter()}
       {...createDriveAdapter(capabilities)}
       {...createCollectionsAdapter()}
+      {...createLibraryAdapter()}
       collectionWorksPort={createCollectionWorksAdapter()}
       {...createDuplicatesAdapter()}
       {...createTransferAdapter(capabilities)}

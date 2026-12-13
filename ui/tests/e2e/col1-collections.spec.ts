@@ -57,7 +57,8 @@ for (const width of [1440, 980]) {
     await open(page, width, 900, "m7b");
     await signIn(page, 16);
 
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     const tree = page.getByRole("region", { name: "合集树" });
     await tree.getByRole("button", { name: "新建合集", exact: true }).click();
@@ -77,7 +78,8 @@ for (const width of [1440, 980]) {
     await page.getByRole("checkbox", { name: "即时刷新" }).check();
     await page.getByRole("button", { name: "完成" }).click();
 
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("treeitem", { name: "即时刷新" }).getByRole("button", { name: "即时刷新", exact: true }).click();
     await expect(page.getByRole("option", { name: new RegExp(entryName) })).toBeVisible();
@@ -89,7 +91,8 @@ for (const width of [1440, 980]) {
 test("COL-1 collections assign together, remove and undo without trash", async ({ page }) => {
   await open(page, testViewportWidth, 900, "m7b");
   await signIn(page, 16);
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
   for (const name of ["演员", "系列"]) {
     await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
@@ -105,7 +108,8 @@ test("COL-1 collections assign together, remove and undo without trash", async (
   await page.getByRole("checkbox", { name: "演员" }).check();
   await page.getByRole("checkbox", { name: "系列" }).check();
   await page.getByRole("button", { name: "完成" }).click();
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
   await page.getByRole("button", { name: "演员", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(name) }).click();
@@ -124,7 +128,8 @@ test("COL-1 collections assign together, remove and undo without trash", async (
 test("COL-R10-02 opening a collection folder navigates into it in Files", async ({ page }) => {
   await open(page, testViewportWidth, 900, "m7b");
   await signIn(page, 16);
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
   await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
   await page.getByRole("textbox", { name: "合集名称" }).fill("片库");
@@ -134,7 +139,8 @@ test("COL-R10-02 opening a collection folder navigates into it in Files", async 
   await page.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
   await page.getByRole("checkbox", { name: "片库" }).check();
   await page.getByRole("button", { name: "完成" }).click();
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
   await page.getByRole("button", { name: "片库", exact: true }).click();
   const travel = page.getByRole("option", { name: /旅行照片/ });
@@ -146,7 +152,8 @@ test("COL-R10-02 opening a collection folder navigates into it in Files", async 
 test("COL-R10-06 collection context menu closes on Escape and restores focus", async ({ page }) => {
   await open(page, testViewportWidth, 900, "m7b");
   await signIn(page, 16);
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
   await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
   await page.getByRole("textbox", { name: "合集名称" }).fill("右键");
@@ -158,7 +165,8 @@ test("COL-R10-06 collection context menu closes on Escape and restores focus", a
   await page.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
   await page.getByRole("checkbox", { name: "右键" }).check();
   await page.getByRole("button", { name: "完成" }).click();
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
   await page.getByRole("button", { name: "右键", exact: true }).click();
   const row = page.getByRole("option", { name: new RegExp(name) });
@@ -173,7 +181,8 @@ test("COL-R10-06 collection context menu closes on Escape and restores focus", a
 for (const width of [1440, 980]) {
   test(`col_2h collapse and drawer at ${width}`, async ({ page }) => {
     await open(page, width, 900, "m7b"); await signIn(page, 16);
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
     await page.getByRole("textbox", { name: "合集名称" }).fill("抽屉验证"); await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
@@ -199,13 +208,14 @@ for (const width of [1440, 980]) {
 
   test(`col_2f_drag_from_files_opens_picker at ${width}`, async ({ page }) => {
     await open(page, width, 900, "m7b"); await signIn(page, 16);
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
     await page.getByRole("textbox", { name: "合集名称" }).fill("快速加入"); await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
     await page.getByRole("button", { name: "全部文件", exact: true }).click();
     const item = page.getByRole("option").first(); const entryName = (await item.innerText()).split("\n")[0]!.trim();
-    await item.dragTo(page.getByRole("button", { name: "合集", exact: true }));
+    await item.dragTo(page.getByRole("button", { name: "影库", exact: true }));
     const dialog = page.getByRole("dialog", { name: "加入合集" }); await expect(dialog).toBeVisible();
     await dialog.getByRole("checkbox", { name: "快速加入" }).check(); await dialog.getByRole("button", { name: "完成" }).click();
     const quickAddRow = page.getByRole("option").filter({ hasNotText: entryName }).first();
@@ -222,14 +232,15 @@ for (const width of [1440, 980]) {
     const search = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" }); await search.fill("海"); await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "“海” 的搜索结果" })).toBeVisible();
     const hit = page.getByRole("option", { name: /海边日记/ }).first();
-    await hit.dragTo(page.getByRole("button", { name: "合集", exact: true }));
+    await hit.dragTo(page.getByRole("button", { name: "影库", exact: true }));
     await expect(page.getByRole("dialog", { name: "加入合集" })).toBeVisible();
   });
 
   test(`COL-UX floating actions and download menu at ${width}`, async ({ page }) => {
     await open(page, width, 900, "m7b");
     await signIn(page, 16);
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     const empty = page.locator(".mp-collections-content .mp-collection-empty-content");
     await expect(empty.getByRole("heading", { name: "还没有本地合集" })).toBeVisible();
@@ -244,7 +255,8 @@ for (const width of [1440, 980]) {
     await page.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
     await page.getByRole("checkbox", { name: "下载测试" }).check();
     await page.getByRole("button", { name: "完成" }).click();
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("button", { name: "下载测试", exact: true }).click();
     const row = page.getByRole("option", { name: new RegExp(name) });
@@ -267,7 +279,8 @@ for (const width of [1440, 980]) {
 
 test("col_2i motion assertions", async ({ page }) => {
   await open(page, 1440, 900, "m7b"); await signIn(page, 16);
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
   const tree = page.getByRole("region", { name: "合集树" });
   await tree.getByRole("button", { name: "新建合集", exact: true }).click();
   await page.getByRole("textbox", { name: "合集名称" }).fill("动效根"); await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
@@ -288,7 +301,8 @@ test("col_2i motion assertions", async ({ page }) => {
 for (const width of [1440, 980]) {
   test(`COL-2.2 hierarchy move, keyboard, descendants and breadcrumb at ${width}`, async ({ page }) => {
     await open(page, width, 900, "m7b"); await signIn(page, 16);
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     const tree = page.getByRole("tree", { name: "合集树" });
     for (const name of ["层级父项", "移动目标"]) {
@@ -330,7 +344,8 @@ for (const width of [1440, 980]) {
   test(`COL-2a delete non-empty collection then undo restores it${width === 980 ? " at 980" : ""}`, async ({ page }) => {
     await open(page, width, 900, "m7b");
     await signIn(page, 16);
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     for (const name of ["撤销合集", "顺序合集"]) {
       await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
@@ -349,7 +364,8 @@ for (const width of [1440, 980]) {
     await page.getByRole("menuitem", { name: "加入合集" }).click(); await page.getByRole("menuitem", { name: "选择合集…" }).click();
     await page.getByRole("checkbox", { name: "撤销合集" }).check();
     await page.getByRole("button", { name: "完成" }).click();
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
     const rootOrder = () => page.locator(".mp-collections-sidebar .mp-collection-tree-row").evaluateAll((rows) =>
       rows.filter((row) => (row as HTMLElement).style.paddingLeft === "6px")

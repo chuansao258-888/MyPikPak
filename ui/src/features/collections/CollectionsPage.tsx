@@ -20,7 +20,7 @@ import { useCollections } from "./hooks/useCollections";
 import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
 import { CollectionPickerDialog } from "./components/CollectionPickerDialog";
-import { CollectionImportHost, type ImportSearchInput, type ImportSearchOutput } from "./components/import";
+import { CollectionImportHost, type ImportSearchInput, type ImportSearchOutput } from "../../components/import";
 import { CollectionDeleteDialog } from "./components/CollectionDeleteDialog";
 import { CollectionEntryMenu, type CollectionContextMenu } from "./components/CollectionEntryMenu";
 import { CollectionTrashDialog } from "./components/CollectionTrashDialog";
@@ -36,10 +36,10 @@ import "./collections.css";
 import type { CollectionWorksPort } from "../../domain/collectionWorks";
 import { useWorkSummaries } from "./hooks/useWorkSummaries";
 import { useWorkDetail } from "./hooks/useWorkDetail";
-import { useWorkCover } from "./components/works/useWorkCover";
-import { PosterWall } from "./components/works/PosterWall";
-import { WorkPage } from "./components/works/WorkPage";
-import { FolderBrowse } from "./components/works/FolderBrowse";
+import { useWorkCover } from "../../components/works/useWorkCover";
+import { PosterWall } from "../../components/works/PosterWall";
+import { WorkPage } from "../../components/works/WorkPage";
+import { FolderBrowse } from "../../components/works/FolderBrowse";
 import { collectionPath } from "./collectionPath";
 import { useCinemaOverview } from "./hooks/useCinemaOverview";
 import { useRecursiveFolderCovers } from "./hooks/useRecursiveFolderCovers";
@@ -633,7 +633,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, account
         thumbnails={thumbnailUrls}
         coverUrl={workCover.url}
         onCoverError={workCover.onError}
-        onVisibleThumbnails={onVisibleEntriesChange}
+        onVisibleThumbnails={(entries) => onVisibleEntriesChange(entries.map(toCollectionEntry))}
         collectionNames={collectionLabels}
         currentCollectionId={collections.activeId}
         onPlay={(id, autoResume) => {

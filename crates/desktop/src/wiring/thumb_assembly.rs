@@ -62,6 +62,7 @@ impl AppState {
                 display_store: None,
                 pin_store: None,
                 collection_store: None,
+                library_store: None,
                 thumbnail_remote,
                 thumbnail_link_store,
                 thumbnail_data_dir,
