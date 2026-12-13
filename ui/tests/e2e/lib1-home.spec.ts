@@ -44,7 +44,7 @@ for (const width of [1440, 980]) {
     await expect(existing).toBeDisabled();
     await page.getByRole("button", { name: "取消", exact: true }).click();
 
-    await page.getByRole("button", { name: /未刮削/ }).click();
+    await page.getByRole("button", { name: /^未刮削/ }).click();
     await expect(page.locator(".mp-work-poster-card")).toHaveCount(12);
     await panel.getByRole("button", { name: /^全部/ }).click();
     const sort = page.locator(".mp-library-sort-pill");

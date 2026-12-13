@@ -10,6 +10,7 @@ pub mod official_client;
 pub mod pickers;
 pub mod power;
 pub mod qr;
+pub(crate) mod scrape_staging;
 pub mod secrets;
 pub mod server_subtitle;
 pub mod subtitle_picker;

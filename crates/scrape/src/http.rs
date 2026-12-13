@@ -17,9 +17,17 @@ impl ReqwestScrapeHttp {
     pub fn new(builder: ClientBuilder) -> Result<Self, DomainError> {
         Ok(Self(RwLock::new(Self::build(builder)?)))
     }
-    /// Only install a client produced by build after both proxy consumers succeeded.
-    pub fn rebuild(&self, client: Client) {
-        *self.0.write().unwrap() = client;
+    /// Block new scrape snapshots across the host's proxy publication.
+    /// Existing requests keep their snapshot. A failed publication changes neither client.
+    pub fn rebuild_with(
+        &self,
+        client: Client,
+        publish: impl FnOnce() -> Result<(), DomainError>,
+    ) -> Result<(), DomainError> {
+        let mut current = self.0.write().unwrap();
+        publish()?;
+        *current = client;
+        Ok(())
     }
 }
 pub(crate) fn allowed(site: Site, url: &str) -> bool {

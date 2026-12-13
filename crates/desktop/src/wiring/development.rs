@@ -66,13 +66,17 @@ pub(super) fn development_state<R: Runtime>(
             .map_err(|_| CatalogError)?;
         let mut host = super::setup::production_host_services(data_dir, handle);
         host.mpv_proxy_option = Some(real.mpv_proxy_option.clone());
+        let scrape = super::proxy::scrape_client(&real.rule).map_err(|_| CatalogError)?;
         super::proxy::install(
             &mut host.settings,
             real.planes,
+            scrape.clone(),
             real.drive_host,
             real.mpv_proxy_option,
         );
-        return super::pikpak::build_pikpak_state(instance, host, real.ports);
+        let mut state = super::pikpak::build_pikpak_state(instance, host, real.ports)?;
+        state.install_scrape(data_dir, super::library::production_queue(scrape));
+        return Ok(state);
     }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
     let seed = match scenario.as_str() {
@@ -353,7 +357,7 @@ pub(super) fn development_state<R: Runtime>(
     let page_snapshots = stored
         .as_ref()
         .map(|(_, _, _, _, _, _, _, snapshots, _, _, _, _)| snapshots.clone());
-    let state = AppState::with_all_services(
+    let mut state = AppState::with_all_services(
         instance,
         Some(auth),
         store,
@@ -418,8 +422,27 @@ pub(super) fn development_state<R: Runtime>(
             thumbnail_data_dir: Some(data_dir.to_path_buf()),
         },
     )?;
+    state.install_scrape(
+        data_dir,
+        super::library::queue(
+            Arc::new(OfflineHttp),
+            Arc::new(mypikpak_provider_fake::FakeScrapeSource::NoCover),
+            None,
+        ),
+    );
     state
         .clipboard_fail_once
         .store(scenario == "share-password-required", Ordering::Relaxed);
     Ok(state)
+}
+
+struct OfflineHttp;
+impl mypikpak_core::library::ports::ScrapeHttp for OfflineHttp {
+    fn send(
+        &self,
+        _: mypikpak_core::library::ports::HttpRequest,
+    ) -> mypikpak_core::library::ports::LibraryFuture<'_, mypikpak_core::library::ports::HttpResponse>
+    {
+        Box::pin(async { Err(mypikpak_domain::error::DomainError::NetworkFailed) })
+    }
 }

@@ -54,6 +54,13 @@ export const commands = {
 	libraryWorksPage: (input: LibraryWorksPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorksPageDto_Serialize>("library_works_page", { input }, options),
 	libraryFacets: (input: LibraryFacetsInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryFacetValueDto_Serialize[]>("library_facets", { input }, options),
 	librarySyncNow: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<[number, number]>("library_sync_now", { input }, options),
+	libraryWriteDiscard: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_discard", { input }, options),
+	libraryWriteRetry: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_retry", { input }, options),
+	libraryWriteOpsList: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWriteOpDto_Serialize[]>("library_write_ops_list", { input }, options),
+	libraryScrapeCommit: (input: LibraryScrapeCommitInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryCommitDto>("library_scrape_commit", { input }, options),
+	libraryScrapeCancel: (input: LibraryScrapeCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_cancel", { input }, options),
+	libraryScrapeChoose: (input: LibraryScrapeChooseInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_choose", { input }, options),
+	libraryScrapePreview: (input: LibraryScrapePreviewInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryPreviewDto>("library_scrape_preview", { input }, options),
 	librarySetManualCode: (input: LibrarySetManualCodeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_set_manual_code", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
@@ -988,6 +995,8 @@ export type ControlResultDto_Serialize = {
 	skippedCount: number,
 };
 
+export type CoverSource = "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "no_official_cover";
+
 export type CoverageCompleteness = "none" | "complete" | "partial";
 
 export type CoverageReason = "limit";
@@ -1707,6 +1716,20 @@ export type IpcError_Serialize = {
 	operationId?: string,
 };
 
+export type LibraryCandidateDto = {
+	candidateId: string,
+	title: string,
+	cover: CoverSource,
+	tags: number,
+	actors: number,
+	directors: number,
+	fields: string[],
+};
+
+export type LibraryCommitDto = {
+	opIds: string[],
+};
+
 export type LibraryFacetFilterDto = LibraryFacetFilterDto_Serialize | LibraryFacetFilterDto_Deserialize;
 
 export type LibraryFacetFilterDto_Deserialize = {
@@ -1761,6 +1784,12 @@ export type LibraryFacetsInput_Serialize = {
 	limit: number,
 };
 
+export type LibraryOutcomeDto = { kind: "matched"; value: LibraryCandidateDto } | { kind: "ambiguous"; value: LibraryCandidateDto[] } | { kind: "not_found" } | { kind: "failed"; value: string };
+
+export type LibraryPreviewDto = {
+	jobId: string,
+};
+
 export type LibraryRootDto = {
 	rootId: string,
 	contentKind: string,
@@ -1787,6 +1816,38 @@ export type LibraryRootsImportInput = {
 	expectedSessionId: string,
 	folderIds: string[],
 	contentKind: string,
+};
+
+export type LibraryScrapeCancelInput = {
+	expectedSessionId: string,
+	jobId: string,
+};
+
+export type LibraryScrapeChooseInput = {
+	expectedSessionId: string,
+	jobId: string,
+	folderId: string,
+	candidateId: string,
+};
+
+export type LibraryScrapeCommitInput = {
+	expectedSessionId: string,
+	jobId: string,
+	folderIds: string[],
+	overwriteCover: boolean,
+};
+
+export type LibraryScrapePreviewInput = {
+	expectedSessionId: string,
+	requestId: string,
+	folderIds: string[],
+};
+
+export type LibraryScrapeProgressDto = {
+	sessionId: string,
+	jobId: string,
+	folderId: string,
+	outcome: LibraryOutcomeDto,
 };
 
 export type LibrarySessionInput = {
@@ -1863,6 +1924,47 @@ export type LibraryWorksPageInput_Serialize = {
 	sort: string,
 	cursor: string | null,
 	limit: number,
+};
+
+export type LibraryWriteOpDto = LibraryWriteOpDto_Serialize | LibraryWriteOpDto_Deserialize;
+
+export type LibraryWriteOpDto_Deserialize = {
+	opId: string,
+	folderId: string,
+	step: WriteOpStep,
+	error?: string | null,
+};
+
+export type LibraryWriteOpDto_Serialize = {
+	opId: string,
+	folderId: string,
+	step: WriteOpStep,
+	error: string | null,
+};
+
+export type LibraryWriteOpInput = {
+	expectedSessionId: string,
+	opId: string,
+};
+
+export type LibraryWriteProgressDto = LibraryWriteProgressDto_Serialize | LibraryWriteProgressDto_Deserialize;
+
+export type LibraryWriteProgressDto_Deserialize = {
+	sessionId: string,
+	jobId: string,
+	opId: string,
+	folderId: string,
+	step: WriteOpStep,
+	error?: string | null,
+};
+
+export type LibraryWriteProgressDto_Serialize = {
+	sessionId: string,
+	jobId: string,
+	opId: string,
+	folderId: string,
+	step: WriteOpStep,
+	error: string | null,
 };
 
 export type LineCheckDto = LineCheckDto_Serialize | LineCheckDto_Deserialize;
@@ -3802,3 +3904,5 @@ export type WorkspaceFeedbackKindDto = "host_action_requested" | "host_action_re
 export type WorkspaceFeedbackSubscribeInputDto = {
 	expectedSessionId: string,
 };
+
+export type WriteOpStep = "organize" | "upload" | "replace" | "rename" | "commit" | "done" | "failed";

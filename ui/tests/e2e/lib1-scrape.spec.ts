@@ -1,0 +1,75 @@
+import { expect, test } from "@playwright/test";
+
+for (const width of [1440, 980]) {
+  test(`LIB-B08/B09/B21 preview, choose, write and edit a work at ${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("使用 Google 登录").click();
+    await button("影库").click();
+    await button("导入…").click();
+    const dialog = page.getByRole("dialog", { name: "导入到影库" });
+    for (const name of ["A", "B"]) await dialog.getByRole("button", { name: `选择 影库示例 ${name}` }).click();
+    await dialog.getByRole("button", { name: "导入", exact: true }).click();
+    const all = button("刮削全部未刮削");
+    await all.click();
+    const panel = page.getByRole("complementary", { name: "刮削预览" });
+    await expect(panel.getByText("12 / 12")).toBeVisible();
+    for (const label of ["匹配", "待选", "未找到", "失败", "无官方封面", "写入未完成", "+3 个标签，+1 位演员"]) {
+      await expect(panel.getByText(label, { exact: true }).first()).toBeVisible();
+    }
+    const box = await panel.boundingBox();
+    const content = await page.getByTestId("library-content-panel").boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(content!.x);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(content!.x + content!.width + 1);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(content!.y + content!.height + 1);
+    const ball = await page.locator(".mp-bubble-ball").first().boundingBox({ timeout: 1000 }).catch(() => null);
+    if (ball) expect(box!.y + box!.height <= ball.y || box!.x + box!.width <= ball.x).toBeTruthy();
+    await page.screenshot({ path: testInfo.outputPath("preview.png") });
+    await expect(panel.getByRole("checkbox", { name: "覆盖已有封面" })).not.toBeChecked();
+    const ambiguous = panel.getByRole("listitem").filter({ hasText: "待选" }).first();
+    await expect(ambiguous.getByRole("checkbox")).toBeDisabled();
+    await panel.getByText("全选", { exact: true }).click();
+    const commit = panel.getByRole("button", { name: "写入云盘" });
+    await expect(commit).toBeDisabled();
+    await ambiguous.getByRole("combobox").click();
+    await page.getByRole("option", { name: /特别版/ }).click();
+    await expect(commit).toBeEnabled();
+    await commit.click();
+    await expect(panel.getByText("已写入", { exact: true })).toBeVisible();
+    await expect(commit).toBeDisabled();
+    await panel.getByRole("button", { name: "取消" }).click();
+    await all.click();
+    await panel.getByRole("button", { name: "取消" }).click();
+    await expect(panel).toBeHidden();
+
+    const shelf = page.getByRole("region", { name: "最近加入" });
+    await shelf.locator(".mp-work-poster-title").first().dblclick();
+    await expect(button("重新刮削")).toBeVisible();
+    await expect(page.getByText("写入未完成", { exact: true })).toBeVisible();
+    await button("重试").click();
+    await expect(page.getByText("写入未完成", { exact: true })).toBeHidden();
+    await button("返回作品列表").click();
+    await page.getByRole("button", { name: /^未刮削/ }).click();
+    const wall = page.locator(".mp-work-poster-wall");
+    await wall.locator(".mp-work-poster-title").first().dblclick();
+    await button("手动填番号").click();
+    await page.getByRole("textbox", { name: "手动填番号" }).fill("ABP-888");
+    await button("保存").click();
+    await expect(page.getByText("ABP-888", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("work.png") });
+    await button("刮削").click();
+    await expect(panel.getByText("匹配", { exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "取消" }).click();
+    await button("返回作品列表").click();
+    const posters = wall.locator("button.mp-work-poster");
+    await posters.first().click();
+    await posters.nth(1).click({ modifiers: ["Control"] });
+    await expect(page.getByLabel("已选 2 部")).toBeVisible();
+    await expect(button("刮削")).toBeVisible();
+    await posters.nth(1).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "刮削" }).click();
+    await expect(panel.getByText("2 / 2")).toBeVisible();
+  });
+}

@@ -227,6 +227,10 @@ impl AppState {
             })),
         );
         let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);
+        let nfo_reader = playback
+            .media_content
+            .clone()
+            .map(|media| Arc::new(mypikpak_core::library::nfo_read::MediaNfoReader(media)));
         let (playback, play_history, feedback_hub, mpv_controller) =
             super::super::playback::build_playback_services(
                 capability.clone(),
@@ -284,7 +288,10 @@ impl AppState {
             search: search_service,
             duplicates: duplicate_service,
             page_snapshots,
-            trash: trash_service,
+            trash: Arc::new(trash_service),
+            scrape: None,
+            preview_job: Default::default(),
+            nfo_reader,
             share: share_service,
             clipboard_magnet_enabled,
             clipboard_magnet_throttle: Mutex::new(mypikpak_core::clipboard::FocusThrottle::new(

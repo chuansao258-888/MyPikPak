@@ -166,3 +166,204 @@ impl From<FacetValue> for LibraryFacetValueDto {
         }
     }
 }
+
+use mypikpak_domain::library::{
+    CoverSource, ScrapeCandidate, ScrapeOutcome, ScrapeProgressEvent, WriteOp, WriteOpStep,
+    WriteProgressEvent,
+};
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapePreviewInput {
+    pub expected_session_id: String,
+    pub request_id: String,
+    pub folder_ids: Vec<String>,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapeChooseInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+    pub folder_id: String,
+    pub candidate_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapeCancelInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryScrapeCommitInput {
+    pub expected_session_id: String,
+    pub job_id: String,
+    pub folder_ids: Vec<String>,
+    pub overwrite_cover: bool,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryWriteOpInput {
+    pub expected_session_id: String,
+    pub op_id: String,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryPreviewDto {
+    pub job_id: String,
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryCommitDto {
+    pub op_ids: Vec<String>,
+}
+
+// THC-B08: allow-list the preview projection. Metadata, asset locations
+// and the resumable write payload never cross the window boundary.
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryCandidateDto {
+    candidate_id: String,
+    title: String,
+    cover: CoverSource,
+    tags: u32,
+    actors: u32,
+    directors: u32,
+    fields: Vec<String>,
+}
+impl From<ScrapeCandidate> for LibraryCandidateDto {
+    fn from(c: ScrapeCandidate) -> Self {
+        let m = c.diff.additions;
+        let fields = [
+            ("title", !m.title.is_empty()),
+            ("originalTitle", !m.original_title.is_empty()),
+            ("releaseDate", !m.release_date.is_empty()),
+            ("runtime", m.runtime_min.is_some()),
+            ("rating", m.rating.is_some()),
+            ("plot", !m.plot.is_empty()),
+            ("studio", !m.studio.is_empty()),
+            ("label", !m.label.is_empty()),
+            ("series", !m.series.is_empty()),
+        ]
+        .into_iter()
+        .filter(|(_, added)| *added)
+        .map(|(field, _)| field.to_owned())
+        .collect();
+        Self {
+            candidate_id: c.candidate_id,
+            title: c.metadata.title,
+            cover: c.cover,
+            tags: m.tags.len() as u32,
+            actors: m.actors.len() as u32,
+            directors: m.directors.len() as u32,
+            fields,
+        }
+    }
+}
+#[derive(Clone, Serialize, Type)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum LibraryOutcomeDto {
+    Matched(LibraryCandidateDto),
+    Ambiguous(Vec<LibraryCandidateDto>),
+    NotFound,
+    Failed(String),
+}
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryScrapeProgressDto {
+    session_id: String,
+    job_id: String,
+    folder_id: String,
+    outcome: LibraryOutcomeDto,
+}
+impl From<ScrapeProgressEvent> for LibraryScrapeProgressDto {
+    fn from(e: ScrapeProgressEvent) -> Self {
+        let outcome = match e.outcome {
+            ScrapeOutcome::Matched(c) => LibraryOutcomeDto::Matched((*c).into()),
+            ScrapeOutcome::Ambiguous(options) => {
+                LibraryOutcomeDto::Ambiguous(options.into_iter().map(Into::into).collect())
+            }
+            ScrapeOutcome::NotFound => LibraryOutcomeDto::NotFound,
+            ScrapeOutcome::Failed(code) => LibraryOutcomeDto::Failed(code),
+        };
+        Self {
+            session_id: e.session_id,
+            job_id: e.job_id,
+            folder_id: e.folder_id,
+            outcome,
+        }
+    }
+}
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryWriteOpDto {
+    op_id: String,
+    folder_id: String,
+    step: WriteOpStep,
+    error: Option<String>,
+}
+impl From<WriteOp> for LibraryWriteOpDto {
+    fn from(o: WriteOp) -> Self {
+        Self {
+            op_id: o.op_id,
+            folder_id: o.folder_id,
+            step: o.step,
+            error: o.error_code,
+        }
+    }
+}
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryWriteProgressDto {
+    session_id: String,
+    job_id: String,
+    op_id: String,
+    folder_id: String,
+    step: WriteOpStep,
+    error: Option<String>,
+}
+impl From<WriteProgressEvent> for LibraryWriteProgressDto {
+    fn from(e: WriteProgressEvent) -> Self {
+        Self {
+            session_id: e.session_id,
+            job_id: e.job_id,
+            op_id: e.op_id,
+            folder_id: e.folder_id,
+            step: e.step,
+            error: e.error_code,
+        }
+    }
+}
+
+#[cfg(test)]
+mod scrape_tests {
+    use super::*;
+    use mypikpak_domain::library::{NfoMetadata, ScrapeDiff, ScrapeSourceKind};
+
+    #[test]
+    fn lib_b08_candidate_projection_excludes_asset_urls_and_existing_values() {
+        let url = "https://example.invalid/cover";
+        let dto = LibraryCandidateDto::from(ScrapeCandidate {
+            candidate_id: "one".into(),
+            source: ScrapeSourceKind::Dmm,
+            cover: CoverSource::DmmOfficialHd,
+            metadata: NfoMetadata {
+                fanart: url.into(),
+                website: url.into(),
+                actors: vec!["existing".into()],
+                ..Default::default()
+            },
+            diff: ScrapeDiff {
+                additions: NfoMetadata {
+                    landscape: url.into(),
+                    tags: vec!["new".into()],
+                    ..Default::default()
+                },
+            },
+        });
+        let json = serde_json::to_value(dto).unwrap();
+        assert_eq!(json["tags"], 1);
+        assert_eq!(json["actors"], 0);
+        assert!(!json.to_string().contains(url));
+        assert!(!json.to_string().contains("existing"));
+    }
+}

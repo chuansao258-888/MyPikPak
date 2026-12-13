@@ -7,6 +7,7 @@ mod close_guard;
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 mod development;
 mod identity_source;
+mod library;
 mod media_handles;
 pub mod notifications;
 mod pikpak;

@@ -1,5 +1,6 @@
 import { callIpc } from "./client";
-import { commands } from "./generated/bindings";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { commands, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
 import type { LibraryPort, LibraryWork } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
@@ -19,6 +20,19 @@ function parseState(state: string): LibraryWork["state"] {
 
 export function createLibraryAdapter(): { libraryPort: LibraryPort } {
   const libraryPort: LibraryPort = {
+    scrapePreview: (input) => callIpc(() => commands.libraryScrapePreview(input)),
+    scrapeChoose: (input) => callIpc(() => commands.libraryScrapeChoose(input)).then(() => undefined),
+    scrapeCancel: (input) => callIpc(() => commands.libraryScrapeCancel(input)).then(() => undefined),
+    scrapeCommit: (input) => callIpc(() => commands.libraryScrapeCommit(input)),
+    writeOpsList: (input) => callIpc(() => commands.libraryWriteOpsList(input)),
+    writeRetry: (input) => callIpc(() => commands.libraryWriteRetry(input)).then(() => undefined),
+    writeDiscard: (input) => callIpc(() => commands.libraryWriteDiscard(input)).then(() => undefined),
+    onScrapeProgress: (handler) => getCurrentWebviewWindow().listen<LibraryScrapeProgressDto>(
+      "library://scrape-progress", ({ payload }) => handler(payload),
+    ),
+    onWriteProgress: (handler) => getCurrentWebviewWindow().listen<LibraryWriteProgressDto_Serialize>(
+      "library://write-progress", ({ payload }) => handler(payload),
+    ),
     rootsList: (input) =>
       callIpc(() => commands.libraryRootsList(input)).then((roots) =>
         roots.map((root) => ({ ...root, contentKind: "jav" as const })),

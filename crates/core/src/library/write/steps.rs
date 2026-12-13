@@ -2,7 +2,7 @@ use super::*;
 use crate::{library::nfo, transfers::sanitize_segment};
 use WriteOpStep::*;
 
-fn temp(file: &WriteFile) -> Result<String, DomainError> {
+pub(super) fn temp(file: &WriteFile) -> Result<String, DomainError> {
     if file.sha1.len() != 40 || !file.sha1.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(DomainError::InvalidInput);
     }

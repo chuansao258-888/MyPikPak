@@ -134,6 +134,7 @@ fn cargo_workspace_members_and_dependency_edges() {
                 &["mypikpak-domain", "mypikpak-core", "rusqlite", "tempfile"]
             }
             "mypikpak-desktop" => &[
+                "mypikpak-scrape",
                 "mypikpak-core",
                 "mypikpak-domain",
                 "serde",

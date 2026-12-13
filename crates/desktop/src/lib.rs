@@ -324,6 +324,11 @@ pub fn run() {
                 windows::workspace::on_close_requested(window, api);
             }
             tauri::WindowEvent::Destroyed => {
+                if window.label() == "workspace"
+                    && let Some(state) = window.try_state::<wiring::AppState>()
+                {
+                    state.cancel_stale_preview(None);
+                }
                 windows::viewer::on_window_destroyed(window.app_handle(), window.label());
                 // DESK-R2a: a closed main window quits the app instead of
                 // leaving a hidden login window (and the process) behind.

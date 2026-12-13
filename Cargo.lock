@@ -2487,6 +2487,7 @@ dependencies = [
  "mypikpak-domain",
  "mypikpak-provider-fake",
  "mypikpak-provider-pikpak",
+ "mypikpak-scrape",
  "mypikpak-storage-sqlite",
  "qrcode",
  "rusqlite",

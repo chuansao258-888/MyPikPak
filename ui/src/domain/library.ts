@@ -7,7 +7,48 @@ export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; seri
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number }
 export interface LibraryFacetValue { entityId: number; name: string; count: number; avatarEntryId: string | null }
-export interface LibraryPort {
+export interface ScrapeCandidate {
+  candidateId: string;
+  title: string;
+  cover: "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "no_official_cover";
+  tags: number;
+  actors: number;
+  directors: number;
+  fields: string[];
+}
+export type ScrapeOutcome =
+  | { kind: "matched"; value: ScrapeCandidate }
+  | { kind: "ambiguous"; value: ScrapeCandidate[] }
+  | { kind: "not_found" }
+  | { kind: "failed"; value: string };
+export interface ScrapeProgress {
+  sessionId: string;
+  jobId: string;
+  folderId: string;
+  outcome: ScrapeOutcome;
+}
+export interface LibraryWriteOp {
+  opId: string;
+  folderId: string;
+  step: "organize" | "upload" | "replace" | "rename" | "commit" | "done" | "failed";
+  error: string | null;
+}
+export type WriteProgress = LibraryWriteOp & { sessionId: string; jobId: string };
+type Session = { expectedSessionId: string };
+type Job = Session & { jobId: string };
+export interface LibraryScrapePort {
+  scrapePreview(input: Session & { requestId: string; folderIds: string[] }): Promise<{ jobId: string }>;
+  scrapeChoose(input: Job & { folderId: string; candidateId: string }): Promise<void>;
+  scrapeCancel(input: Job): Promise<void>;
+  scrapeCommit(input: Job & { folderIds: string[]; overwriteCover: boolean }): Promise<{ opIds: string[] }>;
+  writeOpsList(input: Session): Promise<LibraryWriteOp[]>;
+  writeRetry(input: Session & { opId: string }): Promise<void>;
+  writeDiscard(input: Session & { opId: string }): Promise<void>;
+  onScrapeProgress(handler: (event: ScrapeProgress) => void): Promise<() => void>;
+  onWriteProgress(handler: (event: WriteProgress) => void): Promise<() => void>;
+}
+
+export interface LibraryPort extends LibraryScrapePort {
   rootsList(input: { expectedSessionId: string }): Promise<LibraryRoot[]>;
   rootsImport(input: { expectedSessionId: string; folderIds: string[]; contentKind: "jav" }): Promise<{ added: number; merged: number; alreadyIn: number }>;
   rootRemove(input: { expectedSessionId: string; rootId: string }): Promise<void>;

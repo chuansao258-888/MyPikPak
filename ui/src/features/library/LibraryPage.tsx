@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon, SelectionSummary, SelectionActionBar, SelectionActionMenuItems } from "../../components";
+import { useScrapeJob } from "./hooks/useScrapeJob";
+import { ScrapePanel } from "./components/ScrapePanel";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useThumbnails, type ThumbnailPort } from "../../components/useThumbnails";
 import { driveEntryToListItem } from "../../components/works/driveEntryToListItem";
@@ -61,7 +64,11 @@ function optimisticRoots(current: LibraryRoot[], folderIds: string[]): LibraryRo
   return [...current, ...added];
 }
 
-export function LibraryPage({
+export function LibraryPage(props: Props) {
+  return <LibrarySession key={props.sessionId} {...props} />;
+}
+
+function LibrarySession({
   libraryPort,
   worksPort,
   drivePort,
@@ -87,6 +94,21 @@ export function LibraryPage({
 
   const activeFilter = useMemo(() => filter, [filter]);
   const model = useLibraryWorks(libraryPort, sessionId, accountKey, activeFilter, prefs.sort);
+  const job = useScrapeJob(libraryPort, sessionId, model.reload, model.works);
+  const [context, setContext] = useState<{ anchor: HTMLElement; left: number; top: number } | null>(null);
+  const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
+  function scrapeSelection() {
+    setContext(null);
+    setSelectedIds([]);
+    void job.startPreview(selected);
+  }
+  const scrapeActions = [[{
+    id: "scrape",
+    label: zhCN.library.scrape.start,
+    icon: <Icon name="search" />,
+    onSelect: scrapeSelection,
+    disabled: job.busy,
+  }]];
   useFacets(libraryPort, sessionId, activeFilter);
 
   useEffect(() => {
@@ -117,7 +139,7 @@ export function LibraryPage({
     activeFilter.studioId,
     activeFilter.labelId,
     libraryPort,
-    model.works.length,
+    model.works,
     sessionId,
   ]);
 
@@ -156,7 +178,13 @@ export function LibraryPage({
 
   useEffect(() => {
     void reloadRoots().catch(() => undefined);
-  }, [reloadRoots]);
+    // Revalidate after the snapshot paints. Only discovery changes need a second page read.
+    let live = true;
+    void libraryPort.syncNow({ expectedSessionId: sessionId }).then(([, added]) => {
+      if (live && added) return model.reload();
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [reloadRoots, libraryPort, sessionId]);
 
   useEffect(() => {
     let active = true;
@@ -221,7 +249,7 @@ export function LibraryPage({
       } catch {
         /* the observer also refreshes after import */
       }
-      await Promise.all([reloadRoots(), model.reload()]);
+      await Promise.all([reloadRoots(), model.reload(), job.refreshOps()]);
       onPublishFeedback(zhCN.library.importedRoots(result.added), "check");
       const discovered = await libraryPort.worksPage({
         expectedSessionId: sessionId,
@@ -310,6 +338,9 @@ export function LibraryPage({
   const openedWork = selectedWork
     ? model.works.find((item) => item.folderId === selectedWork)
     : undefined;
+  useEffect(() => {
+    if (selectedWork && !openedWork && !model.loading) setSelectedWork(null);
+  }, [selectedWork, openedWork, model.loading]);
   const openedFolder = openedWork ? libraryWorkEntry(openedWork) : null;
 
   return (
@@ -320,11 +351,17 @@ export function LibraryPage({
         event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 2);
       }}
     >
+      {job.open && <ScrapePanel job={job} />}
       <LibraryHeader
+        selection={<SelectionSummary count={selected.length} text={zhCN.library.scrape.selected(selected.length)}
+          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
+        onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && stateCounts.unscraped > 0 && !job.open
+          ? () => void job.startPreview() : undefined}
         total={model.total}
         hasRoots={roots.length > 0}
         segment={prefs.segment}
         onSegment={(segment) => {
+          if (job.open) job.cancelPreview();
           prefs.setSegment(segment);
           setSelectedWork(null);
           setSelectedIds([]);
@@ -344,6 +381,10 @@ export function LibraryPage({
           }}
           onClose={() => setMenuAnchor(null)}
         >
+          {job.ops.length > 0 && !job.open && <button type="button" role="menuitem" onClick={() => {
+            setMenuAnchor(null);
+            void job.startPreview([]);
+          }}>{zhCN.library.scrape.incomplete}</button>}
           <button
             type="button"
             role="menuitem"
@@ -356,6 +397,12 @@ export function LibraryPage({
           </button>
         </DriveMenu>
       )}
+      {context && selected.length > 0 && <DriveMenu className="mp-context-menu"
+        label={zhCN.library.scrape.start} anchor={context.anchor} position={context}
+        onClose={() => setContext(null)}>
+        <SelectionActionMenuItems groups={scrapeActions} />
+      </DriveMenu>}
+      {!job.open && job.error && <p role="alert" className="mp-library-error">{job.error}</p>}
       {pageError && (
         <p className="mp-library-error" role="alert">
           {pageError}
@@ -396,19 +443,23 @@ export function LibraryPage({
                 )}
                 <FacetBar
                   filter={filter}
-                  onChange={setFilter}
+                  onChange={(value) => {
+                    setSelectedIds([]);
+                    setFilter(value);
+                  }}
                   sort={prefs.sort}
                   onSort={prefs.setSort}
                   total={model.total}
                   {...stateCounts}
                 />
+                <SelectionActionBar open={selected.length > 0 && !job.open} groups={scrapeActions} />
                 <PosterWall
                   entries={entries}
                   summaries={summaries}
                   thumbnailUrls={thumbs.thumbnailUrls}
                   cardDetails={cardDetails}
                   scrollSelector=".mp-library-panel"
-                  selectedIds={selectedIds}
+                  selectedIds={selected.map((work) => work.folderId)}
                   onVisible={publishVisible}
                   onOpen={(entry) => openWork(entry.id)}
                   onPlay={(entry) => openWork(entry.id)}
@@ -418,12 +469,28 @@ export function LibraryPage({
                     )
                   }
                   onClearSelection={() => setSelectedIds([])}
-                  onContext={() => undefined}
+                  onContext={(entry, anchor, x, y) => {
+                    if (job.open) return;
+                    if (!selectedIds.includes(entry.id)) setSelectedIds([entry.id]);
+                    setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });
+                  }}
                 />
               </>
             )}
             {openedWork && openedFolder && selectedWork && (
               <LibraryWorkRoute
+                key={openedWork.folderId}
+                job={job}
+                saveCode={async (code) => {
+                  setPageError("");
+                  model.setWorks((list) => list.map((work) => work.folderId === selectedWork ? { ...work, manualCode: code } : work));
+                  try {
+                    await libraryPort.setManualCode({ expectedSessionId: sessionId, folderId: selectedWork, code });
+                  } catch {
+                    model.setWorks((list) => list.map((work) => work.folderId === selectedWork ? openedWork : work));
+                    setPageError(zhCN.library.scrape.saveFailed);
+                  }
+                }}
                 work={openedWork}
                 folder={openedFolder}
                 detail={workDetail.detail}

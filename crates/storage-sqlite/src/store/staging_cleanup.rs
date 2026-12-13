@@ -121,3 +121,17 @@ impl SqliteTransferStore {
         })
     }
 }
+
+impl SqliteTransferStore {
+    /// LIB-B09: staging is shared by digest across accounts.
+    pub fn library_staging_hashes(
+        &self,
+    ) -> Result<std::collections::HashSet<String>, mypikpak_domain::error::DomainError> {
+        use mypikpak_domain::error::DomainError;
+        self.call_search_read(|conn|{
+            let failed=|_|DomainError::StorageFailed;
+            conn.prepare("SELECT json_extract(f.value, '$.sha1') FROM library_write_ops o, json_each(o.payload_json, '$.files') f WHERE o.step <> 'done'").map_err(failed)?
+                .query_map([],|row|row.get(0)).map_err(failed)?.collect::<Result<_,_>>().map_err(failed)
+        })
+    }
+}

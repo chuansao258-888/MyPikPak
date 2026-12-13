@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { createSyntheticLibrary } from "../../preview/scenarios/library";
+import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
+import { ScrapePanel } from "../../src/features/library/components/ScrapePanel";
+import type { ScrapeProgress } from "../../src/domain/library";
+
+afterEach(cleanup);
+
+async function mount(count = 5) {
+  const port = createSyntheticLibrary(() => "account");
+  const input = { expectedSessionId: "session" };
+  await port.rootsImport({ ...input, contentKind: "jav", folderIds: ["lib-root-a", "lib-root-b"] });
+  const { works: all } = await port.worksPage({
+    ...input, sort: "added", limit: 40, filter: { actorIds: [], tagIds: [], seriesId: null, labelId: null, studioId: null, state: null },
+  });
+  const works = all.filter((work) => work.code && work.folderId !== "lib-work-40").slice(0, count);
+  const commit = vi.spyOn(port, "scrapeCommit");
+  const cancel = vi.spyOn(port, "scrapeCancel");
+  const retry = vi.spyOn(port, "writeRetry");
+  const discard = vi.spyOn(port, "writeDiscard");
+  const subscribe = vi.spyOn(port, "onScrapeProgress");
+  function Panel() {
+    const job = useScrapeJob(port, "session", () => Promise.resolve());
+    return <>
+      <button onClick={() => void job.startPreview(works)}>start</button>
+      {job.open && <ScrapePanel job={job} />}
+    </>;
+  }
+  render(<Panel />);
+  fireEvent.click(screen.getByText("start"));
+  await screen.findByText("匹配");
+  return { commit, cancel, retry, discard, works, emit: subscribe.mock.calls[0]![0] };
+}
+
+it("lib_b08_panel_states", async () => {
+  await mount();
+  await screen.findByText("无官方封面");
+  for (const label of ["待选", "未找到", "失败"]) expect(screen.getByText(label)).toBeTruthy();
+  expect((screen.getByLabelText("覆盖已有封面") as HTMLInputElement).checked).toBe(false);
+});
+
+it("lib_b21_panel_shows_only_additions", async () => {
+  await mount(1);
+  expect(screen.getByText("+3 个标签，+1 位演员")).toBeTruthy();
+  expect(screen.queryByText(/通常版/)).toBeNull();
+});
+
+it("ambiguous-cannot-commit-until-chosen", async () => {
+  const { commit, works } = await mount(2);
+  const select = await screen.findByRole("combobox");
+  const checkbox = select.closest("li")!.querySelector("input")!;
+  expect(checkbox.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("全选"));
+  const write = screen.getByRole("button", { name: "写入云盘" }) as HTMLButtonElement;
+  expect(write.disabled).toBe(true);
+  fireEvent.click(select);
+  fireEvent.click(await screen.findByRole("option", { name: /特别版/ }));
+  await waitFor(() => expect(write.disabled).toBe(false));
+  fireEvent.click(write);
+  await waitFor(() => expect(commit).toHaveBeenCalledWith(expect.objectContaining({
+    folderIds: [works[1]!.folderId], overwriteCover: false,
+  })));
+});
+
+it("cancel-stops-preview", async () => {
+  const { cancel } = await mount();
+  fireEvent.click(screen.getByText("取消"));
+  expect(screen.queryByText("写入云盘")).toBeNull();
+  await waitFor(() => expect(cancel).toHaveBeenCalledWith({ expectedSessionId: "session", jobId: "1" }));
+});
+
+it("session-mismatch-drops-events", async () => {
+  const { emit, works } = await mount(1);
+  const event: ScrapeProgress = { sessionId: "session", jobId: "1", folderId: works[0]!.folderId, outcome: { kind: "not_found" } };
+  act(() => {
+    emit({ ...event, sessionId: "stale" });
+    emit({ ...event, jobId: "other" });
+  });
+  expect(screen.queryByText("未找到")).toBeNull();
+  expect(screen.getByText("匹配")).toBeTruthy();
+});
+
+it.each(["重试", "放弃"])("incomplete-write-retry-and-discard %s", async (action) => {
+  const { retry, discard } = await mount(1);
+  expect(screen.getByText(/云盘空间不足/)).toBeTruthy();
+  fireEvent.click(screen.getByText(action));
+  await waitFor(() => expect(screen.queryByText("写入未完成")).toBeNull());
+  expect(action === "重试" ? retry : discard).toHaveBeenCalledWith({ expectedSessionId: "session", opId: "unfinished" });
+});

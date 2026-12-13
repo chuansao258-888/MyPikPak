@@ -1,0 +1,277 @@
+use super::AppState;
+use crate::platform::{scrape_staging::Staging, token::confirmation_token};
+use mypikpak_core::{
+    drive::DriveService,
+    library::{
+        PreviewQueue,
+        ports::*,
+        scrape::{
+            queue::Sources,
+            throttle::{Diagnostics, ThrottledHttp},
+        },
+        write::WritePorts,
+    },
+    transfers::{TransferService, UploadInput, ports::SourceGrants},
+    trash::TrashService,
+};
+use mypikpak_domain::{
+    drive::*,
+    error::DomainError,
+    library::{UploadOutcome, WriteProgressEvent},
+    transfers::SourceGrantId,
+};
+use mypikpak_scrape::{dmm::Dmm, dmm_cover::OfficialCover, javdb::JavDb};
+use std::{path::Path, sync::Arc, time::Duration};
+use tokio::sync::mpsc::UnboundedSender;
+
+struct ScrapeDiagnostics;
+impl Diagnostics for ScrapeDiagnostics {
+    fn record(&self, site: Site, status: u16, elapsed: Duration) {
+        super::diag_log(
+            super::DiagLogLevel::Debug,
+            "library",
+            &format!("site={site:?} status={status} ms={}", elapsed.as_millis()),
+        );
+    }
+}
+pub(super) fn production_queue(http: Arc<dyn ScrapeHttp>) -> Arc<PreviewQueue> {
+    queue(http, Arc::new(Dmm), Some(Arc::new(JavDb)))
+}
+pub(super) fn queue(
+    http: Arc<dyn ScrapeHttp>,
+    primary: Arc<dyn ScrapeSource>,
+    fallback: Option<Arc<dyn ScrapeSource>>,
+) -> Arc<PreviewQueue> {
+    Arc::new(PreviewQueue {
+        sources: Sources {
+            primary,
+            fallback,
+            covers: Arc::new(OfficialCover),
+        },
+        http: Arc::new(ThrottledHttp::new(http, Arc::new(ScrapeDiagnostics))),
+    })
+}
+
+pub(crate) struct ScrapeRuntime {
+    pub queue: Arc<PreviewQueue>,
+    cloud: Arc<Cloud>,
+}
+impl ScrapeRuntime {
+    pub fn ports(&self, events: UnboundedSender<WriteProgressEvent>) -> WritePorts {
+        WritePorts {
+            staging: self.cloud.staging.clone(),
+            cloud: self.cloud.clone(),
+            queue: self.queue.clone(),
+            events,
+        }
+    }
+}
+impl AppState {
+    pub(super) fn install_scrape(&mut self, dir: &Path, queue: Arc<PreviewQueue>) {
+        let staging = Arc::new(Staging {
+            root: dir.join(super::setup::STAGING_DIR).join("library"),
+            sources: self.upload_sources.clone(),
+        });
+        self.scrape = Some(ScrapeRuntime {
+            queue,
+            cloud: Arc::new(Cloud {
+                staging,
+                drive: self.drive.clone(),
+                trash: self.trash.clone(),
+                transfer: self.transfer.clone(),
+            }),
+        });
+    }
+    pub(crate) fn cancel_stale_preview(&self, active: Option<&str>) {
+        let mut slot = self.preview_job.lock().unwrap();
+        if slot
+            .as_ref()
+            .is_some_and(|(s, _, _)| Some(s.as_str()) != active)
+            && let Some((s, _, id)) = slot.take()
+            && let Some(service) = &self.library
+        {
+            service.cancel(&s, &id);
+        }
+    }
+    pub(crate) fn import_nfos(&self, session: String) {
+        if let (Some(service), Some(reader)) = (self.library.clone(), self.nfo_reader.clone()) {
+            tokio::spawn(async move {
+                if service.nfo_import(&session, reader.as_ref()).await.is_err() {
+                    super::diag_log(super::DiagLogLevel::Warn, "library", "nfo_import_failed");
+                }
+            });
+        }
+    }
+}
+
+struct Cloud {
+    staging: Arc<Staging>,
+    drive: Arc<DriveService>,
+    trash: Arc<TrashService>,
+    transfer: Arc<TransferService>,
+}
+fn request() -> Result<String, DomainError> {
+    confirmation_token().ok_or(DomainError::StorageFailed)
+}
+fn batch(items: Vec<BatchItemResult>) -> Result<(), DomainError> {
+    match items.as_slice() {
+        [item] if item.outcome == MutationOutcome::Succeeded => Ok(()),
+        [item] if item.outcome == MutationOutcome::Failed => Err(DomainError::FileFailed),
+        _ => Err(DomainError::OutcomeUnknown),
+    }
+}
+impl CloudWritePort for Cloud {
+    fn list<'a>(&'a self, session: &'a str, folder: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>> {
+        Box::pin(async move {
+            let mut entries = Vec::new();
+            let mut cursor = None;
+            loop {
+                let page = self
+                    .drive
+                    .list_directory(
+                        session,
+                        DriveListQuery {
+                            parent_id: Some(EntryId(folder.into())),
+                            cursor,
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                for item in page.items {
+                    let mut sha1 = String::new();
+                    if item.name.ends_with(".tmp")
+                        && item.name.contains(".mpk-")
+                        && let Some(gcid) = item.content_hash
+                    {
+                        let staging = self.staging.clone();
+                        let name = item.name.clone();
+                        sha1 =
+                            tokio::task::spawn_blocking(move || staging.cloud_sha1(&name, &gcid))
+                                .await
+                                .map_err(|_| DomainError::FileFailed)?
+                                .unwrap_or_default();
+                    }
+                    entries.push(CloudEntry {
+                        id: item.id.0,
+                        name: item.name,
+                        sha1,
+                        folder: item.kind == EntryKind::Folder,
+                    });
+                }
+                cursor = page.next_cursor;
+                if cursor.is_none() {
+                    return Ok(entries);
+                }
+            }
+        })
+    }
+    fn create_folder<'a>(
+        &'a self,
+        session: &'a str,
+        parent: &'a str,
+        name: &'a str,
+    ) -> LibraryFuture<'a, String> {
+        Box::pin(async move {
+            match self
+                .drive
+                .create_folder(
+                    session,
+                    &request()?,
+                    Some(EntryId(parent.into())),
+                    name.into(),
+                )
+                .await?
+            {
+                FolderCreateOutcome::Created(entry) if entry.name == name => Ok(entry.id.0),
+                _ => Err(DomainError::RequestConflict),
+            }
+        })
+    }
+    fn move_video<'a>(
+        &'a self,
+        session: &'a str,
+        entry: &'a str,
+        folder: &'a str,
+    ) -> LibraryFuture<'a, ()> {
+        Box::pin(async move {
+            batch(
+                self.drive
+                    .move_entries(
+                        session,
+                        &request()?,
+                        vec![EntryId(entry.into())],
+                        Some(EntryId(folder.into())),
+                    )
+                    .await?,
+            )
+        })
+    }
+    fn enqueue<'a>(
+        &'a self,
+        session: &'a str,
+        folder: &'a str,
+        request: &'a str,
+        grant: SourceGrantId,
+    ) -> LibraryFuture<'a, ()> {
+        Box::pin(async move {
+            let result = self
+                .transfer
+                .enqueue_upload(
+                    session,
+                    UploadInput {
+                        request_id: request.into(),
+                        grants: vec![grant.clone()],
+                        target: Some(EntryId(folder.into())),
+                    },
+                )
+                .await;
+            self.staging.sources.consume(session, &[grant]);
+            if result?
+                .items
+                .first()
+                .is_some_and(|item| item.upload_id.is_some())
+            {
+                Ok(())
+            } else {
+                Err(DomainError::FileFailed)
+            }
+        })
+    }
+    fn upload_outcome<'a>(
+        &'a self,
+        account: &'a str,
+        request: &'a str,
+    ) -> LibraryFuture<'a, UploadOutcome> {
+        Box::pin(async move {
+            self.transfer
+                .await_upload_outcome(&account.to_owned(), request)
+                .await
+        })
+    }
+    fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()> {
+        Box::pin(async move {
+            batch(
+                self.trash
+                    .move_to_trash(session, &request()?, vec![EntryId(entry.into())])
+                    .await?,
+            )
+        })
+    }
+    fn rename<'a>(
+        &'a self,
+        session: &'a str,
+        entry: &'a str,
+        name: &'a str,
+    ) -> LibraryFuture<'a, ()> {
+        Box::pin(async move {
+            match self
+                .drive
+                .rename_entry(session, &request()?, EntryId(entry.into()), name.into())
+                .await?
+            {
+                RenameOutcome::Renamed(item) if item.name == name => Ok(()),
+                _ => Err(DomainError::RequestConflict),
+            }
+        })
+    }
+}

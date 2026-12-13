@@ -27,7 +27,8 @@ pub async fn library_roots_import<R: Runtime>(
         return Err(IpcError::from(DomainError::InvalidInput));
     }
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    let session = input.expected_session_id.clone();
+    let result = tokio::task::spawn_blocking(move || {
         svc.import_roots(&input.expected_session_id, &input.folder_ids, now())
             .map(|(added, merged, already_in)| LibraryRootsImportDto {
                 added,
@@ -37,7 +38,11 @@ pub async fn library_roots_import<R: Runtime>(
     })
     .await
     .map_err(|_| IpcError::from(DomainError::StorageFailed))?
-    .map_err(IpcError::from)
+    .map_err(IpcError::from)?;
+    if result.added > 0 || result.merged > 0 {
+        state.import_nfos(session);
+    }
+    Ok(result)
 }
 #[tauri::command]
 #[specta::specta]

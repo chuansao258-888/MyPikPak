@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { DriveEntry, WorkDetail, WorkSummary } from "./types";
 import { formatByteSize } from "../../domain/format";
 import { Icon } from "../Icon";
@@ -11,6 +11,7 @@ import { CoverImage } from "./CoverImage";
 import { driveEntryToListItem } from "./driveEntryToListItem";
 
 interface Props {
+  extraActions?: ReactNode;
   folder: DriveEntry;
   detail: WorkDetail | null;
   summary?: WorkSummary;
@@ -33,7 +34,7 @@ interface Props {
   onCoverError?: () => void;
 }
 
-export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
+export function WorkPage({ extraActions, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
   const pageRef = useRef<HTMLDivElement>(null);
   useWorkThumbnails(pageRef, detail, onVisibleThumbnails);
   const [othersOpen, setOthersOpen] = useState(false);
@@ -91,6 +92,7 @@ export function WorkPage({ folder, detail, summary, thumbnails, onVisibleThumbna
             <button type="button" role="menuitem" onClick={() => choose(onRemove)}>移出合集</button>
           </DriveMenu>}
         </>}
+        {extraActions}
       </div>
     </header>
     {detail && <>

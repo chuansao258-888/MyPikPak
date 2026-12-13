@@ -33,5 +33,66 @@
 .mp-library-roots-empty { display: grid; justify-items: center; gap: 12px; padding: 28px; color: var(--color-ink-secondary); }
 .mp-library-error { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-control); color: var(--color-danger-text); background: var(--color-danger-tint); }
 .mp-library-loading { align-self: center; padding: 8px; color: var(--color-ink-secondary); }
-@media (max-width: 1120px) { .mp-library-header { align-items: flex-start; flex-wrap: wrap; } .mp-library-header-tools { flex-wrap: wrap; } .mp-library-header-tools .mp-segmented { flex-basis: 100%; order: 1; justify-content: flex-start; } }
+@media (max-width: 1120px) { .mp-library-header { align-items: flex-start; flex-wrap: wrap; } .mp-library-header-tools { flex-wrap: wrap; } .mp-library-header-tools .mp-segmented { flex-basis: auto; order: 1; justify-content: flex-start; } }
 @media (max-width: 980px) { .mp-library-facets { align-items: center; } .mp-library-entity-pickers { overflow-x: auto; max-width: 100%; } .mp-library-facet-end { flex: 1; justify-content: flex-end; } .mp-library-state-chips { max-width: 100%; } }
+
+.mp-scrape-dock {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  flex: none;
+  align-self: flex-end;
+  width: min(410px, 100%);
+  height: 0;
+}
+.mp-scrape-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 128px);
+  padding: 16px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: 18px;
+  background: var(--surface-elevated-bg, var(--color-wall-solid));
+  backdrop-filter: var(--surface-elevated-filter);
+  box-shadow: var(--surface-panel-shadow);
+  color: var(--color-ink-primary);
+  font-size: 13px;
+}
+.mp-scrape-panel header, .mp-scrape-panel footer, .mp-scrape-panel footer > div,
+.mp-scrape-summary, .mp-library-code, .mp-scrape-incomplete > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mp-scrape-panel h2 { margin: 0; font-size: 17px; color: var(--color-ink-strong); }
+.mp-scrape-panel header label, .mp-scrape-panel footer > span { margin-left: auto; }
+.mp-scrape-summary .mp-checkbox, .mp-scrape-summary .mp-checkbox-text { min-width: 0; }
+.mp-scrape-scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; margin: 12px 0; }
+.mp-scrape-scroll ul { list-style: none; margin: 0; padding: 0; }
+.mp-scrape-row { border-top: 1px solid var(--surface-border-color); padding: 12px 0; }
+.mp-scrape-row .mp-checkbox-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-scrape-row small { display: block; margin: 5px 0 0 24px; font-size: 12px; color: var(--color-ink-secondary); }
+.mp-scrape-badge { flex: none; margin-left: auto; padding: 3px 8px; border-radius: 12px; font-size: 12px; background: var(--surface-secondary-btn-bg); }
+.mp-scrape-badge[data-status="matched"], .mp-scrape-badge[data-status="done"] { color: var(--color-success); background: var(--color-success-tint); }
+.mp-scrape-badge[data-status="ambiguous"] { color: var(--color-accent-link); background: var(--color-accent-tint); }
+.mp-scrape-badge[data-status="failed"], .mp-scrape-incomplete { color: var(--color-danger-text); background: var(--color-danger-tint); }
+.mp-library-code input {
+  min-width: 0;
+  max-width: calc(100% - 24px);
+  padding: 6px 10px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--radius-control);
+  color: var(--color-ink-primary);
+  background: var(--surface-card-bg);
+}
+.mp-scrape-row .mp-select-trigger { width: calc(100% - 24px); margin: 8px 0 0 24px; }
+.mp-scrape-incomplete { padding: 10px 12px; border-radius: var(--radius-control); margin-bottom: 8px; }
+.mp-scrape-incomplete > div { margin-top: 6px; flex-wrap: wrap; }
+.mp-scrape-incomplete > div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mp-scrape-incomplete b { display: block; font-weight: 500; color: var(--color-ink-primary); }
+.mp-scrape-panel footer { flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--surface-border-color); }
+.mp-scrape-panel footer > div { width: 100%; justify-content: flex-end; margin-top: 6px; }
+.mp-library-code { flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
+@media (max-width: 1120px) {
+  .mp-scrape-dock { width: min(370px, 100%); }
+}

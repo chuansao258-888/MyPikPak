@@ -48,6 +48,34 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 "library_set_manual_code",
                 json!({"expectedSessionId":"stale","folderId":"work","code":"ABP-123"}),
             ),
+            (
+                "library_scrape_preview",
+                json!({"expectedSessionId": "stale", "requestId": "r", "folderIds": ["f"]}),
+            ),
+            (
+                "library_scrape_choose",
+                json!({"expectedSessionId": "stale", "jobId": "j", "folderId": "f", "candidateId": "c"}),
+            ),
+            (
+                "library_scrape_cancel",
+                json!({"expectedSessionId": "stale", "jobId": "j"}),
+            ),
+            (
+                "library_scrape_commit",
+                json!({"expectedSessionId": "stale", "jobId": "j", "folderIds": ["f"], "overwriteCover": false}),
+            ),
+            (
+                "library_write_ops_list",
+                json!({"expectedSessionId": "stale"}),
+            ),
+            (
+                "library_write_retry",
+                json!({"expectedSessionId": "stale", "opId": "o"}),
+            ),
+            (
+                "library_write_discard",
+                json!({"expectedSessionId": "stale", "opId": "o"}),
+            ),
         ];
         for (name, input) in commands {
             let denied = invoke(&login, name, json!({"input":input.clone()}))

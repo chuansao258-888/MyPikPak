@@ -25,6 +25,7 @@ use super::{
 pub struct RealPorts {
     pub ports: PikPakPorts,
     pub auth: Arc<PikPakAuth>,
+    pub rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule,
     pub planes: Arc<mypikpak_provider_pikpak::transport::planes::Planes>,
     pub drive_host: String,
     pub mpv_proxy_option:
@@ -33,6 +34,7 @@ pub struct RealPorts {
 
 pub struct ReleasePorts {
     pub ports: PikPakPorts,
+    pub rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule,
     pub planes: Arc<mypikpak_provider_pikpak::transport::planes::Planes>,
     pub drive_host: String,
     pub mpv_proxy_option:
@@ -113,6 +115,7 @@ pub fn assemble_ports(
             post_logout: Some(post_logout),
         },
         auth,
+        rule: mypikpak_provider_pikpak::transport::proxy::ProxyRule::System,
         planes: mypikpak_provider_pikpak::transport::planes::Planes::system(),
         drive_host: String::new(),
         mpv_proxy_option: Arc::new(std::sync::RwLock::new(
@@ -221,6 +224,7 @@ pub fn real_ports<R: Runtime>(
     Ok(RealPorts {
         ports: real.ports,
         auth: real.auth,
+        rule,
         planes,
         drive_host,
         mpv_proxy_option,
@@ -238,6 +242,7 @@ pub fn release_ports<R: Runtime>(
         .ok()
         .map(|real| ReleasePorts {
             ports: real.ports,
+            rule: real.rule,
             planes: real.planes,
             drive_host: real.drive_host,
             mpv_proxy_option: real.mpv_proxy_option,

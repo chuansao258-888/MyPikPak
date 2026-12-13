@@ -84,13 +84,17 @@ pub async fn library_sync_now<R: Runtime>(
     input: LibrarySessionInput,
 ) -> Result<(u32, u32), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
-        svc.sync_now(&input.expected_session_id)
-            .map(|stats| (stats.discovered as u32, stats.added as u32))
-    })
-    .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
-    .map_err(IpcError::from)
+    let session = input.expected_session_id.clone();
+    let result = tokio::task::spawn_blocking(move || svc.sync_now(&input.expected_session_id))
+        .await
+        .map_err(|_| IpcError::from(DomainError::StorageFailed))?
+        .map_err(IpcError::from)?;
+    // An NFO-only modification need not change any discovery row. The
+    // importer's pending_nfos query fences reads by entry_id + modified_at.
+    if result.discovered > 0 {
+        state.import_nfos(session);
+    }
+    Ok((result.discovered as u32, result.added as u32))
 }
 fn now() -> i64 {
     std::time::SystemTime::now()

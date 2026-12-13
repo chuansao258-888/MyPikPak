@@ -125,6 +125,23 @@ impl NativeSources {
         }
     }
 
+    pub(super) fn issue_staged(
+        &self,
+        session: &str,
+        path: PathBuf,
+        name: String,
+    ) -> Result<SourceGrantId, DomainError> {
+        let mut selection = scan(path, false)?;
+        selection.files[0].name.clone_from(&name);
+        selection.candidate.display_name = name;
+        let mut grants = self.grants.lock().unwrap();
+        if grants.session.as_deref() != Some(session) {
+            return Err(DomainError::SessionChanged);
+        }
+        // LIB-B09: retries must never reuse a picker grant for the same path.
+        insert_grant(&mut grants, selection).map(|(candidate, _)| candidate.source_grant_id)
+    }
+
     pub fn issue(
         &self,
         session: &str,
@@ -136,7 +153,7 @@ impl NativeSources {
             grants.session = Some(session.to_string());
         }
         let mut issued = Vec::new();
-        for mut selection in selections {
+        for selection in selections {
             if let Some(existing) = grants
                 .by_id
                 .values()
@@ -145,18 +162,25 @@ impl NativeSources {
                 issued.push((existing.candidate.clone(), existing.empty));
                 continue;
             }
-            if grants.by_id.len() >= MAX_FOLDER_FILES {
-                return Err(DomainError::UploadLimitExceeded);
-            }
-            let id = SourceGrantId(
-                super::token::confirmation_token().ok_or(DomainError::SourceUnreadable)?,
-            );
-            selection.candidate.source_grant_id = id.clone();
-            issued.push((selection.candidate.clone(), selection.empty));
-            grants.by_id.insert(id, selection);
+            issued.push(insert_grant(&mut grants, selection)?);
         }
         Ok(issued)
     }
+}
+
+fn insert_grant(
+    grants: &mut Grants,
+    mut selection: Selection,
+) -> Result<(UploadCandidate, u32), DomainError> {
+    if grants.by_id.len() >= MAX_FOLDER_FILES {
+        return Err(DomainError::UploadLimitExceeded);
+    }
+    let id =
+        SourceGrantId(super::token::confirmation_token().ok_or(DomainError::SourceUnreadable)?);
+    selection.candidate.source_grant_id = id.clone();
+    let issued = (selection.candidate.clone(), selection.empty);
+    grants.by_id.insert(id, selection);
+    Ok(issued)
 }
 
 pub(crate) async fn scan_paths(
@@ -225,7 +249,7 @@ fn checked_metadata(path: &Path) -> Result<fs::Metadata, DomainError> {
     Ok(metadata)
 }
 
-fn no_redirect(path: &Path) -> Result<(), DomainError> {
+pub(super) fn no_redirect(path: &Path) -> Result<(), DomainError> {
     if !path.is_absolute() {
         return Err(DomainError::SourceUnreadable);
     }
@@ -339,7 +363,7 @@ fn scan_file(
     })
 }
 
-fn open_checked(path: &Path) -> Result<File, DomainError> {
+pub(super) fn open_checked(path: &Path) -> Result<File, DomainError> {
     let metadata = checked_metadata(path)?;
     if !metadata.is_file() {
         return Err(DomainError::SourceUnreadable);

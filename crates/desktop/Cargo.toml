@@ -20,6 +20,7 @@ unused_dependencies = "allow"
 [dependencies]
 getrandom.workspace = true
 mypikpak-core.workspace = true
+mypikpak-scrape = { workspace = true }
 mypikpak-domain.workspace = true
 # Unconditional (not `optional`): cargo cannot tie feature activation to the
 # build profile, so a profile-optional dependency would vanish from debug

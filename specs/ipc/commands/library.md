@@ -12,7 +12,16 @@ All commands are restricted to the `workspace` window and require `expectedSessi
 | `library_facets` | `expectedSessionId`, `filter`, `kind`, optional `query`, `limit` | `LibraryFacetValueDto[]` | Limit 1–200; entity dimensions are present for later phases. |
 | `library_sync_now` | `expectedSessionId` | `[discovered, added]` | Recomputes from the active local search generation. |
 | `library_set_manual_code` | `expectedSessionId`, `folderId`, nullable `code` | `null` | Stores a local override. |
+| `library_scrape_preview` | `expectedSessionId`, `requestId`, `folderIds` | `{ jobId }` | 1–500 folders, one active preview per session. Repeating the active request returns the same job. |
+| `library_scrape_choose` | `expectedSessionId`, `jobId`, `folderId`, `candidateId` | `null` | Resolve one ambiguous result in memory. |
+| `library_scrape_cancel` | `expectedSessionId`, `jobId` | `null` | Drop pending requests and uncommitted candidates. |
+| `library_scrape_commit` | `expectedSessionId`, `jobId`, `folderIds`, `overwriteCover` | `{ opIds }` | 1–500 distinct matched folders. Returns after settlement. A failure leaves resumable operations. |
+| `library_write_ops_list` | `expectedSessionId` | `LibraryWriteOpDto[]` | Incomplete operations with opId, folderId, step and nullable error. |
+| `library_write_retry` | `expectedSessionId`, `opId` | `null` | Resume the saved step. |
+| `library_write_discard` | `expectedSessionId`, `opId` | `null` | Move verified temporary uploads to trash, then discard the incomplete local operation. Final names are left alone. |
 
-This phase performs no provider network access and no cloud writes.
+The workspace receives `library://scrape-progress` with `{ sessionId, jobId, folderId, outcome }`. Outcomes use `kind` (matched, ambiguous, not_found or failed) plus a candidate, candidate list or error code in `value` when applicable. Candidate fields and counts project additions only. Titles identify choices. Preview performs no cloud writes.
+
+`library://write-progress` carries `{ sessionId, jobId, opId, folderId, step, error }`. A retry uses its opId as jobId. Listeners must filter session and job and subscribe before starting. Root import and changed sync passes schedule a bounded background NFO import.
 
 Discovery/sync records each work's current parent folder in `library_works.last_parent_id` (column of migration 0025, edited in place before any release). A work that is absent from the active generation becomes `missing` only when its `last_parent_id` is still present in the active generation AND `search_folder_coverage` reports `complete = 1` for that parent; otherwise the state stays unchanged (unknown — never downgraded). A folder entry that exists but traces to no root — or sits under a root with complete coverage while holding no direct video — becomes `outside`. A sync pass writes only rows whose root, state, visibility, fill-once code or `last_parent_id` actually changed, in ≤ 500-row background transactions (LIB1A-F17/F19 ruling, 2026-12-13).

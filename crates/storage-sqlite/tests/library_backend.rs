@@ -223,3 +223,25 @@ async fn lib_b12_dmm_primary_javdb_fallback_only() {
     assert_eq!(hits.len(), 1);
     assert_eq!(h.fallback.calls.load(SeqCst), 1);
 }
+
+#[tokio::test]
+async fn lib_b09_discard_trashes_only_verified_temporary_uploads() {
+    let h = Harness::new().await;
+    h.cloud().rename_fail = true;
+    let op = h.fail().await;
+    h.cloud().add("w", "other", "movie.nfo", false);
+    assert!(
+        h.store
+            .library_staging_hashes()
+            .unwrap()
+            .contains(&op.payload.files[0].sha1)
+    );
+    h.service
+        .write_discard(&h.sid, &op.op_id, h.ports.cloud.as_ref())
+        .await
+        .unwrap();
+    assert!(h.ops().is_empty());
+    assert!(h.store.library_staging_hashes().unwrap().is_empty());
+    assert_eq!(h.cloud().count("movie.nfo"), 1);
+    assert_eq!(h.cloud().calls, ["enqueue", "trash 1"]);
+}

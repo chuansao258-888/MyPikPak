@@ -1,0 +1,60 @@
+import { useId } from "react";
+import { Checkbox, Select } from "../../../components";
+import type { ScrapeCandidate } from "../../../domain/library";
+import { zhCN } from "../../../locales/zh-CN";
+import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
+
+const text = zhCN.library.scrape;
+export function reason(code: string | null) {
+  if (!code) return text.interrupted;
+  switch (code) {
+    case "invalid_input": return text.invalid_input;
+    case "quota_exceeded":
+    case "drive_quota_exceeded": return text.quota_exceeded;
+    case "network_failed": return text.network_failed;
+    case "cancelled": return text.cancelled;
+    default: return code;
+  }
+}
+
+function additions(hit: ScrapeCandidate) {
+  return [
+    hit.tags && text.tags(hit.tags),
+    hit.actors && text.actors(hit.actors),
+    hit.directors && text.directors(hit.directors),
+    ...hit.fields.map((field) => text.fields[field as keyof typeof text.fields]).filter(Boolean).map((name) => `+${name}`),
+  ].filter(Boolean).join("，");
+}
+
+export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
+  const { work, outcome, step } = row;
+  const id = useId();
+  const code = work.manualCode ?? work.code;
+  const hit = outcome?.kind === "matched" ? outcome.value : null;
+  const choices = outcome?.kind === "ambiguous" ? outcome.value : null;
+  const status = step ? text.steps[step] : !outcome ? text.loading
+    : hit?.cover === "no_official_cover" ? text.noCover : text[outcome.kind];
+  const selectable = job.eligible(row);
+  return <li className="mp-scrape-row">
+    <div className="mp-scrape-summary">
+      <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
+        label={[code, work.title].filter(Boolean).join(" · ") || work.folderId}
+        onChange={(checked) => job.check(checked, work.folderId)} />
+      <span className="mp-scrape-badge" data-status={step ?? outcome?.kind}>{status}</span>
+    </div>
+    {hit && !step && <small>{additions(hit)}</small>}
+    {choices && <div inert={row.choosing || job.busy}>
+      <label className="mp-sr-only" htmlFor={id}>{text.choose}</label>
+      <Select id={id} value="" onChange={(value) => {
+        const choice = choices.find((item) => item.candidateId === value);
+        if (choice) void job.chooseCandidate(row, choice);
+      }}>
+      <option value="" disabled>{text.choose}</option>
+      {choices.map((choice) => <option key={choice.candidateId} value={choice.candidateId}>
+        {choice.title || choice.candidateId}
+      </option>)}
+      </Select>
+    </div>}
+    {outcome?.kind === "failed" && <small>{reason(outcome.value)}</small>}
+  </li>;
+}

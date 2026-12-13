@@ -1,4 +1,5 @@
 pub mod roots;
+pub mod scrape;
 pub mod works;
 use crate::{
     ipc::{access, error::IpcError},

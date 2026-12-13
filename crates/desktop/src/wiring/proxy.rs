@@ -1,11 +1,18 @@
 use std::sync::Arc;
 
 use mypikpak_core::settings::{ProxyConsumer, ProxyTester, SettingsFuture};
-use mypikpak_domain::settings::{ProxyConfig, SecretText};
+use mypikpak_domain::{
+    error::DomainError,
+    settings::{ProxyConfig, SecretText},
+};
 use mypikpak_provider_pikpak::{
     proxy_probe::PikPakProxyTester,
-    transport::{planes::Planes, proxy::ProxyRule},
+    transport::{
+        planes::Planes,
+        proxy::{ProxyRule, proxied},
+    },
 };
+use mypikpak_scrape::http::ReqwestScrapeHttp;
 
 pub(crate) struct BootPreferences {
     pub render_flags: (bool, bool),
@@ -28,8 +35,14 @@ pub(crate) fn boot_proxy_config(config: Option<ProxyConfig>) -> ProxyConfig {
         .unwrap_or_else(ProxyConfig::system)
 }
 
+pub(super) fn scrape_client(rule: &ProxyRule) -> Result<Arc<ReqwestScrapeHttp>, DomainError> {
+    let builder = proxied(Default::default(), rule).map_err(|_| DomainError::NetworkFailed)?;
+    ReqwestScrapeHttp::new(builder).map(Arc::new)
+}
+
 struct PikPakProxyConsumer {
     planes: Arc<Planes>,
+    scrape: Arc<ReqwestScrapeHttp>,
     mpv: Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>,
 }
 
@@ -43,35 +56,53 @@ impl ProxyConsumer for PikPakProxyConsumer {
         let mpv_option = crate::platform::mpv::proxy_option::compute(config, password);
         let planes = self.planes.clone();
         let mpv = self.mpv.clone();
+        let scrape = self.scrape.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || planes.rebuild(&rule))
-                .await
-                .map_err(|_| mypikpak_domain::error::DomainError::StorageFailed)?
-                .map_err(|_| mypikpak_domain::error::DomainError::StorageFailed)?;
-            *mpv.write().unwrap() = mpv_option;
-            Ok(())
+            tokio::task::spawn_blocking(move || {
+                // Build before publishing. Planes::rebuild leaves its snapshot intact
+                // on failure. Only infallible swaps remain after it succeeds.
+                let next = ReqwestScrapeHttp::build(
+                    proxied(Default::default(), &rule).map_err(|_| DomainError::NetworkFailed)?,
+                )?;
+                let mut option = mpv.write().unwrap();
+                scrape.rebuild_with(next, || {
+                    planes
+                        .rebuild(&rule)
+                        .map_err(|_| DomainError::NetworkFailed)
+                })?;
+                *option = mpv_option;
+                Ok::<_, DomainError>(())
+            })
+            .await
+            .map_err(|_| DomainError::StorageFailed)?
         })
     }
 }
 
 pub fn adapters(
     planes: Arc<Planes>,
+    scrape: Arc<ReqwestScrapeHttp>,
     drive_host: String,
     mpv: Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>,
 ) -> (Arc<dyn ProxyTester>, Arc<dyn ProxyConsumer>) {
     (
         Arc::new(PikPakProxyTester::new(drive_host)),
-        Arc::new(PikPakProxyConsumer { planes, mpv }),
+        Arc::new(PikPakProxyConsumer {
+            planes,
+            scrape,
+            mpv,
+        }),
     )
 }
 
 pub fn install(
     settings: &mut super::settings::SettingsAssembly,
     planes: Arc<Planes>,
+    scrape: Arc<ReqwestScrapeHttp>,
     drive_host: String,
     mpv: Arc<std::sync::RwLock<crate::platform::mpv::proxy_option::MpvProxyOption>>,
 ) {
-    let (tester, consumer) = adapters(planes, drive_host, mpv);
+    let (tester, consumer) = adapters(planes, scrape, drive_host, mpv);
     settings.proxy_tester = Some(tester);
     settings.proxy_consumer = Some(consumer);
 }
@@ -88,6 +119,79 @@ mod tests {
     use mypikpak_storage_sqlite::SqliteTransferStore;
     use rusqlite::Connection;
     use std::time::Duration;
+
+    fn config(port: u16) -> ProxyConfig {
+        ProxyConfig {
+            mode: ProxyMode::Custom,
+            custom: Some(CustomProxyEndpoint {
+                protocol: ProxyProtocol::Http,
+                host: "127.0.0.1".into(),
+                port,
+                username: None,
+            }),
+        }
+    }
+
+    async fn check_proxy(http: &super::ReqwestScrapeHttp, listener: &tokio::net::TcpListener) {
+        use mypikpak_core::library::ports::{HttpRequest, ScrapeHttp, Site};
+        use tokio::io::AsyncReadExt;
+        let request = http.send(HttpRequest {
+            site: Site::Dmm,
+            url: "https://api.video.dmm.co.jp/graphql".into(),
+            json: None,
+            no_redirect: true,
+        });
+        let accept = async {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            const EXPECTED: &[u8] = b"CONNECT api.video.dmm.co.jp:443";
+            let mut data = [0; EXPECTED.len()];
+            stream.read_exact(&mut data).await.unwrap();
+            assert_eq!(&data, EXPECTED);
+        };
+        tokio::time::timeout(Duration::from_secs(4), async {
+            let _ = tokio::join!(request, accept);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn lib_b13_uses_proxy_rule() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let rule = ProxyRule::from_config(&config(listener.local_addr().unwrap().port()), None);
+        let http = super::scrape_client(&rule).unwrap();
+        check_proxy(&http, &listener).await;
+    }
+
+    #[tokio::test]
+    async fn lib_b13_proxy_apply_rebuilds_both_or_neither() {
+        use std::sync::Arc;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let planes = Planes::new(&ProxyRule::Direct).unwrap();
+        let http = super::scrape_client(&ProxyRule::Direct).unwrap();
+        let (_, consumer) = super::adapters(
+            planes.clone(),
+            http.clone(),
+            String::new(),
+            Default::default(),
+        );
+        let before = planes.snapshot();
+        let mut proxy = config(listener.local_addr().unwrap().port());
+        consumer.apply(&proxy, None).await.unwrap();
+        let after = planes.snapshot();
+        assert!(!Arc::ptr_eq(&before, &after));
+        check_proxy(&http, &listener).await;
+        let replacement = super::ReqwestScrapeHttp::build(Default::default()).unwrap();
+        assert!(
+            http.rebuild_with(replacement, || Err(super::DomainError::NetworkFailed))
+                .is_err()
+        );
+        check_proxy(&http, &listener).await;
+        proxy.custom.as_mut().unwrap().host = "[".into();
+        assert!(consumer.apply(&proxy, None).await.is_err());
+        assert!(Arc::ptr_eq(&after, &planes.snapshot()));
+        check_proxy(&http, &listener).await;
+    }
 
     #[test]
     fn px_05_invalid_saved_config_boots_as_system() {
@@ -126,7 +230,7 @@ mod tests {
 
     #[test]
     fn px_05_planes_built_from_boot_config_route_through_local_proxy() {
-        use std::io::{Read, Write};
+        use std::io::{BufRead, BufReader, Read, Write};
 
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let addr = listener.local_addr().unwrap();
@@ -145,12 +249,18 @@ mod tests {
                     Err(error) => panic!("proxy request did not arrive: {error}"),
                 }
             };
+            // Accepted sockets may inherit the listener's nonblocking mode
+            // on Windows. Wait for a complete request line within the timeout.
+            stream.set_nonblocking(false).unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(3)))
                 .unwrap();
-            let mut buf = [0; 1024];
-            let n = stream.read(&mut buf).unwrap_or(0);
-            assert!(String::from_utf8_lossy(&buf[..n]).contains("http://drive.invalid/"));
+            let mut line = String::new();
+            BufReader::new(&stream)
+                .take(1024)
+                .read_line(&mut line)
+                .unwrap();
+            assert!(line.contains("http://drive.invalid/"));
             stream
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
                 .unwrap();

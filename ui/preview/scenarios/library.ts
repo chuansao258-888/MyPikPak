@@ -1,3 +1,4 @@
+import { syntheticScrape } from "./libraryScrape";
 import type { LibraryPort, LibraryRoot, LibraryWork } from "../../src/domain/library";
 
 const seededWorks: LibraryWork[] = Array.from({ length: 40 }, (_, index) => {
@@ -12,6 +13,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
   const works = new Map<string, LibraryWork[]>();
   const key = (sessionId: string) => accountFor(sessionId);
   return {
+    ...syntheticScrape((session) => works.get(key(session)) ?? [], key),
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
     async rootsImport({ expectedSessionId, folderIds, contentKind }) {
       const account = key(expectedSessionId); const values = roots.get(account) ?? [];
@@ -54,6 +56,9 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       return values.filter((value) => !query || value.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
     },
     async syncNow({ expectedSessionId }) { return [(works.get(key(expectedSessionId)) ?? []).length, 0]; },
-    async setManualCode({ expectedSessionId, folderId, code }) { const work = (works.get(key(expectedSessionId)) ?? []).find((item) => item.folderId === folderId); if (work) work.manualCode = code; },
+    async setManualCode({ expectedSessionId, folderId, code }) { const work = (works.get(key(expectedSessionId)) ?? []).find((item) => item.folderId === folderId); if (work) {
+      work.manualCode = code;
+      if (work.state === "noCode" && code) work.state = "unscraped";
+    } },
   };
 }

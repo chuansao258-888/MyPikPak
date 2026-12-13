@@ -48,6 +48,13 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::library::works::library_works_page::<tauri::Wry>,
             crate::commands::library::works::library_facets::<tauri::Wry>,
             crate::commands::library::works::library_sync_now::<tauri::Wry>,
+            crate::commands::library::scrape::library_write_discard::<tauri::Wry>,
+            crate::commands::library::scrape::library_write_retry::<tauri::Wry>,
+            crate::commands::library::scrape::library_write_ops_list::<tauri::Wry>,
+            crate::commands::library::scrape::library_scrape_commit::<tauri::Wry>,
+            crate::commands::library::scrape::library_scrape_cancel::<tauri::Wry>,
+            crate::commands::library::scrape::library_scrape_choose::<tauri::Wry>,
+            crate::commands::library::scrape::library_scrape_preview::<tauri::Wry>,
             crate::commands::library::works::library_set_manual_code::<tauri::Wry>,
             crate::commands::pins::drive_pin_entry::<tauri::Wry>,
             crate::commands::pins::drive_unpin_entry::<tauri::Wry>,
@@ -174,6 +181,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::play_history::play_history_delete::<tauri::Wry>,
         ])
         .typ::<IpcError>()
+        .typ::<crate::ipc::dto::library::LibraryScrapeProgressDto>()
+        .typ::<crate::ipc::dto::library::LibraryWriteProgressDto>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()
         .typ::<crate::ipc::dto::UploadDragEventDto>()
         .typ::<crate::ipc::dto::UploadDroppedEventDto>()

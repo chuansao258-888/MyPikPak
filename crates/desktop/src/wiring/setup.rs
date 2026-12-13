@@ -283,13 +283,17 @@ pub fn production_state<R: Runtime>(
     let mut host = production_host_services(data_dir, handle);
     if let Some(release) = ports {
         host.mpv_proxy_option = Some(release.mpv_proxy_option.clone());
+        let scrape = super::proxy::scrape_client(&release.rule).map_err(|_| CatalogError)?;
         super::proxy::install(
             &mut host.settings,
             release.planes,
+            scrape.clone(),
             release.drive_host,
             release.mpv_proxy_option,
         );
-        return build_pikpak_state(instance, host, release.ports);
+        let mut state = build_pikpak_state(instance, host, release.ports)?;
+        state.install_scrape(data_dir, super::library::production_queue(scrape));
+        return Ok(state);
     }
     #[cfg(windows)]
     {
@@ -452,6 +456,7 @@ pub fn setup<R: Runtime>(
                 active_account = account.map(str::to_owned);
                 search_signed_in = None;
                 let app_state = handle.state::<AppState>();
+                app_state.cancel_stale_preview(active);
                 app_state.thumbnail_handles.clear_all();
                 app_state.sync_playback_login_session(active).await;
             }
@@ -532,7 +537,19 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
     }
     match SqliteTransferStore::open(&data_dir.join(DATABASE_FILE)) {
         Ok(store) => {
+            let staging = data_dir.join(STAGING_DIR).join("library");
             let store = Arc::new(store);
+            if staging.exists()
+                && let Ok(guard) = crate::platform::scrape_staging::CLEANUP_GATE.try_lock()
+            {
+                let database = store.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _guard = guard;
+                    if let Ok(keep) = database.library_staging_hashes() {
+                        crate::platform::scrape_staging::cleanup(&staging, &keep);
+                    }
+                });
+            }
             Some((
                 store.clone() as Arc<dyn TransferStore>,
                 store.clone() as Arc<dyn SubmissionLedgerStore>,
