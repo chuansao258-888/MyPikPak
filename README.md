@@ -8,7 +8,7 @@
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E)
 ![License](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)
 
-[简体中文](README.zh-CN.md) · [Collections](#collections-your-own-library-on-top-of-the-cloud) · [Performance](#performance) · [Download](#download-and-install) · [Changelog](CHANGELOG.md)
+[简体中文](README.zh-CN.md) · [Library & Lists](#library-and-lists-your-own-catalogue-on-top-of-the-cloud) · [Performance](#performance) · [Download](#download-and-install) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -18,16 +18,15 @@
 >
 > **Early development.** MyPikPak is still in early development and may have bugs.
 
-## Collections: your own library on top of the cloud
+## Library and Lists: your own catalogue on top of the cloud
 
-Cloud folders follow how files were uploaded. Collections follow how you want to watch, read and find them, without moving or copying anything in the cloud.
+Cloud folders follow how files were uploaded. The **Library** lets you browse by works, actors, series, studios, tags and custom lists — without duplicating a single video in the cloud.
 
-- **Many levels, many memberships.** Build a tree of collections and sub-collections. One file or folder can sit in several collections at once. Drag to reorder or to move a collection under another.
-- **Folders become works.** A folder of episodes shows up as one *work*: its cover is picked from the images inside (a poster, otherwise a video frame). Its page lists the episodes with subtitles paired, shows where you stopped, and resumes with one click.
-- **Built for browsing.** Show a collection as a poster wall or as a list. Collections can include their sub-collections. A sidebar tree and breadcrumbs keep you oriented.
-- **Import from the whole drive.** Search the drive from inside a collection, pick files and folders across several folders, and add them in one go.
-- **Always in sync, never destructive.** Renames, moves and deletions in the cloud are reflected automatically. Removing something from a collection never deletes the cloud file, and deleting a collection can be undone.
-- **Purely local.** Collections live in your local database and write nothing to your PikPak account. Pins put favourite folders in the sidebar and at the top of each folder in the same way.
+- **Works discovered from your local index.** Pick one or more cloud folders as library roots; MyPikPak discovers every work inside from SQLite immediately (no network scan) and keeps metadata when folders move or rename.
+- **Metadata scraping & Kodi NFO write-back.** Scrape official metadata, actor avatars and unwatermarked landscape covers, preview additive-only changes before writing, and save `movie.nfo` and `fanart.jpg` right back to each work's cloud folder (moving replaced files to Trash, never permanently deleting). Existing `movie.nfo` files import automatically.
+- **Browse by every dimension.** Switch between **Works**, **Actors**, **Series**, **Studios**, **Tags** and **Lists** (manual collections). Filter by multiple actors and tags (AND) with live counts, or jump from any metadata chip on a work page. Edit tags on one work, in batch, or globally (rename, merge, delete).
+- **Folders become works.** A folder of videos shows up as one *work* with a two-column hero page: cover on the left, metadata and actions on the right, episodes with paired subtitles and resume positions right below.
+- **Custom lists (collections) & pins.** Keep multi-level manual lists with drag-and-drop organisation, multi-folder import, and local pins at the top of folders and in the sidebar.
 
 ![A work page with episodes, resume position and stills](assets/readme/collections-work.webp)
 
@@ -73,7 +72,7 @@ Compared with the official Windows client 2.16.1. Each official behaviour was re
 |---|---|---|
 | Stack | Electron (bundled Chromium + Node.js) | Rust + system WebView2 |
 | Installed size | about 427 MB | about 130 MB |
-| Your own organisation | Cloud folders only | Local collections, works and pins, with no cloud writes |
+| Your own organisation | Cloud folders only | Library (metadata, scraping, tags, actors/series/studios), lists and pins |
 | Search | Scans a local IndexedDB | SQLite FTS5 + trigram full-text index |
 | Local index after an interruption | Starts again from scratch | Resumes where it stopped |
 | Thumbnails | Downloaded again when links rotate | Cached on disk and in memory |

@@ -197,7 +197,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
     ? createSyntheticAccountPort(options.scenario === "quota-near-full" ? "near-full" : options.accountMode, options.webManagement, showcase ? showcaseAccount : undefined)
     : undefined;
   const brnPreview = options.scenario === "brn";
-  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview || brnPreview
+  const writes = options.scenario.startsWith("m4-") || uploadsPreview || options.scenario === "m7a" || m7bPreview || brnPreview || Boolean(showcase)
     ? attachSyntheticWrites(drivePort, records, accountFor, options.scenario === "m4-scope-change", {
       delayMs: options.writeDelayMs,
       fail: options.writeFailure,
@@ -277,7 +277,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       return listTree(input);
     };
   }
-  const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview ? writes : undefined;
+  const trashPort = options.scenario.startsWith("m4-") || uploadPreview || m7bPreview || Boolean(showcase) ? writes : undefined;
   if (trashPort?.moveToTrash) {
     const move = trashPort.moveToTrash;
     trashPort.moveToTrash = async (input) => { const result = await move(input); collections.purge(input.expectedSessionId, result.filter((item) => item.outcome === "succeeded").map((item) => item.entryId)); return result; };
@@ -318,11 +318,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const search = options.scenario === "m7a" || m7bPreview || brnPreview || showcase
     ? createSyntheticSearch(accountFor, options.searchPhase ?? "active", options.searchDelayMs, showcase?.records)
     : undefined;
-  const settingsPort = m7bPreview || options.scenario === "col3-cinema"
+  const settingsPort = m7bPreview || options.scenario === "col3-cinema" || Boolean(showcase)
     ? createSyntheticSettingsPort(options.settingsMode)
     : undefined;
   const accountPort = account?.port;
-  const duplicatesPort = duplicatesPreview ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
+  const duplicatesPort = duplicatesPreview || Boolean(showcase) ? createSyntheticDuplicatesPort(duplicatePreviewDriveFixtures) : undefined;
   return {
     sessionPort, drivePort, collectionsPort: collections.port, collectionWorksPort: collectionWorks, ...(libraryPort ? { libraryPort } : {}), duplicatesPort, transferPort, canDownload, trashPort,
     ...(search ? { searchPort: search.searchPort, searchCalls: search.calls } : {}),

@@ -450,7 +450,7 @@ export function PreviewHost() {
         archivePort={ports.archivePort}
         canArchive={ports.canArchive}
         canExtractArchive={ports.canExtractArchive}
-        sharePort={shareLifecycle || m7a || m7b ? share.port : undefined}
+        sharePort={shareLifecycle || m7a || m7b || scenario === "showcase" ? share.port : undefined}
         searchPort={ports.searchPort}
         settingsPort={ports.settingsPort}
         accountPort={ports.accountPort}
@@ -564,7 +564,7 @@ export function PreviewHost() {
         </button>
       )}
       <App key={`${scenario}:${resetTick}`} {...ports} canListTrash={Boolean(ports.trashPort)}
-        sharePort={shareLifecycle || m7a || m7b ? share.port : undefined}
+        sharePort={shareLifecycle || m7a || m7b || scenario === "showcase" ? share.port : undefined}
         tarNameManagedByServer={ports.tarNameManagedByServer}
         historyPort={historyPort}
         now={ports.historyPort ? showcaseClock : shareLifecycle || isHistory ? geometryClock : undefined}

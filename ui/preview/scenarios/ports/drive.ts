@@ -139,7 +139,7 @@ export function createSyntheticDrivePort(
       return () => changeSubscribers.delete(onEvent);
     },
   };
-  if (options.scenario === "m7a" || options.scenario === "m7b" || options.scenario === "brn" || options.facetFail || options.facetPaging === "contract") {
+  if (options.scenario === "m7a" || options.scenario === "m7b" || options.scenario === "brn" || options.scenario === "showcase" || options.facetFail || options.facetPaging === "contract") {
     // M7a only: facet nav must stay hidden in every other golden scenario.
     if (options.facetSnapshotImmediate) {
       drivePort.readFacetSnapshot = async (input) => {
@@ -180,6 +180,12 @@ export function createSyntheticDrivePort(
         items: entries.slice(start, start + width).map((entry) => ({ ...entry })),
         nextCursor: start + width < entries.length ? String(start + width) : null,
       };
+    };
+  }
+  if (options.scenario === "showcase") {
+    drivePort.listPins = async (input) => {
+      accountFor(input.expectedSessionId);
+      return [{ entryId: "showcase-documentaries", name: "纪录片", kind: "folder", category: "folder", parentId: null, sizeBytes: null, modifiedAt: "2026-12-12T16:40:00+08:00", pinnedAtMs: 1797064800000 }];
     };
   }
   return drivePort;
