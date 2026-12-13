@@ -1,0 +1,231 @@
+const CURRENT_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation)
+ WHERE account_scope=?1 AND parent_id=?2 AND entry_id=?3 AND modified_at IS ?4 AND g.state='active')
+ AND NOT EXISTS(SELECT 1 FROM library_write_ops WHERE account_scope=?1 AND folder_id=?2 AND step<>'done')";
+use super::{NfoItem, SqliteTransferStore, db, entities, write_ops};
+use mypikpak_domain::{
+    error::DomainError,
+    library::{NfoMetadata, ScrapeSourceKind, WriteOp, WriteOpStep},
+};
+use rusqlite::{Connection, OptionalExtension, params};
+
+const GET_SQL: &str = "SELECT coalesce(manual_code,code,''),coalesce(title,''),coalesce(original_title,''),coalesce(release_date,''),runtime_min,rating,coalesce(plot,''),coalesce(source_url,'') FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const NEW_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,discovered_at,updated_at,last_parent_id) VALUES(?1,?2,?3,'unscraped',1,?4,?4,?3) ON CONFLICT(account_scope,folder_id) DO NOTHING";
+const UPDATE_SQL: &str = "UPDATE library_works SET code=coalesce(manual_code,nullif(?3,''),code),title=nullif(?4,''),original_title=nullif(?5,''),release_date=nullif(?6,''),runtime_min=?7,rating=?8,plot=nullif(?9,''),source_url=nullif(?10,''),source=?11,state=CASE WHEN ?11='nfo' THEN 'nfo' ELSE 'scraped' END,updated_at=?12,scraped_at=CASE WHEN ?11='nfo' THEN scraped_at ELSE ?12 END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const STAMP_SQL: &str = "UPDATE library_works SET nfo_entry_id=?3,nfo_modified_at=?4,state=CASE WHEN ?5 THEN 'nfo_invalid' ELSE state END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const PENDING_SQL:&str="SELECT w.folder_id,e.entry_id,e.modified_at,e.size_bytes,w.nfo_entry_id,w.nfo_modified_at,e.display_name
+FROM library_works w JOIN search_index_generations g ON g.account_scope=w.account_scope AND g.state='active'
+JOIN search_index_entries e ON e.account_scope=w.account_scope AND e.generation=g.generation AND e.parent_id=w.folder_id
+WHERE w.account_scope=?1 AND w.visible=1 AND e.entry_kind='file' AND lower(e.display_name) LIKE '%.nfo'
+AND NOT EXISTS(SELECT 1 FROM library_write_ops op WHERE op.account_scope=w.account_scope AND op.folder_id=w.folder_id AND op.step<>'done')
+ORDER BY w.folder_id,lower(e.display_name)='movie.nfo' DESC,e.entry_id";
+const VIDEO_SQL: &str = "SELECT display_name FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND category='video'";
+
+pub(super) fn work_metadata(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder: &str,
+) -> Result<NfoMetadata, DomainError> {
+    let [a, f] = [account, folder].map(str::to_owned);
+    store.call_search_read(move |c| {
+        let mut m = c
+            .query_row(GET_SQL, [&a, &f], |r| {
+                Ok(NfoMetadata {
+                    code: r.get(0)?,
+                    title: r.get(1)?,
+                    original_title: r.get(2)?,
+                    release_date: r.get(3)?,
+                    runtime_min: r.get(4)?,
+                    rating: r.get(5)?,
+                    plot: r.get(6)?,
+                    website: r.get(7)?,
+                    ..Default::default()
+                })
+            })
+            .optional()
+            .map_err(db)?
+            .ok_or(DomainError::DriveNotFound)?;
+        entities::read(c, &a, &f, &mut m)?;
+        Ok(m)
+    })
+}
+fn update(
+    c: &Connection,
+    a: &str,
+    f: &str,
+    m: &NfoMetadata,
+    source: &str,
+    now: i64,
+) -> Result<(), DomainError> {
+    if c.execute(
+        UPDATE_SQL,
+        params![
+            a,
+            f,
+            m.code,
+            m.title,
+            m.original_title,
+            m.release_date,
+            m.runtime_min,
+            m.rating,
+            m.plot,
+            m.website,
+            source,
+            now
+        ],
+    )
+    .map_err(db)?
+        != 1
+    {
+        return Err(DomainError::DriveNotFound);
+    }
+    entities::replace(c, a, f, m)
+}
+pub(super) fn commit_work_metadata(
+    store: &SqliteTransferStore,
+    account: &str,
+    op: &WriteOp,
+) -> Result<(), DomainError> {
+    let (a, mut op) = (account.to_owned(), op.clone());
+    store.call_search(move |c| {
+        let tx = c.transaction().map_err(db)?;
+        if op.step != WriteOpStep::Commit {
+            return Err(DomainError::RequestConflict);
+        }
+        if op.payload.video_id.is_some() {
+            tx.execute(
+                NEW_SQL,
+                params![a, op.folder_id, op.payload.root_id, op.updated_at],
+            )
+            .map_err(db)?;
+        }
+        let source = match op.payload.candidate.source {
+            ScrapeSourceKind::Dmm => "dmm",
+            ScrapeSourceKind::JavDb => "javdb",
+        };
+        update(
+            &tx,
+            &a,
+            &op.folder_id,
+            &op.payload.candidate.metadata,
+            source,
+            op.updated_at,
+        )?;
+        for file in &op.payload.files {
+            let id = file.entry_id.as_ref().ok_or(DomainError::InvalidInput)?;
+            if let Some(name) = &file.actor {
+                entities::avatar(&tx, &a, name, id)?;
+            }
+            if file.name == "movie.nfo" {
+                tx.execute(STAMP_SQL, params![a, op.folder_id, id, None::<i64>, false])
+                    .map_err(db)?;
+            }
+        }
+        op.step = WriteOpStep::Done;
+        op.error_code = None;
+        write_ops::save(&tx, &a, &op)?;
+        tx.commit().map_err(db)
+    })
+}
+pub(super) fn update_nfo_import(
+    store: &SqliteTransferStore,
+    account: &str,
+    item: &NfoItem,
+    metadata: Option<&NfoMetadata>,
+) -> Result<(), DomainError> {
+    let (a, item, m) = (account.to_owned(), item.clone(), metadata.cloned());
+    store.call_search_background(move |c| {
+        let tx = c.transaction().map_err(db)?;
+
+        if !tx
+            .query_row(
+                CURRENT_SQL,
+                params![a, item.folder_id, item.entry_id, item.modified_at],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(db)?
+        {
+            return Err(DomainError::SourceChanged);
+        }
+        if let Some(m) = &m {
+            update(
+                &tx,
+                &a,
+                &item.folder_id,
+                m,
+                "nfo",
+                crate::store::now_ms() as i64,
+            )?;
+        }
+        if tx
+            .execute(
+                STAMP_SQL,
+                params![
+                    a,
+                    item.folder_id,
+                    item.entry_id,
+                    item.modified_at,
+                    m.is_none()
+                ],
+            )
+            .map_err(db)?
+            != 1
+        {
+            return Err(DomainError::DriveNotFound);
+        }
+        tx.commit().map_err(db)
+    })
+}
+pub(super) fn pending_nfos(
+    store: &SqliteTransferStore,
+    account: &str,
+) -> Result<Vec<NfoItem>, DomainError> {
+    let a = account.to_owned();
+    store.call_search_read(move |c| {
+        let mut stmt = c.prepare(PENDING_SQL).map_err(db)?;
+        let mut videos = c.prepare(VIDEO_SQL).map_err(db)?;
+        let mut rows = stmt.query([&a]).map_err(db)?;
+        let mut result = vec![];
+        let mut previous = String::new();
+        while let Some(r) = rows.next().map_err(db)? {
+            let folder_id: String = r.get(0).map_err(db)?;
+            if previous == folder_id {
+                continue;
+            }
+            let name: String = r.get(6).map_err(db)?;
+            if !name.eq_ignore_ascii_case("movie.nfo") {
+                let stem = &name[..name.len() - 4];
+                let mut names = videos.query([&a, &folder_id]).map_err(db)?;
+                let mut found = false;
+                while let Some(v) = names.next().map_err(db)? {
+                    if v.get::<_, String>(0)
+                        .map_err(db)?
+                        .rsplit_once('.')
+                        .is_some_and(|(s, _)| s.eq_ignore_ascii_case(stem))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if !found {
+                    continue;
+                }
+            }
+            previous.clone_from(&folder_id);
+            let item = NfoItem {
+                folder_id,
+                entry_id: r.get(1).map_err(db)?,
+                modified_at: r.get(2).map_err(db)?,
+                size: r
+                    .get::<_, Option<i64>>(3)
+                    .map_err(db)?
+                    .and_then(|n| n.try_into().ok()),
+            };
+            if r.get::<_, Option<String>>(4).map_err(db)?.as_ref() != Some(&item.entry_id)
+                || r.get::<_, Option<i64>>(5).map_err(db)? != item.modified_at
+            {
+                result.push(item);
+            }
+        }
+        Ok(result)
+    })
+}

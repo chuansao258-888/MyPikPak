@@ -85,6 +85,24 @@ pub trait TransferStore: Send + Sync {
     fn clear_segments(&self, _id: &TransferId) -> Result<(), StorageError> {
         Ok(())
     }
+    fn upload_outcome(
+        &self,
+        account: &str,
+        request_id: &str,
+    ) -> Result<mypikpak_domain::library::UploadOutcome, StorageError> {
+        use mypikpak_domain::library::UploadOutcome;
+        Ok(self
+            .load_uploads(account)?
+            .into_iter()
+            .find(|r| r.request_id == request_id)
+            .map_or(UploadOutcome::Pending, |r| {
+                UploadOutcome::from_state(
+                    r.state,
+                    r.receipt.map(|v| (v.remote_entry_id.0, v.final_name)),
+                    r.error,
+                )
+            }))
+    }
     fn load_uploads(&self, _account: &str) -> Result<Vec<UploadTaskRecord>, StorageError> {
         Ok(Vec::new())
     }

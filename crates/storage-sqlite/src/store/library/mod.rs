@@ -1,3 +1,15 @@
+use super::SqliteTransferStore;
+mod entities;
+mod metadata;
+mod write_ops;
+use mypikpak_core::library::ports::NfoItem;
+use mypikpak_domain::{
+    error::DomainError,
+    library::{NfoMetadata, WriteOp},
+};
+fn db(_: rusqlite::Error) -> DomainError {
+    DomainError::StorageFailed
+}
 mod discover;
 mod facets;
 mod roots;
@@ -6,6 +18,9 @@ mod works;
 use mypikpak_core::library::LibraryStore;
 
 impl LibraryStore for super::SqliteTransferStore {
+    fn now_ms(&self) -> i64 {
+        super::now_ms() as i64
+    }
     fn roots(
         &self,
         account: &str,
@@ -84,5 +99,84 @@ impl LibraryStore for super::SqliteTransferStore {
         parent_ids: &[String],
     ) -> Result<mypikpak_core::library::SyncStats, mypikpak_domain::error::DomainError> {
         discover::sync_parents(self, account, parent_ids)
+    }
+    fn upsert_write_op(&self, account: &str, op: &WriteOp) -> Result<(), DomainError> {
+        write_ops::upsert_write_op(self, account, op)
+    }
+    fn get_write_op(&self, account: &str, id: &str) -> Result<Option<WriteOp>, DomainError> {
+        write_ops::get_write_op(self, account, id)
+    }
+    fn list_incomplete(&self, account: &str) -> Result<Vec<WriteOp>, DomainError> {
+        write_ops::list_incomplete(self, account)
+    }
+    fn delete_write_op(&self, account: &str, id: &str) -> Result<(), DomainError> {
+        write_ops::delete_write_op(self, account, id)
+    }
+    fn get_dmm_prefix(&self, label: &str) -> Result<Option<String>, DomainError> {
+        entities::get_dmm_prefix(self, label)
+    }
+    fn put_dmm_prefix(&self, label: &str, prefix: &str, now: i64) -> Result<(), DomainError> {
+        entities::put_dmm_prefix(self, label, prefix, now)
+    }
+    fn list_removed_values(
+        &self,
+        account: &str,
+        folder: &str,
+    ) -> Result<Vec<(String, String)>, DomainError> {
+        entities::list_removed_values(self, account, folder)
+    }
+    fn add_removed_value(
+        &self,
+        account: &str,
+        folder: &str,
+        kind: &str,
+        value: &str,
+        now: i64,
+    ) -> Result<(), DomainError> {
+        entities::add_removed_value(self, account, folder, kind, value, now)
+    }
+    fn remove_removed_value(
+        &self,
+        account: &str,
+        folder: &str,
+        kind: &str,
+        value: &str,
+    ) -> Result<(), DomainError> {
+        entities::remove_removed_value(self, account, folder, kind, value)
+    }
+    fn find_actor_avatar(&self, account: &str, name: &str) -> Result<Option<String>, DomainError> {
+        entities::find_actor_avatar(self, account, name)
+    }
+    fn set_actor_avatar(&self, account: &str, name: &str, entry: &str) -> Result<(), DomainError> {
+        entities::set_actor_avatar(self, account, name, entry)
+    }
+    fn write_target(
+        &self,
+        account: &str,
+        folder: &str,
+    ) -> Result<(String, Option<String>), DomainError> {
+        const TARGET_SQL: &str = "SELECT root_id,CASE WHEN folder_id=root_id THEN (SELECT e.entry_id FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE e.account_scope=?1 AND e.parent_id=?2 AND g.state='active' AND e.category='video' ORDER BY coalesce(e.size_bytes,0) DESC,e.entry_id LIMIT 1) END FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+        let keys = [account.to_owned(), folder.to_owned()];
+        self.call_search_read(move |c| {
+            c.query_row(TARGET_SQL, keys, |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)
+        })
+    }
+    fn work_metadata(&self, account: &str, folder: &str) -> Result<NfoMetadata, DomainError> {
+        metadata::work_metadata(self, account, folder)
+    }
+    fn commit_work_metadata(&self, account: &str, op: &WriteOp) -> Result<(), DomainError> {
+        metadata::commit_work_metadata(self, account, op)
+    }
+    fn update_nfo_import(
+        &self,
+        account: &str,
+        item: &NfoItem,
+        metadata: Option<&NfoMetadata>,
+    ) -> Result<(), DomainError> {
+        metadata::update_nfo_import(self, account, item, metadata)
+    }
+    fn pending_nfos(&self, account: &str) -> Result<Vec<NfoItem>, DomainError> {
+        metadata::pending_nfos(self, account)
     }
 }

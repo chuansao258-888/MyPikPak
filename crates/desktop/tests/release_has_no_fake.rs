@@ -12,6 +12,7 @@ const MARKERS: &[&str] = &[
     "MYPIKPAK_FAKE",
     "development_state",
     "FakeAuth",
+    "FakeScrapeSource",
     "DEMO-",
 ];
 

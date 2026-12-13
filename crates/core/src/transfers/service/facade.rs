@@ -74,6 +74,48 @@ impl Drop for TransferService {
 }
 
 impl TransferService {
+    /// Subscribe before reading so an upload that settles during the WAL read
+    /// cannot leave the caller sleeping. No polling or session observer replacement.
+    pub async fn await_upload_outcome(
+        &self,
+        account: &mypikpak_domain::session::AccountScope,
+        request_id: &str,
+    ) -> Result<mypikpak_domain::library::UploadOutcome, DomainError> {
+        use mypikpak_domain::library::UploadOutcome;
+        let mut settlements = self
+            .upload
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?
+            .completion
+            .settlements();
+        let wait = async {
+            loop {
+                let result = self.upload_outcome(account, request_id)?;
+                if result != UploadOutcome::Pending {
+                    return Ok(result);
+                }
+                settlements
+                    .changed()
+                    .await
+                    .map_err(|_| DomainError::Cancelled)?;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(300), wait)
+            .await
+            .map_err(|_| DomainError::OutcomeUnknown)?
+    }
+    pub fn upload_outcome(
+        &self,
+        account: &mypikpak_domain::session::AccountScope,
+        request_id: &str,
+    ) -> Result<mypikpak_domain::library::UploadOutcome, DomainError> {
+        self.store
+            .as_ref()
+            .ok_or(DomainError::UnsupportedCapability)?
+            .upload_outcome(account, request_id)
+            .map_err(|_| DomainError::StorageFailed)
+    }
+
     pub fn new(
         capability: Arc<CapabilityService>,
         session: Arc<SessionService>,

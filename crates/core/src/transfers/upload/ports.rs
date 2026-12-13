@@ -236,14 +236,29 @@ pub trait UploadRemote: Send + Sync {
 /// TRF-U06: notified when an upload settles `Completed`, before the Completed
 /// view is emitted. Implementations must not block: only enqueue work.
 pub trait UploadCompletionObserver: Send + Sync {
+    fn upload_settled(
+        &self,
+        _account: &AccountScope,
+        _request_id: &str,
+        _outcome: &mypikpak_domain::library::UploadOutcome,
+    ) {
+    }
+
     fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>);
 }
 
 /// UPL-PR-2: the observer belongs to the currently selected session. The slot
 /// is re-pointed on session select and cleared on logout; an empty slot makes
 /// `notify` a no-op.
-#[derive(Default)]
-pub struct UploadCompletionSlot(Mutex<Option<Arc<dyn UploadCompletionObserver>>>);
+pub struct UploadCompletionSlot(
+    Mutex<Option<Arc<dyn UploadCompletionObserver>>>,
+    tokio::sync::watch::Sender<()>,
+);
+impl Default for UploadCompletionSlot {
+    fn default() -> Self {
+        Self(Mutex::new(None), tokio::sync::watch::channel(()).0)
+    }
+}
 
 impl UploadCompletionSlot {
     pub fn new() -> Self {
@@ -252,6 +267,23 @@ impl UploadCompletionSlot {
 
     pub fn set(&self, observer: Option<Arc<dyn UploadCompletionObserver>>) {
         *self.0.lock().unwrap() = observer;
+    }
+
+    pub(in crate::transfers) fn settlements(&self) -> tokio::sync::watch::Receiver<()> {
+        self.1.subscribe()
+    }
+
+    pub fn upload_settled(
+        &self,
+        account: &AccountScope,
+        request_id: &str,
+        outcome: &mypikpak_domain::library::UploadOutcome,
+    ) {
+        self.1.send_replace(());
+        let observer = self.0.lock().unwrap().clone();
+        if let Some(observer) = observer {
+            observer.upload_settled(account, request_id, outcome);
+        }
     }
 
     pub fn notify(&self, account: &AccountScope, target_folder: Option<&EntryId>) {

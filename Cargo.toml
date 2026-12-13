@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/core", "crates/provider-fake", "crates/provider-pikpak", "crates/storage-sqlite", "crates/desktop", "tools/api-probe"]
+members = ["crates/scrape", "crates/domain", "crates/core", "crates/provider-fake", "crates/provider-pikpak", "crates/storage-sqlite", "crates/desktop", "tools/api-probe"]
 resolver = "3"
 
 [workspace.package]
@@ -7,6 +7,9 @@ version = "0.10.0"
 edition = "2024"
 
 [workspace.dependencies]
+mypikpak-scrape = { path = "crates/scrape" }
+scraper = "=0.24.0"
+image = { version = "=0.25.10", default-features = false, features = ["jpeg"] }
 mypikpak-domain = { path = "crates/domain" }
 mypikpak-core = { path = "crates/core" }
 mypikpak-provider-fake = { path = "crates/provider-fake" }

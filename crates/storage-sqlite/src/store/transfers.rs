@@ -12,6 +12,27 @@ use super::rows::{TRANSFER_COLUMNS, affected, insert_task, read_items, state_str
 use super::{SqliteTransferStore, now_ms};
 
 impl TransferStore for SqliteTransferStore {
+    fn upload_outcome(
+        &self,
+        account: &str,
+        request_id: &str,
+    ) -> Result<mypikpak_domain::library::UploadOutcome, StorageError> {
+        use mypikpak_domain::library::UploadOutcome;
+        use rusqlite::OptionalExtension;
+        const OUTCOME_SQL: &str = "SELECT state,remote_entry_id,final_name,error_code FROM upload_tasks WHERE account_scope=?1 AND request_id=?2 ORDER BY rowid DESC LIMIT 1";
+        let keys = [account.to_owned(), request_id.to_owned()];
+        self.call_read(move |conn| {
+            conn.query_row(OUTCOME_SQL, keys, |row| {
+                let state = super::rows::state_from(&row.get::<_, String>(0)?)?;
+                let receipt = row.get::<_, Option<String>>(1)?.zip(row.get(2)?);
+                Ok(UploadOutcome::from_state(state, receipt, row.get(3)?))
+            })
+            .optional()
+            .map(|v| v.unwrap_or(UploadOutcome::Pending))
+            .map_err(|_| StorageError::Failed)
+        })
+    }
+
     fn load_uploads(
         &self,
         account: &str,

@@ -114,6 +114,23 @@ impl Engine {
             move |store| store.save_upload(&next, state, attempt)
         })
         .await?;
+        if state != next.state
+            && let Some(assembly) = &self.upload
+        {
+            use mypikpak_domain::library::UploadOutcome;
+            let receipt = next
+                .receipt
+                .as_ref()
+                .map(|r| (r.remote_entry_id.0.clone(), r.final_name.clone()));
+            let outcome = UploadOutcome::from_state(next.state, receipt, next.error.clone());
+            if outcome != UploadOutcome::Pending
+                && !matches!(state, TransferState::Completed | TransferState::Failed)
+            {
+                assembly
+                    .completion
+                    .upload_settled(&next.account, &next.request_id, &outcome);
+            }
+        }
         runtime.apply_upload(next);
         Ok(())
     }
@@ -453,7 +470,7 @@ impl Engine {
         // TRF-U06: a Completed settle notifies the completion observer (the
         // slot is a no-op when no session observer is wired) before the
         // Completed view goes out; cancel-pending settles are Removed, not
-        // Completed, and never notify.
+        // Completed, and only emit upload_settled.
         let completed = matches!(next.state, TransferState::Completed)
             .then(|| (next.account.clone(), next.target.clone()));
         if let Err(error) = self.save_upload(next).await {

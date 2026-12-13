@@ -20,6 +20,7 @@ mod service;
 mod session;
 pub mod subtitle_auto;
 mod text;
+pub(crate) use text::decode_text;
 mod tracks;
 mod variant;
 mod volume_preference;

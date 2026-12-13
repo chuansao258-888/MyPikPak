@@ -7,21 +7,35 @@ use mypikpak_domain::{
 use std::sync::Arc;
 
 pub struct LibraryService {
-    session: Arc<SessionService>,
-    store: Arc<dyn LibraryStore>,
+    pub(super) jobs: super::jobs::Jobs,
+    pub(super) writes: tokio::sync::Mutex<()>,
+    pub(super) import_lock: tokio::sync::Mutex<()>,
+    pub(super) session: Arc<SessionService>,
+    pub(super) store: Arc<dyn LibraryStore>,
 }
 
 impl LibraryService {
     pub fn new(session: Arc<SessionService>, store: Arc<dyn LibraryStore>) -> Self {
-        Self { session, store }
+        Self {
+            session,
+            store,
+            jobs: Default::default(),
+            writes: Default::default(),
+            import_lock: Default::default(),
+        }
     }
-    fn account_epoch(&self, expected: &str) -> Result<(u64, String), DomainError> {
+    pub(super) fn account_epoch(&self, expected: &str) -> Result<(u64, String), DomainError> {
         self.session
             .with_committed_account(expected, None, |epoch, account| {
                 Ok((epoch, account.to_string()))
             })
     }
-    fn refence(&self, expected: &str, epoch: u64, account: &str) -> Result<(), DomainError> {
+    pub(super) fn refence(
+        &self,
+        expected: &str,
+        epoch: u64,
+        account: &str,
+    ) -> Result<(), DomainError> {
         self.session
             .with_committed_account(expected, Some(epoch), |_, current| {
                 if current == account {

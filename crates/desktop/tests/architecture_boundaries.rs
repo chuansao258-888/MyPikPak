@@ -69,6 +69,7 @@ fn cargo_workspace_members_and_dependency_edges() {
             "mypikpak-provider-pikpak",
             "mypikpak-storage-sqlite",
             "mypikpak-desktop",
+            "mypikpak-scrape",
             "mypikpak-probe"
         ])
     );
@@ -96,6 +97,16 @@ fn cargo_workspace_members_and_dependency_edges() {
             );
         }
         let allowed: &[&str] = match name {
+            "mypikpak-scrape" => &[
+                "mypikpak-core",
+                "mypikpak-domain",
+                "reqwest",
+                "scraper",
+                "image",
+                "serde",
+                "serde_json",
+                "tokio",
+            ],
             "mypikpak-domain" => &["serde", "specta", "serde_json"],
             "mypikpak-core" => &[
                 "mypikpak-domain",
@@ -276,6 +287,17 @@ fn violations(
                 ]
                 .into_iter()
                 .any(has),
+                "scrape" => [
+                    "tauri",
+                    "windows",
+                    "windows_sys",
+                    "rusqlite",
+                    "mypikpak_provider_fake",
+                    "mypikpak_provider_pikpak",
+                    "mypikpak_storage_sqlite",
+                ]
+                .into_iter()
+                .any(has),
                 "provider-pikpak" => ["tauri", "rusqlite", "windows_sys"].into_iter().any(has),
                 "core" => {
                     io() || (own == "ledger"
@@ -340,6 +362,7 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
         "domain",
         "core",
         "provider-fake",
+        "scrape",
         "provider-pikpak",
         "storage-sqlite",
         "desktop",

@@ -1,8 +1,16 @@
+mod jobs;
+pub mod scrape;
+pub use jobs::PreviewQueue;
 mod code;
+pub mod cover;
 mod discover;
-mod ports;
+pub mod merge;
+pub mod nfo;
+pub mod nfo_read;
+pub mod ports;
 mod service;
 mod sync_queue;
+pub mod write;
 use unicode_normalization::UnicodeNormalization;
 
 /// Fold facet search text exactly like the indexed `folded_name` values.

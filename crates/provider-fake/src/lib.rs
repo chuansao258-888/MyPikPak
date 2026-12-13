@@ -2,6 +2,8 @@ pub mod account;
 pub mod auth;
 pub mod cloud;
 pub mod drive;
+pub mod library;
+pub use library::FakeScrapeSource;
 pub mod playback;
 pub mod search;
 pub mod settings;

@@ -13,6 +13,7 @@ mod views;
 
 mod upload;
 
+pub(crate) use state::sanitize_segment;
 pub use state::stable_code;
 pub use upload::{
     UPLOAD_ENQUEUE_OPERATION, UPLOAD_RESULT_OPERATION, UploadAssembly, UploadCompletionObserver,

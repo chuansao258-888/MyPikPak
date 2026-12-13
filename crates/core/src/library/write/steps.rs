@@ -1,0 +1,287 @@
+use super::*;
+use crate::{library::nfo, transfers::sanitize_segment};
+use WriteOpStep::*;
+
+fn temp(file: &WriteFile) -> Result<String, DomainError> {
+    if file.sha1.len() != 40 || !file.sha1.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(format!(".{}.mpk-{}.tmp", file.name, &file.sha1[..12]))
+}
+fn named<'a>(entries: &'a [CloudEntry], name: &str) -> Option<&'a CloudEntry> {
+    entries.iter().find(|v| v.name.eq_ignore_ascii_case(name))
+}
+impl Runner<'_> {
+    async fn list(&self, folder: &str) -> Result<Vec<CloudEntry>, DomainError> {
+        self.fence()?;
+        self.ports.cloud.list(self.session, folder).await
+    }
+    async fn folder(&self, parent: &str, name: &str) -> Result<String, DomainError> {
+        let rows = self.list(parent).await?;
+        if let Some(existing) = named(&rows, name) {
+            if !existing.folder {
+                return Err(DomainError::RequestConflict);
+            }
+            return Ok(existing.id.clone());
+        }
+        self.fence()?;
+        self.ports
+            .cloud
+            .create_folder(self.session, parent, name)
+            .await
+    }
+    async fn organize(&self, op: &mut WriteOp) -> Result<(), DomainError> {
+        let Some(video) = op.payload.video_id.clone() else {
+            return Ok(());
+        };
+        if op.folder_id == op.payload.root_id {
+            op.folder_id = self
+                .folder(&op.payload.root_id, &op.payload.candidate.metadata.code)
+                .await?;
+            self.save(op)?;
+        }
+        if !self
+            .list(&op.folder_id)
+            .await?
+            .iter()
+            .any(|v| v.id == video)
+        {
+            self.fence()?;
+            self.ports
+                .cloud
+                .move_video(self.session, &video, &op.folder_id)
+                .await?;
+        }
+        Ok(())
+    }
+    async fn stage(
+        &self,
+        folder: &str,
+        name: &str,
+        bytes: Vec<u8>,
+    ) -> Result<WriteFile, DomainError> {
+        let sha1 = self
+            .ports
+            .staging
+            .stage(name, bytes)
+            .await?
+            .to_ascii_lowercase();
+        Ok(WriteFile {
+            sha1,
+            name: name.into(),
+            folder_id: folder.into(),
+            ..Default::default()
+        })
+    }
+    async fn image(&self, url: &str) -> Result<Vec<u8>, DomainError> {
+        self.fence()?;
+        let queue = &self.ports.queue;
+        queue.sources.covers.image(queue.http.as_ref(), url).await
+    }
+    async fn prepare(&self, op: &mut WriteOp) -> Result<(), DomainError> {
+        let entries = self.list(&op.folder_id).await?;
+        let p = &mut op.payload;
+        let mut m = p.candidate.metadata.clone();
+        if p.video_id.is_some() {
+            match self
+                .service
+                .store
+                .work_metadata(&self.account, &op.folder_id)
+            {
+                Ok(mut destination) => {
+                    let removed = self
+                        .service
+                        .store
+                        .list_removed_values(&self.account, &op.folder_id)?;
+                    crate::library::merge::additive(&mut destination, &m, &removed);
+                    destination.fanart = m.fanart;
+                    m = destination;
+                    p.candidate.metadata = m.clone();
+                }
+                Err(DomainError::DriveNotFound) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let mut files = vec![];
+        let existing = named(&entries, "fanart.jpg").is_some();
+        let write_cover =
+            p.candidate.cover != CoverSource::NoOfficialCover && (!existing || p.overwrite_cover);
+        if write_cover {
+            let bytes = self.image(&m.fanart).await?;
+            files.push(self.stage(&op.folder_id, "fanart.jpg", bytes).await?);
+        }
+        m.fanart = if write_cover || existing {
+            "fanart.jpg".into()
+        } else {
+            String::new()
+        };
+        m.landscape.clone_from(&m.fanart);
+        let mut actors = None;
+        for (actor, url) in &mut m.actor_thumbs {
+            let safe = sanitize_segment(actor).ok_or(DomainError::InvalidInput)?;
+            let name = format!("{safe}.jpg");
+            let cached = self.service.store.find_actor_avatar(&self.account, actor)?;
+            if cached.is_none() {
+                if actors.is_none() {
+                    let dir = self.folder(&p.root_id, ".actors").await?;
+                    let rows = self.list(&dir).await?;
+                    actors = Some((dir, rows));
+                }
+                let (dir, rows) = actors.as_ref().unwrap();
+                let mut file = if let Some(existing) = named(rows, &name) {
+                    if existing.folder {
+                        return Err(DomainError::RequestConflict);
+                    }
+                    WriteFile {
+                        name: name.clone(),
+                        folder_id: dir.clone(),
+                        entry_id: Some(existing.id.clone()),
+                        ..Default::default()
+                    }
+                } else {
+                    self.stage(dir, &name, self.image(url).await?).await?
+                };
+                file.actor = Some(actor.clone());
+                files.push(file);
+            }
+            *url = format!("../.actors/{name}");
+        }
+        files.insert(
+            0,
+            self.stage(&op.folder_id, "movie.nfo", nfo::encode(&m))
+                .await?,
+        );
+        p.files = files;
+        p.prepared = true;
+        self.save(op)
+    }
+    async fn upload(&self, op: &mut WriteOp, i: usize) -> Result<(), DomainError> {
+        let file = &op.payload.files[i];
+        if file.entry_id.is_some() {
+            return Ok(());
+        }
+        let name = temp(file)?;
+        let rows = self.list(&file.folder_id).await?;
+        if let Some(found) = named(&rows, &name) {
+            if found.folder || !found.sha1.eq_ignore_ascii_case(&file.sha1) {
+                return Err(DomainError::RequestConflict);
+            }
+            op.payload.files[i].entry_id = Some(found.id.clone());
+            return self.save(op);
+        }
+        op.attempt = op.attempt.checked_add(1).ok_or(DomainError::InvalidInput)?;
+        let request = format!("lib:{}:upload:{}", op.op_id, op.attempt);
+        if request.len() > 64 || !request.is_ascii() {
+            return Err(DomainError::InvalidInput);
+        }
+        op.payload.files[i].request_id = Some(request.clone());
+        self.save(op)?;
+        let file = &op.payload.files[i];
+        self.fence()?;
+        let grant = self
+            .ports
+            .staging
+            .grant(self.session, &file.sha1, &file.name, &name)
+            .await?;
+        self.fence()?;
+        self.ports
+            .cloud
+            .enqueue(self.session, &file.folder_id, &request, grant)
+            .await?;
+        let outcome = self
+            .ports
+            .cloud
+            .upload_outcome(&self.account, &request)
+            .await?;
+        let entry = match outcome {
+            UploadOutcome::Completed {
+                entry_id,
+                final_name,
+            } if final_name == name => entry_id,
+            UploadOutcome::Failed { code } => {
+                op.error_code = Some(code);
+                return Err(DomainError::FileFailed);
+            }
+            UploadOutcome::Cancelled => return Err(DomainError::Cancelled),
+            UploadOutcome::Pending => return Err(DomainError::OutcomeUnknown),
+            _ => return Err(DomainError::RequestConflict),
+        };
+        op.payload.files[i].entry_id = Some(entry);
+        self.save(op)
+    }
+    async fn finalize(
+        &self,
+        file: &WriteFile,
+        step: WriteOpStep,
+        overwrite_cover: bool,
+    ) -> Result<(), DomainError> {
+        if file.sha1.is_empty() {
+            return Ok(());
+        }
+        let id = file.entry_id.as_ref().ok_or(DomainError::InvalidInput)?;
+        let rows = self.list(&file.folder_id).await?;
+        let current = rows
+            .iter()
+            .find(|v| &v.id == id)
+            .ok_or(DomainError::DriveNotFound)?;
+        if current.name == file.name {
+            return Ok(());
+        }
+        if current.name != temp(file)? || current.folder {
+            return Err(DomainError::RequestConflict);
+        }
+        self.fence()?;
+        if let Some(old) = named(&rows, &file.name) {
+            if old.folder
+                || file.actor.is_some()
+                || step != Replace
+                || (file.name == "fanart.jpg" && !overwrite_cover)
+            {
+                return Err(DomainError::RequestConflict);
+            }
+            self.ports.cloud.trash(self.session, &old.id).await?;
+        } else if step == Rename {
+            self.ports
+                .cloud
+                .rename(self.session, id, &file.name)
+                .await?;
+        }
+        Ok(())
+    }
+    pub(super) async fn advance(&self, op: &mut WriteOp) -> Result<WriteOpStep, DomainError> {
+        self.fence()?;
+        match op.step {
+            Organize => {
+                self.organize(op).await?;
+                Ok(Upload)
+            }
+            Upload => {
+                if !op.payload.prepared {
+                    self.prepare(op).await?;
+                }
+                for i in 0..op.payload.files.len() {
+                    self.upload(op, i).await?;
+                }
+                Ok(Replace)
+            }
+            Replace | Rename => {
+                for file in &op.payload.files {
+                    self.finalize(file, op.step, op.payload.overwrite_cover)
+                        .await?;
+                }
+                Ok(if op.step == Replace { Rename } else { Commit })
+            }
+            Commit => {
+                op.updated_at = self.service.store.now_ms();
+                self.service.session.with_committed_account(
+                    self.session,
+                    Some(self.epoch),
+                    |_, a| self.service.store.commit_work_metadata(a, op),
+                )?;
+                Ok(Done)
+            }
+            Done => Ok(Done),
+            Failed => Err(DomainError::InvalidInput),
+        }
+    }
+}

@@ -1,0 +1,195 @@
+pub mod resume;
+mod steps;
+use super::{LibraryService, PreviewQueue, ports::*};
+use mypikpak_domain::{error::DomainError, library::*};
+use std::{
+    hash::{BuildHasher, RandomState},
+    sync::Arc,
+};
+use tokio::sync::mpsc::UnboundedSender;
+
+pub(super) fn new_id() -> String {
+    format!("{:016x}", RandomState::new().hash_one(()))
+}
+
+pub struct WritePorts {
+    pub staging: Arc<dyn StagingPort>,
+    pub cloud: Arc<dyn CloudWritePort>,
+    pub queue: Arc<PreviewQueue>,
+    pub events: UnboundedSender<WriteProgressEvent>,
+}
+struct Runner<'a> {
+    service: &'a LibraryService,
+    session: &'a str,
+    account: String,
+    epoch: u64,
+    ports: &'a WritePorts,
+    job: &'a str,
+}
+impl Runner<'_> {
+    fn fence(&self) -> Result<(), DomainError> {
+        self.service
+            .refence(self.session, self.epoch, &self.account)
+    }
+    fn save(&self, op: &mut WriteOp) -> Result<(), DomainError> {
+        op.updated_at = self.service.store.now_ms();
+        self.service.store.upsert_write_op(&self.account, op)
+    }
+    fn emit(&self, op: &WriteOp) {
+        let _ = self.ports.events.send(WriteProgressEvent {
+            session_id: self.session.into(),
+            job_id: self.job.into(),
+            op_id: op.op_id.clone(),
+            folder_id: op.folder_id.clone(),
+            step: op.step,
+            error_code: op.error_code.clone(),
+        });
+    }
+    async fn run(&self, mut op: WriteOp) -> Result<(), DomainError> {
+        op.error_code = None;
+        loop {
+            self.emit(&op);
+            let result = self.advance(&mut op).await;
+            match result {
+                Ok(WriteOpStep::Done) => {
+                    op.step = WriteOpStep::Done;
+                    self.emit(&op);
+                    return Ok(());
+                }
+                Ok(step) => {
+                    op.step = step;
+                    self.save(&mut op)?;
+                }
+                Err(e) => {
+                    op.error_code
+                        .get_or_insert_with(|| crate::transfers::stable_code(e).to_owned());
+                    self.save(&mut op)?;
+                    self.emit(&op);
+                    return Err(e);
+                }
+            }
+        }
+    }
+}
+
+impl LibraryService {
+    pub fn write_ops_list(&self, expected: &str) -> Result<Vec<WriteOp>, DomainError> {
+        let (epoch, a) = self.account_epoch(expected)?;
+        let ops = self.store.list_incomplete(&a)?;
+        self.refence(expected, epoch, &a)?;
+        Ok(ops)
+    }
+    pub async fn write_discard(&self, expected: &str, id: &str) -> Result<(), DomainError> {
+        let _lock = self.writes.lock().await;
+        self.session
+            .with_committed_account(expected, None, |_, a| self.store.delete_write_op(a, id))
+    }
+    pub async fn write_retry(
+        &self,
+        expected: &str,
+        id: &str,
+        ports: &WritePorts,
+    ) -> Result<(), DomainError> {
+        let _lock = self.writes.lock().await;
+        let (epoch, account) = self.account_epoch(expected)?;
+        let op = self
+            .store
+            .get_write_op(&account, id)?
+            .ok_or(DomainError::OperationNotFound)?;
+        if op.step == WriteOpStep::Done {
+            return Ok(());
+        }
+        Runner {
+            service: self,
+            session: expected,
+            account,
+            epoch,
+            ports,
+            job: id,
+        }
+        .run(op)
+        .await
+    }
+    pub async fn commit(
+        &self,
+        expected: &str,
+        job: &str,
+        folders: &[String],
+        overwrite_cover: bool,
+        ports: &WritePorts,
+    ) -> Result<Vec<String>, DomainError> {
+        let _lock = self.writes.lock().await;
+        let (epoch, account) = self.account_epoch(expected)?;
+        if folders.is_empty()
+            || folders.len() > 500
+            || folders
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                != folders.len()
+        {
+            return Err(DomainError::InvalidInput);
+        }
+        let pending = self.store.list_incomplete(&account)?;
+        if pending.iter().any(|o| {
+            folders.contains(&o.folder_id)
+                || o.payload.video_id.is_some() && folders.contains(&o.payload.root_id)
+        }) {
+            return Err(DomainError::RequestConflict);
+        }
+        let candidates = self.jobs.take(expected, job, folders)?;
+        let runner = Runner {
+            service: self,
+            session: expected,
+            account,
+            epoch,
+            ports,
+            job,
+        };
+        let mut ops = vec![];
+        for (folder, mut candidate) in folders.iter().zip(candidates) {
+            let (root_id, video_id) = self.store.write_target(&runner.account, folder)?;
+            let mut current = self.store.work_metadata(&runner.account, folder)?;
+            if current.code != candidate.metadata.code {
+                return Err(DomainError::SourceChanged);
+            }
+            let removed = self.store.list_removed_values(&runner.account, folder)?;
+            super::merge::additive(&mut current, &candidate.metadata, &removed);
+            current.fanart = candidate.metadata.fanart;
+            current.actor_thumbs.retain(|_, url| {
+                url.starts_with("https://awsimgsrc.dmm.co.jp/") && !url.contains(['?', '#'])
+            });
+            candidate.metadata = current;
+            let op = WriteOp {
+                op_id: new_id(),
+                folder_id: folder.clone(),
+                attempt: 0,
+                step: WriteOpStep::Organize,
+                error_code: None,
+                updated_at: self.store.now_ms(),
+                payload: WriteOpPayload {
+                    root_id,
+                    video_id,
+                    candidate,
+                    overwrite_cover,
+                    files: vec![],
+                    prepared: false,
+                },
+            };
+            self.session
+                .with_committed_account(expected, Some(epoch), |_, a| {
+                    self.store.upsert_write_op(a, &op)
+                })?;
+            ops.push(op);
+        }
+        let mut ids = vec![];
+        let mut error = None;
+        for op in ops {
+            ids.push(op.op_id.clone());
+            let result = runner.run(op).await;
+            error = error.or(result.err());
+            runner.fence()?;
+        }
+        error.map_or(Ok(ids), Err)
+    }
+}
