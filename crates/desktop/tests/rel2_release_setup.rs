@@ -21,7 +21,7 @@ fn px_06_release_assembly_exposes_proxy() {
             .unwrap();
     let compact_setup: String = setup.chars().filter(|ch| !ch.is_whitespace()).collect();
     assert!(compact_setup.contains(
-        "super::proxy::install(&muthost.settings,release.planes,release.drive_host,release.mpv_proxy_option,)"
+        "super::proxy::install(&muthost.settings,release.planes,scrape.clone(),release.drive_host,release.mpv_proxy_option,)"
     ));
     assert!(proxy.contains("settings.proxy_tester = Some(tester)"));
     assert!(proxy.contains("settings.proxy_consumer = Some(consumer)"));

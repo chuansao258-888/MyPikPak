@@ -70,7 +70,7 @@ for (const width of [1440, 980, 1200]) {
     expect(metrics.width).toBeGreaterThanOrEqual(148);
     expect(metrics.gap).toBe(24);
     expect(metrics.columnGap).toBe(22);
-    expect(metrics.nextColumn).toBeCloseTo(22, 0);
+    if (metrics.columns > 1) expect(metrics.nextColumn).toBeCloseTo(22, 0);
     const stride = metrics.rowHeight + metrics.gap;
     expect(metrics.nextRow).toBeCloseTo(stride, 0);
     const row = 9;

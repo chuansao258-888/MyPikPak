@@ -63,9 +63,10 @@ test("vwr_b19_every_entry_point", async ({ page }) => {
     await picker.getByRole("textbox", { name: "新合集名称" }).fill("字幕验证");
     await picker.getByRole("button", { name: "新建合集" }).click();
     await picker.getByRole("button", { name: "完成" }).click();
-    await page.getByRole("button", { name: "合集", exact: true }).click();
-    if (width <= 1024) await page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" }).click();
-    await page.getByRole("button", { name: "字幕验证", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
+    if (width <= 1024) await page.getByRole("button", { name: "显示片单树（Ctrl+Shift+B）" }).click();
+    await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "字幕验证", exact: true }).click();
     await verifyOpen(() => video().dblclick(), "fixture-video-1");
   });
   await test.step("History", async () => {

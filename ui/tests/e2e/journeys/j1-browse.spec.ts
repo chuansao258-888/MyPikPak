@@ -28,7 +28,7 @@ test("UX-01: browse navigation indicator overlaps its active item after resizing
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   const nav = page.locator("nav.mp-nav-list");
-  await nav.getByRole("button", { name: "合集" }).click();
+  await nav.getByRole("button", { name: "影库" }).click();
   await page.setViewportSize({ width: 980, height: 700 });
   const active = nav.locator('[aria-current="page"]');
   const plate = nav.locator(".mp-nav-indicator");

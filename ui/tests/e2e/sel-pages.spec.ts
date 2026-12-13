@@ -79,7 +79,8 @@ for (const width of [1440, 980]) {
     await page.goto("/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1", { timeout: 12_000 });
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     await page.getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
     const stage = page.locator(".mp-cinema-stage");
     const titleRow = stage.locator(".mp-cinema-title");

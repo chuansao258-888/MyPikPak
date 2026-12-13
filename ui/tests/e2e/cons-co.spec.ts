@@ -5,15 +5,16 @@ import { open, signIn } from "./fe01-geometry-helpers";
 
 async function showCollectionTreeIfNeeded(page: Page, width: number) {
   if (width > 1024) return;
-  const show = page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" });
+  const show = page.getByRole("button", { name: "显示片单树（Ctrl+Shift+B）" });
   // The drawer is only closed on first entry; later visits may already show the tree.
   await show.waitFor({ state: "visible", timeout: 3_000 }).then(() => show.click()).catch(() => undefined);
 }
 
 async function createCollection(page: Page, name: string, width: number) {
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+  await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page, width);
-  await page.getByRole("region", { name: "合集树" }).getByRole("button", { name: "新建合集", exact: true }).click();
+  await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "新建片单", exact: true }).click();
   await page.getByRole("textbox", { name: "合集名称" }).fill(name);
   await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
   await expect(page.getByRole("treeitem", { name })).toBeVisible();
@@ -30,9 +31,13 @@ async function addToCollection(page: Page, entryName: string, collection: string
 }
 
 async function openCollectionList(page: Page, collection: string, width: number) {
-  await page.getByRole("button", { name: "合集", exact: true }).click();
-  await showCollectionTreeIfNeeded(page, width);
-  await page.getByRole("button", { name: collection, exact: true }).click();
+  const tree = page.getByRole("region", { name: "片单树" });
+  if (!(await tree.isVisible().catch(() => false))) {
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
+    await showCollectionTreeIfNeeded(page, width);
+  }
+  await tree.getByRole("button", { name: collection, exact: true }).click();
   const viewBtn = page.getByRole("button", { name: "列表视图" });
   if (await viewBtn.count()) await viewBtn.first().click();
   // The sort <select> also exposes role=option; scope all row checks to the listbox.

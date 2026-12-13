@@ -71,7 +71,7 @@ for (const width of [1440, 980]) {
     })();
 
     const files = navigation.getByRole("button", { name: "全部文件", exact: true });
-    const collections = navigation.getByRole("button", { name: "合集", exact: true });
+    const collections = navigation.getByRole("button", { name: "影库", exact: true });
     const starred = navigation.getByRole("button", { name: "已加星标", exact: true });
     for (let turn = 0; turn < 4; turn += 1) {
       await files.click();

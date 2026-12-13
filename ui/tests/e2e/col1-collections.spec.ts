@@ -98,7 +98,7 @@ test("COL-1 collections assign together, remove and undo without trash", async (
     await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "新建片单", exact: true }).click();
     await page.getByRole("textbox", { name: "合集名称" }).fill(name);
     await page.getByRole("textbox", { name: "合集名称" }).press("Enter");
-    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "片单树" }).getByRole("button", { name, exact: true })).toBeVisible();
   }
   await page.getByRole("button", { name: "全部文件", exact: true }).click();
   const item = page.getByRole("option").first();
@@ -111,7 +111,7 @@ test("COL-1 collections assign together, remove and undo without trash", async (
   await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
   await showCollectionTreeIfNeeded(page);
-  await page.getByRole("button", { name: "演员", exact: true }).click();
+  await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "演员", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(name) }).click();
   await page.getByRole("button", { name: "移出合集" }).click();
   await page.getByRole("button", { name: "撤销" }).click();
@@ -119,7 +119,7 @@ test("COL-1 collections assign together, remove and undo without trash", async (
   await page.getByRole("option", { name: new RegExp(name) }).click();
   await page.getByRole("button", { name: "移出合集" }).click();
   await showCollectionTreeIfNeeded(page);
-  await page.getByRole("button", { name: "系列", exact: true }).click();
+  await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "系列", exact: true }).click();
   await page.getByRole("option", { name: new RegExp(name) }).click();
   await page.getByRole("button", { name: "移到回收站" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "移到回收站" })).toBeVisible();

@@ -215,7 +215,8 @@ test("hdr_2_collection_title_single_line", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1", { timeout: 12_000 });
   await page.getByRole("button", { name: "使用 Google 登录" }).click();
-  await page.getByRole("button", { name: "合集", exact: true }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+  await page.getByRole("button", { name: "片单", exact: true }).click();
   const stage = page.locator(".mp-cinema-stage");
   // ca6bbf7d (v0.6.1-beta.1): overview shelf cards open on double-click; a single click selects.
   await stage.getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
