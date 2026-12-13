@@ -37,11 +37,11 @@ fn library_commands_are_workspace_only_and_session_fenced() {
             ),
             (
                 "library_works_page",
-                json!({"expectedSessionId":"stale","filter":{"actorIds":[],"seriesId":null,"studioId":null,"labelIds":[],"state":null},"sort":"added","cursor":null,"limit":20}),
+                json!({"expectedSessionId":"stale","filter":{"actorIds":[],"tagIds":[],"seriesId":null,"studioId":null,"labelId":null,"state":null},"sort":"added","cursor":null,"limit":20}),
             ),
             (
                 "library_facets",
-                json!({"expectedSessionId":"stale","filter":{"actorIds":[],"seriesId":null,"studioId":null,"labelIds":[],"state":null},"kind":"actor","query":null,"limit":20}),
+                json!({"expectedSessionId":"stale","filter":{"actorIds":[],"tagIds":[],"seriesId":null,"studioId":null,"labelId":null,"state":null},"kind":"actor","query":null,"limit":20}),
             ),
             ("library_sync_now", json!({"expectedSessionId":"stale"})),
             (

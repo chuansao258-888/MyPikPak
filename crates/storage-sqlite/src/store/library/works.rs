@@ -43,14 +43,10 @@ fn state_clause(filter: &FacetFilter, values: &mut Vec<Value>) -> String {
 }
 
 fn add_dimension(sql: &mut String, values: &mut Vec<Value>, kind: &str, ids: &[i64]) {
-    if ids.is_empty() {
-        return;
+    for id in ids {
+        sql.push_str(&format!(" AND EXISTS(SELECT 1 FROM library_work_entities we INDEXED BY idx_library_we_entity WHERE we.account_scope=w.account_scope AND we.folder_id=w.folder_id AND we.kind='{kind}' AND we.entity_id=?)"));
+        values.push(Value::Integer(*id));
     }
-    let placeholders = std::iter::repeat_n("?", ids.len())
-        .collect::<Vec<_>>()
-        .join(",");
-    sql.push_str(&format!(" AND EXISTS(SELECT 1 FROM library_work_entities we INDEXED BY idx_library_we_entity WHERE we.account_scope=w.account_scope AND we.folder_id=w.folder_id AND we.kind='{kind}' AND we.entity_id IN ({placeholders}))"));
-    values.extend(ids.iter().copied().map(Value::Integer));
 }
 
 pub(super) fn filtered_where(
@@ -74,8 +70,13 @@ pub(super) fn filtered_where(
     {
         add_dimension(&mut sql, &mut values, "studio", &[id]);
     }
-    if omit_kind != Some("label") {
-        add_dimension(&mut sql, &mut values, "label", &filter.label_ids);
+    if omit_kind != Some("tag") {
+        add_dimension(&mut sql, &mut values, "tag", &filter.tag_ids);
+    }
+    if omit_kind != Some("label")
+        && let Some(id) = filter.label_id
+    {
+        add_dimension(&mut sql, &mut values, "label", &[id]);
     }
     (sql, values)
 }
@@ -156,17 +157,28 @@ pub(super) fn upsert_discovered(
         let a = account.to_owned();
         let rows = chunk.to_vec();
         let now = now.saturating_add(offset as i64);
-        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for w in rows{tx.execute("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,discovered_at,updated_at) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7) ON CONFLICT(account_scope,folder_id) DO UPDATE SET root_id=excluded.root_id,visible=1,state=CASE WHEN library_works.state IN ('missing','outside') THEN CASE WHEN excluded.code IS NULL THEN 'no_code' ELSE 'unscraped' END ELSE library_works.state END,code=COALESCE(library_works.code,excluded.code),updated_at=excluded.updated_at",params![a,w.folder_id,w.root_id,if w.code.is_some(){"unscraped"}else{"no_code"},w.code,w.discovered_at_ms,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
+        store.call_search_background(move |c| {
+            let tx = c.transaction().map_err(|_| DomainError::StorageFailed)?;
+            for w in rows {
+                tx.execute(
+                    "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,discovered_at,updated_at) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7) ON CONFLICT(account_scope,folder_id) DO UPDATE SET root_id=excluded.root_id,visible=1,state=CASE WHEN library_works.state IN ('missing','outside') THEN CASE WHEN library_works.nfo_entry_id IS NOT NULL THEN 'nfo' WHEN library_works.scraped_at IS NOT NULL OR library_works.source IS NOT NULL THEN 'scraped' WHEN excluded.code IS NULL THEN 'no_code' ELSE 'unscraped' END ELSE library_works.state END,code=COALESCE(library_works.code,excluded.code),updated_at=excluded.updated_at WHERE library_works.root_id IS NOT excluded.root_id OR library_works.visible<>1 OR (library_works.code IS NULL AND excluded.code IS NOT NULL) OR (library_works.state IN ('missing','outside') AND library_works.state<>CASE WHEN library_works.nfo_entry_id IS NOT NULL THEN 'nfo' WHEN library_works.scraped_at IS NOT NULL OR library_works.source IS NOT NULL THEN 'scraped' WHEN excluded.code IS NULL THEN 'no_code' ELSE 'unscraped' END)",
+                    params![a, w.folder_id, w.root_id, if w.code.is_some() { "unscraped" } else { "no_code" }, w.code, w.discovered_at_ms, now],
+                )
+                .map_err(|_| DomainError::StorageFailed)?;
+            }
+            tx.commit().map_err(|_| DomainError::StorageFailed)?;
+            Ok(())
+        })?;
     }
     for ids in outside.chunks(500) {
         let a = account.to_owned();
         let rows = ids.to_vec();
-        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for id in rows{tx.execute("UPDATE library_works SET state='outside',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2",params![a,id,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
+        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for id in rows{tx.execute("UPDATE library_works SET state='outside',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'outside' OR visible<>0)",params![a,id,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
     }
     for ids in missing.chunks(500) {
         let a = account.to_owned();
         let rows = ids.to_vec();
-        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for id in rows{tx.execute("UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2",params![a,id,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
+        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for id in rows{tx.execute("UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'missing' OR visible<>0)",params![a,id,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
     }
     Ok(())
 }

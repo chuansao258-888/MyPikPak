@@ -16,6 +16,7 @@ import {
 import { files } from "./files";
 import { history } from "./history";
 import { login } from "./login";
+import { library } from "./library";
 import { logout } from "./logout";
 import { player } from "./player";
 import { search } from "./search";
@@ -40,6 +41,7 @@ export const zhCN = {
   unknownMeta,
   folderKindLabel,
   login,
+  library,
   shell,
   search,
   settings,

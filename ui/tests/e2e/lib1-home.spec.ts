@@ -8,6 +8,15 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await page.getByRole("button", { name: "影库", exact: true }).click();
     await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible();
+    const panel = page.getByTestId("library-content-panel");
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate((node) => Boolean(node.closest(".mp-workspace-content, .mp-content-shell, main")))).toBe(true);
+    const topBar = page.locator(".mp-topbar").first();
+    await panel.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    if (await topBar.count()) {
+      const [top, content] = await Promise.all([topBar.boundingBox(), panel.boundingBox()]);
+      expect(content!.y).toBeGreaterThanOrEqual(top!.y + top!.height - 1);
+    }
     const content = page.locator(".mp-library-content");
     await expect(content.getByRole("button", { name: /从云盘导入/ })).toBeVisible();
     const centers = await page.locator(".mp-library-empty, .mp-library-content").evaluateAll((nodes) => nodes.map((node) => {
@@ -24,36 +33,59 @@ for (const width of [1440, 980]) {
     await expect(page.getByText("发现 40 部作品")).toBeVisible();
     await expect(page.getByText("40 部作品", { exact: true })).toBeVisible();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
+    await expect(page.locator(".mp-work-poster-card img").first()).toBeVisible();
+    const segments = page.locator(".mp-library-header-tools .mp-segmented");
+    const [segmentBox, contentBox] = await Promise.all([segments.boundingBox(), panel.boundingBox()]);
+    expect(segmentBox!.width).toBeLessThan(contentBox!.width / 2);
+    expect(await page.locator(".mp-library-facets .mp-library-sort-pill").boundingBox()).toBeTruthy();
 
     await page.getByRole("button", { name: "导入…", exact: true }).click();
     const existing = page.getByRole("button", { name: "影库示例 A 已在影库中" });
     await expect(existing).toBeDisabled();
     await page.getByRole("button", { name: "取消", exact: true }).click();
 
-    await page.getByRole("button", { name: "未刮削", exact: true }).click();
+    await page.getByRole("button", { name: /未刮削/ }).click();
     await expect(page.locator(".mp-work-poster-card")).toHaveCount(12);
-    await page.getByRole("button", { name: "全部", exact: true }).click();
-    const sort = page.getByRole("combobox", { name: "排序" });
-    await sort.click(); await page.getByRole("option", { name: "番号", exact: true }).click();
+    await panel.getByRole("button", { name: /^全部/ }).click();
+    const sort = page.locator(".mp-library-sort-pill");
+    await sort.click(); await page.getByRole("menuitemradio", { name: "番号", exact: true }).click();
     await expect(sort).toContainText("番号");
 
-    const cards = page.locator(".mp-work-poster-wall .mp-work-poster-card");
-    await cards.first().locator("button.mp-work-poster").focus();
-    await page.keyboard.press("Space");
-    await cards.last().locator("button.mp-work-poster").focus();
-    await page.keyboard.press("Control+Space");
-    await expect(cards.first()).toHaveAttribute("aria-selected", "true");
-    await expect(cards.last()).toHaveAttribute("aria-selected", "true");
-    const ringBounds = await Promise.all([cards.first(), cards.last()].map((card) => card.locator(".mp-work-poster-frame").boundingBox()));
-    const wall = await page.locator(".mp-work-poster-wall").boundingBox();
-    expect(ringBounds[0]!.x).toBeGreaterThanOrEqual(wall!.x); expect(ringBounds[1]!.x + ringBounds[1]!.width).toBeLessThanOrEqual(wall!.x + wall!.width);
+    const wallLocator = page.locator(".mp-work-poster-wall");
+    await wallLocator.scrollIntoViewIfNeeded();
+    const cards = wallLocator.locator(".mp-work-poster-card");
+    const firstId = await cards.first().getAttribute("data-work-id");
+    const firstCard = wallLocator.locator(`.mp-work-poster-card[data-work-id="${firstId}"]`);
+    await firstCard.locator("button.mp-work-poster").click();
+    await panel.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    await page.waitForTimeout(350);
+    const lastId = await wallLocator.locator(".mp-work-poster-card").last().getAttribute("data-work-id");
+    const lastCard = wallLocator.locator(`.mp-work-poster-card[data-work-id="${lastId}"]`);
+    await lastCard.locator("button.mp-work-poster").evaluate((button) => button.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })));
+    await expect(lastCard).toHaveAttribute("aria-selected", "true");
+    const wall = await wallLocator.boundingBox();
+    await panel.evaluate((node) => { node.scrollTop = 0; });
+    await page.waitForTimeout(350);
+    await expect(firstCard).toHaveAttribute("aria-selected", "true");
+    const firstFrame = await firstCard.locator(".mp-work-poster-frame").boundingBox();
+    expect(firstFrame!.x).toBeGreaterThanOrEqual(wall!.x);
+    expect(firstFrame!.x + firstFrame!.width).toBeLessThanOrEqual(wall!.x + wall!.width);
+    await panel.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    await page.waitForTimeout(350);
+    await expect(lastCard).toHaveAttribute("aria-selected", "true");
+    const lastFrame = await lastCard.locator(".mp-work-poster-frame").boundingBox();
+    expect(lastFrame!.x).toBeGreaterThanOrEqual(wall!.x);
+    expect(lastFrame!.x + lastFrame!.width).toBeLessThanOrEqual(wall!.x + wall!.width);
 
-    await cards.first().locator(".mp-work-poster-title").dblclick();
-    await expect(page.getByRole("button", { name: "返回作品" })).toBeVisible();
-    await page.getByRole("button", { name: "返回作品" }).click();
+    await panel.evaluate((node) => { node.scrollTop = 0; });
+    await page.waitForTimeout(350);
+    await firstCard.locator(".mp-work-poster-title").dblclick();
+    const backToWall = panel.getByRole("button", { name: "返回作品列表" });
+    await expect(backToWall).toBeVisible();
+    await backToWall.click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-    if (width <= 1024) await page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" }).click();
-    await expect(page.getByRole("tree", { name: "合集树" })).toBeVisible();
+    if (width <= 1024) await page.getByRole("button", { name: /显示合集树/ }).click();
+    await expect(page.getByRole("tree", { name: "片单树" })).toBeVisible();
     await expect(page.getByRole("treeitem", { name: "预览片单" })).toBeVisible();
     await page.getByRole("treeitem", { name: "预览片单" }).getByRole("button", { name: "预览片单", exact: true }).click();
     await expect(page.locator(".mp-work-poster-card").last()).toBeVisible();

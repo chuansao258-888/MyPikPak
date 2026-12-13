@@ -45,6 +45,7 @@ export type { TrashUndoResult };
 
 export interface FilesPageProps {
   onAddToCollections?: (entryIds: string[]) => void;
+  onImportToLibrary?: (folderIds: string[]) => void;
   recentCollections?: RecentCollection[];
   onQuickAddToCollection?: (entryIds: string[], collectionId: string) => void;
   collectionMemberships?: ReadonlyMap<string, { count: number; tooltip: string }>;
@@ -108,6 +109,7 @@ export interface FilesPageProps {
 
 export function FilesPage({
   onAddToCollections,
+  onImportToLibrary,
   recentCollections = [],
   onQuickAddToCollection,
   collectionMemberships,
@@ -536,6 +538,13 @@ export function FilesPage({
             <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("move", contextSelectedEntries, openContext.anchor); }}>
               <Icon name="move" size={16} />{zhCN.files.moveTo}
             </button>
+          ) : null}
+          {onImportToLibrary && contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.kind === "folder") ? (
+            <button type="button" role="menuitem" onClick={() => {
+              const folderIds = contextSelectedEntries.map((entry) => entry.id);
+              nav.setContext(null);
+              onImportToLibrary(folderIds);
+            }}><Icon name="plus" size={16} />导入到影库</button>
           ) : null}
           {drivePort.listFolders && drivePort.copyEntries ? (
             <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("copy", contextSelectedEntries, openContext.anchor); }}>

@@ -7,6 +7,7 @@ import { CollectionMoveDialog } from "./CollectionMoveDialog";
 import { CollectionTreeRow } from "./CollectionTreeRow";
 
 interface Props {
+  hostedInLibrary?: boolean;
   tree: CollectionNode[]; activeId: string | null; expanded: string[]; createRootRequest: number;
   width?: number; onCollapse?: () => void; countPulseId?: string | null;
   onSelect: (id: string) => void; onExpanded: (ids: string[]) => void;
@@ -18,7 +19,7 @@ interface Props {
 type Editing = { id: string | null; parentId: string | null; name: string; initialName: string };
 type Menu = { node: CollectionNode; anchor: HTMLElement; x: number; y: number };
 
-export function CollectionTree({ tree, activeId, expanded, createRootRequest, width = 256, onCollapse, countPulseId, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onMembershipDrop }: Props) {
+export function CollectionTree({ hostedInLibrary = false, tree, activeId, expanded, createRootRequest, width = 256, onCollapse, countPulseId, onSelect, onExpanded, onCreate, onRename, onDelete, onMove, onMembershipDrop }: Props) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editError, setEditError] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -97,9 +98,10 @@ export function CollectionTree({ tree, activeId, expanded, createRootRequest, wi
     const creatingHere = editing?.id === null && editing.parentId === parentId && parentId !== null;
     return <>{rows}{creatingHere && <div className="mp-collection-inline-child" style={{ paddingLeft: 6 + (depth + 1) * 16 }}>{editInput()}</div>}</>;
   };
-  return <section id="mp-collection-tree-panel" aria-label="合集树" className="mp-collections-sidebar mp-glass-panel" style={{ width }}>
-    <div className="mp-collections-sidebar-head"><span>我的合集</span><span className="mp-collections-sidebar-head-actions"><IconButton size="sm" label="新建合集" onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} /></IconButton>{onCollapse && <IconButton size="sm" label="收起合集树" shortcut="Ctrl+Shift+B" className="mp-collection-collapse-button" aria-expanded="true" aria-controls="mp-collection-tree-panel" onClick={onCollapse}><Icon name="sidebar" size={16} /></IconButton>}</span></div>
-    <div role="tree" aria-label="合集树" onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>
+  const treeTitle = hostedInLibrary ? "我的片单" : "我的合集";
+  return <section id="mp-collection-tree-panel" aria-label={hostedInLibrary ? "片单树" : "合集树"} className="mp-collections-sidebar mp-glass-panel" style={{ width }}>
+    <div className="mp-collections-sidebar-head"><span>{treeTitle}</span><span className="mp-collections-sidebar-head-actions"><IconButton size="sm" label={hostedInLibrary ? "新建片单" : "新建合集"} onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} /></IconButton>{onCollapse && <IconButton size="sm" label={hostedInLibrary ? "收起片单树" : "收起合集树"} shortcut="Ctrl+Shift+B" className="mp-collection-collapse-button" aria-expanded="true" aria-controls="mp-collection-tree-panel" onClick={onCollapse}><Icon name="sidebar" size={16} /></IconButton>}</span></div>
+    <div role="tree" aria-label={hostedInLibrary ? "片单树" : "合集树"} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>
       {tree.length ? render(null, 0) : null}
       {editing && editing.id === null && editing.parentId === null && <div className="mp-collection-inline-new">{editInput()}</div>}
     </div>

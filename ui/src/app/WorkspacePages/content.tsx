@@ -32,6 +32,21 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
   const [libraryMounted, setLibraryMounted] = useState(activePage === "library");
   useEffect(() => { if (activePage === "library") setLibraryMounted(true); }, [activePage]);
   const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "library" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
+  const importFoldersToLibrary = useCallback(async (folderIds: string[]) => {
+    if (!libraryPort || folderIds.length === 0) return;
+    window.dispatchEvent(new CustomEvent("mypikpak:library-roots-optimistic", { detail: { folderIds } }));
+    try {
+      const result = await libraryPort.rootsImport({ expectedSessionId: sessionId, folderIds, contentKind: "jav" });
+      window.dispatchEvent(new Event("mypikpak:library-roots-changed"));
+      try { await libraryPort.syncNow({ expectedSessionId: sessionId }); } catch { /* observer performs the same refresh */ }
+      onPublishFeedback(zhCN.library.importedRoots(result.added), "check");
+      const page = await libraryPort.worksPage({ expectedSessionId: sessionId, filter: { actorIds: [], tagIds: [], seriesId: null, studioId: null, labelId: null, state: null }, sort: "added", limit: 96 });
+      onPublishFeedback(zhCN.library.discoveredWorks(page.total, page.works.filter((work) => work.state === "unscraped" || work.state === "noCode").length), "check");
+    } catch {
+      window.dispatchEvent(new Event("mypikpak:library-roots-changed"));
+      onPublishFeedback("导入影库文件夹失败，请重试", "alert");
+    }
+  }, [libraryPort, onPublishFeedback, sessionId]);
   useEffect(() => { setCollectionFolderTarget(null); }, [sessionId]);
   const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
     if (!folderId) { setCollectionFolderTarget(null); return; }
@@ -94,6 +109,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
       ) : null}
       <div className="mp-files-keepalive" style={{ display: inFilesGroup ? undefined : "none" }}>
           <FilesPage
+            onImportToLibrary={libraryPort && !isRestoring ? (ids) => { void importFoldersToLibrary(ids); } : undefined}
             onAddToCollections={openCollectionPicker}
             recentCollections={collectionQuickAdd.recent}
             onQuickAddToCollection={(entryIds, collectionId) => { void collectionQuickAdd.quickAdd(entryIds, collectionId); }}
@@ -170,7 +186,7 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
               />
             </Suspense>
           ) : null}
-      {libraryMounted && libraryPort ? <div className="mp-library-keepalive" style={{ display: activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "library" || undefined} inert={activePage !== "library"}><Suspense fallback={<PageShell title="影库" />}><LibraryPage libraryPort={libraryPort} drivePort={drivePort} sessionId={sessionId} accountKey={accountLabel ?? sessionId} onPublishFeedback={onPublishFeedback} collectionsContent={(segmentActive) => collectionsPort ? <div className="mp-collections-keepalive" style={{ display: segmentActive && activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0, flexDirection: "column" }} aria-hidden={!segmentActive || activePage !== "library" || undefined} inert={!segmentActive || activePage !== "library"}><CollectionsPage port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
+      {libraryMounted && libraryPort ? <div className="mp-library-keepalive" style={{ display: activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0 }} aria-hidden={activePage !== "library" || undefined} inert={activePage !== "library"}><Suspense fallback={<PageShell title="影库" />}><LibraryPage libraryPort={libraryPort} worksPort={collectionWorksPort} drivePort={drivePort} sessionId={sessionId} accountKey={accountLabel ?? sessionId} onOpenMedia={onOpenMedia} resolveFolder={drivePort.getEntry ? async (id) => { const entry = await drivePort.getEntry!({ entryId: id, expectedSessionId: sessionId, localOnly: true }); return { name: entry.name, path: entry.locationPath.map((part) => part.name).concat(entry.name).join(" / ") }; } : undefined} onPublishFeedback={onPublishFeedback} collectionsContent={(segmentActive) => collectionsPort ? <div className="mp-collections-keepalive" style={{ display: segmentActive && activePage === "library" ? "flex" : "none", flex: "1 1 auto", minHeight: 0, flexDirection: "column" }} aria-hidden={!segmentActive || activePage !== "library" || undefined} inert={!segmentActive || activePage !== "library"}><CollectionsPage hostedInLibrary port={collectionsPort} worksPort={collectionWorksPort} searchDrive={searchDrive} folderListing={collectionFolderListingBridge} sessionId={sessionId} accountLabel={accountLabel} drivePort={drivePort} onNavigateFiles={() => onActivePageChange("files")}
         trashPort={!isRestoring ? trashPort : undefined} onOpenMedia={onOpenMedia} onOpenEntry={onOpenCollectionEntry} onRevealEntry={drivePort.getEntry && !isRestoring ? onRevealCollectionEntry : undefined} onDownload={transferPort && canDownload && !isRestoring ? transfers.handleDownload : undefined}
         onShare={sharePort?.create && !isRestoring ? onShare : undefined} onPublishFeedback={onPublishFeedback} onBatchRename={onBatchRename} active={segmentActive && activePage === "library"} /></div> : null} /></Suspense></div> : null}
       {mountTrash && trashPort ? (

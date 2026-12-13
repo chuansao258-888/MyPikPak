@@ -1,12 +1,7 @@
 /// Extract a normalized JAV identifier from a folder or video filename.
-/// Folder names take precedence; within each candidate, the longest token wins.
+/// Folder names take precedence; video names are supplied largest-first and only the largest is used.
 pub fn extract_code(folder_name: &str, video_names: &[String]) -> Option<String> {
-    extract_from(folder_name).or_else(|| {
-        video_names
-            .iter()
-            .filter_map(|name| extract_from(name))
-            .max_by_key(String::len)
-    })
+    extract_from(folder_name).or_else(|| video_names.first().and_then(|name| extract_from(name)))
 }
 
 fn extract_from(input: &str) -> Option<String> {

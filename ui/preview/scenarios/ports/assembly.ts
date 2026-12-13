@@ -206,7 +206,22 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
   const libraryPort = createSyntheticLibrary(accountFor);
   const history = showcase ? showcaseHistory(showcase) : undefined;
   const collectionWorks = createSyntheticCollectionWorks(records, accountFor, collections.port, options.driveTest,
-    showcase ? { thumbnailUrl: showcase.thumbnailUrl, history } : undefined);
+    showcase
+      ? { thumbnailUrl: showcase.thumbnailUrl, history }
+      : options.scenario === "library"
+        ? {
+          thumbnailUrl: () => undefined,
+          history: Array.from({ length: 8 }, (_, index) => ({
+            entryId: `lib-work-${String(33 + index).padStart(2, "0")}-video`,
+            name: `ABP-${132 + index}.mp4`,
+            category: "video" as const,
+            status: "resumable" as const,
+            updatedAt: `2026-12-${String(20 - index).padStart(2, "0")}T00:00:00Z`,
+            positionMs: 120_000 + index * 10_000,
+            durationMs: 1_200_000,
+          })),
+        }
+        : undefined);
   if (showcase) {
     const listTree = collections.port.listTree;
     let seed: Promise<void> | undefined;

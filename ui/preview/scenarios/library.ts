@@ -36,11 +36,13 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       if (filter.state === "failed") values = values.filter((work) => work.state === "failed");
       if (filter.state === "unscraped") values = values.filter((work) => work.state === "unscraped" || work.state === "noCode");
       if (filter.actorIds.length) values = values.filter((work) => filter.actorIds.includes(actorIds.get(work.folderId) ?? 0));
-      if (filter.seriesId !== null || filter.studioId !== null || filter.labelIds.length) values = [];
+      if (filter.seriesId !== null || filter.studioId !== null || filter.labelId !== null || filter.tagIds.length) values = [];
       values.sort((a, b) => {
-        const left = sort === "code" ? a.code ?? "" : sort === "title" ? a.title ?? "" : sort === "releaseDate" ? a.releaseDate ?? "" : a.discoveredAtMs;
-        const right = sort === "code" ? b.code ?? "" : sort === "title" ? b.title ?? "" : sort === "releaseDate" ? b.releaseDate ?? "" : b.discoveredAtMs;
-        return left < right ? -1 : left > right ? 1 : a.folderId.localeCompare(b.folderId);
+        const left = sort === "code" ? a.manualCode ?? a.code ?? "" : sort === "title" ? a.title ?? "" : sort === "releaseDate" ? a.releaseDate ?? "" : a.discoveredAtMs;
+        const right = sort === "code" ? b.manualCode ?? b.code ?? "" : sort === "title" ? b.title ?? "" : sort === "releaseDate" ? b.releaseDate ?? "" : b.discoveredAtMs;
+        const comparison = left < right ? -1 : left > right ? 1 : 0;
+        const descending = sort === "added" || sort === "releaseDate";
+        return (descending ? -comparison : comparison) || a.folderId.localeCompare(b.folderId);
       });
       const total = values.length; const start = cursor ? Math.max(0, values.findIndex((work) => work.folderId === cursor) + 1) : 0;
       const page = values.slice(start, start + limit);

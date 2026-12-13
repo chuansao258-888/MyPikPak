@@ -6,6 +6,7 @@ import { ChildCollectionStrip } from "./ChildCollectionStrip";
 import { collectionPath } from "../collectionPath";
 
 interface Props {
+  hostedInLibrary?: boolean;
   tree: CollectionNode[]; activeId: string | null; view: CollectionViewMode;
   filter: string; sortField: CollectionSortField; sortDirection: CollectionSortDirection; includeDescendants: boolean;
   onView: (view: CollectionViewMode) => void; onFilter: (value: string) => void;
@@ -27,13 +28,13 @@ interface Props {
   refreshLabel?: string;
 }
 
-export function CollectionPageHeader({ tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
+export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   const path = collectionPath(tree, activeId);
   const workOpen = Boolean(work);
   const showControls = Boolean(activeId && !trail.length && !workOpen);
   const showViewToggle = Boolean(activeId && !workOpen);
-  const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? "我的影库";
+  const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? (hostedInLibrary ? "片单" : "我的影库");
   const childNodes = activeId ? tree.filter((node) => node.parentId === activeId) : [];
   const meta = !activeId
     ? `${tree.filter((node) => node.parentId === null).length} 个合集，${workCount} 部作品`
@@ -47,7 +48,7 @@ export function CollectionPageHeader({ tree, activeId, view, filter, sortField, 
       {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}
       {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button>}
       <nav className="mp-collection-breadcrumb" aria-label="合集路径">
-        <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>全部合集</button>
+        <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{hostedInLibrary ? "全部片单" : "全部合集"}</button>
         {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}
         {trail.map((entry, index) => <span key={entry.id}><span aria-hidden="true"> / </span><button type="button" aria-current={!workOpen && index === trail.length - 1 ? "page" : undefined} onClick={() => onTrail(index)}>{entry.name}</button></span>)}
         {work && <span><span aria-hidden="true"> / </span><button type="button" aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</button></span>}

@@ -162,6 +162,8 @@ fn lib_b02_sync_diff_insert_missing_outside() {
 fn lib_b02_moved_folder_keeps_metadata() {
     let (dir, store, _) = fixture(true);
     import(&store, &["root-a", "root-b"]);
+    let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
+    c.execute("UPDATE library_works SET state='scraped',scraped_at=100,source='test-source',title='kept title' WHERE folder_id='work-a'", []).unwrap();
     LibraryStore::set_manual_code(&store, search::A, "work-a", Some("MANUAL-9"), 20).unwrap();
     {
         let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
@@ -222,6 +224,42 @@ fn lib_b02_partial_coverage_keeps_state() {
     )
     .unwrap();
     assert_eq!(p.0[0].state, WorkState::Failed);
+
+    let (dir, store, _g) = fixture(false);
+    import(&store, &["root-a"]);
+    let next = store.begin_generation(search::A, 2).unwrap();
+    let next_entries = [
+        row(
+            "root-a",
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "Root A",
+        ),
+        row(
+            "sibling",
+            Some("root-a"),
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "sibling",
+        ),
+    ];
+    store.insert_batch(search::A, next, &next_entries).unwrap();
+    store
+        .activate_generation(search::A, next, search::coverage(true), 1, 2, 2)
+        .unwrap();
+    set_coverage(&dir, next, "root-a", true);
+    set_coverage(&dir, next, "sibling", false);
+    LibraryStore::sync_now(&store, search::A).unwrap();
+    let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
+    let state: String = c
+        .query_row(
+            "SELECT state FROM library_works WHERE folder_id='work-a'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(state, "missing");
 }
 
 #[test]
@@ -287,6 +325,8 @@ fn lib_b02_patch_recomputes_only_affected_chain() {
 fn lib_b02_move_out_and_back() {
     let (dir, store, _) = fixture(true);
     import(&store, &["root-a", "root-b"]);
+    let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
+    c.execute("UPDATE library_works SET state='scraped',scraped_at=1,source='manual',title='kept title' WHERE folder_id='work-a'", []).unwrap();
     store
         .apply_active_patches(
             search::A,
@@ -300,7 +340,6 @@ fn lib_b02_move_out_and_back() {
         )
         .unwrap();
     LibraryStore::sync_now(&store, search::A).unwrap();
-    let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
     let state: String = c
         .query_row(
             "SELECT state FROM library_works WHERE folder_id='work-a'",
@@ -308,7 +347,7 @@ fn lib_b02_move_out_and_back() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(state, "unscraped");
+    assert_eq!(state, "scraped");
     store
         .apply_active_patches(
             search::A,
@@ -331,11 +370,10 @@ fn lib_b02_move_out_and_back() {
         10,
     )
     .unwrap();
-    assert!(
-        page.0
-            .iter()
-            .any(|w| w.folder_id == "work-a" && w.root_id == "root-a")
-    );
+    assert!(page.0.iter().any(|w| w.folder_id == "work-a"
+        && w.root_id == "root-a"
+        && w.state == WorkState::Scraped
+        && w.title.as_deref() == Some("kept title")));
 }
 
 #[test]

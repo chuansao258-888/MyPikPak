@@ -9,15 +9,16 @@ interface Props {
   summaries: Record<string, WorkSummary>;
   thumbnailUrls: ReadonlyMap<string, string>;
   selectedIds: string[];
+  cardDetails?: Record<string, { displayCode?: string | null; displayTitle?: string; displayMeta?: string }>;
   onVisible: (start: number, end: number, visibleStart: number, visibleEnd: number) => void;
   onOpen: (entry: DriveEntry) => void;
   onPlay: (entry: DriveEntry) => void;
-  onSelect: (id: string, additive: boolean) => void;
+  onSelect: (id: string, modifiers: { additive: boolean; range: boolean }) => void;
   onClearSelection?: () => void;
   onContext: (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => void;
 }
 
-export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext }: Props) {
+export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
   const listRef = useRef<HTMLDivElement>(null);
@@ -48,9 +49,9 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, onV
       {entries.slice(startIndex, endIndex + 1).map((entry) => {
         const summary = summaries[entry.id];
         const coverId = summary?.cover?.entryId ?? entry.id;
-        return <PosterCard key={entry.id} entry={entry} summary={summary} thumbnailUrl={thumbnailUrls.get(coverId)}
+        return <PosterCard key={entry.id} entry={entry} summary={summary} thumbnailUrl={thumbnailUrls.get(coverId)} {...cardDetails[entry.id]}
           selected={selectedIds.includes(entry.id)} onOpen={() => onOpen(entry)} onPlay={() => onPlay(entry)}
-          onSelect={(additive) => onSelect(entry.id, additive)} onContext={(anchor, x, y) => onContext(entry, anchor, x, y)} />;
+          onSelect={(additive, range) => onSelect(entry.id, { additive, range })} onContext={(anchor, x, y) => onContext(entry, anchor, x, y)} />;
       })}
     </div>
   </div>;

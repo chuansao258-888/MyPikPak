@@ -21,6 +21,8 @@ fn fixture() -> (tempfile::TempDir, SqliteTransferStore) {
         (4, "series", "Series Y"),
         (5, "studio", "Studio"),
         (6, "label", "Label"),
+        (7, "tag", "Tag A"),
+        (8, "tag", "Tag B"),
     ] {
         c.execute("INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name) VALUES(?1,'a',?2,?3,lower(?3))",params![id,kind,name]).unwrap();
     }
@@ -36,6 +38,9 @@ fn fixture() -> (tempfile::TempDir, SqliteTransferStore) {
         ("w2", 5, "studio", 0),
         ("w1", 6, "label", 0),
         ("w3", 6, "label", 0),
+        ("w1", 7, "tag", 0),
+        ("w1", 8, "tag", 1),
+        ("w2", 7, "tag", 0),
     ] {
         c.execute("INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES('a',?1,?2,?3,?4)",params![w,e,k,o]).unwrap();
     }
@@ -79,6 +84,7 @@ fn lib_b05_and_across_and_within() {
     let (_dir, store) = fixture();
     let filter = FacetFilter {
         actor_ids: vec![1, 2],
+        tag_ids: vec![7, 8],
         series_id: Some(3),
         ..Default::default()
     };
@@ -88,7 +94,7 @@ fn lib_b05_and_across_and_within() {
             .iter()
             .map(|w| w.folder_id.as_str())
             .collect::<Vec<_>>(),
-        ["w1", "w2"]
+        ["w1"]
     );
 }
 
@@ -101,6 +107,18 @@ fn lib_b05_single_valued_dims() {
     };
     let page = LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
     assert_eq!(page.0.len(), 2);
+    let label = FacetFilter {
+        label_id: Some(6),
+        ..Default::default()
+    };
+    let page = LibraryStore::works_page(&store, "a", &label, WorkSort::Added, None, 20).unwrap();
+    assert_eq!(
+        page.0
+            .iter()
+            .map(|work| work.folder_id.as_str())
+            .collect::<Vec<_>>(),
+        ["w1", "w3"]
+    );
 }
 
 #[test]
@@ -113,6 +131,33 @@ fn lib_b05_counts_under_other_filters() {
     let actors = LibraryStore::facets(&store, "a", &filter, "actor", None, 20).unwrap();
     assert_eq!(actors.iter().find(|v| v.entity_id == 1).unwrap().count, 2);
     assert_eq!(actors.iter().find(|v| v.entity_id == 2).unwrap().count, 1);
+}
+
+#[test]
+fn lib_b05_folded_facet_query_uses_nfkc_and_strips_spaces() {
+    let (_dir, store) = fixture();
+    let c = Connection::open(_dir.path().join("library.sqlite3")).unwrap();
+    c.execute(
+        "UPDATE library_entities SET name='Ａｃｔｏｒ Ａ',folded_name='actora' WHERE entity_id=1",
+        [],
+    )
+    .unwrap();
+    let result = LibraryStore::facets(
+        &store,
+        "a",
+        &FacetFilter::default(),
+        "actor",
+        Some("ＡＣＴＯＲ　Ａ"),
+        20,
+    )
+    .unwrap();
+    assert_eq!(
+        result
+            .iter()
+            .map(|value| value.entity_id)
+            .collect::<Vec<_>>(),
+        [1]
+    );
 }
 
 #[test]

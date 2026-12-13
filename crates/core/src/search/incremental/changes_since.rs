@@ -88,6 +88,8 @@ impl SearchService {
             self.invalidate_mutation(account);
         }
         let change = self.drive_change_for_patches(account, &patches);
+        let observer_parents =
+            affected_parents_before_patches(self.store.as_deref(), account, &patches);
         let has_active = self
             .store
             .as_ref()
@@ -109,7 +111,7 @@ impl SearchService {
                 let l2 = state.l2_entries.entry(account.clone()).or_default();
                 apply_l2_patches(l2, &patches);
                 if let Some(observer) = &self.index_change_observer {
-                    observer.patches_applied(account, &affected_parents(&patches));
+                    observer.patches_applied(account, &observer_parents);
                 }
             }
         }
@@ -126,7 +128,7 @@ impl SearchService {
             && !patches.is_empty()
             && let Some(observer) = &self.index_change_observer
         {
-            observer.patches_applied(account, &affected_parents(&patches));
+            observer.patches_applied(account, &observer_parents);
         }
         if deferred {
             return Ok((outcome, change.filter(|_| outcome.applied)));
@@ -667,6 +669,29 @@ fn affected_parents(patches: &[IndexPatch]) -> Vec<String> {
             }
             IndexPatch::Delete(entry_id) => parents.push(entry_id.clone()),
             _ => {}
+        }
+    }
+    parents.sort();
+    parents.dedup();
+    parents
+}
+
+fn affected_parents_before_patches(
+    store: Option<&dyn SearchIndexStore>,
+    account: &str,
+    patches: &[IndexPatch],
+) -> Vec<String> {
+    let mut parents = affected_parents(patches);
+    let Some(store) = store else { return parents };
+    for entry_id in patches.iter().filter_map(|patch| match patch {
+        IndexPatch::Upsert(entry) => Some(entry.entry_id.as_str()),
+        IndexPatch::Move { entry_id, .. } | IndexPatch::Delete(entry_id) => Some(entry_id.as_str()),
+        _ => None,
+    }) {
+        if let Ok(Some(entry)) = store.entry(account, entry_id)
+            && let Some(parent_id) = entry.parent_id
+        {
+            parents.push(parent_id);
         }
     }
     parents.sort();

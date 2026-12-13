@@ -46,8 +46,9 @@ pub enum WorkSort {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FacetFilter {
     pub actor_ids: Vec<i64>,
+    pub tag_ids: Vec<i64>,
     pub series_id: Option<i64>,
     pub studio_id: Option<i64>,
-    pub label_ids: Vec<i64>,
+    pub label_id: Option<i64>,
     pub state: Option<WorkState>,
 }

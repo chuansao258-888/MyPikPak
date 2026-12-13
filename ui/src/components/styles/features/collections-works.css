@@ -123,6 +123,9 @@
 .mp-work-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; background: rgba(0, 0, 0, .35); }
 .mp-work-progress::after { content: ""; display: block; width: var(--work-progress); height: 100%; background: var(--color-accent); }
 .mp-work-poster-title { display: -webkit-box; width: 100%; margin-top: 9px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: 14px; font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
+.mp-work-poster-copy { min-width: 0; margin-top: 8px; }
+.mp-work-poster-copy .mp-work-poster-title { margin-top: 0; }
+.mp-work-poster-code { overflow: hidden; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .mp-work-poster-meta { margin-top: 2px; min-height: 1.4em; color: var(--color-ink-secondary); font-size: 12px; }
 
 .mp-work-page {

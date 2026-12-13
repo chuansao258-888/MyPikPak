@@ -1711,17 +1711,19 @@ export type LibraryFacetFilterDto = LibraryFacetFilterDto_Serialize | LibraryFac
 
 export type LibraryFacetFilterDto_Deserialize = {
 	actorIds: number[],
+	tagIds: number[],
 	seriesId?: number | null,
 	studioId?: number | null,
-	labelIds: number[],
+	labelId?: number | null,
 	state?: string | null,
 };
 
 export type LibraryFacetFilterDto_Serialize = {
 	actorIds: number[],
+	tagIds: number[],
 	seriesId: number | null,
 	studioId: number | null,
-	labelIds: number[],
+	labelId: number | null,
 	state: string | null,
 };
 

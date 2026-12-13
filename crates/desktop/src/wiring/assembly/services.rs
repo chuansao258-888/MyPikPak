@@ -36,36 +36,6 @@ use std::{
     },
 };
 
-struct LibrarySyncObserver {
-    sender: std::sync::mpsc::Sender<(String, Vec<String>)>,
-}
-impl LibrarySyncObserver {
-    fn new(store: Arc<dyn mypikpak_core::library::LibraryStore>) -> Arc<Self> {
-        let (sender, receiver) = std::sync::mpsc::channel::<(String, Vec<String>)>();
-        std::thread::Builder::new()
-            .name("library-index-sync".into())
-            .spawn(move || {
-                while let Ok((account, parents)) = receiver.recv() {
-                    let _ = if parents.is_empty() {
-                        store.sync_now(&account)
-                    } else {
-                        store.sync_parents(&account, &parents)
-                    };
-                }
-            })
-            .expect("library sync worker thread");
-        Arc::new(Self { sender })
-    }
-}
-impl mypikpak_core::search::IndexChangeObserver for LibrarySyncObserver {
-    fn generation_activated(&self, account: &str) {
-        let _ = self.sender.send((account.to_owned(), Vec::new()));
-    }
-    fn patches_applied(&self, account: &str, parent_ids: &[String]) {
-        let _ = self.sender.send((account.to_owned(), parent_ids.to_vec()));
-    }
-}
-
 /// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
 const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
 impl AppState {
@@ -133,7 +103,8 @@ impl AppState {
             search.clock,
         );
         if let Some(store) = library_store.clone() {
-            search = search.with_index_change_observer(LibrarySyncObserver::new(store));
+            search = search
+                .with_index_change_observer(mypikpak_core::library::LibrarySyncQueue::new(store));
         }
         let search_service = Arc::new(
             search

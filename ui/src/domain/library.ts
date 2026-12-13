@@ -3,7 +3,7 @@ import type { DriveEntry } from "./drive";
 export type LibraryWorkState = "unscraped" | "noCode" | "scraped" | "nfo" | "nfoInvalid" | "failed" | "missing" | "outside";
 export interface LibraryRoot { rootId: string; contentKind: "jav"; addedAtMs: number }
 export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; releaseDate: string | null; discoveredAtMs: number }
-export interface LibraryFacetFilter { actorIds: number[]; seriesId: number | null; studioId: number | null; labelIds: number[]; state: "unscraped" | "failed" | null }
+export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null }
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number }
 export interface LibraryFacetValue { entityId: number; name: string; count: number; avatarEntryId: string | null }
@@ -19,6 +19,6 @@ export interface LibraryPort {
 }
 
 export function libraryWorkEntry(work: LibraryWork): DriveEntry {
-  const code = work.manualCode ?? work.code ?? "待填番号";
-  return { id: work.folderId, name: `${code}${work.title ? ` ${work.title}` : ""}`, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
+  const name = work.title ?? work.manualCode ?? work.code ?? work.folderId;
+  return { id: work.folderId, name, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 }

@@ -40,21 +40,24 @@ pub struct LibraryWorksPageInput {
 pub struct LibraryFacetFilterDto {
     #[specta(type=Vec<Number>)]
     pub actor_ids: Vec<i64>,
+    #[specta(type=Vec<Number>)]
+    pub tag_ids: Vec<i64>,
     #[specta(type=Option<Number>)]
     pub series_id: Option<i64>,
     #[specta(type=Option<Number>)]
     pub studio_id: Option<i64>,
-    #[specta(type=Vec<Number>)]
-    pub label_ids: Vec<i64>,
+    #[specta(type=Option<Number>)]
+    pub label_id: Option<i64>,
     pub state: Option<String>,
 }
 impl From<LibraryFacetFilterDto> for FacetFilter {
     fn from(v: LibraryFacetFilterDto) -> Self {
         Self {
             actor_ids: v.actor_ids,
+            tag_ids: v.tag_ids,
             series_id: v.series_id,
             studio_id: v.studio_id,
-            label_ids: v.label_ids,
+            label_id: v.label_id,
             state: v.state.and_then(|s| match s.as_str() {
                 "unscraped" => Some(mypikpak_domain::library::WorkState::Unscraped),
                 "failed" => Some(mypikpak_domain::library::WorkState::Failed),

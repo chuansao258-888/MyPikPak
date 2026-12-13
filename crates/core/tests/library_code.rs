@@ -67,7 +67,15 @@ fn lib_b03_code_extract_table() {
         );
     }
     assert_eq!(
-        extract_code("影片", &["unmatched".into(), "FC2-PPV-1234567.mp4".into()]),
+        extract_code("影片", &["FC2-PPV-1234567.mp4".into()]),
         Some("FC2-PPV-1234567".into())
+    );
+    assert_eq!(
+        extract_code(
+            "Folder",
+            &["no-code-largest.mkv".into(), "ABP-123.mp4".into()]
+        ),
+        None,
+        "the store orders video names by descending file size so only the largest filename is consulted first",
     );
 }

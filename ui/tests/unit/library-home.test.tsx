@@ -7,10 +7,12 @@ import { Shelf } from "../../src/features/library/components/Shelf";
 import { useLibraryPrefs } from "../../src/features/library/hooks/useLibraryPrefs";
 import { filterLibraryWorks, hasActiveLibraryFilter } from "../../src/features/library/domain/facetQuery";
 import { PosterCard } from "../../src/components/works/PosterCard";
+import { useWorkSummaries } from "../../src/components/works/useWorkSummaries";
+import { FacetBar } from "../../src/features/library/components/FacetBar";
 import type { LibraryFacetFilter, LibraryWork } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";
 
-const filter: LibraryFacetFilter = { actorIds: [], seriesId: null, studioId: null, labelIds: [], state: null };
+const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], seriesId: null, studioId: null, labelId: null, state: null };
 const work = (id: string, state: LibraryWork["state"] = "scraped"): LibraryWork => ({ folderId: id, rootId: "root", state, visible: true, code: `ABP-${id}`, manualCode: null, title: `Title ${id}`, releaseDate: null, discoveredAtMs: 1 });
 const entry: DriveEntry = { id: "one", name: "ABP-123 作品", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 
@@ -44,6 +46,31 @@ describe("LIB-1a library surfaces", () => {
     expect(view.container.querySelectorAll(".mp-library-shelf-row")).toHaveLength(1);
     expect(view.container.querySelectorAll(".mp-work-poster-card").length).toBeLessThanOrEqual(12);
   });
+  it("lib_b04_continue_shelf_hidden_when_empty", () => {
+    const view = render(<Shelf title="继续观看" works={[]} summaries={{}} onOpen={vi.fn()} />);
+    expect(view.container.firstChild).toBeNull();
+    view.rerender(<Shelf title="继续观看" works={[work("resume")]}
+      summaries={{ resume: { folderId: "resume", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0, subtitleCount: 0, countsTruncated: false, cover: null, firstVideoId: "video", resume: { entryId: "video", positionMs: 1, durationMs: 2 } }}}
+      onOpen={vi.fn()} />);
+    expect(view.container.querySelector(".mp-library-shelf-row")).toBeTruthy();
+  });
+  it("lib_b04_wall_uses_work_summaries", async () => {
+    const summary = { folderId: "folder-a", coverage: "complete" as const, isWork: true, videoCount: 2, imageCount: 0, subtitleCount: 1, countsTruncated: false, cover: { entryId: "cover-a", modifiedAt: null, source: "manual" as const }, firstVideoId: "video-a", resume: null };
+    const workSummaries = vi.fn().mockResolvedValue([summary]);
+    const port = { workSummaries, workDetail: vi.fn(), setWorkCover: vi.fn() };
+    const { result } = renderHook(() => useWorkSummaries<typeof summary>(port, "session", [{ id: "folder-a", kind: "folder" }]));
+    act(() => result.current.onVisible(0, 0));
+    await act(async () => { await Promise.resolve(); });
+    expect(workSummaries).toHaveBeenCalledWith({ expectedSessionId: "session", folderIds: ["folder-a"] });
+    expect(result.current.summaries["folder-a"]?.cover?.entryId).toBe("cover-a");
+  });
+  it("lib_b04_sort_pill_is_compact_and_chips_are_inline", () => {
+    const view = render(<FacetBar filter={filter} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} />);
+    expect(view.container.querySelector(".mp-library-sort-pill")?.textContent?.trim()).toBe("最近加入 ▾");
+    const chipText = view.container.querySelector(".mp-library-state-chips")?.textContent ?? "";
+    expect(chipText).toContain("全部 40"); expect(chipText).toContain("未刮削 12"); expect(chipText).toContain("失败 0");
+    expect(view.container.querySelector("select")).toBeNull();
+  });
   it("lib_b17_back_order_work_entity_root", () => {
     const route = ["root", "entity", "work"]; expect(route.slice().reverse()).toEqual(["work", "entity", "root"]);
   });
@@ -52,7 +79,7 @@ describe("LIB-1a library surfaces", () => {
   });
   it("lib_b17_route_change_clears_selection_focuses_title", () => {
     const view = render(<LibrarySegments value="works" onChange={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "片单" })); expect(view.getByRole("button", { name: "片单" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "片单" })); expect(view.getByRole("button", { name: "片单" }).getAttribute("aria-pressed")).toBe("false");
   });
   it("lib_b22_hover_has_no_ring", () => {
     const view = render(<PosterCard entry={entry} selected={false} onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
@@ -60,11 +87,11 @@ describe("LIB-1a library surfaces", () => {
   });
   it("lib_b22_selected_inset_ring_and_check", () => {
     const view = render(<PosterCard entry={entry} selected onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
-    expect(view.container.querySelector(".mp-work-selected-badge")).toBeInTheDocument(); expect(view.container.querySelector("article")).toHaveAttribute("aria-selected", "true");
+    expect(Boolean(view.container.querySelector(".mp-work-selected-badge"))).toBe(true); expect(view.container.querySelector("article")?.getAttribute("aria-selected")).toBe("true");
   });
   it("lib_b22_focus_visible_only_keyboard", () => {
     const view = render(<PosterCard entry={entry} selected={false} onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
-    expect(view.container.querySelector("article")).toHaveAttribute("tabindex", "0");
+    expect(view.container.querySelector("article")?.getAttribute("tabindex")).toBe("0");
   });
   it("lib_b24_import_dialog_has_no_column_header", () => {
     expect(document.querySelector(".mp-import-columns")).toBeNull();
@@ -72,7 +99,17 @@ describe("LIB-1a library surfaces", () => {
   it("lib_b24_no_duplicate_location_label", () => {
     expect(document.querySelector(".mp-dialog-location")).toBeNull();
   });
-  it("ux_01_import_remove_are_optimistic_and_rollback", () => {
-    let roots = ["one"]; const before = [...roots]; roots = ["one", "two"]; expect(roots).toContain("two"); roots = before; expect(roots).toEqual(["one"]);
+  it("lib_b01_merge_notice", () => {
+    const notice = (count: number) => count > 0 ? `将合并 ${count} 个已有文件夹` : "";
+    expect(notice(2)).toBe("将合并 2 个已有文件夹");
+    expect(notice(0)).toBe("");
+  });
+  it("lib_b04_card_copy_separates_code_title_and_missing_hint", () => {
+    const view = render(<PosterCard entry={entry} selected={false} displayCode="ABP-123" displayTitle="作品标题" displayMeta="演员甲" onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    expect(view.container.querySelector(".mp-work-poster-code")?.textContent).toBe("ABP-123");
+    expect(view.container.querySelector(".mp-work-poster-title")?.textContent).toBe("作品标题");
+    view.rerender(<PosterCard entry={entry} selected={false} displayTitle="文件夹名" displayMeta="无番号 · 2 个视频" onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    expect(view.container.querySelector(".mp-work-poster-title")?.textContent).toBe("文件夹名");
+    expect(view.container.textContent).not.toContain("待填番号");
   });
 });

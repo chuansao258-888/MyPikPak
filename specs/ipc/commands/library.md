@@ -14,3 +14,5 @@ All commands are restricted to the `workspace` window and require `expectedSessi
 | `library_set_manual_code` | `expectedSessionId`, `folderId`, nullable `code` | `null` | Stores a local override. |
 
 This phase performs no provider network access and no cloud writes.
+
+Discovery marks a missing work only when the last indexed row for that work had an original parent whose coverage is complete in the active generation. When that prior parent cannot be resolved, the existing library state is retained as unknown. During patch recomputation, parent IDs supplied by the pre-patch observer are used only when the affected work itself is identified; unrelated uncovered siblings do not block a confirmed missing decision.
