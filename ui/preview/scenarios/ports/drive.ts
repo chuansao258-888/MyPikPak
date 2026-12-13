@@ -185,7 +185,7 @@ export function createSyntheticDrivePort(
   if (options.scenario === "showcase") {
     drivePort.listPins = async (input) => {
       accountFor(input.expectedSessionId);
-      return [{ entryId: "showcase-documentaries", name: "纪录片", kind: "folder", category: "folder", parentId: null, sizeBytes: null, modifiedAt: "2026-12-12T16:40:00+08:00", pinnedAtMs: 1797064800000 }];
+      return [{ entryId: "showcase-documentaries", parentId: null, name: "纪录片", entryKind: "folder", category: "folder", pinnedAt: 1797064800000 }];
     };
   }
   return drivePort;
