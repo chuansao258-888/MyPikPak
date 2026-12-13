@@ -523,6 +523,13 @@ export function FilesPage({
             else void localPins.pinEntries(contextSelectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId);
           }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? "取消固定" : "固定"}</button> : null}
           {onAddToCollections ? <CollectionRecentSubmenu recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} /> : null}
+          {onImportToLibrary && contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.kind === "folder") ? (
+            <button type="button" role="menuitem" onClick={() => {
+              const folderIds = contextSelectedEntries.map((entry) => entry.id);
+              nav.setContext(null);
+              onImportToLibrary(folderIds);
+            }}><Icon name="plus" size={16} />{zhCN.library.importToLibrary}</button>
+          ) : null}
           {contextFileActionCount > 0 && contextFirstGroupCount + contextMiddleCount > 0 ? <DriveMenuSeparator /> : null}
           {drivePort.renameEntry && contextSelectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
@@ -538,13 +545,6 @@ export function FilesPage({
             <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("move", contextSelectedEntries, openContext.anchor); }}>
               <Icon name="move" size={16} />{zhCN.files.moveTo}
             </button>
-          ) : null}
-          {onImportToLibrary && contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.kind === "folder") ? (
-            <button type="button" role="menuitem" onClick={() => {
-              const folderIds = contextSelectedEntries.map((entry) => entry.id);
-              nav.setContext(null);
-              onImportToLibrary(folderIds);
-            }}><Icon name="plus" size={16} />导入到影库</button>
           ) : null}
           {drivePort.listFolders && drivePort.copyEntries ? (
             <button type="button" role="menuitem" onClick={() => { nav.setContext(null); batchOps.openPickerForEntries("copy", contextSelectedEntries, openContext.anchor); }}>

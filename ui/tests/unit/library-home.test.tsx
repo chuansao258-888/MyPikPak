@@ -61,6 +61,14 @@ describe("LIB-1a library surfaces", () => {
         delete (HTMLElement.prototype as Partial<{ clientWidth: number }>).clientWidth;
       }
     }
+    // Works that arrive after mount (the real page loads them async) must still be measured.
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1100 });
+    const late = render(<Shelf title="继续观看" works={[]} summaries={{}} onOpen={vi.fn()} />);
+    late.rerender(<Shelf title="继续观看" works={works} summaries={{}} onOpen={vi.fn()} />);
+    expect(late.container.querySelectorAll(".mp-work-poster-card")).toHaveLength(4);
+    late.unmount();
+    if (clientWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", clientWidth);
+    else delete (HTMLElement.prototype as Partial<{ clientWidth: number }>).clientWidth;
     const narrowRow = narrow.container.querySelector(".mp-library-shelf-row")!;
     expect(Number(narrowRow.getAttribute("data-fit"))).toBe(2);
     expect(narrow.container.querySelectorAll(".mp-work-poster-card")).toHaveLength(2);

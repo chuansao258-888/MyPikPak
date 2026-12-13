@@ -37,7 +37,7 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
   const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? (hostedInLibrary ? "片单" : "我的影库");
   const childNodes = activeId ? tree.filter((node) => node.parentId === activeId) : [];
   const meta = !activeId
-    ? `${tree.filter((node) => node.parentId === null).length} 个合集，${workCount} 部作品`
+    ? `${tree.filter((node) => node.parentId === null).length} 个${hostedInLibrary ? "片单" : "合集"}，${workCount} 部作品`
     : trail.length
       ? `${folderCount} 个项目`
       : workCount === 0 && childNodes.length > 0

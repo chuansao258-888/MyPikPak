@@ -170,9 +170,11 @@ for (const vp of VIEWPORTS) {
     await expect(dialog).toHaveCount(0);
 
     // The collection and its member are visible on the collections page.
-    await page.getByRole("button", { name: "合集", exact: true }).click();
+    // LIB-B04: collections live in the 影库 page's 片单 segment.
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
     if (vp.width <= 1024) {
-      const showTree = page.getByRole("button", { name: "显示合集树（Ctrl+Shift+B）" });
+      const showTree = page.getByRole("button", { name: "显示片单树（Ctrl+Shift+B）" });
       await showTree.waitFor({ state: "visible" }); await showTree.click();
     }
     const collection = page.locator(".mp-collections");

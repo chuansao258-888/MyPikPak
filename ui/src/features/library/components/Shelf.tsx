@@ -38,7 +38,8 @@ export function Shelf({ title, works, summaries, cardDetails, thumbnailUrls, onO
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+    // The row only mounts once works arrive (the shelf renders nothing while empty).
+  }, [works.length > 0]);
   const visible = works.slice(0, Math.min(SHELF_MAX_CARDS, fit));
   if (!visible.length) return null;
   return <section className="mp-library-shelf" aria-label={title}>

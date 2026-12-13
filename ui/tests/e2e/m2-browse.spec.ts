@@ -175,8 +175,9 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   expect(contextMenuBox).not.toBeNull();
   expect(Math.abs(contextMenuBox!.width - 222.4)).toBeLessThanOrEqual(1);
   // UX-05: action groups keep the adopted order and separators.
-  await expect(page.getByRole("menuitem")).toHaveCount(5);
-  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["打开", "详细信息", "固定", "加入合集", "下载到 PC"]);
+  // LIB-B01: folders also offer 「导入到影库」 next to 「加入合集」.
+  await expect(page.getByRole("menuitem")).toHaveCount(6);
+  await expect(page.getByRole("menuitem").allTextContents()).resolves.toEqual(["打开", "详细信息", "固定", "加入合集", "导入到影库", "下载到 PC"]);
   await expect(contextMenu.locator(":scope > [role=separator]")).toHaveCount(2);
   await page.getByRole("menuitem", { name: "加入合集", exact: true }).click();
   await expect(page.getByRole("menu", { name: "最近使用的合集" }).getByRole("menuitem", { name: "选择合集…" })).toBeVisible();
