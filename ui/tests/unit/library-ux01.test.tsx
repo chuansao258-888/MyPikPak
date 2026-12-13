@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { LibraryPage } from "../../src/features/library/LibraryPage";
+import { importFoldersToLibrary } from "../../src/app/WorkspacePages/libraryImport";
+import type { LibraryPort, LibraryRoot, LibraryWork } from "../../src/domain/library";
+import type { DriveEntry } from "../../src/domain/drive";
+import { zhCN } from "../../src/locales/zh-CN";
+
+const SESSION = "session-ux01";
+const ACCOUNT = "account-ux01";
+const EMPTY_PAGE = { works: [] as LibraryWork[], nextCursor: null, total: 0 };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+const driveFolder = (id: string, name: string): DriveEntry => ({
+  id,
+  name,
+  kind: "folder",
+  category: "folder",
+  sizeBytes: null,
+  modifiedAt: null,
+  starred: false,
+});
+
+function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
+  return {
+    rootsList: vi.fn(async () => [] as LibraryRoot[]),
+    rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
+    rootRemove: vi.fn(async () => undefined),
+    rootsContains: vi.fn(async () => [] as string[]),
+    worksPage: vi.fn(async () => ({ ...EMPTY_PAGE })),
+    facets: vi.fn(async () => []),
+    syncNow: vi.fn(async () => [0, 0] as [number, number]),
+    setManualCode: vi.fn(async () => undefined),
+    ...overrides,
+  };
+}
+
+const drivePort = {
+  listDirectory: vi.fn(async (input: { parentId?: string | null }) =>
+    input.parentId
+      ? { items: [], nextCursor: null }
+      : { items: [driveFolder("folder-new", "新作品文件夹")], nextCursor: null },
+  ),
+};
+
+function mount(port: LibraryPort) {
+  return render(
+    <LibraryPage
+      libraryPort={port}
+      drivePort={drivePort as never}
+      sessionId={SESSION}
+      accountKey={ACCOUNT}
+      collectionsContent={() => null}
+      onPublishFeedback={vi.fn()}
+    />,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
+  it("lib_ux01_import_optimistic_then_rollback", async () => {
+    const importCall = deferred<{ added: number; merged: number; alreadyIn: number }>();
+    const port = makePort({ rootsImport: vi.fn(() => importCall.promise) });
+    mount(port);
+    const emptyTitle = screen.getByRole("heading", { name: zhCN.library.emptyTitle });
+    expect(emptyTitle).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    const row = await screen.findByRole("button", { name: "选择 新作品文件夹" });
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+
+    // Same frame: the wall shell replaces the empty state while the port is pending.
+    expect(screen.queryByRole("heading", { name: zhCN.library.emptyTitle })).toBeNull();
+    expect(port.rootsImport).toHaveBeenCalledWith({
+      expectedSessionId: SESSION,
+      folderIds: ["folder-new"],
+      contentKind: "jav",
+    });
+
+    await act(async () => {
+      importCall.reject(new Error("ipc down"));
+      await expect(importCall.promise).rejects.toThrow("ipc down");
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy(),
+    );
+    expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
+      zhCN.library.importFailed,
+    );
+  });
+
+  it("lib_ux01_remove_optimistic_then_rollback", async () => {
+    const root: LibraryRoot = { rootId: "root-a", contentKind: "jav", addedAtMs: 1 };
+    const works: LibraryWork[] = [
+      { folderId: "w1", rootId: "root-a", state: "scraped", visible: true, code: "ABP-1", manualCode: null, title: "作品一", releaseDate: null, discoveredAtMs: 1 },
+      { folderId: "w2", rootId: "root-a", state: "unscraped", visible: true, code: null, manualCode: null, title: null, releaseDate: null, discoveredAtMs: 2 },
+    ];
+    const removeCall = deferred<void>();
+    const port = makePort({
+      rootsList: vi.fn(async () => [root]),
+      worksPage: vi.fn(async () => ({ works, nextCursor: null, total: works.length })),
+      rootRemove: vi.fn(() => removeCall.promise),
+    });
+    mount(port);
+    await waitFor(() => expect(screen.getByRole("region", { name: "最近加入" })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: zhCN.library.manageRoots }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: zhCN.library.manageRoots }));
+    fireEvent.click(await screen.findByRole("button", { name: "移除" }));
+
+    // Same frame: the root's works disappear (its shelf is gone) while pending.
+    expect(screen.queryByRole("region", { name: "最近加入" })).toBeNull();
+    expect(port.rootRemove).toHaveBeenCalledWith({ expectedSessionId: SESSION, rootId: "root-a" });
+
+    await act(async () => {
+      removeCall.reject(new Error("ipc down"));
+      await expect(removeCall.promise).rejects.toThrow("ipc down");
+    });
+    await waitFor(() => expect(screen.getByRole("region", { name: "最近加入" })).toBeTruthy());
+    expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
+      zhCN.library.removeFailed,
+    );
+  });
+
+  it("lib_ux01_files_menu_import_optimistic_then_rollback", async () => {
+    const importCall = deferred<{ added: number; merged: number; alreadyIn: number }>();
+    const port = makePort({ rootsImport: vi.fn(() => importCall.promise) });
+    const feedback = vi.fn();
+    mount(port);
+    expect(screen.getByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy();
+
+    act(() => {
+      void importFoldersToLibrary(
+        { libraryPort: port, sessionId: SESSION, onPublishFeedback: feedback },
+        ["folder-files"],
+      );
+    });
+
+    // Same frame: the mounted library page shows the optimistic root row.
+    expect(screen.queryByRole("heading", { name: zhCN.library.emptyTitle })).toBeNull();
+    expect(port.rootsImport).toHaveBeenCalledWith({
+      expectedSessionId: SESSION,
+      folderIds: ["folder-files"],
+      contentKind: "jav",
+    });
+
+    await act(async () => {
+      importCall.reject(new Error("ipc down"));
+      await expect(importCall.promise).rejects.toThrow("ipc down");
+    });
+    await act(async () => {
+      await new Promise((done) => {
+        setTimeout(done, 0);
+      });
+    });
+    expect(screen.getByRole("heading", { name: zhCN.library.emptyTitle })).toBeTruthy();
+    expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
+      zhCN.library.importFailed,
+    );
+    expect(feedback).toHaveBeenCalledWith(zhCN.library.importFailed, "alert");
+  });
+});

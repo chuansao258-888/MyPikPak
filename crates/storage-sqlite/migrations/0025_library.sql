@@ -11,6 +11,7 @@ CREATE TABLE library_works(
   code TEXT, title TEXT, original_title TEXT, release_date TEXT, runtime_min INTEGER,
   rating REAL, plot TEXT, source TEXT, source_url TEXT,
   manual_code TEXT,
+  last_parent_id TEXT,                                     -- LIB-B02 missing 判定用（LIB1A-F19 裁定）
   nfo_entry_id TEXT, nfo_modified_at INTEGER,
   discovered_at INTEGER NOT NULL, scraped_at INTEGER, updated_at INTEGER NOT NULL,
   PRIMARY KEY(account_scope, folder_id)) WITHOUT ROWID;

@@ -1,4 +1,6 @@
-.mp-library-page { position: relative; display: flex; flex: 1 1 auto; min-height: 0; max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px); flex-direction: column; color: var(--color-ink-primary); overflow: auto; }
+/* LIB1A-F01: the shell look comes from .mp-content-panel; this rule keeps the
+   library a flex column with its own scroller (no duplicate .mp-cinema-stage). */
+.mp-library-page { display: flex; flex: 1 1 auto; min-height: 0; max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px); flex-direction: column; color: var(--color-ink-primary); overflow: auto; }
 .mp-library-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 18px; min-height: 44px; margin-bottom: 14px; }
 .mp-library-title-row { display: flex; min-width: 0; align-items: baseline; gap: 14px; }
 .mp-library-title-row h1 { margin: 0; font: 700 28px/1.25 var(--cinema-title-font, serif); letter-spacing: .02em; color: var(--color-ink-strong); }
@@ -11,7 +13,7 @@
 .mp-library-shelves { display: flex; flex-direction: column; gap: 14px; padding: 8px 0 14px; }
 .mp-library-shelf { min-width: 0; overflow: hidden; padding: 8px 4px 10px; }
 .mp-library-shelf > header h2 { margin: 0 0 8px; font-size: 16px; color: var(--color-ink-primary); }
-.mp-library-shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; overflow: hidden; }
+.mp-library-shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 22px; overflow: hidden; }
 .mp-library-facets { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 6px 0 10px; }
 .mp-library-entity-pickers, .mp-library-state-chips { display: flex; flex: none; align-items: center; gap: 8px; white-space: nowrap; }
 .mp-library-entity-pickers button, .mp-library-sort select { height: 32px; border: 1px solid var(--surface-border-color); border-radius: var(--radius-control); padding: 0 10px; color: var(--color-ink-secondary); background: var(--surface-card-bg); }

@@ -599,7 +599,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       }}
     />}
     <section
-      className="mp-collections-content mp-cinema-stage"
+      className="mp-collections-content mp-cinema-stage mp-content-panel"
       ref={contentRef}
       data-work-glow={workGlowUrl ? "true" : undefined}
       data-scrolled={stageScrolled ? "true" : "false"}

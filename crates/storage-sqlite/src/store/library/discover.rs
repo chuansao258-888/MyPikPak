@@ -1,165 +1,655 @@
-use super::works::{existing, upsert_discovered};
-use crate::store::SqliteTransferStore;
+use std::collections::{HashMap, HashSet};
+
+use mypikpak_core::library::{SyncStats, discovery_diff, extract_code, parent_refresh};
 use mypikpak_domain::{
     error::DomainError,
     library::{LibraryRoot, LibraryWork, WorkState},
 };
-use rusqlite::{OptionalExtension, params_from_iter, types::Value};
-use std::collections::HashSet;
+use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value};
 
-type FolderSnapshot = (
-    Vec<(String, String, bool, bool, Vec<String>)>,
-    HashSet<String>,
-    HashSet<String>,
-    HashSet<String>,
-    HashSet<String>,
-);
+use super::works;
+use crate::store::SqliteTransferStore;
 
-fn active_root_snapshot(
+/// Rows the LIB-B02 diff decided to change; written in ≤ 500-row batches.
+pub(super) struct SyncPlan {
+    pub(super) inserts: Vec<LibraryWork>,
+    pub(super) updates: Vec<LibraryWork>,
+    /// (folder_id, current parent when the folder entry was seen)
+    pub(super) outside: Vec<(String, Option<String>)>,
+    pub(super) missing: Vec<String>,
+    /// Works whose only change is the recorded original parent (LIB-B02).
+    pub(super) parent_refresh: Vec<(String, Option<String>)>,
+}
+
+impl SyncPlan {
+    pub(super) fn writes_hint(&self) -> usize {
+        self.inserts.len()
+            + self.updates.len()
+            + self.outside.len()
+            + self.missing.len()
+            + self.parent_refresh.len()
+    }
+}
+
+/// One folder of the active generation that mattered to this sync.
+#[derive(Default)]
+struct ObservedFolder {
+    parent_id: Option<String>,
+    display_name: String,
+    top_video_name: Option<String>,
+    has_direct_video: bool,
+    coverage_complete: bool,
+    /// The library root whose subtree contains this folder, once resolved.
+    root_id: Option<String>,
+    /// False while the ancestor chain is not fully visible in the index; no
+    /// outside/missing decision may be taken until it resolves (LIB-B02 unknown).
+    root_resolved: bool,
+    /// False for chain folders fetched only to walk parents; they are never
+    /// inserted as works by a patch sync.
+    in_scope: bool,
+}
+
+/// Max ids per `IN (...)` batch and max rows per write transaction (STU-B04).
+const BATCH: usize = 500;
+/// Discovery subtree depth cap (LIB-B02).
+const MAX_DEPTH: i64 = 8;
+/// Rounds allowed to fetch ancestor rows and to walk a parent chain.
+const MAX_CHAIN_ROUNDS: usize = 10;
+
+const ACTIVE_GENERATION_SQL: &str =
+    "SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'";
+
+const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM search_index_entries e JOIN tree t ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT t.id,t.parent_id,f.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=?1 AND cv.generation=?3 AND cv.parent_id=t.id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM tree t JOIN search_index_entries f ON f.account_scope=?1 AND f.generation=?3 AND f.entry_id=t.id";
+
+const FOLDER_ROWS_SQL: &str = "SELECT e.entry_id,e.parent_id,e.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=e.account_scope AND cv.generation=e.generation AND cv.parent_id=e.entry_id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='folder' AND e.entry_id IN (__IDS__)";
+
+const CHILD_FOLDERS_SQL: &str = "SELECT entry_id FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND parent_id IN (__IDS__)";
+
+const PARENT_ROWS_SQL: &str = "SELECT entry_id,parent_id FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND entry_id IN (__IDS__)";
+
+const COVERED_PARENTS_SQL: &str = "SELECT cov.parent_id FROM search_folder_coverage cov JOIN search_index_entries e ON e.account_scope=cov.account_scope AND e.generation=cov.generation AND e.entry_id=cov.parent_id AND e.entry_kind='folder' WHERE cov.account_scope=?1 AND cov.generation=?2 AND cov.complete=1 AND cov.parent_id IN (__IDS__)";
+
+fn placeholders(count: usize) -> String {
+    std::iter::repeat_n("?", count)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn batch_params(account: &str, generation: i64, ids: &[String]) -> Vec<Value> {
+    let mut values = vec![Value::Text(account.to_owned()), Value::Integer(generation)];
+    values.extend(ids.iter().cloned().map(Value::Text));
+    values
+}
+
+fn active_generation(conn: &Connection, account: &str) -> Result<Option<i64>, DomainError> {
+    conn.query_row(ACTIVE_GENERATION_SQL, [account], |row| row.get(0))
+        .optional()
+        .map_err(|_| DomainError::StorageFailed)
+}
+
+fn folder_row(row: &Row<'_>) -> rusqlite::Result<ObservedFolder> {
+    Ok(ObservedFolder {
+        parent_id: row.get(1)?,
+        display_name: row.get(2)?,
+        has_direct_video: row.get(3)?,
+        coverage_complete: row.get(4)?,
+        top_video_name: row.get(5)?,
+        ..ObservedFolder::default()
+    })
+}
+
+/// Fetch folder rows for `ids` into the observed map (batches of `BATCH`).
+fn observe_folders(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    ids: &[String],
+    folders: &mut HashMap<String, ObservedFolder>,
+) -> Result<(), DomainError> {
+    for chunk in ids.chunks(BATCH) {
+        if chunk.is_empty() {
+            continue;
+        }
+        let sql = FOLDER_ROWS_SQL.replace("__IDS__", &placeholders(chunk.len()));
+        let values = batch_params(account, generation, chunk);
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, folder_row(row)?))
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            let (entry_id, mut folder) = row.map_err(|_| DomainError::StorageFailed)?;
+            folder.in_scope = true;
+            folders.insert(entry_id, folder);
+        }
+    }
+    Ok(())
+}
+
+/// Seed the map with the whole root subtree (full sync, LIB-B02 ①/②).
+fn scan_root_subtree(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    root: &str,
+    folders: &mut HashMap<String, ObservedFolder>,
+) -> Result<(), DomainError> {
+    let mut stmt = conn
+        .prepare(ROOT_TREE_SQL)
+        .map_err(|_| DomainError::StorageFailed)?;
+    let values = [
+        Value::Text(account.to_owned()),
+        Value::Text(root.to_owned()),
+        Value::Integer(generation),
+        Value::Integer(MAX_DEPTH + 1),
+    ];
+    let rows = stmt
+        .query_map(params_from_iter(values.iter()), |row| {
+            Ok((row.get::<_, String>(0)?, folder_row(row)?))
+        })
+        .map_err(|_| DomainError::StorageFailed)?;
+    for row in rows {
+        let (entry_id, mut folder) = row.map_err(|_| DomainError::StorageFailed)?;
+        folder.root_id = Some(root.to_owned());
+        folder.root_resolved = true;
+        folder.in_scope = true;
+        folders.insert(entry_id, folder);
+    }
+    Ok(())
+}
+
+/// Direct folder children of `parents` (patch mode).
+fn direct_children(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    parents: &HashSet<String>,
+) -> Result<HashSet<String>, DomainError> {
+    let ids: Vec<String> = parents.iter().cloned().collect();
+    let mut children = HashSet::new();
+    for chunk in ids.chunks(BATCH) {
+        let sql = CHILD_FOLDERS_SQL.replace("__IDS__", &placeholders(chunk.len()));
+        let values = batch_params(account, generation, chunk);
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            children.insert(row.map_err(|_| DomainError::StorageFailed)?);
+        }
+    }
+    Ok(children)
+}
+
+/// Fetch parent rows until every unresolved folder's chain is visible in the
+/// index or a gap (absent parent entry) is confirmed.
+fn fetch_missing_parents(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    folders: &mut HashMap<String, ObservedFolder>,
+) -> Result<(), DomainError> {
+    let mut absent: HashSet<String> = HashSet::new();
+    for _ in 0..MAX_CHAIN_ROUNDS {
+        let mut frontier: Vec<String> = folders
+            .values()
+            .filter(|folder| !folder.root_resolved)
+            .filter_map(|folder| folder.parent_id.clone())
+            .filter(|parent| !folders.contains_key(parent) && !absent.contains(parent))
+            .collect();
+        frontier.sort();
+        frontier.dedup();
+        if frontier.is_empty() {
+            break;
+        }
+        for chunk in frontier.chunks(BATCH) {
+            let sql = PARENT_ROWS_SQL.replace("__IDS__", &placeholders(chunk.len()));
+            let values = batch_params(account, generation, chunk);
+            let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+            let rows = stmt
+                .query_map(params_from_iter(values.iter()), |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+                })
+                .map_err(|_| DomainError::StorageFailed)?;
+            for row in rows {
+                let (entry_id, parent_id) = row.map_err(|_| DomainError::StorageFailed)?;
+                folders.entry(entry_id).or_insert(ObservedFolder {
+                    parent_id,
+                    ..ObservedFolder::default()
+                });
+            }
+        }
+        for id in &frontier {
+            if !folders.contains_key(id) {
+                absent.insert(id.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Assign each unresolved folder the library root on its parent chain.
+/// A chain ending in a NULL parent is resolved as "no library root"; a chain
+/// with an index gap stays unresolved so the decision stays conservative.
+fn assign_roots(folders: &mut HashMap<String, ObservedFolder>, root_ids: &HashSet<String>) {
+    let ids: Vec<String> = folders.keys().cloned().collect();
+    for folder_id in ids {
+        let Some(first) = folders.get(&folder_id) else {
+            continue;
+        };
+        if first.root_resolved {
+            continue;
+        }
+        if root_ids.contains(&folder_id) {
+            let folder = folders.get_mut(&folder_id).expect("checked above");
+            folder.root_id = Some(folder_id.clone());
+            folder.root_resolved = true;
+            continue;
+        }
+        let verdict = walk_to_root(folders, &folder_id, root_ids);
+        let folder = folders.get_mut(&folder_id).expect("checked above");
+        if let Some(resolved) = verdict {
+            folder.root_id = resolved;
+            folder.root_resolved = true;
+        }
+    }
+}
+
+/// Walk `folder_id`'s parents; `Some(root)`/`Some(None)` = resolved verdict,
+/// `None` = chain gap or cycle, keep unresolved.
+fn walk_to_root(
+    folders: &HashMap<String, ObservedFolder>,
+    folder_id: &str,
+    root_ids: &HashSet<String>,
+) -> Option<Option<String>> {
+    let mut current = folder_id.to_owned();
+    for _ in 0..MAX_CHAIN_ROUNDS {
+        let folder = folders.get(&current)?;
+        let Some(parent) = folder.parent_id.clone() else {
+            return Some(None);
+        };
+        if root_ids.contains(&parent) {
+            return Some(Some(parent));
+        }
+        let parent_folder = folders.get(&parent)?;
+        if parent_folder.root_resolved {
+            return Some(parent_folder.root_id.clone());
+        }
+        current = parent;
+    }
+    None
+}
+
+fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> LibraryWork {
+    let videos = folder
+        .top_video_name
+        .clone()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let code = extract_code(&folder.display_name, &videos);
+    LibraryWork {
+        folder_id: folder_id.to_owned(),
+        root_id: folder.root_id.clone().unwrap_or_default(),
+        state: if code.is_some() {
+            WorkState::Unscraped
+        } else {
+            WorkState::NoCode
+        },
+        visible: true,
+        code,
+        manual_code: None,
+        title: None,
+        release_date: None,
+        discovered_at_ms: now,
+        last_parent_id: folder.parent_id.clone(),
+        has_nfo: false,
+        has_scraped_metadata: false,
+    }
+}
+
+fn build_discovered(folders: &HashMap<String, ObservedFolder>, now: i64) -> Vec<LibraryWork> {
+    folders
+        .iter()
+        .filter(|(_, folder)| {
+            folder.in_scope
+                && folder.root_resolved
+                && folder.root_id.is_some()
+                && folder.has_direct_video
+        })
+        .map(|(folder_id, folder)| discovered_work(folder_id, folder, now))
+        .collect()
+}
+
+/// LIB-B02 per-work decision sets (the diff itself is the pure core function):
+/// - `outside`: the folder entry exists but traces to no root, or sits under
+///   a root with complete coverage while holding no direct video;
+/// - `missing`: the entry is gone and `last_parent_id` is in the active
+///   generation with complete coverage;
+/// - otherwise unknown: the work keeps its stored state.
+fn decide_sets(
+    existing: &[LibraryWork],
+    discovered: &HashSet<&str>,
+    folders: &HashMap<String, ObservedFolder>,
+    covered_parents: &HashSet<String>,
+) -> (HashSet<String>, HashSet<String>) {
+    let mut outside = HashSet::new();
+    let mut missing = HashSet::new();
+    for work in existing {
+        if discovered.contains(work.folder_id.as_str()) {
+            continue;
+        }
+        match folders.get(&work.folder_id) {
+            Some(folder) if folder.root_resolved => {
+                let unreachable = folder.root_id.is_none();
+                let covered_non_work = folder.root_id.is_some()
+                    && !folder.has_direct_video
+                    && folder.coverage_complete;
+                if unreachable || covered_non_work {
+                    outside.insert(work.folder_id.clone());
+                }
+            }
+            None if work
+                .last_parent_id
+                .as_ref()
+                .is_some_and(|parent| covered_parents.contains(parent)) =>
+            {
+                missing.insert(work.folder_id.clone());
+            }
+            _ => {}
+        }
+    }
+    (outside, missing)
+}
+
+/// `last_parent_id`s of undecided existing works that the active generation
+/// still covers completely (LIB-B02 missing precondition).
+fn covered_parents(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    existing: &[LibraryWork],
+    folders: &HashMap<String, ObservedFolder>,
+    discovered: &HashSet<&str>,
+) -> Result<HashSet<String>, DomainError> {
+    let mut parents: Vec<String> = existing
+        .iter()
+        .filter(|work| {
+            !discovered.contains(work.folder_id.as_str()) && !folders.contains_key(&work.folder_id)
+        })
+        .filter_map(|work| work.last_parent_id.clone())
+        .collect();
+    parents.sort();
+    parents.dedup();
+    let mut covered = HashSet::new();
+    for chunk in parents.chunks(BATCH) {
+        let sql = COVERED_PARENTS_SQL.replace("__IDS__", &placeholders(chunk.len()));
+        let values = batch_params(account, generation, chunk);
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            covered.insert(row.map_err(|_| DomainError::StorageFailed)?);
+        }
+    }
+    Ok(covered)
+}
+
+fn plan_from(
+    existing: &[LibraryWork],
+    folders: &HashMap<String, ObservedFolder>,
+    covered: &HashSet<String>,
+    now: i64,
+) -> SyncPlan {
+    let discovered = build_discovered(folders, now);
+    let discovered_ids: HashSet<&str> = discovered
+        .iter()
+        .map(|work| work.folder_id.as_str())
+        .collect();
+    let (outside_ids, missing_ids) = decide_sets(existing, &discovered_ids, folders, covered);
+    let diff = discovery_diff(existing, &discovered, &outside_ids, &missing_ids);
+    let planned: HashSet<&str> = diff
+        .inserted
+        .iter()
+        .chain(&diff.updated)
+        .map(|work| work.folder_id.as_str())
+        .chain(diff.outside.iter().map(String::as_str))
+        .chain(diff.missing.iter().map(String::as_str))
+        .collect();
+    let parents: HashMap<String, Option<String>> = folders
+        .iter()
+        .map(|(id, folder)| (id.clone(), folder.parent_id.clone()))
+        .collect();
+    let parent_refresh = parent_refresh(existing, &parents)
+        .into_iter()
+        .filter(|(folder_id, _)| !planned.contains(folder_id.as_str()))
+        .collect();
+    let outside = diff
+        .outside
+        .iter()
+        .map(|folder_id| {
+            let parent = folders
+                .get(folder_id)
+                .and_then(|folder| folder.parent_id.clone());
+            (folder_id.clone(), parent)
+        })
+        .collect();
+    SyncPlan {
+        inserts: diff.inserted,
+        updates: diff.updated,
+        outside,
+        missing: diff.missing,
+        parent_refresh,
+    }
+}
+
+/// Patch mode (LIB-B02 ③): the patched parents, their ancestors up to the
+/// root, their direct child folders, and every stored work keyed to one of
+/// those folders.
+fn affected_targets(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    parent_ids: &[String],
+    existing: &[LibraryWork],
+) -> Result<HashSet<String>, DomainError> {
+    let mut chain: HashSet<String> = parent_ids.iter().cloned().collect();
+    let parents: Vec<String> = parent_ids.to_vec();
+    let mut known: HashMap<String, Option<String>> = HashMap::new();
+    observe_parents(conn, account, generation, &parents, &mut known)?;
+    let mut frontier: Vec<String> = parents
+        .iter()
+        .filter_map(|id| known.get(id).and_then(|p| p.clone()))
+        .collect();
+    for _ in 0..MAX_CHAIN_ROUNDS {
+        frontier.sort();
+        frontier.dedup();
+        frontier.retain(|id| !chain.contains(id));
+        if frontier.is_empty() {
+            break;
+        }
+        chain.extend(frontier.iter().cloned());
+        let next: Vec<String> = frontier
+            .iter()
+            .filter_map(|id| known.get(id).and_then(|p| p.clone()))
+            .collect();
+        observe_parents(conn, account, generation, &next, &mut known)?;
+        frontier = next
+            .iter()
+            .filter_map(|id| known.get(id).and_then(|p| p.clone()))
+            .collect();
+    }
+    let children = direct_children(conn, account, generation, &chain)?;
+    let mut targets: HashSet<String> = chain.clone();
+    targets.extend(children);
+    let scope: HashSet<String> = targets.iter().cloned().collect();
+    let works_in_scope = existing.iter().filter(|work| {
+        scope.contains(&work.folder_id)
+            || work
+                .last_parent_id
+                .as_ref()
+                .is_some_and(|parent| scope.contains(parent))
+    });
+    for work in works_in_scope {
+        targets.insert(work.folder_id.clone());
+    }
+    Ok(targets)
+}
+
+fn observe_parents(
+    conn: &Connection,
+    account: &str,
+    generation: i64,
+    ids: &[String],
+    known: &mut HashMap<String, Option<String>>,
+) -> Result<(), DomainError> {
+    for chunk in ids.chunks(BATCH) {
+        let missing: Vec<String> = chunk
+            .iter()
+            .filter(|id| !known.contains_key(*id))
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let sql = PARENT_ROWS_SQL.replace("__IDS__", &placeholders(missing.len()));
+        let values = batch_params(account, generation, &missing);
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            let (entry_id, parent_id) = row.map_err(|_| DomainError::StorageFailed)?;
+            known.insert(entry_id, parent_id);
+        }
+        for id in &missing {
+            known.entry(id.clone()).or_insert(None);
+        }
+    }
+    Ok(())
+}
+
+struct SyncOutcome {
+    plan: SyncPlan,
+    discovered: u64,
+    added: u64,
+}
+
+fn sync_snapshot(
     store: &SqliteTransferStore,
     account: &str,
-    root_id: &str,
-    candidates: &[String],
-) -> Result<Option<FolderSnapshot>, DomainError> {
+    roots: &[LibraryRoot],
+    existing: &[LibraryWork],
+    patch_parents: Option<&[String]>,
+    now: i64,
+) -> Result<Option<SyncOutcome>, DomainError> {
+    let roots = roots.to_vec();
+    let existing = existing.to_vec();
+    let parents = patch_parents.map(<[String]>::to_vec);
     let account = account.to_owned();
-    let root = root_id.to_owned();
-    let candidates = candidates.to_vec();
-    store.call_search_read(move|c|{
-        let generation:Option<i64>=c.query_row("SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'",[&account],|r|r.get(0)).optional().map_err(|_|DomainError::StorageFailed)?;
-        let Some(generation)=generation else{return Ok(None)};
-        const ACTIVE_ROOT_SQL: &str = "WITH RECURSIVE tree(id,depth) AS (SELECT ?2,0 UNION ALL SELECT e.entry_id,t.depth+1 FROM search_index_entries e JOIN tree t ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<8) SELECT f.entry_id,f.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=f.entry_id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=?1 AND cv.generation=?3 AND cv.parent_id=f.entry_id AND cv.complete=1),v.display_name FROM tree t JOIN search_index_entries f ON f.account_scope=?1 AND f.generation=?3 AND f.entry_id=t.id LEFT JOIN search_index_entries v ON v.account_scope=f.account_scope AND v.generation=f.generation AND v.parent_id=f.entry_id AND v.category='video' WHERE f.entry_kind='folder' ORDER BY f.entry_id,COALESCE(v.size_bytes,0) DESC,v.entry_id";
-        let mut stmt = c.prepare(ACTIVE_ROOT_SQL).map_err(|_| DomainError::StorageFailed)?;
-        let rows = stmt.query_map(rusqlite::params![account, root, generation], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,bool>(2)?,r.get::<_,bool>(3)?,r.get::<_,Option<String>>(4)?))).map_err(|_|DomainError::StorageFailed)?.collect::<Result<Vec<_>,_>>().map_err(|_|DomainError::StorageFailed)?;
-        let mut folders: Vec<(String, String, bool, bool, Vec<String>)> = Vec::new();
-        let mut indexed = HashSet::with_capacity(rows.len());
-        let mut confirmed_outside = HashSet::new();
-        for (id, name, is_work, folder_complete, video_name) in rows {
-            if folders.last().is_none_or(|row| row.0 != id) {
-                indexed.insert(id.clone());
-                folders.push((id, name, is_work, folder_complete, Vec::new()));
+    store.call_search_read(move |conn| {
+        let Some(generation) = active_generation(conn, &account)? else {
+            return Ok(None);
+        };
+        let root_ids: HashSet<String> = roots.iter().map(|root| root.root_id.clone()).collect();
+        let mut folders: HashMap<String, ObservedFolder> = HashMap::new();
+        let evaluated = match parents.as_deref() {
+            None => {
+                for root in &roots {
+                    scan_root_subtree(conn, &account, generation, &root.root_id, &mut folders)?;
+                }
+                let absent: Vec<String> = existing
+                    .iter()
+                    .map(|work| work.folder_id.clone())
+                    .filter(|id| !folders.contains_key(id))
+                    .collect();
+                observe_folders(conn, &account, generation, &absent, &mut folders)?;
+                existing.clone()
             }
-            if let Some(video_name) = video_name { folders.last_mut().unwrap().4.push(video_name); }
-        }
-        for (id, _, is_work, folder_complete, _) in &folders {
-            if *folder_complete && !*is_work { confirmed_outside.insert(id.clone()); }
-        }
-        let mut global=HashSet::new();
-        for chunk in candidates.chunks(500){if chunk.is_empty(){continue}let placeholders=std::iter::repeat_n("?",chunk.len()).collect::<Vec<_>>().join(",");let sql=format!("SELECT entry_id FROM search_index_entries WHERE account_scope=? AND generation=? AND entry_kind='folder' AND entry_id IN ({placeholders})");let mut values=vec![Value::Text(account.clone()),Value::Integer(generation)];values.extend(chunk.iter().cloned().map(Value::Text));let mut q=c.prepare(&sql).map_err(|_|DomainError::StorageFailed)?;let rows=q.query_map(params_from_iter(values.iter()),|r|r.get::<_,String>(0)).map_err(|_|DomainError::StorageFailed)?;for id in rows{global.insert(id.map_err(|_|DomainError::StorageFailed)?);}}
-        let mut confirmed_missing = HashSet::new();
-        for chunk in candidates.chunks(500) {
-            if chunk.is_empty() { continue; }
-            let placeholders = std::iter::repeat_n("?", chunk.len()).collect::<Vec<_>>().join(",");
-            let sql = format!("SELECT prior.entry_id FROM search_index_entries prior JOIN search_folder_coverage cv ON cv.account_scope=?1 AND cv.generation=?2 AND cv.parent_id=prior.parent_id AND cv.complete=1 WHERE prior.account_scope=?1 AND prior.generation=(SELECT MAX(generation) FROM search_index_generations WHERE account_scope=?1 AND generation<?2 AND (state IN ('active','retired') OR (state='failed' AND error_code='retiring'))) AND prior.entry_id IN ({placeholders})");
-            let mut values = vec![Value::Text(account.clone()), Value::Integer(generation)];
-            values.extend(chunk.iter().cloned().map(Value::Text));
-            let mut query = c.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
-            let rows = query.query_map(params_from_iter(values.iter()), |row| row.get::<_, String>(0)).map_err(|_| DomainError::StorageFailed)?;
-            for id in rows { confirmed_missing.insert(id.map_err(|_| DomainError::StorageFailed)?); }
-        }
-        Ok(Some((folders,indexed,confirmed_outside,global,confirmed_missing)))
+            Some(parent_ids) => {
+                let targets = affected_targets(conn, &account, generation, parent_ids, &existing)?;
+                let ids: Vec<String> = targets.iter().cloned().collect();
+                observe_folders(conn, &account, generation, &ids, &mut folders)?;
+                existing
+                    .iter()
+                    .filter(|work| {
+                        targets.contains(&work.folder_id)
+                            || work
+                                .last_parent_id
+                                .as_ref()
+                                .is_some_and(|parent| targets.contains(parent))
+                    })
+                    .cloned()
+                    .collect()
+            }
+        };
+        fetch_missing_parents(conn, &account, generation, &mut folders)?;
+        assign_roots(&mut folders, &root_ids);
+        let discovered = build_discovered(&folders, now);
+        let discovered_ids: HashSet<&str> = discovered
+            .iter()
+            .map(|work| work.folder_id.as_str())
+            .collect();
+        let covered = covered_parents(
+            conn,
+            &account,
+            generation,
+            &evaluated,
+            &folders,
+            &discovered_ids,
+        )?;
+        let plan = plan_from(&evaluated, &folders, &covered, now);
+        Ok(Some(SyncOutcome {
+            discovered: discovered.len() as u64,
+            added: plan.inserts.len() as u64,
+            plan,
+        }))
+    })
+}
+
+fn sync_roots(
+    store: &SqliteTransferStore,
+    account: &str,
+    patch_parents: Option<&[String]>,
+) -> Result<SyncStats, DomainError> {
+    let roots = super::roots::roots(store, account)?;
+    let existing = works::existing(store, account)?;
+    let now = now_ms();
+    let Some(outcome) = sync_snapshot(store, account, &roots, &existing, patch_parents, now)?
+    else {
+        return Ok(SyncStats::default());
+    };
+    let rows_written = works::apply_sync_plan(store, account, &outcome.plan, now)?;
+    Ok(SyncStats {
+        discovered: outcome.discovered,
+        added: outcome.added,
+        rows_written,
     })
 }
 
 pub(super) fn sync_now(
     store: &SqliteTransferStore,
     account: &str,
-) -> Result<(u64, u64), DomainError> {
-    sync_roots(store, account, None, None, None)
+) -> Result<SyncStats, DomainError> {
+    sync_roots(store, account, None)
 }
 
-fn sync_roots(
+pub(super) fn sync_parents(
     store: &SqliteTransferStore,
     account: &str,
-    selected: Option<&HashSet<String>>,
-    only_ids: Option<&HashSet<String>>,
-    touched_parents: Option<&[String]>,
-) -> Result<(u64, u64), DomainError> {
-    let roots: Vec<LibraryRoot> = super::roots::roots(store, account)?;
-    let existing = existing(store, account)?;
-    let mut discovered = Vec::new();
-    let mut outside = HashSet::new();
-    let mut missing = HashSet::new();
-    for root in roots {
-        if selected.is_some_and(|ids| !ids.contains(&root.root_id)) {
-            continue;
-        }
-        let candidates = existing
-            .iter()
-            .filter(|w| {
-                w.root_id == root.root_id && only_ids.is_none_or(|ids| ids.contains(&w.folder_id))
-            })
-            .map(|w| w.folder_id.clone())
-            .collect::<Vec<_>>();
-        let Some((folders, indexed, confirmed_outside, global, confirmed_missing)) =
-            active_root_snapshot(store, account, &root.root_id, &candidates)?
-        else {
-            continue;
-        };
-        let covered_ids = folders
-            .iter()
-            .filter(|folder| folder.3)
-            .map(|folder| folder.0.clone())
-            .collect::<HashSet<_>>();
-        for (folder, name, is_work, _, video_names) in folders {
-            if is_work && only_ids.is_none_or(|ids| ids.contains(&folder)) {
-                discovered.push(LibraryWork {
-                    folder_id: folder,
-                    root_id: root.root_id.clone(),
-                    state: WorkState::Unscraped,
-                    visible: true,
-                    code: mypikpak_core::library::extract_code(&name, &video_names),
-                    manual_code: None,
-                    title: None,
-                    release_date: None,
-                    discovered_at_ms: now_ms(),
-                });
-            }
-        }
-        for old in existing.iter().filter(|w| {
-            w.root_id == root.root_id && only_ids.is_none_or(|ids| ids.contains(&w.folder_id))
-        }) {
-            if discovered.iter().any(|w| w.folder_id == old.folder_id) {
-                continue;
-            }
-            if (indexed.contains(&old.folder_id) && confirmed_outside.contains(&old.folder_id))
-                || (global.contains(&old.folder_id) && !indexed.contains(&old.folder_id))
-            {
-                outside.insert(old.folder_id.clone());
-            } else if (!global.contains(&old.folder_id)
-                && confirmed_missing.contains(&old.folder_id))
-                || touched_parents.is_some_and(|parents| {
-                    parents.contains(&old.folder_id)
-                        && parents.iter().any(|parent| covered_ids.contains(parent))
-                })
-            {
-                missing.insert(old.folder_id.clone());
-            }
-        }
+    parent_ids: &[String],
+) -> Result<SyncStats, DomainError> {
+    if parent_ids.is_empty() {
+        return Ok(SyncStats::default());
     }
-    let discovered_ids = discovered
-        .iter()
-        .map(|w| w.folder_id.as_str())
-        .collect::<HashSet<_>>();
-    outside.retain(|id| !discovered_ids.contains(id.as_str()));
-    missing.retain(|id| !discovered_ids.contains(id.as_str()));
-    let old_ids = existing
-        .iter()
-        .map(|w| w.folder_id.as_str())
-        .collect::<HashSet<_>>();
-    let added = discovered
-        .iter()
-        .filter(|w| !old_ids.contains(w.folder_id.as_str()))
-        .count() as u64;
-    let count = discovered.len() as u64;
-    upsert_discovered(
-        store,
-        account,
-        &discovered,
-        &outside.into_iter().collect::<Vec<_>>(),
-        &missing.into_iter().collect::<Vec<_>>(),
-        now_ms(),
-    )?;
-    Ok((count, added))
+    sync_roots(store, account, Some(parent_ids))
 }
 
 fn now_ms() -> i64 {
@@ -167,54 +657,4 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-pub(super) fn sync_parents(
-    store: &SqliteTransferStore,
-    account: &str,
-    parent_ids: &[String],
-) -> Result<(u64, u64), DomainError> {
-    if parent_ids.is_empty() {
-        return Ok((0, 0));
-    }
-    let roots = super::roots::roots(store, account)?;
-    let root_ids = roots
-        .iter()
-        .map(|r| r.root_id.clone())
-        .collect::<HashSet<_>>();
-    let known_works = existing(store, account)?;
-    let account_owned = account.to_owned();
-    let parents = parent_ids.to_vec();
-    let (affected, direct_children)=store.call_search_read(move|c|{
-        let generation:Option<i64>=c.query_row("SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'",[&account_owned],|r|r.get(0)).optional().map_err(|_|DomainError::StorageFailed)?;
-        let Some(generation)=generation else{return Ok((HashSet::new(), HashSet::new()))};let mut found=HashSet::new();
-        for parent in parents{let mut q=c.prepare("WITH RECURSIVE chain(id,parent_id,depth) AS (SELECT entry_id,parent_id,0 FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_id=?3 UNION ALL SELECT p.entry_id,p.parent_id,c.depth+1 FROM search_index_entries p JOIN chain c ON c.parent_id=p.entry_id WHERE p.account_scope=?1 AND p.generation=?2 AND c.depth<64) SELECT id FROM chain").map_err(|_|DomainError::StorageFailed)?;let rows=q.query_map(rusqlite::params![account_owned,generation,parent],|r|r.get::<_,String>(0)).map_err(|_|DomainError::StorageFailed)?;for id in rows{found.insert(id.map_err(|_|DomainError::StorageFailed)?);}}
-        let mut direct_children = HashSet::new();
-        for parent in &found {
-            let mut query = c.prepare("SELECT entry_id FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND parent_id=?3 AND entry_kind='folder'").map_err(|_| DomainError::StorageFailed)?;
-            let rows = query.query_map(rusqlite::params![account_owned, generation, parent], |row| row.get::<_, String>(0)).map_err(|_| DomainError::StorageFailed)?;
-            for id in rows { direct_children.insert(id.map_err(|_| DomainError::StorageFailed)?); }
-        }
-        Ok((found, direct_children))
-    })?;
-    let mut selected = root_ids
-        .into_iter()
-        .filter(|root| affected.contains(root))
-        .collect::<HashSet<_>>();
-    let mut targets = affected.clone();
-    targets.extend(direct_children);
-    targets.extend(parent_ids.iter().cloned());
-    selected.extend(
-        known_works
-            .into_iter()
-            .filter(|work| targets.contains(&work.folder_id))
-            .map(|work| work.root_id),
-    );
-    sync_roots(
-        store,
-        account,
-        Some(&selected),
-        Some(&targets),
-        Some(parent_ids),
-    )
 }

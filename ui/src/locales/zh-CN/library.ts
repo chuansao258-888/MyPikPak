@@ -10,4 +10,6 @@ export const library = {
   importedRoots: (count: number) => `已导入 ${count} 个文件夹`,
   discoveredWorks: (works: number, unscraped: number) => `发现 ${works} 部作品，${unscraped} 部未刮削`,
   mergeNotice: (count: number) => `将合并 ${count} 个已有文件夹`,
+  importFailed: "导入影库文件夹失败，请重试",
+  removeFailed: "移除影库文件夹失败，已恢复原状态",
 } as const;

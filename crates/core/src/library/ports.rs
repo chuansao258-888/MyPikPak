@@ -3,6 +3,15 @@ use mypikpak_domain::{
     library::{FacetFilter, FacetValue, LibraryRoot, LibraryWork, WorkSort},
 };
 
+/// Outcome of one LIB-B02 sync pass. `rows_written` counts the storage rows
+/// actually changed (F17 proof: a diff-free sync writes 0 rows).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SyncStats {
+    pub discovered: u64,
+    pub added: u64,
+    pub rows_written: u64,
+}
+
 pub trait LibraryStore: Send + Sync {
     fn roots(&self, account: &str) -> Result<Vec<LibraryRoot>, DomainError>;
     fn import_roots(
@@ -40,12 +49,12 @@ pub trait LibraryStore: Send + Sync {
         code: Option<&str>,
         now_ms: i64,
     ) -> Result<(), DomainError>;
-    fn sync_now(&self, account: &str) -> Result<(u64, u64), DomainError>;
+    fn sync_now(&self, account: &str) -> Result<SyncStats, DomainError>;
     fn sync_parents(
         &self,
         account: &str,
         _parent_ids: &[String],
-    ) -> Result<(u64, u64), DomainError> {
+    ) -> Result<SyncStats, DomainError> {
         self.sync_now(account)
     }
 }

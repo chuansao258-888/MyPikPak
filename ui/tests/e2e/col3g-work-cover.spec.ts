@@ -19,7 +19,7 @@ async function start(page: Page, width: number, height: number) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-  await expect(heading(page, "我的影库")).toBeVisible();
+  await expect(heading(page, "片单")).toBeVisible();
   await expect(shelf(page)).toBeVisible();
   // ca6bbf7d unified card opening to double-click.
   await shelf(page).dblclick();
@@ -27,8 +27,17 @@ async function start(page: Page, width: number, height: number) {
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 }
 
+// LIB-B04: hosted 片单 wall viewport is shorter; virtualized rows need a scroll to mount.
 async function openPoster(page: Page, title: string) {
-  await page.locator(".mp-work-poster-title").getByText(title, { exact: true }).dblclick();
+  const poster = page.locator(".mp-work-poster-title").getByText(title, { exact: true });
+  await expect.poll(async () => {
+    if (await poster.count()) return true;
+    await stage(page).evaluate((element) => {
+      element.scrollTop += Math.max(240, element.clientHeight - 160);
+    });
+    return false;
+  }, { timeout: 10_000, intervals: [120] }).toBe(true);
+  await poster.dblclick();
   await expect(heading(page, title)).toBeVisible();
 }
 

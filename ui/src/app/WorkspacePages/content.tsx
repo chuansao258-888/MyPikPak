@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PageShell } from "./pageShells";
+import { importFoldersToLibrary as runLibraryImport } from "./libraryImport";
 import type { WorkspacePagesContentState } from "./props";
 import {
   ArchivePreviewPage,
@@ -32,21 +33,10 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
   const [libraryMounted, setLibraryMounted] = useState(activePage === "library");
   useEffect(() => { if (activePage === "library") setLibraryMounted(true); }, [activePage]);
   const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "library" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
-  const importFoldersToLibrary = useCallback(async (folderIds: string[]) => {
-    if (!libraryPort || folderIds.length === 0) return;
-    window.dispatchEvent(new CustomEvent("mypikpak:library-roots-optimistic", { detail: { folderIds } }));
-    try {
-      const result = await libraryPort.rootsImport({ expectedSessionId: sessionId, folderIds, contentKind: "jav" });
-      window.dispatchEvent(new Event("mypikpak:library-roots-changed"));
-      try { await libraryPort.syncNow({ expectedSessionId: sessionId }); } catch { /* observer performs the same refresh */ }
-      onPublishFeedback(zhCN.library.importedRoots(result.added), "check");
-      const page = await libraryPort.worksPage({ expectedSessionId: sessionId, filter: { actorIds: [], tagIds: [], seriesId: null, studioId: null, labelId: null, state: null }, sort: "added", limit: 96 });
-      onPublishFeedback(zhCN.library.discoveredWorks(page.total, page.works.filter((work) => work.state === "unscraped" || work.state === "noCode").length), "check");
-    } catch {
-      window.dispatchEvent(new Event("mypikpak:library-roots-changed"));
-      onPublishFeedback("导入影库文件夹失败，请重试", "alert");
-    }
-  }, [libraryPort, onPublishFeedback, sessionId]);
+  const importFoldersToLibrary = useCallback((folderIds: string[]) => {
+    if (!libraryPort) return;
+    void runLibraryImport({ libraryPort, sessionId, onPublishFeedback }, folderIds);
+  }, [libraryPort, sessionId, onPublishFeedback]);
   useEffect(() => { setCollectionFolderTarget(null); }, [sessionId]);
   const navigateCollectionFolder = useCallback((folderId: string | null, breadcrumbs: Breadcrumb[]) => {
     if (!folderId) { setCollectionFolderTarget(null); return; }

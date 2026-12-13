@@ -1,7 +1,7 @@
 .mp-collections.mp-page {
   max-height: calc(100dvh - var(--topbar-height) - var(--content-top) - 12px);
 }
-.mp-collections-content.mp-cinema-stage {
+.mp-content-panel {
   --cinema-title-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   /* UI-R67c: content-derived colour stays under the glass, bounded and blurable. */
   --work-glow-filter: blur(64px) saturate(1.3) brightness(1.35);
@@ -190,7 +190,7 @@
 .mp-work-stills button { flex: 0 0 156px; height: 104px; aspect-ratio: 3 / 2; display: grid; place-items: center; padding: 0; overflow: hidden; border: 0; border-radius: 6px; background: var(--tint-image); color: var(--hue-image); box-shadow: 0 6px 16px rgba(15, 23, 42, .18); cursor: pointer; }
 .mp-work-still-placeholder { display: grid; place-items: center; color: var(--hue-image); }
 .mp-work-others-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; color: var(--color-ink-secondary); background: var(--surface-card-bg); border: 1px solid var(--surface-border-color); border-radius: 10px; font-weight: 600; cursor: pointer; }
-.mp-collections-content.mp-cinema-stage[data-scrolled="true"] {
+.mp-content-panel[data-scrolled="true"] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
   mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
 }
@@ -203,13 +203,23 @@
 :root[data-reduced-transparency="true"] .mp-work-glow { display: none; }
 @media (prefers-reduced-transparency: reduce) { .mp-work-glow { display: none; } }
 @media (max-width: 1024px) {
-  .mp-collections-content.mp-cinema-stage { padding: 18px 20px 22px; }
+  .mp-content-panel { padding: 18px 20px 22px; }
   .mp-work-cover { width: min(100%, 640px); }
   .mp-work-heading h1 { font-size: 28px; }
   .mp-work-reel { grid-template-columns: 100px minmax(0, 1fr) 32px; }
   .mp-work-reel-numbers { display: none; }
 }
 @media (max-width: 760px) {
-  .mp-collections-content.mp-cinema-stage { padding: 12px; }
+  .mp-content-panel { padding: 12px; }
   .mp-work-cover { width: 100%; }
+}
+/* LIB-B07 two-column work hero (user 2026-12-13 「封面太大了，本来一个屏幕装得下的」):
+   cover left, title/facts/actions/resume right, video list and stills full width below. */
+@media (min-width: 761px) {
+  .mp-work-page { grid-template-columns: minmax(300px, 42%) minmax(0, 1fr); column-gap: 32px; row-gap: 22px; }
+  .mp-work-main { display: contents; min-width: 0; max-width: none; }
+  .mp-work-page .mp-work-cover { grid-column: 1; grid-row: 1; width: 100%; max-width: 560px; }
+  .mp-work-hero { grid-column: 2; grid-row: 1; align-self: start; }
+  .mp-work-main > :not(.mp-work-hero) { grid-column: 1 / -1; }
+  .mp-work-heading h1 { font-size: 28px; }
 }

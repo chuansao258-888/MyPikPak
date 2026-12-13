@@ -33,6 +33,12 @@ pub struct LibraryWork {
     pub title: Option<String>,
     pub release_date: Option<String>,
     pub discovered_at_ms: i64,
+    /// Parent folder recorded at the last discovery/sync (LIB-B02 missing rule).
+    pub last_parent_id: Option<String>,
+    /// `nfo_entry_id` is set on the stored row (return-from-missing derivation).
+    pub has_nfo: bool,
+    /// `scraped_at` or `source` is set on the stored row (return-from-missing derivation).
+    pub has_scraped_metadata: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

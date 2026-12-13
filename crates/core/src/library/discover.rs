@@ -1,16 +1,48 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mypikpak_domain::library::{LibraryWork, WorkState};
 
+/// Result of the pure LIB-B02 diff between the stored works and the rows
+/// discovered from the active generation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DiscoveryDiff {
-    pub upsert: Vec<LibraryWork>,
+    /// Works found for the first time (INSERT).
+    pub inserted: Vec<LibraryWork>,
+    /// Discovered works whose stored row must change (UPDATE).
+    pub updated: Vec<LibraryWork>,
+    /// Works to hide as `outside` (folder exists but is unreachable from roots).
     pub outside: Vec<String>,
+    /// Works to hide as `missing` (entry gone; last parent fully covered).
     pub missing: Vec<String>,
 }
 
-/// Pure diff helper used by the discovery worker. Unknown coverage never
-/// downgrades an existing work; only confirmed complete coverage yields missing.
+/// State a work returns to when it reappears after `missing`/`outside`
+/// (LIB-B02 / LIB1A-F16): derived from the retained metadata, never reset.
+fn returned_state(previous: &LibraryWork, merged_code: Option<&str>) -> WorkState {
+    if previous.has_nfo {
+        WorkState::Nfo
+    } else if previous.has_scraped_metadata {
+        WorkState::Scraped
+    } else if merged_code.is_none() {
+        WorkState::NoCode
+    } else {
+        WorkState::Unscraped
+    }
+}
+
+/// LIB-B02 pure diff.
+///
+/// - `existing` is every stored row in scope, including `last_parent_id` and
+///   the metadata flags used for the return-from-missing derivation.
+/// - `discovered` is the active-generation snapshot (state `unscraped`/`no_code`,
+///   `visible = true`, current parent in `last_parent_id`).
+/// - `confirmed_outside` / `confirmed_missing` hold the work folder ids whose
+///   non-discovery is confirmed per LIB-B02: outside = the folder entry exists
+///   in the active generation but traces to no library root (or sits under a
+///   root with complete coverage while holding no direct video); missing = the
+///   entry is gone AND `last_parent_id` is in the active generation with
+///   `search_folder_coverage.complete = 1`. Anything else stays unknown and
+///   keeps its stored state untouched.
 pub fn discovery_diff(
     existing: &[LibraryWork],
     discovered: &[LibraryWork],
@@ -19,49 +51,77 @@ pub fn discovery_diff(
 ) -> DiscoveryDiff {
     let old = existing
         .iter()
-        .map(|w| (w.folder_id.as_str(), w))
-        .collect::<std::collections::HashMap<_, _>>();
+        .map(|work| (work.folder_id.as_str(), work))
+        .collect::<HashMap<_, _>>();
     let found = discovered
         .iter()
-        .map(|w| w.folder_id.as_str())
+        .map(|work| work.folder_id.as_str())
         .collect::<HashSet<_>>();
-    let upsert = discovered
-        .iter()
-        .map(|new| {
-            let mut value = new.clone();
-            if let Some(previous) = old.get(new.folder_id.as_str()) {
-                value.manual_code = previous.manual_code.clone().or(value.manual_code);
-                value.title = previous.title.clone().or(value.title);
-                value.release_date = previous.release_date.clone().or(value.release_date);
-                if previous.state != WorkState::Missing && previous.state != WorkState::Outside {
-                    value.state = previous.state;
-                }
-            }
-            value
-        })
-        .collect();
-    let mut diff = DiscoveryDiff {
-        upsert,
-        ..DiscoveryDiff::default()
-    };
+    let mut diff = DiscoveryDiff::default();
+    for new in discovered {
+        let Some(previous) = old.get(new.folder_id.as_str()) else {
+            diff.inserted.push(new.clone());
+            continue;
+        };
+        let mut value = new.clone();
+        value.manual_code = previous.manual_code.clone();
+        value.title = previous.title.clone().or(value.title);
+        value.release_date = previous.release_date.clone().or(value.release_date);
+        value.code = previous.code.clone().or(value.code);
+        value.discovered_at_ms = previous.discovered_at_ms;
+        value.has_nfo = previous.has_nfo;
+        value.has_scraped_metadata = previous.has_scraped_metadata;
+        value.state = if matches!(previous.state, WorkState::Missing | WorkState::Outside) {
+            returned_state(previous, value.code.as_deref())
+        } else {
+            previous.state
+        };
+        if is_changed(previous, &value) {
+            diff.updated.push(value);
+        }
+    }
     for old in existing {
         if found.contains(old.folder_id.as_str()) {
             continue;
         }
-        if confirmed_missing.contains(&old.folder_id) {
+        if confirmed_missing.contains(&old.folder_id)
+            && (old.state != WorkState::Missing || old.visible)
+        {
             diff.missing.push(old.folder_id.clone());
-        } else if confirmed_outside.contains(&old.folder_id) {
+        } else if confirmed_outside.contains(&old.folder_id)
+            && (old.state != WorkState::Outside || old.visible)
+        {
             diff.outside.push(old.folder_id.clone());
         }
     }
     diff
 }
 
-pub fn apply_discovery_diff(diff: &mut DiscoveryDiff, new_works: Vec<LibraryWork>) {
-    for mut work in new_works {
-        if work.state == WorkState::Missing {
-            work.visible = false;
-        }
-        diff.upsert.push(work);
-    }
+/// True when a discovered snapshot forces a stored column to change. Sync
+/// writes only `root_id`, `state`, `visible`, `code` (fill-only),
+/// `last_parent_id` and `updated_at`.
+fn is_changed(previous: &LibraryWork, next: &LibraryWork) -> bool {
+    previous.root_id != next.root_id
+        || previous.state != next.state
+        || previous.visible != next.visible
+        || previous.last_parent_id != next.last_parent_id
+        || (previous.code.is_none() && next.code.is_some())
+}
+
+/// Works that were seen in the index this sync but whose state must only
+/// refresh `last_parent_id` (not discovered, not confirmed outside/missing).
+/// LIB-B02: every sync records the work's current parent so a later
+/// disappearance can be decided.
+pub fn parent_refresh(
+    existing: &[LibraryWork],
+    parents: &HashMap<String, Option<String>>,
+) -> Vec<(String, Option<String>)> {
+    existing
+        .iter()
+        .filter_map(|work| {
+            let parent = parents.get(&work.folder_id)?;
+            (work.last_parent_id.as_ref() != parent.as_ref())
+                .then(|| (work.folder_id.clone(), parent.clone()))
+        })
+        .collect()
 }

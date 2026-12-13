@@ -13,6 +13,9 @@ fn work(id: &str, root: &str, state: WorkState, visible: bool, title: Option<&st
         title: title.map(str::to_owned),
         release_date: None,
         discovered_at_ms: 42,
+        last_parent_id: Some(format!("{root}-parent")),
+        has_nfo: false,
+        has_scraped_metadata: false,
     }
 }
 
@@ -29,7 +32,8 @@ fn lib_b02_sync_diff_insert_missing_outside() {
         &HashSet::from(["outside".to_string()]),
         &HashSet::from(["gone".to_string()]),
     );
-    assert_eq!(diff.upsert.len(), 1);
+    assert_eq!(diff.inserted.len(), 1);
+    assert!(diff.updated.is_empty());
     assert_eq!(diff.missing, ["gone"]);
     assert_eq!(diff.outside, ["outside"]);
 }
@@ -37,15 +41,17 @@ fn lib_b02_sync_diff_insert_missing_outside() {
 #[test]
 fn lib_b02_moved_folder_keeps_metadata() {
     let old = work("w", "old", WorkState::Scraped, true, Some("保留元数据"));
-    let diff = discovery_diff(
-        &[old],
-        &[work("w", "new", WorkState::Unscraped, true, None)],
-        &HashSet::new(),
-        &HashSet::new(),
+    let mut moved = work("w", "new", WorkState::Unscraped, true, None);
+    moved.last_parent_id = Some("new-parent".into());
+    let diff = discovery_diff(&[old], &[moved], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 1);
+    assert_eq!(diff.updated[0].root_id, "new");
+    assert_eq!(diff.updated[0].title.as_deref(), Some("保留元数据"));
+    assert_eq!(diff.updated[0].manual_code.as_deref(), Some("MANUAL-1"));
+    assert_eq!(
+        diff.updated[0].last_parent_id.as_deref(),
+        Some("new-parent")
     );
-    assert_eq!(diff.upsert[0].root_id, "new");
-    assert_eq!(diff.upsert[0].title.as_deref(), Some("保留元数据"));
-    assert_eq!(diff.upsert[0].manual_code.as_deref(), Some("MANUAL-1"));
 }
 
 #[test]
@@ -57,10 +63,24 @@ fn lib_b02_partial_coverage_keeps_state() {
 }
 
 #[test]
+fn lib_b02_noop_diff_writes_nothing() {
+    let stored = work("w", "root", WorkState::Scraped, true, Some("t"));
+    let mut found = stored.clone();
+    found.state = WorkState::Unscraped;
+    found.title = None;
+    let diff = discovery_diff(&[stored], &[found], &HashSet::new(), &HashSet::new());
+    assert!(diff.inserted.is_empty());
+    assert!(diff.updated.is_empty());
+    assert!(diff.missing.is_empty());
+    assert!(diff.outside.is_empty());
+}
+
+#[test]
 fn lib_b02_building_generation_not_used() {
     // Discovery receives only the active generation's rows; an empty active snapshot cannot expose a build row.
     let diff = discovery_diff(&[], &[], &HashSet::new(), &HashSet::new());
-    assert!(diff.upsert.is_empty());
+    assert!(diff.inserted.is_empty());
+    assert!(diff.updated.is_empty());
 }
 
 #[test]
@@ -79,22 +99,38 @@ fn lib_b02_move_out_and_back() {
         &HashSet::new(),
     );
     assert_eq!(outside.outside, ["w"]);
-    let back = discovery_diff(
-        &[work("w", "root", WorkState::Outside, false, None)],
-        &[old],
-        &HashSet::new(),
-        &HashSet::new(),
-    );
-    assert_eq!(back.upsert[0].state, WorkState::Failed);
+    let mut hidden = work("w", "root", WorkState::Outside, false, None);
+    hidden.has_scraped_metadata = true;
+    let back = discovery_diff(&[hidden], &[old], &HashSet::new(), &HashSet::new());
+    assert_eq!(back.updated.len(), 1);
+    assert_eq!(back.updated[0].state, WorkState::Scraped);
+    assert!(back.updated[0].visible);
+}
+
+#[test]
+fn lib_b02_returning_without_metadata_is_unscraped_again() {
+    let hidden = work("w", "root", WorkState::Missing, false, None);
+    let found = work("w", "root", WorkState::Unscraped, true, None);
+    let diff = discovery_diff(&[hidden], &[found], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.updated.len(), 1);
+    assert_eq!(diff.updated[0].state, WorkState::Unscraped);
+    assert!(diff.updated[0].visible);
+}
+
+#[test]
+fn lib_b02_missing_requires_last_parent_in_active_generation() {
+    // The caller only confirms missing for works whose last_parent_id passes
+    // the coverage check; unknown works are absent from both decision sets.
+    let old = work("w", "root", WorkState::Scraped, true, None);
+    let diff = discovery_diff(&[old], &[], &HashSet::new(), &HashSet::new());
+    assert!(diff.missing.is_empty());
+    assert!(diff.outside.is_empty());
 }
 
 #[test]
 fn lib_b02_root_itself_with_videos_is_a_work() {
-    let root = work("root", "root", WorkState::Unscraped, true, None);
-    assert_eq!(
-        discovery_diff(&[], &[root], &HashSet::new(), &HashSet::new())
-            .upsert
-            .len(),
-        1
-    );
+    let mut root = work("root", "root", WorkState::Unscraped, true, None);
+    root.last_parent_id = None;
+    let diff = discovery_diff(&[], &[root], &HashSet::new(), &HashSet::new());
+    assert_eq!(diff.inserted.len(), 1);
 }

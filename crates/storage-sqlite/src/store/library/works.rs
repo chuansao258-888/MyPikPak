@@ -1,12 +1,39 @@
+use super::discover::SyncPlan;
 use crate::store::SqliteTransferStore;
 use mypikpak_domain::{
     error::DomainError,
     library::{FacetFilter, LibraryWork, WorkSort, WorkState},
 };
-use rusqlite::{params, params_from_iter, types::Value};
+use rusqlite::{Connection, Transaction, params, params_from_iter, types::Value};
 
-fn parse_state(s: &str) -> Result<WorkState, DomainError> {
-    Ok(match s {
+/// One write of the LIB-B02 sync pass; applied inside ≤ 500-row transactions.
+#[derive(Clone)]
+enum SyncWrite {
+    Insert(LibraryWork),
+    Update(LibraryWork),
+    HideOutside {
+        folder_id: String,
+        last_parent_id: Option<String>,
+    },
+    HideMissing {
+        folder_id: String,
+    },
+    RefreshParent {
+        folder_id: String,
+        last_parent_id: Option<String>,
+    },
+}
+
+const INSERT_WORK_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,last_parent_id,discovered_at,updated_at) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7,?7) ON CONFLICT(account_scope,folder_id) DO NOTHING";
+const UPDATE_WORK_SQL: &str = "UPDATE library_works SET root_id=?3,visible=1,state=?4,code=COALESCE(code,?5),last_parent_id=?6,updated_at=?7 WHERE account_scope=?1 AND folder_id=?2";
+const HIDE_OUTSIDE_SQL: &str = "UPDATE library_works SET state='outside',visible=0,last_parent_id=COALESCE(?3,last_parent_id),updated_at=?4 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'outside' OR visible<>0)";
+const HIDE_MISSING_SQL: &str = "UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'missing' OR visible<>0)";
+const REFRESH_PARENT_SQL: &str = "UPDATE library_works SET last_parent_id=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2";
+
+const EXISTING_WORKS_SQL: &str = "SELECT folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL) FROM library_works WHERE account_scope=?1";
+
+fn parse_state(value: &str) -> Result<WorkState, DomainError> {
+    Ok(match value {
         "unscraped" => WorkState::Unscraped,
         "no_code" => WorkState::NoCode,
         "scraped" => WorkState::Scraped,
@@ -19,32 +46,102 @@ fn parse_state(s: &str) -> Result<WorkState, DomainError> {
     })
 }
 
-fn state_clause(filter: &FacetFilter, values: &mut Vec<Value>) -> String {
-    match filter.state {
-        Some(WorkState::Unscraped) => " AND w.state IN ('unscraped','no_code')".into(),
-        Some(state) => {
-            values.push(Value::Text(
-                match state {
-                    WorkState::Unscraped => "unscraped",
-                    WorkState::NoCode => "no_code",
-                    WorkState::Scraped => "scraped",
-                    WorkState::Nfo => "nfo",
-                    WorkState::NfoInvalid => "nfo_invalid",
-                    WorkState::Failed => "failed",
-                    WorkState::Missing => "missing",
-                    WorkState::Outside => "outside",
-                }
-                .into(),
-            ));
-            " AND w.state=?".into()
-        }
-        None => String::new(),
+fn encode_state(state: WorkState) -> &'static str {
+    match state {
+        WorkState::Unscraped => "unscraped",
+        WorkState::NoCode => "no_code",
+        WorkState::Scraped => "scraped",
+        WorkState::Nfo => "nfo",
+        WorkState::NfoInvalid => "nfo_invalid",
+        WorkState::Failed => "failed",
+        WorkState::Missing => "missing",
+        WorkState::Outside => "outside",
     }
+}
+
+fn read_existing_works(conn: &Connection, account: &str) -> Result<Vec<LibraryWork>, DomainError> {
+    let mut stmt = conn
+        .prepare(EXISTING_WORKS_SQL)
+        .map_err(|_| DomainError::StorageFailed)?;
+    let rows = stmt
+        .query_map([account], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, bool>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, Option<String>>(7)?,
+                row.get::<_, i64>(8)?,
+                row.get::<_, Option<String>>(9)?,
+                row.get::<_, bool>(10)?,
+                row.get::<_, bool>(11)?,
+            ))
+        })
+        .map_err(|_| DomainError::StorageFailed)?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|_| DomainError::StorageFailed)?
+        .into_iter()
+        .map(
+            |(
+                folder_id,
+                root_id,
+                state,
+                visible,
+                code,
+                manual_code,
+                title,
+                release_date,
+                discovered_at_ms,
+                last_parent_id,
+                has_nfo,
+                has_scraped_metadata,
+            )| {
+                Ok(LibraryWork {
+                    folder_id,
+                    root_id,
+                    state: parse_state(&state)?,
+                    visible,
+                    code,
+                    manual_code,
+                    title,
+                    release_date,
+                    discovered_at_ms,
+                    last_parent_id,
+                    has_nfo,
+                    has_scraped_metadata,
+                })
+            },
+        )
+        .collect()
+}
+
+pub(super) fn existing(
+    store: &SqliteTransferStore,
+    account: &str,
+) -> Result<Vec<LibraryWork>, DomainError> {
+    let account = account.to_owned();
+    store.call_search_read(move |conn| read_existing_works(conn, &account))
+}
+
+fn state_clause(filter: &FacetFilter, values: &mut Vec<Value>) -> String {
+    let Some(state) = filter.state else {
+        return String::new();
+    };
+    if state == WorkState::Unscraped {
+        return " AND w.state IN ('unscraped','no_code')".to_string();
+    }
+    values.push(Value::Text(encode_state(state).to_string()));
+    " AND w.state=?".to_string()
 }
 
 fn add_dimension(sql: &mut String, values: &mut Vec<Value>, kind: &str, ids: &[i64]) {
     for id in ids {
-        sql.push_str(&format!(" AND EXISTS(SELECT 1 FROM library_work_entities we INDEXED BY idx_library_we_entity WHERE we.account_scope=w.account_scope AND we.folder_id=w.folder_id AND we.kind='{kind}' AND we.entity_id=?)"));
+        sql.push_str(" AND EXISTS(SELECT 1 FROM library_work_entities we INDEXED BY idx_library_we_entity WHERE we.account_scope=w.account_scope AND we.folder_id=w.folder_id AND we.kind='");
+        sql.push_str(kind);
+        sql.push_str("' AND we.entity_id=?)");
         values.push(Value::Integer(*id));
     }
 }
@@ -81,6 +178,31 @@ pub(super) fn filtered_where(
     (sql, values)
 }
 
+fn sort_key(sort: WorkSort) -> (&'static str, &'static str, bool) {
+    match sort {
+        WorkSort::Added => (
+            "w.discovered_at DESC,w.folder_id ASC",
+            "CAST(w.discovered_at AS TEXT)",
+            true,
+        ),
+        WorkSort::ReleaseDate => (
+            "COALESCE(w.release_date,'') DESC,w.folder_id ASC",
+            "COALESCE(w.release_date,'')",
+            true,
+        ),
+        WorkSort::Code => (
+            "COALESCE(w.manual_code,w.code,'') COLLATE NOCASE ASC,w.folder_id ASC",
+            "COALESCE(w.manual_code,w.code,'') COLLATE NOCASE",
+            false,
+        ),
+        WorkSort::Title => (
+            "COALESCE(w.title,'') COLLATE NOCASE ASC,w.folder_id ASC",
+            "COALESCE(w.title,'') COLLATE NOCASE",
+            false,
+        ),
+    }
+}
+
 pub(super) fn works_page(
     store: &SqliteTransferStore,
     account: &str,
@@ -92,40 +214,81 @@ pub(super) fn works_page(
     let account = account.to_owned();
     let filter = filter.clone();
     let cursor = after.map(str::to_owned);
-    store.call_search_read(move |c| {
-        let (where_sql, mut values) = filtered_where(&account, &filter, None);
-        let (order, key_expr, descending) = match sort {
-            WorkSort::Added => ("w.discovered_at DESC,w.folder_id ASC", "CAST(w.discovered_at AS TEXT)", true),
-            WorkSort::ReleaseDate => ("COALESCE(w.release_date,'') DESC,w.folder_id ASC", "COALESCE(w.release_date,'')", true),
-            WorkSort::Code => ("COALESCE(w.manual_code,w.code,'') COLLATE NOCASE ASC,w.folder_id ASC", "COALESCE(w.manual_code,w.code,'') COLLATE NOCASE", false),
-            WorkSort::Title => ("COALESCE(w.title,'') COLLATE NOCASE ASC,w.folder_id ASC", "COALESCE(w.title,'') COLLATE NOCASE", false),
-        };
-        let mut cursor_clause = String::new();
-        let mut cursor_value = None;
-        let mut cursor_id = None;
-        if let Some(cursor) = cursor
+    store.call_search_read(move |conn| {
+        let (mut where_sql, mut values) = filtered_where(&account, &filter, None);
+        let (order, key_expr, descending) = sort_key(sort);
+        if let Some(cursor) = cursor.as_deref()
             && let Some((value, id)) = cursor.split_once('\0')
         {
-            cursor_value = Some(value.to_owned());
-            cursor_id = Some(id.to_owned());
-        }
-        if let (Some(value),Some(id)) = (cursor_value,cursor_id) {
             let op = if descending { "<" } else { ">" };
-            cursor_clause = format!(" AND (({key_expr}){op}? OR (({key_expr})=? AND w.folder_id>?))");
-            values.push(Value::Text(value.clone())); values.push(Value::Text(value)); values.push(Value::Text(id));
+            where_sql.push_str(&format!(
+                " AND (({key_expr}){op}? OR (({key_expr})=? AND w.folder_id>?))"
+            ));
+            values.push(Value::Text(value.to_owned()));
+            values.push(Value::Text(value.to_owned()));
+            values.push(Value::Text(id.to_owned()));
         }
-        let sql = format!("SELECT w.folder_id,w.root_id,w.state,w.visible,w.code,w.manual_code,w.title,w.release_date,w.discovered_at,{key_expr} FROM library_works AS w WHERE {where_sql}{cursor_clause} ORDER BY {order} LIMIT ?");
-        values.push(Value::Integer(i64::from(limit)+1));
-        let mut stmt = c.prepare(&sql).map_err(|_|DomainError::StorageFailed)?;
-        let rows = stmt.query_map(params_from_iter(values.iter()), |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,bool>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,Option<String>>(6)?,r.get::<_,Option<String>>(7)?,r.get::<_,i64>(8)?,r.get::<_,String>(9)?))).map_err(|_|DomainError::StorageFailed)?;
-        let mut keyed = rows.map(|r| r.map_err(|_|DomainError::StorageFailed)).collect::<Result<Vec<_>,_>>()?;
+        let sql = format!("SELECT w.folder_id,w.root_id,w.state,w.visible,w.code,w.manual_code,w.title,w.release_date,w.discovered_at,{key_expr} FROM library_works AS w WHERE {where_sql} ORDER BY {order} LIMIT ?");
+        values.push(Value::Integer(i64::from(limit) + 1));
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, bool>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
+                    row.get::<_, i64>(8)?,
+                    row.get::<_, String>(9)?,
+                ))
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        let mut keyed = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| DomainError::StorageFailed)?;
+        drop(stmt);
         let has_more = keyed.len() > limit as usize;
-        if has_more { keyed.pop(); }
-        let next = if has_more { keyed.last().map(|row| format!("{}\0{}", row.9, row.0)) } else { None };
-        let works = keyed.into_iter().map(|(folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,_)| Ok(LibraryWork { folder_id,root_id,state:parse_state(&state)?,visible,code,manual_code,title,release_date,discovered_at_ms:discovered_at })).collect::<Result<Vec<_>,DomainError>>()?;
-        let (count_where,count_values) = filtered_where(&account,&filter,None);
-        let total: i64 = c.query_row(&format!("SELECT count(*) FROM library_works AS w WHERE {count_where}"),params_from_iter(count_values.iter()),|r|r.get(0)).map_err(|_|DomainError::StorageFailed)?;
-        Ok((works,next,total as u64))
+        if has_more {
+            keyed.pop();
+        }
+        let next = if has_more {
+            keyed.last().map(|row| format!("{}\0{}", row.9, row.0))
+        } else {
+            None
+        };
+        let works = keyed
+            .into_iter()
+            .map(
+                |(folder_id, root_id, state, visible, code, manual_code, title, release_date, discovered_at, _)| {
+                    Ok(LibraryWork {
+                        folder_id,
+                        root_id,
+                        state: parse_state(&state)?,
+                        visible,
+                        code,
+                        manual_code,
+                        title,
+                        release_date,
+                        discovered_at_ms: discovered_at,
+                        last_parent_id: None,
+                        has_nfo: false,
+                        has_scraped_metadata: false,
+                    })
+                },
+            )
+            .collect::<Result<Vec<_>, DomainError>>()?;
+        let (count_where, count_values) = filtered_where(&account, &filter, None);
+        let count_sql = format!("SELECT count(*) FROM library_works AS w WHERE {count_where}");
+        let total: i64 = conn
+            .query_row(&count_sql, params_from_iter(count_values.iter()), |row| {
+                row.get(0)
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        Ok((works, next, total as u64))
     })
 }
 
@@ -136,57 +299,132 @@ pub(super) fn set_manual_code(
     code: Option<&str>,
     now: i64,
 ) -> Result<(), DomainError> {
-    let a = account.to_owned();
-    let f = folder.to_owned();
-    let v = code
+    let account = account.to_owned();
+    let folder = folder.to_owned();
+    let code = code
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|value| !value.is_empty())
         .map(str::to_owned);
-    store.call_search(move|c|{let n=c.execute("UPDATE library_works SET manual_code=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2",params![a,f,v,now]).map_err(|_|DomainError::StorageFailed)?;if n==0{return Err(DomainError::DriveNotFound)}Ok(())})
+    store.call_search(move |conn| {
+        let changed = conn
+            .execute(
+                "UPDATE library_works SET manual_code=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2",
+                params![account, folder, code, now],
+            )
+            .map_err(|_| DomainError::StorageFailed)?;
+        if changed == 0 {
+            return Err(DomainError::DriveNotFound);
+        }
+        Ok(())
+    })
 }
 
-pub(super) fn upsert_discovered(
+fn apply_writes(
+    tx: &Transaction<'_>,
+    account: &str,
+    writes: &[SyncWrite],
+    now: i64,
+) -> Result<u64, DomainError> {
+    let mut written = 0_u64;
+    for write in writes {
+        let changed = match write {
+            SyncWrite::Insert(work) => tx
+                .execute(
+                    INSERT_WORK_SQL,
+                    params![
+                        account,
+                        work.folder_id,
+                        work.root_id,
+                        encode_state(work.state),
+                        work.code,
+                        work.last_parent_id,
+                        now,
+                    ],
+                )
+                .map_err(|_| DomainError::StorageFailed)?,
+            SyncWrite::Update(work) => tx
+                .execute(
+                    UPDATE_WORK_SQL,
+                    params![
+                        account,
+                        work.folder_id,
+                        work.root_id,
+                        encode_state(work.state),
+                        work.code,
+                        work.last_parent_id,
+                        now,
+                    ],
+                )
+                .map_err(|_| DomainError::StorageFailed)?,
+            SyncWrite::HideOutside {
+                folder_id,
+                last_parent_id,
+            } => tx
+                .execute(
+                    HIDE_OUTSIDE_SQL,
+                    params![account, folder_id, last_parent_id, now],
+                )
+                .map_err(|_| DomainError::StorageFailed)?,
+            SyncWrite::HideMissing { folder_id } => tx
+                .execute(HIDE_MISSING_SQL, params![account, folder_id, now])
+                .map_err(|_| DomainError::StorageFailed)?,
+            SyncWrite::RefreshParent {
+                folder_id,
+                last_parent_id,
+            } => tx
+                .execute(
+                    REFRESH_PARENT_SQL,
+                    params![account, folder_id, last_parent_id, now],
+                )
+                .map_err(|_| DomainError::StorageFailed)?,
+        };
+        written += changed as u64;
+    }
+    Ok(written)
+}
+
+/// Applies the computed LIB-B02 plan in batches of at most 500 rows on the
+/// background writer (STU-B04) and returns the number of rows actually changed.
+pub(super) fn apply_sync_plan(
     store: &SqliteTransferStore,
     account: &str,
-    works: &[LibraryWork],
-    outside: &[String],
-    missing: &[String],
+    plan: &SyncPlan,
     now: i64,
-) -> Result<(), DomainError> {
-    for (offset, chunk) in works.chunks(500).enumerate() {
-        let a = account.to_owned();
+) -> Result<u64, DomainError> {
+    let mut writes = Vec::with_capacity(plan.writes_hint());
+    for work in &plan.inserts {
+        writes.push(SyncWrite::Insert(work.clone()));
+    }
+    for work in &plan.updates {
+        writes.push(SyncWrite::Update(work.clone()));
+    }
+    for (folder_id, last_parent_id) in &plan.outside {
+        writes.push(SyncWrite::HideOutside {
+            folder_id: folder_id.clone(),
+            last_parent_id: last_parent_id.clone(),
+        });
+    }
+    for folder_id in &plan.missing {
+        writes.push(SyncWrite::HideMissing {
+            folder_id: folder_id.clone(),
+        });
+    }
+    for (folder_id, last_parent_id) in &plan.parent_refresh {
+        writes.push(SyncWrite::RefreshParent {
+            folder_id: folder_id.clone(),
+            last_parent_id: last_parent_id.clone(),
+        });
+    }
+    let mut written = 0_u64;
+    for chunk in writes.chunks(500) {
+        let account = account.to_owned();
         let rows = chunk.to_vec();
-        let now = now.saturating_add(offset as i64);
-        store.call_search_background(move |c| {
-            let tx = c.transaction().map_err(|_| DomainError::StorageFailed)?;
-            for w in rows {
-                tx.execute(
-                    "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,discovered_at,updated_at) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7) ON CONFLICT(account_scope,folder_id) DO UPDATE SET root_id=excluded.root_id,visible=1,state=CASE WHEN library_works.state IN ('missing','outside') THEN CASE WHEN library_works.nfo_entry_id IS NOT NULL THEN 'nfo' WHEN library_works.scraped_at IS NOT NULL OR library_works.source IS NOT NULL THEN 'scraped' WHEN excluded.code IS NULL THEN 'no_code' ELSE 'unscraped' END ELSE library_works.state END,code=COALESCE(library_works.code,excluded.code),updated_at=excluded.updated_at WHERE library_works.root_id IS NOT excluded.root_id OR library_works.visible<>1 OR (library_works.code IS NULL AND excluded.code IS NOT NULL) OR (library_works.state IN ('missing','outside') AND library_works.state<>CASE WHEN library_works.nfo_entry_id IS NOT NULL THEN 'nfo' WHEN library_works.scraped_at IS NOT NULL OR library_works.source IS NOT NULL THEN 'scraped' WHEN excluded.code IS NULL THEN 'no_code' ELSE 'unscraped' END)",
-                    params![a, w.folder_id, w.root_id, if w.code.is_some() { "unscraped" } else { "no_code" }, w.code, w.discovered_at_ms, now],
-                )
-                .map_err(|_| DomainError::StorageFailed)?;
-            }
+        written += store.call_search_background(move |conn| {
+            let tx = conn.transaction().map_err(|_| DomainError::StorageFailed)?;
+            let changed = apply_writes(&tx, &account, &rows, now)?;
             tx.commit().map_err(|_| DomainError::StorageFailed)?;
-            Ok(())
+            Ok(changed)
         })?;
     }
-    for ids in outside.chunks(500) {
-        let a = account.to_owned();
-        let rows = ids.to_vec();
-        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for id in rows{tx.execute("UPDATE library_works SET state='outside',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'outside' OR visible<>0)",params![a,id,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
-    }
-    for ids in missing.chunks(500) {
-        let a = account.to_owned();
-        let rows = ids.to_vec();
-        store.call_search_background(move|c|{let tx=c.transaction().map_err(|_|DomainError::StorageFailed)?;for id in rows{tx.execute("UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'missing' OR visible<>0)",params![a,id,now]).map_err(|_|DomainError::StorageFailed)?;}tx.commit().map_err(|_|DomainError::StorageFailed)?;Ok(())})?;
-    }
-    Ok(())
-}
-
-pub(super) fn existing(
-    store: &SqliteTransferStore,
-    account: &str,
-) -> Result<Vec<LibraryWork>, DomainError> {
-    let a = account.to_owned();
-    store.call_search_read(move|c|{let mut q=c.prepare("SELECT folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at FROM library_works WHERE account_scope=?1").map_err(|_|DomainError::StorageFailed)?;q.query_map([a],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,bool>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,Option<String>>(6)?,r.get::<_,Option<String>>(7)?,r.get::<_,i64>(8)?))).map_err(|_|DomainError::StorageFailed)?.map(|r|{let(id,root,state,visible,code,manual,title,date,at)=r.map_err(|_|DomainError::StorageFailed)?;Ok(LibraryWork{folder_id:id,root_id:root,state:parse_state(&state)?,visible,code,manual_code:manual,title,release_date:date,discovered_at_ms:at})}).collect()})
+    Ok(written)
 }

@@ -72,14 +72,17 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<(), mypikpak_domain::error::DomainError> {
         works::set_manual_code(self, account, folder_id, code, now_ms)
     }
-    fn sync_now(&self, account: &str) -> Result<(u64, u64), mypikpak_domain::error::DomainError> {
+    fn sync_now(
+        &self,
+        account: &str,
+    ) -> Result<mypikpak_core::library::SyncStats, mypikpak_domain::error::DomainError> {
         discover::sync_now(self, account)
     }
     fn sync_parents(
         &self,
         account: &str,
         parent_ids: &[String],
-    ) -> Result<(u64, u64), mypikpak_domain::error::DomainError> {
+    ) -> Result<mypikpak_core::library::SyncStats, mypikpak_domain::error::DomainError> {
         discover::sync_parents(self, account, parent_ids)
     }
 }

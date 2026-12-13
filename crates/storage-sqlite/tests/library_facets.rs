@@ -275,8 +275,25 @@ fn lib_b02_sync_20k_works_on_1m_index_under_2s() {
     tx.commit().unwrap();
     c.execute_batch("ANALYZE").unwrap();
     let start = std::time::Instant::now();
-    assert_eq!(LibraryStore::sync_now(&store, "a").unwrap().0, 20_000);
-    assert!(start.elapsed().as_secs_f64() < 2.0);
+    let stats = LibraryStore::sync_now(&store, "a").unwrap();
+    assert_eq!(stats.discovered, 20_000);
+    assert_eq!(stats.added, 20_000);
+    let first = start.elapsed();
+    println!(
+        "sync_20k first pass: {first:?} rows_written={}",
+        stats.rows_written
+    );
+    assert!(first.as_secs_f64() < 2.0, "first sync {first:?}");
+    // LIB1A-F17: a no-op full sync must write zero rows.
+    let start = std::time::Instant::now();
+    let stats = LibraryStore::sync_now(&store, "a").unwrap();
+    let second = start.elapsed();
+    println!(
+        "sync_20k noop pass: {second:?} rows_written={}",
+        stats.rows_written
+    );
+    assert_eq!(stats.rows_written, 0);
+    assert!(second.as_secs_f64() < 2.0, "noop sync {second:?}");
 }
 #[test]
 #[ignore = "scale perf test; run explicitly on the perf lane"]
@@ -295,6 +312,7 @@ fn lib_b15_home_first_page_under_300ms_20k() {
         assert_eq!(page.0.len(), 20);
         assert_eq!(page.2, 20_000);
     });
+    println!("home_first_page best-of-five: {best:?}");
     assert!(
         best.as_millis() < 240,
         "best-of-five {best:?}; budget 300ms with 20% headroom"
@@ -314,6 +332,7 @@ fn lib_b15_filter_under_150ms() {
         assert_eq!(page.0.len(), 20);
         assert_eq!(page.2, 20_000);
     });
+    println!("filter_under_150ms best-of-five: {best:?}");
     assert!(
         best.as_millis() < 120,
         "best-of-five {best:?}; budget 150ms with 20% headroom"

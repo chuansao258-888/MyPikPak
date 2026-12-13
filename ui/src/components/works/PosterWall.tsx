@@ -10,6 +10,8 @@ interface Props {
   thumbnailUrls: ReadonlyMap<string, string>;
   selectedIds: string[];
   cardDetails?: Record<string, { displayCode?: string | null; displayTitle?: string; displayMeta?: string }>;
+  /** Scroller selector for row virtualization (defaults to the collections stage). */
+  scrollSelector?: string;
   onVisible: (start: number, end: number, visibleStart: number, visibleEnd: number) => void;
   onOpen: (entry: DriveEntry) => void;
   onPlay: (entry: DriveEntry) => void;
@@ -18,14 +20,14 @@ interface Props {
   onContext: (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => void;
 }
 
-export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext }: Props) {
+export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-cinema-stage", onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
   const listRef = useRef<HTMLDivElement>(null);
   const [rowHeight, setRowHeight] = useState(240);
   const { startIndex, endIndex, visibleStartIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
     itemCount: entries.length, viewMode: "grid", containerRef, listBodyRef: listRef,
-    rowHeight, scrollSelector: ".mp-cinema-stage", overscanViewport: true,
+    rowHeight, scrollSelector, overscanViewport: true,
   });
   useEffect(() => {
     if (endIndex >= startIndex) onVisible(startIndex, endIndex, visibleStartIndex, visibleEndIndex);

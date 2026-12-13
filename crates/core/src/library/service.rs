@@ -115,7 +115,7 @@ impl LibraryService {
         self.store.set_manual_code(&account, folder, code, now)?;
         self.refence(expected, epoch, &account)
     }
-    pub fn sync_now(&self, expected: &str) -> Result<(u64, u64), DomainError> {
+    pub fn sync_now(&self, expected: &str) -> Result<super::SyncStats, DomainError> {
         let (epoch, account) = self.account_epoch(expected)?;
         let result = self.store.sync_now(&account)?;
         self.refence(expected, epoch, &account)?;

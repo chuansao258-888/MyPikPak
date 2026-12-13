@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { LibraryEmpty } from "../../src/features/library/components/LibraryEmpty";
 import { LibrarySegments } from "../../src/features/library/components/LibrarySegments";
-import { Shelf } from "../../src/features/library/components/Shelf";
+import { Shelf, shelfCardCount } from "../../src/features/library/components/Shelf";
 import { useLibraryPrefs } from "../../src/features/library/hooks/useLibraryPrefs";
 import { filterLibraryWorks, hasActiveLibraryFilter } from "../../src/features/library/domain/facetQuery";
 import { PosterCard } from "../../src/components/works/PosterCard";
@@ -43,8 +43,33 @@ describe("LIB-1a library surfaces", () => {
   it("lib_b04_shelf_renders_one_row_only", () => {
     const works = Array.from({ length: 20 }, (_, index) => work(String(index)));
     const view = render(<Shelf title="最近加入" works={works} summaries={{}} onOpen={vi.fn()} />);
-    expect(view.container.querySelectorAll(".mp-library-shelf-row")).toHaveLength(1);
-    expect(view.container.querySelectorAll(".mp-work-poster-card").length).toBeLessThanOrEqual(12);
+    const row = view.container.querySelector(".mp-library-shelf-row")!;
+    expect(row).toBeTruthy();
+    const fit = Number(row.getAttribute("data-fit"));
+    expect(view.container.querySelectorAll(".mp-work-poster-card")).toHaveLength(Math.min(12, fit));
+    view.unmount();
+    // Narrow width: exactly the cards that fit one row (240px columns, 22px gap).
+    const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 600 });
+    let narrow;
+    try {
+      narrow = render(<Shelf title="最近加入" works={works} summaries={{}} onOpen={vi.fn()} />);
+    } finally {
+      if (clientWidth) {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", clientWidth);
+      } else {
+        delete (HTMLElement.prototype as Partial<{ clientWidth: number }>).clientWidth;
+      }
+    }
+    const narrowRow = narrow.container.querySelector(".mp-library-shelf-row")!;
+    expect(Number(narrowRow.getAttribute("data-fit"))).toBe(2);
+    expect(narrow.container.querySelectorAll(".mp-work-poster-card")).toHaveLength(2);
+    expect(shelfCardCount(0)).toBe(1);
+    expect(shelfCardCount(262)).toBe(1);
+    expect(shelfCardCount(546)).toBe(2);
+    expect(shelfCardCount(980)).toBe(3);
+    expect(shelfCardCount(1440)).toBe(5);
+    expect(shelfCardCount(100_000)).toBe(12);
   });
   it("lib_b04_continue_shelf_hidden_when_empty", () => {
     const view = render(<Shelf title="继续观看" works={[]} summaries={{}} onOpen={vi.fn()} />);

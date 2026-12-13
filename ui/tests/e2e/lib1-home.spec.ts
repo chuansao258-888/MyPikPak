@@ -79,12 +79,37 @@ for (const width of [1440, 980]) {
 
     await panel.evaluate((node) => { node.scrollTop = 0; });
     await page.waitForTimeout(350);
+
+    // LIB-B07: two-column work hero — first-viewport coverage at 1440×900, side-by-side at 980×720.
+    const b07Card = wallLocator.locator('.mp-work-poster-card[data-work-id="lib-work-05"]');
+    await b07Card.scrollIntoViewIfNeeded();
+    await b07Card.locator(".mp-work-poster-title").dblclick();
+    await expect(panel.getByRole("button", { name: "返回作品列表" })).toBeVisible();
+    const b07Cover = await panel.locator(".mp-work-cover").boundingBox();
+    const b07Title = await panel.locator(".mp-work-heading h1").boundingBox();
+    expect(b07Cover).not.toBeNull();
+    expect(b07Title).not.toBeNull();
+    const b07ViewportHeight = width === 980 ? 720 : 900;
+    if (width === 1440) {
+      const reels = panel.locator(".mp-work-reel");
+      await expect(reels).toHaveCount(3);
+      const thirdReel = await reels.nth(2).boundingBox();
+      for (const box of [b07Cover!, b07Title!, thirdReel!]) expect(box!.y + box!.height).toBeLessThanOrEqual(b07ViewportHeight);
+      // the right column aligns to the cover top
+      expect(Math.abs(b07Title!.y - b07Cover!.y)).toBeLessThanOrEqual(24);
+    } else {
+      expect(b07Title!.x).toBeGreaterThanOrEqual(b07Cover!.x + b07Cover!.width - 1);
+      expect(b07Cover!.y).toBeLessThanOrEqual(b07ViewportHeight);
+    }
+    await panel.getByRole("button", { name: "返回作品列表" }).click();
+    await page.waitForTimeout(350);
+
     await firstCard.locator(".mp-work-poster-title").dblclick();
     const backToWall = panel.getByRole("button", { name: "返回作品列表" });
     await expect(backToWall).toBeVisible();
     await backToWall.click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-    if (width <= 1024) await page.getByRole("button", { name: /显示合集树/ }).click();
+    if (width <= 1024) await page.getByRole("button", { name: /显示片单树/ }).click();
     await expect(page.getByRole("tree", { name: "片单树" })).toBeVisible();
     await expect(page.getByRole("treeitem", { name: "预览片单" })).toBeVisible();
     await page.getByRole("treeitem", { name: "预览片单" }).getByRole("button", { name: "预览片单", exact: true }).click();

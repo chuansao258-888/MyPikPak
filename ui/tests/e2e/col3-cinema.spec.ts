@@ -17,7 +17,7 @@ async function start(page: Page, width: number, params = "") {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-  await expect(heading(page, "我的影库")).toBeVisible();
+  await expect(heading(page, "片单")).toBeVisible();
   await expect(shelf(page)).toBeVisible();
 }
 
@@ -29,8 +29,22 @@ async function wall(page: Page) {
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 }
 
+// LIB-B04: the hosted 片单 wall viewport is shorter than the old standalone
+// page, so virtualized rows beyond the first window need a scroll to mount.
+async function posterTitle(page: Page, title: string) {
+  const poster = page.locator(".mp-work-poster-title").getByText(title, { exact: true });
+  await expect.poll(async () => {
+    if (await poster.count()) return true;
+    await stage(page).evaluate((element) => {
+      element.scrollTop += Math.max(240, element.clientHeight - 160);
+    });
+    return false;
+  }, { timeout: 10_000, intervals: [120] }).toBe(true);
+  return poster;
+}
+
 async function openPoster(page: Page, title = film) {
-  await page.locator(".mp-work-poster-title").getByText(title, { exact: true }).dblclick();
+  await (await posterTitle(page, title)).dblclick();
   await expect(heading(page, title)).toBeVisible();
 }
 
@@ -78,7 +92,7 @@ for (const width of [1440, 980]) {
     const fanFrame = await card.locator(".mp-cinema-fan-frame").nth(1).boundingBox();
     expect(Math.abs(fanFrame!.width - fanFrame!.height * 16 / 9)).toBeLessThanOrEqual(1);
     if (width === 1440) {
-      await expect(page.getByRole("tree", { name: "合集树" })).toBeVisible();
+      await expect(page.getByRole("tree", { name: "片单树" })).toBeVisible();
       const placeholder = await stage(page).locator(".mp-cinema-fan-placeholder").first().evaluate((element) => getComputedStyle(element).backgroundColor);
       expect(placeholder).not.toBe("rgb(255, 255, 255)");
     }
@@ -170,7 +184,7 @@ test("col_3a_route_keyed_by_collection", async ({ page }) => {
   await start(page, 1440);
   await wall(page);
   await openPlain(page);
-  const tree = page.getByRole("tree", { name: "合集树" });
+  const tree = page.getByRole("tree", { name: "片单树" });
   await tree.getByRole("button", { name: "演员", exact: true }).click();
   await expect(heading(page, "演员")).toBeVisible();
   await tree.getByRole("button", { name: collection, exact: true }).click();
@@ -187,10 +201,10 @@ test("col_3a_back_pops_trail_then_collection", async ({ page }) => {
   await back(page).click();
   await expect(heading(page, collection)).toBeVisible();
   await page.keyboard.press("Alt+ArrowLeft");
-  await expect(heading(page, "我的影库")).toBeVisible();
+  await expect(heading(page, "片单")).toBeVisible();
   await wall(page);
   await page.goBack({ timeout: 8000 });
-  await expect(heading(page, "我的影库")).toBeVisible();
+  await expect(heading(page, "片单")).toBeVisible();
 });
 
 test("col_3a_trashed_or_moved_trail_truncates", async ({ page }) => {
@@ -218,7 +232,7 @@ test("col_3a_renamed_trail_updates", async ({ page }) => {
 test("col_3a_route_change_clears_selection_focuses_title", async ({ page }) => {
   await start(page, 1440);
   await wall(page);
-  const poster = page.locator(".mp-work-poster-title").getByText(film, { exact: true });
+  const poster = await posterTitle(page, film);
   await poster.click();
   await expect(poster.locator("xpath=ancestor::article")).toHaveAttribute("aria-selected", "true");
   await openPoster(page);
@@ -275,7 +289,7 @@ test("col_3e_revisit_wall_zero_thumbnail_requests", async ({ page }) => {
   const before = await page.evaluate(() => window.previewDriveTest!.thumbnailCalls.length);
   expect(before).toBeGreaterThan(0);
   await back(page).click();
-  await expect(heading(page, "我的影库")).toBeVisible();
+  await expect(heading(page, "片单")).toBeVisible();
   await wallFromShelf(page);
   await expect(firstPoster.locator("img")).toBeVisible();
   await page.waitForFunction(() => document.querySelectorAll(".mp-work-poster img").length >= 8, undefined, { timeout: 5000 });

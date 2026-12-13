@@ -296,29 +296,159 @@ fn lib_b02_building_generation_not_used() {
 
 #[test]
 fn lib_b02_patch_recomputes_only_affected_chain() {
-    let (_dir, store, _) = fixture(true);
-    import(&store, &["root-a", "root-b"]);
-    store
-        .apply_active_patches(search::A, &[IndexPatch::Delete("video-a".into())], None)
-        .unwrap();
-    let result = LibraryStore::sync_parents(&store, search::A, &["root-a".into()]).unwrap();
-    assert_eq!(result.0, 0);
-    let all = LibraryStore::works_page(
-        &store,
-        search::A,
-        &FacetFilter::default(),
-        WorkSort::Added,
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("mypikpak.sqlite3");
+    let store = SqliteTransferStore::open(&db).unwrap();
+    let g = store.begin_generation(search::A, 1).unwrap();
+    let mut entries = vec![row(
+        "root-a",
         None,
-        10,
-    )
-    .unwrap();
-    assert_eq!(
-        all.0
-            .iter()
-            .map(|w| w.folder_id.as_str())
-            .collect::<Vec<_>>(),
-        ["work-b"]
-    );
+        EntryKind::Folder,
+        EntryCategory::Folder,
+        "Root A",
+    )];
+    for i in 0..2_000 {
+        entries.push(row(
+            &format!("work-{i:04}"),
+            Some("root-a"),
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            &format!("ABP-{i:04}"),
+        ));
+        entries.push(row(
+            &format!("video-{i:04}"),
+            Some(&format!("work-{i:04}")),
+            EntryKind::File,
+            EntryCategory::Video,
+            "v.mp4",
+        ));
+    }
+    store.insert_batch(search::A, g, &entries).unwrap();
+    store
+        .activate_generation(
+            search::A,
+            g,
+            search::coverage(true),
+            1,
+            entries.len() as u64,
+            2,
+        )
+        .unwrap();
+    {
+        let c = Connection::open(&db).unwrap();
+        c.execute("INSERT INTO search_folder_coverage(account_scope,generation,parent_id,complete,last_reconciled_at) VALUES(?1,?2,'root-a',1,1)", params![search::A, g]).unwrap();
+        for i in 0..2_000 {
+            c.execute("INSERT INTO search_folder_coverage(account_scope,generation,parent_id,complete,last_reconciled_at) VALUES(?1,?2,?3,1,1)", params![search::A, g, format!("work-{i:04}")]).unwrap();
+        }
+    }
+    import(&store, &["root-a"]);
+    {
+        let c = Connection::open(&db).unwrap();
+        let stored: i64 = c
+            .query_row(
+                "SELECT count(*) FROM library_works WHERE visible=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, 2_000);
+        c.execute("UPDATE library_works SET updated_at=5", [])
+            .unwrap();
+    }
+    store
+        .apply_active_patches(search::A, &[IndexPatch::Delete("video-0000".into())], None)
+        .unwrap();
+    let stats = LibraryStore::sync_parents(&store, search::A, &["root-a".into()]).unwrap();
+    assert_eq!(stats.discovered, 1_999);
+    assert_eq!(stats.added, 0);
+    assert_eq!(stats.rows_written, 1);
+    {
+        let c = Connection::open(&db).unwrap();
+        let touched: i64 = c
+            .query_row(
+                "SELECT count(*) FROM library_works WHERE updated_at<>5",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(touched, 1);
+        let state: String = c
+            .query_row(
+                "SELECT state FROM library_works WHERE folder_id='work-0000'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(state, "outside");
+    }
+    // A follow-up full sync sees nothing new to write: only changed rows.
+    let stats = LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(stats.discovered, 1_999);
+    assert_eq!(stats.rows_written, 0);
+}
+
+#[test]
+fn lib_b02_missing_requires_complete_last_parent() {
+    let decide = |parent_coverage: Option<bool>, keep_parent: bool| -> String {
+        let (dir, store, g) = fixture(false);
+        import(&store, &["root-a"]);
+        {
+            let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
+            c.execute(
+                "UPDATE library_works SET state='scraped',scraped_at=9 WHERE folder_id='work-a'",
+                [],
+            )
+            .unwrap();
+        }
+        let next = store.begin_generation(search::A, 2).unwrap();
+        let mut next_entries = vec![row(
+            "other",
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "Other",
+        )];
+        if keep_parent {
+            next_entries.push(row(
+                "root-a",
+                None,
+                EntryKind::Folder,
+                EntryCategory::Folder,
+                "Root A",
+            ));
+        }
+        store.insert_batch(search::A, next, &next_entries).unwrap();
+        store
+            .activate_generation(
+                search::A,
+                next,
+                search::coverage(true),
+                1,
+                next_entries.len() as u64,
+                2,
+            )
+            .unwrap();
+        if let Some(complete) = parent_coverage
+            && keep_parent
+        {
+            set_coverage(&dir, next, "root-a", complete);
+        }
+        let _ = g;
+        LibraryStore::sync_now(&store, search::A).unwrap();
+        let c = Connection::open(dir.path().join("mypikpak.sqlite3")).unwrap();
+        c.query_row(
+            "SELECT state FROM library_works WHERE folder_id='work-a'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    // Last parent present and completely covered → missing.
+    assert_eq!(decide(Some(true), true), "missing");
+    // Last parent present but incompletely covered → state unchanged.
+    assert_eq!(decide(Some(false), true), "scraped");
+    // Last parent absent from the active generation → state unchanged.
+    assert_eq!(decide(None, false), "scraped");
 }
 
 #[test]

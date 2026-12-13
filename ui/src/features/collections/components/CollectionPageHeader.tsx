@@ -46,7 +46,7 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
   return <header className="mp-cinema-header">
     <div className="mp-work-route-bar">
       {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}
-      {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label="显示合集树（Ctrl+Shift+B）" aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />显示合集树</button>}
+      {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label={`${hostedInLibrary ? "显示片单树" : "显示合集树"}（Ctrl+Shift+B）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{hostedInLibrary ? "显示片单树" : "显示合集树"}</button>}
       <nav className="mp-collection-breadcrumb" aria-label="合集路径">
         <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{hostedInLibrary ? "全部片单" : "全部合集"}</button>
         {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}

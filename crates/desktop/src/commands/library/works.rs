@@ -86,7 +86,7 @@ pub async fn library_sync_now<R: Runtime>(
     let svc = service(&window, &state, &input.expected_session_id)?;
     tokio::task::spawn_blocking(move || {
         svc.sync_now(&input.expected_session_id)
-            .map(|(discovered, added)| (discovered as u32, added as u32))
+            .map(|stats| (stats.discovered as u32, stats.added as u32))
     })
     .await
     .map_err(|_| IpcError::from(DomainError::StorageFailed))?
