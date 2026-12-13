@@ -3,6 +3,7 @@ import { zhCN } from "../../locales/zh-CN";
 
 const EMPTY_FILTER = {
   actorIds: [] as number[],
+  directorIds: [] as number[],
   tagIds: [] as number[],
   seriesId: null,
   studioId: null,

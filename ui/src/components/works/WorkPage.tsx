@@ -12,6 +12,7 @@ import { driveEntryToListItem } from "./driveEntryToListItem";
 
 interface Props {
   extraActions?: ReactNode;
+  metadataSection?: ReactNode;
   folder: DriveEntry;
   detail: WorkDetail | null;
   summary?: WorkSummary;
@@ -34,7 +35,7 @@ interface Props {
   onCoverError?: () => void;
 }
 
-export function WorkPage({ extraActions, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
+export function WorkPage({ extraActions, metadataSection, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
   const pageRef = useRef<HTMLDivElement>(null);
   useWorkThumbnails(pageRef, detail, onVisibleThumbnails);
   const [othersOpen, setOthersOpen] = useState(false);
@@ -75,6 +76,7 @@ export function WorkPage({ extraActions, folder, detail, summary, thumbnails, on
             {subtitles > 0 && <span>{subtitles} 个字幕</span>}
             {stills.length > 0 && <span>{stills.length} 张剧照</span>}
           </div>
+          {metadataSection}
           {memberships.length > 0 && <div className="mp-work-also">也在
             {memberships.map(({ id, label }) => <button key={id} type="button" onClick={() => onAlsoIn(id)}>{label}</button>)}
           </div>}

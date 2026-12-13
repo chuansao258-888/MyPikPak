@@ -53,7 +53,9 @@ for (const width of [1440, 980]) {
     await button("返回作品列表").click();
     await page.getByRole("button", { name: /^未刮削/ }).click();
     const wall = page.locator(".mp-work-poster-wall");
-    await wall.locator(".mp-work-poster-title").first().dblclick();
+    const unscripted = wall.locator(".mp-work-poster-card").first();
+    await unscripted.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await unscripted.locator("button.mp-work-poster").dblclick();
     await button("手动填番号").click();
     await page.getByRole("textbox", { name: "手动填番号" }).fill("ABP-888");
     await button("保存").click();

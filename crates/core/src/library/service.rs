@@ -2,7 +2,10 @@ use super::LibraryStore;
 use crate::session::SessionService;
 use mypikpak_domain::{
     error::DomainError,
-    library::{FacetFilter, FacetValue, LibraryRoot, LibraryWork, WorkSort},
+    library::{
+        EntityPage, EntitySort, FacetFilter, FacetValue, LibraryRoot, LibraryWork, WorkDetail,
+        WorkSort,
+    },
 };
 use std::sync::Arc;
 
@@ -118,6 +121,46 @@ impl LibraryService {
         self.refence(expected, epoch, &account)?;
         Ok(result)
     }
+    pub fn entities_page(
+        &self,
+        expected: &str,
+        kind: &str,
+        sort: &str,
+        cursor: Option<&str>,
+        limit: u32,
+    ) -> Result<EntityPage, DomainError> {
+        if !matches!(
+            kind,
+            "actor" | "series" | "studio" | "label" | "director" | "tag"
+        ) || !matches!(sort, "count" | "name")
+            || limit == 0
+            || limit > 500
+        {
+            return Err(DomainError::InvalidInput);
+        }
+        let sort = if sort == "name" {
+            EntitySort::Name
+        } else {
+            EntitySort::Count
+        };
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self
+            .store
+            .entities_page(&account, kind, sort, cursor, limit)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+
+    pub fn work_detail(&self, expected: &str, folder_id: &str) -> Result<WorkDetail, DomainError> {
+        if folder_id.trim().is_empty() {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.work_detail(&account, folder_id)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+
     pub fn set_manual_code(
         &self,
         expected: &str,

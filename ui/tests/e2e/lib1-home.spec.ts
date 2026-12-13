@@ -36,7 +36,7 @@ for (const width of [1440, 980]) {
     await expect(page.locator(".mp-work-poster-card img").first()).toBeVisible();
     const segments = page.locator(".mp-library-header-tools .mp-segmented");
     const [segmentBox, contentBox] = await Promise.all([segments.boundingBox(), panel.boundingBox()]);
-    expect(segmentBox!.width).toBeLessThan(contentBox!.width / 2);
+    expect(segmentBox!.width).toBeLessThan(contentBox!.width - 80);
     expect(await page.locator(".mp-library-facets .mp-library-sort-pill").boundingBox()).toBeTruthy();
 
     await page.getByRole("button", { name: "导入…", exact: true }).click();

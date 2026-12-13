@@ -1,7 +1,7 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
-import type { LibraryPort, LibraryWork } from "../domain/library";
+import type { LibraryEntityKind, LibraryPort, LibraryWork } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -46,6 +46,12 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
         works: page.works.map((work) => ({ ...work, state: parseState(work.state) })),
       })),
     facets: (input) => callIpc(() => commands.libraryFacets(input)),
+    entitiesPage: (input) => callIpc(() => commands.libraryEntitiesPage({ ...input, cursor: input.cursor ?? null, limit: input.limit ?? 200 }))
+      .then((page) => ({ ...page, items: page.items.map((item) => ({ ...item, kind: item.kind as LibraryEntityKind })) })),
+    workDetail: (input) => callIpc(() => commands.libraryWorkDetail(input)).then((detail) => ({ ...detail, state: parseState(detail.state) })),
+    tagsEdit: (input) => callIpc(() => commands.libraryTagsEdit(input)),
+    tagRename: (input) => callIpc(() => commands.libraryTagRename(input)),
+    tagDelete: (input) => callIpc(() => commands.libraryTagDelete(input)),
     syncNow: (input) => callIpc(() => commands.librarySyncNow(input)),
     setManualCode: (input) => callIpc(() => commands.librarySetManualCode(input)).then(() => undefined),
   };

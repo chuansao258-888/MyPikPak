@@ -53,6 +53,7 @@ pub enum WorkSort {
 pub struct FacetFilter {
     pub actor_ids: Vec<i64>,
     pub tag_ids: Vec<i64>,
+    pub director_ids: Vec<i64>,
     pub series_id: Option<i64>,
     pub studio_id: Option<i64>,
     pub label_id: Option<i64>,

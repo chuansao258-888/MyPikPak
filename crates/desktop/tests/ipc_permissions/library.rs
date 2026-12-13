@@ -43,6 +43,26 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 "library_facets",
                 json!({"expectedSessionId":"stale","filter":{"actorIds":[],"tagIds":[],"seriesId":null,"studioId":null,"labelId":null,"state":null},"kind":"actor","query":null,"limit":20}),
             ),
+            (
+                "library_entities_page",
+                json!({"expectedSessionId":"stale","kind":"actor","sort":"count","cursor":null,"limit":20}),
+            ),
+            (
+                "library_work_detail",
+                json!({"expectedSessionId":"stale","folderId":"work"}),
+            ),
+            (
+                "library_tags_edit",
+                json!({"expectedSessionId":"stale","requestId":"r","folderIds":["work"],"add":["tag"],"remove":[]}),
+            ),
+            (
+                "library_tag_rename",
+                json!({"expectedSessionId":"stale","entityId":1,"name":"tag","confirmMerge":false}),
+            ),
+            (
+                "library_tag_delete",
+                json!({"expectedSessionId":"stale","entityId":1}),
+            ),
             ("library_sync_now", json!({"expectedSessionId":"stale"})),
             (
                 "library_set_manual_code",

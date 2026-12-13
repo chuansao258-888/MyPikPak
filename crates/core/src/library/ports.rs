@@ -1,6 +1,9 @@
 use mypikpak_domain::{
     error::DomainError,
-    library::{FacetFilter, FacetValue, LibraryRoot, LibraryWork, WorkSort},
+    library::{
+        EntityPage, EntitySort, FacetFilter, FacetValue, LibraryRoot, LibraryWork, TagDeleteResult,
+        TagEditResult, TagRenameResult, WorkDetail, WorkSort,
+    },
 };
 
 /// Outcome of one LIB-B02 sync pass. `rows_written` counts the storage rows
@@ -43,6 +46,37 @@ pub trait LibraryStore: Send + Sync {
         query: Option<&str>,
         limit: u32,
     ) -> Result<Vec<FacetValue>, DomainError>;
+    fn entities_page(
+        &self,
+        account: &str,
+        kind: &str,
+        sort: EntitySort,
+        after: Option<&str>,
+        limit: u32,
+    ) -> Result<EntityPage, DomainError>;
+    fn work_detail(&self, account: &str, folder_id: &str) -> Result<WorkDetail, DomainError>;
+    fn tags_edit(
+        &self,
+        account: &str,
+        folder_ids: &[String],
+        add: &[String],
+        remove: &[i64],
+        now_ms: i64,
+    ) -> Result<TagEditResult, DomainError>;
+    fn tag_rename(
+        &self,
+        account: &str,
+        entity_id: i64,
+        name: &str,
+        confirm_merge: bool,
+        now_ms: i64,
+    ) -> Result<TagRenameResult, DomainError>;
+    fn tag_delete(
+        &self,
+        account: &str,
+        entity_id: i64,
+        now_ms: i64,
+    ) -> Result<TagDeleteResult, DomainError>;
     fn set_manual_code(
         &self,
         account: &str,

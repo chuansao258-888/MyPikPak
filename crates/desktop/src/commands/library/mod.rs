@@ -1,9 +1,14 @@
+pub mod entities;
 pub mod roots;
 pub mod scrape;
 pub mod works;
 use crate::{
     ipc::{access, error::IpcError},
     wiring::AppState,
+};
+pub use entities::{
+    library_entities_page, library_tag_delete, library_tag_rename, library_tags_edit,
+    library_work_detail,
 };
 use mypikpak_core::library::LibraryService;
 use mypikpak_domain::error::DomainError;

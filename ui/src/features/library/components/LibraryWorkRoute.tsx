@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "../../../components";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
@@ -11,6 +11,8 @@ import { zhCN } from "../../../locales/zh-CN";
 interface Props {
   job: ScrapeJob;
   saveCode: (code: string | null) => Promise<void>;
+  metadataSection?: ReactNode;
+  middleLabel: string;
   work: LibraryWork;
   folder: DriveEntry;
   detail: WorkDetail | null;
@@ -28,6 +30,8 @@ export function LibraryWorkRoute({
   work,
   job,
   saveCode,
+  metadataSection,
+  middleLabel,
   folder,
   detail,
   summary,
@@ -57,7 +61,7 @@ export function LibraryWorkRoute({
           <span aria-hidden="true"> / </span>
           <span>
             <button type="button" onClick={onBack}>
-              作品
+              {middleLabel}
             </button>
           </span>
           <span aria-hidden="true"> / </span>
@@ -81,7 +85,6 @@ export function LibraryWorkRoute({
             <Button size="sm" type="submit" variant="primary">{text.save}</Button>
             <Button size="sm" onClick={() => setEditing(false)}>{text.cancel}</Button>
           </form> : <div className="mp-library-code">
-            <span>{work.manualCode ?? work.code}</span>
             <Button size="sm" disabled={saving || job.busy || job.open} onClick={() => void job.startPreview([work])}>
               {work.state === "scraped" || work.state === "nfo" ? text.again : text.start}
             </Button>
@@ -91,6 +94,7 @@ export function LibraryWorkRoute({
             }}>{text.manual}</Button>
           </div>}
         </>}
+        metadataSection={metadataSection}
         folder={folder}
         detail={detail}
         summary={summary}

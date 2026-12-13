@@ -9,7 +9,12 @@ All commands are restricted to the `workspace` window and require `expectedSessi
 | `library_root_remove` | `expectedSessionId`, `rootId` | `null` | Removes only the local library root; it does not write to PikPak. |
 | `library_roots_contains` | `expectedSessionId`, `entryIds` | `string[]` | At most 500 IDs; returns imported root IDs. |
 | `library_works_page` | `expectedSessionId`, `filter`, `sort`, optional `cursor`, `limit` | `{ works, nextCursor, total }` | Page limit 1–96; local index only. |
-| `library_facets` | `expectedSessionId`, `filter`, `kind`, optional `query`, `limit` | `LibraryFacetValueDto[]` | Limit 1–200; entity dimensions are present for later phases. |
+| `library_facets` | `expectedSessionId`, `filter`, `kind`, optional `query`, `limit` | `LibraryFacetValueDto[]` | Limit 1–200; entity dimensions reflect visible works under the other filters. |
+| `library_entities_page` | `expectedSessionId`, `kind`, `sort`, optional `cursor`, optional `limit` | `{ items, nextCursor, total }` | `kind` is actor/series/studio/label/director/tag; `sort` is `count` or `name`; limit 1–500 (default 200). Zero-work entities are hidden. Series/studio/label items carry up to 3 recent folder IDs. |
+| `library_work_detail` | `expectedSessionId`, `folderId` | `LibraryWorkDetailDto` | Metadata plus actors, directors, tags (insertion order), series, studio and label. No CDN URLs. |
+| `library_tags_edit` | `expectedSessionId`, `requestId`, `folderIds`, `add`, `remove` | `{ tags, opIds }` | 1–500 folders; one write transaction; reuses tags by NFKC-folded name; records tombstones on removal and clears them on add; schedules one coalesced `movie.nfo` rewrite per affected work. |
+| `library_tag_rename` | `expectedSessionId`, `entityId`, `name`, `confirmMerge` | `{ mergeRequired, affectedWorks, opIds }` | Renaming to an existing folded name returns `mergeRequired` with the target name and work count unless `confirmMerge`; a confirmed merge moves all associations and deletes the source tag. |
+| `library_tag_delete` | `expectedSessionId`, `entityId` | `{ affectedWorks, opIds }` | Removes the tag from every work, records tombstones and schedules NFO rewrites. |
 | `library_sync_now` | `expectedSessionId` | `[discovered, added]` | Recomputes from the active local search generation. |
 | `library_set_manual_code` | `expectedSessionId`, `folderId`, nullable `code` | `null` | Stores a local override. |
 | `library_scrape_preview` | `expectedSessionId`, `requestId`, `folderIds` | `{ jobId }` | 1–500 folders, one active preview per session. Repeating the active request returns the same job. |

@@ -11,8 +11,10 @@ fn db(_: rusqlite::Error) -> DomainError {
     DomainError::StorageFailed
 }
 mod discover;
+mod entity_pages;
 mod facets;
 mod roots;
+mod tags;
 mod works;
 
 use mypikpak_core::library::LibraryStore;
@@ -77,6 +79,53 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<Vec<mypikpak_domain::library::FacetValue>, mypikpak_domain::error::DomainError>
     {
         facets::facets(self, account, filter, kind, query, limit)
+    }
+    fn entities_page(
+        &self,
+        account: &str,
+        kind: &str,
+        sort: mypikpak_domain::library::EntitySort,
+        after: Option<&str>,
+        limit: u32,
+    ) -> Result<mypikpak_domain::library::EntityPage, mypikpak_domain::error::DomainError> {
+        entity_pages::entities_page(self, account, kind, sort, after, limit)
+    }
+    fn work_detail(
+        &self,
+        account: &str,
+        folder_id: &str,
+    ) -> Result<mypikpak_domain::library::WorkDetail, mypikpak_domain::error::DomainError> {
+        entity_pages::work_detail(self, account, folder_id)
+    }
+    fn tags_edit(
+        &self,
+        account: &str,
+        folder_ids: &[String],
+        add: &[String],
+        remove: &[i64],
+        now_ms: i64,
+    ) -> Result<mypikpak_domain::library::TagEditResult, mypikpak_domain::error::DomainError> {
+        tags::tags_edit(self, account, folder_ids, add, remove, now_ms)
+    }
+    fn tag_rename(
+        &self,
+        account: &str,
+        entity_id: i64,
+        name: &str,
+        confirm_merge: bool,
+        now_ms: i64,
+    ) -> Result<mypikpak_domain::library::TagRenameResult, mypikpak_domain::error::DomainError>
+    {
+        tags::tag_rename(self, account, entity_id, name, confirm_merge, now_ms)
+    }
+    fn tag_delete(
+        &self,
+        account: &str,
+        entity_id: i64,
+        now_ms: i64,
+    ) -> Result<mypikpak_domain::library::TagDeleteResult, mypikpak_domain::error::DomainError>
+    {
+        tags::tag_delete(self, account, entity_id, now_ms)
     }
     fn set_manual_code(
         &self,

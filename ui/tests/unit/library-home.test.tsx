@@ -12,7 +12,7 @@ import { FacetBar } from "../../src/features/library/components/FacetBar";
 import type { LibraryFacetFilter, LibraryWork } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";
 
-const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], seriesId: null, studioId: null, labelId: null, state: null };
+const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null };
 const work = (id: string, state: LibraryWork["state"] = "scraped"): LibraryWork => ({ folderId: id, rootId: "root", state, visible: true, code: `ABP-${id}`, manualCode: null, title: `Title ${id}`, releaseDate: null, discoveredAtMs: 1 });
 const entry: DriveEntry = { id: "one", name: "ABP-123 作品", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 
@@ -98,7 +98,7 @@ describe("LIB-1a library surfaces", () => {
     expect(result.current.summaries["folder-a"]?.cover?.entryId).toBe("cover-a");
   });
   it("lib_b04_sort_pill_is_compact_and_chips_are_inline", () => {
-    const view = render(<FacetBar filter={filter} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} />);
+    const view = render(<FacetBar filter={filter} facets={{}} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} />);
     expect(view.container.querySelector(".mp-library-sort-pill")?.textContent?.trim()).toBe("最近加入 ▾");
     const chipText = view.container.querySelector(".mp-library-state-chips")?.textContent ?? "";
     expect(chipText).toContain("全部 40"); expect(chipText).toContain("未刮削 12"); expect(chipText).toContain("失败 0");

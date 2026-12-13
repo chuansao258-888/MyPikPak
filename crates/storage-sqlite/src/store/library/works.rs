@@ -32,7 +32,7 @@ const REFRESH_PARENT_SQL: &str = "UPDATE library_works SET last_parent_id=?3,upd
 
 const EXISTING_WORKS_SQL: &str = "SELECT folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL) FROM library_works WHERE account_scope=?1";
 
-fn parse_state(value: &str) -> Result<WorkState, DomainError> {
+pub(super) fn parse_state(value: &str) -> Result<WorkState, DomainError> {
     Ok(match value {
         "unscraped" => WorkState::Unscraped,
         "no_code" => WorkState::NoCode,
@@ -169,6 +169,9 @@ pub(super) fn filtered_where(
     }
     if omit_kind != Some("tag") {
         add_dimension(&mut sql, &mut values, "tag", &filter.tag_ids);
+    }
+    if omit_kind != Some("director") {
+        add_dimension(&mut sql, &mut values, "director", &filter.director_ids);
     }
     if omit_kind != Some("label")
         && let Some(id) = filter.label_id

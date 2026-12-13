@@ -98,6 +98,10 @@ pub struct WriteOpPayload {
     pub overwrite_cover: bool,
     pub files: Vec<WriteFile>,
     pub prepared: bool,
+    /// LIB-B20: a tag edit rewrites only `movie.nfo`; commit must keep the
+    /// current work state and entity links.
+    #[serde(default)]
+    pub nfo_only: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Type)]

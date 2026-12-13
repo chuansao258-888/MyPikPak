@@ -1,4 +1,7 @@
-use mypikpak_domain::library::{FacetFilter, FacetValue, LibraryRoot, LibraryWork};
+use mypikpak_domain::library::{
+    EntityPage, EntityRef, FacetFilter, FacetValue, LibraryRoot, LibraryWork, TagCount,
+    TagDeleteResult, TagEditResult, TagRenameResult, WorkDetail,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use specta_typescript::Number;
@@ -42,6 +45,9 @@ pub struct LibraryFacetFilterDto {
     pub actor_ids: Vec<i64>,
     #[specta(type=Vec<Number>)]
     pub tag_ids: Vec<i64>,
+    #[serde(default)]
+    #[specta(type=Vec<Number>)]
+    pub director_ids: Vec<i64>,
     #[specta(type=Option<Number>)]
     pub series_id: Option<i64>,
     #[specta(type=Option<Number>)]
@@ -55,6 +61,7 @@ impl From<LibraryFacetFilterDto> for FacetFilter {
         Self {
             actor_ids: v.actor_ids,
             tag_ids: v.tag_ids,
+            director_ids: v.director_ids,
             series_id: v.series_id,
             studio_id: v.studio_id,
             label_id: v.label_id,
@@ -146,6 +153,263 @@ pub struct LibraryWorksPageDto {
     #[specta(type=Number)]
     pub total: u64,
 }
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryEntitiesPageInput {
+    pub expected_session_id: String,
+    pub kind: String,
+    pub sort: String,
+    pub cursor: Option<String>,
+    #[specta(type=Option<Number>)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryWorkDetailInput {
+    pub expected_session_id: String,
+    pub folder_id: String,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryTagsEditInput {
+    pub expected_session_id: String,
+    pub request_id: String,
+    pub folder_ids: Vec<String>,
+    pub add: Vec<String>,
+    #[specta(type=Vec<Number>)]
+    pub remove: Vec<i64>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryTagRenameInput {
+    pub expected_session_id: String,
+    #[specta(type=Number)]
+    pub entity_id: i64,
+    pub name: String,
+    pub confirm_merge: bool,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryTagDeleteInput {
+    pub expected_session_id: String,
+    #[specta(type=Number)]
+    pub entity_id: i64,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryEntityDto {
+    #[specta(type=Number)]
+    pub entity_id: i64,
+    pub kind: String,
+    pub name: String,
+    #[specta(type=Number)]
+    pub count: u64,
+    pub avatar_entry_id: Option<String>,
+    pub recent_folder_ids: Vec<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryEntitiesPageDto {
+    pub items: Vec<LibraryEntityDto>,
+    pub next_cursor: Option<String>,
+    #[specta(type=Number)]
+    pub total: u64,
+}
+
+impl From<EntityPage> for LibraryEntitiesPageDto {
+    fn from(page: EntityPage) -> Self {
+        Self {
+            items: page
+                .items
+                .into_iter()
+                .map(|item| LibraryEntityDto {
+                    entity_id: item.entity_id,
+                    kind: format!("{:?}", item.kind).to_ascii_lowercase(),
+                    name: item.name,
+                    count: item.count,
+                    avatar_entry_id: item.avatar_entry_id,
+                    recent_folder_ids: item.recent_folder_ids,
+                })
+                .collect(),
+            next_cursor: page.next_cursor,
+            total: page.total,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryEntityRefDto {
+    #[specta(type=Number)]
+    pub entity_id: i64,
+    pub name: String,
+    pub avatar_entry_id: Option<String>,
+}
+
+impl From<EntityRef> for LibraryEntityRefDto {
+    fn from(value: EntityRef) -> Self {
+        Self {
+            entity_id: value.entity_id,
+            name: value.name,
+            avatar_entry_id: value.avatar_entry_id,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryWorkDetailDto {
+    pub folder_id: String,
+    pub code: Option<String>,
+    pub manual_code: Option<String>,
+    pub title: Option<String>,
+    pub original_title: Option<String>,
+    pub release_date: Option<String>,
+    #[specta(type=Option<Number>)]
+    pub runtime_min: Option<u32>,
+    pub rating: Option<f64>,
+    pub plot: Option<String>,
+    pub source: Option<String>,
+    pub state: String,
+    pub actors: Vec<LibraryEntityRefDto>,
+    pub directors: Vec<LibraryEntityRefDto>,
+    pub tags: Vec<LibraryEntityRefDto>,
+    pub series: Option<LibraryEntityRefDto>,
+    pub studio: Option<LibraryEntityRefDto>,
+    pub label: Option<LibraryEntityRefDto>,
+}
+
+impl From<WorkDetail> for LibraryWorkDetailDto {
+    fn from(value: WorkDetail) -> Self {
+        Self {
+            folder_id: value.folder_id,
+            code: value.code,
+            manual_code: value.manual_code,
+            title: value.title,
+            original_title: value.original_title,
+            release_date: value.release_date,
+            runtime_min: value.runtime_min,
+            rating: value.rating,
+            plot: value.plot,
+            source: value.source,
+            state: format!("{:?}", value.state).to_ascii_lowercase(),
+            actors: value.actors.into_iter().map(Into::into).collect(),
+            directors: value.directors.into_iter().map(Into::into).collect(),
+            tags: value.tags.into_iter().map(Into::into).collect(),
+            series: value.series.map(Into::into),
+            studio: value.studio.map(Into::into),
+            label: value.label.map(Into::into),
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryTagCountDto {
+    #[specta(type=Number)]
+    pub entity_id: i64,
+    pub name: String,
+    #[specta(type=Number)]
+    pub work_count: u64,
+}
+
+impl From<TagCount> for LibraryTagCountDto {
+    fn from(value: TagCount) -> Self {
+        Self {
+            entity_id: value.entity_id,
+            name: value.name,
+            work_count: value.work_count,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryTagsEditDto {
+    pub tags: Vec<LibraryTagCountDto>,
+    pub op_ids: Vec<String>,
+}
+
+impl From<TagEditResult> for LibraryTagsEditDto {
+    fn from(value: TagEditResult) -> Self {
+        Self {
+            tags: value.tags.into_iter().map(Into::into).collect(),
+            op_ids: value.op_ids,
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryTagMergeDto {
+    #[specta(type=Number)]
+    pub target_entity_id: i64,
+    pub target_name: String,
+    #[specta(type=Number)]
+    pub target_work_count: u64,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryTagRenameDto {
+    pub merge_required: Option<LibraryTagMergeDto>,
+    #[specta(type=Number)]
+    pub affected_works: u64,
+    pub op_ids: Vec<String>,
+}
+
+impl From<TagRenameResult> for LibraryTagRenameDto {
+    fn from(value: TagRenameResult) -> Self {
+        match value {
+            TagRenameResult::MergeRequired(merge) => Self {
+                merge_required: Some(LibraryTagMergeDto {
+                    target_entity_id: merge.target_entity_id,
+                    target_name: merge.target_name,
+                    target_work_count: merge.target_work_count,
+                }),
+                affected_works: 0,
+                op_ids: vec![],
+            },
+            TagRenameResult::Renamed {
+                affected_works,
+                op_ids,
+            }
+            | TagRenameResult::Merged {
+                affected_works,
+                op_ids,
+                ..
+            } => Self {
+                merge_required: None,
+                affected_works,
+                op_ids,
+            },
+        }
+    }
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryTagDeleteDto {
+    #[specta(type=Number)]
+    pub affected_works: u64,
+    pub op_ids: Vec<String>,
+}
+
+impl From<TagDeleteResult> for LibraryTagDeleteDto {
+    fn from(value: TagDeleteResult) -> Self {
+        Self {
+            affected_works: value.affected_works,
+            op_ids: value.op_ids,
+        }
+    }
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryFacetValueDto {

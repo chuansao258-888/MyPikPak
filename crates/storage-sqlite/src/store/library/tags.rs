@@ -1,0 +1,390 @@
+use super::{SqliteTransferStore, db, metadata, write_ops};
+use mypikpak_core::library::fold_facet_query as fold;
+use mypikpak_domain::{
+    error::DomainError,
+    library::{
+        CoverSource, ScrapeCandidate, ScrapeSourceKind, TagCount, TagDeleteResult, TagEditResult,
+        TagMergeRequired, TagRenameResult, WriteOp, WriteOpPayload, WriteOpStep,
+    },
+};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
+use std::{
+    collections::BTreeSet,
+    hash::{DefaultHasher, Hash, Hasher},
+};
+
+const TAG_BY_FOLD_SQL: &str = "SELECT entity_id,name FROM library_entities WHERE account_scope=?1 AND kind='tag' AND folded_name=?2";
+const TAG_BY_ID_SQL: &str = "SELECT entity_id,name,folded_name FROM library_entities WHERE account_scope=?1 AND kind='tag' AND entity_id=?2";
+const INSERT_TAG_SQL: &str =
+    "INSERT INTO library_entities(account_scope,kind,name,folded_name) VALUES(?1,'tag',?2,?3)";
+const WORK_SQL: &str =
+    "SELECT 1 FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const ROOT_SQL: &str =
+    "SELECT root_id FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const TAG_ORD_SQL: &str = "SELECT coalesce(max(ord),-1)+1 FROM library_work_entities WHERE account_scope=?1 AND folder_id=?2 AND kind='tag'";
+const LINK_SQL: &str = "INSERT OR IGNORE INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES(?1,?2,?3,'tag',?4)";
+const UNLINK_SQL: &str = "DELETE FROM library_work_entities WHERE account_scope=?1 AND folder_id=?2 AND entity_id=?3 AND kind='tag'";
+const UNLINK_ALL_SQL: &str =
+    "DELETE FROM library_work_entities WHERE account_scope=?1 AND entity_id=?2 AND kind='tag'";
+const TOMBSTONE_ADD_SQL: &str = "INSERT OR REPLACE INTO library_removed_values(account_scope,folder_id,kind,folded_name,removed_at) VALUES(?1,?2,'tag',?3,?4)";
+const TOMBSTONE_CLEAR_SQL: &str = "DELETE FROM library_removed_values WHERE account_scope=?1 AND folder_id=?2 AND kind='tag' AND folded_name=?3";
+const GC_SQL: &str = "DELETE FROM library_entities WHERE account_scope=?1 AND entity_id=?2 AND kind='tag' AND NOT EXISTS(SELECT 1 FROM library_work_entities WHERE account_scope=?1 AND entity_id=?2)";
+const FOLDERS_SQL: &str = "SELECT folder_id FROM library_work_entities WHERE account_scope=?1 AND entity_id=?2 AND kind='tag'";
+
+const VISIBLE_TAG_WORKS_SQL: &str = "SELECT count(*) FROM library_work_entities we JOIN library_works w ON w.account_scope=we.account_scope AND w.folder_id=we.folder_id AND w.visible=1 WHERE we.account_scope=?1 AND we.entity_id=?2 AND we.kind='tag'";
+const RENAME_SQL: &str = "UPDATE library_entities SET name=?3,folded_name=?4 WHERE account_scope=?1 AND entity_id=?2 AND kind='tag'";
+const MOVE_SQL: &str = "INSERT OR IGNORE INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) SELECT ?1,folder_id,?3,'tag',ord FROM library_work_entities WHERE account_scope=?1 AND entity_id=?2 AND kind='tag'";
+const DELETE_SQL: &str =
+    "DELETE FROM library_entities WHERE account_scope=?1 AND entity_id=?2 AND kind='tag'";
+const PENDING_NFO_SQL: &str = "SELECT op_id FROM library_write_ops WHERE account_scope=?1 AND folder_id=?2 AND step<>'done' AND payload_json LIKE '%\"nfoOnly\":true%' ORDER BY updated_at,op_id LIMIT 1";
+
+fn placeholders(count: usize) -> String {
+    vec!["?"; count].join(",")
+}
+
+fn ensure_folder(tx: &Connection, account: &str, folder: &str) -> Result<(), DomainError> {
+    tx.query_row(WORK_SQL, params![account, folder], |_| Ok(()))
+        .optional()
+        .map_err(db)?
+        .ok_or(DomainError::DriveNotFound)
+}
+
+fn tag_by_fold(
+    tx: &Connection,
+    account: &str,
+    folded: &str,
+) -> Result<Option<(i64, String)>, DomainError> {
+    tx.query_row(TAG_BY_FOLD_SQL, params![account, folded], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })
+    .optional()
+    .map_err(db)
+}
+
+fn ensure_tag(
+    tx: &Connection,
+    account: &str,
+    name: &str,
+    folded: &str,
+) -> Result<i64, DomainError> {
+    if let Some((id, _)) = tag_by_fold(tx, account, folded)? {
+        return Ok(id);
+    }
+    tx.execute(INSERT_TAG_SQL, params![account, name, folded])
+        .map_err(db)?;
+    tag_by_fold(tx, account, folded)?
+        .map(|(id, _)| id)
+        .ok_or(DomainError::StorageFailed)
+}
+
+fn tag_counts(
+    tx: &Connection,
+    account: &str,
+    folders: &[String],
+) -> Result<Vec<TagCount>, DomainError> {
+    let sql = format!(
+        "SELECT e.entity_id,e.name,count(we.folder_id) AS cnt,min(we.ord) AS first_ord
+FROM library_work_entities AS we
+JOIN library_entities AS e ON e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind='tag'
+WHERE we.account_scope=? AND we.kind='tag' AND we.folder_id IN ({})
+GROUP BY e.entity_id
+ORDER BY first_ord,e.name COLLATE NOCASE,e.entity_id",
+        placeholders(folders.len())
+    );
+    let mut values = vec![Value::Text(account.to_owned())];
+    values.extend(folders.iter().cloned().map(Value::Text));
+    let mut stmt = tx.prepare(&sql).map_err(db)?;
+    let rows = stmt
+        .query_map(params_from_iter(values.iter()), |row| {
+            Ok(TagCount {
+                entity_id: row.get(0)?,
+                name: row.get(1)?,
+                work_count: row.get::<_, i64>(2)?.max(0) as u64,
+            })
+        })
+        .map_err(db)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(db)
+}
+
+fn affected_folders(
+    tx: &Connection,
+    account: &str,
+    entity_id: i64,
+) -> Result<Vec<String>, DomainError> {
+    let mut stmt = tx.prepare(FOLDERS_SQL).map_err(db)?;
+    let rows = stmt
+        .query_map(params![account, entity_id], |row| row.get(0))
+        .map_err(db)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(db)
+}
+
+fn nfo_op_id(folder: &str, now: i64) -> String {
+    let mut hasher = DefaultHasher::new();
+    folder.hash(&mut hasher);
+    format!("nfo-{:016x}-{now}", hasher.finish())
+}
+
+/// LIB-B20: coalesce every tag edit in the same per-work rewrite. The payload
+/// is rebuilt from the tag-edit transaction so the NFO carries the fresh set.
+fn schedule_rewrites(
+    tx: &Connection,
+    account: &str,
+    folders: &[String],
+    now: i64,
+) -> Result<Vec<String>, DomainError> {
+    let mut scheduled = Vec::new();
+    for folder in folders {
+        if let Some(existing) = tx
+            .query_row(PENDING_NFO_SQL, params![account, folder], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()
+            .map_err(db)?
+        {
+            scheduled.push(existing);
+            continue;
+        }
+        let Some(root_id) = tx
+            .query_row(ROOT_SQL, params![account, folder], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()
+            .map_err(db)?
+        else {
+            continue;
+        };
+        let mut metadata = metadata::load(tx, account, folder)?;
+        metadata.fanart.clear();
+        metadata.landscape.clear();
+        metadata.actor_thumbs.clear();
+        let op = WriteOp {
+            op_id: nfo_op_id(folder, now),
+            folder_id: folder.clone(),
+            step: WriteOpStep::Upload,
+            attempt: 0,
+            payload: WriteOpPayload {
+                root_id,
+                video_id: None,
+                candidate: ScrapeCandidate {
+                    candidate_id: "tag-edit".into(),
+                    source: ScrapeSourceKind::Dmm,
+                    metadata,
+                    cover: CoverSource::NoOfficialCover,
+                    diff: Default::default(),
+                },
+                overwrite_cover: false,
+                files: vec![],
+                prepared: false,
+                nfo_only: true,
+            },
+            error_code: None,
+            updated_at: now,
+        };
+        write_ops::save(tx, account, &op)?;
+        scheduled.push(op.op_id);
+    }
+    scheduled.sort();
+    scheduled.dedup();
+    Ok(scheduled)
+}
+
+pub(super) fn tags_edit(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder_ids: &[String],
+    add: &[String],
+    remove: &[i64],
+    now: i64,
+) -> Result<TagEditResult, DomainError> {
+    let account = account.to_owned();
+    let folders: Vec<String> = folder_ids.iter().map(|id| id.trim().to_owned()).collect();
+    if folders.iter().any(|id| id.is_empty()) {
+        return Err(DomainError::InvalidInput);
+    }
+    let mut add_values: Vec<(String, String)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for name in add {
+        let name = name.trim();
+        let folded = fold(name);
+        if folded.is_empty() || name.chars().count() > 80 {
+            return Err(DomainError::InvalidInput);
+        }
+        if seen.insert(folded.clone()) {
+            add_values.push((name.to_owned(), folded));
+        }
+    }
+    let remove = remove.to_vec();
+    store.call_search(move |conn| {
+        let tx = conn.transaction().map_err(db)?;
+        for folder in &folders {
+            ensure_folder(&tx, &account, folder)?;
+        }
+        let mut affected = BTreeSet::new();
+        for (name, folded) in &add_values {
+            for folder in &folders {
+                let entity = ensure_tag(&tx, &account, name, folded)?;
+                let ord: i64 = tx
+                    .query_row(TAG_ORD_SQL, params![account, folder], |row| row.get(0))
+                    .map_err(db)?;
+                let linked = tx
+                    .execute(LINK_SQL, params![account, folder, entity, ord])
+                    .map_err(db)?;
+                let cleared = tx
+                    .execute(TOMBSTONE_CLEAR_SQL, params![account, folder, folded])
+                    .map_err(db)?;
+                if linked > 0 || cleared > 0 {
+                    affected.insert(folder.clone());
+                }
+            }
+        }
+        for entity_id in &remove {
+            let Some((_, folded)) = tag_by_fold_by_id(&tx, &account, *entity_id)? else {
+                continue;
+            };
+            for folder in &folders {
+                let changed = tx
+                    .execute(UNLINK_SQL, params![account, folder, entity_id])
+                    .map_err(db)?;
+                if changed > 0 {
+                    tx.execute(TOMBSTONE_ADD_SQL, params![account, folder, folded, now])
+                        .map_err(db)?;
+                    affected.insert(folder.clone());
+                }
+            }
+            tx.execute(GC_SQL, params![account, entity_id])
+                .map_err(db)?;
+        }
+        let tags = tag_counts(&tx, &account, &folders)?;
+        let affected: Vec<String> = affected.into_iter().collect();
+        let op_ids = schedule_rewrites(&tx, &account, &affected, now)?;
+        tx.commit().map_err(db)?;
+        Ok(TagEditResult { tags, op_ids })
+    })
+}
+
+fn tag_by_fold_by_id(
+    tx: &Connection,
+    account: &str,
+    entity_id: i64,
+) -> Result<Option<(String, String)>, DomainError> {
+    tx.query_row(TAG_BY_ID_SQL, params![account, entity_id], |row| {
+        Ok((row.get(1)?, row.get(2)?))
+    })
+    .optional()
+    .map_err(db)
+}
+
+pub(super) fn tag_rename(
+    store: &SqliteTransferStore,
+    account: &str,
+    entity_id: i64,
+    name: &str,
+    confirm_merge: bool,
+    now: i64,
+) -> Result<TagRenameResult, DomainError> {
+    let account = account.to_owned();
+    let name = name.trim().to_owned();
+    let folded = fold(&name);
+    if folded.is_empty() || name.chars().count() > 80 {
+        return Err(DomainError::InvalidInput);
+    }
+    store.call_search(move |conn| {
+        let tx = conn.transaction().map_err(db)?;
+        let Some((current_name, current_folded)) = tag_by_fold_by_id(&tx, &account, entity_id)?
+        else {
+            return Err(DomainError::DriveNotFound);
+        };
+        let folders = affected_folders(&tx, &account, entity_id)?;
+        if folded == current_folded {
+            if name != current_name {
+                for folder in &folders {
+                    tx.execute(TOMBSTONE_CLEAR_SQL, params![account, folder, folded])
+                        .map_err(db)?;
+                }
+                tx.execute(RENAME_SQL, params![account, entity_id, name, folded])
+                    .map_err(db)?;
+            }
+            let op_ids = schedule_rewrites(&tx, &account, &folders, now)?;
+            tx.commit().map_err(db)?;
+            return Ok(TagRenameResult::Renamed {
+                affected_works: folders.len() as u64,
+                op_ids,
+            });
+        }
+        if let Some((target_id, target_name)) = tag_by_fold(&tx, &account, &folded)? {
+            let target_work_count: i64 = tx
+                .query_row(VISIBLE_TAG_WORKS_SQL, params![account, target_id], |row| {
+                    row.get(0)
+                })
+                .map_err(db)?;
+            if !confirm_merge {
+                tx.commit().map_err(db)?;
+                return Ok(TagRenameResult::MergeRequired(TagMergeRequired {
+                    target_entity_id: target_id,
+                    target_name,
+                    target_work_count: target_work_count.max(0) as u64,
+                }));
+            }
+            tx.execute(MOVE_SQL, params![account, entity_id, target_id])
+                .map_err(db)?;
+            tx.execute(UNLINK_ALL_SQL, params![account, entity_id])
+                .map_err(db)?;
+            for folder in &folders {
+                tx.execute(TOMBSTONE_CLEAR_SQL, params![account, folder, folded])
+                    .map_err(db)?;
+            }
+            tx.execute(DELETE_SQL, params![account, entity_id])
+                .map_err(db)?;
+            let op_ids = schedule_rewrites(&tx, &account, &folders, now)?;
+            tx.commit().map_err(db)?;
+            return Ok(TagRenameResult::Merged {
+                target_entity_id: target_id,
+                target_name,
+                affected_works: folders.len() as u64,
+                op_ids,
+            });
+        }
+        tx.execute(RENAME_SQL, params![account, entity_id, name, folded])
+            .map_err(db)?;
+        for folder in &folders {
+            tx.execute(TOMBSTONE_CLEAR_SQL, params![account, folder, folded])
+                .map_err(db)?;
+        }
+        let op_ids = schedule_rewrites(&tx, &account, &folders, now)?;
+        tx.commit().map_err(db)?;
+        Ok(TagRenameResult::Renamed {
+            affected_works: folders.len() as u64,
+            op_ids,
+        })
+    })
+}
+
+pub(super) fn tag_delete(
+    store: &SqliteTransferStore,
+    account: &str,
+    entity_id: i64,
+    now: i64,
+) -> Result<TagDeleteResult, DomainError> {
+    let account = account.to_owned();
+    store.call_search(move |conn| {
+        let tx = conn.transaction().map_err(db)?;
+        let Some((_, folded)) = tag_by_fold_by_id(&tx, &account, entity_id)? else {
+            return Err(DomainError::DriveNotFound);
+        };
+        let folders = affected_folders(&tx, &account, entity_id)?;
+        for folder in &folders {
+            tx.execute(TOMBSTONE_ADD_SQL, params![account, folder, folded, now])
+                .map_err(db)?;
+        }
+        tx.execute(UNLINK_ALL_SQL, params![account, entity_id])
+            .map_err(db)?;
+        tx.execute(DELETE_SQL, params![account, entity_id])
+            .map_err(db)?;
+        let op_ids = schedule_rewrites(&tx, &account, &folders, now)?;
+        tx.commit().map_err(db)?;
+        Ok(TagDeleteResult {
+            affected_works: folders.len() as u64,
+            op_ids,
+        })
+    })
+}

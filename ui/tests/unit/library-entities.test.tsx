@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { ActorGrid } from "../../src/features/library/components/ActorGrid";
+import { TagList } from "../../src/features/library/components/TagList";
+import { MetadataSection } from "../../src/features/library/components/MetadataSection";
+import { applyEntityToFilter, backTarget, type LibraryEntity, type LibraryWorkDetail } from "../../src/domain/library";
+
+const actor = (id: number, name: string, count: number, avatarEntryId: string | null = null): LibraryEntity => ({
+  entityId: id, kind: "actor", name, count, avatarEntryId, recentFolderIds: [],
+});
+
+const detail: LibraryWorkDetail = {
+  folderId: "work-1",
+  code: "ABP-123",
+  manualCode: null,
+  title: "示例作品",
+  originalTitle: null,
+  releaseDate: "2026-10-14",
+  runtimeMin: 128,
+  rating: 4.5,
+  plot: "简介",
+  source: "dmm",
+  state: "scraped",
+  actors: [{ entityId: 101, name: "桜井みお", avatarEntryId: "avatar-1" }],
+  directors: [{ entityId: 701, name: "監督示例", avatarEntryId: null }],
+  tags: [
+    { entityId: 501, name: "剧情", avatarEntryId: null },
+    { entityId: 502, name: "4K", avatarEntryId: null },
+  ],
+  series: { entityId: 201, name: "夏の記憶", avatarEntryId: null },
+  studio: { entityId: 301, name: "Moonlight", avatarEntryId: null },
+  label: { entityId: 401, name: "Moonlight", avatarEntryId: null },
+};
+
+describe("LIB-1c entity surfaces", () => {
+  it("lib_b06_actor_grid_counts_and_initials", () => {
+    const view = render(<ActorGrid
+      items={[actor(1, "桜井みお", 48, "avatar-1"), actor(2, "白石ゆな", 41)]}
+      thumbnailUrls={new Map([["avatar-1", "blob:avatar"]])}
+      onOpen={vi.fn()}
+    />);
+    expect(screen.getByText("48 部作品")).toBeTruthy();
+    expect(screen.getByText("41 部作品")).toBeTruthy();
+    expect(view.container.querySelector(".mp-lib-avatar img")?.getAttribute("src")).toBe("blob:avatar");
+    const initials = [...view.container.querySelectorAll(".mp-lib-avatar")].map((node) => node.textContent);
+    expect(initials).toContain("白");
+  });
+
+  it("lib_b06_entity_page_prefilters", () => {
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "actor", 7)).toMatchObject({ actorIds: [7] });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "series", 8)).toMatchObject({ seriesId: 8 });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "studio", 9)).toMatchObject({ studioId: 9 });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "tag", 10)).toMatchObject({ tagIds: [10] });
+  });
+
+  it("lib_b06_tag_click_applies_filter", () => {
+    const onOpen = vi.fn();
+    render(<TagList
+      items={[{ entityId: 501, kind: "tag", name: "剧情", count: 12, avatarEntryId: null, recentFolderIds: [] }]}
+      onOpen={onOpen} onRename={vi.fn()} onDelete={vi.fn()}
+    />);
+    fireEvent.click(screen.getByRole("option", { name: /剧情/ }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ entityId: 501 }));
+  });
+
+  it("lib_b06_back_navigation", () => {
+    const entity = actor(1, "A", 1);
+    expect(backTarget({ work: "w", entity })).toBe("work");
+    expect(backTarget({ work: null, entity })).toBe("entity");
+    expect(backTarget({ work: null, entity: null })).toBe("root");
+  });
+
+  it("lib_b07_metadata_section_links", () => {
+    const onOpenEntity = vi.fn();
+    const onOpenTag = vi.fn();
+    const onOpenWorks = vi.fn();
+    render(<MetadataSection
+      detail={detail}
+      thumbnailUrls={new Map()}
+      tagOptions={[]}
+      port={{ tagsEdit: vi.fn(async () => ({ tags: [], opIds: [] })) }}
+      sessionId="s"
+      onOpenEntity={onOpenEntity}
+      onOpenTag={onOpenTag}
+      onOpenWorks={onOpenWorks}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "ABP-123" }));
+    expect(onOpenWorks).toHaveBeenCalledWith("code");
+    fireEvent.click(screen.getAllByRole("button", { name: "Moonlight" })[0]!);
+    expect(onOpenEntity).toHaveBeenCalledWith("studio", expect.objectContaining({ entityId: 301 }));
+    fireEvent.click(screen.getByRole("button", { name: "夏の記憶" }));
+    expect(onOpenEntity).toHaveBeenCalledWith("series", expect.objectContaining({ entityId: 201 }));
+    fireEvent.click(screen.getByRole("button", { name: "剧情" }));
+    expect(onOpenTag).toHaveBeenCalledWith(expect.objectContaining({ entityId: 501 }));
+  });
+});

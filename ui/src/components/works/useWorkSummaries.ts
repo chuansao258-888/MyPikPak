@@ -30,12 +30,16 @@ export function useWorkSummaries<TSummary extends { folderId: string }>(port: { 
     }
   };
 
-  const onVisible = (start: number, end: number) => {
-    const next = [...new Set(entries.slice(Math.max(0, start), end + 1).filter((entry) => entry.kind === "folder").map((entry) => entry.id))];
+  const onVisibleIds = (ids: readonly string[]) => {
+    const next = [...new Set(ids)];
     const active = window.current;
     if (next.length === active.visible.length && next.every((id, index) => id === active.visible[index])) return;
     active.visible = next;
     request(next.filter((id) => !active.summaries[id]), ++active.sequence);
+  };
+
+  const onVisible = (start: number, end: number) => {
+    onVisibleIds(entries.slice(Math.max(0, start), end + 1).filter((entry) => entry.kind === "folder").map((entry) => entry.id));
   };
 
   const refreshAffected = (ids: string[]) => {
@@ -46,5 +50,5 @@ export function useWorkSummaries<TSummary extends { folderId: string }>(port: { 
     if (invalidated.length) request(invalidated, active.sequence);
   };
 
-  return { summaries: snapshot.sessionId === sessionId ? snapshot.summaries : {}, onVisible, refreshAffected };
+  return { summaries: snapshot.sessionId === sessionId ? snapshot.summaries : {}, onVisible, onVisibleIds, refreshAffected };
 }

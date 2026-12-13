@@ -75,5 +75,26 @@
     "close": "header ✕",
     "via": "Dialog title",
     "ruling": "stage-i §2.5: UploadConfirm keeps shared Dialog header ✕ (single aria-label 关闭)"
+  },
+  {
+    "file": "features/library/components/TagDialogs.tsx",
+    "instance": "TagRenameDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "LIB-B20: tag editor dialogs keep the shared Dialog header ✕; baseline 2026-12-14"
+  },
+  {
+    "file": "features/library/components/TagDialogs.tsx",
+    "instance": "TagDeleteDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "LIB-B20: tag editor dialogs keep the shared Dialog header ✕; baseline 2026-12-14"
+  },
+  {
+    "file": "features/library/components/TagDialogs.tsx",
+    "instance": "BatchTagDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "LIB-B20: tag editor dialogs keep the shared Dialog header ✕; baseline 2026-12-14"
   }
 ]

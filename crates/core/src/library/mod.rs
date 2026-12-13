@@ -10,6 +10,7 @@ pub mod nfo_read;
 pub mod ports;
 mod service;
 mod sync_queue;
+mod tags;
 pub mod write;
 use unicode_normalization::UnicodeNormalization;
 

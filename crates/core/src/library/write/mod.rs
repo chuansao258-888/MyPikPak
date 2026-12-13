@@ -204,6 +204,7 @@ impl LibraryService {
                     overwrite_cover,
                     files: vec![],
                     prepared: false,
+                    nfo_only: false,
                 },
             };
             self.session

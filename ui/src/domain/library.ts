@@ -1,12 +1,48 @@
 import type { DriveEntry } from "./drive";
 
 export type LibraryWorkState = "unscraped" | "noCode" | "scraped" | "nfo" | "nfoInvalid" | "failed" | "missing" | "outside";
+export type LibraryEntityKind = "actor" | "series" | "studio" | "label" | "director" | "tag";
 export interface LibraryRoot { rootId: string; contentKind: "jav"; addedAtMs: number }
 export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; releaseDate: string | null; discoveredAtMs: number }
-export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null }
+export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null }
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
+export type LibraryEntitySort = "count" | "name";
 export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number }
 export interface LibraryFacetValue { entityId: number; name: string; count: number; avatarEntryId: string | null }
+export interface LibraryEntity {
+  entityId: number;
+  kind: LibraryEntityKind;
+  name: string;
+  count: number;
+  avatarEntryId: string | null;
+  recentFolderIds: string[];
+}
+export interface LibraryEntityPage { items: LibraryEntity[]; nextCursor: string | null; total: number }
+export interface LibraryEntityRef { entityId: number; name: string; avatarEntryId: string | null }
+export interface LibraryWorkDetail {
+  folderId: string;
+  code: string | null;
+  manualCode: string | null;
+  title: string | null;
+  originalTitle: string | null;
+  releaseDate: string | null;
+  runtimeMin: number | null;
+  rating: number | null;
+  plot: string | null;
+  source: string | null;
+  state: LibraryWorkState;
+  actors: LibraryEntityRef[];
+  directors: LibraryEntityRef[];
+  tags: LibraryEntityRef[];
+  series: LibraryEntityRef | null;
+  studio: LibraryEntityRef | null;
+  label: LibraryEntityRef | null;
+}
+export interface LibraryTagCount { entityId: number; name: string; workCount: number }
+export interface LibraryTagsEditResult { tags: LibraryTagCount[]; opIds: string[] }
+export interface LibraryTagMerge { targetEntityId: number; targetName: string; targetWorkCount: number }
+export interface LibraryTagRenameResult { mergeRequired: LibraryTagMerge | null; affectedWorks: number; opIds: string[] }
+export interface LibraryTagDeleteResult { affectedWorks: number; opIds: string[] }
 export interface ScrapeCandidate {
   candidateId: string;
   title: string;
@@ -55,8 +91,53 @@ export interface LibraryPort extends LibraryScrapePort {
   rootsContains(input: { expectedSessionId: string; entryIds: string[] }): Promise<string[]>;
   worksPage(input: { expectedSessionId: string; filter: LibraryFacetFilter; sort: LibrarySort; cursor?: string | null; limit: number }): Promise<LibraryWorkPage>;
   facets(input: { expectedSessionId: string; filter: LibraryFacetFilter; kind: string; query?: string; limit: number }): Promise<LibraryFacetValue[]>;
+  entitiesPage(input: { expectedSessionId: string; kind: LibraryEntityKind; sort: LibraryEntitySort; cursor?: string | null; limit?: number }): Promise<LibraryEntityPage>;
+  workDetail(input: { expectedSessionId: string; folderId: string }): Promise<LibraryWorkDetail>;
+  tagsEdit(input: { expectedSessionId: string; requestId: string; folderIds: string[]; add: string[]; remove: number[] }): Promise<LibraryTagsEditResult>;
+  tagRename(input: { expectedSessionId: string; entityId: number; name: string; confirmMerge: boolean }): Promise<LibraryTagRenameResult>;
+  tagDelete(input: { expectedSessionId: string; entityId: number }): Promise<LibraryTagDeleteResult>;
   syncNow(input: { expectedSessionId: string }): Promise<[number, number]>;
   setManualCode(input: { expectedSessionId: string; folderId: string; code: string | null }): Promise<void>;
+}
+
+export function foldLibraryName(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, "");
+}
+
+/** LIB-B06: clicking an entity prefilters the works wall by that dimension. */
+export function entityFilter(kind: LibraryEntityKind, entityId: number): Partial<LibraryFacetFilter> {
+  switch (kind) {
+    case "actor": return { actorIds: [entityId] };
+    case "tag": return { tagIds: [entityId] };
+    case "director": return { directorIds: [entityId] };
+    case "series": return { seriesId: entityId };
+    case "studio": return { studioId: entityId };
+    case "label": return { labelId: entityId };
+    default: return {};
+  }
+}
+
+export function applyEntityToFilter(filter: LibraryFacetFilter, kind: LibraryEntityKind, entityId: number): LibraryFacetFilter {
+  return { ...filter, ...entityFilter(kind, entityId) };
+}
+
+/** LIB-B17: back order is work page → entity page → segment root. */
+export function backTarget(route: { work: string | null; entity: LibraryEntity | null }): "work" | "entity" | "root" {
+  if (route.work) return "work";
+  if (route.entity) return "entity";
+  return "root";
+}
+
+export function removeEntityFromFilter(filter: LibraryFacetFilter, kind: LibraryEntityKind): LibraryFacetFilter {
+  switch (kind) {
+    case "actor": return { ...filter, actorIds: [] };
+    case "tag": return { ...filter, tagIds: [] };
+    case "director": return { ...filter, directorIds: [] };
+    case "series": return { ...filter, seriesId: null };
+    case "studio": return { ...filter, studioId: null };
+    case "label": return { ...filter, labelId: null };
+    default: return filter;
+  }
 }
 
 export function libraryWorkEntry(work: LibraryWork): DriveEntry {

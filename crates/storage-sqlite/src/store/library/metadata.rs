@@ -20,33 +20,39 @@ AND NOT EXISTS(SELECT 1 FROM library_write_ops op WHERE op.account_scope=w.accou
 ORDER BY w.folder_id,lower(e.display_name)='movie.nfo' DESC,e.entry_id";
 const VIDEO_SQL: &str = "SELECT display_name FROM search_index_entries e JOIN search_index_generations g USING(account_scope,generation) WHERE account_scope=?1 AND g.state='active' AND parent_id=?2 AND category='video'";
 
+pub(super) fn load(
+    c: &Connection,
+    account: &str,
+    folder: &str,
+) -> Result<NfoMetadata, DomainError> {
+    let mut m = c
+        .query_row(GET_SQL, [account, folder], |r| {
+            Ok(NfoMetadata {
+                code: r.get(0)?,
+                title: r.get(1)?,
+                original_title: r.get(2)?,
+                release_date: r.get(3)?,
+                runtime_min: r.get(4)?,
+                rating: r.get(5)?,
+                plot: r.get(6)?,
+                website: r.get(7)?,
+                ..Default::default()
+            })
+        })
+        .optional()
+        .map_err(db)?
+        .ok_or(DomainError::DriveNotFound)?;
+    entities::read(c, account, folder, &mut m)?;
+    Ok(m)
+}
+
 pub(super) fn work_metadata(
     store: &SqliteTransferStore,
     account: &str,
     folder: &str,
 ) -> Result<NfoMetadata, DomainError> {
     let [a, f] = [account, folder].map(str::to_owned);
-    store.call_search_read(move |c| {
-        let mut m = c
-            .query_row(GET_SQL, [&a, &f], |r| {
-                Ok(NfoMetadata {
-                    code: r.get(0)?,
-                    title: r.get(1)?,
-                    original_title: r.get(2)?,
-                    release_date: r.get(3)?,
-                    runtime_min: r.get(4)?,
-                    rating: r.get(5)?,
-                    plot: r.get(6)?,
-                    website: r.get(7)?,
-                    ..Default::default()
-                })
-            })
-            .optional()
-            .map_err(db)?
-            .ok_or(DomainError::DriveNotFound)?;
-        entities::read(c, &a, &f, &mut m)?;
-        Ok(m)
-    })
+    store.call_search_read(move |c| load(c, &a, &f))
 }
 fn update(
     c: &Connection,
@@ -98,18 +104,20 @@ pub(super) fn commit_work_metadata(
             )
             .map_err(db)?;
         }
-        let source = match op.payload.candidate.source {
-            ScrapeSourceKind::Dmm => "dmm",
-            ScrapeSourceKind::JavDb => "javdb",
-        };
-        update(
-            &tx,
-            &a,
-            &op.folder_id,
-            &op.payload.candidate.metadata,
-            source,
-            op.updated_at,
-        )?;
+        if !op.payload.nfo_only {
+            let source = match op.payload.candidate.source {
+                ScrapeSourceKind::Dmm => "dmm",
+                ScrapeSourceKind::JavDb => "javdb",
+            };
+            update(
+                &tx,
+                &a,
+                &op.folder_id,
+                &op.payload.candidate.metadata,
+                source,
+                op.updated_at,
+            )?;
+        }
         for file in &op.payload.files {
             let id = file.entry_id.as_ref().ok_or(DomainError::InvalidInput)?;
             if let Some(name) = &file.actor {

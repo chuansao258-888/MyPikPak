@@ -53,6 +53,11 @@ export const commands = {
 	libraryRootsContains: (input: LibraryRootsContainsInput, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("library_roots_contains", { input }, options),
 	libraryWorksPage: (input: LibraryWorksPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorksPageDto_Serialize>("library_works_page", { input }, options),
 	libraryFacets: (input: LibraryFacetsInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryFacetValueDto_Serialize[]>("library_facets", { input }, options),
+	libraryEntitiesPage: (input: LibraryEntitiesPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryEntitiesPageDto_Serialize>("library_entities_page", { input }, options),
+	libraryWorkDetail: (input: LibraryWorkDetailInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorkDetailDto_Serialize>("library_work_detail", { input }, options),
+	libraryTagsEdit: (input: LibraryTagsEditInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagsEditDto>("library_tags_edit", { input }, options),
+	libraryTagRename: (input: LibraryTagRenameInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagRenameDto_Serialize>("library_tag_rename", { input }, options),
+	libraryTagDelete: (input: LibraryTagDeleteInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagDeleteDto>("library_tag_delete", { input }, options),
 	librarySyncNow: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<[number, number]>("library_sync_now", { input }, options),
 	libraryWriteDiscard: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_discard", { input }, options),
 	libraryWriteRetry: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_retry", { input }, options),
@@ -1730,11 +1735,78 @@ export type LibraryCommitDto = {
 	opIds: string[],
 };
 
+export type LibraryEntitiesPageDto = LibraryEntitiesPageDto_Serialize | LibraryEntitiesPageDto_Deserialize;
+
+export type LibraryEntitiesPageDto_Deserialize = {
+	items: LibraryEntityDto_Deserialize[],
+	nextCursor?: string | null,
+	total: number,
+};
+
+export type LibraryEntitiesPageDto_Serialize = {
+	items: LibraryEntityDto_Serialize[],
+	nextCursor: string | null,
+	total: number,
+};
+
+export type LibraryEntitiesPageInput = LibraryEntitiesPageInput_Serialize | LibraryEntitiesPageInput_Deserialize;
+
+export type LibraryEntitiesPageInput_Deserialize = {
+	expectedSessionId: string,
+	kind: string,
+	sort: string,
+	cursor?: string | null,
+	limit?: number | null,
+};
+
+export type LibraryEntitiesPageInput_Serialize = {
+	expectedSessionId: string,
+	kind: string,
+	sort: string,
+	cursor: string | null,
+	limit: number | null,
+};
+
+export type LibraryEntityDto = LibraryEntityDto_Serialize | LibraryEntityDto_Deserialize;
+
+export type LibraryEntityDto_Deserialize = {
+	entityId: number,
+	kind: string,
+	name: string,
+	count: number,
+	avatarEntryId?: string | null,
+	recentFolderIds: string[],
+};
+
+export type LibraryEntityDto_Serialize = {
+	entityId: number,
+	kind: string,
+	name: string,
+	count: number,
+	avatarEntryId: string | null,
+	recentFolderIds: string[],
+};
+
+export type LibraryEntityRefDto = LibraryEntityRefDto_Serialize | LibraryEntityRefDto_Deserialize;
+
+export type LibraryEntityRefDto_Deserialize = {
+	entityId: number,
+	name: string,
+	avatarEntryId?: string | null,
+};
+
+export type LibraryEntityRefDto_Serialize = {
+	entityId: number,
+	name: string,
+	avatarEntryId: string | null,
+};
+
 export type LibraryFacetFilterDto = LibraryFacetFilterDto_Serialize | LibraryFacetFilterDto_Deserialize;
 
 export type LibraryFacetFilterDto_Deserialize = {
 	actorIds: number[],
 	tagIds: number[],
+	directorIds?: number[],
 	seriesId?: number | null,
 	studioId?: number | null,
 	labelId?: number | null,
@@ -1744,6 +1816,7 @@ export type LibraryFacetFilterDto_Deserialize = {
 export type LibraryFacetFilterDto_Serialize = {
 	actorIds: number[],
 	tagIds: number[],
+	directorIds: number[],
 	seriesId: number | null,
 	studioId: number | null,
 	labelId: number | null,
@@ -1866,6 +1939,109 @@ export type LibrarySetManualCodeInput_Serialize = {
 	expectedSessionId: string,
 	folderId: string,
 	code: string | null,
+};
+
+export type LibraryTagCountDto = {
+	entityId: number,
+	name: string,
+	workCount: number,
+};
+
+export type LibraryTagDeleteDto = {
+	affectedWorks: number,
+	opIds: string[],
+};
+
+export type LibraryTagDeleteInput = {
+	expectedSessionId: string,
+	entityId: number,
+};
+
+export type LibraryTagMergeDto = {
+	targetEntityId: number,
+	targetName: string,
+	targetWorkCount: number,
+};
+
+export type LibraryTagRenameDto = LibraryTagRenameDto_Serialize | LibraryTagRenameDto_Deserialize;
+
+export type LibraryTagRenameDto_Deserialize = {
+	mergeRequired?: LibraryTagMergeDto | null,
+	affectedWorks: number,
+	opIds: string[],
+};
+
+export type LibraryTagRenameDto_Serialize = {
+	mergeRequired: LibraryTagMergeDto | null,
+	affectedWorks: number,
+	opIds: string[],
+};
+
+export type LibraryTagRenameInput = {
+	expectedSessionId: string,
+	entityId: number,
+	name: string,
+	confirmMerge: boolean,
+};
+
+export type LibraryTagsEditDto = {
+	tags: LibraryTagCountDto[],
+	opIds: string[],
+};
+
+export type LibraryTagsEditInput = {
+	expectedSessionId: string,
+	requestId: string,
+	folderIds: string[],
+	add: string[],
+	remove: number[],
+};
+
+export type LibraryWorkDetailDto = LibraryWorkDetailDto_Serialize | LibraryWorkDetailDto_Deserialize;
+
+export type LibraryWorkDetailDto_Deserialize = {
+	folderId: string,
+	code?: string | null,
+	manualCode?: string | null,
+	title?: string | null,
+	originalTitle?: string | null,
+	releaseDate?: string | null,
+	runtimeMin?: number | null,
+	rating?: number | null,
+	plot?: string | null,
+	source?: string | null,
+	state: string,
+	actors: LibraryEntityRefDto_Deserialize[],
+	directors: LibraryEntityRefDto_Deserialize[],
+	tags: LibraryEntityRefDto_Deserialize[],
+	series?: LibraryEntityRefDto_Deserialize | null,
+	studio?: LibraryEntityRefDto_Deserialize | null,
+	label?: LibraryEntityRefDto_Deserialize | null,
+};
+
+export type LibraryWorkDetailDto_Serialize = {
+	folderId: string,
+	code: string | null,
+	manualCode: string | null,
+	title: string | null,
+	originalTitle: string | null,
+	releaseDate: string | null,
+	runtimeMin: number | null,
+	rating: number | null,
+	plot: string | null,
+	source: string | null,
+	state: string,
+	actors: LibraryEntityRefDto_Serialize[],
+	directors: LibraryEntityRefDto_Serialize[],
+	tags: LibraryEntityRefDto_Serialize[],
+	series: LibraryEntityRefDto_Serialize | null,
+	studio: LibraryEntityRefDto_Serialize | null,
+	label: LibraryEntityRefDto_Serialize | null,
+};
+
+export type LibraryWorkDetailInput = {
+	expectedSessionId: string,
+	folderId: string,
 };
 
 export type LibraryWorkDto = LibraryWorkDto_Serialize | LibraryWorkDto_Deserialize;

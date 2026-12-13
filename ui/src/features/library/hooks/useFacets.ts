@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { LibraryFacetFilter, LibraryFacetValue, LibraryPort } from "../../../domain/library";
 
-const KINDS = ["actor", "tag", "series", "studio", "label"];
+const KINDS = ["actor", "tag", "director", "series", "studio", "label"];
 
-/** LIB-B05 facet candidates per dimension; entity pickers activate in LIB-1b. */
+/** LIB-B05 facet candidates per dimension, counted under the other filters. */
 export function useFacets(port: LibraryPort, sessionId: string, filter: LibraryFacetFilter) {
   const [facets, setFacets] = useState<Record<string, LibraryFacetValue[]>>(() =>
     Object.fromEntries(KINDS.map((kind) => [kind, []])),
   );
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
     let live = true;
     const load = async () => {
@@ -25,6 +27,6 @@ export function useFacets(port: LibraryPort, sessionId: string, filter: LibraryF
     return () => {
       live = false;
     };
-  }, [filter, port, sessionId]);
-  return facets;
+  }, [filter, port, sessionId, version]);
+  return { facets, reload };
 }

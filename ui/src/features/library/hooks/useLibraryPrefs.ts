@@ -2,14 +2,19 @@ import { useEffect, useState } from "react";
 import type { LibrarySort } from "../../../domain/library";
 import { PREFS_KEY_PREFIX } from "../domain/snapshot";
 
-export type LibrarySegment = "works" | "collections";
+export const LIBRARY_SEGMENTS = ["works", "actors", "series", "studios", "tags", "collections"] as const;
+export type LibrarySegment = (typeof LIBRARY_SEGMENTS)[number];
+
+function storedSegment(value: string | null): LibrarySegment {
+  return LIBRARY_SEGMENTS.includes(value as LibrarySegment) ? (value as LibrarySegment) : "works";
+}
 
 /** LIB-B04: the chosen segment persists per account. */
 export function useLibraryPrefs(accountKey: string) {
   const key = `${PREFS_KEY_PREFIX}${accountKey}`;
   const [segment, setSegment] = useState<LibrarySegment>(() => {
     try {
-      return localStorage.getItem(key) === "collections" ? "collections" : "works";
+      return storedSegment(localStorage.getItem(key));
     } catch {
       return "works";
     }

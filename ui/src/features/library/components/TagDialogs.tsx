@@ -1,0 +1,211 @@
+import { useEffect, useMemo, useState } from "react";
+import { Button, Dialog } from "../../../components";
+import type { LibraryEntity, LibraryPort, LibraryTagMerge } from "../../../domain/library";
+import { zhCN } from "../../../locales/zh-CN";
+
+const text = zhCN.library.metadata;
+
+export function TagRenameDialog({ open, tag, port, sessionId, originElement, onClose, onSaved }: {
+  open: boolean;
+  tag: LibraryEntity | null;
+  port: Pick<LibraryPort, "tagRename">;
+  sessionId: string;
+  originElement: HTMLElement | null;
+  onClose: () => void;
+  onSaved: (affected: number) => void;
+}) {
+  const [name, setName] = useState("");
+  const [merge, setMerge] = useState<LibraryTagMerge | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (open && tag) {
+      setName(tag.name);
+      setMerge(null);
+      setError("");
+      setPending(false);
+    }
+  }, [open, tag]);
+
+  const submit = async (confirmMerge: boolean) => {
+    if (!tag || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const result = await port.tagRename({ expectedSessionId: sessionId, entityId: tag.entityId, name: name.trim() || tag.name, confirmMerge });
+      if (result.mergeRequired) {
+        setMerge(result.mergeRequired);
+      } else {
+        onSaved(result.affectedWorks);
+      }
+    } catch {
+      setError(text.saveFailed);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return <Dialog open={open} title={text.renameTitle} originElement={originElement} onClose={onClose}
+    footer={<>
+      <Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.cancel}</Button>
+      <Button variant="primary" disabled={pending || !name.trim()}
+        onClick={() => void submit(Boolean(merge))}>{merge ? text.mergeConfirm : text.renameTitle}</Button>
+    </>}>
+    <div className="mp-lib-tag-dialog">
+      {merge ? <p>{text.mergeBody(tag?.name ?? "", merge.targetName, merge.targetWorkCount)}</p> : <>
+        <label htmlFor="mp-lib-tag-name">{text.renameLabel}</label>
+        <input id="mp-lib-tag-name" value={name} autoFocus onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") void submit(false); }} />
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  </Dialog>;
+}
+
+export function TagDeleteDialog({ open, tag, port, sessionId, originElement, onClose, onSaved }: {
+  open: boolean;
+  tag: LibraryEntity | null;
+  port: Pick<LibraryPort, "tagDelete">;
+  sessionId: string;
+  originElement: HTMLElement | null;
+  onClose: () => void;
+  onSaved: (affected: number) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (open) {
+      setPending(false);
+      setError("");
+    }
+  }, [open]);
+  const remove = async () => {
+    if (!tag || pending) return;
+    setPending(true);
+    try {
+      const result = await port.tagDelete({ expectedSessionId: sessionId, entityId: tag.entityId });
+      onSaved(result.affectedWorks);
+    } catch {
+      setError(text.removeFailed);
+    } finally {
+      setPending(false);
+    }
+  };
+  return <Dialog open={open} title={text.deleteTitle} className="mp-confirm-dialog mp-dialog-panel--alert"
+    originElement={originElement} onClose={onClose}
+    footer={<>
+      <Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.cancel}</Button>
+      <Button variant="secondary" className="mp-btn--danger-tint" disabled={pending}
+        onClick={() => void remove()}>{text.deleteConfirm}</Button>
+    </>}>
+    <div className="mp-lib-tag-dialog">
+      <p>{tag ? text.deleteBody(tag.name, tag.count) : ""}</p>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  </Dialog>;
+}
+
+export interface BatchTagWork {
+  folderId: string;
+  name: string;
+}
+
+export function BatchTagDialog({ open, works, port, sessionId, tagOptions, originElement, onClose, onSaved }: {
+  open: boolean;
+  works: BatchTagWork[];
+  port: Pick<LibraryPort, "workDetail" | "tagsEdit">;
+  sessionId: string;
+  tagOptions: Array<{ entityId: number; name: string }>;
+  originElement: HTMLElement | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [coverage, setCoverage] = useState<Map<number, { name: string; folders: Set<string> }>>(new Map());
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const sequence = useMemo(() => ({ value: 0 }), []);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setError("");
+    void Promise.all(works.map((work) => port.workDetail({ expectedSessionId: sessionId, folderId: work.folderId })))
+      .then((details) => {
+        if (!live) return;
+        const next = new Map<number, { name: string; folders: Set<string> }>();
+        for (const detail of details) {
+          for (const tag of detail.tags) {
+            const entry = next.get(tag.entityId) ?? { name: tag.name, folders: new Set<string>() };
+            entry.folders.add(detail.folderId);
+            next.set(tag.entityId, entry);
+          }
+        }
+        setCoverage(next);
+      })
+      .catch(() => { if (live) setError(zhCN.library.entities.loadFailed); });
+    return () => { live = false; };
+  }, [open, port, sessionId, works]);
+
+  const edit = async (add: string[], remove: number[], optimistic: (next: Map<number, { name: string; folders: Set<string> }>) => void) => {
+    setPending(true);
+    setError("");
+    const previous = new Map(coverage);
+    const next = new Map(coverage);
+    optimistic(next);
+    setCoverage(next);
+    try {
+      const result = await port.tagsEdit({ expectedSessionId: sessionId, requestId: `batch-${Date.now()}-${++sequence.value}`, folderIds: works.map((work) => work.folderId), add, remove });
+      const merged = new Map<number, { name: string; folders: Set<string> }>();
+      for (const tag of result.tags) {
+        merged.set(tag.entityId, { name: tag.name, folders: new Set(works.map((work) => work.folderId).slice(0, tag.workCount)) });
+      }
+      setCoverage(merged);
+      onSaved();
+    } catch {
+      setCoverage(previous);
+      setError(text.saveFailed);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const add = () => {
+    const name = value.trim();
+    if (!name) return;
+    const existing = tagOptions.find((tag) => tag.name.normalize("NFKC").toLocaleLowerCase() === name.normalize("NFKC").toLocaleLowerCase());
+    const id = existing?.entityId ?? -Date.now();
+    void edit([name], [], (next) => {
+      next.set(id, { name, folders: new Set(works.map((work) => work.folderId)) });
+    }).then(() => setValue(""));
+  };
+
+  const remove = (entityId: number) => {
+    void edit([], [entityId], (next) => { next.delete(entityId); });
+  };
+
+  return <Dialog open={open} title={text.batchTitle} originElement={originElement} onClose={onClose}
+    footer={<Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.close}</Button>}>
+    <div className="mp-lib-tag-dialog mp-lib-batch-tags">
+      <p>{text.batchHint(works.length)}</p>
+      <div className="mp-lib-batch-add">
+        <input value={value} aria-label={text.placeholder} placeholder={text.placeholder}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
+        <Button variant="secondary" disabled={pending || !value.trim()} onClick={add}>{text.batchAdd}</Button>
+      </div>
+      <ul role="list">
+        {[...coverage.entries()].sort((a, b) => b[1].folders.size - a[1].folders.size || a[1].name.localeCompare(b[1].name)).map(([entityId, entry]) => (
+          <li key={entityId}>
+            <span>{entry.name}</span>
+            <span className="mp-lib-batch-coverage">{entry.folders.size >= works.length ? text.coverageAll : text.coverage(entry.folders.size, works.length)}</span>
+            <button type="button" aria-label={text.batchRemove(entry.name)} disabled={pending}
+              onClick={() => remove(entityId)}>×</button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  </Dialog>;
+}

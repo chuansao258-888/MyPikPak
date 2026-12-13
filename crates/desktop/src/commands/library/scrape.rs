@@ -4,7 +4,10 @@ use mypikpak_core::library::write::WritePorts;
 use tauri::Emitter;
 use tokio::sync::mpsc::unbounded_channel;
 
-fn writes<R: Runtime>(window: WebviewWindow<R>, state: &AppState) -> Result<WritePorts, IpcError> {
+pub(super) fn writes<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: &AppState,
+) -> Result<WritePorts, IpcError> {
     let runtime = state
         .scrape
         .as_ref()
