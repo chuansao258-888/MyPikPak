@@ -95,6 +95,31 @@ pub async fn cloud_create_tasks<R: Runtime>(
                 operation_id: OperationId(line.operation_id),
             });
         }
+        // CLD-LINK-R2 diagnostics: shape only, never the link text.
+        let shape = lines
+            .iter()
+            .map(|line| {
+                let text = line.text.as_deref().unwrap_or_default();
+                format!(
+                    "[i={} kind={:?} len={} ctrl={} ws_edge={} op_len={}]",
+                    line.index,
+                    line.kind,
+                    text.chars().count(),
+                    text.chars().any(char::is_control),
+                    text.trim() != text,
+                    line.operation_id.0.len()
+                )
+            })
+            .collect::<String>();
+        let request_shape = format!(
+            "req_len={} target={}",
+            input.request_id.len(),
+            match input.target_folder_id.as_deref() {
+                None => "none",
+                Some("") => "empty",
+                Some(_) => "id",
+            }
+        );
         let admissions = state
             .cloud
             .create_tasks(
@@ -111,7 +136,7 @@ pub async fn cloud_create_tasks<R: Runtime>(
                     crate::wiring::diag_log(
                         crate::wiring::DiagLogLevel::Warn,
                         "cloud",
-                        "create_rejected reason=core_validate",
+                        &format!("create_rejected reason=core_validate {request_shape} {shape}"),
                     );
                 }
             })?;
