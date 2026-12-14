@@ -26,6 +26,12 @@ const MENU_MARGIN = 8;
  * measured menu fits, above it when only that side has room, and clamped to the
  * viewport edges otherwise (the menu itself scrolls past `max-height`).
  */
+/** H0-L34: the picker search names what it searches (placeholder + accessible name). */
+function facetSearchLabel(kind: string): string {
+  const search = zhCN.library.entities.search;
+  return kind === "series" ? search.series : kind === "studio" ? search.studio : kind === "tag" ? search.tag : search.actor;
+}
+
 export function clampFacetMenuPosition(
   anchor: { top: number; bottom: number; left: number },
   menu: { width: number; height: number },
@@ -160,9 +166,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         })()}
         onClose={close}>
         <div className="mp-library-facet-search">
-          <Input autoFocus value={query} aria-label={picker.kind === "series" ? zhCN.library.entities.search.series
-            : picker.kind === "studio" ? zhCN.library.entities.search.studio
-            : picker.kind === "tag" ? zhCN.library.entities.search.tag : zhCN.library.entities.search.actor}
+          <Input autoFocus value={query} placeholder={facetSearchLabel(picker.kind)} aria-label={facetSearchLabel(picker.kind)}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Escape") close(); }} />
         </div>
