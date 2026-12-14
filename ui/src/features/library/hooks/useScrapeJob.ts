@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newRequestId } from "../../../domain/id";
 import type {
-  LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress,
+  LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, WriteProgress,
 } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -14,6 +14,24 @@ export interface PreviewRow {
   step?: LibraryWriteOp["step"];
 }
 
+export type ProgressState = "queued" | "fetching" | "writing" | "done" | "failed";
+export interface ProgressRow {
+  folderId: string;
+  title: string;
+  state: ProgressState;
+  /** A write op behind the row; failed write rows offer 重试 / 放弃. */
+  opId?: string;
+  /** A preview row that failed before any write op existed; retry restarts its preview. */
+  previewRetry?: boolean;
+}
+
+/** LIB2-3/R-LIB3: 排队 before the write starts, 写回中 through every write step. */
+function opState(op: LibraryWriteOp): ProgressState {
+  if (op.step === "failed" || op.error) return "failed";
+  if (op.step === "organize") return "queued";
+  return "writing";
+}
+
 export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reload: () => Promise<void>, works: LibraryWork[] = []) {
   const session = { expectedSessionId };
   const [open, setOpen] = useState(false);
@@ -23,6 +41,10 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   const [error, setError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
+  /** LIB2-3/LIB2-4: the committed batch outlives the collapsed panel. `ready`
+   *  turns on once the write-op table was read after the commit, so the first
+   *  frames do not mistake "no op rows yet" for "every work finished". */
+  const [batch, setBatch] = useState<{ folderIds: string[]; error: string; ready: boolean } | null>(null);
   const job = useRef<string | null>(null);
   const early = useRef<ScrapeProgress[] | null>(null);
   const generation = useRef(0);
@@ -55,6 +77,21 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     }
   }
 
+  /** R-LIB3: write progress owns `ops` for the whole job, including after commit
+   *  returned (the panel is already collapsed then). `done` leaves the table. */
+  function applyWriteProgress(event: WriteProgress) {
+    const step: LibraryWriteOp["step"] = event.error ? "failed" : event.step;
+    setOps((list) => {
+      if (step === "done") return list.some((op) => op.opId === event.opId) ? list.filter((op) => op.opId !== event.opId) : list;
+      const entry: LibraryWriteOp = { opId: event.opId, folderId: event.folderId, step, error: event.error ?? null };
+      const index = list.findIndex((op) => op.opId === event.opId);
+      if (index < 0) return [...list, entry];
+      const next = [...list];
+      next[index] = entry;
+      return next;
+    });
+  }
+
   function stop() {
     generation.current++;
     early.current = null;
@@ -84,8 +121,9 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     ready.current = Promise.all([
       port.onScrapeProgress((event) => { if (!disposed) receive(event); }).then(register),
       port.onWriteProgress((event) => {
-        if (disposed || event.sessionId !== expectedSessionId || event.jobId !== action.current) return;
+        if (disposed || event.sessionId !== expectedSessionId) return;
         patch(event.folderId, { step: event.error ? "failed" : event.step, checked: false });
+        applyWriteProgress(event);
       }).then(register),
     ]).then(() => undefined);
     void ready.current.catch(() => { if (!disposed) setError(text.error); });
@@ -103,6 +141,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     if (action.current) return;
     stop();
     const token = generation.current;
+    setBatch(null);
     setOpen(true);
     setRows([]);
     setCursor(null);
@@ -112,25 +151,25 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     pending.current = pending.current.then(async () => {
       await ready.current;
       if (token !== generation.current) return;
-      const batch = selection ?? [];
+      const batchWorks = selection ?? [];
       if (!selection) {
         let next = after;
         do {
           const page = await port.worksPage({
-            ...session, sort: "added", cursor: next, limit: Math.min(96, 500 - batch.length),
+            ...session, sort: "added", cursor: next, limit: Math.min(96, 500 - batchWorks.length),
             filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped" },
           });
           if (token !== generation.current) return;
-          batch.push(...page.works);
+          batchWorks.push(...page.works);
           next = page.nextCursor;
-        } while (next && batch.length < 500);
+        } while (next && batchWorks.length < 500);
         setCursor(next);
       }
-      if (!batch.length) return;
-      setRows(batch.map((work) => ({ work, checked: false })));
+      if (!batchWorks.length) return;
+      setRows(batchWorks.map((work) => ({ work, checked: false })));
       early.current = [];
       const result = await port.scrapePreview({
-        ...session, requestId: newRequestId(), folderIds: batch.map((w) => w.folderId),
+        ...session, requestId: newRequestId(), folderIds: batchWorks.map((w) => w.folderId),
       });
       if (token !== generation.current) {
         await port.scrapeCancel({ ...session, jobId: result.jobId });
@@ -191,17 +230,34 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
       }
     }
   }
+  /** LIB2-4/UX-01: the panel collapses in the same frame the commit is accepted;
+   *  failures surface in the header progress popover instead of reopening it. */
   function commitSelected() {
     const jobId = job.current;
     if (!jobId || !selected.length) return;
-    return perform(jobId, async () => {
-      const folderIds = selected.map((row) => row.work.folderId);
-      await port.scrapeCommit({ ...session, jobId, folderIds, overwriteCover: overwrite });
-      if (job.current === jobId) {
-        setRows((items) => items.map((row) => folderIds.includes(row.work.folderId)
-          ? { ...row, checked: false, step: "done" } : row));
+    const folderIds = selected.map((row) => row.work.folderId);
+    setOpen(false);
+    setRows([]);
+    setCursor(null);
+    setError("");
+    setBatch({ folderIds, error: "", ready: false });
+    action.current = jobId;
+    setBusy(true);
+    pending.current = pending.current.then(async () => {
+      try {
+        await port.scrapeCommit({ ...session, jobId, folderIds, overwriteCover: overwrite });
+      } catch {
+        setBatch({ folderIds, error: text.error, ready: false });
+      } finally {
+        if (action.current === jobId) {
+          await Promise.all([refreshOps(), reload().catch(() => undefined)]);
+          setBatch((current) => current ? { ...current, ready: true } : current);
+          action.current = null;
+          setBusy(false);
+        }
       }
     });
+    return pending.current;
   }
   function retryOp(opId: string) {
     return perform(opId, () => port.writeRetry({ ...session, opId }));
@@ -217,9 +273,59 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
       }
     });
   }
+
+  // LIB2-3: the header entry is driven by the preview batch and the write ops
+  // table only — no timers; progress events and 写入未完成 refreshes feed it.
+  const titleFor = (folderId: string) => {
+    const work = works.find((item) => item.folderId === folderId)
+      ?? rows.find((row) => row.work.folderId === folderId)?.work;
+    return work ? (work.title ?? work.manualCode ?? work.code ?? folderId) : folderId;
+  };
+  const checking = rows.filter((row) => row.outcome).length;
+  const previewActive = open && rows.length > 0;
+  const batchTotal = batch?.folderIds.length ?? 0;
+  const batchTerminal = !batch?.ready
+    ? 0
+    : batch.folderIds.filter((folderId) => {
+        const op = ops.find((item) => item.folderId === folderId);
+        return !op || op.step === "failed" || Boolean(op.error);
+      }).length;
+  const batchRunning = Boolean(batch) && batchTerminal < batchTotal;
+  const progressRows: ProgressRow[] = [];
+  const seen = new Set<string>();
+  if (batch) {
+    for (const folderId of batch.folderIds) {
+      const op = ops.find((item) => item.folderId === folderId);
+      const row = rows.find((item) => item.work.folderId === folderId);
+      seen.add(folderId);
+      if (op) {
+        const state = opState(op);
+        progressRows.push({ folderId, title: titleFor(folderId), state, opId: state === "failed" ? op.opId : undefined });
+      } else if (row && !row.outcome) {
+        progressRows.push({ folderId, title: titleFor(folderId), state: "fetching" });
+      } else if (row?.outcome?.kind === "failed") {
+        progressRows.push({ folderId, title: titleFor(folderId), state: "failed", previewRetry: true });
+      } else {
+        progressRows.push({ folderId, title: titleFor(folderId), state: batch.ready ? "done" : "queued" });
+      }
+    }
+  }
+  for (const op of ops) {
+    if (seen.has(op.folderId)) continue;
+    seen.add(op.folderId);
+    const state = opState(op);
+    progressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: state === "failed" ? op.opId : undefined });
+  }
+  const progressError = batch?.error ?? "";
+  const opsTerminal = ops.filter((op) => op.step === "failed" || Boolean(op.error)).length;
+  const progressVisible = previewActive || Boolean(progressError) || batchRunning || ops.length > 0;
+  const progressLabel = previewActive
+    ? text.progressPreview(checking, rows.length)
+    : text.progressWrite(batchTotal > 0 ? batchTerminal : opsTerminal, batchTotal > 0 ? batchTotal : ops.length);
   return {
     open, rows, ops, works, busy, error, cursor, overwrite, setOverwrite, check, eligible, selected,
     startPreview, chooseCandidate, cancelPreview, commitSelected, retryOp, discardOp, refreshOps,
+    progressRows, progressVisible, progressLabel, progressError,
   };
 }
 export type ScrapeJob = ReturnType<typeof useScrapeJob>;

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openLibraryImport } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`LIB-B06/B07/B20 entity pages, metadata links and tag editing at ${width}`, async ({ page }, testInfo) => {
@@ -13,7 +14,7 @@ for (const width of [1440, 980]) {
     };
     await button("使用 Google 登录").click();
     await button("影库").click();
-    await button("导入…").click();
+    await openLibraryImport(page, width);
     const dialog = page.getByRole("dialog", { name: "导入到影库" });
     for (const name of ["A", "B"]) await dialog.getByRole("button", { name: `选择 影库示例 ${name}` }).click();
     await dialog.getByRole("button", { name: "导入", exact: true }).click();

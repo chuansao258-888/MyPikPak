@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openLibraryImport } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`LIB-B08/B09/B21 preview, choose, write and edit a work at ${width}`, async ({ page }, testInfo) => {
@@ -8,7 +9,7 @@ for (const width of [1440, 980]) {
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await button("使用 Google 登录").click();
     await button("影库").click();
-    await button("导入…").click();
+    await openLibraryImport(page, width);
     const dialog = page.getByRole("dialog", { name: "导入到影库" });
     for (const name of ["A", "B"]) await dialog.getByRole("button", { name: `选择 影库示例 ${name}` }).click();
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
@@ -37,9 +38,9 @@ for (const width of [1440, 980]) {
     await page.getByRole("option", { name: /特别版/ }).click();
     await expect(commit).toBeEnabled();
     await commit.click();
-    await expect(panel.getByText("已写入", { exact: true })).toBeVisible();
-    await expect(commit).toBeDisabled();
-    await panel.getByRole("button", { name: "取消" }).click();
+    // LIB2-4: the panel collapses at once; the committed batch reports in the header entry.
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole("button", { name: /刮削中 \d+\/\d+/ })).toBeVisible();
     await all.click();
     await panel.getByRole("button", { name: "取消" }).click();
     await expect(panel).toBeHidden();

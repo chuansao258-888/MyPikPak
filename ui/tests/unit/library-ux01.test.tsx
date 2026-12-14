@@ -62,9 +62,18 @@ const drivePort = {
   ),
 };
 
+// LIB2-6: 导入… lives in the shell toolbar; give the portal an attached host.
+function toolbarHost(): HTMLDivElement {
+  const host = document.createElement("div");
+  host.className = "mp-toolbar-actions-host-test";
+  document.body.append(host);
+  return host;
+}
+
 function mount(port: LibraryPort, feedback: (message: string, icon?: "check" | "alert") => void = vi.fn()) {
   return render(
     <LibraryPage
+      toolbarActionsHost={toolbarHost()}
       libraryPort={port}
       drivePort={drivePort as never}
       sessionId={SESSION}
@@ -191,6 +200,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     const importFolders = vi.fn(async () => undefined);
     render(
       <LibraryPage
+        toolbarActionsHost={toolbarHost()}
         libraryPort={port}
         drivePort={drivePort as never}
         sessionId={SESSION}

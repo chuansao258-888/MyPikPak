@@ -1,6 +1,7 @@
 import type { DriveEntry, WorkSummary } from "./types";
 import { Icon } from "../Icon";
 import { CoverImage } from "./CoverImage";
+import "./truncate.css";
 
 interface Props { entry: DriveEntry; summary?: WorkSummary; thumbnailUrl?: string; selected: boolean; displayCode?: string | null; displayTitle?: string; displayMeta?: string; onOpen: () => void; onPlay: () => void; onSelect: (additive: boolean, range: boolean) => void; onContext: (anchor: HTMLElement, x: number, y: number) => void }
 export function PosterCard({ entry, summary, thumbnailUrl, selected, displayCode, displayTitle, displayMeta, onOpen, onPlay, onSelect, onContext }: Props) {
@@ -41,7 +42,7 @@ export function PosterCard({ entry, summary, thumbnailUrl, selected, displayCode
     {selected && <span className="mp-work-selected-badge" aria-hidden="true"><Icon name="check" size={14} /></span>}
     <div className="mp-work-poster-copy">
       {displayCode ? <div className="mp-work-poster-code">{displayCode}</div> : null}
-      <button type="button" className="mp-work-poster-title" onClick={(event) => onSelect(event.ctrlKey || event.metaKey, event.shiftKey)} onDoubleClick={open}>{displayTitle ?? entry.name}</button>
+      <button type="button" className="mp-work-poster-title mp-text-clamp-2" title={displayTitle ?? entry.name} onClick={(event) => onSelect(event.ctrlKey || event.metaKey, event.shiftKey)} onDoubleClick={open}>{displayTitle ?? entry.name}</button>
     </div>
     {displayMeta ? <div className="mp-work-poster-meta">{displayMeta}</div> : summary?.isWork
       ? <div className="mp-work-poster-meta">{summary.countsTruncated ? "200+" : summary.videoCount} 个视频{summary.subtitleCount ? "，有字幕" : ""}</div>

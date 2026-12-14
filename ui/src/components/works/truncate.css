@@ -1,0 +1,19 @@
+/* LIB2-7/R-LIB7: the one truncation utility for names shown on 片单 surfaces
+   (poster cards, the page title, sub-collection cards). Detail pages keep the
+   full name and must not use these classes. */
+.mp-text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mp-text-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 0;
+}

@@ -10,6 +10,12 @@ export const common = {
   close: "关闭",
   gridView: "网格视图",
   listView: "列表视图",
+  /** R-LIB1: in-page fallback when one workspace section throws while rendering. */
+  pageError: {
+    title: "此页面暂时无法显示",
+    description: "页面内容出错，其他页面和侧栏不受影响。可以重试，或切换到别的页面。",
+    retry: "重试",
+  },
   /** Header copy for the hosted/standalone collections surface (LIB-B28 / CONS-R8). */
   collectionsHeader: {
     title: (hosted: boolean) => (hosted ? "片单" : "我的影库"),

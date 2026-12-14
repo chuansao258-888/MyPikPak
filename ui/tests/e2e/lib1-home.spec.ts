@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openLibraryImport } from "./helpers/library";
 
 for (const width of [1440, 980]) {
   test(`lib1 home and import flow at ${width}`, async ({ page }) => {
@@ -27,7 +28,7 @@ for (const width of [1440, 980]) {
     }));
     expect(Math.abs(centers[0]! - centers[1]!)).toBeLessThanOrEqual(8);
 
-    await page.getByRole("button", { name: "导入…", exact: true }).click();
+    await openLibraryImport(page, width);
     const dialog = page.getByRole("dialog", { name: "导入到影库" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "选择 影库示例 A" }).click();
@@ -43,7 +44,7 @@ for (const width of [1440, 980]) {
     expect(segmentBox!.width).toBeLessThan(contentBox!.width - 80);
     expect(await page.locator(width > 1120 ? ".mp-library-facets .mp-sort-trigger" : ".mp-library-facets .mp-sort-icon").boundingBox()).toBeTruthy();
 
-    await page.getByRole("button", { name: "导入…", exact: true }).click();
+    await openLibraryImport(page, width);
     const existing = page.getByRole("button", { name: "影库示例 A 已在影库中" });
     await expect(existing).toBeDisabled();
     await page.getByRole("button", { name: "取消", exact: true }).click();

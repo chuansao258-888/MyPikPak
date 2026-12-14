@@ -24,6 +24,8 @@
 .mp-work-route-bar nav button { padding: 2px 4px; border-radius: 6px; }
 .mp-work-route-bar nav button:hover { background: var(--surface-secondary-btn-bg); }
 .mp-work-route-bar nav button[aria-current] { color: var(--color-ink-strong); font-weight: 600; }
+/* LIB2-7/R-LIB7: the work-route breadcrumb truncates on one line; the title attribute keeps the full name. */
+.mp-work-route-bar nav button { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-cinema-back { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; }
 .mp-cinema-back:hover { background: var(--surface-secondary-btn-bg); }
 .mp-cinema-title { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 14px; margin: 8px 0 18px; }
