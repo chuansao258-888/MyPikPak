@@ -220,9 +220,9 @@ test("hdr_2_collection_title_single_line", async ({ page }) => {
   const stage = page.locator(".mp-cinema-stage");
   // ca6bbf7d (v0.6.1-beta.1): overview shelf cards open on double-click; a single click selects.
   await stage.getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
-  await expect(stage.getByRole("heading", { name: "私人影库", exact: true, level: 1 })).toBeVisible();
+  await expect(stage.getByRole("heading", { name: "私人影库", exact: true, level: 2 })).toBeVisible();
 
-  const title = stage.locator(".mp-cinema-title h1");
+  const title = stage.locator(".mp-cinema-title h2");
   const toggle = stage.locator(".mp-cinema-title .mp-view-toggle");
   const toggleBefore = (await toggle.boundingBox())!;
   const longCollection = "旅行照片与影片收藏合集".repeat(12);
@@ -232,7 +232,7 @@ test("hdr_2_collection_title_single_line", async ({ page }) => {
   }, longCollection);
 
   const metrics = await stage.locator(".mp-cinema-title").evaluate((row) => {
-    const heading = row.querySelector<HTMLElement>("h1")!;
+    const heading = row.querySelector<HTMLElement>("h2")!;
     const viewToggle = row.querySelector<HTMLElement>(".mp-view-toggle")!;
     const headingBox = heading.getBoundingClientRect();
     const toggleBox = viewToggle.getBoundingClientRect();

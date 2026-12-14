@@ -98,8 +98,17 @@ describe("LIB-1a library surfaces", () => {
     expect(result.current.summaries["folder-a"]?.cover?.entryId).toBe("cover-a");
   });
   it("lib_b04_sort_pill_is_compact_and_chips_are_inline", () => {
-    const view = render(<FacetBar filter={filter} facets={{}} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} />);
-    expect(view.container.querySelector(".mp-library-sort-pill")?.textContent?.trim()).toBe("最近加入 ▾");
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+    let view: ReturnType<typeof render>;
+    try {
+      view = render(<FacetBar filter={filter} facets={{}} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} />);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
+    expect(view.container.querySelector(".mp-sort-trigger")?.textContent?.trim()).toBe("最近加入");
+    expect(view.container.querySelector(".mp-library-sort-pill")).toBeNull();
+    expect(view.container.querySelector(".mp-filter-chips.mp-library-state-chips")).toBeTruthy();
     const chipText = view.container.querySelector(".mp-library-state-chips")?.textContent ?? "";
     expect(chipText).toContain("全部 40"); expect(chipText).toContain("未刮削 12"); expect(chipText).toContain("失败 0");
     expect(view.container.querySelector("select")).toBeNull();

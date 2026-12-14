@@ -1,4 +1,5 @@
 import type { LibraryEntity } from "../../../domain/library";
+import { BackButton } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 
 const KIND_LABEL: Record<string, string> = {
@@ -19,7 +20,7 @@ export function EntityHeader({ entity, thumbnailUrls, onBack }: {
   const url = entity.avatarEntryId ? thumbnailUrls.get(entity.avatarEntryId) : undefined;
   return <>
     <div className="mp-lib-entity-bar">
-      <button type="button" className="mp-lib-back" onClick={onBack}>{zhCN.library.entities.back(label)}</button>
+      <BackButton label={zhCN.library.ui.backTo(label)} onClick={onBack} />
     </div>
     <header className="mp-lib-entity-header">
       {entity.kind === "actor" && <span className="mp-lib-avatar mp-lib-avatar--xl" aria-hidden="true">

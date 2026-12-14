@@ -34,10 +34,10 @@ for (const width of [1440, 980]) {
     await expect(page.getByText("40 部作品", { exact: true })).toBeVisible();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
     await expect(page.locator(".mp-work-poster-card img").first()).toBeVisible();
-    const segments = page.locator(".mp-library-header-tools .mp-segmented");
+    const segments = page.locator(".mp-page-header-trailing .mp-segmented");
     const [segmentBox, contentBox] = await Promise.all([segments.boundingBox(), panel.boundingBox()]);
     expect(segmentBox!.width).toBeLessThan(contentBox!.width - 80);
-    expect(await page.locator(".mp-library-facets .mp-library-sort-pill").boundingBox()).toBeTruthy();
+    expect(await page.locator(width > 1120 ? ".mp-library-facets .mp-sort-trigger" : ".mp-library-facets .mp-sort-icon").boundingBox()).toBeTruthy();
 
     await page.getByRole("button", { name: "导入…", exact: true }).click();
     const existing = page.getByRole("button", { name: "影库示例 A 已在影库中" });
@@ -47,9 +47,10 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: /^未刮削/ }).click();
     await expect(page.locator(".mp-work-poster-card")).toHaveCount(12);
     await panel.getByRole("button", { name: /^全部/ }).click();
-    const sort = page.locator(".mp-library-sort-pill");
+    const sort = page.locator(width > 1120 ? ".mp-library-facets .mp-sort-trigger" : ".mp-library-facets .mp-sort-icon");
     await sort.click(); await page.getByRole("menuitemradio", { name: "番号", exact: true }).click();
-    await expect(sort).toContainText("番号");
+    if (width > 1120) await expect(sort).toContainText("番号");
+    else await expect(sort).toHaveAttribute("aria-expanded", "false");
 
     const wallLocator = page.locator(".mp-work-poster-wall");
     await wallLocator.scrollIntoViewIfNeeded();

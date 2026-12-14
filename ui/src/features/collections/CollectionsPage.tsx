@@ -245,7 +245,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       if (!content) return;
       content.scrollTop = 0;
       setStageScrolled(false);
-      content.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+      // LIB-B28: hosted in 影库 the collection title is an h2 (one h1 per page).
+      content.querySelector<HTMLElement>("h1, .mp-cinema-title h2")?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [routeKey]);

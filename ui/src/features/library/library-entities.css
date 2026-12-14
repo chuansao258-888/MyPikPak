@@ -46,8 +46,6 @@
 .mp-lib-tag-row-count { margin-left: auto; color: var(--color-ink-muted); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
 
 .mp-lib-entity-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.mp-lib-back { height: 32px; padding: 0 12px; border: 1px solid var(--surface-border-color); border-radius: var(--radius-control); color: var(--color-ink-secondary); background: var(--surface-card-bg); cursor: pointer; }
-.mp-lib-back:hover { background: var(--surface-secondary-btn-bg); }
 .mp-lib-entity-header { display: flex; align-items: center; gap: 24px; padding: 2px 0 16px; }
 .mp-lib-entity-header h1 { margin: 0; color: var(--color-ink-strong); font: 600 32px/1.2 var(--cinema-title-font, serif); }
 .mp-lib-entity-header p { margin: 6px 0 0; color: var(--color-ink-secondary); font-size: var(--font-size-body); }

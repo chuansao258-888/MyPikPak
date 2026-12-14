@@ -19,7 +19,7 @@ for (const width of [1440, 980]) {
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 
-    const segments = page.locator(".mp-library-header-tools .mp-segmented");
+    const segments = page.locator(".mp-page-header-trailing .mp-segmented");
     await segments.getByRole("button", { name: "演员", exact: true }).click();
     await expect(page.locator(".mp-lib-actor-grid")).toBeVisible();
     await expect(page.locator(".mp-lib-actor")).toHaveCount(12);

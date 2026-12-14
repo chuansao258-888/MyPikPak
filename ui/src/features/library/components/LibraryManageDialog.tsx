@@ -15,8 +15,10 @@ interface Props {
 /** LIB1A-F07 「管理影库文件夹」: roots by folder name + path, per-row remove
  *  (cloud data untouched), empty list offers the import entry. */
 export function LibraryManageDialog({ open, roots, locations, workCounts, onClose, onRemove, onImport }: Props) {
+  const text = zhCN.library.ui.manage;
   return (
-    <Dialog open={open} labelledBy="library-roots-title" onClose={onClose}>
+    <Dialog open={open} labelledBy="library-roots-title" onClose={onClose}
+      footer={<Button variant="secondary" onClick={onClose}>{zhCN.common.close}</Button>}>
       <header className="mp-dialog-header">
         <h2 id="library-roots-title">{zhCN.library.manageRoots}</h2>
       </header>
@@ -27,16 +29,18 @@ export function LibraryManageDialog({ open, roots, locations, workCounts, onClos
             <div key={root.rootId} className="mp-library-root-row">
               <div>
                 <strong>{location?.name ?? root.rootId}</strong>
-                <small>{location?.path ?? "正在读取本地索引…"}</small>
-                <small>番号 · {workCounts[root.rootId] ?? 0} 部作品</small>
+                <small>{location?.path ?? text.indexing}</small>
+                <small>{text.contentKind(workCounts[root.rootId] ?? 0)}</small>
               </div>
-              <button
-                type="button"
-                title="只从影库移除，云盘文件保持不变"
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mp-btn--danger-tint"
+                title={text.removeHint}
                 onClick={() => onRemove(root)}
               >
-                移除
-              </button>
+                {text.remove}
+              </Button>
             </div>
           );
         })

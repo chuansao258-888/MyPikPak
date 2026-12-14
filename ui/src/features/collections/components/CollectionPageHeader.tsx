@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
-import { Icon, IconButton, type CollectionViewMode } from "../../../components";
+import { useEffect, useState, type ReactNode } from "react";
+import { BackButton, Checkbox, HeaderActionButton, Icon, IconButton, Input, SortMenu, ViewToggle, type CollectionViewMode } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionSortDirection, CollectionSortField } from "../collectionItems";
 import { ChildCollectionStrip } from "./ChildCollectionStrip";
 import { collectionPath } from "../collectionPath";
+import { zhCN } from "../../../locales/zh-CN";
 
 interface Props {
   hostedInLibrary?: boolean;
@@ -28,33 +29,61 @@ interface Props {
   refreshLabel?: string;
 }
 
+/** CONS-R9: sort collapses to the shared 32 px icon below 1120 px. */
+function useCompactViewport() {
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.innerWidth <= 1120);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 1120px)");
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return compact;
+}
+
 export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
+  const t = zhCN.common.collectionsHeader;
+  const compact = useCompactViewport();
+  const sortOptions: Array<{ value: string; label: string }> = [
+    { value: "addedAt-desc", label: t.sortOptions.addedNewest },
+    { value: "addedAt-asc", label: t.sortOptions.addedOldest },
+    { value: "name-asc", label: t.sortOptions.nameAsc },
+    { value: "name-desc", label: t.sortOptions.nameDesc },
+    { value: "size-asc", label: t.sortOptions.sizeAsc },
+    { value: "size-desc", label: t.sortOptions.sizeDesc },
+    { value: "modifiedAt-desc", label: t.sortOptions.modifiedNewest },
+    { value: "modifiedAt-asc", label: t.sortOptions.modifiedOldest },
+  ];
   const sort = (value: string) => { const [field, direction] = value.split("-") as [CollectionSortField, CollectionSortDirection]; onSort(field, direction); };
   const path = collectionPath(tree, activeId);
   const workOpen = Boolean(work);
   const showControls = Boolean(activeId && !trail.length && !workOpen);
   const showViewToggle = Boolean(activeId && !workOpen);
-  const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? (hostedInLibrary ? "片单" : "我的影库");
+  const title = trail.at(-1)?.name ?? path.at(-1)?.name ?? t.title(hostedInLibrary);
   const childNodes = activeId ? tree.filter((node) => node.parentId === activeId) : [];
   const meta = !activeId
-    ? `${tree.filter((node) => node.parentId === null).length} 个${hostedInLibrary ? "片单" : "合集"}，${workCount} 部作品`
+    ? t.rootCount(tree.filter((node) => node.parentId === null).length, workCount, hostedInLibrary)
     : trail.length
-      ? `${folderCount} 个项目`
+      ? t.folderCount(folderCount)
       : workCount === 0 && childNodes.length > 0
-        ? `${childNodes.length} 个子合集`
-        : `${workCount} 项`;
+        ? t.childCount(childNodes.length)
+        : t.itemCount(workCount);
+  // LIB-B28: the hosted surface keeps the page's only h1 in the library header.
+  const Title = hostedInLibrary ? "h2" : "h1";
   return <header className="mp-cinema-header">
     <div className="mp-work-route-bar">
-      {activeId && <button type="button" className="mp-cinema-back" aria-label="返回" onClick={onBack}><Icon name="chevron-left" size={16} /></button>}
-      {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label={`${hostedInLibrary ? "显示片单树" : "显示合集树"}（Ctrl+Shift+B）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{hostedInLibrary ? "显示片单树" : "显示合集树"}</button>}
-      <nav className="mp-collection-breadcrumb" aria-label="合集路径">
-        <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{hostedInLibrary ? "全部片单" : "全部合集"}</button>
+      {activeId && <BackButton label={zhCN.common.back} onClick={onBack} />}
+      {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label={`${t.showTree(hostedInLibrary)}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree(hostedInLibrary)}</button>}
+      <nav className="mp-collection-breadcrumb" aria-label={t.breadcrumb}>
+        <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{t.overview(hostedInLibrary)}</button>
         {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}
         {trail.map((entry, index) => <span key={entry.id}><span aria-hidden="true"> / </span><button type="button" aria-current={!workOpen && index === trail.length - 1 ? "page" : undefined} onClick={() => onTrail(index)}>{entry.name}</button></span>)}
         {work && <span><span aria-hidden="true"> / </span><button type="button" aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</button></span>}
       </nav>
     </div>
-    {!workOpen && <div className="mp-cinema-title"><h1 tabIndex={-1} title={title}>{title}</h1>
+    {!workOpen && <div className="mp-cinema-title"><Title tabIndex={-1} title={title}>{title}</Title>
       <span className="mp-cinema-meta">{meta}</span>
       {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list.
           SEL-R2: 全选 joins the same pushed group, before the summary; the 40px title row already fits the 36px button. */}
@@ -62,18 +91,15 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       {(selectAll || (onRefresh && refreshLabel)) ? <div className="mp-header-end" style={{ marginInlineStart: "auto", alignSelf: "center", display: "inline-flex", alignItems: "center", gap: 8 }}>
         {onRefresh && refreshLabel && <IconButton size="sm" className="mp-glass mp-lit mp-press" label={refreshLabel} onClick={onRefresh}><Icon name="refresh" size={15} /></IconButton>}
         {selectAll}{selectionSummary}</div> : selectionSummary}
-      {showViewToggle && <div className="mp-view-toggle mp-cinema-view-toggle mp-lit" style={selectAll || (onRefresh && refreshLabel) ? { marginInlineStart: 0 } : undefined}>
-        <IconButton size="sm" className="mp-view-toggle-btn" label="网格视图" aria-pressed={view === "grid"} onClick={() => onView("grid")}>海报</IconButton>
-        <IconButton size="sm" className="mp-view-toggle-btn" label="列表视图" aria-pressed={view === "list"} onClick={() => onView("list")}>列表</IconButton>
+      {showViewToggle && <div className="mp-cinema-view-toggle" style={selectAll || (onRefresh && refreshLabel) ? { marginInlineStart: 0 } : undefined}>
+        <ViewToggle viewMode={view} gridLabel={zhCN.common.gridView} listLabel={zhCN.common.listView} onChange={onView} />
       </div>}
     </div>}
     {showControls && <div className="mp-collection-local-controls">
-      <input aria-label="在合集中筛选" placeholder="筛选名称" value={filter} onChange={(event) => onFilter(event.target.value)} />
-      <label>排序<select aria-label="合集排序" value={`${sortField}-${sortDirection}`} onChange={(event) => sort(event.target.value)}>
-        <option value="addedAt-desc">加入时间（新到旧）</option><option value="addedAt-asc">加入时间（旧到新）</option><option value="name-asc">名称（升序）</option><option value="name-desc">名称（降序）</option><option value="size-asc">大小（升序）</option><option value="size-desc">大小（降序）</option><option value="modifiedAt-desc">修改时间（新到旧）</option><option value="modifiedAt-asc">修改时间（旧到新）</option>
-      </select></label>
-      <label><input type="checkbox" checked={includeDescendants} onChange={(event) => onIncludeDescendants(event.target.checked)} />包含子合集内容</label>
-      {onImport ? <button type="button" className="mp-btn mp-btn--secondary mp-btn--sm mp-lit mp-press mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />导入…</button> : null}
+      <Input aria-label={t.filterLabel} placeholder={t.filterPlaceholder} value={filter} onChange={(event) => onFilter(event.target.value)} />
+      <SortMenu label={t.sort} value={`${sortField}-${sortDirection}`} options={sortOptions} compact={compact} onChange={sort} />
+      <Checkbox checked={includeDescendants} onChange={onIncludeDescendants} label={t.includeDescendants} />
+      {onImport ? <HeaderActionButton className="mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />{t.importAction}</HeaderActionButton> : null}
     </div>}
     {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
     {children}

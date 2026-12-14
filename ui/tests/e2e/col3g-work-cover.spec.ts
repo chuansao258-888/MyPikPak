@@ -9,6 +9,8 @@ const LARGE_WIDTH = 960;
 
 const stage = (page: Page) => page.locator(".mp-cinema-stage");
 const heading = (page: Page, name: string) => stage(page).getByRole("heading", { name, exact: true, level: 1 });
+// LIB-B28: the hosted lists title is an h2; the work hero keeps its h1.
+const collectionHeading = (page: Page, name: string) => stage(page).getByRole("heading", { name, exact: true, level: 2 });
 const shelf = (page: Page) => stage(page).getByRole("button", { name: /^私人影库 .*部作品/ });
 
 async function start(page: Page, width: number, height: number) {
@@ -19,11 +21,11 @@ async function start(page: Page, width: number, height: number) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-  await expect(heading(page, "片单")).toBeVisible();
+  await expect(collectionHeading(page, "片单")).toBeVisible();
   await expect(shelf(page)).toBeVisible();
   // ca6bbf7d unified card opening to double-click.
   await shelf(page).dblclick();
-  await expect(heading(page, "私人影库")).toBeVisible();
+  await expect(collectionHeading(page, "私人影库")).toBeVisible();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 }
 

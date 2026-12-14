@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { FilterChips, Input, SortMenu } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { LibraryEntityKind, LibraryFacetFilter, LibraryFacetValue, LibrarySort } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
@@ -49,6 +50,20 @@ function clear(filter: LibraryFacetFilter, kind: LibraryEntityKind): LibraryFace
   return filter;
 }
 
+/** CONS-R9: sort collapses to the shared 32 px icon below 1120 px. */
+function useCompactViewport() {
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.innerWidth <= 1120);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 1120px)");
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return compact;
+}
+
 interface Props {
   filter: LibraryFacetFilter;
   facets: Record<string, LibraryFacetValue[]>;
@@ -61,7 +76,7 @@ interface Props {
 }
 
 export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed }: Props) {
-  const [sortAnchor, setSortAnchor] = useState<HTMLButtonElement | null>(null);
+  const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
   const [query, setQuery] = useState("");
   const chips: Array<{ value: LibraryFacetFilter["state"]; label: string; count: number }> = [
@@ -69,7 +84,6 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
     { value: "unscraped", label: zhCN.library.facets.unscraped, count: unscraped },
     { value: "failed", label: zhCN.library.facets.failed, count: failed },
   ];
-  const sortLabel = SORTS.find((item) => item.value === sort)?.label ?? SORTS[0]!.label;
   const active = picker ? selectedIds(filter, picker.kind) : [];
   const values = picker ? facets[picker.kind] ?? [] : [];
   const fold = foldLibraryName(query);
@@ -91,22 +105,19 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         </button>)}
       </div>
       <div className="mp-library-facet-end">
-        <div className="mp-library-state-chips" role="group" aria-label={zhCN.library.facets.status}>
+        <FilterChips ariaLabel={zhCN.library.facets.status} size="sm" className="mp-library-state-chips">
           {chips.map((chip) => <button key={chip.label} type="button" aria-pressed={filter.state === chip.value}
             className="mp-filter-chip" onClick={() => onChange({ ...filter, state: chip.value })}>
             {chip.label} {chip.count}
           </button>)}
-        </div>
-        <button type="button" className="mp-library-sort-pill" aria-haspopup="menu" aria-expanded={Boolean(sortAnchor)}
-          onClick={(event) => setSortAnchor(event.currentTarget)}>
-          {sortLabel} <span aria-hidden="true">▾</span>
-        </button>
+        </FilterChips>
+        <SortMenu label={zhCN.library.facets.sort} value={sort} options={SORTS} compact={compact} onChange={onSort} />
       </div>
-      {picker && <DriveMenu className="mp-library-facet-menu" label={`${PICKERS.find((item) => item.kind === picker.kind)?.label ?? ""}筛选`}
+      {picker && <DriveMenu className="mp-library-facet-menu" label={zhCN.library.ui.facetMenuLabel(PICKERS.find((item) => item.kind === picker.kind)?.label ?? "")}
         anchor={picker.anchor} position={{ left: Math.max(0, picker.anchor.getBoundingClientRect().left), top: picker.anchor.getBoundingClientRect().bottom + 4 }}
         onClose={close}>
         <div className="mp-library-facet-search">
-          <input autoFocus value={query} aria-label={picker.kind === "series" ? zhCN.library.entities.search.series
+          <Input autoFocus value={query} aria-label={picker.kind === "series" ? zhCN.library.entities.search.series
             : picker.kind === "studio" ? zhCN.library.entities.search.studio
             : picker.kind === "tag" ? zhCN.library.entities.search.tag : zhCN.library.entities.search.actor}
             onChange={(event) => setQuery(event.target.value)}
@@ -120,12 +131,6 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
           <em>{value.count}</em>
         </button>)}
         {visible.length === 0 && <p className="mp-library-facet-empty">{zhCN.library.facets.empty}</p>}
-      </DriveMenu>}
-      {sortAnchor && <DriveMenu className="mp-sort-popover" label={zhCN.library.facets.sort} anchor={sortAnchor}
-        position={{ left: Math.max(0, sortAnchor.getBoundingClientRect().right - 180), top: sortAnchor.getBoundingClientRect().bottom + 4 }}
-        onClose={() => setSortAnchor(null)}>
-        {SORTS.map((item) => <button key={item.value} type="button" role="menuitemradio" aria-checked={sort === item.value}
-          onClick={() => { onSort(item.value); setSortAnchor(null); }}>{item.label}</button>)}
       </DriveMenu>}
     </div>
   );

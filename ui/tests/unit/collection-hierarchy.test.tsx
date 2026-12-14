@@ -161,20 +161,29 @@ describe("COL-2.2 collection hierarchy", () => {
   });
 
   it("col_2e_view_mode_persists", async () => {
-    localStorage.clear(); const port = pagePort(); const props = { port, sessionId: "s", accountLabel: "acct", drivePort: {}, onPublishFeedback: vi.fn() };
-    const first = render(<CollectionsPage {...props} />); const tree = await screen.findByRole("tree", { name: "合集树" }); fireEvent.click(tree.querySelector(".mp-collection-tree-name")!); fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
-    fireEvent.change(screen.getByLabelText("合集排序"), { target: { value: "name-asc" } }); expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true"); first.unmount();
-    const second = render(<CollectionsPage {...props} />); fireEvent.click((await screen.findByRole("tree", { name: "合集树" })).querySelector(".mp-collection-tree-name")!); expect(await screen.findByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByLabelText("合集排序")).toHaveValue("name-asc");
-    second.rerender(<CollectionsPage {...props} accountLabel="acct2" />);
-    expect(await screen.findByLabelText("合集排序")).toHaveValue("addedAt-desc");
-    fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
-    second.rerender(<CollectionsPage {...props} />);
-    expect(await screen.findByLabelText("合集排序")).toHaveValue("name-asc");
-    expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
-    second.rerender(<CollectionsPage {...props} accountLabel="acct2" />);
-    expect(await screen.findByLabelText("合集排序")).toHaveValue("addedAt-desc");
-    expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+    try {
+      localStorage.clear(); const port = pagePort(); const props = { port, sessionId: "s", accountLabel: "acct", drivePort: {}, onPublishFeedback: vi.fn() };
+      const first = render(<CollectionsPage {...props} />); const tree = await screen.findByRole("tree", { name: "合集树" }); fireEvent.click(tree.querySelector(".mp-collection-tree-name")!); fireEvent.click(screen.getByRole("button", { name: "网格视图" }));
+      fireEvent.click(screen.getByRole("button", { name: "合集排序" }));
+      fireEvent.click(screen.getByRole("menuitemradio", { name: "名称（升序）" }));
+      expect(screen.getByRole("button", { name: "合集排序" })).toHaveTextContent("名称（升序）");
+      expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true"); first.unmount();
+      const second = render(<CollectionsPage {...props} />); fireEvent.click((await screen.findByRole("tree", { name: "合集树" })).querySelector(".mp-collection-tree-name")!); expect(await screen.findByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
+      expect(await screen.findByRole("button", { name: "合集排序" })).toHaveTextContent("名称（升序）");
+      second.rerender(<CollectionsPage {...props} accountLabel="acct2" />);
+      expect(await screen.findByRole("button", { name: "合集排序" })).toHaveTextContent("加入时间（新到旧）");
+      fireEvent.click(screen.getByRole("button", { name: "列表视图" }));
+      second.rerender(<CollectionsPage {...props} />);
+      expect(await screen.findByRole("button", { name: "合集排序" })).toHaveTextContent("名称（升序）");
+      expect(screen.getByRole("button", { name: "网格视图" })).toHaveAttribute("aria-pressed", "true");
+      second.rerender(<CollectionsPage {...props} accountLabel="acct2" />);
+      expect(await screen.findByRole("button", { name: "合集排序" })).toHaveTextContent("加入时间（新到旧）");
+      expect(screen.getByRole("button", { name: "列表视图" })).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+    }
   });
 
   it("col_2c_parent_shows_children_and_toggle", async () => {

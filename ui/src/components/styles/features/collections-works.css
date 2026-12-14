@@ -27,14 +27,14 @@
 .mp-cinema-back { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; }
 .mp-cinema-back:hover { background: var(--surface-secondary-btn-bg); }
 .mp-cinema-title { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 14px; margin: 8px 0 18px; }
-.mp-cinema-title h1, .mp-work-heading h1 {
+.mp-cinema-title h1, .mp-cinema-title h2, .mp-work-heading h1 {
   margin: 0;
   font: 700 32px/1.25 var(--cinema-title-font, serif);
   letter-spacing: .02em;
   color: var(--color-ink-strong);
 }
 /* HDR-2 R3: a long collection name stays on one line and the toggle never wraps below it. */
-.mp-cinema-title h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-cinema-title h1, .mp-cinema-title h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-work-heading h1 { font-size: 38px; margin: 4px 0 8px; }
 .mp-cinema-meta { flex: none; color: var(--color-ink-secondary); font-size: 13px; }
 .mp-cinema-title .mp-view-toggle { margin-inline-start: auto; margin-inline-end: 0; align-self: center; width: auto; }
@@ -42,7 +42,9 @@
    selecting never moves the list; it is 36 px and the row is already the h1's 40 px. */
 .mp-cinema-title .mp-selection-header { margin-inline-start: auto; align-self: center; }
 .mp-cinema-title .mp-selection-header + .mp-view-toggle { margin-inline-start: 0; }
-.mp-cinema-view-toggle .mp-view-toggle-btn { width: auto; min-width: 45px; padding-inline: 9px; font-size: 13px; }
+/* LIB-B28: shared ViewToggle sits in the title row; the wrapper only owns alignment. */
+.mp-cinema-view-toggle { display: inline-flex; flex: none; margin-inline-start: auto; align-self: center; }
+.mp-cinema-title .mp-selection-header + .mp-cinema-view-toggle { margin-inline-start: 0; }
 .mp-collection-local-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 0 8px; }
 .mp-cinema-stage .mp-collection-local-controls > input,
 .mp-cinema-stage .mp-collection-local-controls select {
