@@ -30,6 +30,7 @@ pub trait LibraryStore: Send + Sync {
         account: &str,
         entry_ids: &[String],
     ) -> Result<Vec<String>, DomainError>;
+    fn merge_count(&self, account: &str, folder_ids: &[String]) -> Result<u32, DomainError>;
     fn works_page(
         &self,
         account: &str,
@@ -52,6 +53,7 @@ pub trait LibraryStore: Send + Sync {
         kind: &str,
         sort: EntitySort,
         after: Option<&str>,
+        query: Option<&str>,
         limit: u32,
     ) -> Result<EntityPage, DomainError>;
     fn work_detail(&self, account: &str, folder_id: &str) -> Result<WorkDetail, DomainError>;

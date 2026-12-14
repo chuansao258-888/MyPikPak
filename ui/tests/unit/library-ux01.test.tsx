@@ -37,6 +37,7 @@ function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
     ...syntheticScrape(() => [], (s) => s),
     rootsList: vi.fn(async () => [] as LibraryRoot[]),
     rootsImport: vi.fn(async () => ({ added: 1, merged: 0, alreadyIn: 0 })),
+    rootsMergeCount: vi.fn(async () => 0),
     rootRemove: vi.fn(async () => undefined),
     rootsContains: vi.fn(async () => [] as string[]),
     worksPage: vi.fn(async () => ({ ...EMPTY_PAGE })),
@@ -46,7 +47,8 @@ function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
     tagsEdit: vi.fn(async () => ({ tags: [], opIds: [] })),
     tagRename: vi.fn(async () => ({ mergeRequired: null, affectedWorks: 0, opIds: [] })),
     tagDelete: vi.fn(async () => ({ affectedWorks: 0, opIds: [] })),
-    syncNow: vi.fn(async () => [0, 0] as [number, number]),
+    syncNow: vi.fn(async () => undefined),
+    onLibraryChanged: vi.fn(async () => () => undefined),
     setManualCode: vi.fn(async () => undefined),
     ...overrides,
   };

@@ -312,8 +312,8 @@ function LibrarySession({
   useEffect(() => {
     void reloadRoots().catch(() => undefined);
     let live = true;
-    void libraryPort.syncNow({ expectedSessionId: sessionId }).then(([, added]) => {
-      if (live && added) {
+    void libraryPort.syncNow({ expectedSessionId: sessionId }).then(() => {
+      if (live) {
         void Promise.all([model.reload(), actors.reload(), series.reload(), studios.reload(), tags.reload(), reloadFacets()]);
       }
     }).catch(() => undefined);

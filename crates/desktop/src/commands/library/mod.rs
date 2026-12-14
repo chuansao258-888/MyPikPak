@@ -14,6 +14,7 @@ use mypikpak_core::library::LibraryService;
 use mypikpak_domain::error::DomainError;
 pub use roots::{
     library_root_remove, library_roots_contains, library_roots_import, library_roots_list,
+    library_roots_merge_count,
 };
 use std::sync::Arc;
 use tauri::{Runtime, State, WebviewWindow};

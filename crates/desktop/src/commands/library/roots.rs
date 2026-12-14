@@ -27,22 +27,37 @@ pub async fn library_roots_import<R: Runtime>(
         return Err(IpcError::from(DomainError::InvalidInput));
     }
     let svc = service(&window, &state, &input.expected_session_id)?;
-    let session = input.expected_session_id.clone();
+    let worker = svc.clone();
     let result = tokio::task::spawn_blocking(move || {
-        svc.import_roots(&input.expected_session_id, &input.folder_ids, now())
-            .map(|(added, merged, already_in)| LibraryRootsImportDto {
-                added,
-                merged,
-                already_in,
-            })
+        let imported = svc.import_roots(&input.expected_session_id, &input.folder_ids, now())?;
+        worker
+            .request_sync(&input.expected_session_id)
+            .map(|()| imported)
     })
     .await
     .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)?;
-    if result.added > 0 || result.merged > 0 {
-        state.import_nfos(session);
-    }
-    Ok(result)
+    let (added, merged, already_in) = result;
+    Ok(LibraryRootsImportDto {
+        added,
+        merged,
+        already_in,
+    })
+}
+#[tauri::command]
+#[specta::specta]
+pub async fn library_roots_merge_count<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryRootsMergeCountInput,
+) -> Result<u32, IpcError> {
+    let svc = service(&window, &state, &input.expected_session_id)?;
+    tokio::task::spawn_blocking(move || {
+        svc.merge_count(&input.expected_session_id, &input.folder_ids)
+    })
+    .await
+    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
+    .map_err(IpcError::from)
 }
 #[tauri::command]
 #[specta::specta]

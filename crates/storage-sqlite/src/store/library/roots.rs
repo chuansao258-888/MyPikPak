@@ -16,6 +16,8 @@ const ACTIVE_GENERATION_SQL: &str =
 /// the candidate becomes the root, children are absorbed).
 pub(super) const MERGE_CHILDREN_SQL: &str = "WITH RECURSIVE tree(id,depth) AS (SELECT ?2,0 UNION ALL SELECT e.entry_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<64) SELECT r.root_id FROM library_roots r JOIN tree t ON t.id=r.root_id WHERE r.account_scope=?1";
 
+const MERGE_ACTIVE_GENERATION_SQL: &str = ACTIVE_GENERATION_SQL;
+
 const ADD_ROOT_SQL: &str =
     "INSERT INTO library_roots(account_scope,root_id,content_kind,added_at) VALUES(?1,?2,'jav',?3)";
 
@@ -200,5 +202,43 @@ pub(super) fn roots_contains(
             }
         }
         Ok(found)
+    })
+}
+
+pub(super) fn merge_count(
+    store: &SqliteTransferStore,
+    account: &str,
+    ids: &[String],
+) -> Result<u32, DomainError> {
+    if ids.len() > 100 {
+        return Err(DomainError::InvalidInput);
+    }
+    let account = account.to_owned();
+    let ids = ids.to_vec();
+    store.call_search_read(move |conn| {
+        let Some(generation) = conn
+            .query_row(MERGE_ACTIVE_GENERATION_SQL, [&account], |row| {
+                row.get::<_, i64>(0)
+            })
+            .optional()
+            .map_err(|_| DomainError::StorageFailed)?
+        else {
+            return Ok(0);
+        };
+        let mut merged = std::collections::HashSet::new();
+        let mut stmt = conn
+            .prepare(MERGE_CHILDREN_SQL)
+            .map_err(|_| DomainError::StorageFailed)?;
+        for id in ids {
+            let rows = stmt
+                .query_map(rusqlite::params![account, id, generation], |row| {
+                    row.get::<_, String>(0)
+                })
+                .map_err(|_| DomainError::StorageFailed)?;
+            for row in rows {
+                merged.insert(row.map_err(|_| DomainError::StorageFailed)?);
+            }
+        }
+        u32::try_from(merged.len()).map_err(|_| DomainError::StorageFailed)
     })
 }

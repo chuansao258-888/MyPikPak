@@ -27,4 +27,4 @@ pub use code::extract_code;
 pub use discover::{DiscoveryDiff, discovery_diff, parent_refresh};
 pub use ports::{LibraryStore, SyncStats};
 pub use service::LibraryService;
-pub use sync_queue::LibrarySyncQueue;
+pub use sync_queue::{LibrarySyncQueue, SyncNotifier};

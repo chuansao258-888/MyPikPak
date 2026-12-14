@@ -52,6 +52,9 @@ impl LibraryStore for super::SqliteTransferStore {
     ) -> Result<Vec<String>, mypikpak_domain::error::DomainError> {
         roots::roots_contains(self, account, entry_ids)
     }
+    fn merge_count(&self, account: &str, folder_ids: &[String]) -> Result<u32, DomainError> {
+        roots::merge_count(self, account, folder_ids)
+    }
     fn works_page(
         &self,
         account: &str,
@@ -86,9 +89,10 @@ impl LibraryStore for super::SqliteTransferStore {
         kind: &str,
         sort: mypikpak_domain::library::EntitySort,
         after: Option<&str>,
+        query: Option<&str>,
         limit: u32,
     ) -> Result<mypikpak_domain::library::EntityPage, mypikpak_domain::error::DomainError> {
-        entity_pages::entities_page(self, account, kind, sort, after, limit)
+        entity_pages::entities_page(self, account, kind, sort, after, query, limit)
     }
     fn work_detail(
         &self,

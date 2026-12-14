@@ -102,9 +102,15 @@ impl AppState {
             search.remote,
             search.clock,
         );
-        if let Some(store) = library_store.clone() {
-            search = search
-                .with_index_change_observer(mypikpak_core::library::LibrarySyncQueue::new(store));
+        let library_sync_notifier = super::super::library_sync::shared_notifier();
+        let library_sync_queue = library_store.as_ref().map(|store| {
+            mypikpak_core::library::LibrarySyncQueue::new(
+                store.clone(),
+                library_sync_notifier.clone(),
+            )
+        });
+        if let Some(queue) = library_sync_queue.clone() {
+            search = search.with_index_change_observer(queue);
         }
         let search_service = Arc::new(
             search
@@ -265,11 +271,16 @@ impl AppState {
         );
         Ok(Self {
             library: library_store.map(|store| {
-                Arc::new(mypikpak_core::library::LibraryService::new(
+                let service = Arc::new(mypikpak_core::library::LibraryService::new(
                     session.clone(),
                     store,
-                ))
+                ));
+                if let Some(queue) = library_sync_queue {
+                    service.attach_sync_queue(queue);
+                }
+                service
             }),
+            library_sync_notifier,
             collections: collection_store.map(|store| {
                 Arc::new(mypikpak_core::collections::CollectionService::new(
                     session.clone(),

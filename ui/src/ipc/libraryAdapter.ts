@@ -1,7 +1,7 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { commands, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
-import type { LibraryEntityKind, LibraryPort, LibraryWork } from "../domain/library";
+import { commands, type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
+import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibraryWork } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -33,11 +33,15 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     onWriteProgress: (handler) => getCurrentWebviewWindow().listen<LibraryWriteProgressDto_Serialize>(
       "library://write-progress", ({ payload }) => handler(payload),
     ),
+    onLibraryChanged: (handler) => getCurrentWebviewWindow().listen<LibraryChangedDto>(
+      "library://changed", ({ payload }) => handler(payload as LibraryChanged),
+    ),
     rootsList: (input) =>
       callIpc(() => commands.libraryRootsList(input)).then((roots) =>
         roots.map((root) => ({ ...root, contentKind: "jav" as const })),
       ),
     rootsImport: (input) => callIpc(() => commands.libraryRootsImport(input)),
+    rootsMergeCount: (input) => callIpc(() => commands.libraryRootsMergeCount(input)),
     rootRemove: (input) => callIpc(() => commands.libraryRootRemove(input)).then(() => undefined),
     rootsContains: (input) => callIpc(() => commands.libraryRootsContains(input)),
     worksPage: (input) =>
@@ -52,7 +56,7 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     tagsEdit: (input) => callIpc(() => commands.libraryTagsEdit(input)),
     tagRename: (input) => callIpc(() => commands.libraryTagRename(input)),
     tagDelete: (input) => callIpc(() => commands.libraryTagDelete(input)),
-    syncNow: (input) => callIpc(() => commands.librarySyncNow(input)),
+    syncNow: (input) => callIpc(() => commands.librarySyncNow(input)).then(() => undefined),
     setManualCode: (input) => callIpc(() => commands.librarySetManualCode(input)).then(() => undefined),
   };
   return { libraryPort };

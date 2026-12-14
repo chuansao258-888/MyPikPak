@@ -43,6 +43,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::collections::works::collection_work_cover_image::<tauri::Wry>,
             crate::commands::library::roots::library_roots_list::<tauri::Wry>,
             crate::commands::library::roots::library_roots_import::<tauri::Wry>,
+            crate::commands::library::roots::library_roots_merge_count::<tauri::Wry>,
             crate::commands::library::roots::library_root_remove::<tauri::Wry>,
             crate::commands::library::roots::library_roots_contains::<tauri::Wry>,
             crate::commands::library::works::library_works_page::<tauri::Wry>,
@@ -188,6 +189,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .typ::<IpcError>()
         .typ::<crate::ipc::dto::library::LibraryScrapeProgressDto>()
         .typ::<crate::ipc::dto::library::LibraryWriteProgressDto>()
+        .typ::<crate::ipc::dto::library::LibraryChangedDto>()
         .typ::<crate::ipc::dto::CloseRequestedEventDto>()
         .typ::<crate::ipc::dto::UploadDragEventDto>()
         .typ::<crate::ipc::dto::UploadDroppedEventDto>()

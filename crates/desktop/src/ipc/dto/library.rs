@@ -19,6 +19,12 @@ pub struct LibraryRootsImportInput {
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryRootsMergeCountInput {
+    pub expected_session_id: String,
+    pub folder_ids: Vec<String>,
+}
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryRootRemoveInput {
     pub expected_session_id: String,
     pub root_id: String,
@@ -160,8 +166,46 @@ pub struct LibraryEntitiesPageInput {
     pub kind: String,
     pub sort: String,
     pub cursor: Option<String>,
+    pub query: Option<String>,
     #[specta(type=Option<Number>)]
     pub limit: Option<u32>,
+}
+
+#[derive(Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryChangedDto {
+    pub session_id: Option<String>,
+    pub outcome: String,
+    #[specta(type = Number)]
+    pub discovered: u64,
+    #[specta(type = Number)]
+    pub added: u64,
+    #[specta(type = Number)]
+    pub rows_written: u64,
+}
+
+#[cfg(test)]
+mod library_changed_tests {
+    use super::LibraryChangedDto;
+
+    #[test]
+    fn library_changed_event_payload_shape() {
+        let payload = serde_json::to_value(LibraryChangedDto {
+            session_id: Some("session".into()),
+            outcome: "ok".into(),
+            discovered: 4,
+            added: 2,
+            rows_written: 5,
+        })
+        .unwrap();
+        assert_eq!(
+            payload,
+            serde_json::json!({
+                "sessionId": "session", "outcome": "ok", "discovered": 4,
+                "added": 2, "rowsWritten": 5
+            })
+        );
+    }
 }
 
 #[derive(Deserialize, Type)]

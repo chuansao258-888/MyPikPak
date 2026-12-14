@@ -37,6 +37,7 @@
     "allow-collection-work-cover-image",
     "allow-library-roots-list",
     "allow-library-roots-import",
+    "allow-library-roots-merge-count",
     "allow-library-root-remove",
     "allow-library-roots-contains",
     "allow-library-works-page",

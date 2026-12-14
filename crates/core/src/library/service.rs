@@ -7,7 +7,7 @@ use mypikpak_domain::{
         WorkSort,
     },
 };
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub struct LibraryService {
     pub(super) jobs: super::jobs::Jobs,
@@ -15,6 +15,7 @@ pub struct LibraryService {
     pub(super) import_lock: tokio::sync::Mutex<()>,
     pub(super) session: Arc<SessionService>,
     pub(super) store: Arc<dyn LibraryStore>,
+    sync: OnceLock<Arc<super::LibrarySyncQueue>>,
 }
 
 impl LibraryService {
@@ -25,7 +26,11 @@ impl LibraryService {
             jobs: Default::default(),
             writes: Default::default(),
             import_lock: Default::default(),
+            sync: OnceLock::new(),
         }
+    }
+    pub fn attach_sync_queue(&self, queue: Arc<super::LibrarySyncQueue>) {
+        let _ = self.sync.set(queue);
     }
     pub(super) fn account_epoch(&self, expected: &str) -> Result<(u64, String), DomainError> {
         self.session
@@ -65,9 +70,26 @@ impl LibraryService {
         }
         let (epoch, account) = self.account_epoch(expected)?;
         let result = self.store.import_roots(&account, ids, now)?;
-        self.store.sync_now(&account)?;
         self.refence(expected, epoch, &account)?;
         Ok(result)
+    }
+    pub fn request_sync(&self, expected: &str) -> Result<(), DomainError> {
+        let (_, account) = self.account_epoch(expected)?;
+        let queue = self.sync.get().ok_or(DomainError::StorageFailed)?;
+        queue.enqueue_full(
+            &account,
+            &std::collections::BTreeSet::from([expected.to_owned()]),
+        );
+        Ok(())
+    }
+    pub fn merge_count(&self, expected: &str, ids: &[String]) -> Result<u32, DomainError> {
+        if ids.len() > 100 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let count = self.store.merge_count(&account, ids)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(count)
     }
     pub fn remove_root(&self, expected: &str, id: &str) -> Result<(), DomainError> {
         let (epoch, account) = self.account_epoch(expected)?;
@@ -127,6 +149,7 @@ impl LibraryService {
         kind: &str,
         sort: &str,
         cursor: Option<&str>,
+        query: Option<&str>,
         limit: u32,
     ) -> Result<EntityPage, DomainError> {
         if !matches!(
@@ -146,7 +169,7 @@ impl LibraryService {
         let (epoch, account) = self.account_epoch(expected)?;
         let result = self
             .store
-            .entities_page(&account, kind, sort, cursor, limit)?;
+            .entities_page(&account, kind, sort, cursor, query, limit)?;
         self.refence(expected, epoch, &account)?;
         Ok(result)
     }

@@ -8,6 +8,7 @@ mod close_guard;
 mod development;
 mod identity_source;
 mod library;
+pub(crate) mod library_sync;
 mod media_handles;
 pub mod notifications;
 mod pikpak;
