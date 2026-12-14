@@ -1835,6 +1835,8 @@ export type LibraryFacetFilterDto_Deserialize = {
 	studioId?: number | null,
 	labelId?: number | null,
 	state?: string | null,
+	/**  LIB2-5: Some(true) keeps works with a subtitle file, Some(false) the rest. */
+	subtitle?: boolean | null,
 };
 
 export type LibraryFacetFilterDto_Serialize = {
@@ -1845,6 +1847,8 @@ export type LibraryFacetFilterDto_Serialize = {
 	studioId: number | null,
 	labelId: number | null,
 	state: string | null,
+	/**  LIB2-5: Some(true) keeps works with a subtitle file, Some(false) the rest. */
+	subtitle: boolean | null,
 };
 
 export type LibraryFacetValueDto = LibraryFacetValueDto_Serialize | LibraryFacetValueDto_Deserialize;
@@ -2085,6 +2089,8 @@ export type LibraryWorkDto_Deserialize = {
 	title?: string | null,
 	releaseDate?: string | null,
 	discoveredAtMs: number,
+	hasSubtitle: boolean,
+	subtitleCount: number,
 };
 
 export type LibraryWorkDto_Serialize = {
@@ -2097,6 +2103,8 @@ export type LibraryWorkDto_Serialize = {
 	title: string | null,
 	releaseDate: string | null,
 	discoveredAtMs: number,
+	hasSubtitle: boolean,
+	subtitleCount: number,
 };
 
 export type LibraryWorksPageDto = LibraryWorksPageDto_Serialize | LibraryWorksPageDto_Deserialize;

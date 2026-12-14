@@ -157,7 +157,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
         do {
           const page = await port.worksPage({
             ...session, sort: "added", cursor: next, limit: Math.min(96, 500 - batchWorks.length),
-            filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped" },
+            filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped", subtitle: null },
           });
           if (token !== generation.current) return;
           batchWorks.push(...page.works);

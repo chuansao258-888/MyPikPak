@@ -1,4 +1,4 @@
-use super::discover::SyncPlan;
+use super::discover::{self, SyncPlan};
 use crate::store::SqliteTransferStore;
 use mypikpak_domain::{
     error::DomainError,
@@ -31,6 +31,17 @@ const HIDE_MISSING_SQL: &str = "UPDATE library_works SET state='missing',visible
 const REFRESH_PARENT_SQL: &str = "UPDATE library_works SET last_parent_id=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2";
 
 const EXISTING_WORKS_SQL: &str = "SELECT folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL) FROM library_works WHERE account_scope=?1";
+
+/// LIB2-5: a subtitle is a file ending .srt/.ass/.ssa/.vtt (case-insensitive)
+/// in the work folder. Works are folders holding their direct videos
+/// (LIB-B02 discovery), so `parent_id = w.folder_id` is both the work folder
+/// and the folder holding those videos. `__GEN__` is the active generation.
+const SUBTITLE_EXISTS_SQL: &str = "EXISTS(SELECT 1 FROM search_index_entries s INDEXED BY idx_search_entries_parent WHERE s.account_scope=w.account_scope AND s.generation=__GEN__ AND s.parent_id=w.folder_id AND s.entry_kind='file' AND (lower(s.display_name) LIKE '%.srt' OR lower(s.display_name) LIKE '%.ass' OR lower(s.display_name) LIKE '%.ssa' OR lower(s.display_name) LIKE '%.vtt'))";
+const SUBTITLE_COUNT_SQL: &str = "(SELECT count(*) FROM search_index_entries s INDEXED BY idx_search_entries_parent WHERE s.account_scope=w.account_scope AND s.generation=__GEN__ AND s.parent_id=w.folder_id AND s.entry_kind='file' AND (lower(s.display_name) LIKE '%.srt' OR lower(s.display_name) LIKE '%.ass' OR lower(s.display_name) LIKE '%.ssa' OR lower(s.display_name) LIKE '%.vtt'))";
+
+fn fill_generation(sql: &str, generation: i64) -> String {
+    sql.replace("__GEN__", &generation.to_string())
+}
 
 pub(super) fn parse_state(value: &str) -> Result<WorkState, DomainError> {
     Ok(match value {
@@ -112,6 +123,8 @@ fn read_existing_works(conn: &Connection, account: &str) -> Result<Vec<LibraryWo
                     last_parent_id,
                     has_nfo,
                     has_scraped_metadata,
+                    has_subtitle: false,
+                    subtitle_count: 0,
                 })
             },
         )
@@ -149,11 +162,16 @@ fn add_dimension(sql: &mut String, values: &mut Vec<Value>, kind: &str, ids: &[i
 pub(super) fn filtered_where(
     account: &str,
     filter: &FacetFilter,
+    generation: i64,
     omit_kind: Option<&str>,
 ) -> (String, Vec<Value>) {
     let mut sql = "w.account_scope=? AND w.visible=1".to_string();
     let mut values = vec![Value::Text(account.to_owned())];
     sql.push_str(&state_clause(filter, &mut values));
+    if let Some(want) = filter.subtitle {
+        sql.push_str(if want { " AND " } else { " AND NOT " });
+        sql.push_str(&fill_generation(SUBTITLE_EXISTS_SQL, generation));
+    }
     if omit_kind != Some("actor") {
         add_dimension(&mut sql, &mut values, "actor", &filter.actor_ids);
     }
@@ -218,7 +236,8 @@ pub(super) fn works_page(
     let filter = filter.clone();
     let cursor = after.map(str::to_owned);
     store.call_search_read(move |conn| {
-        let (mut where_sql, mut values) = filtered_where(&account, &filter, None);
+        let generation = discover::active_generation(conn, &account)?.unwrap_or(0);
+        let (mut where_sql, mut values) = filtered_where(&account, &filter, generation, None);
         let (order, key_expr, descending) = sort_key(sort);
         if let Some(cursor) = cursor.as_deref()
             && let Some((value, id)) = cursor.split_once('\0')
@@ -231,7 +250,8 @@ pub(super) fn works_page(
             values.push(Value::Text(value.to_owned()));
             values.push(Value::Text(id.to_owned()));
         }
-        let sql = format!("SELECT w.folder_id,w.root_id,w.state,w.visible,w.code,w.manual_code,w.title,w.release_date,w.discovered_at,{key_expr} FROM library_works AS w WHERE {where_sql} ORDER BY {order} LIMIT ?");
+        let subtitle_count = fill_generation(SUBTITLE_COUNT_SQL, generation);
+        let sql = format!("SELECT w.folder_id,w.root_id,w.state,w.visible,w.code,w.manual_code,w.title,w.release_date,w.discovered_at,{key_expr},{subtitle_count} FROM library_works AS w WHERE {where_sql} ORDER BY {order} LIMIT ?");
         values.push(Value::Integer(i64::from(limit) + 1));
         let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
         let rows = stmt
@@ -247,6 +267,7 @@ pub(super) fn works_page(
                     row.get::<_, Option<String>>(7)?,
                     row.get::<_, i64>(8)?,
                     row.get::<_, String>(9)?,
+                    row.get::<_, i64>(10)?,
                 ))
             })
             .map_err(|_| DomainError::StorageFailed)?;
@@ -266,7 +287,8 @@ pub(super) fn works_page(
         let works = keyed
             .into_iter()
             .map(
-                |(folder_id, root_id, state, visible, code, manual_code, title, release_date, discovered_at, _)| {
+                |(folder_id, root_id, state, visible, code, manual_code, title, release_date, discovered_at, _, subtitles)| {
+                    let subtitle_count = subtitles.max(0) as u32;
                     Ok(LibraryWork {
                         folder_id,
                         root_id,
@@ -280,11 +302,13 @@ pub(super) fn works_page(
                         last_parent_id: None,
                         has_nfo: false,
                         has_scraped_metadata: false,
+                        has_subtitle: subtitle_count > 0,
+                        subtitle_count,
                     })
                 },
             )
             .collect::<Result<Vec<_>, DomainError>>()?;
-        let (count_where, count_values) = filtered_where(&account, &filter, None);
+        let (count_where, count_values) = filtered_where(&account, &filter, generation, None);
         let count_sql = format!("SELECT count(*) FROM library_works AS w WHERE {count_where}");
         let total: i64 = conn
             .query_row(&count_sql, params_from_iter(count_values.iter()), |row| {
@@ -430,4 +454,267 @@ pub(super) fn apply_sync_plan(
         })?;
     }
     Ok(written)
+}
+
+#[cfg(test)]
+mod subtitle_tests {
+    use super::{SUBTITLE_COUNT_SQL, SUBTITLE_EXISTS_SQL, fill_generation};
+    use crate::store::SqliteTransferStore;
+    use mypikpak_core::library::LibraryStore;
+    use mypikpak_domain::library::{FacetFilter, WorkSort};
+    use rusqlite::{Connection, params};
+
+    fn setup() -> (tempfile::TempDir, SqliteTransferStore, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite3");
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope,generation,state,coverage,started_at) VALUES('a',1,'active','complete',1)",
+            [],
+        )
+        .unwrap();
+        (dir, store, conn)
+    }
+
+    fn work(conn: &Connection, id: &str, added: i64) {
+        conn.execute(
+            "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a',?1,'r','scraped',1,?2,?3,1)",
+            params![id, format!("ABP-{id}"), added],
+        )
+        .unwrap();
+    }
+
+    fn entry(conn: &Connection, id: &str, parent: &str, name: &str, kind: &str, category: &str) {
+        conn.execute(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,?1,?2,?3,lower(?3),?4,?5)",
+            params![id, parent, name, kind, category],
+        )
+        .unwrap();
+    }
+
+    fn plan(conn: &Connection, sql: &str) -> String {
+        conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    fn page_plan(conn: &Connection) -> String {
+        let count = fill_generation(SUBTITLE_COUNT_SQL, 1);
+        let exists = fill_generation(SUBTITLE_EXISTS_SQL, 1);
+        plan(
+            conn,
+            &format!(
+                "SELECT w.folder_id,{count} FROM library_works AS w WHERE w.account_scope='a' AND w.visible=1 AND {exists} ORDER BY w.discovered_at DESC,w.folder_id ASC LIMIT 21"
+            ),
+        )
+    }
+
+    fn page(
+        store: &SqliteTransferStore,
+        filter: &FacetFilter,
+        after: Option<&str>,
+        limit: u32,
+    ) -> (
+        Vec<mypikpak_domain::library::LibraryWork>,
+        Option<String>,
+        u64,
+    ) {
+        LibraryStore::works_page(store, "a", filter, WorkSort::Added, after, limit).unwrap()
+    }
+
+    #[test]
+    fn lib2_5_has_subtitle_from_folder_files() {
+        let (_dir, store, conn) = setup();
+        work(&conn, "plain", 1);
+        entry(&conn, "plain-v", "plain", "movie.mp4", "file", "video");
+        work(&conn, "with-sub", 2);
+        entry(&conn, "sub-v", "with-sub", "movie.mp4", "file", "video");
+        entry(&conn, "sub-srt", "with-sub", "movie.srt", "file", "other");
+        work(&conn, "nested-only", 3);
+        entry(
+            &conn,
+            "nested-v",
+            "nested-only",
+            "movie.mp4",
+            "file",
+            "video",
+        );
+        entry(
+            &conn,
+            "nested-folder",
+            "nested-only",
+            "subs",
+            "folder",
+            "folder",
+        );
+        entry(
+            &conn,
+            "nested-srt",
+            "nested-folder",
+            "movie.srt",
+            "file",
+            "other",
+        );
+        let (works, _, total) = page(&store, &FacetFilter::default(), None, 10);
+        assert_eq!(total, 3);
+        let by_id = |id: &str| works.iter().find(|w| w.folder_id == id).unwrap();
+        assert!(!by_id("plain").has_subtitle);
+        assert_eq!(by_id("plain").subtitle_count, 0);
+        assert!(by_id("with-sub").has_subtitle);
+        assert_eq!(by_id("with-sub").subtitle_count, 1);
+        // Subtitle files in a nested folder are not at the videos' level.
+        assert!(!by_id("nested-only").has_subtitle);
+    }
+
+    #[test]
+    fn lib2_5_subtitle_counts_case_insensitive_ext() {
+        let (_dir, store, conn) = setup();
+        work(&conn, "w", 1);
+        entry(&conn, "v", "w", "movie.mp4", "file", "video");
+        entry(&conn, "s1", "w", "a.SRT", "file", "other");
+        entry(&conn, "s2", "w", "b.Ass", "file", "other");
+        entry(&conn, "s3", "w", "c.sSa", "file", "other");
+        entry(&conn, "s4", "w", "d.VTT", "file", "other");
+        entry(&conn, "s5", "w", "e.srt.txt", "file", "other");
+        entry(&conn, "s6", "w", "f.ass.backup", "file", "doc");
+        entry(&conn, "s7", "w", "README", "file", "doc");
+        let (works, _, _) = page(&store, &FacetFilter::default(), None, 10);
+        let fetched = works.iter().find(|w| w.folder_id == "w").unwrap();
+        assert!(fetched.has_subtitle);
+        assert_eq!(fetched.subtitle_count, 4);
+    }
+
+    #[test]
+    fn lib2_5_subtitle_filter_page_and_count_agree() {
+        let (_dir, store, conn) = setup();
+        for (id, added) in [("w1", 1_i64), ("w2", 2), ("w3", 3)] {
+            work(&conn, id, added);
+            entry(&conn, &format!("{id}-v"), id, "movie.mp4", "file", "video");
+        }
+        entry(&conn, "w1-a", "w1", "a.srt", "file", "other");
+        entry(&conn, "w1-b", "w1", "b.ass", "file", "other");
+        entry(&conn, "w3-a", "w3", "c.vtt", "file", "other");
+        let filter = |subtitle: bool| FacetFilter {
+            subtitle: Some(subtitle),
+            ..FacetFilter::default()
+        };
+        let (with, _, with_total) = page(&store, &filter(true), None, 2);
+        assert_eq!(
+            with.iter()
+                .map(|w| w.folder_id.as_str())
+                .collect::<Vec<_>>(),
+            ["w3", "w1"]
+        );
+        assert_eq!(with_total, 2);
+        let (without, _, without_total) = page(&store, &filter(false), None, 10);
+        assert_eq!(
+            without
+                .iter()
+                .map(|w| w.folder_id.as_str())
+                .collect::<Vec<_>>(),
+            ["w2"]
+        );
+        assert_eq!(without_total, 1);
+        // Cursor paging keeps the filter: page 2 and the count still agree.
+        let (_, cursor, first_total) = page(&store, &filter(true), None, 1);
+        assert_eq!(first_total, 2);
+        let cursor = cursor.expect("first page has a next cursor");
+        let (second, _, second_total) = page(&store, &filter(true), Some(&cursor), 1);
+        assert_eq!(second.len(), 1);
+        assert_eq!(second_total, 2);
+    }
+
+    #[test]
+    fn lib2_5_subtitle_plan_uses_parent_index() {
+        let (_dir, _store, conn) = setup();
+        let page = page_plan(&conn);
+        assert!(page.contains("idx_search_entries_parent"), "{page}");
+        assert!(!page.contains("SCAN search_index_entries"), "{page}");
+        let exists = fill_generation(SUBTITLE_EXISTS_SQL, 1);
+        let count = plan(
+            &conn,
+            &format!(
+                "SELECT count(*) FROM library_works AS w WHERE w.account_scope='a' AND w.visible=1 AND {exists}"
+            ),
+        );
+        assert!(count.contains("idx_search_entries_parent"), "{count}");
+        assert!(!count.contains("SCAN search_index_entries"), "{count}");
+    }
+
+    #[test]
+    #[ignore = "scale perf test; run explicitly on the perf lane"]
+    fn lib2_5_subtitle_aggregation_1m_rows() {
+        let (_dir, store, conn) = setup();
+        let tx = conn.unchecked_transaction().unwrap();
+        {
+            let mut work = tx
+                .prepare("INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,discovered_at,updated_at) VALUES('a',?1,'r','scraped',1,?2,?3,1)")
+                .unwrap();
+            let mut entry = tx
+                .prepare("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,?1,?2,?3,lower(?3),?4,?5)")
+                .unwrap();
+            for i in 0..20_000_i64 {
+                let folder = format!("perf-{i:05}");
+                work.execute(params![folder, format!("ABP-{i:05}"), i])
+                    .unwrap();
+                entry
+                    .execute(params![
+                        format!("{folder}-v"),
+                        folder,
+                        format!("ABP-{i:05}.mp4"),
+                        "file",
+                        "video"
+                    ])
+                    .unwrap();
+                entry
+                    .execute(params![
+                        format!("{folder}-s"),
+                        folder,
+                        format!("ABP-{i:05}.srt"),
+                        "file",
+                        "other"
+                    ])
+                    .unwrap();
+            }
+            for i in 0..960_000_i64 {
+                entry
+                    .execute(params![
+                        format!("noise-{i:06}"),
+                        "outside",
+                        format!("document-{i:06}.txt"),
+                        "file",
+                        "doc"
+                    ])
+                    .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+        conn.execute_batch("ANALYZE").unwrap();
+        let plan = page_plan(&conn);
+        assert!(plan.contains("idx_search_entries_parent"), "{plan}");
+        assert!(!plan.contains("SCAN search_index_entries"), "{plan}");
+        page(&store, &FacetFilter::default(), None, 20);
+        let mut best = std::time::Duration::MAX;
+        for run in 0..3 {
+            let start = std::time::Instant::now();
+            let (works, _, total) = page(&store, &FacetFilter::default(), None, 20);
+            let elapsed = start.elapsed();
+            println!("subtitle first page run {}: {elapsed:?}", run + 1);
+            assert_eq!(works.len(), 20);
+            assert_eq!(total, 20_000);
+            assert!(
+                works
+                    .iter()
+                    .all(|w| w.has_subtitle && w.subtitle_count == 1)
+            );
+            best = best.min(elapsed);
+        }
+        println!("subtitle first page best-of-three: {best:?}; plan: {plan}");
+        assert!(best.as_millis() <= 300, "best-of-three {best:?}");
+    }
 }

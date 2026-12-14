@@ -16,6 +16,8 @@ fn work(id: &str, root: &str, state: WorkState, visible: bool, title: Option<&st
         last_parent_id: Some(format!("{root}-parent")),
         has_nfo: false,
         has_scraped_metadata: false,
+        has_subtitle: false,
+        subtitle_count: 0,
     }
 }
 

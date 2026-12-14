@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LibraryWork } from "../../../domain/library";
 import type { WorkSummary } from "../../../domain/collectionWorks";
 import type { DriveEntry } from "../../../domain/drive";
@@ -6,6 +7,7 @@ export interface CardDetails {
   displayCode?: string | null;
   displayTitle?: string;
   displayMeta?: string;
+  subtitleBadge?: ReactNode;
 }
 
 /** LIB-B04 poster copy: line 1 番号, line 2 title, meta actors or 「N 个视频」,

@@ -3,6 +3,7 @@ import type { LibraryFacetFilter, LibraryWork } from "../../../domain/library";
 export function hasActiveLibraryFilter(filter: LibraryFacetFilter): boolean {
   return (
     filter.state !== null ||
+    filter.subtitle !== null ||
     filter.actorIds.length > 0 ||
     filter.tagIds.length > 0 ||
     filter.seriesId !== null ||
@@ -12,13 +13,17 @@ export function hasActiveLibraryFilter(filter: LibraryFacetFilter): boolean {
 }
 
 export function filterLibraryWorks(works: LibraryWork[], filter: LibraryFacetFilter): LibraryWork[] {
+  let values = works;
+  if (filter.subtitle !== null) {
+    values = values.filter((work) => work.hasSubtitle === filter.subtitle);
+  }
   if (!filter.state) {
-    return works;
+    return values;
   }
   if (filter.state === "unscraped") {
-    return works.filter((work) => work.state === "unscraped");
+    return values.filter((work) => work.state === "unscraped");
   }
-  return works.filter((work) => work.state === filter.state);
+  return values.filter((work) => work.state === filter.state);
 }
 
 /** CONS-R1/R2 poster selection: plain click selects only this; Ctrl toggles;

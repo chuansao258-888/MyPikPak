@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { DriveEntry, WorkSummary } from "./types";
 import { useVirtualRows } from "../useVirtualRows";
 import { useBlankClickClear } from "../useBlankClickClear";
@@ -9,7 +9,7 @@ interface Props {
   summaries: Record<string, WorkSummary>;
   thumbnailUrls: ReadonlyMap<string, string>;
   selectedIds: string[];
-  cardDetails?: Record<string, { displayCode?: string | null; displayTitle?: string; displayMeta?: string }>;
+  cardDetails?: Record<string, { displayCode?: string | null; displayTitle?: string; displayMeta?: string; subtitleBadge?: ReactNode }>;
   /** Scroller selector for row virtualization (defaults to the collections stage). */
   scrollSelector?: string;
   onVisible: (start: number, end: number, visibleStart: number, visibleEnd: number) => void;

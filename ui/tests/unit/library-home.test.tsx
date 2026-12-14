@@ -12,8 +12,8 @@ import { FacetBar } from "../../src/features/library/components/FacetBar";
 import type { LibraryFacetFilter, LibraryWork } from "../../src/domain/library";
 import type { DriveEntry } from "../../src/domain/drive";
 
-const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null };
-const work = (id: string, state: LibraryWork["state"] = "scraped"): LibraryWork => ({ folderId: id, rootId: "root", state, visible: true, code: `ABP-${id}`, manualCode: null, title: `Title ${id}`, releaseDate: null, discoveredAtMs: 1 });
+const filter: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
+const work = (id: string, state: LibraryWork["state"] = "scraped"): LibraryWork => ({ folderId: id, rootId: "root", state, visible: true, code: `ABP-${id}`, manualCode: null, title: `Title ${id}`, releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0 });
 const entry: DriveEntry = { id: "one", name: "ABP-123 作品", kind: "folder", category: "folder", sizeBytes: null, modifiedAt: null, starred: false };
 
 describe("LIB-1a library surfaces", () => {
@@ -102,7 +102,7 @@ describe("LIB-1a library surfaces", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
     let view: ReturnType<typeof render>;
     try {
-      view = render(<FacetBar filter={filter} facets={{}} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} />);
+      view = render(<FacetBar filter={filter} facets={{}} onChange={vi.fn()} sort="added" onSort={vi.fn()} total={40} unscraped={12} failed={0} subtitled={0} />);
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
     }

@@ -61,6 +61,8 @@ pub struct LibraryFacetFilterDto {
     #[specta(type=Option<Number>)]
     pub label_id: Option<i64>,
     pub state: Option<String>,
+    /// LIB2-5: Some(true) keeps works with a subtitle file, Some(false) the rest.
+    pub subtitle: Option<bool>,
 }
 impl From<LibraryFacetFilterDto> for FacetFilter {
     fn from(v: LibraryFacetFilterDto) -> Self {
@@ -76,6 +78,7 @@ impl From<LibraryFacetFilterDto> for FacetFilter {
                 "failed" => Some(mypikpak_domain::library::WorkState::Failed),
                 _ => None,
             }),
+            subtitle: v.subtitle,
         }
     }
 }
@@ -135,6 +138,8 @@ pub struct LibraryWorkDto {
     pub release_date: Option<String>,
     #[specta(type=Number)]
     pub discovered_at_ms: i64,
+    pub has_subtitle: bool,
+    pub subtitle_count: u32,
 }
 impl From<LibraryWork> for LibraryWorkDto {
     fn from(v: LibraryWork) -> Self {
@@ -148,6 +153,8 @@ impl From<LibraryWork> for LibraryWorkDto {
             title: v.title,
             release_date: v.release_date,
             discovered_at_ms: v.discovered_at_ms,
+            has_subtitle: v.has_subtitle,
+            subtitle_count: v.subtitle_count,
         }
     }
 }

@@ -1,3 +1,4 @@
+use super::discover;
 use super::works::filtered_where;
 use crate::store::SqliteTransferStore;
 use mypikpak_core::library::fold_facet_query;
@@ -41,7 +42,9 @@ pub(super) fn facets(
         .map(|value| fold_facet_query(value.trim()))
         .filter(|value| !value.is_empty());
     store.call_search_read(move |conn| {
-        let (filters, mut dimension_values) = filtered_where(&account, &filter, Some(&kind));
+        let generation = discover::active_generation(conn, &account)?.unwrap_or(0);
+        let (filters, mut dimension_values) =
+            filtered_where(&account, &filter, generation, Some(&kind));
         let sql = FACETS_SQL.replace("__FILTERS__", &filters);
         let pattern = query
             .map(|value| Value::Text(format!("%{}%", escape_like(&value))))

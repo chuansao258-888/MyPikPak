@@ -93,7 +93,7 @@ export function createSyntheticCollectionWorks(
         folderId, coverage: "complete", cover: summary.cover,
         totalSizeBytes: rows.reduce((total, row) => total + (row.sizeBytes ?? 0), 0),
         videos, stills: images, subfolders: rows.filter((row) => row.kind === "folder"),
-        others: rows.filter((row) => row.kind === "file" && !["video", "image"].includes(row.category) && !row.name.endsWith(".srt")),
+        others: rows.filter((row) => row.kind === "file" && !["video", "image"].includes(row.category)),
         alsoIn: membership?.collectionIds ?? [],
       };
     },

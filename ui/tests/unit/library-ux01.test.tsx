@@ -127,8 +127,8 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
   it("lib_ux01_remove_optimistic_then_rollback", async () => {
     const root: LibraryRoot = { rootId: "root-a", contentKind: "jav", addedAtMs: 1 };
     const works: LibraryWork[] = [
-      { folderId: "w1", rootId: "root-a", state: "scraped", visible: true, code: "ABP-1", manualCode: null, title: "作品一", releaseDate: null, discoveredAtMs: 1 },
-      { folderId: "w2", rootId: "root-a", state: "unscraped", visible: true, code: null, manualCode: null, title: null, releaseDate: null, discoveredAtMs: 2 },
+      { folderId: "w1", rootId: "root-a", state: "scraped", visible: true, code: "ABP-1", manualCode: null, title: "作品一", releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0 },
+      { folderId: "w2", rootId: "root-a", state: "unscraped", visible: true, code: null, manualCode: null, title: null, releaseDate: null, discoveredAtMs: 2, hasSubtitle: false, subtitleCount: 0 },
     ];
     const removeCall = deferred<void>();
     const port = makePort({

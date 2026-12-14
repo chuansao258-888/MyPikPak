@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { DriveEntry } from "../../../domain/drive";
 import type { WorkSummary } from "../../../domain/collectionWorks";
 import { PosterCard } from "../../../components/works/PosterCard";
@@ -21,7 +21,7 @@ interface Props {
   title: string;
   works: LibraryWork[];
   summaries: Record<string, WorkSummary>;
-  cardDetails?: Record<string, { displayCode?: string | null; displayTitle?: string; displayMeta?: string }>;
+  cardDetails?: Record<string, { displayCode?: string | null; displayTitle?: string; displayMeta?: string; subtitleBadge?: ReactNode }>;
   thumbnailUrls?: ReadonlyMap<string, string>;
   onOpen: (id: string) => void;
 }
@@ -65,6 +65,7 @@ export function Shelf({ title, works, summaries, cardDetails, thumbnailUrls, onO
           displayCode={details?.displayCode}
           displayTitle={details?.displayTitle}
           displayMeta={details?.displayMeta}
+          subtitleBadge={details?.subtitleBadge}
           selected={false}
           onOpen={() => onOpen(entry.id)}
           onPlay={() => onOpen(entry.id)}

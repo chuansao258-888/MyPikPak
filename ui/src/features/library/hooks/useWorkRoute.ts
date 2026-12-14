@@ -3,7 +3,7 @@ import type { LibraryEntity, LibraryEntityKind, LibraryEntityRef, LibraryFacetFi
 import { applyEntityToFilter, backTarget, removeEntityFromFilter } from "../../../domain/library";
 import type { LibrarySegment } from "./useLibraryPrefs";
 
-const EMPTY_FILTER: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null };
+const EMPTY_FILTER: LibraryFacetFilter = { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null };
 interface Options {
   filter: LibraryFacetFilter;
   setFilter: Dispatch<SetStateAction<LibraryFacetFilter>>;

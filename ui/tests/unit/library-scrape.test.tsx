@@ -13,7 +13,7 @@ async function mount(count = 5) {
   const input = { expectedSessionId: "session" };
   await port.rootsImport({ ...input, contentKind: "jav", folderIds: ["lib-root-a", "lib-root-b"] });
   const { works: all } = await port.worksPage({
-    ...input, sort: "added", limit: 40, filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, labelId: null, studioId: null, state: null },
+    ...input, sort: "added", limit: 40, filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, labelId: null, studioId: null, state: null, subtitle: null },
   });
   const works = all.filter((work) => work.code && work.folderId !== "lib-work-40").slice(0, count);
   const commit = vi.spyOn(port, "scrapeCommit");

@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibraryWorkDetail } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
+import { SubtitleBadge } from "./SubtitleBadge";
 import { TagEditor } from "./TagEditor";
 
 interface Props {
   detail: LibraryWorkDetail;
+  subtitleCount: number;
+  subtitleNames: readonly string[];
   thumbnailUrls: ReadonlyMap<string, string>;
   tagOptions: LibraryFacetValue[];
   port: Pick<LibraryPort, "tagsEdit">;
@@ -18,7 +21,7 @@ interface Props {
 
 const text = zhCN.library.metadata;
 
-export function MetadataSection({ detail, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onOpenWorks, onChanged }: Props) {
+export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onOpenWorks, onChanged }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +77,7 @@ export function MetadataSection({ detail, thumbnailUrls, tagOptions, port, sessi
     void edit([name], [], () => setTags((list) => [...list, temp]), () => setTags(previous));
   };
 
-  const hasFacts = Boolean(code || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length);
+  const hasFacts = Boolean(code || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0);
   if (!hasFacts) {
     return <p className="mp-lib-meta-empty" role="status">{text.unscraped}</p>;
   }
@@ -92,6 +95,16 @@ export function MetadataSection({ detail, thumbnailUrls, tagOptions, port, sessi
       {detail.label && <><dt>{text.facts.label}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("label", detail.label!)}>{detail.label.name}</button></dd></>}
       {detail.series && <><dt>{text.facts.series}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("series", detail.series!)}>{detail.series.name}</button></dd></>}
       {detail.actors.length > 0 && <><dt>{text.facts.actors}</dt><dd className="mp-lib-people">{detail.actors.map(actor)}</dd></>}
+      {subtitleCount > 0 && <>
+        <dt>{text.facts.subtitle}</dt>
+        <dd className="mp-lib-subtitle">
+          <SubtitleBadge />
+          <span>{text.subtitleCopies(subtitleCount)}</span>
+          {subtitleNames.length > 0 && <span className="mp-lib-subtitle-files">
+            {subtitleNames.map((name) => <span key={name} title={name}>{name}</span>)}
+          </span>}
+        </dd>
+      </>}
       <dt className="mp-lib-tag-label">{text.label}</dt>
       <dd className="mp-lib-tag-dd">
         <TagEditor tags={tags} suggestions={tagOptions} onAdd={addTag} onRemove={removeTag}

@@ -34,7 +34,7 @@ export const library = {
   },
   segments: { works: "作品", actors: "演员", series: "系列", studios: "厂商", tags: "标签", collections: "片单" },
   sorts: { added: "最近加入", releaseDate: "发行日期", code: "番号", title: "标题" },
-  facets: { all: "全部", unscraped: "未刮削", failed: "失败", filter: "作品筛选", status: "刮削状态", sort: "作品排序", clear: "清除", empty: "没有匹配项" },
+  facets: { all: "全部", unscraped: "未刮削", failed: "失败", subtitle: "有字幕", filter: "作品筛选", status: "刮削状态", sort: "作品排序", clear: "清除", empty: "没有匹配项" },
   entities: {
     works: (count: number) => `${count} 部作品`,
     resultTotal: (count: number) => `共 ${count} 项`,
@@ -88,7 +88,8 @@ export const library = {
     batchRemove: (name: string) => `从全部移除 ${name}`,
     batchSaved: "标签已更新",
     unscraped: "未刮削",
-    facts: { code: "番号", release: "发行", runtime: "时长", rating: "评分", director: "导演", studio: "厂商", label: "发行商", series: "系列", actors: "演员" },
+    facts: { code: "番号", release: "发行", runtime: "时长", rating: "评分", director: "导演", studio: "厂商", label: "发行商", series: "系列", actors: "演员", subtitle: "字幕" },
+    subtitleCopies: (count: number) => `有（${count} 个）`,
     minutes: (value: number) => `${value} 分钟`,
     openCode: "按番号查看作品",
     openRelease: "按发行日期查看作品",
