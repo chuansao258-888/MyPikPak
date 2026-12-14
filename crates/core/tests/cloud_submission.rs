@@ -86,7 +86,7 @@ fn cld_link_1a_ed2k_pipe_encoded() {
     let checks = precheck_lines(
         &[LinkInput {
             index: 0,
-            text: "ed2k://%7Cfile%7Cfile.bin%7C12%7CABCDEF%7C/".into(),
+            text: "ed2k://%7Cfile%7Cfile.bin%7C12%7CABCDEF0123456789ABCDEF0123456789%7C/".into(),
         }],
         &[],
     );
@@ -107,16 +107,61 @@ fn cld_link_1a_ed2k_too_few_parts_invalid() {
 }
 
 #[test]
+fn cld_link_1a_ed2k_rejects_server_links() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://|server|1.2.3.4|4661|/".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::InvalidFormat);
+}
+
+#[test]
+fn cld_link_1a_ed2k_requires_hex_hash() {
+    let checks = precheck_lines(
+        &[
+            LinkInput {
+                index: 0,
+                text: "ed2k://|file|short.bin|12|ABCDEF0123456789ABCDEF012345678|/".into(),
+            },
+            LinkInput {
+                index: 1,
+                text: "ed2k://|file|nonhex.bin|12|GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG|/".into(),
+            },
+        ],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::InvalidFormat);
+    assert_eq!(checks[1].status, LineStatus::InvalidFormat);
+}
+
+#[test]
+fn cld_link_1a_ed2k_decodes_percent_name() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://|file|%E7%94%B5%E5%BD%B1.mp4|1024|0123456789ABCDEF0123456789ABCDEF|/"
+                .into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert!(checks[0].display_hint.starts_with("电影.mp4"));
+}
+
+#[test]
 fn cld_link_1a_ed2k_dedup_by_hash() {
     let checks = precheck_lines(
         &[
             LinkInput {
                 index: 0,
-                text: "ed2k://|file|first.bin|12|ABCDEF|/".into(),
+                text: "ed2k://|file|first.bin|12|ABCDEF0123456789ABCDEF0123456789|/".into(),
             },
             LinkInput {
                 index: 1,
-                text: "ed2k://|file|second.bin|99|abcdef|/".into(),
+                text: "ed2k://|file|second.bin|99|abcdef0123456789abcdef0123456789|/".into(),
             },
         ],
         &[],

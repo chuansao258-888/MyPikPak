@@ -7,12 +7,26 @@ const HASH: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
 #[test]
 fn cld_link_1d_clipboard_detects_ed2k() {
-    let hit =
-        parse_clipboard_download_link("链接：ed2k://|file|clip-demo.mp4|42|ABCDEF012345|/ 复制")
-            .unwrap();
+    let hit = parse_clipboard_download_link(
+        "链接：ed2k://|file|clip-demo.mp4|42|ABCDEF0123456789ABCDEF0123456789|/ 复制",
+    )
+    .unwrap();
     assert_eq!(hit.kind, ClipboardLinkKind::Ed2k);
     assert_eq!(hit.display_name, "clip-demo.mp4 · 42");
-    assert_eq!(hit.uri, "ed2k://|file|clip-demo.mp4|42|ABCDEF012345|/");
+    assert_eq!(
+        hit.uri,
+        "ed2k://|file|clip-demo.mp4|42|ABCDEF0123456789ABCDEF0123456789|/"
+    );
+}
+
+#[test]
+fn cld_link_1d_clipboard_ed2k_decoded_name() {
+    let hit = parse_clipboard_download_link(
+        "ed2k://|file|%E7%94%B5%E5%BD%B1.mp4|1024|0123456789ABCDEF0123456789ABCDEF|/",
+    )
+    .unwrap();
+    assert_eq!(hit.kind, ClipboardLinkKind::Ed2k);
+    assert!(hit.display_name.contains("电影.mp4"));
 }
 
 #[test]

@@ -140,7 +140,7 @@ mod tests {
         assert_eq!(checks[0].display_hint, "example.com");
         assert_eq!(checks[3].kind, Some(CloudTaskKind::Url));
         assert_eq!(checks[3].display_hint, "example.com");
-        assert_eq!(checks[6].display_hint, "sample.torrent");
+        assert_eq!(checks[7].display_hint, "sample.torrent");
         assert!(!checks[0].display_hint.contains('/'));
     }
 }
