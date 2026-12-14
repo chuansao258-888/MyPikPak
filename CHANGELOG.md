@@ -6,6 +6,12 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.11.0-beta.2] - 2026-12-14
+
+### Fixed
+
+- **Library import now finds works, and the client no longer slows down after opening Library.** Work discovery walked the local index with a query plan that scanned the whole index once per folder, so on large drives (about one million indexed entries) the sync never finished: imported folders showed no works, one CPU core stayed busy, and the database write-ahead log grew without bound, slowing every page. Discovery now walks folders through the parent index (about 3 s for 3,300 folders on a 1 M-entry index), and a query-plan test guards the access path.
+
 ## [0.11.0-beta.1] - 2026-12-14
 
 ### Added
