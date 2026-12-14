@@ -1,0 +1,53 @@
+// CLD-POP preview harness (dev only): renders the popup surface with a synthetic
+// port so the design gate can capture every popup state. ?clipPopup=<kind>
+// where kind = ed2k | magnet | thunder | ftp | summary | fail.
+import { useEffect } from "react";
+import { ClipPopupView } from "../src/features/clipboard";
+import type { ClipPopupPayload } from "../src/domain/clipboard";
+import cover from "../src/assets/wallpaper-paper-hills.webp";
+
+const ITEMS = {
+  ed2k: { kind: "ed2k", displayName: "ABW-118.mp4 · 13.8 GB" },
+  magnet: { kind: "magnet", displayName: "演示磁力链接" },
+  thunder: { kind: "thunder", displayName: "example.com" },
+  ftp: { kind: "ftp", displayName: "files.example.org" },
+} as const;
+
+function payloadFor(kind: string): ClipPopupPayload {
+  const keys = kind === "summary" ? ["ed2k", "magnet", "thunder", "ftp", "ed2k", "magnet", "ftp"] : [kind === "fail" ? "ed2k" : kind];
+  return {
+    sessionId: "preview",
+    summary: kind === "summary",
+    items: keys.map((key, index) => {
+      const item = ITEMS[key as keyof typeof ITEMS] ?? ITEMS.ed2k;
+      return { kind: item.kind, grantId: `preview-grant-${index}`, fingerprint: `fp${index}`, displayName: `${item.displayName}${kind === "summary" ? ` ${index + 1}` : ""}` };
+    }),
+  };
+}
+
+export function ClipPopupPreview({ kind }: { kind: string }) {
+  useEffect(() => {
+    document.documentElement.classList.add("mp-clip-popup-body");
+    document.body.classList.add("mp-clip-popup-body");
+  }, []);
+  return (
+    <ClipPopupView
+      payload={payloadFor(kind)}
+      sessionId="preview"
+      closeDelayMs={60_000}
+      port={{
+        createTasks: async (input) => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          if (kind === "fail") throw { code: "network_failed", messageKey: "ipc.network_failed", retry: "manual" };
+          return input.lines.map((line) => ({
+            index: line.index, operationId: line.operationId, taskId: `task-${line.index}`, errorCode: null,
+            outcome: "confirmed" as const, fileName: "ABW-118.mp4", fileSize: 14799165823, thumbnailPreviewUrl: cover,
+          }));
+        },
+      }}
+      listFolders={async () => ({ items: [], nextCursor: null })}
+      onClose={() => undefined}
+      onOpenMain={() => undefined}
+    />
+  );
+}
