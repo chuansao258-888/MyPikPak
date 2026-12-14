@@ -11,6 +11,8 @@ const EXTERNAL_MAGNET_EVENT = "external_magnet_received";
 const LINK_HIT_EVENT = "clipboard://link-hit";
 /** R-CLD2: summary 「在主窗口查看」 prefills the create dialog. */
 const OPEN_CREATE_EVENT = "clipboard://open-create";
+/** F2: a reused summary window reloads its replaced payload on this event. */
+const POPUP_PAYLOAD_UPDATED_EVENT = "clip-popup://payload-updated";
 
 function subscribeEvent<TPayload>(
   event: string,
@@ -82,6 +84,8 @@ export interface ClipPopupAppPort {
     expectedSessionId: string;
   }): Promise<{ items: { id: string; name: string }[]; nextCursor: string | null }>;
   openMain(): Promise<void>;
+  /** F2: the reused summary window was handed a new payload; reload it. */
+  subscribePayloadUpdated(onUpdated: () => void): () => void;
   close(): void;
 }
 
@@ -114,6 +118,8 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
         nextCursor: page.nextCursor ?? null,
       })),
     openMain: () => callIpc(() => commands.clipPopupOpenMain()).then(() => undefined),
+    subscribePayloadUpdated: (onUpdated) =>
+      subscribeEvent(POPUP_PAYLOAD_UPDATED_EVENT, () => onUpdated()),
     close() {
       void getCurrentWebviewWindow().close().catch(() => undefined);
     },
