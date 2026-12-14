@@ -28,6 +28,19 @@
   bottom: 118px;
 }
 
+/* L08: the toast sits above the floating ball's resting band (ball 56 px + 20 px
+   inset) so neither covers the other. The ball is body-portaled. */
+body:has(.mp-bubble-anchor) .mp-toast {
+  bottom: 104px;
+}
+
+/* L08: an open menu or the scrape drawer owns the bottom area; the transient
+   toast yields instead of overlapping it. */
+body:has(.mp-drive-menu) .mp-toast,
+body:has(.mp-scrape-dock) .mp-toast {
+  display: none;
+}
+
 /* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
 .mp-toast svg {
   color: #1f8a5b;

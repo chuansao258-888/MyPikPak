@@ -616,6 +616,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         onRefresh={() => { void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }} refreshLabel={zhCN.files.refreshLabel}
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
         work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
+        onNewCollection={() => { sidebar.open(); setCreateRootRequest((value) => value + 1); }}
         selectionSummary={<SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
           clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />}
         selectAll={collections.activeId !== null && !workFolder ? <SelectAllButton ids={selectableIds} selectedIds={selected}

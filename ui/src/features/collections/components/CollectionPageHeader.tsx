@@ -21,6 +21,8 @@ interface Props {
   treeCollapsed?: boolean; onShowTree?: () => void;
   childPreviews?: ReadonlyMap<string, readonly string[]>;
   onImport?: () => void;
+  /** L13: 新建片单 stays reachable when the tree is collapsed (compact window). */
+  onNewCollection?: () => void;
   selectionSummary?: ReactNode;
   /** SEL-R2: rendered before the trailing selection summary, only on selectable views. */
   selectAll?: ReactNode;
@@ -29,7 +31,7 @@ interface Props {
   refreshLabel?: string;
 }
 
-export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
+export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
   const t = zhCN.common.collectionsHeader;
   const compact = useCompactViewport();
   const sortOptions: Array<{ value: string; label: string }> = [
@@ -62,6 +64,7 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
     <div className="mp-work-route-bar">
       {activeId && <BackButton label={zhCN.common.back} onClick={onBack} />}
       {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label={`${t.showTree(hostedInLibrary)}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree(hostedInLibrary)}</button>}
+      {treeCollapsed && onNewCollection && <HeaderActionButton className="mp-collection-new" onClick={onNewCollection}><Icon name="plus" size={16} />{t.newCollection(hostedInLibrary)}</HeaderActionButton>}
       <nav className="mp-collection-breadcrumb" aria-label={t.breadcrumb}>
         <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{t.overview(hostedInLibrary)}</button>
         {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}
@@ -85,7 +88,7 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       <Input aria-label={t.filterLabel} placeholder={t.filterPlaceholder} value={filter} onChange={(event) => onFilter(event.target.value)} />
       <SortMenu label={t.sort} value={`${sortField}-${sortDirection}`} options={sortOptions} compact={compact} onChange={sort} />
       <Checkbox checked={includeDescendants} onChange={onIncludeDescendants} label={t.includeDescendants} />
-      {onImport ? <HeaderActionButton className="mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />{t.importAction}</HeaderActionButton> : null}
+      {onImport ? <HeaderActionButton className="mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />{t.importAction(hostedInLibrary)}</HeaderActionButton> : null}
     </div>}
     {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
     {children}

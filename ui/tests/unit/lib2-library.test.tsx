@@ -105,7 +105,7 @@ describe("LIB2-6 import control", () => {
     const onImport = vi.fn();
     try {
       const view = render(<LibraryImportAction host={host} active onImport={onImport} />);
-      const button = await screen.findByRole("button", { name: "导入…" });
+      const button = await screen.findByRole("button", { name: "导入影库文件夹…" });
       expect(button.className).toContain("mp-btn--secondary");
       expect(button.className).toContain("mp-toolbar-action");
       expect(button.closest("#toolbar-host")).toBe(host);
@@ -115,10 +115,10 @@ describe("LIB2-6 import control", () => {
       view.unmount();
 
       render(<LibraryImportAction host={host} active={false} onImport={onImport} />);
-      expect(screen.queryByRole("button", { name: "导入…" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "导入影库文件夹…" })).toBeNull();
       cleanup();
       render(<LibraryImportAction host={null} active onImport={onImport} />);
-      expect(screen.queryByRole("button", { name: "导入…" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "导入影库文件夹…" })).toBeNull();
     } finally {
       host.remove();
     }

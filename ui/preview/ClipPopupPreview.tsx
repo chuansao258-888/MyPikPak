@@ -11,16 +11,21 @@ const ITEMS = {
   magnet: { kind: "magnet", displayName: "演示磁力链接" },
   thunder: { kind: "thunder", displayName: "example.com" },
   ftp: { kind: "ftp", displayName: "files.example.org" },
+  ed2k2: { kind: "ed2k", displayName: "ABW-117.mkv · 9.2 GB" },
+  magnet2: { kind: "magnet", displayName: "演示磁力链接 B" },
+  ftp2: { kind: "ftp", displayName: "mirrors.example.net" },
 } as const;
 
 function payloadFor(kind: string): ClipPopupPayload {
-  const keys = kind === "summary" ? ["ed2k", "magnet", "thunder", "ftp", "ed2k", "magnet", "ftp"] : [kind === "fail" ? "ed2k" : kind];
+  const keys = kind === "summary"
+    ? ["ed2k", "magnet", "thunder", "ftp", "ed2k2", "magnet2", "ftp2"]
+    : [kind === "fail" ? "ed2k" : kind];
   return {
     sessionId: "preview",
     summary: kind === "summary",
     items: keys.map((key, index) => {
       const item = ITEMS[key as keyof typeof ITEMS] ?? ITEMS.ed2k;
-      return { kind: item.kind, grantId: `preview-grant-${index}`, fingerprint: `fp${index}`, displayName: `${item.displayName}${kind === "summary" ? ` ${index + 1}` : ""}` };
+      return { kind: item.kind, grantId: `preview-grant-${index}`, fingerprint: `fp${index}`, displayName: item.displayName };
     }),
   };
 }
@@ -34,7 +39,7 @@ export function ClipPopupPreview({ kind }: { kind: string }) {
     <ClipPopupView
       payload={payloadFor(kind)}
       sessionId="preview"
-      closeDelayMs={60_000}
+      closeDelayMs={4_000}
       port={{
         createTasks: async (input) => {
           await new Promise((resolve) => setTimeout(resolve, 300));

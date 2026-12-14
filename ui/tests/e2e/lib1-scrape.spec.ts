@@ -34,6 +34,11 @@ for (const width of [1440, 980]) {
     await panel.getByText("全选", { exact: true }).click();
     const commit = panel.getByRole("button", { name: "写入云盘" });
     await expect(commit).toBeDisabled();
+    // H0 L16: the drawer starts below the header, so the ambiguous row can sit
+    // below the list fold; reveal it before opening its select (any scroll
+    // closes an open Select, so let this one settle first).
+    await ambiguous.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
     await ambiguous.getByRole("combobox").click();
     await page.getByRole("option", { name: /特别版/ }).click();
     await expect(commit).toBeEnabled();

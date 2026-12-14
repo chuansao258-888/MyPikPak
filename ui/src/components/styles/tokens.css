@@ -71,6 +71,10 @@
   --glass-border-subtle: rgba(15, 23, 42, 0.08);
 
   --surface-backdrop-filter: blur(22px) saturate(1.35);
+  /* Modal content scrim behind the scrape drawer (L16): dim + blur the column
+     without hiding what the user is editing. */
+  --surface-scrim-bg: rgb(244 247 251 / 34%);
+  --surface-scrim-filter: blur(3px) saturate(1.05);
   --surface-scroll-edge-filter: blur(8px);
   --surface-scroll-edge-bg: linear-gradient(rgba(236, 241, 246, 0.72), rgba(236, 241, 246, 0));
 

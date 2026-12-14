@@ -1,0 +1,77 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { SRC_ROOT } from "./guard-helpers";
+import { zhCN } from "../../../src/locales/zh-CN";
+
+function read(relative: string): string {
+  return fs.readFileSync(path.join(SRC_ROOT, relative), "utf8");
+}
+
+const overlays = () => read("components/styles/features/library-overlays.css");
+
+describe("h0 review lane H-B guards", () => {
+  it("h0_l02_menu_has_viewport_cap_and_scroll", () => {
+    const menu = read("components/styles/components/menu.css");
+    expect(menu).toContain("max-height: min(60vh, 420px)");
+    expect(menu).toMatch(/\.mp-drive-menu\s*\{[^}]*overflow: auto/);
+    const facet = overlays();
+    expect(facet).toMatch(/\.mp-drive-menu\.mp-library-facet-menu\s*\{[^}]*max-height: min\(60vh, 420px\)/);
+  });
+
+  it("h0_l08_toast_clears_the_ball_and_yields_to_overlays", () => {
+    const toast = read("components/styles/components/toast.css");
+    expect(toast).toMatch(/body:has\(\.mp-bubble-anchor\) \.mp-toast\s*\{[^}]*bottom:/);
+    expect(toast).toMatch(/body:has\(\.mp-drive-menu\) \.mp-toast[^{]*\{[^}]*display: none/);
+    expect(toast).toMatch(/body:has\(\.mp-scrape-dock\) \.mp-toast[^{]*\{[^}]*display: none/);
+    expect(overlays()).toMatch(/\.mp-work-heading \.mp-scrape-incomplete\s*\{[^}]*margin-right:/);
+  });
+
+  it("h0_l15_import_verbs_are_unique_per_action", () => {
+    expect(zhCN.library.import).toBe("导入影库文件夹…");
+    expect(zhCN.common.collectionsHeader.importAction(true)).toBe("加入片单…");
+    expect(zhCN.common.collectionsHeader.importAction(false)).toBe("导入…");
+    expect(zhCN.library.import).not.toBe(zhCN.common.collectionsHeader.importAction(true));
+  });
+
+  it("h0_l17_panel_list_shows_a_4px_scrollbar_and_hint", () => {
+    const css = overlays();
+    expect(css).toMatch(/\.mp-scrape-scroll::-webkit-scrollbar\s*\{[^}]*width: 4px/);
+    expect(css).toMatch(/\.mp-library-page \.mp-scrape-scroll\s*\{[^}]*scrollbar-width: thin/);
+    const panel = read("features/library/components/ScrapePanel.tsx");
+    expect(panel).toContain("mp-scrape-more");
+    expect(panel).toContain("text.more(hidden)");
+  });
+
+  it("h0_l19_frame_placeholder_uses_the_card_tint", () => {
+    const css = overlays();
+    expect(css).toMatch(/\.mp-work-poster\.mp-work-poster--frame\s*\{[^}]*background: var\(--tint-video\)/);
+    expect(css).toMatch(/\.mp-work-poster--frame \.mp-work-frame-label\s*\{[^}]*var\(--surface-secondary-btn-bg\)/);
+  });
+
+  it("h0_l20_thin_glass_work_ink_and_link", () => {
+    const shell = read("components/styles/components/shell.css");
+    expect(shell).toContain(':root[data-glass-thin="true"] .mp-work-page {');
+    const css = overlays();
+    expect(css).toMatch(/:root\[data-glass-thin="true"\] \.mp-work-page \.mp-lib-meta-link\s*\{[^}]*color: var\(--color-ink-primary\)/);
+    expect(css).toMatch(/:root\[data-glass-thin="true"\] \.mp-work-page \.mp-lib-meta-link\s*\{[^}]*text-decoration: underline/);
+  });
+
+  it("h0_l23_one_verb_per_dismiss_action", () => {
+    expect(zhCN.clipboard.ignore).toBe("忽略");
+    expect(zhCN.library.scrape.cancel).toBe("取消");
+    expect(zhCN.library.scrape.discard).toBe("放弃");
+    // The clipboard prompt keeps 忽略; dialogs use 取消 from the shared labels.
+    expect(read("features/clipboard/components/ClipboardMagnetDialog.tsx")).toContain("labels.ignore");
+    const popup = read("features/clipboard/components/ClipPopupView.tsx");
+    expect(popup).toContain("labels.popupCancel");
+    expect(popup).not.toMatch(/\{text\.discard\}|\{} 放弃/);
+  });
+
+  it("h0_l16_drawer_has_close_and_scrim", () => {
+    const panel = read("features/library/components/ScrapePanel.tsx");
+    expect(panel).toContain("mp-scrape-scrim");
+    expect(panel).toContain("label={text.close}");
+    expect(panel).toContain('"--mp-scrape-top"');
+  });
+});

@@ -1,0 +1,116 @@
+/* LIB-FIX2 H0 review, lane H-B: floating layers, scrape drawer, poster frame and
+   thin-glass ink of the library. Rules that must win over the feature sheets
+   (loaded later by the page modules) are scoped one level deeper on purpose. */
+
+/* L02: a facet/menu list can never run past the viewport. The trigger column
+   gives the popover its own scroll area; FacetBar clamps and flips the anchor
+   position (see clampFacetMenuPosition in FacetBar.tsx). */
+.mp-drive-menu.mp-library-facet-menu {
+  max-height: min(60vh, 420px);
+  overflow: auto;
+}
+
+/* L16: the drawer starts under the page header. ScrapePanel measures the header
+   bottom into --mp-scrape-top and drives the fixed scrim geometry below; the
+   panel height gives that offset back so it still ends inside the content area. */
+.mp-library-page .mp-scrape-dock {
+  top: var(--mp-scrape-top, 0px);
+}
+
+.mp-library-page .mp-scrape-panel {
+  max-height: var(--mp-scrape-max, calc(100dvh - var(--topbar-height) - var(--content-top) - 128px));
+}
+
+.mp-scrape-scrim {
+  position: fixed;
+  top: var(--mp-scrape-scrim-top, 0px);
+  left: var(--mp-scrape-scrim-left, 0px);
+  width: var(--mp-scrape-scrim-width, 0px);
+  bottom: var(--mp-scrape-scrim-bottom, 0px);
+  z-index: -1;
+  background: var(--surface-scrim-bg);
+  -webkit-backdrop-filter: var(--surface-scrim-filter);
+  backdrop-filter: var(--surface-scrim-filter);
+}
+
+:root[data-reduced-transparency="true"] .mp-scrape-scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* L17: fixed-height list keeps a visible 4 px scroll thumb (DESIGN-PREF-22). */
+.mp-library-page .mp-scrape-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
+}
+
+.mp-library-page .mp-scrape-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.mp-library-page .mp-scrape-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mp-library-page .mp-scrape-scroll::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: var(--scrollbar-thumb-bg);
+}
+
+.mp-library-page .mp-scrape-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover-bg);
+}
+
+.mp-scrape-more {
+  margin: 0 0 8px;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
+  text-align: center;
+}
+
+/* L18: a missing official cover is a warning, not a match (DESIGN-PREF-04:
+   semantic tint from tokens plus the icon drawn by ScrapeRow). */
+.mp-scrape-badge[data-status="no-cover"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-warn-text);
+  background: var(--color-warning-tint);
+}
+
+/* L19: a work without a cover uses the same tinted placeholder as its
+   neighbours instead of the white card surface. */
+.mp-work-poster.mp-work-poster--frame {
+  background: var(--tint-video);
+  color: var(--hue-video);
+}
+
+.mp-work-poster--frame .mp-work-frame-label {
+  background: var(--surface-secondary-btn-bg);
+  color: var(--color-ink-secondary);
+}
+
+/* L08/L16: the drawer covers the content column, so the floating ball (body
+   portal) must not sit on top of it or behind its scrim (the toast yields in
+   toast.css). */
+body:has(.mp-scrape-dock) .mp-bubble-layer {
+  display: none;
+}
+
+/* L08: the 写入未完成 banner in the work page keeps clear of the floating ball's
+   column (the ball rests 36 px from the right edge). */
+.mp-work-heading .mp-scrape-incomplete {
+  margin-right: 72px;
+}
+
+/* L20: on the thin-glass wallpaper (transparency 100) the work page carries text
+   directly over the image. Links switch to the primary ink with an underline so
+   they no longer rely on the accent hue; shell.css lifts the muted meta tokens in
+   the same mode. */
+:root[data-glass-thin="true"] .mp-work-page .mp-lib-meta-link {
+  color: var(--color-ink-primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--color-ink-muted);
+  text-underline-offset: 3px;
+}

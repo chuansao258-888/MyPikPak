@@ -25,7 +25,8 @@ async function start(page: Page, width: number) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "影库", exact: true }).click();
   await page.getByRole("button", { name: "片单", exact: true }).click();
-  await expect(stage(page).getByRole("heading", { name: "片单", exact: true, level: 2 })).toBeVisible();
+  // L13 (H0 review): the hosted overview H1 is 全部片单; the eyebrow names the section 我的片单.
+  await expect(stage(page).getByRole("heading", { name: "全部片单", exact: true, level: 2 })).toBeVisible();
 }
 
 for (const width of [1440, 980]) {
@@ -64,7 +65,7 @@ for (const width of [1440, 980]) {
     expect(titleStyle.clippedWidth).toBe(true);
 
     // Back to 片单, then open 私人影库 and rename a work to a long name.
-    await stage(page).getByRole("button", { name: "全部片单", exact: true }).click();
+    await stage(page).getByRole("button", { name: "我的片单", exact: true }).click();
     await stage(page).getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
     await expect(stage(page).getByRole("heading", { name: "私人影库", exact: true, level: 2 })).toBeVisible();
     await page.evaluate((name) => window.previewDriveChangeTest?.changeCinemaFolder?.("col3-work-2", { name }), LONG_WORK);
