@@ -44,9 +44,25 @@ import type { AppProps } from "./types";
 import { WorkspaceToolbarActions } from "./WorkspaceToolbarActions";
 import { useAppSidebarNavigation } from "./hooks/useAppSidebarNavigation";
 import { LoginWorkspace } from "./LoginWorkspace";
+import { LoginApp } from "./LoginApp";
 export type { AppProps } from "./types";
 
-export function App({
+// WIN-1a: split by window at the composition root. The login window must not
+// mount a single workspace hook or port, so its whole surface is LoginApp.
+export function App(props: AppProps) {
+  if (props.windowLabel === "login") {
+    return (
+      <LoginApp
+        sessionPort={props.sessionPort}
+        sessionControl={props.sessionControl}
+        windowLabel={props.windowLabel}
+      />
+    );
+  }
+  return <WorkspaceApp {...props} />;
+}
+
+function WorkspaceApp({
   sessionPort, drivePort, transferPort, canDownload = false, uploadPort, dropPort, trashPort, sharePort,
   cloudPort, canCreateCloud = false, canListCloud = false, canReconcileCloud = false, canRemoveCloud = false,
   archivePort, canExtractArchive = false, searchPort, now, sessionControl, windowLabel,
