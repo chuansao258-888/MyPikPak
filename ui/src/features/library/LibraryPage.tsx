@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, SelectionSummary, SelectionActionBar, SelectionActionMenuItems } from "../../components";
+import { Icon, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
+import { ScrapeProgress } from "./components/ScrapeProgress";
+import { LibraryImportAction } from "./components/LibraryImportAction";
+import type { DriveEntry } from "../../domain/drive";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useThumbnails, type ThumbnailPort } from "../../components/useThumbnails";
 import { driveEntryToListItem } from "../../components/works/driveEntryToListItem";
@@ -61,6 +64,14 @@ interface Props {
   importFolders: (folderIds: string[]) => Promise<void>;
   importStatus: LibraryImportSnapshot;
   onImportStateChange: (state: LibraryImportState) => void;
+  /** R-LIB6: portal targets and the 影库-is-active flag for the import control. */
+  toolbarActionsHost?: HTMLDivElement | null;
+  compactToolbar?: HTMLDivElement | null;
+  active?: boolean;
+  /** R-LIB2: the work page reuses the collection callbacks (reveal / download / add). */
+  onRevealWorkFolder?: (folderId: string) => void;
+  onDownloadWork?: (entries: DriveEntry[]) => void;
+  onAddWorkToCollection?: (folderId: string) => void;
 }
 
 const EMPTY_FILTER: LibraryFacetFilter = {
@@ -113,8 +124,16 @@ function LibrarySession({
   importFolders,
   importStatus: importSnapshot,
   onImportStateChange,
+  toolbarActionsHost = null,
+  compactToolbar = null,
+  active = true,
+  onRevealWorkFolder,
+  onDownloadWork,
+  onAddWorkToCollection,
 }: Props) {
   const prefs = useLibraryPrefs(accountKey);
+  const isCompactViewport = useCompactViewport();
+  const compact = isCompactViewport && Boolean(compactToolbar);
   const [filter, setFilter] = useState(EMPTY_FILTER);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
@@ -524,16 +543,18 @@ function LibrarySession({
       }}
     >
       {job.open && <ScrapePanel job={job} />}
+      <LibraryImportAction host={toolbarActionsHost} active={active && !compact && prefs.segment !== "collections"}
+        onImport={() => setDialogOpen(true)} />
       <LibraryHeader
         selection={<SelectionSummary count={selected.length} text={zhCN.library.scrape.selected(selected.length)}
           clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
+        progress={<ScrapeProgress job={job} disabled={job.busy} />}
         onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && !entity && stateCounts.unscraped > 0 && !job.open
           ? () => void job.startPreview() : undefined}
         total={model.total}
         hasRoots={roots.length > 0}
         segment={prefs.segment}
         onSegment={changeSegment}
-        onImport={() => setDialogOpen(true)}
         onManage={(anchor) => setMenuAnchor(menuAnchor ? null : anchor)}
         manageExpanded={Boolean(menuAnchor)}
       />
@@ -548,6 +569,11 @@ function LibrarySession({
           }}
           onClose={() => setMenuAnchor(null)}
         >
+          {/* R-LIB6: a compact window keeps 导入… in the header's ··· menu. */}
+          {compact && prefs.segment !== "collections" && <button type="button" role="menuitem" onClick={() => {
+            setMenuAnchor(null);
+            setDialogOpen(true);
+          }}>{zhCN.library.import}</button>}
           {job.ops.length > 0 && !job.open && <button type="button" role="menuitem" onClick={() => {
             setMenuAnchor(null);
             void job.startPreview([]);
@@ -635,6 +661,10 @@ function LibrarySession({
               }}
               onBack={goBack}
               onPlay={(video, autoResume) => onOpenMedia?.(video, autoResume)}
+              onRevealWorkFolder={onRevealWorkFolder}
+              onDownloadWork={onDownloadWork}
+              onAddWorkToCollection={onAddWorkToCollection}
+              onOpenStill={(entry) => onOpenMedia?.(entry)}
               onSetCover={(imageEntryId) => {
                 if (!worksPort) {
                   return;

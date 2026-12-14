@@ -1,0 +1,50 @@
+import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
+import { Button, EmptyState } from "../../components";
+import { logUiDiagnostic } from "../../ipc/diagnostics";
+import { zhCN } from "../../locales/zh-CN";
+
+interface Props {
+  /** R-LIB1: one section/page wrapper; a render throw here must not blank the app. */
+  children: ReactNode;
+}
+
+interface State {
+  error: Error | null;
+  epoch: number;
+}
+
+/** R-LIB1: workspace content-root boundary. A single page failing to render shows
+ *  an in-page error with 重试 instead of leaving a white window. */
+export class ContentErrorBoundary extends Component<Props, State> {
+  state: State = { error: null, epoch: 0 };
+
+  static getDerivedStateFromError(error: unknown): Partial<State> {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+
+  componentDidCatch(error: unknown, info: ErrorInfo): void {
+    logUiDiagnostic(
+      "error",
+      "workspace.section",
+      `${error instanceof Error ? error.stack ?? error.message : String(error)} | ${info.componentStack ?? ""}`,
+    );
+  }
+
+  private readonly retry = () => {
+    this.setState((state) => ({ error: null, epoch: state.epoch + 1 }));
+  };
+
+  render() {
+    if (this.state.error) {
+      return <div className="mp-content-error" role="alert" style={{ display: "flex", flex: "1 1 auto", minHeight: 0, flexDirection: "column", justifyContent: "center" }}>
+        <EmptyState
+          icon="alert"
+          title={zhCN.common.pageError.title}
+          description={zhCN.common.pageError.description}
+          action={<Button variant="secondary" onClick={this.retry}>{zhCN.common.pageError.retry}</Button>}
+        />
+      </div>;
+    }
+    return <Fragment key={this.state.epoch}>{this.props.children}</Fragment>;
+  }
+}

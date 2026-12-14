@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button, Icon, useDismissOnOutsideClick } from "../../../components";
+import { zhCN } from "../../../locales/zh-CN";
+import type { ScrapeJob } from "../hooks/useScrapeJob";
+
+const text = zhCN.library.scrape;
+
+/** LIB2-3: the Library header entry for scrape progress. The popover lists every
+ *  work of the batch / incomplete writes with its state; failed writes can be
+ *  retried or discarded here instead of reopening the panel (LIB2-4). */
+export function ScrapeProgress({ job, disabled = false }: { job: ScrapeJob; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useDismissOnOutsideClick({
+    open,
+    refs: [buttonRef, panelRef],
+    onDismiss: () => close(true),
+  });
+
+  useEffect(() => {
+    if (open) panelRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  function close(restoreFocus: boolean) {
+    setOpen(false);
+    if (restoreFocus) buttonRef.current?.focus({ preventScroll: true });
+  }
+
+  if (!job.progressVisible) return null;
+  const retryPreview = (folderId: string) => {
+    const row = job.rows.find((item) => item.work.folderId === folderId);
+    if (row) void job.startPreview([row.work]);
+  };
+
+  return <>
+    <Button ref={buttonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
+      aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
+      onClick={() => setOpen((value) => !value)}>
+      <Icon name="refresh" size={14} />
+      <span>{job.progressLabel}</span>
+    </Button>
+    {open && createPortal(
+      <div ref={panelRef} role="dialog" aria-label={text.progressPanel} tabIndex={-1}
+        className="mp-glass mp-glass-menu mp-scrape-progress-popover"
+        style={anchorPosition(buttonRef.current)}>
+        <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>
+        {job.progressError && <p role="alert" className="mp-library-error">{job.progressError}</p>}
+        <ul className="mp-scrape-progress-list">
+          {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
+            <span className="mp-scrape-progress-name" title={row.title}>{row.title}</span>
+            <span className="mp-scrape-progress-state">{text.states[row.state]}</span>
+            {row.opId && <>
+              <Button size="sm" disabled={job.busy} onClick={() => void job.retryOp(row.opId!)}>{text.retry}</Button>
+              <Button size="sm" variant="ghost" disabled={job.busy} onClick={() => void job.discardOp(row.opId!)}>{text.discard}</Button>
+            </>}
+            {row.previewRetry && <Button size="sm" disabled={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
+          </li>)}
+        </ul>
+      </div>,
+      document.body,
+    )}
+  </>;
+}
+
+/** Same anchoring rule as the header menus: below the trigger, inside the viewport. */
+function anchorPosition(anchor: HTMLElement | null): { left: number; top: number } {
+  const rect = anchor?.getBoundingClientRect();
+  if (!rect) return { left: 0, top: 0 };
+  const width = 320;
+  return {
+    left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+    top: rect.bottom + 4,
+  };
+}

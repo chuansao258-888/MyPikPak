@@ -1,0 +1,40 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const collection = "私人影库";
+const film = "电影作品 02";
+
+async function openCollectionWork(page: Page) {
+  await page.goto("/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1", { timeout: 15_000 });
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+  await page.getByRole("button", { name: "片单", exact: true }).click();
+  const stage = page.locator(".mp-cinema-stage");
+  await stage.getByRole("button", { name: new RegExp(`^${collection} .*部作品`) }).dblclick();
+  await expect(stage.getByRole("heading", { name: collection, exact: true, level: 2 })).toBeVisible();
+  const title = stage.locator(".mp-work-poster-title").getByText(film, { exact: true });
+  await expect.poll(async () => {
+    if (await title.count()) return true;
+    await stage.evaluate((element) => { element.scrollTop += Math.max(240, element.clientHeight - 160); });
+    return false;
+  }, { timeout: 10_000, intervals: [120] }).toBe(true);
+  await title.dblclick();
+  await expect(stage.getByRole("heading", { name: film, exact: true, level: 1 })).toBeVisible();
+}
+
+for (const width of [1440, 980]) {
+  test(`lib2_1_reveal_does_not_white_screen at ${width}`, async ({ page }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.stack ?? error.message));
+    await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openCollectionWork(page);
+    await page.getByRole("button", { name: "更多", exact: true }).click();
+    await page.getByRole("menuitem", { name: "打开所在文件夹", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    const breadcrumbs = page.getByRole("navigation").filter({ hasText: "全部文件" }).first();
+    await expect(breadcrumbs).toBeVisible();
+    await expect(page.getByRole("listbox", { name: "文件与文件夹列表" }).getByRole("option", { name: /电影作品 02/ })).toHaveAttribute("aria-selected", "true");
+    expect(runtimeErrors).toEqual([]);
+  });
+}

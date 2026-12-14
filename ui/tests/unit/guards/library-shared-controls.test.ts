@@ -46,7 +46,11 @@ describe("library_shared_controls (LIB-B28)", () => {
     const all = sources();
     const libraryHeader = all.find((source) => source.rel.endsWith("library/components/LibraryHeader.tsx"));
     const collectionHeader = all.find((source) => source.rel.endsWith("collections/components/CollectionPageHeader.tsx"));
-    expect(libraryHeader?.text).toContain("HeaderActionButton");
+    // LIB2-6: the import pill left the library header for the shared toolbar
+    // action; the header still composes only shared controls (Button/IconButton).
+    expect(libraryHeader?.text).toContain("IconButton");
+    expect(libraryHeader?.text).toContain("PageHeader");
+    expect(libraryHeader?.text).not.toContain("HeaderActionButton");
     expect(collectionHeader?.text).toContain("HeaderActionButton");
     expect(collectionHeader?.text).toContain("ViewToggle");
   });

@@ -69,7 +69,7 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
         {work && <span><span aria-hidden="true"> / </span><button type="button" aria-current="page" onClick={() => onTrail(trail.length)}>{work.name}</button></span>}
       </nav>
     </div>
-    {!workOpen && <div className="mp-cinema-title"><Title tabIndex={-1} title={title}>{title}</Title>
+    {!workOpen && <div className="mp-cinema-title"><Title tabIndex={-1} className="mp-text-truncate" title={title}>{title}</Title>
       <span className="mp-cinema-meta">{meta}</span>
       {/* BRW-B22-R2: the summary lives in the title row (like PageHeader's rightSlot), so selecting never moves the list.
           SEL-R2: 全选 joins the same pushed group, before the summary; the 40px title row already fits the 36px button. */}

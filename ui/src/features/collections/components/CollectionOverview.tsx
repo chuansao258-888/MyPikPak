@@ -34,7 +34,7 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, onOpe
           })}
         </span>
         <span className="mp-collection-card-copy">
-          <span className="mp-collection-overview-name">{node.name}</span>
+          <span className="mp-collection-overview-name" title={node.name}>{node.name}</span>
           <span className="mp-collection-overview-count">{countLabel(childCount, shelf?.count ?? 0)}</span>
         </span>
       </button>;

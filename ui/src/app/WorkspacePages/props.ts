@@ -64,6 +64,10 @@ export interface WorkspacePagesProps {
   /** COL-R10-02: shared open path (media → player, folder → Files, other file → its location). */
   onOpenCollectionEntry?: (entry: DriveEntry) => void;
   onRevealCollectionEntry?: (entry: DriveEntry) => void;
+  /** R-LIB2: the 影库 work page reuses the collection reveal / download / add path. */
+  onRevealWorkFolder?: (folderId: string) => void;
+  onDownloadWork?: (entries: DriveEntry[]) => void;
+  onAddWorkToCollection?: (folderId: string) => void;
   accountLabel?: string;
   hostActionRequest?: { token: number; action: string; entry: DriveEntry } | null;
   onHostActionConsumed?: () => void;

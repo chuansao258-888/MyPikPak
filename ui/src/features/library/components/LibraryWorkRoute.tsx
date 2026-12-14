@@ -22,6 +22,11 @@ interface Props {
   onBack: () => void;
   onPlay: (videoEntry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
   onSetCover: (imageEntryId: string | null) => void;
+  /** R-LIB2: the same reveal / download / add-to-collection path as 片单. */
+  onRevealWorkFolder?: (folderId: string) => void;
+  onDownloadWork?: (entries: DriveEntry[]) => void;
+  onAddWorkToCollection?: (folderId: string) => void;
+  onOpenStill?: (entry: DriveEntry) => void;
 }
 
 /** LIB-B17: opening a work renders the shared WorkPage with the
@@ -40,6 +45,10 @@ export function LibraryWorkRoute({
   onBack,
   onPlay,
   onSetCover,
+  onRevealWorkFolder,
+  onDownloadWork,
+  onAddWorkToCollection,
+  onOpenStill,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -52,19 +61,19 @@ export function LibraryWorkRoute({
         <BackButton label={zhCN.library.ui.backToWorkList} onClick={onBack} />
         <nav aria-label={zhCN.library.ui.breadcrumb}>
           <span>
-            <button type="button" onClick={onBack}>
+            <button type="button" title={zhCN.library.title} onClick={onBack}>
               {zhCN.library.title}
             </button>
           </span>
           <span aria-hidden="true"> / </span>
           <span>
-            <button type="button" onClick={onBack}>
+            <button type="button" title={middleLabel} onClick={onBack}>
               {middleLabel}
             </button>
           </span>
           <span aria-hidden="true"> / </span>
           <span>
-            <button aria-current="page">{name}</button>
+            <button aria-current="page" title={name}>{name}</button>
           </span>
         </nav>
       </div>
@@ -104,10 +113,11 @@ export function LibraryWorkRoute({
             onPlay(video, autoResume);
           }
         }}
-        onReveal={() => undefined}
-        onDownload={() => undefined}
-        onAdd={() => undefined}
-        onOpenStill={() => undefined}
+        onReveal={() => onRevealWorkFolder?.(work.folderId)}
+        onRevealEntry={(entry) => onRevealWorkFolder?.(entry.id)}
+        onDownload={() => onDownloadWork?.([folder])}
+        onAdd={() => onAddWorkToCollection?.(work.folderId)}
+        onOpenStill={(entry) => onOpenStill?.(entry)}
         onSetCover={onSetCover}
         onRemove={() => undefined}
         onAlsoIn={() => undefined}

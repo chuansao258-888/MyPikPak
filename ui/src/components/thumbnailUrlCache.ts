@@ -61,6 +61,16 @@ const EMPTY_PREVIEWS: ReadonlyMap<string, CollectionPreviewChild[]> = new Map();
 const urlKey = (id: string, modifiedAt: ModifiedAt, size?: string) => `url\u0000${size ?? ""}\u0000${id}\u0000${canonicalModifiedAt(modifiedAt) ?? ""}`;
 const previewKey = (id: string, modifiedAt: ModifiedAt) => `preview\u0000${id}\u0000${canonicalModifiedAt(modifiedAt) ?? ""}`;
 
+function samePreviewChildren(left: readonly CollectionPreviewChild[], right: readonly CollectionPreviewChild[]): boolean {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  return left.every((child, index) => {
+    const other = right[index];
+    return Boolean(other) && other!.id === child.id && other!.category === child.category
+      && canonicalModifiedAt(other!.modifiedAt) === canonicalModifiedAt(child.modifiedAt);
+  });
+}
+
 class ThumbnailUrlCache {
   private session = "";
   private records = new Map<string, CacheRecord>();
@@ -143,12 +153,18 @@ class ThumbnailUrlCache {
     this.setPreviews(sessionId, [{ id, modifiedAt, children }]);
   }
 
-  /** FE-PERF-02: one folderPreviews response = one version bump + one listener notification. */
+  /** FE-PERF-02: one folderPreviews response = one version bump + one listener notification.
+   *  FE-PERF-02b: an answer that repeats the known children publishes nothing — a
+   *  repaint here re-creates the folder-preview snapshot, the list items and the
+   *  visible-thumbnail batch, which must not feed itself. */
   setPreviews(sessionId: string, entries: readonly PreviewCacheEntry[]) {
     if (sessionId !== this.session) return;
     let changed = false;
     for (const entry of entries) {
-      this.commit(previewKey(entry.id, entry.modifiedAt), {
+      const key = previewKey(entry.id, entry.modifiedAt);
+      const current = this.records.get(key);
+      if (current?.kind === "preview" && samePreviewChildren(current.children, entry.children)) continue;
+      this.commit(key, {
         kind: "preview",
         id: entry.id,
         modifiedAt: entry.modifiedAt ?? null,

@@ -29,9 +29,15 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, car
     itemCount: entries.length, viewMode: "grid", containerRef, listBodyRef: listRef,
     rowHeight, scrollSelector, overscanViewport: true,
   });
+  // Pages pass inline handlers; keeping the latest one in a ref stops every
+  // parent re-render from re-dispatching the visible batch at the thumbnail
+  // layer (the reveal white screen ran away on that feedback path).
+  const onVisibleRef = useRef(onVisible);
+  onVisibleRef.current = onVisible;
   useEffect(() => {
-    if (endIndex >= startIndex) onVisible(startIndex, endIndex, visibleStartIndex, visibleEndIndex);
-  }, [startIndex, endIndex, visibleStartIndex, visibleEndIndex, onVisible]);
+    if (endIndex >= startIndex) onVisibleRef.current(startIndex, endIndex, visibleStartIndex, visibleEndIndex);
+    // New data must republish even when the virtual window indices are unchanged.
+  }, [startIndex, endIndex, visibleStartIndex, visibleEndIndex, entries, summaries]);
   useLayoutEffect(() => {
     const card = listRef.current?.querySelector<HTMLElement>(".mp-work-poster-card");
     if (!card) return;
