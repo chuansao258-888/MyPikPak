@@ -240,6 +240,11 @@ describe("CLIP-2c clipboard magnet detection", () => {
     expect(dialog).toHaveTextContent("files.example.org");
     expect(screen.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled();
     expect(app.cloudPort.createTasks).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "添加 1 个任务" }));
+    await flushPromises();
+    expect(vi.mocked(app.cloudPort.createTasks).mock.calls[0]?.[0].lines).toEqual([
+      expect.objectContaining({ index: 0, kind: "url", grantId: "grant-ftp-1" }),
+    ]);
   });
 
   it("CLIP-3a magnet dialog wins over a pending share and reveals it on close", async () => {
