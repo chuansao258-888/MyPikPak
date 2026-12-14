@@ -329,6 +329,12 @@ pub fn run() {
                 {
                     state.cancel_stale_preview(None);
                 }
+                // CLD-POP: the popup's stored payload dies with its window.
+                if crate::ipc::access::is_clip_popup_label(window.label())
+                    && let Some(state) = window.try_state::<wiring::AppState>()
+                {
+                    state.forget_clip_popup(window.label());
+                }
                 windows::viewer::on_window_destroyed(window.app_handle(), window.label());
                 // DESK-R2a: a closed main window quits the app instead of
                 // leaving a hidden login window (and the process) behind.
@@ -363,6 +369,12 @@ pub fn run() {
                         .clone();
                     tauri::async_runtime::spawn(async move { search.on_app_focused().await });
                 }
+            }
+            // CLD-POP-2: a popup is always-on-top until it loses focus.
+            tauri::WindowEvent::Focused(focused)
+                if crate::ipc::access::is_clip_popup_label(window.label()) && !*focused =>
+            {
+                let _ = window.set_always_on_top(false);
             }
             _ => {}
         })

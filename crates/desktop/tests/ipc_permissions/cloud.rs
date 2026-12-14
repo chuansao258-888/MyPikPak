@@ -557,3 +557,120 @@ fn cld_link_r2_clipboard_grant_and_text_links_create_tasks() {
         assert_eq!(cloud.counters().0, 4);
     });
 }
+
+/// CLD-POP-4 (R-CLD4): the popup window label family is allowed exactly its
+/// narrow command set — session read, capability snapshot, folder listing for
+/// the save location, its payload, and task creation.
+#[test]
+fn cld_pop_popup_capability_allows_needed_commands() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let popup = window(&app, "clip-popup-0");
+        let sid = session(&workspace).await;
+
+        let projection = invoke(&popup, "session_get", json!({})).await.unwrap();
+        assert!(projection["session"].is_object());
+        invoke(&popup, "capability_get", json!({})).await.unwrap();
+        invoke(
+            &popup,
+            "drive_list_folders",
+            json!({"input": {"parentId": null, "expectedSessionId": sid}}),
+        )
+        .await
+        .unwrap();
+
+        let state = app.state::<mypikpak_desktop::wiring::AppState>();
+        let ed2k = "ed2k://|file|ABW-118.mp4|1073741824|0123456789ABCDEF0123456789ABCDEF|/";
+        assert_eq!(
+            state.seed_clip_popup("clip-popup-0", sid.as_str().unwrap(), ed2k),
+            1
+        );
+        let payload = invoke(&popup, "clip_popup_payload", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(payload["items"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["items"][0]["kind"], "ed2k");
+    });
+}
+
+/// CLD-POP-4: the popup label gains no workspace command; the session control
+/// commands (logout/subscribe) stay closed to it too.
+#[test]
+fn cld_pop_popup_capability_denies_workspace_commands() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let popup = window(&app, "clip-popup-0");
+        for command in [
+            "drive_list",
+            "settings_get",
+            "share_list",
+            "trash_list",
+            "transfer_get_snapshot",
+            "cloud_read_clipboard_magnet",
+            "session_logout",
+        ] {
+            acl_denied(
+                command,
+                invoke(&popup, command, json!({})).await.unwrap_err(),
+            );
+        }
+        // The workspace command path is not relaxed for popup labels either.
+        let login = window(&app, "login");
+        acl_denied(
+            "cloud_create_tasks",
+            invoke(&login, "cloud_create_tasks", json!({}))
+                .await
+                .unwrap_err(),
+        );
+    });
+}
+
+/// R-CLD0/R-CLD4: a grant issued to the popup label is spendable by that popup
+/// through `cloud_create_tasks`, and not by the workspace.
+#[test]
+fn cld_pop_popup_grant_create_succeeds() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let popup = window(&app, "clip-popup-0");
+        let sid = session(&workspace).await;
+        let state = app.state::<mypikpak_desktop::wiring::AppState>();
+        let ed2k = "ed2k://|file|ABW-118.mp4|1073741824|0123456789ABCDEF0123456789ABCDEF|/";
+        state.seed_clip_popup("clip-popup-0", sid.as_str().unwrap(), ed2k);
+        let payload = invoke(&popup, "clip_popup_payload", json!({}))
+            .await
+            .unwrap();
+        let grant = payload["items"][0]["grantId"].as_str().unwrap().to_owned();
+
+        let created = invoke(
+            &popup,
+            "cloud_create_tasks",
+            json!({"input": {"expectedSessionId": sid, "requestId": "req-popup-0",
+            "targetFolderId": null, "lines": [
+                {"index": 0, "kind": "url", "grantId": grant, "operationId": "op-popup-0"}
+            ]}}),
+        )
+        .await;
+        assert!(created.is_ok(), "popup create: {created:?}");
+        assert_eq!(cloud.counters().0, 1);
+
+        let cross = invoke(
+            &workspace,
+            "cloud_create_tasks",
+            json!({"input": {"expectedSessionId": sid, "requestId": "req-ws-0",
+            "targetFolderId": null, "lines": [
+                {"index": 0, "kind": "url", "grantId": grant, "operationId": "op-ws-0"}
+            ]}}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(cross["code"], "invalid_input");
+    });
+}

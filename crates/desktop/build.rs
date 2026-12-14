@@ -104,6 +104,8 @@ fn main() {
             "cloud_read_clipboard_share",
             "cloud_detect_clipboard_magnet",
             "cloud_take_pending_magnet",
+            "clip_popup_payload",
+            "clip_popup_open_main",
             "cloud_precheck_links",
             "cloud_create_tasks",
             "cloud_create_tar_pack",

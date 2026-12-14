@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { ClipPopupApp } from "./app/ClipPopupApp";
 import { LoginApp } from "./app/LoginApp";
 import { createDriveAdapter } from "./ipc/driveAdapter";
 import { getCapabilities } from "./ipc";
@@ -41,7 +42,12 @@ const root = createRoot(element);
 // signal) or the 1.5 s fallback; the error render counts as painted too.
 const announceMainPaint = createMainPaintAnnouncer();
 
-if (windowLabel === "login") {
+// CLD-POP-5: a `clip-popup-*` window mounts only the popup surface; it must
+// never run the workspace hooks (WIN-1a's lesson).
+if (windowLabel.startsWith("clip-popup-")) {
+  root.render(<ClipPopupApp />);
+  announceMainPaint();
+} else if (windowLabel === "login") {
   const { sessionPort, sessionControl } = createSessionAdapter();
   root.render(
     <LoginApp sessionPort={sessionPort} sessionControl={sessionControl} windowLabel={windowLabel} />,

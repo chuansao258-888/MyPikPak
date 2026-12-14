@@ -1,6 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  useClipboardMagnetDetect,
   useClipboardShareDetect,
   useExternalMagnetHandoff,
   type ClipboardPort,
@@ -35,12 +34,29 @@ export function useClipboardWorkflow({
     readShare: clipboardPort?.readShare,
     onFound: setClipboardHit,
   });
-  useClipboardMagnetDetect({
-    enabled: clipboardMagnet && enabled && canCreateCloud,
-    sessionId,
-    detectMagnet: clipboardPort?.detectMagnet,
-    onFound: setMagnetHit,
-  });
+  // R-CLD1: download-link detection moved to the native listener in Rust; the
+  // workspace only subscribes to the in-page hit event now.
+  useEffect(() => {
+    if (!enabled || !clipboardMagnet || !canCreateCloud || !sessionId) return;
+    // The native event is always async; defer one microtask so a hit is never
+    // swallowed by the same commit's session-reset effect.
+    return clipboardPort?.subscribeLinkHit?.((hit) => {
+      queueMicrotask(() => setMagnetHit(hit));
+    });
+  }, [enabled, clipboardMagnet, canCreateCloud, sessionId, clipboardPort]);
+  // R-CLD2: summary 「在主窗口查看」 hands popup grants to the create dialog.
+  useEffect(() => {
+    if (!enabled || !clipboardMagnet || !canCreateCloud || !sessionId) return;
+    return clipboardPort?.subscribeOpenCreate?.((hits) => {
+      for (const hit of hits) {
+        appendCloudGrant({
+          grantId: hit.grantId,
+          displayName: hit.displayName,
+          kind: hit.kind === "magnet" ? "magnet" : "url",
+        });
+      }
+    });
+  }, [enabled, clipboardMagnet, canCreateCloud, sessionId, clipboardPort, appendCloudGrant]);
   useExternalMagnetHandoff({
     enabled: enabled && canCreateCloud,
     sessionId,

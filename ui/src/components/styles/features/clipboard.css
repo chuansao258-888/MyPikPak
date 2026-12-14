@@ -227,3 +227,99 @@
   transition: none;
   transform: none;
 }
+
+/* CLD-POP-2/3: the independent popup window. Frameless and transparent, so
+   the body must not paint the opaque wall colour; the card itself carries the
+   surface and radius. */
+html.mp-clip-popup-body,
+body.mp-clip-popup-body {
+  background: transparent;
+}
+
+.mp-clip-popup {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--surface-hair-color);
+  background: var(--color-wall-solid);
+  color: var(--color-ink-primary);
+  font-size: var(--font-size-body);
+}
+
+.mp-clip-popup-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink-secondary);
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mp-clip-popup-titlebar strong {
+  font-size: var(--font-size-control);
+  font-weight: 600;
+}
+
+.mp-clip-popup-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-clip-popup-summary-hint {
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-meta);
+}
+
+.mp-clip-popup-summary ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mp-clip-popup-summary li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mp-clip-popup-summary-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-secondary);
+}
+
+.mp-clip-popup-done {
+  color: var(--color-success);
+  font-size: var(--font-size-meta);
+}
+
+.mp-clip-popup-error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+  font-size: var(--font-size-meta);
+}
+
+.mp-clip-popup-loading {
+  margin: 0;
+  padding: 24px;
+  color: var(--color-ink-muted);
+  text-align: center;
+}

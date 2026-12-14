@@ -140,6 +140,17 @@ export const commands = {
 	 *  grant. The queue is memory-only and the raw URI never crosses this IPC.
 	 */
 	cloudTakePendingMagnet: (input: CloudClipboardInput, options?: InvokeOptions) => __TAURI_INVOKE<ClipboardMagnetHitDto | null>("cloud_take_pending_magnet", { input }, options),
+	/**
+	 *  CLD-POP-3/4: the popup reads its own hit data. The DTO carries only the
+	 *  kind, grant id, fingerprint and display name — never the raw link.
+	 */
+	clipPopupPayload: (options?: InvokeOptions) => __TAURI_INVOKE<ClipPopupPayloadDto>("clip_popup_payload", undefined, options),
+	/**
+	 *  R-CLD2「在主窗口查看」: only this explicit action raises the main window. The
+	 *  summary's grants are re-issued bound to the workspace so its create dialog
+	 *  can prefill them; the popup itself never wakes the main window.
+	 */
+	clipPopupOpenMain: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_main", undefined, options),
 	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
 	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
 	cloudCreateTarPack: (input: TarCreateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_create_tar_pack", { input }, options),
@@ -472,6 +483,19 @@ export type CapabilitySnapshotDto = {
 export type ClearCacheResultDto = {
 	cleared: boolean,
 	cacheBytes: number,
+};
+
+export type ClipPopupItemDto = {
+	kind: ClipboardLinkKindDto,
+	grantId: string,
+	fingerprint: string,
+	displayName: string,
+};
+
+export type ClipPopupPayloadDto = {
+	sessionId: string,
+	summary: boolean,
+	items: ClipPopupItemDto[],
 };
 
 /**

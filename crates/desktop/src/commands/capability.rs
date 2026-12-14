@@ -15,6 +15,10 @@ pub fn capability_get<R: Runtime>(
 }
 
 pub fn read_snapshot(label: &str, state: &AppState) -> Result<CapabilitySnapshotDto, IpcError> {
-    access::require_window(label, &["login", "workspace"])?;
+    // CLD-POP-4: the popup may read the capability snapshot; it gets no
+    // workspace command beyond its own narrow set.
+    if !access::is_clip_popup_label(label) {
+        access::require_window(label, &["login", "workspace"])?;
+    }
     Ok(state.capability_snapshot())
 }

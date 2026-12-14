@@ -1,18 +1,27 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ClipboardMagnetHit, ClipboardPort } from "../features/clipboard";
+import type { ClipPopupPayload } from "../domain/clipboard";
+import type { CloudAdmissionItem } from "../domain/cloud";
 import { callIpc } from "./client";
 import { commands, type ClipboardMagnetHitDto } from "./generated/bindings";
 
 /** MAG-1c: the desktop emits this after a warm-start `magnet:` handoff. */
 const EXTERNAL_MAGNET_EVENT = "external_magnet_received";
+/** R-CLD1: the desktop's single clipboard detector hands a focused-main hit. */
+const LINK_HIT_EVENT = "clipboard://link-hit";
+/** R-CLD2: summary 「在主窗口查看」 prefills the create dialog. */
+const OPEN_CREATE_EVENT = "clipboard://open-create";
 
-function subscribeExternalMagnet(onReceived: () => void): () => void {
+function subscribeEvent<TPayload>(
+  event: string,
+  onPayload: (payload: TPayload) => void,
+): () => void {
   let cancelled = false;
   let unlisten: (() => void) | undefined;
   try {
     void getCurrentWebviewWindow()
-      .listen(EXTERNAL_MAGNET_EVENT, () => {
-        if (!cancelled) onReceived();
+      .listen<TPayload>(event, (incoming) => {
+        if (!cancelled) onPayload(incoming.payload);
       })
       .then((stop) => {
         if (cancelled) stop();
@@ -39,7 +48,74 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
         callIpc(() => commands.cloudDetectClipboardMagnet(input)).then(toMagnetHit),
       takePendingMagnet: (input) =>
         callIpc(() => commands.cloudTakePendingMagnet(input)).then(toMagnetHit),
-      subscribeExternalMagnet,
+      subscribeExternalMagnet: (onReceived) =>
+        subscribeEvent(EXTERNAL_MAGNET_EVENT, () => onReceived()),
+      subscribeLinkHit: (onHit) =>
+        subscribeEvent<ClipboardMagnetHitDto>(LINK_HIT_EVENT, (dto) => {
+          const hit = toMagnetHit(dto);
+          if (hit) onHit(hit);
+        }),
+      subscribeOpenCreate: (onHits) =>
+        subscribeEvent<ClipboardMagnetHitDto[]>(OPEN_CREATE_EVENT, (dtos) => {
+          onHits(dtos.map(toMagnetHit).filter((hit): hit is ClipboardMagnetHit => hit !== null));
+        }),
+    },
+  };
+}
+
+/**
+ * CLD-POP-5: everything the `clip-popup-*` window needs from the IPC layer.
+ * Kept here so `src/app/ClipPopupApp.tsx` imports no Tauri API or generated
+ * bindings directly (FE-AC-09).
+ */
+export interface ClipPopupAppPort {
+  load(): Promise<{ payload: ClipPopupPayload; sessionId: string } | null>;
+  createTasks(input: {
+    expectedSessionId: string;
+    requestId: string;
+    targetFolderId: string | null;
+    lines: { index: number; kind: "magnet" | "url"; grantId: string; operationId: string }[];
+  }): Promise<CloudAdmissionItem[]>;
+  listFolders(input: {
+    parentId: string | null;
+    cursor?: string | null;
+    expectedSessionId: string;
+  }): Promise<{ items: { id: string; name: string }[]; nextCursor: string | null }>;
+  openMain(): Promise<void>;
+  close(): void;
+}
+
+export function createClipPopupAdapter(): ClipPopupAppPort {
+  return {
+    async load() {
+      const [payload, projection] = await Promise.all([
+        callIpc(() => commands.clipPopupPayload()),
+        callIpc(() => commands.sessionGet()),
+      ]);
+      if (!projection.session) return null;
+      return { payload, sessionId: projection.session.sessionId };
+    },
+    createTasks: (input) =>
+      callIpc(() => commands.cloudCreateTasks(input)).then((items) =>
+        items.map((item) => ({
+          index: item.index,
+          operationId: item.operationId,
+          taskId: item.taskId ?? null,
+          errorCode: item.errorCode ?? null,
+          outcome: item.outcome,
+          fileName: item.fileName ?? null,
+          fileSize: item.fileSize ?? null,
+          thumbnailPreviewUrl: item.thumbnailPreviewUrl ?? null,
+        })),
+      ),
+    listFolders: (input) =>
+      callIpc(() => commands.driveListFolders(input)).then((page) => ({
+        items: page.items.map((item) => ({ id: item.id, name: item.name })),
+        nextCursor: page.nextCursor ?? null,
+      })),
+    openMain: () => callIpc(() => commands.clipPopupOpenMain()).then(() => undefined),
+    close() {
+      void getCurrentWebviewWindow().close().catch(() => undefined);
     },
   };
 }

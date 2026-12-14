@@ -316,6 +316,7 @@ impl AppState {
             clipboard_share_last_seq: Mutex::new(None),
             clipboard_magnet_last_seq: Mutex::new(None),
             clipboard_sequence_source: Mutex::new(None),
+            clip_popup: Default::default(),
             pending_external_magnets: Mutex::new(VecDeque::new()),
             clipboard_fail_once: AtomicBool::new(false),
             session,

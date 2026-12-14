@@ -1,5 +1,12 @@
 export { ClipboardShareDialog, type ClipboardShareDialogProps } from "./components/ClipboardShareDialog";
 export { ClipboardMagnetDialog, type ClipboardMagnetDialogProps } from "./components/ClipboardMagnetDialog";
+export {
+  ClipPopupView,
+  AUTO_SUBMIT_ON_OPEN,
+  type ClipPopupViewProps,
+  type ClipPopupCreatePort,
+} from "./components/ClipPopupView";
+export { ClipboardLinkCard, type ClipboardLinkCardProps } from "./components/ClipboardLinkCard";
 export { useClipboardShareDetect } from "./hooks/useClipboardShareDetect";
 export { useClipboardMagnetDetect, CLIPBOARD_MAGNET_INTERVAL_MS } from "./hooks/useClipboardMagnetDetect";
 export { useExternalMagnetHandoff } from "./hooks/useExternalMagnetHandoff";

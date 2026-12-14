@@ -20,7 +20,11 @@ pub async fn session_get<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
 ) -> Result<SessionProjectionDto, IpcError> {
-    access::session_window(window.label(), false)?;
+    // CLD-POP-4: the popup reads the committed session for its own narrow
+    // commands; every other session command stays closed to it.
+    if !access::is_clip_popup_label(window.label()) {
+        access::session_window(window.label(), false)?;
+    }
     Ok(state.session.restore_or_get_session().await?.into())
 }
 

@@ -47,6 +47,40 @@ pub fn require_viewer_window(label: &str) -> Result<(), IpcError> {
     }
 }
 
+/// CLD-POP-4 (R-CLD4): the popup window label family `clip-popup-<n>` and the
+/// summary window `clip-popup-summary`. Only the popup's own narrow command set
+/// checks this; the workspace commands stay closed to it.
+pub fn is_clip_popup_label(label: &str) -> bool {
+    let Some(suffix) = label.strip_prefix("clip-popup-") else {
+        return false;
+    };
+    !suffix.is_empty()
+        && suffix.split('-').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+}
+
+pub fn require_clip_popup_window(label: &str) -> Result<(), IpcError> {
+    if is_clip_popup_label(label) {
+        Ok(())
+    } else {
+        Err(DomainError::PermissionDenied.into())
+    }
+}
+
+/// Only the commands a popup may use (`cloud_create_tasks`,
+/// `drive_list_folders`) accept the popup family alongside the workspace.
+pub fn require_workspace_or_clip_popup(label: &str) -> Result<(), IpcError> {
+    if label == "workspace" || is_clip_popup_label(label) {
+        Ok(())
+    } else {
+        Err(DomainError::PermissionDenied.into())
+    }
+}
+
 #[track_caller]
 pub fn session_window(label: &str, login_only: bool) -> Result<(), IpcError> {
     require_window(

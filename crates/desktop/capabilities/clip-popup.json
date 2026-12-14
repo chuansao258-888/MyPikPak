@@ -1,0 +1,16 @@
+{
+  "identifier": "clip-popup",
+  "windows": [
+    "clip-popup-*"
+  ],
+  "permissions": [
+    "allow-session-get",
+    "allow-capability-get",
+    "allow-cloud-create-tasks",
+    "allow-drive-list-folders",
+    "allow-clip-popup-payload",
+    "allow-clip-popup-open-main",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
+}

@@ -223,7 +223,9 @@ describe("CLIP-2c clipboard magnet detection", () => {
     expect(app.cloudPort.readClipboardMagnet).not.toHaveBeenCalled();
   });
 
-  it("cld_link_1d_add_opens_dialog_with_link", async () => {
+  it("cld_link_1d_add_submits_url_grant", async () => {
+    // R-CLD3: every link kind now has 立即添加; non-magnet links submit as "url"
+    // instead of only opening CloudCreateDialog.
     const ftpHit: ClipboardMagnetHit = {
       kind: "ftp",
       grantId: "grant-ftp-1",
@@ -231,16 +233,10 @@ describe("CLIP-2c clipboard magnet detection", () => {
       displayName: "files.example.org",
     };
     const app = mountClipboardApp({ magnet: ftpHit });
-    focusWindow();
     await flushPromises();
     expect(screen.getByRole("dialog", { name: "发现FTP 链接" })).toBeInTheDocument();
     expect(screen.getByText("files.example.org")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "添加" }));
-    const dialog = await screen.findByRole("dialog", { name: "粘贴链接或打开种子" });
-    expect(dialog).toHaveTextContent("files.example.org");
-    expect(screen.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled();
-    expect(app.cloudPort.createTasks).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "添加 1 个任务" }));
+    fireEvent.click(screen.getByRole("button", { name: "立即添加云下载" }));
     await flushPromises();
     expect(vi.mocked(app.cloudPort.createTasks).mock.calls[0]?.[0].lines).toEqual([
       expect.objectContaining({ index: 0, kind: "url", grantId: "grant-ftp-1" }),
@@ -260,7 +256,9 @@ describe("CLIP-2c clipboard magnet detection", () => {
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "发现分享链接" })).toBeInTheDocument());
     expect(screen.queryByRole("dialog", { name: "发现磁力链接" })).not.toBeInTheDocument();
-    expect(app.clipboardPort.detectMagnet).toHaveBeenCalledTimes(1);
+    // R-CLD1: the magnet hit arrives over the detector event, not a focus read;
+    // share detection (CLIP-1) still polls on focus.
+    expect(app.clipboardPort.subscribeLinkHit).toHaveBeenCalledTimes(1);
     expect(app.clipboardPort.readShare).toHaveBeenCalledTimes(1);
   });
 });

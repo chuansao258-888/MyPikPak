@@ -103,6 +103,8 @@ pub struct AppState {
     pub(super) clipboard_share_last_seq: Mutex<Option<u32>>,
     pub(super) clipboard_magnet_last_seq: Mutex<Option<u32>>,
     pub(super) clipboard_sequence_source: Mutex<Option<ClipboardSequenceSource>>,
+    /// CLD-POP: de-dupe, label sequence, popup payloads and the injected host.
+    pub(super) clip_popup: crate::wiring::clip_popup::ClipPopupRuntime,
     /// MAG-1b: magnets handed over by the OS (protocol launch), memory-only.
     pub(super) pending_external_magnets: Mutex<VecDeque<mypikpak_core::clipboard::MagnetLink>>,
     pub(super) clipboard_fail_once: AtomicBool,
@@ -487,7 +489,7 @@ impl AppState {
         })
     }
 
-    fn clipboard_link_hit(
+    pub(super) fn clipboard_link_hit(
         &self,
         window: &str,
         session: &str,
@@ -610,7 +612,7 @@ impl AppState {
         }
     }
 
-    fn read_clipboard_text(&self) -> Option<String> {
+    pub(super) fn read_clipboard_text(&self) -> Option<String> {
         if cfg!(debug_assertions) {
             let injected = self.clipboard_share_source.lock().unwrap().clone();
             if let Some(source) = injected {

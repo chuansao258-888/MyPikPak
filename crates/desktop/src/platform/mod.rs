@@ -1,4 +1,5 @@
 pub mod clipboard;
+pub(crate) mod clipboard_listener;
 pub mod clock;
 pub mod credentials;
 pub mod diag;

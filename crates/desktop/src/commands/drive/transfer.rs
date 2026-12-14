@@ -7,7 +7,7 @@ pub async fn drive_list_folders<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveListFoldersInputDto,
 ) -> Result<DriveFoldersDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    access::require_workspace_or_clip_popup(window.label())?;
     let context = if input.cursor.is_some() {
         DriveContext::Append
     } else {

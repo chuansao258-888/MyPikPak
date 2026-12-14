@@ -1,6 +1,6 @@
 # Cloud download
 
-All nine commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider.
+All commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider. CLD-POP-4 (R-CLD4) adds two popup commands and opens exactly two workspace commands to the `clip-popup-*` label family: `cloud_create_tasks` and `drive_list_folders` (plus `session_get`/`capability_get`); no other command accepts a popup label.
 
 Cloud task data is never mirrored locally: the provider is the only authority for task lists, and the `cloud_operation_ledger` in `0002` only records submission receipts. Submissions write a `pending` ledger row before the provider call, and every provider round trip is fenced by the session epoch so a late reply after a session switch commits nothing.
 
@@ -18,10 +18,12 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | `cloud_subscribe` | `expectedSessionId` + `Channel<CloudSnapshot>` | `()`; first frame is a snapshot | `cloud.task.list` |
 | `cloud_set_polling` | `enabled` | `{enabled}` | `cloud.task.list` |
 | `cloud_remove_task` | `taskId` | `{removed:true}` | `cloud.task.remove` |
+| `clip_popup_payload` | — | `{sessionId, summary, items:[{kind, grantId, fingerprint, displayName}]}` | popup label only |
+| `clip_popup_open_main` | — | `()`; raises the workspace and emits `clipboard://open-create` | popup label only |
 
 ## Torrent and clipboard grants
 
-`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread; cancelling creates no grant and changes no state. `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call and accepts `magnet:` URIs only. `cloud_detect_clipboard_magnet` is the focus-triggered detector; it recognizes `magnet:`, `ed2k://`, supported `thunder://`, and `ftp://` inputs, but not HTTP/HTTPS. It returns the link kind and safe display metadata with an opaque grant, never the raw URL. Torrent and clipboard grants are held in Rust memory, bound to the issuing window and session, and expire after 30 minutes. The raw link or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
+`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread; cancelling creates no grant and changes no state. `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call and accepts `magnet:` URIs only. R-CLD1 makes the native `AddClipboardFormatListener` the single download-link detector: on `WM_CLIPBOARDUPDATE` the host reads the clipboard once, recognizes `magnet:`, `ed2k://`, supported `thunder://`, and `ftp://` (not HTTP/HTTPS), de-dupes the group for 12 h, and then either emits `clipboard://link-hit` to a focused `workspace` or opens independent `clip-popup-*` windows (≤5 one per link, >5 one summary). `cloud_detect_clipboard_magnet` stays registered for compatibility but the workspace no longer calls it. Torrent and clipboard grants are held in Rust memory, bound to the issuing window and session (a popup's grants bind to that popup label), and expire after 30 minutes. The raw link or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
 
 ## Precheck and admission
 

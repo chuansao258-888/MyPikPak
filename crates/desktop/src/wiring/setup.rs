@@ -464,6 +464,9 @@ pub fn setup<R: Runtime>(
     for config in app.config().app.windows.clone() {
         tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
     }
+    // CLD-POP-1 (R-CLD1b): register the native clipboard listener once; it
+    // reads nothing until the switch is on and a session is committed.
+    super::clip_popup::install(app.handle());
     #[cfg(debug_assertions)]
     diag::playback_timeline_attach(app.handle());
     // DIAG-2: pump the provider's redacted API/thumb timing rings into the log
