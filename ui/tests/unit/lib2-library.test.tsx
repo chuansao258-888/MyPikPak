@@ -62,7 +62,7 @@ describe("LIB2-2 library work actions", () => {
     };
     const work: LibraryWork = {
       folderId: "work-1", rootId: "root", state: "scraped", visible: true,
-      code: "ABP-123", manualCode: null, title: "作品", releaseDate: null, discoveredAtMs: 1,
+      code: "ABP-123", manualCode: null, title: "作品", releaseDate: null, discoveredAtMs: 1, hasSubtitle: false, subtitleCount: 0,
     };
     const onRevealWorkFolder = vi.fn();
     const onDownloadWork = vi.fn();

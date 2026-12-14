@@ -19,7 +19,7 @@ function work(index: number): LibraryWork {
   return {
     folderId: `lib-work-${index}`, rootId: "root", state: "unscraped", visible: true,
     code: `ABP-${100 + index}`, manualCode: null, title: `影库示例作品 ${index}`,
-    releaseDate: null, discoveredAtMs: index,
+    releaseDate: null, discoveredAtMs: index, hasSubtitle: false, subtitleCount: 0,
   };
 }
 
