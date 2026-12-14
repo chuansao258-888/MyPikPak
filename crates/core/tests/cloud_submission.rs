@@ -78,7 +78,7 @@ fn cld_link_1a_ed2k_parsed_with_name_size() {
     );
     assert_eq!(checks[0].status, LineStatus::ValidUrl);
     assert_eq!(checks[0].kind, Some(CloudTaskKind::Url));
-    assert_eq!(checks[0].display_hint, "Example File.zip · 12345");
+    assert_eq!(checks[0].display_hint, "Example File.zip · 12.1 KB");
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn cld_link_1a_ed2k_pipe_encoded() {
         &[],
     );
     assert_eq!(checks[0].status, LineStatus::ValidUrl);
-    assert_eq!(checks[0].display_hint, "file.bin · 12");
+    assert_eq!(checks[0].display_hint, "file.bin · 12 B");
 }
 
 #[test]

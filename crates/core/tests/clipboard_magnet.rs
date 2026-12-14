@@ -12,7 +12,7 @@ fn cld_link_1d_clipboard_detects_ed2k() {
     )
     .unwrap();
     assert_eq!(hit.kind, ClipboardLinkKind::Ed2k);
-    assert_eq!(hit.display_name, "clip-demo.mp4 · 42");
+    assert_eq!(hit.display_name, "clip-demo.mp4 · 42 B");
     assert_eq!(
         hit.uri,
         "ed2k://|file|clip-demo.mp4|42|ABCDEF0123456789ABCDEF0123456789|/"

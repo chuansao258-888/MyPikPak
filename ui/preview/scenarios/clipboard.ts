@@ -18,6 +18,14 @@ export const CLIP2_PREVIEW_MAGNET_HIT: ClipboardMagnetHit = {
   displayName: "演示磁力链接",
 };
 
+/** CLD-LINK-1d fixture: synthetic ed2k hit (decoded file name, grant id only). */
+export const CLD_LINK_PREVIEW_ED2K_HIT: ClipboardMagnetHit = {
+  kind: "ed2k",
+  grantId: "preview-cld-link-ed2k-grant",
+  fingerprint: "c3d4e5f6a7b8c9d0",
+  displayName: "演示电驴文件.mp4 · 1.0 GB",
+};
+
 /** MAG-1c e2e fixture: a magnet handed over before the window was ready. */
 export const MAG1_PREVIEW_PENDING_HIT: ClipboardMagnetHit = {
   kind: "magnet",

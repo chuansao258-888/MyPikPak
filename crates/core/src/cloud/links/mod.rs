@@ -74,7 +74,11 @@ pub(super) fn classify(text: &str) -> ParseResult {
             Some(parsed) => ParseResult::Parsed(ParsedLink {
                 status: LineStatus::ValidUrl,
                 kind: CloudTaskKind::Url,
-                hint: format!("{} · {}", sanitize_hint(&parsed.name), parsed.size),
+                hint: format!(
+                    "{} · {}",
+                    sanitize_hint(&parsed.name),
+                    human_size(parsed.size)
+                ),
                 dedup_key: format!("ed2k\u{1f}{}", parsed.hash.to_ascii_lowercase()),
             }),
             None => ParseResult::Invalid,
@@ -116,6 +120,19 @@ pub(super) fn classify(text: &str) -> ParseResult {
     } else {
         ParseResult::Invalid
     }
+}
+
+/// Display size in the UI's own style (`42 B`, `12.1 KB`, `1.0 GB`).
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let (mut value, mut unit) = (bytes as f64 / 1024.0, 0);
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        (value, unit) = (value / 1024.0, unit + 1);
+    }
+    format!("{value:.1} {}", UNITS[unit])
 }
 
 fn url_host(text: &str) -> Option<&str> {

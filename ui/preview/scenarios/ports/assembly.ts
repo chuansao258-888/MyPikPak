@@ -23,6 +23,7 @@ import { createSyntheticSettingsPort } from "../settings";
 import {
   CLIP1_PREVIEW_SHARE_HIT,
   CLIP2_PREVIEW_MAGNET_HIT,
+  CLD_LINK_PREVIEW_ED2K_HIT,
   MAG1_PREVIEW_PENDING_HIT,
   createSyntheticClipboardPort,
 } from "../clipboard";
@@ -307,10 +308,11 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         netSnapshotDelayMs: options.netSnapshotDelayMs,
       }) : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
-    || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "pending"
+    || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k" || options.clipboardMagnet === "pending"
     ? createSyntheticClipboardPort({
       share: options.clipboardShare === "share" ? CLIP1_PREVIEW_SHARE_HIT : null,
-      magnet: options.clipboardMagnet === "magnet" ? CLIP2_PREVIEW_MAGNET_HIT : null,
+      magnet: options.clipboardMagnet === "magnet" ? CLIP2_PREVIEW_MAGNET_HIT
+        : options.clipboardMagnet === "ed2k" ? CLD_LINK_PREVIEW_ED2K_HIT : null,
       pending: options.clipboardMagnet === "pending" ? [MAG1_PREVIEW_PENDING_HIT] : [],
     })
     : undefined;
