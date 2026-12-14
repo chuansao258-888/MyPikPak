@@ -70,7 +70,18 @@ pub async fn cloud_create_tasks<R: Runtime>(
                             &input.expected_session_id,
                             kind,
                         )?,
-                        _ => return Err(DomainError::InvalidInput),
+                        (text, grant) => {
+                            crate::wiring::diag_log(
+                                crate::wiring::DiagLogLevel::Warn,
+                                "cloud",
+                                &format!(
+                                    "create_rejected reason=line_shape text={} grant={}",
+                                    text.is_some(),
+                                    grant.is_some()
+                                ),
+                            );
+                            return Err(DomainError::InvalidInput);
+                        }
                     };
                     (Some(text), None)
                 }
@@ -94,7 +105,16 @@ pub async fn cloud_create_tasks<R: Runtime>(
                     lines,
                 },
             )
-            .await?;
+            .await
+            .inspect_err(|error| {
+                if matches!(error, DomainError::InvalidInput) {
+                    crate::wiring::diag_log(
+                        crate::wiring::DiagLogLevel::Warn,
+                        "cloud",
+                        "create_rejected reason=core_validate",
+                    );
+                }
+            })?;
         let account = session_account(&state, &input.expected_session_id).await?;
         admissions
             .into_iter()

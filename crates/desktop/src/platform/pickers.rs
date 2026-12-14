@@ -217,13 +217,27 @@ impl CloudGrants {
     ) -> Result<ResolvedCloudGrant, DomainError> {
         let now = self.clock.now_ms();
         let mut grants = self.grants.lock().unwrap();
-        let grant = grants.get(token).ok_or(DomainError::InvalidInput)?;
+        let reject = |reason: &str| {
+            crate::wiring::diag_log(
+                crate::wiring::DiagLogLevel::Warn,
+                "cloud",
+                &format!("grant_rejected reason={reason}"),
+            );
+            DomainError::InvalidInput
+        };
+        let Some(grant) = grants.get(token) else {
+            return Err(reject("unknown"));
+        };
         if grant.expires_at_ms <= now {
             grants.remove(token);
-            return Err(DomainError::InvalidInput);
+            return Err(reject("expired"));
         }
         if grant.window != window || grant.session != session {
-            return Err(DomainError::InvalidInput);
+            return Err(reject(if grant.window != window {
+                "window"
+            } else {
+                "session"
+            }));
         }
         Ok(grant.value.clone())
     }

@@ -747,7 +747,19 @@ impl AppState {
                 Ok(text)
             }
             ResolvedCloudGrant::Link { kind, text } if kind == expected_kind => Ok(text),
-            _ => Err(DomainError::InvalidInput),
+            other => {
+                let held = match other {
+                    ResolvedCloudGrant::Torrent { .. } => "torrent",
+                    ResolvedCloudGrant::Magnet { .. } => "magnet",
+                    ResolvedCloudGrant::Link { .. } => "link",
+                };
+                crate::wiring::diag_log(
+                    crate::wiring::DiagLogLevel::Warn,
+                    "cloud",
+                    &format!("grant_rejected reason=kind held={held} expected={expected_kind:?}"),
+                );
+                Err(DomainError::InvalidInput)
+            }
         }
     }
 

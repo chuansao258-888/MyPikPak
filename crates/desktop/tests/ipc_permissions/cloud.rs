@@ -486,3 +486,74 @@ fn clip3b_create_issues_preview_handle_without_leaking_the_link() {
         assert!(!text.contains("urn:btih"));
     });
 }
+
+/// CLD-LINK-R2 (user report 2026-12-15, `cloud.task.create invalid_input`):
+/// an ed2k/thunder/ftp link detected on the clipboard and handed to the dialog
+/// as a grant, and the same links pasted as text, are admitted end to end.
+#[test]
+fn cld_link_r2_clipboard_grant_and_text_links_create_tasks() {
+    scenario(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let (app, _frames, cloud, _archive) =
+            app_in(sandbox.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await;
+        let ed2k = "ed2k://|file|ABW-118.mp4|1073741824|0123456789ABCDEF0123456789ABCDEF|/";
+        let links = [
+            ed2k.to_owned(),
+            "ftp://files.example.org/sample.bin".to_owned(),
+            // thunder://AA<http url>ZZ, base64
+            "thunder://QUFodHRwczovL2V4YW1wbGUuY29tL2EuYmluWlo=".to_owned(),
+        ];
+        for (index, link) in links.iter().enumerate() {
+            // The focus detector is throttled, so only the first link takes the clipboard path.
+            if index > 0 {
+                let typed = invoke(
+                    &workspace,
+                    "cloud_create_tasks",
+                    json!({"input": {"expectedSessionId": sid, "requestId": format!("req-text-{index}"),
+                    "targetFolderId": null, "lines": [
+                        {"index": 0, "kind": "url", "text": link, "operationId": format!("op-text-{index}")}
+                    ]}}),
+                )
+                .await;
+                assert!(typed.is_ok(), "text create for {link}: {typed:?}");
+                continue;
+            }
+            let state = app.state::<mypikpak_desktop::wiring::AppState>();
+            let owned = link.clone();
+            state.set_clipboard_share_source(move || Some(owned.clone()));
+            let hit = invoke(
+                &workspace,
+                "cloud_detect_clipboard_magnet",
+                json!({"input": {"expectedSessionId": sid}}),
+            )
+            .await
+            .unwrap();
+            let grant = hit["grantId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("hit for {link}: {hit}"));
+            let created = invoke(
+                &workspace,
+                "cloud_create_tasks",
+                json!({"input": {"expectedSessionId": sid, "requestId": format!("req-grant-{index}"),
+                "targetFolderId": null, "lines": [
+                    {"index": 0, "kind": "url", "grantId": grant, "operationId": format!("op-grant-{index}")}
+                ]}}),
+            )
+            .await;
+            assert!(created.is_ok(), "grant create for {link}: {created:?}");
+            let typed = invoke(
+                &workspace,
+                "cloud_create_tasks",
+                json!({"input": {"expectedSessionId": sid, "requestId": format!("req-text-{index}"),
+                "targetFolderId": null, "lines": [
+                    {"index": 0, "kind": "url", "text": link, "operationId": format!("op-text-{index}")}
+                ]}}),
+            )
+            .await;
+            assert!(typed.is_ok(), "text create for {link}: {typed:?}");
+        }
+        assert_eq!(cloud.counters().0, 4);
+    });
+}
