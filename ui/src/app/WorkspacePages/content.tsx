@@ -23,6 +23,7 @@ import { UploadAdmissionNotice } from "../../features/uploads";
 import type { DrivePortError } from "../../features/files";
 import { DuplicatesView } from "../../features/duplicates";
 import { zhCN } from "../../locales/zh-CN";
+import { publishLibraryChanged } from "./libraryImportStatus";
 
 export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup, isSharesActive, isHistoryActive, isTrashActive, mountShares, mountHistory, mountTrash, batchSucceeded, batchFailed, collectionMemberships, collectionQuickAdd }: WorkspacePagesContentState) {
   const { collectionsPort, collectionWorksPort, libraryPort, duplicatesPort, duplicatesScope, onOpenDuplicates, onBackDuplicates, openCollectionPicker, localPins, activePage, sessionId, isRestoring = false, now, drivePort, searchDrive, canListDrive, transferPort, canDownload, canUpload, uploadPort, dropPort, trashPort, canListTrash, sharePort, cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, tarNameManagedByServer, archivePort, canExtractArchive, historyPort, historyReloadToken = 0, onPlayHistoryEntry, onOpenMedia, onOpenCollectionEntry, onRevealCollectionEntry, accountLabel, hostActionRequest, onHostActionConsumed, compactToolbar, toolbarActionsHost, contentRevision, trashRevision, canUndoTrash, trashRestore, archiveRequest, transfers, cloud, upload, filesNav, displayModes, backToSearch, onActivePageChange, onSessionChanged, onContentRevision, onPublishFeedback, onShare, onTrashSucceeded, onUndoTrash, onOpenArchive, onCloseArchive, batchRename, onBatchRename, onCurrentFolderChange } = props;
@@ -32,6 +33,15 @@ export function WorkspacePagesContent({ props, prefetchedSnapshots, inFilesGroup
   const [collectionFolderTarget, setCollectionFolderTarget] = useState<{ id: string; breadcrumbs: Breadcrumb[] } | null>(null);
   const [libraryMounted, setLibraryMounted] = useState(activePage === "library");
   useEffect(() => { if (activePage === "library") setLibraryMounted(true); }, [activePage]);
+  useEffect(() => {
+    if (!libraryPort) return;
+    let unsubscribe: (() => void) | undefined;
+    let live = true;
+    void libraryPort.onLibraryChanged((event) => { publishLibraryChanged(sessionId, event); })
+      .then((dispose) => { if (live) unsubscribe = dispose; else dispose(); })
+      .catch(() => undefined);
+    return () => { live = false; unsubscribe?.(); };
+  }, [libraryPort, sessionId]);
   const collectionFolderListing = useDirectoryListing({ sessionId, drivePort, canList: activePage === "library" && Boolean(collectionFolderTarget), facet: null, rootResetSignal: 0, contentRevision, trashRestore, pageRef: collectionFolderPageRef, tailRef: collectionFolderTailRef, onSessionChanged, displayModes });
   const importFoldersToLibrary = useCallback((folderIds: string[]) => {
     if (!libraryPort) return;

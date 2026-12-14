@@ -1,15 +1,7 @@
 import type { LibraryPort } from "../../domain/library";
 import { zhCN } from "../../locales/zh-CN";
-
-const EMPTY_FILTER = {
-  actorIds: [] as number[],
-  directorIds: [] as number[],
-  tagIds: [] as number[],
-  seriesId: null,
-  studioId: null,
-  labelId: null,
-  state: null,
-} as const;
+import { setLibraryImportState } from "./libraryImportStatus";
+import type { LibrarySort } from "../../domain/library";
 
 export const LIBRARY_ROOTS_CHANGED = "mypikpak:library-roots-changed";
 export const LIBRARY_ROOTS_OPTIMISTIC = "mypikpak:library-roots-optimistic";
@@ -22,44 +14,36 @@ interface Deps {
   dispatch?: (event: Event) => void;
 }
 
-/** Files-menu 「导入到影库」: optimistic same-frame root add (UX-01), then the
- *  real import; on failure the optimistic rows roll back via the changed
- *  event and the alert feedback reports the in-page error. */
+function isDriveNotFound(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error &&
+    ((error as { code?: unknown }).code === "DriveNotFound" || (error as { code?: unknown }).code === "drive_not_found");
+}
+
+export async function libraryImportTotals(libraryPort: LibraryPort, sessionId: string, sort: LibrarySort) {
+  const [all, unscraped] = await Promise.all([
+    libraryPort.worksPage({ expectedSessionId: sessionId, filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, sort, limit: 1 }),
+    libraryPort.worksPage({ expectedSessionId: sessionId, filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped" }, sort, limit: 1 }),
+  ]);
+  return { works: all.total, unscraped: unscraped.total };
+}
+
+/** LIB-B27: the Files menu and Library page share this optimistic import path. */
 export async function importFoldersToLibrary(
   { libraryPort, sessionId, onPublishFeedback, dispatch }: Deps,
   folderIds: string[],
 ): Promise<void> {
-  if (folderIds.length === 0) return;
+  if (!folderIds.length) return;
   const emit = dispatch ?? ((event: Event) => window.dispatchEvent(event));
-  emit(
-    new CustomEvent(LIBRARY_ROOTS_OPTIMISTIC, { detail: { folderIds } }),
-  );
+  emit(new CustomEvent(LIBRARY_ROOTS_OPTIMISTIC, { detail: { folderIds } }));
+  setLibraryImportState(sessionId, "indexing");
   try {
-    const result = await libraryPort.rootsImport({
-      expectedSessionId: sessionId,
-      folderIds,
-      contentKind: "jav",
-    });
+    await libraryPort.rootsImport({ expectedSessionId: sessionId, folderIds, contentKind: "jav" });
     emit(new Event(LIBRARY_ROOTS_CHANGED));
-    try {
-      await libraryPort.syncNow({ expectedSessionId: sessionId });
-    } catch {
-      /* the index observer performs the same refresh */
-    }
-    onPublishFeedback(zhCN.library.importedRoots(result.added), "check");
-    const page = await libraryPort.worksPage({
-      expectedSessionId: sessionId,
-      filter: { ...EMPTY_FILTER },
-      sort: "added",
-      limit: 96,
-    });
-    const unscraped = page.works.filter(
-      (work) => work.state === "unscraped" || work.state === "noCode",
-    ).length;
-    onPublishFeedback(zhCN.library.discoveredWorks(page.total, unscraped), "check");
-  } catch {
+  } catch (error) {
     emit(new Event(LIBRARY_ROOTS_CHANGED));
-    emit(new CustomEvent(LIBRARY_IMPORT_FAILED, { detail: { message: zhCN.library.importFailed } }));
-    onPublishFeedback(zhCN.library.importFailed, "alert");
+    emit(new CustomEvent(LIBRARY_IMPORT_FAILED, { detail: { message: isDriveNotFound(error) ? zhCN.library.importNotIndexed : zhCN.library.importFailed } }));
+    setLibraryImportState(sessionId, "idle");
+    const message = isDriveNotFound(error) ? zhCN.library.importNotIndexed : zhCN.library.importFailed;
+    onPublishFeedback(message, "alert");
   }
 }

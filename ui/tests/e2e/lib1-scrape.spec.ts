@@ -15,7 +15,7 @@ for (const width of [1440, 980]) {
     const all = button("刮削全部未刮削");
     await all.click();
     const panel = page.getByRole("complementary", { name: "刮削预览" });
-    await expect(panel.getByText("12 / 12")).toBeVisible();
+    await expect(panel.getByText("6 / 6")).toBeVisible();
     for (const label of ["匹配", "待选", "未找到", "失败", "无官方封面", "写入未完成", "+3 个标签，+1 位演员"]) {
       await expect(panel.getByText(label, { exact: true }).first()).toBeVisible();
     }

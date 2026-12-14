@@ -2,12 +2,15 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [1440, 980]) {
   test(`lib1 home and import flow at ${width}`, async ({ page }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.stack ?? error.message));
     await page.setViewportSize({ width, height: width === 980 ? 720 : 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
     await page.getByRole("button", { name: "影库", exact: true }).click();
     await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible();
+    expect(runtimeErrors).toEqual([]);
     const panel = page.getByTestId("library-content-panel");
     await expect(panel).toBeVisible();
     expect(await panel.evaluate((node) => Boolean(node.closest(".mp-workspace-content, .mp-content-shell, main")))).toBe(true);
@@ -30,6 +33,7 @@ for (const width of [1440, 980]) {
     await dialog.getByRole("button", { name: "选择 影库示例 A" }).click();
     await dialog.getByRole("button", { name: "选择 影库示例 B" }).click();
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
+    await expect(page.getByText("正在识别作品…")).toBeVisible();
     await expect(page.getByText("发现 40 部作品")).toBeVisible();
     await expect(page.getByText("40 部作品", { exact: true })).toBeVisible();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
@@ -45,7 +49,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "取消", exact: true }).click();
 
     await page.getByRole("button", { name: /^未刮削/ }).click();
-    await expect(page.locator(".mp-work-poster-card")).toHaveCount(12);
+    await expect(page.locator(".mp-work-poster-card")).toHaveCount(6);
     await panel.getByRole("button", { name: /^全部/ }).click();
     const sort = page.locator(width > 1120 ? ".mp-library-facets .mp-sort-trigger" : ".mp-library-facets .mp-sort-icon");
     await sort.click(); await page.getByRole("menuitemradio", { name: "番号", exact: true }).click();

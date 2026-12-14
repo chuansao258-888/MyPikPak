@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { FilterChips, Input, SortMenu } from "../../../components";
+import { FilterChips, Input, SortMenu, useCompactViewport } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { LibraryEntityKind, LibraryFacetFilter, LibraryFacetValue, LibrarySort } from "../../../domain/library";
-import { foldLibraryName } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
 const SORTS: Array<{ value: LibrarySort; label: string }> = [
@@ -51,19 +50,6 @@ function clear(filter: LibraryFacetFilter, kind: LibraryEntityKind): LibraryFace
 }
 
 /** CONS-R9: sort collapses to the shared 32 px icon below 1120 px. */
-function useCompactViewport() {
-  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.innerWidth <= 1120);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(max-width: 1120px)");
-    const update = () => setCompact(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return compact;
-}
-
 interface Props {
   filter: LibraryFacetFilter;
   facets: Record<string, LibraryFacetValue[]>;
@@ -73,9 +59,10 @@ interface Props {
   total: number;
   unscraped: number;
   failed: number;
+  onPickerSearch?: (kind: LibraryEntityKind | null, query: string) => void;
 }
 
-export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed }: Props) {
+export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed, onPickerSearch }: Props) {
   const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
   const [query, setQuery] = useState("");
@@ -86,8 +73,13 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   ];
   const active = picker ? selectedIds(filter, picker.kind) : [];
   const values = picker ? facets[picker.kind] ?? [] : [];
-  const fold = foldLibraryName(query);
-  const visible = values.filter((value) => !fold || foldLibraryName(value.name).includes(fold));
+  const visible = values;
+  useEffect(() => {
+    if (!onPickerSearch) return;
+    if (!picker) { onPickerSearch(null, ""); return; }
+    const timer = window.setTimeout(() => onPickerSearch(picker.kind, query), 150);
+    return () => window.clearTimeout(timer);
+  }, [onPickerSearch, picker?.kind, query]);
   const close = () => { setPicker(null); setQuery(""); };
   const pickerLabel = (kind: LibraryEntityKind, label: string) => {
     const ids = selectedIds(filter, kind);
