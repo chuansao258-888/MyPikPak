@@ -85,7 +85,10 @@ fn batch_params(account: &str, generation: i64, ids: &[String]) -> Vec<Value> {
     values
 }
 
-fn active_generation(conn: &Connection, account: &str) -> Result<Option<i64>, DomainError> {
+pub(super) fn active_generation(
+    conn: &Connection,
+    account: &str,
+) -> Result<Option<i64>, DomainError> {
     conn.query_row(ACTIVE_GENERATION_SQL, [account], |row| row.get(0))
         .optional()
         .map_err(|_| DomainError::StorageFailed)
@@ -390,6 +393,8 @@ fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> Librar
         last_parent_id: folder.parent_id.clone(),
         has_nfo: false,
         has_scraped_metadata: false,
+        has_subtitle: false,
+        subtitle_count: 0,
     }
 }
 

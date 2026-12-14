@@ -3,8 +3,8 @@ import type { DriveEntry } from "./drive";
 export type LibraryWorkState = "unscraped" | "noCode" | "scraped" | "nfo" | "nfoInvalid" | "failed" | "missing" | "outside";
 export type LibraryEntityKind = "actor" | "series" | "studio" | "label" | "director" | "tag";
 export interface LibraryRoot { rootId: string; contentKind: "jav"; addedAtMs: number }
-export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; releaseDate: string | null; discoveredAtMs: number }
-export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null }
+export interface LibraryWork { folderId: string; rootId: string; state: LibraryWorkState; visible: boolean; code: string | null; manualCode: string | null; title: string | null; releaseDate: string | null; discoveredAtMs: number; hasSubtitle: boolean; subtitleCount: number }
+export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null; subtitle: boolean | null }
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export type LibraryEntitySort = "count" | "name";
 export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number }

@@ -39,6 +39,10 @@ pub struct LibraryWork {
     pub has_nfo: bool,
     /// `scraped_at` or `source` is set on the stored row (return-from-missing derivation).
     pub has_scraped_metadata: bool,
+    /// Derived live from the active search-index generation (LIB2-5), never stored.
+    pub has_subtitle: bool,
+    /// Subtitle files in the work folder for `has_subtitle`; 0 outside page reads.
+    pub subtitle_count: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,4 +62,7 @@ pub struct FacetFilter {
     pub studio_id: Option<i64>,
     pub label_id: Option<i64>,
     pub state: Option<WorkState>,
+    /// LIB2-5: `Some(true)` keeps works whose folder holds a subtitle file,
+    /// `Some(false)` keeps the rest; `None` does not filter.
+    pub subtitle: Option<bool>,
 }

@@ -44,6 +44,7 @@ import { LibraryEmpty } from "./components/LibraryEmpty";
 import { EntitySegment } from "./components/EntitySegment";
 import { EntityHeader } from "./components/EntityHeader";
 import { MetadataSection } from "./components/MetadataSection";
+import { SubtitleBadge, isSubtitleFile } from "./components/SubtitleBadge";
 import { BatchTagDialog, TagDeleteDialog, TagRenameDialog, type BatchTagWork } from "./components/TagDialogs";
 import "./library.css";
 import "./library-entities.css";
@@ -71,6 +72,7 @@ const EMPTY_FILTER: LibraryFacetFilter = {
   studioId: null,
   labelId: null,
   state: null,
+  subtitle: null,
 };
 
 const SHELF_LIMIT = 12;
@@ -122,7 +124,7 @@ function LibrarySession({
   const [pageError, setPageError] = useState("");
   const { roots, setRoots, reload: reloadRoots } = useLibraryRoots(libraryPort, sessionId, accountKey, setPageError);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [stateCounts, setStateCounts] = useState({ unscraped: 0, failed: 0 });
+  const [stateCounts, setStateCounts] = useState({ unscraped: 0, failed: 0, subtitled: 0 });
   const [rootLocations, setRootLocations] = useState<Record<string, { name: string; path: string }>>({});
   const [entitySort, setEntitySort] = useState<LibraryEntitySort>("count");
   const [entityQuery, setEntityQuery] = useState("");
@@ -210,19 +212,23 @@ function LibrarySession({
 
   useEffect(() => {
     let live = true;
-    const readCount = (state: "unscraped" | "failed") =>
+    const readTotal = (filter: LibraryFacetFilter) =>
       libraryPort
         .worksPage({
           expectedSessionId: sessionId,
-          filter: { ...activeFilter, state },
+          filter,
           sort: "added",
           limit: 1,
         })
         .then((page) => page.total);
-    void Promise.all([readCount("unscraped"), readCount("failed")])
-      .then(([unscraped, failed]) => {
+    void Promise.all([
+      readTotal({ ...activeFilter, state: "unscraped" }),
+      readTotal({ ...activeFilter, state: "failed" }),
+      readTotal({ ...activeFilter, subtitle: true }),
+    ])
+      .then(([unscraped, failed, subtitled]) => {
         if (live) {
-          setStateCounts({ unscraped, failed });
+          setStateCounts({ unscraped, failed, subtitled });
         }
       })
       .catch(() => undefined);
@@ -265,6 +271,9 @@ function LibrarySession({
   const summaryModel = useWorkSummaries(worksPort, sessionId, entries);
   const summaries = summaryModel.summaries as Record<string, WorkSummary>;
   const collectionWorkDetail = useWorkDetail(worksPort, sessionId, selectedWork);
+  const subtitleNames = (collectionWorkDetail.detail?.others ?? [])
+    .filter((entry) => isSubtitleFile(entry.name))
+    .map((entry) => entry.name);
   const thumbs = useThumbnails({ sessionId, drivePort, upgrade: true });
 
   const publishVisible = useCallback(
@@ -349,6 +358,11 @@ function LibrarySession({
   };
 
   const cardDetails = buildCardDetails(model.works, entries, summaries);
+  for (const work of model.works) {
+    if (work.hasSubtitle) {
+      cardDetails[work.folderId] = { ...cardDetails[work.folderId], subtitleBadge: <SubtitleBadge /> };
+    }
+  }
   const recentWorks = model.works.slice(0, SHELF_LIMIT);
   const continueWorks = model.works
     .filter((work) => Boolean(summaries[work.folderId]?.resume))
@@ -455,7 +469,6 @@ function LibrarySession({
     {...stateCounts}
     onPickerSearch={onPickerSearch}
   />;
-
   const worksRoot = <>
     {!hasActiveLibraryFilter(filter) && (
       <div className="mp-library-shelves">
@@ -593,6 +606,8 @@ function LibrarySession({
               metadataSection={detail
                 ? <MetadataSection
                   detail={detail}
+                  subtitleCount={openedWork.subtitleCount}
+                  subtitleNames={subtitleNames}
                   thumbnailUrls={thumbs.thumbnailUrls}
                   tagOptions={tagOptions}
                   port={libraryPort}

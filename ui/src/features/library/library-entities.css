@@ -102,3 +102,8 @@
   .mp-lib-entity-header h1 { font-size: 26px; }
   .mp-lib-meta { grid-template-columns: 46px minmax(0, 1fr); }
 }
+
+/* LIB2-5 work-page subtitle row. */
+.mp-lib-subtitle { color: var(--color-ink-secondary); }
+.mp-lib-subtitle-files { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.mp-lib-subtitle-files > span { overflow: hidden; max-width: 22ch; text-overflow: ellipsis; white-space: nowrap; }

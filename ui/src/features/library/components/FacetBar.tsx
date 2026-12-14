@@ -59,10 +59,11 @@ interface Props {
   total: number;
   unscraped: number;
   failed: number;
+  subtitled: number;
   onPickerSearch?: (kind: LibraryEntityKind | null, query: string) => void;
 }
 
-export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed, onPickerSearch }: Props) {
+export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed, subtitled, onPickerSearch }: Props) {
   const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
   const [query, setQuery] = useState("");
@@ -71,6 +72,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
     { value: "unscraped", label: zhCN.library.facets.unscraped, count: unscraped },
     { value: "failed", label: zhCN.library.facets.failed, count: failed },
   ];
+  const subtitleOn = filter.subtitle === true;
   const active = picker ? selectedIds(filter, picker.kind) : [];
   const values = picker ? facets[picker.kind] ?? [] : [];
   const visible = values;
@@ -102,6 +104,10 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
             className="mp-filter-chip" onClick={() => onChange({ ...filter, state: chip.value })}>
             {chip.label} {chip.count}
           </button>)}
+          <button key="subtitle" type="button" aria-pressed={subtitleOn}
+            className="mp-filter-chip" onClick={() => onChange({ ...filter, subtitle: subtitleOn ? null : true })}>
+            {zhCN.library.facets.subtitle} {subtitled}
+          </button>
         </FilterChips>
         <SortMenu label={zhCN.library.facets.sort} value={sort} options={SORTS} compact={compact} onChange={onSort} />
       </div>

@@ -48,10 +48,10 @@ describe("LIB-1c entity surfaces", () => {
   });
 
   it("lib_b06_entity_page_prefilters", () => {
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "actor", 7)).toMatchObject({ actorIds: [7] });
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "series", 8)).toMatchObject({ seriesId: 8 });
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "studio", 9)).toMatchObject({ studioId: 9 });
-    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null }, "tag", 10)).toMatchObject({ tagIds: [10] });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "actor", 7)).toMatchObject({ actorIds: [7] });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "series", 8)).toMatchObject({ seriesId: 8 });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "studio", 9)).toMatchObject({ studioId: 9 });
+    expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "tag", 10)).toMatchObject({ tagIds: [10] });
   });
 
   it("lib_b06_tag_click_applies_filter", () => {
@@ -77,6 +77,8 @@ describe("LIB-1c entity surfaces", () => {
     const onOpenWorks = vi.fn();
     render(<MetadataSection
       detail={detail}
+      subtitleCount={0}
+      subtitleNames={[]}
       thumbnailUrls={new Map()}
       tagOptions={[]}
       port={{ tagsEdit: vi.fn(async () => ({ tags: [], opIds: [] })) }}
