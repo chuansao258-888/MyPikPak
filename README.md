@@ -58,7 +58,7 @@ How it stays fast:
 - **Files:** grid and list views, selection with mouse or keyboard, right-click menus, details with folder sizes, batch rename, duplicate finder.
 - **Media:** a hardware-decoded `libmpv` player with multi-connection streaming, an image viewer, and play history with resume.
 - **Transfers:** segmented downloads with resume, uploads by drag and drop, a floating progress bubble, cloud (offline) downloads, archive preview and extraction.
-- **Sharing:** create and manage shares. Copy a PikPak share link or a magnet link and MyPikPak offers a preview when you switch back. Optionally handles `magnet:` links from the browser.
+- **Sharing:** create and manage shares. Copy a PikPak share link, or a magnet, ed2k, `thunder://` or FTP download link, and MyPikPak offers it when you switch back; cloud download also accepts HTTP(S) links and `.torrent` files. Optionally handles `magnet:` links from the browser.
 - **Sign-in and network:** several sign-in methods, credentials in the Windows Credential Manager, and system, HTTP or SOCKS5 proxy.
 - **Private:** no telemetry, no crash reporting. The client only talks to PikPak.
 

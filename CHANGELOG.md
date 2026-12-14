@@ -6,6 +6,27 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+
+First stable release of the 0.11 line; it includes everything in 0.11.0-beta.1 and 0.11.0-beta.2.
+
+### Added
+
+- **More cloud download link types, as in the official client.** The new cloud download dialog accepts ed2k (`ed2k://|file|…`), Thunder (`thunder://`, decoded to the real address before submitting) and FTP links besides magnet and HTTP(S) links and `.torrent` files, and lists the supported types under the input. ed2k links show the decoded file name and size.
+- **Clipboard detection for download links.** Copying an ed2k, `thunder://` or FTP link and switching back offers it like a magnet link, showing the link type and name; 添加 opens the cloud download dialog with the link already checked. HTTP(S) links are still not detected, so ordinary web addresses never trigger a prompt.
+
+### Changed
+
+- **Library imports from Files and from Library behave the same.** 导入到影库 in the Files menu and 导入… in Library share one path; 正在识别作品… stays visible until that import's own sync finishes, even if Library is not open, and then reports how many works were found.
+- **Library pages load in pages.** The work wall and the Actors, Series, Studios and Tags segments load more as you scroll; searching an entity segment and the filter menus queries the whole library instead of the loaded rows.
+- **Library headers use the shared controls** (segmented control, sort menu, back button, header buttons), matching the rest of the app.
+
+### Fixed
+
+- Library syncs no longer run twice in parallel: every sync is queued on one background worker, and the page refreshes when it finishes.
+- Merging duplicate library roots counts affected works with one request instead of one per root.
+- The hidden login window no longer runs workspace features after a session restore, which logged about ten denied commands on every start.
+
 ## [0.11.0-beta.2] - 2026-12-14
 
 ### Fixed
