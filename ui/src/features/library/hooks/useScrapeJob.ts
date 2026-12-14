@@ -273,6 +273,28 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
       }
     });
   }
+  /** H0-L01: the progress popover offers the whole remaining batch at once. */
+  function retryAllOps() {
+    const ids = ops.map((op) => op.opId);
+    if (!ids.length) return Promise.resolve();
+    return perform("retry-all", async () => {
+      for (const opId of ids) await port.writeRetry({ ...session, opId });
+    });
+  }
+  function discardAllOps() {
+    const ids = ops.map((op) => op.opId);
+    const previous = ops;
+    if (!ids.length) return Promise.resolve();
+    return perform("discard-all", async () => {
+      setOps((list) => list.filter((op) => !ids.includes(op.opId)));
+      try {
+        for (const opId of ids) await port.writeDiscard({ ...session, opId });
+      } catch (error) {
+        setOps(previous);
+        throw error;
+      }
+    });
+  }
 
   // LIB2-3: the header entry is driven by the preview batch and the write ops
   // table only — no timers; progress events and 写入未完成 refreshes feed it.
@@ -300,7 +322,9 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
       seen.add(folderId);
       if (op) {
         const state = opState(op);
-        progressRows.push({ folderId, title: titleFor(folderId), state, opId: state === "failed" ? op.opId : undefined });
+        // H0-L01: every non-terminal op carries its id so an interrupted write
+        // (still 写回中) can be retried or discarded too.
+        progressRows.push({ folderId, title: titleFor(folderId), state, opId: op.opId });
       } else if (row && !row.outcome) {
         progressRows.push({ folderId, title: titleFor(folderId), state: "fetching" });
       } else if (row?.outcome?.kind === "failed") {
@@ -314,18 +338,23 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     if (seen.has(op.folderId)) continue;
     seen.add(op.folderId);
     const state = opState(op);
-    progressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: state === "failed" ? op.opId : undefined });
+    progressRows.push({ folderId: op.folderId, title: titleFor(op.folderId), state, opId: op.opId });
   }
   const progressError = batch?.error ?? "";
-  const opsTerminal = ops.filter((op) => op.step === "failed" || Boolean(op.error)).length;
+  const progressRunning = previewActive || batchRunning;
   const progressVisible = previewActive || Boolean(progressError) || batchRunning || ops.length > 0;
+  // H0-L01: the label follows the state — a dead batch of failed / interrupted
+  // writes says 写入未完成 N instead of a permanent 刮削中 n/n.
   const progressLabel = previewActive
     ? text.progressPreview(checking, rows.length)
-    : text.progressWrite(batchTotal > 0 ? batchTerminal : opsTerminal, batchTotal > 0 ? batchTotal : ops.length);
+    : batchRunning
+      ? text.progressWrite(batchTerminal, batchTotal)
+      : text.writeIncomplete(ops.length);
+  const progressFailed = progressVisible && !progressRunning;
   return {
     open, rows, ops, works, busy, error, cursor, overwrite, setOverwrite, check, eligible, selected,
-    startPreview, chooseCandidate, cancelPreview, commitSelected, retryOp, discardOp, refreshOps,
-    progressRows, progressVisible, progressLabel, progressError,
+    startPreview, chooseCandidate, cancelPreview, commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
+    progressRows, progressVisible, progressLabel, progressFailed, progressError,
   };
 }
 export type ScrapeJob = ReturnType<typeof useScrapeJob>;

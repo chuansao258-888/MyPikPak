@@ -59,6 +59,9 @@ for (const width of [1440, 980]) {
 
     const wallLocator = page.locator(".mp-work-poster-wall");
     await wallLocator.scrollIntoViewIfNeeded();
+    // The wall is virtualised: let the trailing scroll frame settle before the
+    // first rendered id is captured (H0-L04/L05 changed the rows above the wall).
+    await page.waitForTimeout(350);
     const cards = wallLocator.locator(".mp-work-poster-card");
     const firstId = await cards.first().getAttribute("data-work-id");
     const firstCard = wallLocator.locator(`.mp-work-poster-card[data-work-id="${firstId}"]`);

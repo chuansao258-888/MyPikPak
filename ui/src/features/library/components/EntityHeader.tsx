@@ -11,6 +11,8 @@ const KIND_LABEL: Record<string, string> = {
   tag: zhCN.library.segments.tags,
 };
 
+/** H0-L12: the entity page carries the same 「影库 / 演员」 breadcrumb as the work
+ *  page instead of a bare chevron; the header's meta stays on the wall only. */
 export function EntityHeader({ entity, thumbnailUrls, onBack }: {
   entity: LibraryEntity;
   thumbnailUrls: ReadonlyMap<string, string>;
@@ -21,6 +23,15 @@ export function EntityHeader({ entity, thumbnailUrls, onBack }: {
   return <>
     <div className="mp-lib-entity-bar">
       <BackButton label={zhCN.library.ui.backTo(label)} onClick={onBack} />
+      <nav aria-label={zhCN.library.ui.breadcrumb}>
+        <span>
+          <button type="button" title={zhCN.library.title} onClick={onBack}>{zhCN.library.title}</button>
+        </span>
+        <span aria-hidden="true"> / </span>
+        <span>
+          <button type="button" aria-current="page" title={label}>{label}</button>
+        </span>
+      </nav>
     </div>
     <header className="mp-lib-entity-header">
       {entity.kind === "actor" && <span className="mp-lib-avatar mp-lib-avatar--xl" aria-hidden="true">

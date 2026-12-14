@@ -1,11 +1,13 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { DriveEntry, WorkSummary } from "./types";
 import { Icon } from "../Icon";
 import { CoverImage } from "./CoverImage";
 import "./truncate.css";
 
 interface Props { entry: DriveEntry; summary?: WorkSummary; thumbnailUrl?: string; selected: boolean; displayCode?: string | null; displayTitle?: string; displayMeta?: string; subtitleBadge?: ReactNode; onOpen: () => void; onPlay: () => void; onSelect: (additive: boolean, range: boolean) => void; onContext: (anchor: HTMLElement, x: number, y: number) => void }
-export function PosterCard({ entry, summary, thumbnailUrl, selected, displayCode, displayTitle, displayMeta, subtitleBadge, onOpen, onPlay, onSelect, onContext }: Props) {
+/** H0-L29: memoised so a thumbnail or summary publish on the page does not
+ *  re-render every poster of the wall. */
+export const PosterCard = memo(function PosterCard({ entry, summary, thumbnailUrl, selected, displayCode, displayTitle, displayMeta, subtitleBadge, onOpen, onPlay, onSelect, onContext }: Props) {
   const looseVideo = entry.kind === "file" && entry.category === "video";
   const isFolder = entry.kind === "folder";
   const videoFrame = summary?.cover?.source === "videoFrame" || (summary?.isWork === true && !summary.cover);
@@ -19,10 +21,11 @@ export function PosterCard({ entry, summary, thumbnailUrl, selected, displayCode
   const progress = summary?.resume && summary.resume.durationMs
     ? Math.min(100, summary.resume.positionMs / summary.resume.durationMs * 100)
     : null;
+  // H0-W2: subtitles stay on the 字幕 badge; the meta line never repeats them.
   const metaText = displayMeta
     ? displayMeta
     : summary?.isWork
-      ? `${summary.countsTruncated ? "200+" : summary.videoCount} 个视频${summary.subtitleCount ? "，有字幕" : ""}`
+      ? `${summary.countsTruncated ? "200+" : summary.videoCount} 个视频`
       : looseVideo ? "视频" : entry.category === "image" ? "图片" : isFolder ? "文件夹" : "";
   const meta = metaText || subtitleBadge
     ? <div className="mp-work-poster-meta">{subtitleBadge}{metaText}</div>
@@ -55,4 +58,4 @@ export function PosterCard({ entry, summary, thumbnailUrl, selected, displayCode
     </div>
     {meta}
   </article>;
-}
+});

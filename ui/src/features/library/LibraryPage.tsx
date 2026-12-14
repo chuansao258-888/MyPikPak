@@ -39,7 +39,7 @@ import { useWorkRoute } from "./hooks/useWorkRoute";
 import { LibraryImportStatus } from "./components/LibraryImportStatus";
 import { LibraryHeader } from "./components/LibraryHeader";
 import { FacetBar } from "./components/FacetBar";
-import { Shelf } from "./components/Shelf";
+import { Shelf, continueShelfWorks, shelfIsPrefix } from "./components/Shelf";
 import { LibraryRootsDialog } from "./components/LibraryRootsDialog";
 import { LibraryManageDialog } from "./components/LibraryManageDialog";
 import { LibraryWorkRoute } from "./components/LibraryWorkRoute";
@@ -155,7 +155,11 @@ function LibrarySession({
   const [deleteTag, setDeleteTag] = useState<{ tag: LibraryEntity; anchor: HTMLElement | null } | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchAnchor, setBatchAnchor] = useState<HTMLElement | null>(null);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [coverOverride, setCoverOverride] = useState<{ folderId: string; entryId: string | null; modifiedAt: string | null } | null>(null);
   const mountSyncRequested = useRef(false);
+  /** H0-L22: the discovery notice only fires when its numbers actually change. */
+  const discoveredSignature = useRef<string | null>(null);
 
   const activeFilter = useMemo(() => filter, [filter]);
   const model = useLibraryWorks(libraryPort, sessionId, accountKey, activeFilter, prefs.sort);
@@ -222,9 +226,12 @@ function LibrarySession({
   const onLibraryChanged = useCallback((event: import("../../domain/library").LibraryChanged, imported: boolean) => {
     void Promise.all([reloadRoots(), model.reload(), job.refreshOps(), actors.reload(true), series.reload(true), studios.reload(true), tags.reload(true), reloadFacets()]);
     if (event.outcome === "ok" && imported) {
-      void libraryImportTotals(libraryPort, sessionId, prefs.sort).then(({ works, unscraped }) =>
-        onPublishFeedback(zhCN.library.discoveredWorks(works, unscraped), "check"),
-      ).catch(() => undefined);
+      void libraryImportTotals(libraryPort, sessionId, prefs.sort).then(({ works, unscraped }) => {
+        const signature = `${works}:${unscraped}`;
+        if (discoveredSignature.current === signature) return;
+        discoveredSignature.current = signature;
+        onPublishFeedback(zhCN.library.discoveredWorks(works, unscraped), "check");
+      }).catch(() => undefined);
     }
   }, [actors.reload, job.refreshOps, libraryPort, model.reload, onPublishFeedback, prefs.sort, reloadFacets, reloadRoots, series.reload, sessionId, studios.reload, tags.reload]);
   const importStatus = useLibraryChanged(importSnapshot, onLibraryChanged);
@@ -376,17 +383,23 @@ function LibrarySession({
     }
   };
 
-  const cardDetails = buildCardDetails(model.works, entries, summaries);
-  for (const work of model.works) {
-    if (work.hasSubtitle) {
-      cardDetails[work.folderId] = { ...cardDetails[work.folderId], subtitleBadge: <SubtitleBadge /> };
+  // H0-L29: one memoised pass per data change instead of an O(n²) rebuild on
+  // every render (thumbnail publishes re-render the page through the store).
+  const cardDetails = useMemo(() => {
+    const details = buildCardDetails(model.works, entries, summaries);
+    for (const work of model.works) {
+      if (work.hasSubtitle) {
+        details[work.folderId] = { ...details[work.folderId], subtitleBadge: <SubtitleBadge /> };
+      }
     }
-  }
+    return details;
+  }, [model.works, entries, summaries]);
   const recentWorks = model.works.slice(0, SHELF_LIMIT);
-  const continueWorks = model.works
-    .filter((work) => Boolean(summaries[work.folderId]?.resume))
-    .sort((a, b) => b.discoveredAtMs - a.discoveredAtMs)
-    .slice(0, SHELF_LIMIT);
+  // H0-L05: 继续观看 only lists resumed works, and disappears while it repeats
+  // the head of 最近加入.
+  const continueWorks = continueShelfWorks(model.works, summaries).slice(0, SHELF_LIMIT);
+  const showContinueShelf = continueWorks.length > 0
+    && !shelfIsPrefix(continueWorks.map((work) => work.folderId), recentWorks.map((work) => work.folderId));
   const workCounts: Record<string, number> = {};
   for (const work of model.works) {
     workCounts[work.rootId] = (workCounts[work.rootId] ?? 0) + 1;
@@ -395,6 +408,32 @@ function LibrarySession({
     ? model.works.find((item) => item.folderId === selectedWork)
     : undefined;
   const openedFolder = openedWork ? libraryWorkEntry(openedWork) : null;
+  // H0-L32: 设为封面 shows the chosen still immediately; a failure rolls back.
+  const openedDetail = useMemo(() => {
+    const base = collectionWorkDetail.detail;
+    if (!base || coverOverride?.folderId !== base.folderId) return base;
+    return {
+      ...base,
+      cover: coverOverride.entryId
+        ? { entryId: coverOverride.entryId, modifiedAt: coverOverride.modifiedAt, source: "manual" as const }
+        : null,
+    };
+  }, [collectionWorkDetail.detail, coverOverride]);
+
+  useEffect(() => { setCoverOverride(null); }, [selectedWork]);
+  useEffect(() => { if (!job.progressVisible) setProgressOpen(false); }, [job.progressVisible]);
+
+  // H0-L11: the header meta is the segment's own count; H0-L12: entity pages
+  // leave it to the name row instead of printing the same number twice.
+  const headerMeta = useMemo(() => {
+    if (entity) return undefined;
+    if (prefs.segment === "works") return roots.length > 0 ? zhCN.library.ui.worksCount(model.total) : undefined;
+    if (prefs.segment === "actors") return zhCN.library.ui.segmentCounts.actors(actors.total);
+    if (prefs.segment === "series") return zhCN.library.ui.segmentCounts.series(series.total);
+    if (prefs.segment === "studios") return zhCN.library.ui.segmentCounts.studios(studios.total);
+    if (prefs.segment === "tags") return zhCN.library.ui.segmentCounts.tags(tags.total);
+    return undefined;
+  }, [actors.total, entity, model.total, prefs.segment, roots.length, series.total, studios.total, tags.total]);
 
   const segmentModel = prefs.segment === "actors" ? actors
     : prefs.segment === "series" ? series
@@ -491,14 +530,14 @@ function LibrarySession({
   const worksRoot = <>
     {!hasActiveLibraryFilter(filter) && (
       <div className="mp-library-shelves">
-        <Shelf
+        {showContinueShelf && <Shelf
           title={zhCN.library.continueWatching}
           works={continueWorks}
           summaries={summaries}
           thumbnailUrls={thumbs.thumbnailUrls}
           cardDetails={cardDetails}
           onOpen={openWork}
-        />
+        />}
         <Shelf
           title={zhCN.library.recentlyAdded}
           works={recentWorks}
@@ -509,7 +548,6 @@ function LibrarySession({
         />
       </div>
     )}
-    {facetBar}
     <SelectionActionBar open={selected.length > 0 && !job.open} groups={actionGroups} />
     {wall}
   </>;
@@ -542,6 +580,9 @@ function LibrarySession({
   const empty = roots.length === 0 && model.works.length === 0
     ? <div className="mp-library-empty"><LibraryEmpty onImport={() => setDialogOpen(true)} /></div>
     : null;
+  // H0-L04: the works filter row lives directly under the title row, above the
+  // shelves, and both rows stay pinned while the wall scrolls.
+  const showFacet = empty === null && !selectedWork && !entity && prefs.segment === "works";
 
   return (
     <main
@@ -558,19 +599,21 @@ function LibrarySession({
       {job.open && <ScrapePanel job={job} />}
       <LibraryImportAction host={toolbarActionsHost} active={active && !compact && prefs.segment !== "collections"}
         onImport={() => setDialogOpen(true)} />
-      <LibraryHeader
-        selection={<SelectionSummary count={selected.length} text={zhCN.library.scrape.selected(selected.length)}
-          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
-        progress={<ScrapeProgress job={job} disabled={job.busy} />}
-        onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && !entity && stateCounts.unscraped > 0 && !job.open
-          ? () => void job.startPreview() : undefined}
-        total={model.total}
-        hasRoots={roots.length > 0}
-        segment={prefs.segment}
-        onSegment={changeSegment}
-        onManage={(anchor) => setMenuAnchor(menuAnchor ? null : anchor)}
-        manageExpanded={Boolean(menuAnchor)}
-      />
+      <div className="mp-library-sticky">
+        <LibraryHeader
+          selection={<SelectionSummary count={selected.length} text={zhCN.library.scrape.selected(selected.length)}
+            clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
+          progress={<ScrapeProgress job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen} />}
+          onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && !entity && stateCounts.unscraped > 0 && !job.open
+            ? () => void job.startPreview() : undefined}
+          meta={headerMeta}
+          segment={prefs.segment}
+          onSegment={changeSegment}
+          onManage={(anchor) => setMenuAnchor(menuAnchor ? null : anchor)}
+          manageExpanded={Boolean(menuAnchor)}
+        />
+        {showFacet && facetBar}
+      </div>
       {menuAnchor && (
         <DriveMenu
           className="mp-library-root-menu"
@@ -589,8 +632,8 @@ function LibrarySession({
           }}>{zhCN.library.import}</button>}
           {job.ops.length > 0 && !job.open && <button type="button" role="menuitem" onClick={() => {
             setMenuAnchor(null);
-            void job.startPreview([]);
-          }}>{zhCN.library.scrape.incomplete}</button>}
+            setProgressOpen(true);
+          }}>{zhCN.library.scrape.viewIncompleteWrites(job.ops.length)}</button>}
           <button
             type="button"
             role="menuitem"
@@ -659,7 +702,7 @@ function LibrarySession({
               }}
               work={openedWork}
               folder={openedFolder}
-              detail={collectionWorkDetail.detail}
+              detail={openedDetail}
               summary={summaries[selectedWork]}
               thumbnails={thumbs.thumbnailUrls}
               onVisibleThumbnails={(visible) => {
@@ -684,9 +727,22 @@ function LibrarySession({
                 if (!worksPort) {
                   return;
                 }
+                // H0-L32/UX-01: the cover changes in the same frame; a failed
+                // write restores the previous cover and reports in the page.
+                const previous = coverOverride;
+                setPageError("");
+                const still = collectionWorkDetail.detail?.stills.find((entry) => entry.id === imageEntryId);
+                setCoverOverride({ folderId: selectedWork, entryId: imageEntryId, modifiedAt: still?.modifiedAt ?? null });
                 void worksPort
                   .setWorkCover({ expectedSessionId: sessionId, folderId: selectedWork, imageEntryId })
-                  .then(() => collectionWorkDetail.refresh());
+                  .then(() => {
+                    collectionWorkDetail.refresh();
+                    summaryModel.refreshAffected([selectedWork]);
+                  })
+                  .catch(() => {
+                    setCoverOverride(previous);
+                    setPageError(zhCN.library.metadata.coverFailed);
+                  });
               }}
             />
             : null)

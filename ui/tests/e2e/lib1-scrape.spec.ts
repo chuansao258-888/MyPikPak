@@ -39,15 +39,20 @@ for (const width of [1440, 980]) {
     await expect(commit).toBeEnabled();
     await commit.click();
     // LIB2-4: the panel collapses at once; the committed batch reports in the header entry.
+    // H0-L01: the batch is already terminal, so the only remaining write is the
+    // seeded failed op — the chip says 写入未完成, never a dead 刮削中.
     await expect(panel).toBeHidden();
-    await expect(page.getByRole("button", { name: /刮削中 \d+\/\d+/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /写入未完成 \d+/ })).toBeVisible();
     await all.click();
     await panel.getByRole("button", { name: "取消" }).click();
     await expect(panel).toBeHidden();
 
     const shelf = page.getByRole("region", { name: "最近加入" });
     await shelf.locator(".mp-work-poster-title").first().dblclick();
-    await expect(button("重新刮削")).toBeVisible();
+    // H0-L33: 重新刮削 / 手动填番号 moved into the work page's ⋯ menu.
+    await button("更多").click();
+    await expect(page.getByRole("menuitem", { name: "重新刮削" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByText("写入未完成", { exact: true })).toBeVisible();
     await button("重试").click();
     await expect(page.getByText("写入未完成", { exact: true })).toBeHidden();
@@ -57,12 +62,14 @@ for (const width of [1440, 980]) {
     const unscripted = wall.locator(".mp-work-poster-card").first();
     await unscripted.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await unscripted.locator("button.mp-work-poster").dblclick();
-    await button("手动填番号").click();
+    await button("更多").click();
+    await page.getByRole("menuitem", { name: "手动填番号" }).click();
     await page.getByRole("textbox", { name: "手动填番号" }).fill("ABP-888");
     await button("保存").click();
     await expect(page.getByText("ABP-888", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("work.png") });
-    await button("刮削").click();
+    await button("更多").click();
+    await page.getByRole("menuitem", { name: "刮削", exact: true }).click();
     await expect(panel.getByText("匹配", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "取消" }).click();
     await button("返回作品列表").click();
