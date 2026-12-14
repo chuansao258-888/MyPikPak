@@ -18,8 +18,10 @@ export const common = {
   },
   /** Header copy for the hosted/standalone collections surface (LIB-B28 / CONS-R8). */
   collectionsHeader: {
-    title: (hosted: boolean) => (hosted ? "片单" : "我的影库"),
-    overview: (hosted: boolean) => (hosted ? "全部片单" : "全部合集"),
+    /** L13: hosted 片单 keeps three distinct labels — tab 片单, eyebrow 我的片单, H1 全部片单 / the open collection. */
+    title: (hosted: boolean) => (hosted ? "全部片单" : "我的影库"),
+    overview: (hosted: boolean) => (hosted ? "我的片单" : "全部合集"),
+    newCollection: (hosted: boolean) => (hosted ? "新建片单" : "新建合集"),
     breadcrumb: "合集路径",
     showTree: (hosted: boolean) => (hosted ? "显示片单树" : "显示合集树"),
     treeShortcut: "Ctrl+Shift+B",
@@ -41,7 +43,8 @@ export const common = {
       modifiedOldest: "修改时间（旧到新）",
     },
     includeDescendants: "包含子合集内容",
-    importAction: "导入…",
+    /** L15: 导入… is reserved for the library's folder import; adding items to a 片单 says so. */
+    importAction: (hosted: boolean) => (hosted ? "加入片单…" : "导入…"),
   },
 } as const;
 

@@ -20,7 +20,7 @@ export const clipboard = {
   addNow: "立即添加云下载",
   advancedAdd: "高级添加",
   submitting: "正在添加…",
-  addedTitle: "已加入云下载",
+  addedTitle: "已添加到云下载",
   addedBadge: "已确认",
   unknownBadge: "待确认",
   failedBadge: "添加失败",
@@ -37,6 +37,7 @@ export const clipboard = {
   previewLoading: "正在读取分享信息…",
   // CLD-POP: the independent clipboard popup window.
   popupTitle: "添加云下载",
+  popupAddedTitle: "已添加到云下载",
   popupAddNow: "立即添加",
   popupSummaryTitle: (count: number) => `发现 ${count} 个链接`,
   popupSummaryHint: "逐个链接提交到当前保存位置",
@@ -46,4 +47,17 @@ export const clipboard = {
   popupFailed: "添加失败，请重试",
   popupLoading: "正在读取剪贴板…",
   popupDone: "已添加，窗口即将关闭",
+  popupLoadError: "无法读取剪贴板链接。",
+  popupCancel: "取消",
+  popupCountdown: (seconds: number) => `${seconds} 秒后自动关闭`,
+  popupRemove: (name: string) => `移除 ${name}`,
+  popupFailedWithReason: (reason: string) => `添加失败：${reason}`,
+  /** L26: backend admission codes surfaced in the failure banner. */
+  popupFailureReasons: {
+    quota_exceeded: "云盘空间不足",
+    drive_quota_exceeded: "云盘空间不足",
+    invalid_input: "链接无法识别",
+    network_failed: "网络连接失败",
+    outcome_unknown: "结果待核对",
+  } as Readonly<Record<string, string>>,
 } as const;

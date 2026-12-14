@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon, IconButton } from "../../../components";
+import { HeaderActionButton, Icon, IconButton } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { CollectionNode } from "../../../domain/collections";
 import { useTreeDrag } from "../hooks/useTreeDrag";
@@ -100,7 +100,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
   };
   const treeTitle = hostedInLibrary ? "我的片单" : "我的合集";
   return <section id="mp-collection-tree-panel" aria-label={hostedInLibrary ? "片单树" : "合集树"} className="mp-collections-sidebar mp-glass-panel" style={{ width }}>
-    <div className="mp-collections-sidebar-head"><span>{treeTitle}</span><span className="mp-collections-sidebar-head-actions"><IconButton size="sm" label={hostedInLibrary ? "新建片单" : "新建合集"} onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} /></IconButton>{onCollapse && <IconButton size="sm" label={hostedInLibrary ? "收起片单树" : "收起合集树"} shortcut="Ctrl+Shift+B" className="mp-collection-collapse-button" aria-expanded="true" aria-controls="mp-collection-tree-panel" onClick={onCollapse}><Icon name="sidebar" size={16} /></IconButton>}</span></div>
+    <div className="mp-collections-sidebar-head"><span>{treeTitle}</span><span className="mp-collections-sidebar-head-actions"><HeaderActionButton className="mp-collection-new" onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} />{hostedInLibrary ? "新建片单" : "新建合集"}</HeaderActionButton>{onCollapse && <IconButton size="sm" label={hostedInLibrary ? "收起片单树" : "收起合集树"} shortcut="Ctrl+Shift+B" className="mp-collection-collapse-button" aria-expanded="true" aria-controls="mp-collection-tree-panel" onClick={onCollapse}><Icon name="sidebar" size={16} /></IconButton>}</span></div>
     <div role="tree" aria-label={hostedInLibrary ? "片单树" : "合集树"} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>
       {tree.length ? render(null, 0) : null}
       {editing && editing.id === null && editing.parentId === null && <div className="mp-collection-inline-new">{editInput()}</div>}

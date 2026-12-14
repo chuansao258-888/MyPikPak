@@ -1,9 +1,16 @@
-import { Button, Checkbox } from "../../../components";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, Checkbox, Icon, IconButton } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { reason, ScrapeRow } from "./ScrapeRow";
 
 const text = zhCN.library.scrape;
+
+/** L17: rows whose bottom edge falls below the list's visible area. */
+export function hiddenRowCount(rows: ReadonlyArray<{ top: number; bottom: number }>, viewport: { bottom: number }): number {
+  return rows.filter((row) => row.bottom > viewport.bottom + 1).length;
+}
+
 export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?: string }) {
   const ops = job.ops.filter((op) => !folderId || op.folderId === folderId);
   if (!ops.length) return null;
@@ -27,7 +34,62 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
   const ready = job.rows.filter((row) => row.outcome).length;
   const eligible = job.rows.filter(job.eligible).length;
   const failures = job.rows.filter((row) => row.outcome?.kind === "failed");
-  return <div className="mp-scrape-dock">
+  const dock = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState(0);
+
+  // L16: the drawer opens under the page header and its scrim dims the content
+  // column only — both geometries are measured from the live layout.
+  useLayoutEffect(() => {
+    const node = dock.current;
+    const page = node?.closest<HTMLElement>(".mp-library-page");
+    const header = page?.querySelector<HTMLElement>(".mp-content-header");
+    if (!node || !page || !header) return;
+    const place = () => {
+      const pageRect = page.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      const top = headerRect.bottom - pageRect.top + page.scrollTop + 8;
+      node.style.setProperty("--mp-scrape-top", `${Math.max(0, Math.round(top))}px`);
+      // The panel fills the scrollport from the header bottom to its lower edge
+      // (the floating ball is hidden while the drawer is open).
+      node.style.setProperty("--mp-scrape-max", `${Math.max(260, Math.round(page.clientHeight - top - 24))}px`);
+      node.style.setProperty("--mp-scrape-scrim-top", `${Math.round(headerRect.bottom + 8)}px`);
+      node.style.setProperty("--mp-scrape-scrim-left", `${Math.round(pageRect.left)}px`);
+      node.style.setProperty("--mp-scrape-scrim-width", `${Math.round(pageRect.width)}px`);
+      node.style.setProperty("--mp-scrape-scrim-bottom", `${Math.max(0, Math.round(window.innerHeight - pageRect.bottom))}px`);
+    };
+    place();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+    observer?.observe(header);
+    observer?.observe(page);
+    window.addEventListener("resize", place);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, []);
+
+  // L17: keep "还有 N 项" truthful while the list scrolls or the panel resizes.
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box) return;
+    const measure = () => {
+      const viewport = box.getBoundingClientRect();
+      const rows = Array.from(box.querySelectorAll("li")).map((row) => row.getBoundingClientRect());
+      setHidden(hiddenRowCount(rows, { bottom: viewport.bottom }));
+    };
+    measure();
+    box.addEventListener("scroll", measure, { passive: true });
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(box);
+    return () => {
+      box.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
+  }, [job.rows]);
+
+  return <div className="mp-scrape-dock" ref={dock}>
+    <div className="mp-scrape-scrim" aria-hidden="true" onClick={() => job.cancelPreview()} />
     <aside className="mp-scrape-panel" aria-label={text.panel} onKeyDown={(event) => {
       if (event.key === "Escape" && !event.defaultPrevented) job.cancelPreview();
     }}>
@@ -36,13 +98,15 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         <span role="status">{text.progress(ready, job.rows.length)}</span>
         {job.rows.length > 0 && <Checkbox label={text.selectAll} disabled={!eligible || job.busy}
           checked={eligible > 0 && job.selected.length === eligible} onChange={(checked) => job.check(checked)} />}
+        <IconButton size="sm" label={text.close} onClick={job.cancelPreview}><Icon name="x" size={16} /></IconButton>
       </header>
-      <div className="mp-scrape-scroll">
+      <div className="mp-scrape-scroll" ref={scroll}>
         <IncompleteWrites job={job} />
         <ul>{job.rows.map((row) => <ScrapeRow key={row.work.folderId} job={job} row={row} />)}</ul>
         {failures.length > 0 && ready === job.rows.length &&
           <Button size="sm" disabled={job.busy} onClick={() => void job.startPreview(failures.map((row) => row.work))}>{text.retry}</Button>}
       </div>
+      {hidden > 0 && <p className="mp-scrape-more" role="status">{text.more(hidden)}</p>}
       {job.error && <p role="alert" className="mp-library-error">{job.error}</p>}
       <footer>
         {job.rows.length > 0 && <><Checkbox label={text.overwrite} checked={job.overwrite} disabled={job.busy} onChange={job.setOverwrite} />

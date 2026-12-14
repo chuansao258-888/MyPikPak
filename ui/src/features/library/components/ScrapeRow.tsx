@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Checkbox, Select } from "../../../components";
+import { Checkbox, Icon, Select } from "../../../components";
 import type { ScrapeCandidate } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
@@ -35,12 +35,19 @@ export function ScrapeRow({ row, job }: { row: PreviewRow; job: ScrapeJob }) {
   const status = step ? text.steps[step] : !outcome ? text.loading
     : hit?.cover === "no_official_cover" ? text.noCover : text[outcome.kind];
   const selectable = job.eligible(row);
+  // L18: a missing official cover is a warning state, not a success match, and
+  // the badge carries an icon so the meaning never rides on colour alone.
+  const noCover = !step && hit?.cover === "no_official_cover";
+  const statusKey = noCover ? "no-cover" : step ?? outcome?.kind;
   return <li className="mp-scrape-row">
     <div className="mp-scrape-summary">
       <Checkbox checked={selectable && row.checked} disabled={!selectable || job.busy}
         label={[code, work.title].filter(Boolean).join(" · ") || work.folderId}
         onChange={(checked) => job.check(checked, work.folderId)} />
-      <span className="mp-scrape-badge" data-status={step ?? outcome?.kind}>{status}</span>
+      <span className="mp-scrape-badge" data-status={statusKey}>
+        {noCover ? <Icon name="alert" size={12} /> : null}
+        {status}
+      </span>
     </div>
     {hit && !step && <small>{additions(hit)}</small>}
     {choices && <div inert={row.choosing || job.busy}>

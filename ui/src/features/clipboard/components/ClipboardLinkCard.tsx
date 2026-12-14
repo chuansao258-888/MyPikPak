@@ -13,6 +13,9 @@ export interface ClipboardLinkCardProps {
   phase: ClipboardCardPhase;
   admission: CloudAdmissionItem | null;
   failed: boolean;
+  /** L07: the popup title bar already carries the state, so its success card drops
+   *  the duplicate headline; an empty string hides the heading. */
+  title?: string;
 }
 
 /** Stable short form of the 40-char fingerprint, for the badge only. */
@@ -25,7 +28,7 @@ export function shortFingerprint(fingerprint: string): string {
  * the independent popup window — the detected-link header plus the preview
  * card that flips to the SpeedSave result card after a submit.
  */
-export function ClipboardLinkCard({ hit, phase, admission, failed }: ClipboardLinkCardProps) {
+export function ClipboardLinkCard({ hit, phase, admission, failed, title }: ClipboardLinkCardProps) {
   const thumbnail = admission?.thumbnailPreviewUrl ?? null;
   const resultName = admission?.fileName ?? hit.displayName;
   const resultSize = admission?.fileSize ?? null;
@@ -35,13 +38,14 @@ export function ClipboardLinkCard({ hit, phase, admission, failed }: ClipboardLi
       ? labels.addedBadge
       : labels.unknownBadge;
   const linkType = labels.linkType(hit.kind);
+  const heading = title !== undefined
+    ? title
+    : hit.kind === "magnet" ? labels.magnetTitle : labels.detectedLinkTitle(linkType);
 
   return (
     <>
-      <header className="mp-clipboard-dialog-head">
-        <strong id="mp-clipboard-magnet-title">
-          {hit.kind === "magnet" ? labels.magnetTitle : labels.detectedLinkTitle(linkType)}
-        </strong>
+      <header className="mp-clipboard-dialog-head" data-headless={heading ? undefined : "true"}>
+        {heading ? <strong id="mp-clipboard-magnet-title">{heading}</strong> : null}
         <span className="mp-clipboard-dialog-badge" data-tone={hit.kind}>{linkType}</span>
       </header>
 
@@ -74,8 +78,10 @@ export function ClipboardLinkCard({ hit, phase, admission, failed }: ClipboardLi
               </span>
               <span className="mp-clipboard-preview-name" title={resultName}>{resultName}</span>
               <span className="mp-clipboard-preview-meta">
+                {/* L26: the confirm hint prints the ed2k size with one decimal, so the
+                    result card uses the same shared compact precision. */}
                 {resultSize
-                  ? formatByteSize(resultSize, "file", labels.unknownSize)
+                  ? formatByteSize(resultSize, "file", labels.unknownSize, { compact: true })
                   : labels.unknownSize}
               </span>
               <span className="mp-clipboard-preview-status" data-failed={failed ? "true" : "false"}>

@@ -99,7 +99,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     const emptyTitle = screen.getByRole("heading", { name: zhCN.library.emptyTitle });
     expect(emptyTitle).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入影库文件夹…" }));
     const row = await screen.findByRole("button", { name: "选择 新作品文件夹" });
     fireEvent.click(row);
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
@@ -216,7 +216,7 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
     // The injected snapshot drives the import notice without touching the app store.
     expect(screen.getByText(zhCN.library.indexing)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入影库文件夹…" }));
     fireEvent.click(await screen.findByRole("button", { name: "选择 新作品文件夹" }));
     fireEvent.click(screen.getByRole("button", { name: "导入" }));
 

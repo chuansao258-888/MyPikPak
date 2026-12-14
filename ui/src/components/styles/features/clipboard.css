@@ -21,6 +21,11 @@
   letter-spacing: -0.01em;
 }
 
+/* The popup title bar carries the state on success; only the link-type badge stays. */
+.mp-clipboard-dialog-head[data-headless="true"] {
+  justify-content: flex-end;
+}
+
 .mp-clipboard-dialog-badge {
   padding: 2px 8px;
   border-radius: 999px;
@@ -284,9 +289,20 @@ body.mp-clip-popup-body {
   gap: 6px;
   margin: 0;
   padding: 0;
-  max-height: 220px;
+  max-height: min(52vh, 320px);
   overflow-y: auto;
   list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb-bg) transparent;
+}
+
+.mp-clip-popup-summary ul::-webkit-scrollbar {
+  width: 4px;
+}
+
+.mp-clip-popup-summary ul::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: var(--scrollbar-thumb-bg);
 }
 
 .mp-clip-popup-summary li {
@@ -296,7 +312,39 @@ body.mp-clip-popup-body {
   min-width: 0;
 }
 
+/* L25: the ordinal is its own right-aligned column, not part of the name. */
+.mp-clip-popup-summary-index {
+  flex: none;
+  width: 18px;
+  text-align: right;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-clip-popup-summary-remove {
+  flex: none;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--color-ink-secondary);
+}
+
+.mp-clip-popup-summary-remove:hover {
+  color: var(--color-danger-text);
+  background: var(--color-danger-tint);
+}
+
+.mp-clip-popup-countdown {
+  margin-right: auto;
+  color: var(--color-ink-muted);
+  font-size: var(--font-size-meta);
+  font-variant-numeric: tabular-nums;
+}
+
 .mp-clip-popup-summary-name {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

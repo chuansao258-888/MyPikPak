@@ -443,7 +443,9 @@ a:focus-visible,
 :root[data-glass-thin="true"] .mp-bubble-panel,
 :root[data-glass-thin="true"] .mp-collections-sidebar,
 :root[data-glass-thin="true"] .mp-empty-icon.mp-glass,
-:root[data-glass-thin="true"] .mp-files-back-btn {
+:root[data-glass-thin="true"] .mp-files-back-btn,
+/* L20: the work page carries its metadata text directly over the wallpaper. */
+:root[data-glass-thin="true"] .mp-work-page {
   --color-ink-secondary: var(--color-ink-primary);
   --color-ink-muted: var(--color-ink-primary);
   --color-ink-subtle: var(--color-ink-primary);

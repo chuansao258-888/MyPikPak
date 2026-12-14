@@ -18,6 +18,30 @@ const PICKERS: Array<{ kind: LibraryEntityKind; label: string }> = [
   { kind: "tag", label: zhCN.library.segments.tags },
 ];
 
+const MENU_GAP = 4;
+const MENU_MARGIN = 8;
+
+/**
+ * L02: place the facet picker inside the viewport. Below the trigger when the
+ * measured menu fits, above it when only that side has room, and clamped to the
+ * viewport edges otherwise (the menu itself scrolls past `max-height`).
+ */
+export function clampFacetMenuPosition(
+  anchor: { top: number; bottom: number; left: number },
+  menu: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { left: number; top: number } {
+  const left = Math.max(MENU_MARGIN, Math.min(anchor.left, viewport.width - menu.width - MENU_MARGIN));
+  const below = anchor.bottom + MENU_GAP;
+  const above = anchor.top - MENU_GAP - menu.height;
+  const top = below + menu.height <= viewport.height - MENU_MARGIN
+    ? below
+    : above >= MENU_MARGIN
+      ? above
+      : Math.max(MENU_MARGIN, viewport.height - MENU_MARGIN - menu.height);
+  return { left, top };
+}
+
 export function toggleFacet(filter: LibraryFacetFilter, kind: LibraryEntityKind, entityId: number): LibraryFacetFilter {
   if (kind === "actor") {
     return { ...filter, actorIds: filter.actorIds.includes(entityId) ? filter.actorIds.filter((id) => id !== entityId) : [...filter.actorIds, entityId] };
@@ -66,6 +90,7 @@ interface Props {
 export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed, subtitled, onPickerSearch }: Props) {
   const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [query, setQuery] = useState("");
   const chips: Array<{ value: LibraryFacetFilter["state"]; label: string; count: number }> = [
     { value: null, label: zhCN.library.facets.all, count: total },
@@ -82,6 +107,21 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
     const timer = window.setTimeout(() => onPickerSearch(picker.kind, query), 150);
     return () => window.clearTimeout(timer);
   }, [onPickerSearch, picker?.kind, query]);
+  useEffect(() => {
+    if (!picker) { setMenuPosition(null); return; }
+    // Measure after paint so the flip decision uses the menu's real size; the
+    // facet menu is a body portal and the only one of its class while open.
+    const place = () => {
+      const menu = document.querySelector<HTMLElement>(".mp-library-facet-menu");
+      const rect = picker.anchor.getBoundingClientRect();
+      const height = menu?.offsetHeight ?? Math.min(window.innerHeight * 0.6, 420);
+      setMenuPosition(clampFacetMenuPosition(rect, { width: menu?.offsetWidth ?? 250, height },
+        { width: window.innerWidth, height: window.innerHeight }));
+    };
+    place();
+    const frame = window.requestAnimationFrame(place);
+    return () => window.cancelAnimationFrame(frame);
+  }, [picker]);
   const close = () => { setPicker(null); setQuery(""); };
   const pickerLabel = (kind: LibraryEntityKind, label: string) => {
     const ids = selectedIds(filter, kind);
@@ -112,7 +152,12 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         <SortMenu label={zhCN.library.facets.sort} value={sort} options={SORTS} compact={compact} onChange={onSort} />
       </div>
       {picker && <DriveMenu className="mp-library-facet-menu" label={zhCN.library.ui.facetMenuLabel(PICKERS.find((item) => item.kind === picker.kind)?.label ?? "")}
-        anchor={picker.anchor} position={{ left: Math.max(0, picker.anchor.getBoundingClientRect().left), top: picker.anchor.getBoundingClientRect().bottom + 4 }}
+        anchor={picker.anchor}
+        position={menuPosition ?? (() => {
+          const rect = picker.anchor.getBoundingClientRect();
+          return clampFacetMenuPosition(rect, { width: 250, height: Math.min(window.innerHeight * 0.6, 420) },
+            { width: window.innerWidth, height: window.innerHeight });
+        })()}
         onClose={close}>
         <div className="mp-library-facet-search">
           <Input autoFocus value={query} aria-label={picker.kind === "series" ? zhCN.library.entities.search.series
