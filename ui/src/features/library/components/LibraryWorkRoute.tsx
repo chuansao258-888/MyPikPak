@@ -80,7 +80,7 @@ export function LibraryWorkRoute({
       <WorkPage
         extraActions={<>
           <IncompleteWrites job={job} folderId={work.folderId} />
-          {editing ? <form className="mp-library-code" onSubmit={(event) => {
+          {editing && <form className="mp-library-code" onSubmit={(event) => {
             event.preventDefault();
             if (saving) return;
             setEditing(false);
@@ -91,15 +91,17 @@ export function LibraryWorkRoute({
               onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} />
             <Button size="sm" type="submit" variant="primary">{text.save}</Button>
             <Button size="sm" onClick={() => setEditing(false)}>{text.cancel}</Button>
-          </form> : <div className="mp-library-code">
-            <Button size="sm" disabled={saving || job.busy || job.open} onClick={() => void job.startPreview([work])}>
-              {work.state === "scraped" || work.state === "nfo" ? text.again : text.start}
-            </Button>
-            <Button size="sm" disabled={saving || job.open} onClick={() => {
-              setCode(work.manualCode ?? work.code ?? "");
-              setEditing(true);
-            }}>{text.manual}</Button>
-          </div>}
+          </form>}
+        </>}
+        moreActions={(run) => <>
+          <button type="button" role="menuitem" disabled={saving || job.busy || job.open}
+            onClick={() => run(() => void job.startPreview([work]))}>
+            {work.state === "scraped" || work.state === "nfo" ? text.again : text.start}
+          </button>
+          <button type="button" role="menuitem" disabled={saving || job.open} onClick={() => run(() => {
+            setCode(work.manualCode ?? work.code ?? "");
+            setEditing(true);
+          })}>{text.manual}</button>
         </>}
         metadataSection={metadataSection}
         folder={folder}

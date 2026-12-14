@@ -7,10 +7,22 @@ import type { ScrapeJob } from "../hooks/useScrapeJob";
 const text = zhCN.library.scrape;
 
 /** LIB2-3: the Library header entry for scrape progress. The popover lists every
- *  work of the batch / incomplete writes with its state; failed writes can be
- *  retried or discarded here instead of reopening the panel (LIB2-4). */
-export function ScrapeProgress({ job, disabled = false }: { job: ScrapeJob; disabled?: boolean }) {
-  const [open, setOpen] = useState(false);
+ *  work of the batch / incomplete writes with its state; failed and interrupted
+ *  writes can be retried or discarded here instead of reopening the panel (LIB2-4),
+ *  individually or as a whole batch (H0-L01). */
+export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenChange }: {
+  job: ScrapeJob;
+  disabled?: boolean;
+  /** H0-L14: the ⋯ menu's 「查看未完成的写入」 opens the popover from outside. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const setOpen = (value: boolean) => {
+    if (openProp === undefined) setInternalOpen(value);
+    onOpenChange?.(value);
+  };
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -38,8 +50,8 @@ export function ScrapeProgress({ job, disabled = false }: { job: ScrapeJob; disa
   return <>
     <Button ref={buttonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
       aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
-      onClick={() => setOpen((value) => !value)}>
-      <Icon name="refresh" size={14} />
+      onClick={() => setOpen(!open)}>
+      <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
       <span>{job.progressLabel}</span>
     </Button>
     {open && createPortal(
@@ -59,6 +71,10 @@ export function ScrapeProgress({ job, disabled = false }: { job: ScrapeJob; disa
             {row.previewRetry && <Button size="sm" disabled={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
           </li>)}
         </ul>
+        {job.ops.length > 0 && <div className="mp-scrape-progress-footer">
+          <Button size="sm" disabled={job.busy} onClick={() => void job.retryAllOps()}>{text.retryAll}</Button>
+          <Button size="sm" variant="ghost" disabled={job.busy} onClick={() => void job.discardAllOps()}>{text.discardAll}</Button>
+        </div>}
       </div>,
       document.body,
     )}

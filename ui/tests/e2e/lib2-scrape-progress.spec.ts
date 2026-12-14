@@ -16,8 +16,9 @@ for (const width of [1440, 980]) {
     await dialog.getByRole("button", { name: "导入", exact: true }).click();
     await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 
-    // LIB2-3: the seeded incomplete write (lib-work-40, quota) reaches the header entry.
-    const entry = page.getByRole("button", { name: /刮削中 \d+\/\d+/ });
+    // LIB2-3 / H0-L01: the seeded failed write (lib-work-40, quota) reaches the
+    // header entry as 写入未完成 N — nothing is running, so it must not read 刮削中.
+    const entry = page.getByRole("button", { name: /写入未完成 \d+/ });
     await expect(entry).toBeVisible({ timeout: 15_000 });
     await entry.click();
     const popover = page.getByRole("dialog", { name: "刮削进度" });
@@ -28,7 +29,7 @@ for (const width of [1440, 980]) {
     await expect(failure.getByRole("button", { name: "重试" })).toBeVisible();
     await failure.getByRole("button", { name: "放弃" }).click();
     await expect(popover).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /刮削中/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /刮削中|写入未完成/ })).toHaveCount(0);
     expect(runtimeErrors).toEqual([]);
   });
 }

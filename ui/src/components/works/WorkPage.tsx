@@ -12,6 +12,8 @@ import { driveEntryToListItem } from "./driveEntryToListItem";
 
 interface Props {
   extraActions?: ReactNode;
+  /** H0-L33: page-specific actions folded into the ⋯ menu next to 恢复自动封面. */
+  moreActions?: (run: (action: () => void) => void) => ReactNode;
   metadataSection?: ReactNode;
   folder: DriveEntry;
   detail: WorkDetail | null;
@@ -35,7 +37,7 @@ interface Props {
   onCoverError?: () => void;
 }
 
-export function WorkPage({ extraActions, metadataSection, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
+export function WorkPage({ extraActions, moreActions, metadataSection, folder, detail, summary, thumbnails, onVisibleThumbnails, collectionNames, currentCollectionId, onPlay, onReveal, onRevealEntry, onOpenOther, onDownload, onAdd, onOpenStill, onSetCover, onRemove, onAlsoIn, coverUrl, onCoverError }: Props) {
   const pageRef = useRef<HTMLDivElement>(null);
   useWorkThumbnails(pageRef, detail, onVisibleThumbnails);
   const [othersOpen, setOthersOpen] = useState(false);
@@ -87,10 +89,11 @@ export function WorkPage({ extraActions, metadataSection, folder, detail, summar
             <button type="button" className="mp-work-more" aria-label="更多" aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={(event) => setMenu(menu ? null : event.currentTarget)}><Icon name="ellipsis" size={18} /></button>
           </div>
           {resumeVideo && resumePosition !== undefined && <p className="mp-work-resume">{resumeVideo.entry.name}，看到 {formatWorkTime(resumePosition)}</p>}
-          {menu && menuRect && <DriveMenu className="mp-context-menu" label="作品操作" anchor={menu} position={{ left: Math.max(0, Math.min(menuRect.right - 223, window.innerWidth - 223)), top: Math.max(0, Math.min(menuRect.bottom, window.innerHeight - 165)) }} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>
+          {menu && menuRect && <DriveMenu className="mp-context-menu" label="作品操作" anchor={menu} position={{ left: Math.max(0, Math.min(menuRect.right - 223, window.innerWidth - 223)), top: Math.max(0, Math.min(menuRect.bottom, window.innerHeight - 260)) }} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>
             <button type="button" role="menuitem" onClick={() => choose(onReveal)}>打开所在文件夹</button>
             {stills[0] && <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(stills[0]!.id))}>设为封面</button>}
             <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(null))}>恢复自动封面</button>
+            {moreActions?.((action) => choose(action))}
             <button type="button" role="menuitem" onClick={() => choose(onRemove)}>移出合集</button>
           </DriveMenu>}
         </>}

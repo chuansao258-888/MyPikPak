@@ -45,8 +45,12 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, car
       const height = card.getBoundingClientRect().height;
       if (height > 0) setRowHeight(height);
     };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      measure();
+      return;
+    }
+    // H0-L29: the observer's first callback does the measuring; a scrolled row
+    // never pays for a synchronous getBoundingClientRect.
     const observer = new ResizeObserver(measure);
     observer.observe(card);
     return () => observer.disconnect();

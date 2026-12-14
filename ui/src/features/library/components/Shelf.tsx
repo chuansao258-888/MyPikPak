@@ -17,6 +17,21 @@ export function shelfCardCount(width: number): number {
   return Math.min(SHELF_MAX_CARDS, Math.max(1, tracks));
 }
 
+/** H0-L05: 继续观看 lists only works with a resume point. */
+export function continueShelfWorks(
+  works: LibraryWork[],
+  summaries: Record<string, WorkSummary>,
+): LibraryWork[] {
+  return works.filter((work) => Boolean(summaries[work.folderId]?.resume));
+}
+
+/** H0-L05: hide 继续观看 while it is a prefix of 最近加入 — the same rows twice
+ *  on one screen is exactly the duplication DESIGN-PREF-08 forbids. */
+export function shelfIsPrefix(ids: readonly string[], recentIds: readonly string[]): boolean {
+  if (ids.length === 0 || ids.length > recentIds.length) return false;
+  return ids.every((id, index) => recentIds[index] === id);
+}
+
 interface Props {
   title: string;
   works: LibraryWork[];
