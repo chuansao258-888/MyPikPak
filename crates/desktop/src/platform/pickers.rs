@@ -12,7 +12,7 @@ use mypikpak_core::transfers::{
     Destination,
     ports::{Clock, TransferFuture},
 };
-use mypikpak_domain::{error::DomainError, transfers::PrivatePath};
+use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::PrivatePath};
 
 /// Grants live only in Rust memory for this long; they never encode a path.
 pub const DESTINATION_GRANT_TTL_MS: u64 = 1_800_000;
@@ -144,6 +144,7 @@ pub const CLOUD_GRANT_TTL_MS: u64 = 1_800_000;
 pub enum ResolvedCloudGrant {
     Torrent { display_name: String },
     Magnet { text: String },
+    Link { kind: CloudTaskKind, text: String },
 }
 
 struct CloudGrant {
@@ -196,6 +197,16 @@ impl CloudGrants {
 
     pub fn issue_magnet(&self, window: &str, session: &str, text: String) -> String {
         self.issue(window, session, ResolvedCloudGrant::Magnet { text })
+    }
+
+    pub fn issue_link(
+        &self,
+        window: &str,
+        session: &str,
+        kind: CloudTaskKind,
+        text: String,
+    ) -> String {
+        self.issue(window, session, ResolvedCloudGrant::Link { kind, text })
     }
 
     pub fn resolve(

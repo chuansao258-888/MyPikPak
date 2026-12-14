@@ -562,12 +562,22 @@ impl From<mypikpak_core::clipboard::ShareLink> for ClipboardShareDto {
     }
 }
 
-/// CLIP-2b / MAG-1c: magnet detection handoff. Deliberately without `Debug` and
+/// CLD-LINK-1d: clipboard link handoff. Deliberately without `Debug` and
 /// without the raw URI: the link only travels back as a one-shot grant id
 /// (SEC-01). `fingerprint` is the dedupe key, `displayName` is display-safe.
+#[derive(Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ClipboardLinkKindDto {
+    Magnet,
+    Ed2k,
+    Thunder,
+    Ftp,
+}
+
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardMagnetHitDto {
+    pub kind: ClipboardLinkKindDto,
     pub grant_id: String,
     pub fingerprint: String,
     pub display_name: String,
@@ -576,6 +586,13 @@ pub struct ClipboardMagnetHitDto {
 impl From<crate::wiring::ClipboardMagnetHit> for ClipboardMagnetHitDto {
     fn from(value: crate::wiring::ClipboardMagnetHit) -> Self {
         Self {
+            kind: match value.kind.as_str() {
+                "magnet" => ClipboardLinkKindDto::Magnet,
+                "ed2k" => ClipboardLinkKindDto::Ed2k,
+                "thunder" => ClipboardLinkKindDto::Thunder,
+                "ftp" => ClipboardLinkKindDto::Ftp,
+                _ => unreachable!("clipboard link kind is produced by the core parser"),
+            },
             grant_id: value.grant_id,
             fingerprint: value.fingerprint,
             display_name: value.display_name,

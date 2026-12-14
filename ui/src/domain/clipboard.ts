@@ -11,6 +11,7 @@ export interface ClipboardShareHit {
  * CloudCreateDialog submits and `fingerprint` is the dedupe key.
  */
 export interface ClipboardMagnetHit {
+  kind: "magnet" | "ed2k" | "thunder" | "ftp";
   grantId: string;
   fingerprint: string;
   displayName: string;

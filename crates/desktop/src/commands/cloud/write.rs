@@ -64,10 +64,11 @@ pub async fn cloud_create_tasks<R: Runtime>(
                 CloudTaskKind::Magnet | CloudTaskKind::Url => {
                     let text = match (line.text, line.grant_id) {
                         (Some(text), None) => text,
-                        (None, Some(grant)) => state.resolve_magnet_grant(
+                        (None, Some(grant)) => state.resolve_cloud_link_grant(
                             &grant,
                             window.label(),
                             &input.expected_session_id,
+                            kind,
                         )?,
                         _ => return Err(DomainError::InvalidInput),
                     };

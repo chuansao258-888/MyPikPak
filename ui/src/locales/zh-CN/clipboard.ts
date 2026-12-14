@@ -7,6 +7,13 @@ export const clipboard = {
   // CLIP-3c: the magnet modal dialog (SpeedSave-style preview card).
   magnetTitle: "发现磁力链接",
   magnetBadge: "磁力",
+  detectedLinkTitle: (kind: string) => `发现${kind}`,
+  linkType: (kind: "magnet" | "ed2k" | "thunder" | "ftp") => ({
+    magnet: "磁力链接",
+    ed2k: "电驴链接",
+    thunder: "迅雷链接",
+    ftp: "FTP 链接",
+  })[kind],
   fingerprint: "指纹",
   targetFolder: "保存位置",
   chooseFolder: "选择文件夹",

@@ -53,16 +53,193 @@ fn precheck_classifies_lines_without_echoing_raw_text() {
             LineStatus::ValidMagnet,
             LineStatus::Duplicate,
             LineStatus::Empty,
-            LineStatus::Unsupported,
+            LineStatus::ValidUrl,
             LineStatus::InvalidFormat,
             LineStatus::TorrentPath,
         ]
     );
     assert_eq!(checks[0].display_hint, "mirror.example.org");
+    assert_eq!(checks[4].kind, Some(CloudTaskKind::Url));
+    assert_eq!(checks[4].display_hint, "files.example.org");
     assert_eq!(checks[1].display_hint, "磁力链接");
     assert_eq!(checks[5].display_hint, "");
     assert!(!checks[1].display_hint.contains("magnet"));
     assert!(!checks[1].display_hint.contains("btih"));
+}
+
+#[test]
+fn cld_link_1a_ed2k_parsed_with_name_size() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://|file|Example File.zip|12345|ABCDEF0123456789ABCDEF0123456789|/".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert_eq!(checks[0].kind, Some(CloudTaskKind::Url));
+    assert_eq!(checks[0].display_hint, "Example File.zip · 12345");
+}
+
+#[test]
+fn cld_link_1a_ed2k_pipe_encoded() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://%7Cfile%7Cfile.bin%7C12%7CABCDEF0123456789ABCDEF0123456789%7C/".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert_eq!(checks[0].display_hint, "file.bin · 12");
+}
+
+#[test]
+fn cld_link_1a_ed2k_too_few_parts_invalid() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://|file|file.bin|12".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::InvalidFormat);
+}
+
+#[test]
+fn cld_link_1a_ed2k_rejects_server_links() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://|server|1.2.3.4|4661|/".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::InvalidFormat);
+}
+
+#[test]
+fn cld_link_1a_ed2k_requires_hex_hash() {
+    let checks = precheck_lines(
+        &[
+            LinkInput {
+                index: 0,
+                text: "ed2k://|file|short.bin|12|ABCDEF0123456789ABCDEF012345678|/".into(),
+            },
+            LinkInput {
+                index: 1,
+                text: "ed2k://|file|nonhex.bin|12|GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG|/".into(),
+            },
+        ],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::InvalidFormat);
+    assert_eq!(checks[1].status, LineStatus::InvalidFormat);
+}
+
+#[test]
+fn cld_link_1a_ed2k_decodes_percent_name() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ed2k://|file|%E7%94%B5%E5%BD%B1.mp4|1024|0123456789ABCDEF0123456789ABCDEF|/"
+                .into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert!(checks[0].display_hint.starts_with("电影.mp4"));
+}
+
+#[test]
+fn cld_link_1a_ed2k_dedup_by_hash() {
+    let checks = precheck_lines(
+        &[
+            LinkInput {
+                index: 0,
+                text: "ed2k://|file|first.bin|12|ABCDEF0123456789ABCDEF0123456789|/".into(),
+            },
+            LinkInput {
+                index: 1,
+                text: "ed2k://|file|second.bin|99|abcdef0123456789abcdef0123456789|/".into(),
+            },
+        ],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert_eq!(checks[1].status, LineStatus::Duplicate);
+}
+
+#[test]
+fn cld_link_1a_ftp_valid() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "ftp://files.example.org/path".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert_eq!(checks[0].kind, Some(CloudTaskKind::Url));
+    assert_eq!(checks[0].display_hint, "files.example.org");
+}
+
+#[test]
+fn cld_link_1a_thunder_decodes_to_inner_url() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "thunder://QUFodHRwOi8vZXhhbXBsZS5jb20vYVpa".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::ValidUrl);
+    assert_eq!(checks[0].kind, Some(CloudTaskKind::Url));
+}
+
+#[test]
+fn cld_link_1a_thunder_bad_base64_invalid() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "thunder://%%%".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::InvalidFormat);
+}
+
+#[test]
+fn cld_link_1a_other_scheme_unsupported() {
+    let checks = precheck_lines(
+        &[LinkInput {
+            index: 0,
+            text: "gopher://example.com/file".into(),
+        }],
+        &[],
+    );
+    assert_eq!(checks[0].status, LineStatus::Unsupported);
+}
+
+#[tokio::test]
+async fn cld_link_1b_submits_decoded_thunder_url() {
+    let fixture = CloudFixture::new().await;
+    fixture
+        .create(input(
+            "req-thunder",
+            vec![url_line(
+                0,
+                "thunder://QUFodHRwOi8vZXhhbXBsZS5jb20vYVpa",
+                "op-thunder",
+            )],
+        ))
+        .await
+        .unwrap();
+    let state = fixture.peer.state.lock().unwrap();
+    assert_eq!(
+        state.create_requests[0].text.as_deref(),
+        Some("http://example.com/a")
+    );
 }
 
 fn url_line(index: u32, text: &str, operation: &str) -> CloudCreateLine {

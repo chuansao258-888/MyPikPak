@@ -55,6 +55,15 @@ it("UX-10 starts with a three-row textarea and a disabled empty-submit action", 
   expect(screen.getByRole("button", { name: "添加任务" })).toBeDisabled();
 });
 
+it("cld_link_1c_dialog_lists_supported_types", () => {
+  renderDialog(fakeCloud());
+  expect(screen.getByRole("textbox", { name: "下载链接" })).toHaveAttribute(
+    "placeholder",
+    "每行一个 http(s)、ftp、thunder、ed2k 或 magnet: 链接",
+  );
+  expect(screen.getByText("支持：磁力链接、HTTP/HTTPS、FTP、迅雷链接（thunder://）、电驴链接（ed2k://），以及 .torrent 种子文件")).toBeVisible();
+});
+
 const checks = (...items: LineCheck[]): LineCheck[] => items;
 const check = (index: number, status: LineCheck["status"], kind: LineCheck["kind"] = null): LineCheck => ({
   index, status, kind, displayHint: "",

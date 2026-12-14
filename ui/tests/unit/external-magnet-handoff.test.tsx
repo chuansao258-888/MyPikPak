@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { flushPromises, mountClipboardApp } from "./clipboard-app-harness";
 
 const FIRST = {
+  kind: "magnet" as const,
   grantId: "grant-external-1",
   fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
   displayName: "外部磁力一",
 };
 const SECOND = {
+  kind: "magnet" as const,
   grantId: "grant-external-2",
   fingerprint: "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
   displayName: "外部磁力二",

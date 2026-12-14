@@ -234,6 +234,61 @@ fn clip2b_hit_issues_grant_consumable_by_create() {
     });
 }
 
+/// CLD-LINK-1d: focus detection issues a typed grant for a non-magnet URL.
+#[test]
+fn cld_link_1d_focus_hit_issues_url_grant() {
+    let rt = runtime();
+    rt.block_on(async {
+        let state = AppState::with_settings_services(
+            "cld-link-1d-ftp".into(),
+            Arc::new(FakeCredentialStore::new(Some(Account::A.credential()))),
+            SearchAssembly::new(None, None, None),
+            SettingsAssembly {
+                store: Arc::new(InMemoryPreferenceStore::default()),
+                secrets: None,
+                login_item: None,
+                magnet_protocol: None,
+                notifications: None,
+                wallpaper: None,
+                proxy_tester: None,
+                proxy_consumer: None,
+                update_feed: None,
+            },
+            None,
+            None,
+        )
+        .unwrap();
+        state.set_clipboard_share_source(|| Some("ftp://files.example.org/sample.bin".into()));
+        let sid = session_id(&state).await;
+        let hit = state
+            .clipboard_magnet_hit("workspace", &sid, T0_MS)
+            .expect("FTP clipboard hit");
+        assert_eq!(hit.kind, "ftp");
+        assert_eq!(hit.display_name, "files.example.org");
+        assert_eq!(
+            state
+                .resolve_cloud_link_grant(
+                    &hit.grant_id,
+                    "workspace",
+                    &sid,
+                    mypikpak_domain::cloud::CloudTaskKind::Url,
+                )
+                .unwrap(),
+            "ftp://files.example.org/sample.bin"
+        );
+        assert!(
+            state
+                .resolve_cloud_link_grant(
+                    &hit.grant_id,
+                    "workspace",
+                    &sid,
+                    mypikpak_domain::cloud::CloudTaskKind::Magnet,
+                )
+                .is_err()
+        );
+    });
+}
+
 /// MAG-1b: the pending queue is FIFO and capped; overflow drops the oldest.
 #[test]
 fn mag1b_pending_queue_is_fifo_and_capped() {

@@ -46,6 +46,6 @@ export function createClipboardAdapter(): { clipboardPort: ClipboardPort } {
 
 function toMagnetHit(dto: ClipboardMagnetHitDto | null): ClipboardMagnetHit | null {
   return dto
-    ? { grantId: dto.grantId, fingerprint: dto.fingerprint, displayName: dto.displayName }
+    ? { kind: dto.kind, grantId: dto.grantId, fingerprint: dto.fingerprint, displayName: dto.displayName }
     : null;
 }
