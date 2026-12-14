@@ -59,7 +59,7 @@ const MAX_CHAIN_ROUNDS: usize = 10;
 const ACTIVE_GENERATION_SQL: &str =
     "SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'";
 
-const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM search_index_entries e JOIN tree t ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT t.id,t.parent_id,f.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=?1 AND cv.generation=?3 AND cv.parent_id=t.id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM tree t JOIN search_index_entries f ON f.account_scope=?1 AND f.generation=?3 AND f.entry_id=t.id";
+const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT t.id,t.parent_id,f.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=?1 AND cv.generation=?3 AND cv.parent_id=t.id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM tree t CROSS JOIN search_index_entries f ON f.account_scope=?1 AND f.generation=?3 AND f.entry_id=t.id";
 
 const FOLDER_ROWS_SQL: &str = "SELECT e.entry_id,e.parent_id,e.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=e.account_scope AND cv.generation=e.generation AND cv.parent_id=e.entry_id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='folder' AND e.entry_id IN (__IDS__)";
 
@@ -657,4 +657,66 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::ROOT_TREE_SQL;
+    use crate::{migrations, store::library::roots::MERGE_CHILDREN_SQL};
+    use rusqlite::{Connection, params};
+
+    fn plan(conn: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> String {
+        conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map(args, |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    /// LIB-B02 access path: the recursive step must walk the tree through
+    /// `idx_search_entries_parent` (parent_id bound), never scan the whole
+    /// generation per tree row. Production databases carry no sqlite_stat1,
+    /// so the fixture runs without ANALYZE, like the 1 M-row index that hung
+    /// `library_roots_import` before the CROSS JOIN pinned the join order.
+    #[test]
+    fn lib_b02_root_tree_walks_parent_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrations::apply(&mut conn, migrations::MIGRATIONS).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope, generation, state, coverage, started_at) VALUES ('a', 1, 'active', 'complete', 1)",
+            [],
+        )
+        .unwrap();
+        let tx = conn.transaction().unwrap();
+        {
+            let mut stmt = tx
+                .prepare("INSERT INTO search_index_entries(account_scope, generation, entry_id, parent_id, display_name, folded_name, entry_kind, category) VALUES ('a', 1, ?1, ?2, ?1, ?1, ?3, ?4)")
+                .unwrap();
+            stmt.execute(params!["root", None::<String>, "folder", "folder"])
+                .unwrap();
+            for i in 0..2_000 {
+                let folder = format!("w{i}");
+                stmt.execute(params![folder, "root", "folder", "folder"])
+                    .unwrap();
+                for j in 0..5 {
+                    stmt.execute(params![format!("{folder}-f{j}"), folder, "file", "video"])
+                        .unwrap();
+                }
+            }
+        }
+        tx.commit().unwrap();
+        let walk = "SEARCH e USING INDEX idx_search_entries_parent (account_scope=? AND generation=? AND parent_id=?)";
+        let tree = plan(&conn, ROOT_TREE_SQL, &[&"a", &"root", &1_i64, &9_i64]);
+        assert!(tree.contains(walk), "{tree}");
+        assert!(tree.contains("SEARCH f USING INDEX sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)"), "{tree}");
+        assert!(
+            !tree.contains("SCAN e") && !tree.contains("SCAN f"),
+            "{tree}"
+        );
+        let merge = plan(&conn, MERGE_CHILDREN_SQL, &[&"a", &"root", &1_i64]);
+        assert!(merge.contains(walk), "{merge}");
+        assert!(!merge.contains("SCAN e"), "{merge}");
+    }
 }
