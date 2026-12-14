@@ -62,7 +62,7 @@ const drivePort = {
   ),
 };
 
-function mount(port: LibraryPort) {
+function mount(port: LibraryPort, feedback: (message: string, icon?: "check" | "alert") => void = vi.fn()) {
   return render(
     <LibraryPage
       libraryPort={port}
@@ -70,7 +70,10 @@ function mount(port: LibraryPort) {
       sessionId={SESSION}
       accountKey={ACCOUNT}
       collectionsContent={() => null}
-      onPublishFeedback={vi.fn()}
+      onPublishFeedback={feedback}
+      importFolders={(ids) => importFoldersToLibrary({ libraryPort: port, sessionId: SESSION, onPublishFeedback: feedback }, ids)}
+      importStatus={{ state: "idle", revision: 0, event: null, imported: false }}
+      onImportStateChange={() => undefined}
     />,
   );
 }
@@ -181,5 +184,33 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
       zhCN.library.importFailed,
     );
     expect(feedback).toHaveBeenCalledWith(zhCN.library.importFailed, "alert");
+  });
+
+  it("lib_b2_page_uses_injected_import", async () => {
+    const port = makePort();
+    const importFolders = vi.fn(async () => undefined);
+    render(
+      <LibraryPage
+        libraryPort={port}
+        drivePort={drivePort as never}
+        sessionId={SESSION}
+        accountKey={ACCOUNT}
+        collectionsContent={() => null}
+        onPublishFeedback={vi.fn()}
+        importFolders={importFolders}
+        importStatus={{ state: "indexing", revision: 1, event: null, imported: false }}
+        onImportStateChange={vi.fn()}
+      />,
+    );
+
+    // The injected snapshot drives the import notice without touching the app store.
+    expect(screen.getByText(zhCN.library.indexing)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "选择 新作品文件夹" }));
+    fireEvent.click(screen.getByRole("button", { name: "导入" }));
+
+    await waitFor(() => expect(importFolders).toHaveBeenCalledWith(["folder-new"]));
+    expect(port.rootsImport).not.toHaveBeenCalled();
   });
 });

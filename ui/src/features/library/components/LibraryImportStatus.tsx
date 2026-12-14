@@ -1,5 +1,5 @@
 import { Button, InlineNotice } from "../../../components";
-import type { LibraryImportState } from "../../../app/WorkspacePages/libraryImportStatus";
+import type { LibraryImportState } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
 export function LibraryImportStatus({ state, onRetry }: { state: LibraryImportState; onRetry: () => void }) {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { LibraryPort, LibraryRoot } from "../../../domain/library";
+import { LIBRARY_IMPORT_FAILED, LIBRARY_ROOTS_CHANGED, LIBRARY_ROOTS_OPTIMISTIC } from "../../../domain/library";
 import { rootsSnapshot } from "../domain/snapshot";
-import { LIBRARY_IMPORT_FAILED, LIBRARY_ROOTS_CHANGED, LIBRARY_ROOTS_OPTIMISTIC } from "../../../app/WorkspacePages/libraryImport";
 
 function optimisticRoots(current: LibraryRoot[], folderIds: string[]) {
   const known = new Set(current.map((root) => root.rootId));

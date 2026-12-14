@@ -104,6 +104,12 @@ export interface LibraryPort extends LibraryScrapePort {
 
 export interface LibraryChanged { sessionId: string | null; outcome: "ok" | "failed"; discovered: number; added: number; rowsWritten: number }
 
+export type LibraryImportState = "idle" | "indexing" | "failed";
+export interface LibraryImportSnapshot { state: LibraryImportState; revision: number; event: LibraryChanged | null; imported: boolean }
+export const LIBRARY_ROOTS_CHANGED = "mypikpak:library-roots-changed";
+export const LIBRARY_ROOTS_OPTIMISTIC = "mypikpak:library-roots-optimistic";
+export const LIBRARY_IMPORT_FAILED = "mypikpak:library-import-failed";
+
 export function foldLibraryName(value: string): string {
   return value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, "");
 }
