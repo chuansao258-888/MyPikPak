@@ -95,7 +95,9 @@ impl AppState {
     }
     pub(crate) fn import_nfos(&self, session: String) {
         if let (Some(service), Some(reader)) = (self.library.clone(), self.nfo_reader.clone()) {
-            tokio::spawn(async move {
+            // Called from the LibrarySyncQueue worker thread, which has no tokio
+            // reactor: tauri's runtime handle spawns from any thread.
+            tauri::async_runtime::spawn(async move {
                 if service.nfo_import(&session, reader.as_ref()).await.is_err() {
                     super::diag_log(super::DiagLogLevel::Warn, "library", "nfo_import_failed");
                 }
