@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button } from "../../../components";
+import { BackButton, Button } from "../../../components";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
@@ -49,10 +49,8 @@ export function LibraryWorkRoute({
   return (
     <>
       <div className="mp-work-route-bar">
-        <button type="button" className="mp-cinema-back" aria-label="返回作品列表" onClick={onBack}>
-          ‹
-        </button>
-        <nav aria-label="面包屑">
+        <BackButton label={zhCN.library.ui.backToWorkList} onClick={onBack} />
+        <nav aria-label={zhCN.library.ui.breadcrumb}>
           <span>
             <button type="button" onClick={onBack}>
               {zhCN.library.title}

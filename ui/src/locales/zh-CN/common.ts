@@ -4,6 +4,41 @@ export const brandName = "MyPikPak" as const;
 export const unknownMeta = "未知" as const;
 export const folderKindLabel = "文件夹" as const;
 
+/** Shared control copy reused across features (LIB-B28). */
+export const common = {
+  back: "返回",
+  close: "关闭",
+  gridView: "网格视图",
+  listView: "列表视图",
+  /** Header copy for the hosted/standalone collections surface (LIB-B28 / CONS-R8). */
+  collectionsHeader: {
+    title: (hosted: boolean) => (hosted ? "片单" : "我的影库"),
+    overview: (hosted: boolean) => (hosted ? "全部片单" : "全部合集"),
+    breadcrumb: "合集路径",
+    showTree: (hosted: boolean) => (hosted ? "显示片单树" : "显示合集树"),
+    treeShortcut: "Ctrl+Shift+B",
+    rootCount: (roots: number, works: number, hosted: boolean) => `${roots} 个${hosted ? "片单" : "合集"}，${works} 部作品`,
+    folderCount: (count: number) => `${count} 个项目`,
+    childCount: (count: number) => `${count} 个子合集`,
+    itemCount: (count: number) => `${count} 项`,
+    filterLabel: "在合集中筛选",
+    filterPlaceholder: "筛选名称",
+    sort: "合集排序",
+    sortOptions: {
+      addedNewest: "加入时间（新到旧）",
+      addedOldest: "加入时间（旧到新）",
+      nameAsc: "名称（升序）",
+      nameDesc: "名称（降序）",
+      sizeAsc: "大小（升序）",
+      sizeDesc: "大小（降序）",
+      modifiedNewest: "修改时间（新到旧）",
+      modifiedOldest: "修改时间（旧到新）",
+    },
+    includeDescendants: "包含子合集内容",
+    importAction: "导入…",
+  },
+} as const;
+
 export const errors: Record<string, string> = {
   ...shareErrors,
   "ipc.invalid_response": "收到格式异常的响应。",

@@ -1,5 +1,18 @@
 export const library = {
   title: "影库",
+  ui: {
+    worksCount: (count: number) => `${count.toLocaleString()} 部作品`,
+    backToWorkList: "返回作品列表",
+    breadcrumb: "面包屑",
+    backTo: (label: string) => `返回${label}`,
+    facetMenuLabel: (label: string) => `${label}筛选`,
+    manage: {
+      indexing: "正在读取本地索引…",
+      contentKind: (count: number) => `番号 · ${count} 部作品`,
+      removeHint: "只从影库移除，云盘文件保持不变",
+      remove: "移除",
+    },
+  },
   scrape: {
     start: "刮削", again: "重新刮削", all: "刮削全部未刮削", panel: "刮削预览",
     selected: (count: number) => `已选 ${count} 部`,

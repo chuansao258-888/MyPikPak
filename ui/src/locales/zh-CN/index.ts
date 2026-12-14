@@ -8,6 +8,7 @@ import { collections } from "./collections";
 import { duplicates } from "./duplicates";
 import {
   brandName,
+  common,
   errors,
   folderKindLabel,
   resolveMessage,
@@ -40,6 +41,7 @@ export const zhCN = {
   brandName,
   unknownMeta,
   folderKindLabel,
+  common,
   login,
   library,
   shell,
