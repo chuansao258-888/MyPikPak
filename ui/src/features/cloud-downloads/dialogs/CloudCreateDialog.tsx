@@ -18,7 +18,7 @@ import { isSubmittableLine } from "../state/types";
 
 const labels = zhCN.cloud;
 
-type GrantKind = "torrent" | "magnet";
+type GrantKind = "torrent" | "magnet" | "url";
 
 interface GrantRow {
   grantId: string;
@@ -67,6 +67,7 @@ export interface CloudCreateDialogProps {
 export interface CloudPrefillGrant {
   grantId: string;
   displayName: string;
+  kind?: "magnet" | "url";
 }
 
 export function CloudCreateDialog({
@@ -89,7 +90,7 @@ export function CloudCreateDialog({
   const [grants, setGrants] = useState<GrantRow[]>(() =>
     (externalGrants ?? []).map((grant) => ({
       grantId: grant.grantId,
-      kind: "magnet" as const,
+      kind: grant.kind ?? "magnet",
       displayName: grant.displayName,
     })),
   );
@@ -121,7 +122,7 @@ export function CloudCreateDialog({
       const known = new Set(previous.map((row) => row.grantId));
       const added = incoming
         .filter((grant) => !known.has(grant.grantId))
-        .map((grant) => ({ grantId: grant.grantId, kind: "magnet" as const, displayName: grant.displayName }));
+        .map((grant) => ({ grantId: grant.grantId, kind: grant.kind ?? "magnet", displayName: grant.displayName }));
       return added.length === 0 ? previous : [...previous, ...added];
     });
   }, [externalGrants]);
@@ -185,8 +186,10 @@ export function CloudCreateDialog({
       key: `grant-${grant.grantId}`,
       index: lineCount + offset,
       title: grant.displayName,
-      hint: grant.kind === "torrent" ? labels.status.torrent_path : labels.status.valid_magnet,
-      status: grant.kind === "torrent" ? (checkFor(lineCount + offset)?.status ?? "torrent_path") : "valid_magnet",
+      hint: grant.kind === "torrent" ? labels.status.torrent_path
+        : grant.kind === "magnet" ? labels.status.valid_magnet : labels.status.valid_url,
+      status: grant.kind === "torrent" ? (checkFor(lineCount + offset)?.status ?? "torrent_path")
+        : grant.kind === "magnet" ? "valid_magnet" : "valid_url",
       kind: grant.kind,
       grantId: grant.grantId,
       onRemove: locked ? undefined : () => setGrants((prev) => prev.filter((item) => item.grantId !== grant.grantId)),
@@ -258,8 +261,8 @@ export function CloudCreateDialog({
     requestId.current = id;
     const lines: CloudCreateLineInput[] = submittable.map((row) => row.kind === "torrent"
       ? { index: row.index, kind: "torrent", grantId: row.grantId, operationId: operationIdFor(row.index) }
-      : row.kind === "magnet" && row.grantId
-        ? { index: row.index, kind: "magnet", grantId: row.grantId, operationId: operationIdFor(row.index) }
+      : (row.kind === "magnet" || row.kind === "url") && row.grantId
+        ? { index: row.index, kind: row.kind, grantId: row.grantId, operationId: operationIdFor(row.index) }
         : { index: row.index, kind: row.kind, text: row.text, operationId: operationIdFor(row.index) });
     try {
       const items = await port.createTasks({
@@ -357,6 +360,7 @@ export function CloudCreateDialog({
           <textarea
             ref={textareaRef}
             className="mp-input mp-cloud-textarea"
+            aria-label={labels.linesLabel}
             value={text}
             readOnly={locked}
             rows={3}
@@ -364,6 +368,7 @@ export function CloudCreateDialog({
             disabled={busy}
             onChange={(event) => setText(event.currentTarget.value)}
           />
+          <small>{labels.supportedTypesHint}</small>
         </label>
         <div className="mp-cloud-actions">
           <Button variant="secondary" size="sm" disabled={locked} onClick={() => void pickTorrent()}>

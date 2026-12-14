@@ -1,5 +1,6 @@
 //! Cloud download tasks, shared polling and archive extraction orchestration.
 
+pub(crate) mod links;
 pub mod ports;
 pub mod precheck;
 pub mod state;

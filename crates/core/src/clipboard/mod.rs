@@ -1,7 +1,9 @@
+mod download_link;
 mod magnet_link;
 mod share_link;
 mod throttle;
 
+pub use download_link::{ClipboardDownloadLink, ClipboardLinkKind, parse_clipboard_download_link};
 pub use magnet_link::{MagnetLink, extract_magnet_from_args, parse_magnet_link};
 pub use share_link::{MAX_CLIPBOARD_CHARS, ShareLink, parse_share_link};
 pub use throttle::FocusThrottle;

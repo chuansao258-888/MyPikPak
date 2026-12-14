@@ -12,6 +12,7 @@ export const CLIP1_PREVIEW_SHARE_HIT: ClipboardShareHit = {
 
 /** CLIP-2c e2e fixture: synthetic magnet hit (grant id only, no real URI). */
 export const CLIP2_PREVIEW_MAGNET_HIT: ClipboardMagnetHit = {
+  kind: "magnet",
   grantId: "preview-clip2-magnet-grant",
   fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
   displayName: "演示磁力链接",
@@ -19,6 +20,7 @@ export const CLIP2_PREVIEW_MAGNET_HIT: ClipboardMagnetHit = {
 
 /** MAG-1c e2e fixture: a magnet handed over before the window was ready. */
 export const MAG1_PREVIEW_PENDING_HIT: ClipboardMagnetHit = {
+  kind: "magnet",
   grantId: "preview-mag1-pending-grant",
   fingerprint: "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
   displayName: "演示外部磁力链接",

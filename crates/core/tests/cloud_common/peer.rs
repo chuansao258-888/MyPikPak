@@ -4,6 +4,7 @@ use super::*;
 pub struct PeerState {
     pub tasks: Vec<CloudTaskRecord>,
     pub created: HashMap<String, CloudTaskRecord>,
+    pub create_requests: Vec<CloudCreateRequest>,
     pub create_error: Option<DomainError>,
     pub lost_create_after_effect: bool,
     pub reconcile: Option<CloudTaskResult>,
@@ -156,6 +157,7 @@ impl CloudPeer {
     fn create(&self, request: CloudCreateRequest) -> Result<CloudReceipt, DomainError> {
         self.creates.fetch_add(1, Relaxed);
         let mut state = self.state.lock().unwrap();
+        state.create_requests.push(request.clone());
         if let Some(error) = state.create_error {
             return Err(error);
         }

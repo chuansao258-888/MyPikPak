@@ -23,7 +23,7 @@ export function useClipboardWorkflow({
   clipboardShare: boolean;
   clipboardMagnet: boolean;
   canCreateCloud: boolean;
-  appendCloudGrant: (grant: { grantId: string; displayName: string }) => void;
+  appendCloudGrant: (grant: { grantId: string; displayName: string; kind?: "magnet" | "url" }) => void;
 }) {
   const [clipboardHit, setClipboardHit] = useState<ClipboardShareHit | null>(null);
   const [shareCodePrefill, setShareCodePrefill] = useState<{ code: string; passcode: string | null } | null>(null);
@@ -46,7 +46,7 @@ export function useClipboardWorkflow({
     sessionId,
     takePendingMagnet: clipboardPort?.takePendingMagnet,
     subscribeExternalMagnet: clipboardPort?.subscribeExternalMagnet,
-    onHit: appendCloudGrant,
+    onHit: (hit) => appendCloudGrant({ grantId: hit.grantId, displayName: hit.displayName, kind: "magnet" }),
   });
 
   const transferClipboardShare = useCallback(() => {
@@ -58,7 +58,11 @@ export function useClipboardWorkflow({
   const openClipboardMagnetAdvanced = useCallback(() => {
     if (!magnetHit) return;
     setMagnetHit(null);
-    appendCloudGrant({ grantId: magnetHit.grantId, displayName: magnetHit.displayName });
+    appendCloudGrant({
+      grantId: magnetHit.grantId,
+      displayName: magnetHit.displayName,
+      kind: magnetHit.kind === "magnet" ? "magnet" : "url",
+    });
   }, [magnetHit, appendCloudGrant]);
 
   return {

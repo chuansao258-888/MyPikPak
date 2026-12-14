@@ -9,6 +9,7 @@ use mypikpak_domain::{
 
 use crate::ledger::{IssueOutcome, OperationKind, Submission, SubmissionStatus};
 
+use crate::cloud::links::thunder_target;
 use crate::cloud::ports;
 
 use crate::cloud::service::CloudService;
@@ -31,6 +32,14 @@ impl CloudService {
         let mut admissions = Vec::with_capacity(input.lines.len());
         for line in input.lines {
             let request_digest = line_digest(&line, input.target_folder_id.as_deref());
+            let text = match line.text {
+                Some(text) => Some(
+                    thunder_target(&text)
+                        .map_err(|()| DomainError::InvalidInput)?
+                        .unwrap_or(text),
+                ),
+                None => None,
+            };
             let submission = Submission {
                 account: account.clone(),
                 operation_id: line.operation_id.clone(),
@@ -62,7 +71,7 @@ impl CloudService {
             let request = ports::CloudCreateRequest {
                 operation: line.operation_id.clone(),
                 kind: line.kind,
-                text: line.text,
+                text,
                 torrent_display: line.torrent_display_name,
                 target_folder_id: input.target_folder_id.clone(),
             };

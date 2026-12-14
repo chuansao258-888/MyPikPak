@@ -14,11 +14,13 @@ import {
 } from "./clipboard-app-harness";
 
 const HIT: ClipboardMagnetHit = {
+  kind: "magnet",
   grantId: "grant-magnet-1",
   fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
   displayName: "演示磁力链接",
 };
 const OTHER: ClipboardMagnetHit = {
+  kind: "magnet",
   grantId: "grant-magnet-2",
   fingerprint: "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
   displayName: "另一个磁力链接",
@@ -219,6 +221,25 @@ describe("CLIP-2c clipboard magnet detection", () => {
     // The grant is prefilled for confirmation, never auto-submitted.
     expect(app.cloudPort.createTasks).not.toHaveBeenCalled();
     expect(app.cloudPort.readClipboardMagnet).not.toHaveBeenCalled();
+  });
+
+  it("cld_link_1d_add_opens_dialog_with_link", async () => {
+    const ftpHit: ClipboardMagnetHit = {
+      kind: "ftp",
+      grantId: "grant-ftp-1",
+      fingerprint: "c99265c8f5a2eac1",
+      displayName: "files.example.org",
+    };
+    const app = mountClipboardApp({ magnet: ftpHit });
+    focusWindow();
+    await flushPromises();
+    expect(screen.getByRole("dialog", { name: "发现FTP 链接" })).toBeInTheDocument();
+    expect(screen.getByText("files.example.org")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    const dialog = await screen.findByRole("dialog", { name: "粘贴链接或打开种子" });
+    expect(dialog).toHaveTextContent("files.example.org");
+    expect(screen.getByRole("button", { name: "添加 1 个任务" })).toBeEnabled();
+    expect(app.cloudPort.createTasks).not.toHaveBeenCalled();
   });
 
   it("CLIP-3a magnet dialog wins over a pending share and reveals it on close", async () => {

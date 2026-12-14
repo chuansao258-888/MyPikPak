@@ -8,6 +8,7 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | --- | --- | --- | --- |
 | `cloud_pick_torrent` | `expectedSessionId` | `{cancelled:true}` or `{cancelled:false, grantId, displayName}` | `cloud.task.create` |
 | `cloud_read_clipboard_magnet` | `expectedSessionId` | `{found, grantId, displayHint}`; `found:false` has null fields | `cloud.task.create` |
+| `cloud_detect_clipboard_magnet` | `expectedSessionId` | `null` or `{kind, grantId, fingerprint, displayName}`; `kind` is `magnet`, `ed2k`, `thunder`, or `ftp` | `cloud.task.create` |
 | `cloud_precheck_links` | `lines:[{index,text}]`, `torrents:[{index,grantId}]` | `LineCheck[]` | `cloud.task.create` |
 | `cloud_create_tasks` | `requestId`, required nullable `targetFolderId`, `lines` | `CloudAdmission[]` | `cloud.task.create` |
 | `cloud_create_tar_pack` | `requestId`, `entryIds`, nullable `originFolderId`, `fileName` | `{operationId, state, replayed, errorCode}` | `cloud.tar.create` |
@@ -20,7 +21,7 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 
 ## Torrent and clipboard grants
 
-`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread; cancelling creates no grant and changes no state. `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call, accepts `magnet:` URIs only, and returns no text. Torrent and clipboard grants are opaque random tokens held in Rust memory, bound to the issuing window and session, and expire after 30 minutes. The raw link or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
+`cloud_pick_torrent` opens the native `.torrent` file picker on the host main thread; cancelling creates no grant and changes no state. `cloud_read_clipboard_magnet` reads the clipboard only on this explicit call and accepts `magnet:` URIs only. `cloud_detect_clipboard_magnet` is the focus-triggered detector; it recognizes `magnet:`, `ed2k://`, supported `thunder://`, and `ftp://` inputs, but not HTTP/HTTPS. It returns the link kind and safe display metadata with an opaque grant, never the raw URL. Torrent and clipboard grants are held in Rust memory, bound to the issuing window and session, and expire after 30 minutes. The raw link or torrent path never crosses IPC on read; the resolved text is used only transiently by the provider call.
 
 ## Precheck and admission
 

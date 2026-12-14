@@ -1,8 +1,57 @@
 use mypikpak_core::clipboard::{
-    MAX_CLIPBOARD_CHARS, MagnetLink, extract_magnet_from_args, parse_magnet_link,
+    ClipboardLinkKind, MAX_CLIPBOARD_CHARS, MagnetLink, extract_magnet_from_args,
+    parse_clipboard_download_link, parse_magnet_link, parse_share_link,
 };
 
 const HASH: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+
+#[test]
+fn cld_link_1d_clipboard_detects_ed2k() {
+    let hit =
+        parse_clipboard_download_link("链接：ed2k://|file|clip-demo.mp4|42|ABCDEF012345|/ 复制")
+            .unwrap();
+    assert_eq!(hit.kind, ClipboardLinkKind::Ed2k);
+    assert_eq!(hit.display_name, "clip-demo.mp4 · 42");
+    assert_eq!(hit.uri, "ed2k://|file|clip-demo.mp4|42|ABCDEF012345|/");
+}
+
+#[test]
+fn cld_link_1d_clipboard_detects_thunder_decoded() {
+    let hit =
+        parse_clipboard_download_link("thunder://QUFodHRwOi8vZXhhbXBsZS5jb20vc2FtcGxlLmJpblpa")
+            .unwrap();
+    assert_eq!(hit.kind, ClipboardLinkKind::Thunder);
+    assert_eq!(hit.uri, "http://example.com/sample.bin");
+    assert_eq!(hit.display_name, "example.com");
+}
+
+#[test]
+fn cld_link_1d_clipboard_detects_ftp() {
+    let hit = parse_clipboard_download_link("ftp://files.example.org/sample.bin").unwrap();
+    assert_eq!(hit.kind, ClipboardLinkKind::Ftp);
+    assert_eq!(hit.display_name, "files.example.org");
+}
+
+#[test]
+fn cld_link_1d_clipboard_ignores_http() {
+    assert_eq!(
+        parse_clipboard_download_link("https://example.org/file.bin"),
+        None
+    );
+}
+
+#[test]
+fn cld_link_1d_magnet_and_share_detection_regression() {
+    let magnet =
+        parse_clipboard_download_link(&format!("magnet:?xt=urn:btih:{HASH}&dn=Before")).unwrap();
+    assert_eq!(magnet.kind, ClipboardLinkKind::Magnet);
+    assert_eq!(magnet.fingerprint, HASH);
+    assert_eq!(magnet.display_name, "Before");
+    let share =
+        parse_share_link("https://mypikpak.com/s/CLIP2DEMO000000000A\n提取码：AB12").unwrap();
+    assert_eq!(share.url, "https://mypikpak.com/s/CLIP2DEMO000000000A");
+    assert_eq!(share.passcode.as_deref(), Some("AB12"));
+}
 
 /// CLIP-2a: a bare magnet URI is recognized with its own fingerprint.
 #[test]

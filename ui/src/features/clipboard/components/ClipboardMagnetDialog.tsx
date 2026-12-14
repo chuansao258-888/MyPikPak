@@ -111,6 +111,7 @@ export function ClipboardMagnetDialog({
     : admission?.outcome === "confirmed"
       ? labels.addedBadge
       : labels.unknownBadge;
+  const linkType = labels.linkType(hit.kind);
 
   return (
     <>
@@ -122,8 +123,10 @@ export function ClipboardMagnetDialog({
       onClose={onClose}
     >
       <header className="mp-clipboard-dialog-head">
-        <strong id="mp-clipboard-magnet-title">{labels.magnetTitle}</strong>
-        <span className="mp-clipboard-dialog-badge" data-tone="magnet">{labels.magnetBadge}</span>
+        <strong id="mp-clipboard-magnet-title">
+          {hit.kind === "magnet" ? labels.magnetTitle : labels.detectedLinkTitle(linkType)}
+        </strong>
+        <span className="mp-clipboard-dialog-badge" data-tone={hit.kind}>{linkType}</span>
       </header>
 
       <div className="mp-clipboard-preview" data-phase={phase} data-thumbnail={thumbnail ? "true" : "false"}>
@@ -141,10 +144,12 @@ export function ClipboardMagnetDialog({
           {phase === "confirm" ? (
             <>
               <span className="mp-clipboard-preview-name" title={hit.displayName}>{hit.displayName}</span>
-              <span className="mp-clipboard-preview-meta">
-                {labels.fingerprint}
-                <code>{shortFingerprint(hit.fingerprint)}</code>
-              </span>
+              {hit.kind === "magnet" ? (
+                <span className="mp-clipboard-preview-meta">
+                  {labels.fingerprint}
+                  <code>{shortFingerprint(hit.fingerprint)}</code>
+                </span>
+              ) : null}
             </>
           ) : (
             <>
@@ -184,10 +189,16 @@ export function ClipboardMagnetDialog({
       <div className="mp-clipboard-dialog-actions">
         {phase === "confirm" ? (
           <>
-            <Button variant="primary" className="mp-clipboard-magnet-add" onClick={() => { void addNow(); }}>
-              {labels.addNow}
-            </Button>
-            <Button variant="secondary" onClick={onOpenAdvanced}>{labels.advancedAdd}</Button>
+            {hit.kind === "magnet" ? (
+              <>
+                <Button variant="primary" className="mp-clipboard-magnet-add" onClick={() => { void addNow(); }}>
+                  {labels.addNow}
+                </Button>
+                <Button variant="secondary" onClick={onOpenAdvanced}>{labels.advancedAdd}</Button>
+              </>
+            ) : (
+              <Button variant="primary" onClick={onOpenAdvanced}>{labels.add}</Button>
+            )}
             <Button variant="ghost" className="mp-clipboard-magnet-ignore" onClick={onClose}>
               {labels.ignore}
             </Button>

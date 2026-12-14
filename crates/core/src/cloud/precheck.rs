@@ -4,6 +4,8 @@ use std::collections::HashSet;
 
 use mypikpak_domain::cloud::CloudTaskKind;
 
+use super::links::{self, ParseResult, sanitize_hint};
+
 pub const MAX_PRECHECK_LINES: usize = 128;
 const MAX_LINE_CHARS: usize = 2048;
 
@@ -65,48 +67,23 @@ fn check_line(line: &LinkInput, seen: &mut HashSet<String>) -> LineCheck {
     if text.chars().count() > MAX_LINE_CHARS || text.chars().any(char::is_control) {
         return empty(line.index, LineStatus::InvalidFormat);
     }
-    if text.len() >= 8 && text[..8].eq_ignore_ascii_case("magnet:?") {
-        let hint = "磁力链接".to_string();
-        if !seen.insert(format!("magnet\u{1f}{}", text.to_ascii_lowercase())) {
-            return LineCheck {
+    match links::classify(text) {
+        ParseResult::Invalid => empty(line.index, LineStatus::InvalidFormat),
+        ParseResult::Unsupported => empty(line.index, LineStatus::Unsupported),
+        ParseResult::Parsed(parsed) => {
+            let duplicate = !seen.insert(parsed.dedup_key);
+            LineCheck {
                 index: line.index,
-                status: LineStatus::Duplicate,
-                kind: Some(CloudTaskKind::Magnet),
-                display_hint: hint,
-            };
+                status: if duplicate {
+                    LineStatus::Duplicate
+                } else {
+                    parsed.status
+                },
+                kind: Some(parsed.kind),
+                display_hint: parsed.hint,
+            }
         }
-        return LineCheck {
-            index: line.index,
-            status: LineStatus::ValidMagnet,
-            kind: Some(CloudTaskKind::Magnet),
-            display_hint: hint,
-        };
     }
-    let lower = text.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
-        let Some(host) = url_host(text) else {
-            return empty(line.index, LineStatus::InvalidFormat);
-        };
-        let hint = sanitize_hint(host);
-        if !seen.insert(format!("url\u{1f}{}", lower)) {
-            return LineCheck {
-                index: line.index,
-                status: LineStatus::Duplicate,
-                kind: Some(CloudTaskKind::Url),
-                display_hint: hint,
-            };
-        }
-        return LineCheck {
-            index: line.index,
-            status: LineStatus::ValidUrl,
-            kind: Some(CloudTaskKind::Url),
-            display_hint: hint,
-        };
-    }
-    if text.contains("://") {
-        return empty(line.index, LineStatus::Unsupported);
-    }
-    empty(line.index, LineStatus::InvalidFormat)
 }
 
 fn empty(index: u32, status: LineStatus) -> LineCheck {
@@ -115,33 +92,6 @@ fn empty(index: u32, status: LineStatus) -> LineCheck {
         status,
         kind: None,
         display_hint: String::new(),
-    }
-}
-
-fn url_host(text: &str) -> Option<&str> {
-    let rest = text.split_once("://")?.1;
-    let rest = rest.split(['/', '?', '#']).next()?;
-    let host = rest.split('@').next_back()?.split(':').next()?;
-    if host.is_empty()
-        || !host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-    {
-        return None;
-    }
-    Some(host)
-}
-
-fn sanitize_hint(value: &str) -> String {
-    let hint: String = value
-        .chars()
-        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
-        .take(64)
-        .collect();
-    if hint.trim().is_empty() {
-        "未命名".into()
-    } else {
-        hint
     }
 }
 
@@ -166,6 +116,7 @@ mod tests {
                 link(3, "ftp://example.com/file.bin"),
                 link(4, "not a link"),
                 link(5, "https://example.com/file.bin"),
+                link(7, "sftp://example.com/file.bin"),
             ],
             &[TorrentInput {
                 index: 6,
@@ -179,13 +130,16 @@ mod tests {
                 LineStatus::ValidUrl,
                 LineStatus::ValidMagnet,
                 LineStatus::Empty,
-                LineStatus::Unsupported,
+                LineStatus::ValidUrl,
                 LineStatus::InvalidFormat,
                 LineStatus::Duplicate,
+                LineStatus::Unsupported,
                 LineStatus::TorrentPath,
             ]
         );
         assert_eq!(checks[0].display_hint, "example.com");
+        assert_eq!(checks[3].kind, Some(CloudTaskKind::Url));
+        assert_eq!(checks[3].display_hint, "example.com");
         assert_eq!(checks[6].display_hint, "sample.torrent");
         assert!(!checks[0].display_hint.contains('/'));
     }

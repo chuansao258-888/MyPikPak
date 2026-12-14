@@ -473,6 +473,13 @@ export type ClearCacheResultDto = {
 	cacheBytes: number,
 };
 
+/**
+ *  CLD-LINK-1d: clipboard link handoff. Deliberately without `Debug` and
+ *  without the raw URI: the link only travels back as a one-shot grant id
+ *  (SEC-01). `fingerprint` is the dedupe key, `displayName` is display-safe.
+ */
+export type ClipboardLinkKindDto = "magnet" | "ed2k" | "thunder" | "ftp";
+
 export type ClipboardMagnetDto = ClipboardMagnetDto_Serialize | ClipboardMagnetDto_Deserialize;
 
 export type ClipboardMagnetDto_Deserialize = {
@@ -487,12 +494,8 @@ export type ClipboardMagnetDto_Serialize = {
 	displayHint: string | null,
 };
 
-/**
- *  CLIP-2b / MAG-1c: magnet detection handoff. Deliberately without `Debug` and
- *  without the raw URI: the link only travels back as a one-shot grant id
- *  (SEC-01). `fingerprint` is the dedupe key, `displayName` is display-safe.
- */
 export type ClipboardMagnetHitDto = {
+	kind: ClipboardLinkKindDto,
 	grantId: string,
 	fingerprint: string,
 	displayName: string,

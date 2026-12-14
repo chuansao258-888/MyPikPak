@@ -63,6 +63,7 @@ pub const MAX_PENDING_EXTERNAL_MAGNETS: usize = 8;
 /// one-shot grant. The raw URI deliberately does not leave this type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClipboardMagnetHit {
+    pub kind: String,
     pub grant_id: String,
     pub fingerprint: String,
     pub display_name: String,
@@ -416,13 +417,19 @@ impl AppState {
                 if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
                     return None;
                 }
-                let link = self.read_clipboard_magnet();
+                let link = self
+                    .read_clipboard_text()
+                    .as_deref()
+                    .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
                 *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
                 link
             }
-            _ => self.read_clipboard_magnet(),
+            _ => self
+                .read_clipboard_text()
+                .as_deref()
+                .and_then(mypikpak_core::clipboard::parse_clipboard_download_link),
         };
-        self.magnet_hit(window, session, link)
+        self.clipboard_link_hit(window, session, link)
     }
 
     /// CLIP-WIN-1/3: window-backed focus magnet detection on the UI/STA thread
@@ -449,7 +456,7 @@ impl AppState {
                     .read_clipboard_text_on_window(window)
                     .await
                     .as_deref()
-                    .and_then(mypikpak_core::clipboard::parse_magnet_link);
+                    .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
                 *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
                 link
             }
@@ -457,9 +464,9 @@ impl AppState {
                 .read_clipboard_text_on_window(window)
                 .await
                 .as_deref()
-                .and_then(mypikpak_core::clipboard::parse_magnet_link),
+                .and_then(mypikpak_core::clipboard::parse_clipboard_download_link),
         };
-        self.magnet_hit(window_label, session, link)
+        self.clipboard_link_hit(window_label, session, link)
     }
 
     fn magnet_hit(
@@ -470,11 +477,44 @@ impl AppState {
     ) -> Option<ClipboardMagnetHit> {
         let link = link?;
         Some(ClipboardMagnetHit {
+            kind: "magnet".into(),
             grant_id: self
                 .cloud_grants
                 .issue_magnet(window, session, link.uri.clone()),
             fingerprint: link.fingerprint.clone(),
             display_name: link.display_name.clone(),
+        })
+    }
+
+    fn clipboard_link_hit(
+        &self,
+        window: &str,
+        session: &str,
+        link: Option<mypikpak_core::clipboard::ClipboardDownloadLink>,
+    ) -> Option<ClipboardMagnetHit> {
+        use mypikpak_core::clipboard::ClipboardLinkKind;
+
+        let link = link?;
+        let kind = match link.kind {
+            ClipboardLinkKind::Magnet => "magnet",
+            ClipboardLinkKind::Ed2k => "ed2k",
+            ClipboardLinkKind::Thunder => "thunder",
+            ClipboardLinkKind::Ftp => "ftp",
+        };
+        let grant_id = match link.kind {
+            ClipboardLinkKind::Magnet => self.cloud_grants.issue_magnet(window, session, link.uri),
+            _ => self.cloud_grants.issue_link(
+                window,
+                session,
+                mypikpak_domain::cloud::CloudTaskKind::Url,
+                link.uri,
+            ),
+        };
+        Some(ClipboardMagnetHit {
+            kind: kind.into(),
+            grant_id,
+            fingerprint: link.fingerprint,
+            display_name: link.display_name,
         })
     }
 
@@ -672,7 +712,9 @@ impl AppState {
     ) -> Result<String, DomainError> {
         match self.cloud_grants.resolve(token, window, session)? {
             ResolvedCloudGrant::Torrent { display_name } => Ok(display_name),
-            ResolvedCloudGrant::Magnet { .. } => Err(DomainError::InvalidInput),
+            ResolvedCloudGrant::Magnet { .. } | ResolvedCloudGrant::Link { .. } => {
+                Err(DomainError::InvalidInput)
+            }
         }
     }
 
@@ -684,7 +726,27 @@ impl AppState {
     ) -> Result<String, DomainError> {
         match self.cloud_grants.resolve(token, window, session)? {
             ResolvedCloudGrant::Magnet { text } => Ok(text),
-            ResolvedCloudGrant::Torrent { .. } => Err(DomainError::InvalidInput),
+            ResolvedCloudGrant::Torrent { .. } | ResolvedCloudGrant::Link { .. } => {
+                Err(DomainError::InvalidInput)
+            }
+        }
+    }
+
+    pub fn resolve_cloud_link_grant(
+        &self,
+        token: &str,
+        window: &str,
+        session: &str,
+        expected_kind: mypikpak_domain::cloud::CloudTaskKind,
+    ) -> Result<String, DomainError> {
+        match self.cloud_grants.resolve(token, window, session)? {
+            ResolvedCloudGrant::Magnet { text }
+                if expected_kind == mypikpak_domain::cloud::CloudTaskKind::Magnet =>
+            {
+                Ok(text)
+            }
+            ResolvedCloudGrant::Link { kind, text } if kind == expected_kind => Ok(text),
+            _ => Err(DomainError::InvalidInput),
         }
     }
 
