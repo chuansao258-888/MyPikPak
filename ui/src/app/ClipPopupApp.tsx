@@ -30,15 +30,28 @@ export function ClipPopupApp() {
 
   useEffect(() => {
     let cancelled = false;
-    void adapter.load().then(
-      (result) => {
-        if (cancelled) return;
-        if (result) setLoaded(result);
-        else setError(true);
-      },
-      () => { if (!cancelled) setError(true); },
-    );
-    return () => { cancelled = true; };
+    const apply = () => {
+      void adapter.load().then(
+        (result) => {
+          if (cancelled) return;
+          if (result) {
+            setLoaded(result);
+            setError(false);
+          } else {
+            setError(true);
+          }
+        },
+        () => { if (!cancelled) setError(true); },
+      );
+    };
+    apply();
+    // F2: a second >5 group while this summary window is open replaces the
+    // stored payload and pings this window instead of building a duplicate.
+    const unsubscribe = adapter.subscribePayloadUpdated(apply);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [adapter]);
 
   if (error) {
@@ -47,8 +60,10 @@ export function ClipPopupApp() {
   if (!loaded) {
     return <p className="mp-clip-popup-loading">{zhCN.clipboard.popupLoading}</p>;
   }
+  const payloadKey = loaded.payload.items.map((item) => `${item.kind}:${item.grantId}`).join("|");
   return (
     <ClipPopupView
+      key={payloadKey}
       payload={loaded.payload}
       sessionId={loaded.sessionId}
       port={{ createTasks: adapter.createTasks }}

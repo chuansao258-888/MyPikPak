@@ -59,7 +59,15 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
             .emit_to("workspace", "clipboard://link-hit", &payload);
     }
 
-    fn open_popup(&self, label: String, summary: bool) {
+    fn emit_open_create(&self, hits: Vec<ClipboardMagnetHit>) {
+        let payload: Vec<ClipboardMagnetHitDto> =
+            hits.into_iter().map(ClipboardMagnetHitDto::from).collect();
+        let _ = self
+            .app
+            .emit_to("workspace", "clipboard://open-create", &payload);
+    }
+
+    fn open_popup(&self, label: String, summary: bool) -> bool {
         let stacked = self
             .app
             .webview_windows()
@@ -91,7 +99,7 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
                     "clip-popup",
                     &format!("open_failed label={label} err={error}"),
                 );
-                return;
+                return false;
             }
         };
         if let Ok(Some(monitor)) = window.primary_monitor() {
@@ -105,5 +113,27 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         }
         let _ = window.show();
         let _ = window.set_focus();
+        true
+    }
+
+    fn popup_exists(&self, label: &str) -> bool {
+        self.app.get_webview_window(label).is_some()
+    }
+
+    fn notify_payload_updated(&self, label: &str) {
+        // F2: the stored payload already changed. The window reloads it and is
+        // raised through always-on-top + show; `set_focus` is deliberately not
+        // called so the foreground app keeps focus.
+        let _ = self.app.emit_to(label, "clip-popup://payload-updated", ());
+        if let Some(window) = self.app.get_webview_window(label) {
+            let _ = window.show();
+            let _ = window.set_always_on_top(true);
+        }
+    }
+
+    fn close_popup(&self, label: &str) {
+        if let Some(window) = self.app.get_webview_window(label) {
+            let _ = window.close();
+        }
     }
 }

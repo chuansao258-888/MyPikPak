@@ -29,7 +29,11 @@ fn magnet_links(count: usize) -> String {
 struct RecordingHost {
     presence: Mutex<Option<MainPresence>>,
     hits: Mutex<Vec<ClipboardMagnetHit>>,
+    open_create: Mutex<Vec<Vec<ClipboardMagnetHit>>>,
     popups: Mutex<Vec<(String, bool)>>,
+    open_labels: Mutex<Vec<String>>,
+    updated: Mutex<Vec<String>>,
+    closed: Mutex<Vec<String>>,
 }
 
 impl RecordingHost {
@@ -51,6 +55,31 @@ impl RecordingHost {
     fn popups(&self) -> Vec<(String, bool)> {
         self.popups.lock().unwrap().clone()
     }
+
+    fn open_creates(&self) -> Vec<Vec<ClipboardMagnetHit>> {
+        self.open_create.lock().unwrap().clone()
+    }
+
+    fn open_labels(&self) -> Vec<String> {
+        self.open_labels.lock().unwrap().clone()
+    }
+
+    fn updated(&self) -> Vec<String> {
+        self.updated.lock().unwrap().clone()
+    }
+
+    fn closed(&self) -> Vec<String> {
+        self.closed.lock().unwrap().clone()
+    }
+
+    /// The user closed a popup window (the real host's Destroyed handler also
+    /// forgets the payload; `forget_clip_popup` does that half in tests).
+    fn simulate_user_close(&self, label: &str) {
+        self.open_labels
+            .lock()
+            .unwrap()
+            .retain(|open| open != label);
+    }
 }
 
 impl ClipboardPopupHost for RecordingHost {
@@ -62,8 +91,34 @@ impl ClipboardPopupHost for RecordingHost {
         self.hits.lock().unwrap().push(hit);
     }
 
-    fn open_popup(&self, label: String, summary: bool) {
-        self.popups.lock().unwrap().push((label, summary));
+    fn emit_open_create(&self, hits: Vec<ClipboardMagnetHit>) {
+        self.open_create.lock().unwrap().push(hits);
+    }
+
+    fn open_popup(&self, label: String, summary: bool) -> bool {
+        self.popups.lock().unwrap().push((label.clone(), summary));
+        self.open_labels.lock().unwrap().push(label);
+        true
+    }
+
+    fn popup_exists(&self, label: &str) -> bool {
+        self.open_labels
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|open| open == label)
+    }
+
+    fn notify_payload_updated(&self, label: &str) {
+        self.updated.lock().unwrap().push(label.to_owned());
+    }
+
+    fn close_popup(&self, label: &str) {
+        self.closed.lock().unwrap().push(label.to_owned());
+        self.open_labels
+            .lock()
+            .unwrap()
+            .retain(|open| open != label);
     }
 }
 
@@ -392,5 +447,186 @@ fn cld_pop_more_than_five_links_summary_popup() {
         let payload = state.clip_popup_payload("clip-popup-summary").unwrap();
         assert!(payload.summary);
         assert_eq!(payload.items.len(), 6);
+    });
+}
+
+/// F1: a focused main with two or more links preflights the create dialog with
+/// every grant (the summary 「在主窗口查看」 event); it never drops links after
+/// the first, and >5 groups go to the workspace instead of a summary popup.
+#[test]
+fn cld_pop_focused_main_multiple_links_reach_workspace() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (reads, state, host) = state("cld-pop-focused-multi", store, magnet_links(3));
+        host.set_presence(FOCUSED);
+        let sid = session_id(&state).await;
+
+        state.on_clipboard_update(T0_MS).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert!(
+            host.hits().is_empty(),
+            "2+ links use the prefilled create dialog, not the single prompt"
+        );
+        assert!(host.popups().is_empty());
+        let batches = host.open_creates();
+        assert_eq!(batches.len(), 1);
+        assert_eq!(
+            batches[0].len(),
+            3,
+            "every parsed link reaches the workspace"
+        );
+        for hit in &batches[0] {
+            let resolved = state
+                .resolve_cloud_link_grant(
+                    &hit.grant_id,
+                    "workspace",
+                    &sid,
+                    mypikpak_domain::cloud::CloudTaskKind::Magnet,
+                )
+                .unwrap();
+            assert!(resolved.starts_with("magnet:?"));
+        }
+
+        // >5 links under a focused main still go to the workspace, all of them.
+        state.set_clipboard_share_source(|| Some(magnet_links(6)));
+        state.on_clipboard_update(T0_MS + 1_000).await;
+        let batches = host.open_creates();
+        assert_eq!(batches.len(), 2);
+        assert_eq!(
+            batches[1].len(),
+            6,
+            "the >5 group is not reduced to a popup"
+        );
+        assert!(host.popups().is_empty());
+
+        // One link keeps the single in-page prompt.
+        state.set_clipboard_share_source(|| Some(magnet_links(1)));
+        state.on_clipboard_update(T0_MS + 2_000).await;
+        assert_eq!(host.hits().len(), 1);
+        assert_eq!(host.open_creates().len(), 2);
+    });
+}
+
+/// F2: the summary window label is fixed, so a second >5 group while it is
+/// open replaces the payload and asks that window to reload instead of trying
+/// to build a duplicate label.
+#[test]
+fn cld_pop_second_summary_reuses_window() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (_reads, state, host) = state("cld-pop-summary-reuse", store, magnet_links(6));
+        host.set_presence(HIDDEN);
+        let _sid = session_id(&state).await;
+
+        state.on_clipboard_update(T0_MS).await;
+        let popups = host.popups();
+        assert_eq!(popups.len(), 1);
+        assert_eq!(popups[0].0, "clip-popup-summary");
+        assert_eq!(
+            state
+                .clip_popup_payload("clip-popup-summary")
+                .unwrap()
+                .items
+                .len(),
+            6
+        );
+
+        state.set_clipboard_share_source(|| Some(magnet_links(7)));
+        state.on_clipboard_update(T0_MS + 1_000).await;
+        assert_eq!(
+            host.popups().len(),
+            1,
+            "the fixed label is reused, never built twice"
+        );
+        assert_eq!(host.updated(), vec!["clip-popup-summary".to_owned()]);
+        assert_eq!(host.open_labels(), vec!["clip-popup-summary".to_owned()]);
+        assert_eq!(
+            state
+                .clip_popup_payload("clip-popup-summary")
+                .unwrap()
+                .items
+                .len(),
+            7,
+            "the reused window's payload is replaced"
+        );
+    });
+}
+
+/// F3: per-link popups use increasing sequence labels; closed windows free
+/// their slot and a sixth open popup evicts the oldest, so at most five are
+/// open at once.
+#[test]
+fn cld_pop_at_most_five_popups_open() {
+    let rt = runtime();
+    rt.block_on(async {
+        let store = Arc::new(InMemoryPreferenceStore::default());
+        let (_reads, state, host) = state("cld-pop-cap", store, magnet_links(5));
+        host.set_presence(HIDDEN);
+        let _sid = session_id(&state).await;
+
+        state.on_clipboard_update(T0_MS).await;
+        let first = host.open_labels();
+        assert_eq!(first.len(), 5);
+        assert!(host.closed().is_empty());
+        let labels: Vec<&str> = first.iter().map(String::as_str).collect();
+        assert_eq!(
+            labels,
+            [
+                "clip-popup-0",
+                "clip-popup-1",
+                "clip-popup-2",
+                "clip-popup-3",
+                "clip-popup-4"
+            ]
+        );
+
+        // Three more links: the cap evicts the three oldest before opening.
+        state.set_clipboard_share_source(|| Some(magnet_links(3)));
+        state.on_clipboard_update(T0_MS + 1_000).await;
+        assert_eq!(
+            host.closed(),
+            vec![
+                "clip-popup-0".to_owned(),
+                "clip-popup-1".to_owned(),
+                "clip-popup-2".to_owned()
+            ]
+        );
+        assert_eq!(
+            host.open_labels().len(),
+            5,
+            "a sixth popup closes the oldest first"
+        );
+        assert!(state.clip_popup_payload("clip-popup-0").is_none());
+        assert!(state.clip_popup_payload("clip-popup-3").is_some());
+
+        // A user-closed popup frees its slot: the next link opens without an
+        // eviction.
+        state.forget_clip_popup("clip-popup-4");
+        host.simulate_user_close("clip-popup-4");
+        state.set_clipboard_share_source(|| Some(magnet_links(1)));
+        state.on_clipboard_update(T0_MS + 2_000).await;
+        assert_eq!(host.closed().len(), 3, "a freed slot is not evicted again");
+        let open = host.open_labels();
+        assert_eq!(open.len(), 5);
+        assert_eq!(open.last().map(String::as_str), Some("clip-popup-8"));
+        assert_eq!(
+            host.popups()
+                .iter()
+                .map(|(label, _)| label.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "clip-popup-0",
+                "clip-popup-1",
+                "clip-popup-2",
+                "clip-popup-3",
+                "clip-popup-4",
+                "clip-popup-5",
+                "clip-popup-6",
+                "clip-popup-7",
+                "clip-popup-8"
+            ]
+        );
     });
 }

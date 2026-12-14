@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -34,10 +34,24 @@ pub struct ClipPopupPayload {
 pub trait ClipboardPopupHost: Send + Sync {
     /// `None` when there is no workspace window at all (login-only start).
     fn main_presence(&self) -> Option<MainPresence>;
-    /// Focused, visible main: deliver the in-page dialog hit to the workspace.
+    /// Focused, visible main with exactly one link: deliver the in-page dialog
+    /// hit to the workspace.
     fn emit_link_hit(&self, hit: ClipboardMagnetHit);
+    /// F1 (R-CLD2): a focused main with two or more links skips the per-link
+    /// prompt and prefills its create dialog with every grant through the same
+    /// `clipboard://open-create` event the summary's 「在主窗口查看」 uses.
+    fn emit_open_create(&self, hits: Vec<ClipboardMagnetHit>);
     /// Open one independent popup for `label`; the payload is already stored.
-    fn open_popup(&self, label: String, summary: bool);
+    /// `false` when no window could be built.
+    fn open_popup(&self, label: String, summary: bool) -> bool;
+    /// True while a popup window with `label` still exists (F2: the fixed
+    /// summary label is reused instead of built twice).
+    fn popup_exists(&self, label: &str) -> bool;
+    /// The stored payload behind `label` changed: the window reloads it and
+    /// comes forward without taking focus from other apps (F2).
+    fn notify_payload_updated(&self, label: &str);
+    /// Close `label` (F3: evicting the oldest per-link popup).
+    fn close_popup(&self, label: &str);
 }
 
 /// Process-wide popup state: the single 12 h de-dupe, the label sequence, the
@@ -47,6 +61,9 @@ pub struct ClipPopupRuntime {
     dedup: Mutex<ClipboardPopupDedup>,
     seq: AtomicU64,
     payloads: Mutex<HashMap<String, ClipPopupPayload>>,
+    /// Per-link popup labels in open order (oldest first), capped at
+    /// `MAX_POPUP_LINKS`; `remove_payload` frees a closed window's slot.
+    open_links: Mutex<VecDeque<String>>,
     host: Mutex<Option<Arc<dyn ClipboardPopupHost>>>,
 }
 
@@ -80,5 +97,21 @@ impl ClipPopupRuntime {
 
     pub fn remove_payload(&self, label: &str) {
         self.payloads.lock().unwrap().remove(label);
+        self.open_links.lock().unwrap().retain(|open| open != label);
+    }
+
+    /// A per-link popup window exists now; it owns one slot of the cap.
+    pub fn mark_link_open(&self, label: &str) {
+        self.open_links.lock().unwrap().push_back(label.to_owned());
+    }
+
+    pub fn link_open_count(&self) -> usize {
+        self.open_links.lock().unwrap().len()
+    }
+
+    /// Oldest still-open per-link popup, removed from the slot list. The caller
+    /// closes its window.
+    pub fn evict_oldest_link(&self) -> Option<String> {
+        self.open_links.lock().unwrap().pop_front()
     }
 }

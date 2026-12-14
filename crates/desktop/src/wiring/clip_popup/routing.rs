@@ -4,7 +4,7 @@ use mypikpak_core::clipboard::{
 };
 use mypikpak_domain::cloud::CloudTaskKind;
 
-use super::runtime::{ClipPopupItem, ClipPopupPayload};
+use super::runtime::{ClipPopupItem, ClipPopupPayload, ClipboardPopupHost};
 use crate::{
     platform::pickers::ResolvedCloudGrant,
     wiring::{AppState, ClipboardMagnetHit},
@@ -64,11 +64,27 @@ impl AppState {
             return;
         }
         if presence.shows_in_app_dialog() {
-            let first = links.into_iter().next().expect("links is not empty");
-            if let Some(hit) =
-                self.clipboard_link_hit("workspace", &session.session_id, Some(first))
-            {
-                host.emit_link_hit(hit);
+            // F1: one link keeps the single in-page prompt; two or more (also
+            // every >5 group) prefill the create dialog with all grants
+            // through the summary 「在主窗口查看」 event instead of dropping
+            // every link but the first.
+            if links.len() == 1 {
+                let first = links.into_iter().next().expect("links is not empty");
+                if let Some(hit) =
+                    self.clipboard_link_hit("workspace", &session.session_id, Some(first))
+                {
+                    host.emit_link_hit(hit);
+                }
+            } else {
+                let hits: Vec<ClipboardMagnetHit> = links
+                    .into_iter()
+                    .filter_map(|link| {
+                        self.clipboard_link_hit("workspace", &session.session_id, Some(link))
+                    })
+                    .collect();
+                if !hits.is_empty() {
+                    host.emit_open_create(hits);
+                }
             }
             return;
         }
@@ -76,15 +92,45 @@ impl AppState {
             let label = "clip-popup-summary".to_owned();
             let payload = self.build_popup_payload(&label, &session.session_id, true, links);
             self.clip_popup.store_payload(&label, payload);
-            host.open_popup(label, true);
+            // F2: the label is fixed, so a second >5 group while the summary
+            // window is open replaces its payload and asks that window to
+            // reload; it comes forward without a focus call. Only a missing
+            // window is built.
+            if host.popup_exists(&label) {
+                host.notify_payload_updated(&label);
+            } else if !host.open_popup(label.clone(), true) {
+                self.clip_popup.remove_payload(&label);
+            }
         } else {
             for link in links {
-                let label = format!("clip-popup-{}", self.clip_popup.next_seq());
-                let payload =
-                    self.build_popup_payload(&label, &session.session_id, false, vec![link]);
-                self.clip_popup.store_payload(&label, payload);
-                host.open_popup(label, false);
+                self.open_link_popup(&*host, &session.session_id, link);
             }
+        }
+    }
+
+    /// CLD-POP-2: at most `MAX_POPUP_LINKS` per-link windows stay open. A
+    /// closed window frees its slot (`forget_clip_popup`); once the cap is
+    /// reached the oldest still-open popup is closed before a new one opens.
+    fn open_link_popup(
+        &self,
+        host: &dyn ClipboardPopupHost,
+        session: &str,
+        link: ClipboardDownloadLink,
+    ) {
+        while self.clip_popup.link_open_count() >= MAX_POPUP_LINKS {
+            let Some(oldest) = self.clip_popup.evict_oldest_link() else {
+                break;
+            };
+            host.close_popup(&oldest);
+            self.clip_popup.remove_payload(&oldest);
+        }
+        let label = format!("clip-popup-{}", self.clip_popup.next_seq());
+        let payload = self.build_popup_payload(&label, session, false, vec![link]);
+        self.clip_popup.store_payload(&label, payload);
+        if host.open_popup(label.clone(), false) {
+            self.clip_popup.mark_link_open(&label);
+        } else {
+            self.clip_popup.remove_payload(&label);
         }
     }
 
@@ -191,10 +237,7 @@ impl AppState {
     }
 
     #[doc(hidden)]
-    pub fn set_clip_popup_host(
-        &self,
-        host: std::sync::Arc<dyn super::runtime::ClipboardPopupHost>,
-    ) {
+    pub fn set_clip_popup_host(&self, host: std::sync::Arc<dyn ClipboardPopupHost>) {
         self.clip_popup.set_host(host);
     }
 }
