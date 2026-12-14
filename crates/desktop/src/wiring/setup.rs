@@ -14,7 +14,7 @@ use mypikpak_core::{
 };
 use mypikpak_domain::settings::ProxyConfig;
 use mypikpak_storage_sqlite::SqliteTransferStore;
-use tauri::{Manager, Runtime};
+use tauri::{Emitter, Manager, Runtime};
 
 #[cfg(any(debug_assertions, feature = "dev-fake"))]
 use super::development::development_state;
@@ -416,6 +416,47 @@ pub fn setup<R: Runtime>(
     // MAG-1b: a cold start through the `magnet:` protocol handler carries the
     // link in argv; the workspace picks it up once the session is ready.
     state.queue_external_magnets(std::env::args().skip(1));
+    let handle = app.handle().clone();
+    state
+        .library_sync_notifier
+        .bind(move |finished, requested| {
+            let (outcome, discovered, added, rows_written) = match finished.outcome {
+                Ok(stats) => ("ok", stats.discovered, stats.added, stats.rows_written),
+                Err(()) => ("failed", 0, 0, 0),
+            };
+            if requested.is_empty() {
+                if rows_written > 0 {
+                    let _ = handle.emit_to(
+                        "workspace",
+                        "library://changed",
+                        crate::ipc::dto::library::LibraryChangedDto {
+                            session_id: None,
+                            outcome: outcome.into(),
+                            discovered,
+                            added,
+                            rows_written,
+                        },
+                    );
+                }
+            } else {
+                for session_id in requested {
+                    let _ = handle.emit_to(
+                        "workspace",
+                        "library://changed",
+                        crate::ipc::dto::library::LibraryChangedDto {
+                            session_id: Some(session_id.clone()),
+                            outcome: outcome.into(),
+                            discovered,
+                            added,
+                            rows_written,
+                        },
+                    );
+                    if outcome == "ok" && discovered > 0 {
+                        handle.state::<AppState>().import_nfos(session_id);
+                    }
+                }
+            }
+        });
     app.manage(state);
     // Config windows are `create: false`: build them once AppState is managed
     // (no command races setup) and before the commit listener below runs, so a

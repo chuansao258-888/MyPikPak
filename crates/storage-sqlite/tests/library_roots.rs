@@ -81,6 +81,16 @@ fn lib_b01_parent_import_merges_children() {
 }
 
 #[test]
+fn lib_b27_merge_count_single_query() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = index(&dir, search::A);
+    LibraryStore::import_roots(&*store, search::A, &["child".into()], 10).unwrap();
+    let count =
+        LibraryStore::merge_count(&*store, search::A, &["root".into(), "root".into()]).unwrap();
+    assert_eq!(count, 1);
+}
+
+#[test]
 fn lib_b01_remove_root_keeps_cloud() {
     let dir = tempfile::tempdir().unwrap();
     let store = index(&dir, search::A);

@@ -28,6 +28,10 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 json!({"expectedSessionId":"stale","folderIds":["folder"],"contentKind":"jav"}),
             ),
             (
+                "library_roots_merge_count",
+                json!({"expectedSessionId":"stale","folderIds":["folder"]}),
+            ),
+            (
                 "library_root_remove",
                 json!({"expectedSessionId":"stale","rootId":"folder"}),
             ),

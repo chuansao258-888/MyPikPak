@@ -87,18 +87,22 @@ export interface LibraryScrapePort {
 export interface LibraryPort extends LibraryScrapePort {
   rootsList(input: { expectedSessionId: string }): Promise<LibraryRoot[]>;
   rootsImport(input: { expectedSessionId: string; folderIds: string[]; contentKind: "jav" }): Promise<{ added: number; merged: number; alreadyIn: number }>;
+  rootsMergeCount(input: { expectedSessionId: string; folderIds: string[] }): Promise<number>;
   rootRemove(input: { expectedSessionId: string; rootId: string }): Promise<void>;
   rootsContains(input: { expectedSessionId: string; entryIds: string[] }): Promise<string[]>;
   worksPage(input: { expectedSessionId: string; filter: LibraryFacetFilter; sort: LibrarySort; cursor?: string | null; limit: number }): Promise<LibraryWorkPage>;
   facets(input: { expectedSessionId: string; filter: LibraryFacetFilter; kind: string; query?: string; limit: number }): Promise<LibraryFacetValue[]>;
-  entitiesPage(input: { expectedSessionId: string; kind: LibraryEntityKind; sort: LibraryEntitySort; cursor?: string | null; limit?: number }): Promise<LibraryEntityPage>;
+  entitiesPage(input: { expectedSessionId: string; kind: LibraryEntityKind; sort: LibraryEntitySort; cursor?: string | null; query?: string | null; limit?: number }): Promise<LibraryEntityPage>;
   workDetail(input: { expectedSessionId: string; folderId: string }): Promise<LibraryWorkDetail>;
   tagsEdit(input: { expectedSessionId: string; requestId: string; folderIds: string[]; add: string[]; remove: number[] }): Promise<LibraryTagsEditResult>;
   tagRename(input: { expectedSessionId: string; entityId: number; name: string; confirmMerge: boolean }): Promise<LibraryTagRenameResult>;
   tagDelete(input: { expectedSessionId: string; entityId: number }): Promise<LibraryTagDeleteResult>;
-  syncNow(input: { expectedSessionId: string }): Promise<[number, number]>;
+  syncNow(input: { expectedSessionId: string }): Promise<void>;
+  onLibraryChanged(handler: (event: LibraryChanged) => void): Promise<() => void>;
   setManualCode(input: { expectedSessionId: string; folderId: string; code: string | null }): Promise<void>;
 }
+
+export interface LibraryChanged { sessionId: string | null; outcome: "ok" | "failed"; discovered: number; added: number; rowsWritten: number }
 
 export function foldLibraryName(value: string): string {
   return value.normalize("NFKC").toLocaleLowerCase().replace(/\s+/g, "");

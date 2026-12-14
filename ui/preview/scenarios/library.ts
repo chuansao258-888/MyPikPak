@@ -105,6 +105,10 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       states.delete(account);
       return { added, merged, alreadyIn };
     },
+    async rootsMergeCount({ expectedSessionId, folderIds }) {
+      const current = roots.get(key(expectedSessionId)) ?? [];
+      return folderIds.filter((id) => current.some((root) => root.rootId !== id && id === "lib-root-a")).length;
+    },
     async rootRemove({ expectedSessionId, rootId }) {
       const account = key(expectedSessionId); roots.set(account, (roots.get(account) ?? []).filter((root) => root.rootId !== rootId));
       works.set(account, (works.get(account) ?? []).filter((work) => work.rootId !== rootId));
@@ -172,7 +176,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
         .slice(0, limit);
     },
-    async entitiesPage({ expectedSessionId, kind, sort, limit }) {
+    async entitiesPage({ expectedSessionId, kind, sort, query, limit }) {
       let values: LibraryEntity[] = [];
       if (kind === "actor") {
         values = ACTORS.map((name, index) => ({
@@ -201,7 +205,8 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
           avatarEntryId: null, recentFolderIds: [],
         }));
       }
-      values = values.filter((value) => value.count > 0);
+      const foldedQuery = foldLibraryName(query ?? "");
+      values = values.filter((value) => value.count > 0 && (!foldedQuery || foldLibraryName(value.name).includes(foldedQuery)));
       values.sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : b.count - a.count || a.name.localeCompare(b.name));
       const page = values.slice(0, limit);
       return { items: page, nextCursor: page.length < values.length ? page.at(-1)?.entityId.toString() ?? null : null, total: values.length };
@@ -290,7 +295,8 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       data.tags.delete(entityId);
       return { affectedWorks: affected, opIds: ["preview-nfo"] };
     },
-    async syncNow({ expectedSessionId }) { return [(works.get(key(expectedSessionId)) ?? []).length, 0]; },
+    async syncNow() {},
+    async onLibraryChanged() { return () => undefined; },
     async setManualCode({ expectedSessionId, folderId, code }) { const work = (works.get(key(expectedSessionId)) ?? []).find((item) => item.folderId === folderId); if (work) {
       work.manualCode = code;
       if (work.state === "noCode" && code) work.state = "unscraped";

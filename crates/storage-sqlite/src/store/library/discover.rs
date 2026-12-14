@@ -59,7 +59,11 @@ const MAX_CHAIN_ROUNDS: usize = 10;
 const ACTIVE_GENERATION_SQL: &str =
     "SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'";
 
-const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT t.id,t.parent_id,f.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=?1 AND cv.generation=?3 AND cv.parent_id=t.id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=?1 AND v.generation=?3 AND v.parent_id=t.id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM tree t CROSS JOIN search_index_entries f ON f.account_scope=?1 AND f.generation=?3 AND f.entry_id=t.id";
+const ROOT_TREE_SQL: &str = "WITH RECURSIVE tree(id,parent_id,depth) AS (SELECT ?2,NULL,0 UNION ALL SELECT e.entry_id,e.parent_id,t.depth+1 FROM tree t CROSS JOIN search_index_entries e ON e.parent_id=t.id WHERE e.account_scope=?1 AND e.generation=?3 AND e.entry_kind='folder' AND t.depth<?4) SELECT id,parent_id,depth FROM tree";
+
+const ROOT_FOLDER_NAMES_SQL: &str = "SELECT entry_id,display_name FROM search_index_entries WHERE account_scope=?1 AND generation=?2 AND entry_kind='folder' AND entry_id IN (__IDS__)";
+const ROOT_VIDEO_CHILDREN_SQL: &str = "SELECT parent_id,display_name,COALESCE(size_bytes,0),entry_id FROM search_index_entries INDEXED BY idx_search_entries_preview WHERE account_scope=?1 AND generation=?2 AND entry_kind='file' AND category IN ('image','video') AND category='video' AND parent_id IN (__IDS__) ORDER BY parent_id";
+const ROOT_COVERED_PARENTS_SQL: &str = "SELECT parent_id FROM search_folder_coverage WHERE account_scope=?1 AND generation=?2 AND complete=1 AND parent_id IN (__IDS__)";
 
 const FOLDER_ROWS_SQL: &str = "SELECT e.entry_id,e.parent_id,e.display_name,EXISTS(SELECT 1 FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video'),EXISTS(SELECT 1 FROM search_folder_coverage cv WHERE cv.account_scope=e.account_scope AND cv.generation=e.generation AND cv.parent_id=e.entry_id AND cv.complete=1),(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e WHERE e.account_scope=?1 AND e.generation=?2 AND e.entry_kind='folder' AND e.entry_id IN (__IDS__)";
 
@@ -146,11 +150,90 @@ fn scan_root_subtree(
     ];
     let rows = stmt
         .query_map(params_from_iter(values.iter()), |row| {
-            Ok((row.get::<_, String>(0)?, folder_row(row)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
         })
         .map_err(|_| DomainError::StorageFailed)?;
-    for row in rows {
-        let (entry_id, mut folder) = row.map_err(|_| DomainError::StorageFailed)?;
+    let tree = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| DomainError::StorageFailed)?;
+    drop(stmt);
+    let ids = tree.iter().map(|row| row.0.clone()).collect::<Vec<_>>();
+    let mut names = HashMap::new();
+    let mut video_by_parent: HashMap<String, (i64, String, String)> = HashMap::new();
+    let mut covered = HashSet::new();
+    for chunk in ids.chunks(BATCH) {
+        if chunk.is_empty() {
+            continue;
+        }
+        let marks = placeholders(chunk.len());
+        let params = batch_params(account, generation, chunk);
+        let name_sql = ROOT_FOLDER_NAMES_SQL.replace("__IDS__", &marks);
+        let mut stmt = conn
+            .prepare(&name_sql)
+            .map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(params.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            let (id, name) = row.map_err(|_| DomainError::StorageFailed)?;
+            names.insert(id, name);
+        }
+        let video_sql = ROOT_VIDEO_CHILDREN_SQL.replace("__IDS__", &marks);
+        let mut stmt = conn
+            .prepare(&video_sql)
+            .map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(params.iter()), |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            let (parent, name, size, entry_id) = row.map_err(|_| DomainError::StorageFailed)?;
+            let candidate = (size, name, entry_id);
+            let replace = video_by_parent.get(&parent).is_none_or(|current| {
+                candidate.0 > current.0 || (candidate.0 == current.0 && candidate.2 < current.2)
+            });
+            if replace {
+                video_by_parent.insert(parent, candidate);
+            }
+        }
+        let coverage_sql = ROOT_COVERED_PARENTS_SQL.replace("__IDS__", &marks);
+        let mut stmt = conn
+            .prepare(&coverage_sql)
+            .map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(params.iter()), |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            covered.insert(row.map_err(|_| DomainError::StorageFailed)?);
+        }
+    }
+    for (entry_id, parent_id, _) in tree {
+        let Some(display_name) = names.remove(&entry_id) else {
+            continue;
+        };
+        let top_video_name = video_by_parent.remove(&entry_id).map(|(_, name, _)| name);
+        let mut folder = ObservedFolder {
+            parent_id,
+            display_name,
+            has_direct_video: top_video_name.is_some(),
+            top_video_name,
+            coverage_complete: covered.contains(&entry_id),
+            ..ObservedFolder::default()
+        };
         folder.root_id = Some(root.to_owned());
         folder.root_resolved = true;
         folder.in_scope = true;
@@ -661,13 +744,15 @@ fn now_ms() -> i64 {
 
 #[cfg(test)]
 mod plan_tests {
-    use super::ROOT_TREE_SQL;
+    use super::{
+        ROOT_COVERED_PARENTS_SQL, ROOT_FOLDER_NAMES_SQL, ROOT_TREE_SQL, ROOT_VIDEO_CHILDREN_SQL,
+    };
     use crate::{migrations, store::library::roots::MERGE_CHILDREN_SQL};
     use rusqlite::{Connection, params};
 
     fn plan(conn: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> String {
         conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error}: {sql}"))
             .query_map(args, |row| row.get::<_, String>(3))
             .unwrap()
             .collect::<Result<Vec<_>, _>>()
@@ -710,11 +795,28 @@ mod plan_tests {
         let walk = "SEARCH e USING INDEX idx_search_entries_parent (account_scope=? AND generation=? AND parent_id=?)";
         let tree = plan(&conn, ROOT_TREE_SQL, &[&"a", &"root", &1_i64, &9_i64]);
         assert!(tree.contains(walk), "{tree}");
-        assert!(tree.contains("SEARCH f USING INDEX sqlite_autoindex_search_index_entries_1 (account_scope=? AND generation=? AND entry_id=?)"), "{tree}");
-        assert!(
-            !tree.contains("SCAN e") && !tree.contains("SCAN f"),
-            "{tree}"
-        );
+        assert!(!tree.contains("SCAN e"), "{tree}");
+        for (sql, args, required) in [
+            (
+                ROOT_FOLDER_NAMES_SQL.replace("__IDS__", "?"),
+                vec![&"a" as &dyn rusqlite::ToSql, &1_i64, &"root"],
+                "sqlite_autoindex_search_index_entries_1",
+            ),
+            (
+                ROOT_VIDEO_CHILDREN_SQL.replace("__IDS__", "?"),
+                vec![&"a" as &dyn rusqlite::ToSql, &1_i64, &"root"],
+                "idx_search_entries_preview",
+            ),
+            (
+                ROOT_COVERED_PARENTS_SQL.replace("__IDS__", "?"),
+                vec![&"a" as &dyn rusqlite::ToSql, &1_i64, &"root"],
+                "search_folder_coverage",
+            ),
+        ] {
+            let access = plan(&conn, &sql, &args);
+            assert!(access.contains(required), "{access}");
+            assert!(!access.contains("SCAN search_index_entries"), "{access}");
+        }
         let merge = plan(&conn, MERGE_CHILDREN_SQL, &[&"a", &"root", &1_i64]);
         assert!(merge.contains(walk), "{merge}");
         assert!(!merge.contains("SCAN e"), "{merge}");

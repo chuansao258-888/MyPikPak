@@ -49,6 +49,7 @@ export const commands = {
 	collectionWorkCoverImage: (input: CollectionWorkCoverImageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<MediaHandleUrlDto_Serialize>("collection_work_cover_image", { input }, options),
 	libraryRootsList: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryRootDto[]>("library_roots_list", { input }, options),
 	libraryRootsImport: (input: LibraryRootsImportInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryRootsImportDto>("library_roots_import", { input }, options),
+	libraryRootsMergeCount: (input: LibraryRootsMergeCountInput, options?: InvokeOptions) => __TAURI_INVOKE<number>("library_roots_merge_count", { input }, options),
 	libraryRootRemove: (input: LibraryRootRemoveInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_root_remove", { input }, options),
 	libraryRootsContains: (input: LibraryRootsContainsInput, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("library_roots_contains", { input }, options),
 	libraryWorksPage: (input: LibraryWorksPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorksPageDto_Serialize>("library_works_page", { input }, options),
@@ -58,7 +59,7 @@ export const commands = {
 	libraryTagsEdit: (input: LibraryTagsEditInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagsEditDto>("library_tags_edit", { input }, options),
 	libraryTagRename: (input: LibraryTagRenameInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagRenameDto_Serialize>("library_tag_rename", { input }, options),
 	libraryTagDelete: (input: LibraryTagDeleteInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagDeleteDto>("library_tag_delete", { input }, options),
-	librarySyncNow: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<[number, number]>("library_sync_now", { input }, options),
+	librarySyncNow: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_sync_now", { input }, options),
 	libraryWriteDiscard: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_discard", { input }, options),
 	libraryWriteRetry: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_retry", { input }, options),
 	libraryWriteOpsList: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWriteOpDto_Serialize[]>("library_write_ops_list", { input }, options),
@@ -1731,6 +1732,24 @@ export type LibraryCandidateDto = {
 	fields: string[],
 };
 
+export type LibraryChangedDto = LibraryChangedDto_Serialize | LibraryChangedDto_Deserialize;
+
+export type LibraryChangedDto_Deserialize = {
+	sessionId?: string | null,
+	outcome: string,
+	discovered: number,
+	added: number,
+	rowsWritten: number,
+};
+
+export type LibraryChangedDto_Serialize = {
+	sessionId: string | null,
+	outcome: string,
+	discovered: number,
+	added: number,
+	rowsWritten: number,
+};
+
 export type LibraryCommitDto = {
 	opIds: string[],
 };
@@ -1756,6 +1775,7 @@ export type LibraryEntitiesPageInput_Deserialize = {
 	kind: string,
 	sort: string,
 	cursor?: string | null,
+	query?: string | null,
 	limit?: number | null,
 };
 
@@ -1764,6 +1784,7 @@ export type LibraryEntitiesPageInput_Serialize = {
 	kind: string,
 	sort: string,
 	cursor: string | null,
+	query: string | null,
 	limit: number | null,
 };
 
@@ -1889,6 +1910,11 @@ export type LibraryRootsImportInput = {
 	expectedSessionId: string,
 	folderIds: string[],
 	contentKind: string,
+};
+
+export type LibraryRootsMergeCountInput = {
+	expectedSessionId: string,
+	folderIds: string[],
 };
 
 export type LibraryScrapeCancelInput = {

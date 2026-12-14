@@ -6,7 +6,72 @@ mod session_common;
 use library_support::*;
 use mypikpak_core::library::LibraryStore;
 use mypikpak_domain::library::*;
+use std::collections::BTreeSet;
+use std::sync::{Arc, mpsc};
 use std::time::Instant;
+
+#[tokio::test]
+async fn lib_b25_import_returns_before_sync() {
+    let h = Harness::new().await;
+    h.sql("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes) VALUES ('a',1,'root',NULL,'Root','root','folder','folder',NULL),('a',1,'new-work','root','ABP-123','abp-123','folder','folder',NULL),('a',1,'new-video','new-work','ABP-123.mp4','abp-123.mp4','file','video',100); INSERT INTO search_folder_coverage(account_scope,generation,parent_id,complete) VALUES ('a',1,'root',1),('a',1,'new-work',1);");
+    h.service
+        .import_roots(&h.sid, &["root".into()], 10)
+        .unwrap();
+    let count: i64 = rusqlite::Connection::open(h.path())
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM library_works WHERE account_scope='a' AND folder_id='new-work'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        count, 0,
+        "import_roots must leave discovery to the queue worker"
+    );
+}
+
+#[tokio::test]
+async fn lib_b25_request_sync_checks_session() {
+    let h = Harness::new().await;
+    assert_eq!(
+        h.service.request_sync("stale"),
+        Err(mypikpak_domain::error::DomainError::SessionChanged)
+    );
+    let (tx, rx) = mpsc::sync_channel(1);
+    let queue = mypikpak_core::library::LibrarySyncQueue::new(
+        h.store.clone(),
+        Arc::new(SyncResultCapture(tx)),
+    );
+    h.service.attach_sync_queue(queue);
+    h.service.request_sync(&h.sid).unwrap();
+    assert!(!rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
+}
+
+struct SyncResultCapture(mpsc::SyncSender<bool>);
+impl mypikpak_core::library::SyncNotifier for SyncResultCapture {
+    fn finished(
+        &self,
+        _: &str,
+        _: &BTreeSet<String>,
+        outcome: &Result<mypikpak_core::library::SyncStats, mypikpak_domain::error::DomainError>,
+    ) {
+        let _ = self.0.send(outcome.is_err());
+    }
+}
+
+#[tokio::test]
+async fn lib_b25_failed_sync_notifies_failed() {
+    let h = Harness::new().await;
+    h.sql("DROP TABLE search_index_generations;");
+    let (tx, rx) = mpsc::sync_channel(1);
+    let queue = mypikpak_core::library::LibrarySyncQueue::new(
+        h.store.clone(),
+        Arc::new(SyncResultCapture(tx)),
+    );
+    queue.enqueue_full("a", &BTreeSet::from([h.sid.clone()]));
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
+}
 
 fn tag_id(h: &Harness, name: &str) -> i64 {
     rusqlite::Connection::open(h.path())
@@ -63,7 +128,7 @@ async fn lib_b06_zero_count_entities_hidden() {
     );
     let page = h
         .service
-        .entities_page(&h.sid, "actor", "count", None, 50)
+        .entities_page(&h.sid, "actor", "count", None, None, 50)
         .unwrap();
     assert_eq!(page.total, 1);
     assert_eq!(page.items.len(), 1);
@@ -276,10 +341,34 @@ async fn lib_b15_actor_grid_under_200ms_5k() {
     let started = Instant::now();
     let page = h
         .store
-        .entities_page("a", "actor", EntitySort::Count, None, 5000)
+        .entities_page("a", "actor", EntitySort::Count, None, None, 5000)
         .unwrap();
     let elapsed = started.elapsed();
     assert_eq!(page.total, 5000);
     assert_eq!(page.items.len(), 5000);
     assert!(elapsed.as_millis() <= 200, "actor grid took {elapsed:?}");
+}
+
+#[tokio::test]
+async fn lib_b26_entity_search_queries_by_folded_name() {
+    let h = Harness::new().await;
+    h.sql("INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name) VALUES (1,'a','actor','Ａlice Smith','alicesmith'),(2,'a','actor','Bob','bob'); INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES ('a','w',1,'actor',0),('a','w',2,'actor',1);");
+    let page = h
+        .service
+        .entities_page(&h.sid, "actor", "name", None, Some(" Alice "), 20)
+        .unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.items[0].name, "Ａlice Smith");
+}
+
+#[tokio::test]
+async fn lib_b26_entities_query_plan() {
+    let h = Harness::new().await;
+    h.sql("INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name) VALUES (1,'a','actor','Alice','alice'); INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES ('a','w',1,'actor',0);");
+    let conn = rusqlite::Connection::open(h.path()).unwrap();
+    let lines = conn.prepare("EXPLAIN QUERY PLAN SELECT e.entity_id FROM library_entities AS e CROSS JOIN library_work_entities AS we INDEXED BY idx_library_we_kind WHERE e.account_scope=?1 AND e.kind=?2 AND we.account_scope=e.account_scope AND we.entity_id=e.entity_id AND we.kind=e.kind AND e.folded_name LIKE ?3 ESCAPE '\\'")
+        .unwrap().query_map(["a", "actor", "%alice%"], |row| row.get::<_, String>(3)).unwrap()
+        .collect::<Result<Vec<_>, _>>().unwrap().join("\n");
+    assert!(lines.contains("library_entities"), "{lines}");
+    assert!(lines.contains("idx_library_we_kind"), "{lines}");
 }

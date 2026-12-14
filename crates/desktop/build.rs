@@ -34,6 +34,7 @@ fn main() {
             "collection_work_cover_image",
             "library_roots_list",
             "library_roots_import",
+            "library_roots_merge_count",
             "library_root_remove",
             "library_roots_contains",
             "library_works_page",

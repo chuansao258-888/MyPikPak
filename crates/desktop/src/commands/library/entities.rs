@@ -36,6 +36,7 @@ pub async fn library_entities_page<R: Runtime>(
             &input.kind,
             &input.sort,
             input.cursor.as_deref(),
+            input.query.as_deref(),
             input.limit.unwrap_or(200),
         )
         .map(Into::into)

@@ -1,4 +1,5 @@
 use super::{SqliteTransferStore, works::parse_state};
+use mypikpak_core::library::fold_facet_query;
 use mypikpak_domain::{
     error::DomainError,
     library::{EntityKind, EntityPage, EntityPageItem, EntityRef, EntitySort, WorkDetail},
@@ -13,13 +14,15 @@ WHERE e.account_scope=?1 AND e.kind=?2
 GROUP BY e.entity_id
 HAVING count(we.folder_id)>0
 __CURSOR__
+AND (? IS NULL OR e.folded_name LIKE ? ESCAPE '\\')
 ORDER BY __ORDER__
 LIMIT ?";
 
 const COUNT_SQL: &str = "SELECT count(*) FROM (
-SELECT entity_id FROM library_work_entities INDEXED BY idx_library_we_kind
-WHERE account_scope=?1 AND kind=?2
-GROUP BY entity_id)";
+SELECT we.entity_id FROM library_work_entities AS we INDEXED BY idx_library_we_kind
+JOIN library_entities AS e ON e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind=we.kind
+WHERE we.account_scope=?1 AND we.kind=?2 AND (?3 IS NULL OR e.folded_name LIKE ?4 ESCAPE '\\')
+GROUP BY we.entity_id)";
 
 const RECENT_SQL: &str = "SELECT entity_id,folder_id FROM (
 SELECT we.entity_id AS entity_id,w.folder_id AS folder_id,
@@ -101,6 +104,7 @@ pub(super) fn entities_page(
     kind: &str,
     sort: EntitySort,
     after: Option<&str>,
+    query: Option<&str>,
     limit: u32,
 ) -> Result<EntityPage, DomainError> {
     let Some(kind_value) = parse_kind(kind) else {
@@ -109,6 +113,15 @@ pub(super) fn entities_page(
     let account = account.to_owned();
     let kind = kind.to_owned();
     let cursor = cursor_parts(after);
+    let query = query
+        .map(|value| fold_facet_query(value.trim()))
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        });
     store.call_search_read(move |conn| {
         let (cursor_sql, order) = match sort {
             EntitySort::Count => (
@@ -141,6 +154,9 @@ pub(super) fn entities_page(
             values.push(Value::Text(value.clone()));
             values.push(Value::Integer(*entity_id));
         }
+        let pattern = query.map(|value| Value::Text(format!("%{value}%"))).unwrap_or(Value::Null);
+        values.push(pattern.clone());
+        values.push(pattern.clone());
         values.push(Value::Integer(i64::from(limit) + 1));
         let mut stmt = conn
             .prepare(&sql)
@@ -193,7 +209,7 @@ pub(super) fn entities_page(
             })
             .collect();
         let total: i64 = conn
-            .query_row(COUNT_SQL, params![account, kind], |row| row.get(0))
+            .query_row(COUNT_SQL, params![account, kind, pattern, pattern], |row| row.get(0))
             .map_err(|_| DomainError::StorageFailed)?;
         Ok(EntityPage {
             items,
