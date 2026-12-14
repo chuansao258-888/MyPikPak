@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from "react";
-import type { LibraryChanged } from "../../domain/library";
+import type { LibraryChanged, LibraryImportSnapshot, LibraryImportState } from "../../domain/library";
 
-export type LibraryImportState = "idle" | "indexing" | "failed";
-interface Snapshot { state: LibraryImportState; revision: number; event: LibraryChanged | null; imported: boolean }
-const snapshots = new Map<string, Snapshot>();
+const snapshots = new Map<string, LibraryImportSnapshot>();
 const listeners = new Map<string, Set<() => void>>();
-const idle: Snapshot = { state: "idle", revision: 0, event: null, imported: false };
+const idle: LibraryImportSnapshot = { state: "idle", revision: 0, event: null, imported: false };
 
 function notify(sessionId: string, state: LibraryImportState, event: LibraryChanged | null, imported = false) {
   const previous = snapshots.get(sessionId) ?? idle;

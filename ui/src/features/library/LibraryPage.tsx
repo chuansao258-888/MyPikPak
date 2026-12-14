@@ -14,6 +14,8 @@ import type {
   LibraryEntitySort,
   LibraryFacetFilter,
   LibraryFacetValue,
+  LibraryImportSnapshot,
+  LibraryImportState,
   LibraryPort,
   LibraryRoot,
   LibraryWorkDetail,
@@ -27,9 +29,7 @@ import { useFacets } from "./hooks/useFacets";
 import { useEntities } from "./hooks/useEntities";
 import { applyPosterSelection, hasActiveLibraryFilter } from "./domain/facetQuery";
 import { buildCardDetails } from "./domain/cardDetails";
-import { setLibraryImportState } from "../../app/WorkspacePages/libraryImportStatus";
-import { libraryImportTotals } from "../../app/WorkspacePages/libraryImport";
-import { useLibraryImport } from "./hooks/useLibraryImport";
+import { libraryImportTotals } from "./state/importTotals";
 import { useLibraryRoots } from "./hooks/useLibraryRoots";
 import { useLibraryChanged } from "./hooks/useLibraryChanged";
 import { useWorkRoute } from "./hooks/useWorkRoute";
@@ -58,6 +58,9 @@ interface Props {
   resolveFolder?: (id: string) => Promise<{ name: string; path: string }>;
   collectionsContent: (active: boolean) => ReactNode;
   onPublishFeedback: (message: string, icon?: "check" | "alert") => void;
+  importFolders: (folderIds: string[]) => Promise<void>;
+  importStatus: LibraryImportSnapshot;
+  onImportStateChange: (state: LibraryImportState) => void;
 }
 
 const EMPTY_FILTER: LibraryFacetFilter = {
@@ -107,6 +110,9 @@ function LibrarySession({
   resolveFolder,
   collectionsContent,
   onPublishFeedback,
+  importFolders,
+  importStatus: importSnapshot,
+  onImportStateChange,
 }: Props) {
   const prefs = useLibraryPrefs(accountKey);
   const [filter, setFilter] = useState(EMPTY_FILTER);
@@ -145,7 +151,6 @@ function LibrarySession({
     scrapeOpen: job.open, cancelScrape: job.cancelPreview,
   });
   const { selectedWork, entity, setEntity, openWork, exitEntity, goBack, openEntity, openEntityRef, openTag, openFilteredWorks, changeSegment } = route;
-  const runImport = useLibraryImport(libraryPort, sessionId, onPublishFeedback);
   const [context, setContext] = useState<{ anchor: HTMLElement; left: number; top: number } | null>(null);
   const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
 
@@ -201,7 +206,7 @@ function LibrarySession({
       ).catch(() => undefined);
     }
   }, [actors.reload, job.refreshOps, libraryPort, model.reload, onPublishFeedback, prefs.sort, reloadFacets, reloadRoots, series.reload, sessionId, studios.reload, tags.reload]);
-  const importStatus = useLibraryChanged(sessionId, onLibraryChanged);
+  const importStatus = useLibraryChanged(importSnapshot, onLibraryChanged);
 
   useEffect(() => {
     let live = true;
@@ -321,7 +326,7 @@ function LibrarySession({
   const importRoots = async (ids: string[]) => {
     setPageError("");
     setDialogOpen(false);
-    await runImport(ids);
+    await importFolders(ids);
   };
 
   const removeRoot = async (root: LibraryRoot) => {
@@ -576,8 +581,8 @@ function LibrarySession({
         aria-hidden={prefs.segment === "collections" || undefined}
       >
         <LibraryImportStatus state={importStatus.state} onRetry={() => {
-          setLibraryImportState(sessionId, "indexing");
-          void libraryPort.syncNow({ expectedSessionId: sessionId }).catch(() => setLibraryImportState(sessionId, "failed"));
+          onImportStateChange("indexing");
+          void libraryPort.syncNow({ expectedSessionId: sessionId }).catch(() => onImportStateChange("failed"));
         }} />
         {empty ?? (selectedWork
           ? (openedWork && openedFolder

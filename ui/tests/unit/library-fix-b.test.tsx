@@ -2,7 +2,8 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryEntity, LibraryPort, LibraryWork } from "../../src/domain/library";
-import { importFoldersToLibrary, libraryImportTotals } from "../../src/app/WorkspacePages/libraryImport";
+import { importFoldersToLibrary } from "../../src/app/WorkspacePages/libraryImport";
+import { libraryImportTotals } from "../../src/features/library/state/importTotals";
 import { getLibraryImportSnapshot, publishLibraryChanged, setLibraryImportState, useLibraryImportStatus } from "../../src/app/WorkspacePages/libraryImportStatus";
 import { useLibraryWorks } from "../../src/features/library/hooks/useLibraryWorks";
 import { useEntities } from "../../src/features/library/hooks/useEntities";
