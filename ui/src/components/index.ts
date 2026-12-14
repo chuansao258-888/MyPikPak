@@ -79,5 +79,6 @@ export {
   type DismissRef,
 } from "./useDismissOnOutsideClick";
 export { Toolbar, type ToolbarProps } from "./Toolbar";
+export { useCompactViewport } from "./useCompactViewport";
 export { TrashHeaderTools, type TrashHeaderToolsProps } from "./TrashHeaderTools";
 export { WallpaperTile, type WallpaperTileProps } from "./WallpaperTile";

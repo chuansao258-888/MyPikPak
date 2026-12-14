@@ -18,8 +18,6 @@
 .mp-library-state-chips { overflow-x: auto; scrollbar-width: none; }
 .mp-library-state-chips.mp-filter-chips { margin: 0; }
 .mp-library-facet-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.mp-library-sort-pill { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--surface-border-color); border-radius: var(--radius-control); color: var(--color-ink-primary); background: var(--surface-card-bg); cursor: pointer; white-space: nowrap; }
-.mp-library-sort-pill:hover { background: var(--surface-secondary-btn-bg); }
 .mp-library-state-chips .mp-filter-chip { white-space: nowrap; }
 .mp-library-root-menu { min-width: 220px; padding: 6px; }
 .mp-library-root-menu button { width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-control); color: var(--color-ink-primary); background: transparent; text-align: start; cursor: pointer; }

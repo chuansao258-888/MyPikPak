@@ -16,7 +16,7 @@ export function filterLibraryWorks(works: LibraryWork[], filter: LibraryFacetFil
     return works;
   }
   if (filter.state === "unscraped") {
-    return works.filter((work) => work.state === "unscraped" || work.state === "noCode");
+    return works.filter((work) => work.state === "unscraped");
   }
   return works.filter((work) => work.state === filter.state);
 }

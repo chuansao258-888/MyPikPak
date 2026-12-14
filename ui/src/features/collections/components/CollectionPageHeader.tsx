@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { BackButton, Checkbox, HeaderActionButton, Icon, IconButton, Input, SortMenu, ViewToggle, type CollectionViewMode } from "../../../components";
+import type { ReactNode } from "react";
+import { BackButton, Checkbox, HeaderActionButton, Icon, IconButton, Input, SortMenu, ViewToggle, useCompactViewport, type CollectionViewMode } from "../../../components";
 import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionSortDirection, CollectionSortField } from "../collectionItems";
 import { ChildCollectionStrip } from "./ChildCollectionStrip";
@@ -27,20 +27,6 @@ interface Props {
   /** CONS-R9: title-row refresh; rendered as the shared 28 px IconButton like FilesPage. */
   onRefresh?: () => void;
   refreshLabel?: string;
-}
-
-/** CONS-R9: sort collapses to the shared 32 px icon below 1120 px. */
-function useCompactViewport() {
-  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.innerWidth <= 1120);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(max-width: 1120px)");
-    const update = () => setCompact(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return compact;
 }
 
 export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {

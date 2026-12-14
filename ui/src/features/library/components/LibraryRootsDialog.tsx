@@ -37,69 +37,39 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
       setMergeCount(0);
       return;
     }
-    const scan = async () => {
-      const pending = [...selectedIds];
-      const descendants = new Set<string>();
-      while (pending.length > 0 && descendants.size < 20_000) {
-        const parentId = pending.shift()!;
-        let cursor: string | null = null;
-        do {
-          const page = await listDirectory({
-            parentId,
-            cursor,
-            expectedSessionId: sessionId,
-            localOnly: true,
-            filterCategory: "folder",
-            foldersFirst: true,
-            sortField: "name",
-            sortDirection: "asc",
-          });
-          for (const folder of page.items) {
-            descendants.add(folder.id);
-            pending.push(folder.id);
-          }
-          cursor = page.nextCursor;
-        } while (cursor && active);
-      }
-      const descendantIds = [...descendants];
-      const existing: string[] = [];
-      for (let offset = 0; offset < descendantIds.length; offset += 500) {
-        const chunk = descendantIds.slice(offset, offset + 500);
-        const found = await libraryPort.rootsContains({ expectedSessionId: sessionId, entryIds: chunk });
-        existing.push(...found);
-      }
-      if (active) {
-        setMergeCount(new Set(existing).size);
-      }
-    };
-    void scan().catch(() => {
+    const timer = window.setTimeout(() => {
+      void libraryPort.rootsMergeCount({ expectedSessionId: sessionId, folderIds: selectedIds }).then((count) => {
+        if (active) setMergeCount(count);
+      }).catch(() => {
       if (active) {
         setMergeCount(0);
       }
-    });
+      });
+    }, 150);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [libraryPort, listDirectory, open, selectedIds, sessionId]);
+  }, [libraryPort, open, selectedIds, sessionId]);
 
   const confirm = () => onConfirm(selectedIds);
   const footer = (
     <footer className="mp-dialog-footer mp-import-footer">
       <span aria-live="polite">
-        已选 {selectedIds.length} 个文件夹　·　内容类型：番号
+        {zhCN.library.selectedFolders(selectedIds.length)}
         {mergeCount > 0 && <span className="mp-library-merge-notice">　{zhCN.library.mergeNotice(mergeCount)}</span>}
         {error && <span role="alert">　{error}</span>}
       </span>
       <div className="mp-import-actions">
         <Button variant="secondary" onClick={onClose}>
-          取消
+          {zhCN.library.cancel}
         </Button>
         <Button variant="primary" disabled={!selectedIds.length} onClick={() => {
           setError("");
           confirm();
         }}>
           <Icon name="plus" size={16} />
-          导入
+          {zhCN.library.importAction}
         </Button>
       </div>
     </footer>
@@ -107,8 +77,8 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
   return (
     <CollectionImportDialog
       open={open}
-      collectionName="影库"
-      title="导入到影库"
+      collectionName={zhCN.library.title}
+      title={zhCN.library.importToLibrary}
       foldersOnly
       browser={browser}
       pending={false}

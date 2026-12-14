@@ -13,7 +13,7 @@
 .mp-library-facet-empty { margin: 6px 10px; color: var(--color-ink-muted); font-size: var(--font-size-meta); }
 
 .mp-library-entity-tools { display: flex; align-items: center; gap: 12px; padding: 6px 0 16px; }
-.mp-lib-search { flex: 0 1 260px; height: 34px; padding: 0 12px; border: 1px solid var(--surface-border-color); border-radius: var(--radius-control); color: var(--color-ink-primary); background: var(--surface-card-bg); }
+.mp-library-entity-search { flex: 0 1 260px; }
 .mp-library-entity-total { color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
 .mp-lib-entities-empty { margin: 48px 0; color: var(--color-ink-secondary); text-align: center; }
 

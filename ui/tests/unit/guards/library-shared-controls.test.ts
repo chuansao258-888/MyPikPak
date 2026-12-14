@@ -5,9 +5,8 @@ import { SRC_ROOT, walkFiles } from "./guard-helpers";
 
 // LIB-B28 / AC-6 guard: the library and the hosted lists header must reuse the shared
 // controls (PageHeader / HeaderActionButton / ViewToggle / SortMenu / BackButton /
-// Checkbox / Input / FilterChips). The replacements are banned here, not everywhere:
-// lane B still owns the entity tools inside features/library/LibraryPage.tsx
-// (mp-library-sort-pill / mp-lib-search) and is outside this scan until its rewrite lands.
+// Checkbox / Input / FilterChips). The composition root is included so its
+// remaining controls cannot regress to hand-rolled replacements.
 const LIBRARY_COMPONENTS = path.join(SRC_ROOT, "features", "library", "components");
 const COLLECTION_HEADER = path.join(SRC_ROOT, "features", "collections", "components", "CollectionPageHeader.tsx");
 
@@ -18,6 +17,7 @@ interface Source {
 
 function sources(): Source[] {
   const files = walkFiles(LIBRARY_COMPONENTS, [".tsx"]).map((rel) => path.join(LIBRARY_COMPONENTS, rel));
+  files.push(path.join(SRC_ROOT, "features", "library", "LibraryPage.tsx"));
   files.push(COLLECTION_HEADER);
   return files.map((abs) => ({
     rel: path.relative(SRC_ROOT, abs).split(path.sep).join("/"),
@@ -34,7 +34,7 @@ const FORBIDDEN: Array<{ pattern: RegExp; label: string }> = [
 ];
 
 describe("library_shared_controls (LIB-B28)", () => {
-  it("library components and CollectionPageHeader carry no hand-rolled replacements", () => {
+  it("lib_b28_entity_tools_use_shared_controls", () => {
     for (const { rel, text } of sources()) {
       for (const { pattern, label } of FORBIDDEN) {
         expect(pattern.test(text), `${rel} must not contain ${label}`).toBe(false);

@@ -21,6 +21,7 @@ interface State {
 }
 
 export function createSyntheticLibrary(accountFor: (sessionId: string) => string): LibraryPort {
+  const changedHandlers = new Set<(event: import("../../src/domain/library").LibraryChanged) => void>();
   const roots = new Map<string, LibraryRoot[]>();
   const works = new Map<string, LibraryWork[]>();
   const states = new Map<string, State>();
@@ -61,7 +62,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     return visible(sessionId).filter((work) => {
       const index = indexFor(work.folderId);
       if (filter.state === "failed" && work.state !== "failed") return false;
-      if (filter.state === "unscraped" && work.state !== "unscraped" && work.state !== "noCode") return false;
+      if (filter.state === "unscraped" && work.state !== "unscraped") return false;
       if (filter.actorIds.length && !filter.actorIds.every((id) => actorIds(index).includes(id))) return false;
       if (filter.tagIds.length) {
         const tags = data.workTags.get(work.folderId) ?? [];
@@ -103,6 +104,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       const ids = new Set(values.map((root) => root.rootId));
       works.set(account, seededWorks.filter((work) => ids.has(work.rootId)).map((work) => ({ ...work })));
       states.delete(account);
+      window.setTimeout(() => changedHandlers.forEach((handler) => handler({ sessionId: expectedSessionId, outcome: "ok", discovered: visible(expectedSessionId).length, added, rowsWritten: visible(expectedSessionId).length })), 750);
       return { added, merged, alreadyIn };
     },
     async rootsMergeCount({ expectedSessionId, folderIds }) {
@@ -176,7 +178,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
         .slice(0, limit);
     },
-    async entitiesPage({ expectedSessionId, kind, sort, query, limit }) {
+    async entitiesPage({ expectedSessionId, kind, sort, query, cursor, limit }) {
       let values: LibraryEntity[] = [];
       if (kind === "actor") {
         values = ACTORS.map((name, index) => ({
@@ -208,8 +210,9 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       const foldedQuery = foldLibraryName(query ?? "");
       values = values.filter((value) => value.count > 0 && (!foldedQuery || foldLibraryName(value.name).includes(foldedQuery)));
       values.sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : b.count - a.count || a.name.localeCompare(b.name));
-      const page = values.slice(0, limit);
-      return { items: page, nextCursor: page.length < values.length ? page.at(-1)?.entityId.toString() ?? null : null, total: values.length };
+      const start = cursor ? Math.max(0, values.findIndex((item) => String(item.entityId) === cursor) + 1) : 0;
+      const page = values.slice(start, start + (limit ?? 200));
+      return { items: page, nextCursor: start + (limit ?? 200) < values.length ? String(page.at(-1)?.entityId ?? "") : null, total: values.length };
     },
     async workDetail({ expectedSessionId, folderId }) {
       const work = visible(expectedSessionId).find((item) => item.folderId === folderId);
@@ -295,8 +298,8 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       data.tags.delete(entityId);
       return { affectedWorks: affected, opIds: ["preview-nfo"] };
     },
-    async syncNow() {},
-    async onLibraryChanged() { return () => undefined; },
+    async syncNow({ expectedSessionId }) { window.setTimeout(() => changedHandlers.forEach((handler) => handler({ sessionId: expectedSessionId, outcome: "ok", discovered: visible(expectedSessionId).length, added: 0, rowsWritten: visible(expectedSessionId).length })), 0); },
+    async onLibraryChanged(handler) { changedHandlers.add(handler); return () => changedHandlers.delete(handler); },
     async setManualCode({ expectedSessionId, folderId, code }) { const work = (works.get(key(expectedSessionId)) ?? []).find((item) => item.folderId === folderId); if (work) {
       work.manualCode = code;
       if (work.state === "noCode" && code) work.state = "unscraped";

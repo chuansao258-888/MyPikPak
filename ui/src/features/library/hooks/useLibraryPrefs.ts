@@ -9,6 +9,10 @@ function storedSegment(value: string | null): LibrarySegment {
   return LIBRARY_SEGMENTS.includes(value as LibrarySegment) ? (value as LibrarySegment) : "works";
 }
 
+function storedSort(value: string | null): LibrarySort {
+  return value && ["added", "releaseDate", "code", "title"].includes(value) ? value as LibrarySort : "added";
+}
+
 /** LIB-B04: the chosen segment persists per account. */
 export function useLibraryPrefs(accountKey: string) {
   const key = `${PREFS_KEY_PREFIX}${accountKey}`;
@@ -19,7 +23,7 @@ export function useLibraryPrefs(accountKey: string) {
       return "works";
     }
   });
-  const [sort, setSort] = useState<LibrarySort>("added");
+  const [sort, setSort] = useState<LibrarySort>(() => { try { return storedSort(localStorage.getItem(`${key}:sort`)); } catch { return "added"; } });
   useEffect(() => {
     try {
       localStorage.setItem(key, segment);
@@ -27,5 +31,8 @@ export function useLibraryPrefs(accountKey: string) {
       /* storage may be unavailable */
     }
   }, [key, segment]);
+  useEffect(() => {
+    try { localStorage.setItem(`${key}:sort`, sort); } catch { /* storage may be unavailable */ }
+  }, [key, sort]);
   return { segment, setSegment, sort, setSort };
 }
