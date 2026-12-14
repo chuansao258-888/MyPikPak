@@ -35,4 +35,15 @@ export const clipboard = {
   passcodeBadge: "已含提取码",
   passcodePending: "需要提取码",
   previewLoading: "正在读取分享信息…",
+  // CLD-POP: the independent clipboard popup window.
+  popupTitle: "添加云下载",
+  popupAddNow: "立即添加",
+  popupSummaryTitle: (count: number) => `发现 ${count} 个链接`,
+  popupSummaryHint: "逐个链接提交到当前保存位置",
+  popupAddAll: "全部添加",
+  popupOpenMain: "在主窗口查看",
+  popupRetry: "重试",
+  popupFailed: "添加失败，请重试",
+  popupLoading: "正在读取剪贴板…",
+  popupDone: "已添加，窗口即将关闭",
 } as const;

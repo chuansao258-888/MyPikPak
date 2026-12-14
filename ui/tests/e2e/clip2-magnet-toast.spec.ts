@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// CLIP-3a/3c e2e: focus-triggered detection opens the magnet modal dialog with
-// a 16:10 preview card; 立即添加 transitions it in place to the SpeedSave
-// result card, 高级添加 prefills CloudCreateDialog and 忽略 suppresses (fixture
-// only).
+// CLIP-3a/3c e2e (R-CLD1): the Rust clipboard detector now emits the in-page
+// hit event instead of the workspace polling on window focus. The preview host
+// stands in for that event by replaying its fixture once on subscribe, so these
+// tests no longer dispatch a focus event to open the magnet dialog.
 async function signIn(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -12,19 +12,12 @@ async function signIn(page: Page) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
 }
 
-function fireFocus(page: Page) {
-  return page.evaluate(() => {
-    window.dispatchEvent(new Event("focus"));
-  });
-}
-
 function magnetDialog(page: Page) {
   return page.getByRole("dialog", { name: "发现磁力链接" });
 }
 
 test("CLIP-3c 立即添加云下载 transitions to the preview result card", async ({ page }) => {
   await signIn(page);
-  await fireFocus(page);
   const dialog = magnetDialog(page);
   await expect(dialog).toBeVisible();
   const card = dialog.locator(".mp-clipboard-preview");
@@ -49,7 +42,6 @@ test("CLIP-3c 立即添加云下载 transitions to the preview result card", asy
 
 test("CLIP-3c 高级添加 prefills CloudCreateDialog", async ({ page }) => {
   await signIn(page);
-  await fireFocus(page);
   const dialog = magnetDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "高级添加", exact: true }).click();
@@ -63,14 +55,14 @@ test("CLIP-3c 高级添加 prefills CloudCreateDialog", async ({ page }) => {
 
 test("CLIP-3c 忽略 suppresses the same link", async ({ page }) => {
   await signIn(page);
-  await fireFocus(page);
   const dialog = magnetDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "忽略", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  // Same clipboard content after the throttle window: no re-prompt.
-  await page.waitForTimeout(2_200);
-  await fireFocus(page);
+  // R-CLD2: the 12 h group de-dupe lives in Rust; the preview replays its
+  // fixture only once, so no second prompt appears.
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(magnetDialog(page)).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "粘贴链接或打开种子" })).toHaveCount(0);
 });

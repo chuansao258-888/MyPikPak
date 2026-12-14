@@ -10,4 +10,11 @@ export interface ClipboardPort {
   takePendingMagnet(input: { expectedSessionId: string }): Promise<ClipboardMagnetHit | null>;
   /** MAG-1c: warm-start handoff notification; returns the unsubscribe. */
   subscribeExternalMagnet(onReceived: () => void): () => void;
+  /**
+   * R-CLD1: the workspace in-page dialog is fed by the Rust detector (the
+   * single clipboard detector) over an event, not by focus reads.
+   */
+  subscribeLinkHit?(onHit: (hit: ClipboardMagnetHit) => void): () => void;
+  /** R-CLD2: summary 「在主窗口查看」 prefills the create dialog with these grants. */
+  subscribeOpenCreate?(onHits: (hits: ClipboardMagnetHit[]) => void): () => void;
 }

@@ -47,10 +47,12 @@ const TAKE_PENDING_OPERATION: &str = "cloud.take_pending_magnet";
 const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
 const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
 
+pub(crate) mod popup;
 pub(crate) mod read;
 pub(crate) mod transfer;
 pub(crate) mod write;
 
+pub use popup::*;
 pub use read::*;
 pub use transfer::*;
 pub use write::*;

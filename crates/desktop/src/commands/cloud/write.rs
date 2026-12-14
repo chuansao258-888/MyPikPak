@@ -37,7 +37,8 @@ pub async fn cloud_create_tasks<R: Runtime>(
     state: State<'_, AppState>,
     input: CloudCreateInput,
 ) -> Result<Vec<CloudAdmissionDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    // CLD-POP-4: the independent popup submits its own popup-bound grants.
+    access::require_workspace_or_clip_popup(window.label())?;
     let started = Instant::now();
     let result = async {
         require_session(&state, &input.expected_session_id).await?;

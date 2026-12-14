@@ -1,10 +1,15 @@
 mod download_link;
 mod magnet_link;
+mod popup;
 mod share_link;
 mod throttle;
 
-pub use download_link::{ClipboardDownloadLink, ClipboardLinkKind, parse_clipboard_download_link};
+pub use download_link::{
+    ClipboardDownloadLink, ClipboardLinkKind, clipboard_group_digest,
+    parse_clipboard_download_link, parse_clipboard_download_links,
+};
 pub use magnet_link::{MagnetLink, extract_magnet_from_args, parse_magnet_link};
+pub use popup::{ClipboardPopupDedup, MAX_POPUP_LINKS, MainPresence, POPUP_DEDUP_WINDOW_MS};
 pub use share_link::{MAX_CLIPBOARD_CHARS, ShareLink, parse_share_link};
 pub use throttle::FocusThrottle;
 

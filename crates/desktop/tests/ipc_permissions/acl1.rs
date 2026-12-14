@@ -43,7 +43,7 @@ fn manifest_commands(build_rs: &str) -> BTreeSet<String> {
 
 fn capability_permissions(manifest_dir: &Path) -> BTreeSet<String> {
     let mut permissions = BTreeSet::new();
-    for name in ["workspace", "viewer", "login"] {
+    for name in ["workspace", "viewer", "login", "clip-popup"] {
         let path = manifest_dir
             .join("capabilities")
             .join(format!("{name}.json"));

@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Dialog, FolderPickerDialog, Icon } from "../../../components";
-import { formatByteSize } from "../../../domain/format";
+import { Button, Dialog, FolderPickerDialog } from "../../../components";
 import { newRequestId } from "../../../domain/id";
+import { clipPopupCreateKind } from "../../../domain/clipboard";
 import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
 import type { ClipboardMagnetHit } from "../../../domain/clipboard";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
+import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
 
 const labels = zhCN.clipboard;
 const cloudLabels = zhCN.cloud;
 
-/** CLIP-3b: the create surface this dialog needs, structurally a `CloudPort`. */
+/** CLIP-3b / R-CLD3: the create surface this dialog needs, a `CloudPort` slice. */
 export interface MagnetCreatePort {
   createTasks(input: {
     expectedSessionId: string;
     requestId: string;
     targetFolderId: string | null;
-    lines: { index: number; kind: "magnet"; grantId: string; operationId: string }[];
+    lines: { index: number; kind: "magnet" | "url"; grantId: string; operationId: string }[];
   }): Promise<CloudAdmissionItem[]>;
 }
 
@@ -40,23 +41,17 @@ export interface ClipboardMagnetDialogProps {
   originElement?: HTMLElement | null;
 }
 
-type Phase = "confirm" | "submitting" | "result";
-
-/** Stable short form of the 40-char fingerprint, for the badge only. */
-export function shortFingerprint(fingerprint: string): string {
-  return fingerprint.slice(0, 8);
-}
-
 /**
  * CLIP-3c: the clipboard magnet modal. It opens on the 16:10 ambient preview
- * card, and after「立即添加云下载」it transitions in place to the official
- * SpeedSave result card (blurred ambient behind the returned thumbnail) rather
- * than closing and throwing the user back at the page.
+ * card, and after「立即添加」it transitions in place to the official SpeedSave
+ * result card (blurred ambient behind the returned thumbnail) rather than
+ * closing and throwing the user back at the page. R-CLD3: every link kind has
+ * 立即添加; magnet→"magnet", the rest→"url".
  */
 export function ClipboardMagnetDialog({
   hit, sessionId, port, target, onTargetChange, listFolders, onOpenAdvanced, onOpenTasks, onClose, originElement,
 }: ClipboardMagnetDialogProps) {
-  const [phase, setPhase] = useState<Phase>("confirm");
+  const [phase, setPhase] = useState<ClipboardCardPhase>("confirm");
   const [admission, setAdmission] = useState<CloudAdmissionItem | null>(null);
   const [failed, setFailed] = useState(false);
   const [choosingTarget, setChoosingTarget] = useState(false);
@@ -88,7 +83,7 @@ export function ClipboardMagnetDialog({
         requestId: requestId.current,
         targetFolderId: target.id,
         lines: [{
-          index: 0, kind: "magnet", grantId: hit.grantId, operationId: operationId.current,
+          index: 0, kind: clipPopupCreateKind(hit.kind), grantId: hit.grantId, operationId: operationId.current,
         }],
       });
       if (!mounted.current) return;
@@ -101,17 +96,7 @@ export function ClipboardMagnetDialog({
       setFailed(true);
       setPhase("result");
     }
-  }, [phase, port, sessionId, target.id, hit.grantId]);
-
-  const thumbnail = admission?.thumbnailPreviewUrl ?? null;
-  const resultName = admission?.fileName ?? hit.displayName;
-  const resultSize = admission?.fileSize ?? null;
-  const badge = failed
-    ? labels.failedBadge
-    : admission?.outcome === "confirmed"
-      ? labels.addedBadge
-      : labels.unknownBadge;
-  const linkType = labels.linkType(hit.kind);
+  }, [phase, port, sessionId, target.id, hit.grantId, hit.kind]);
 
   return (
     <>
@@ -122,56 +107,7 @@ export function ClipboardMagnetDialog({
       originElement={originElement ?? null}
       onClose={onClose}
     >
-      <header className="mp-clipboard-dialog-head">
-        <strong id="mp-clipboard-magnet-title">
-          {hit.kind === "magnet" ? labels.magnetTitle : labels.detectedLinkTitle(linkType)}
-        </strong>
-        <span className="mp-clipboard-dialog-badge" data-tone={hit.kind}>{linkType}</span>
-      </header>
-
-      <div className="mp-clipboard-preview" data-phase={phase} data-thumbnail={thumbnail ? "true" : "false"}>
-        {thumbnail ? (
-          <img className="mp-clipboard-preview-ambient" src={thumbnail} alt="" aria-hidden="true" />
-        ) : null}
-        {thumbnail && phase !== "confirm" ? (
-          <img className="mp-clipboard-preview-image" src={thumbnail} alt="" />
-        ) : (
-          <span className="mp-clipboard-preview-glyph" aria-hidden="true">
-            <Icon name="download" size={40} />
-          </span>
-        )}
-        <div className="mp-clipboard-preview-veil">
-          {phase === "confirm" ? (
-            <>
-              <span className="mp-clipboard-preview-name" title={hit.displayName}>{hit.displayName}</span>
-              {hit.kind === "magnet" ? (
-                <span className="mp-clipboard-preview-meta">
-                  {labels.fingerprint}
-                  <code>{shortFingerprint(hit.fingerprint)}</code>
-                </span>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <span className="mp-clipboard-preview-icon" aria-hidden="true">
-                <Icon name="doc" size={16} />
-              </span>
-              <span className="mp-clipboard-preview-name" title={resultName}>{resultName}</span>
-              <span className="mp-clipboard-preview-meta">
-                {resultSize
-                  ? formatByteSize(resultSize, "file", labels.unknownSize)
-                  : labels.unknownSize}
-              </span>
-              <span className="mp-clipboard-preview-status" data-failed={failed ? "true" : "false"}>
-                {badge}
-              </span>
-            </>
-          )}
-        </div>
-        {phase === "submitting" ? (
-          <span className="mp-clipboard-preview-busy">{labels.submitting}</span>
-        ) : null}
-      </div>
+      <ClipboardLinkCard hit={hit} phase={phase} admission={admission} failed={failed} />
 
       {phase === "confirm" ? (
         <div className="mp-clipboard-target">
@@ -189,16 +125,12 @@ export function ClipboardMagnetDialog({
       <div className="mp-clipboard-dialog-actions">
         {phase === "confirm" ? (
           <>
+            <Button variant="primary" className="mp-clipboard-magnet-add" onClick={() => { void addNow(); }}>
+              {labels.addNow}
+            </Button>
             {hit.kind === "magnet" ? (
-              <>
-                <Button variant="primary" className="mp-clipboard-magnet-add" onClick={() => { void addNow(); }}>
-                  {labels.addNow}
-                </Button>
-                <Button variant="secondary" onClick={onOpenAdvanced}>{labels.advancedAdd}</Button>
-              </>
-            ) : (
-              <Button variant="primary" onClick={onOpenAdvanced}>{labels.add}</Button>
-            )}
+              <Button variant="secondary" onClick={onOpenAdvanced}>{labels.advancedAdd}</Button>
+            ) : null}
             <Button variant="ghost" className="mp-clipboard-magnet-ignore" onClick={onClose}>
               {labels.ignore}
             </Button>

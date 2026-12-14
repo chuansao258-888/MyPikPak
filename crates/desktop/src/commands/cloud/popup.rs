@@ -1,0 +1,101 @@
+use mypikpak_core::clipboard::ClipboardLinkKind;
+use serde::Serialize;
+use specta::Type;
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
+
+use crate::{
+    ipc::{
+        access,
+        dto::{ClipboardMagnetHitDto, cloud::ClipboardLinkKindDto},
+        error::IpcError,
+    },
+    wiring::{AppState, clip_popup::ClipPopupPayload},
+};
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPopupItemDto {
+    pub kind: ClipboardLinkKindDto,
+    pub grant_id: String,
+    pub fingerprint: String,
+    pub display_name: String,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPopupPayloadDto {
+    pub session_id: String,
+    pub summary: bool,
+    pub items: Vec<ClipPopupItemDto>,
+}
+
+fn kind_dto(kind: ClipboardLinkKind) -> ClipboardLinkKindDto {
+    match kind {
+        ClipboardLinkKind::Magnet => ClipboardLinkKindDto::Magnet,
+        ClipboardLinkKind::Ed2k => ClipboardLinkKindDto::Ed2k,
+        ClipboardLinkKind::Thunder => ClipboardLinkKindDto::Thunder,
+        ClipboardLinkKind::Ftp => ClipboardLinkKindDto::Ftp,
+    }
+}
+
+impl From<ClipPopupPayload> for ClipPopupPayloadDto {
+    fn from(payload: ClipPopupPayload) -> Self {
+        Self {
+            session_id: payload.session_id,
+            summary: payload.summary,
+            items: payload
+                .items
+                .into_iter()
+                .map(|item| ClipPopupItemDto {
+                    kind: kind_dto(item.kind),
+                    grant_id: item.grant_id,
+                    fingerprint: item.fingerprint,
+                    display_name: item.display_name,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// CLD-POP-3/4: the popup reads its own hit data. The DTO carries only the
+/// kind, grant id, fingerprint and display name — never the raw link.
+#[tauri::command]
+#[specta::specta]
+pub fn clip_popup_payload<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+) -> Result<ClipPopupPayloadDto, IpcError> {
+    access::require_clip_popup_window(window.label())?;
+    state
+        .clip_popup_payload(window.label())
+        .map(ClipPopupPayloadDto::from)
+        .ok_or_else(|| mypikpak_domain::error::DomainError::InvalidInput.into())
+}
+
+/// R-CLD2「在主窗口查看」: only this explicit action raises the main window. The
+/// summary's grants are re-issued bound to the workspace so its create dialog
+/// can prefill them; the popup itself never wakes the main window.
+#[tauri::command]
+#[specta::specta]
+pub fn clip_popup_open_main<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+) -> Result<(), IpcError> {
+    access::require_clip_popup_window(window.label())?;
+    let payload = state
+        .clip_popup_payload(window.label())
+        .ok_or(mypikpak_domain::error::DomainError::InvalidInput)?;
+    let hits: Vec<ClipboardMagnetHitDto> = state
+        .reissue_clip_popup_for_workspace(window.label(), &payload.session_id)
+        .into_iter()
+        .map(ClipboardMagnetHitDto::from)
+        .collect();
+    if let Some(workspace) = app.get_webview_window("workspace") {
+        let _ = workspace.unminimize();
+        let _ = workspace.show();
+        let _ = workspace.set_focus();
+    }
+    let _ = app.emit_to("workspace", "clipboard://open-create", &hits);
+    Ok(())
+}

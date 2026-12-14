@@ -29,17 +29,26 @@ interface HarnessOptions {
   share?: ClipboardShareHit | null;
   pending?: ClipboardMagnetHit[];
   subscribeExternalMagnet?: (onReceived: () => void) => () => void;
+  subscribeOpenCreate?: (onHits: (hits: ClipboardMagnetHit[]) => void) => () => void;
 }
 
 /** Signed-in workspace with a synthetic clipboard + cloud port (CLIP-2/MAG-1). */
 export function mountClipboardApp(options: HarnessOptions = {}) {
   const session = { sessionId: "current", accountLabel: "Synthetic" };
   const pending = [...(options.pending ?? [])];
+  const subscribeLinkHit = vi.fn((onHit: (hit: ClipboardMagnetHit) => void) => {
+    // R-CLD1: the workspace listens for the Rust detector's event; replay the
+    // fixture once on subscribe, as the native listener would.
+    if (options.magnet) onHit(options.magnet);
+    return () => undefined;
+  });
   const clipboardPort: ClipboardPort = {
     readShare: vi.fn(async () => options.share ?? null),
     detectMagnet: vi.fn(async () => options.magnet ?? null),
     takePendingMagnet: vi.fn(async () => pending.shift() ?? null),
     subscribeExternalMagnet: options.subscribeExternalMagnet ?? vi.fn(() => () => undefined),
+    subscribeLinkHit,
+    subscribeOpenCreate: options.subscribeOpenCreate ?? vi.fn(() => () => undefined),
   };
   const cloudPort: CloudPort = {
     pickTorrent: vi.fn().mockResolvedValue({ cancelled: true, grantId: null, displayName: null }),

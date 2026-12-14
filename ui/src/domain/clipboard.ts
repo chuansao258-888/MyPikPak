@@ -17,6 +17,24 @@ export interface ClipboardMagnetHit {
   displayName: string;
 }
 
+/** CLD-POP: one link shown in an independent popup window (grant id only). */
+export type ClipPopupItem = ClipboardMagnetHit;
+
+/** CLD-POP: the payload a popup window reads for itself. */
+export interface ClipPopupPayload {
+  sessionId: string;
+  summary: boolean;
+  items: ClipPopupItem[];
+}
+
+/**
+ * R-CLD3: the create line kind a detected link maps to — magnet keeps its
+ * kind, every other link (ed2k/thunder/ftp) is submitted as `"url"`.
+ */
+export function clipPopupCreateKind(kind: ClipboardMagnetHit["kind"]): "magnet" | "url" {
+  return kind === "magnet" ? "magnet" : "url";
+}
+
 /**
  * Share code of an already-whitelisted `https://…/s/<code>` url (the desktop
  * command only returns normalized whitelisted links). `null` is a contract

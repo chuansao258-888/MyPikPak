@@ -57,5 +57,14 @@ export function createSyntheticClipboardPort(fixture: PreviewClipboardFixture): 
       // directly (ui/tests/unit/external-magnet-handoff.test.tsx).
       return () => undefined;
     },
+    subscribeLinkHit(onHit) {
+      // R-CLD1: the trigger is the Rust detector's event, not window focus. The
+      // preview host has no native listener, so it replays the fixture once on
+      // subscribe, standing in for `clipboard://link-hit`.
+      if (!fixture.magnet) return () => undefined;
+      const hit = fixture.magnet;
+      const timer = setTimeout(() => onHit(hit), 0);
+      return () => clearTimeout(timer);
+    },
   };
 }
