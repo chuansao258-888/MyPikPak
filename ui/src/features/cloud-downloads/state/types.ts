@@ -3,6 +3,7 @@ import type {
   CloudAdmissionItem,
   CloudCreateLineInput,
   CloudLineInput,
+  CloudLinkPreview,
   CloudPage,
   CloudPortError,
   CloudReconcileResult,
@@ -15,6 +16,7 @@ export type {
   ClipboardMagnet,
   CloudAdmissionItem,
   CloudCreateLineInput,
+  CloudLinkPreview,
   CloudPage,
   CloudPortError,
   CloudReconcileResult,
@@ -77,6 +79,8 @@ export interface CloudPort {
     deleteFiles?: boolean;
   }): Promise<{ cleared: number }>;
   readClipboardMagnet(input: { expectedSessionId: string }): Promise<ClipboardMagnet | null>;
+  /** CLD-PV-2: one preview per single-link grant, cached in Rust. */
+  linkPreview?(input: { expectedSessionId: string; grantId: string }): Promise<CloudLinkPreview>;
 }
 
 

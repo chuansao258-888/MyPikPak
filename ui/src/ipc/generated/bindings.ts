@@ -153,6 +153,11 @@ export const commands = {
 	 *  can prefill them; the popup itself never wakes the main window.
 	 */
 	clipPopupOpenMain: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clip_popup_open_main", undefined, options),
+	/**
+	 *  CLD-PV-2/3 (R6/R10): one call per single-link card. The raw link stays in
+	 *  Rust; the DTO carries the sanitized preview and the CLD-09 verdict.
+	 */
+	cloudLinkPreview: (input: CloudLinkPreviewInput, options?: InvokeOptions) => __TAURI_INVOKE<CloudLinkPreviewDto_Serialize>("cloud_link_preview", { input }, options),
 	cloudPrecheckLinks: (input: CloudPrecheckInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LineCheckDto_Serialize[]>("cloud_precheck_links", { input }, options),
 	cloudCreateTasks: (input: CloudCreateInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CloudAdmissionDto_Serialize[]>("cloud_create_tasks", { input }, options),
 	cloudCreateTarPack: (input: TarCreateInputDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TarCreateResultDto_Serialize>("cloud_create_tar_pack", { input }, options),
@@ -666,6 +671,23 @@ export type CloudCreateLineDto_Serialize = {
 export type CloudLineInput = {
 	index: number,
 	text: string,
+};
+
+export type CloudLinkPreviewDto = CloudLinkPreviewDto_Serialize | CloudLinkPreviewDto_Deserialize;
+
+export type CloudLinkPreviewDto_Deserialize = {
+	preview?: LinkPreviewDto_Deserialize | null,
+	resourceStatus: ResourceStatusDto,
+};
+
+export type CloudLinkPreviewDto_Serialize = {
+	preview: LinkPreviewDto_Serialize | null,
+	resourceStatus: ResourceStatusDto,
+};
+
+export type CloudLinkPreviewInput = {
+	expectedSessionId: string,
+	grantId: string,
 };
 
 export type CloudListInput = CloudListInput_Serialize | CloudListInput_Deserialize;
@@ -2233,6 +2255,39 @@ export type LineCheckDto_Serialize = {
 
 export type LineStatusDto = "valid_url" | "valid_magnet" | "torrent_path" | "empty" | "duplicate" | "invalid_format" | "unsupported";
 
+/**
+ *  CLD-PV-2/6: sanitized third-party preview. The cover is a `data:` URL the
+ *  renderer may draw directly (CSP already allows `data:`) — the webview never
+ *  talks to the third-party host.
+ */
+export type LinkPreviewDto = LinkPreviewDto_Serialize | LinkPreviewDto_Deserialize;
+
+/**
+ *  CLD-PV-2/6: sanitized third-party preview. The cover is a `data:` URL the
+ *  renderer may draw directly (CSP already allows `data:`) — the webview never
+ *  talks to the third-party host.
+ */
+export type LinkPreviewDto_Deserialize = {
+	name?: string | null,
+	size?: number | null,
+	fileCount?: number | null,
+	isFolder: boolean,
+	coverDataUrl?: string | null,
+};
+
+/**
+ *  CLD-PV-2/6: sanitized third-party preview. The cover is a `data:` URL the
+ *  renderer may draw directly (CSP already allows `data:`) — the webview never
+ *  talks to the third-party host.
+ */
+export type LinkPreviewDto_Serialize = {
+	name: string | null,
+	size: number | null,
+	fileCount: number | null,
+	isFolder: boolean,
+	coverDataUrl: string | null,
+};
+
 export type LocalPin = LocalPin_Serialize | LocalPin_Deserialize;
 
 export type LocalPin_Deserialize = {
@@ -2791,7 +2846,7 @@ export type PlaybackViewerReadyInputDto = {
 	attempt: number,
 };
 
-export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter" | "player.volume";
+export type PreferenceKey = "desktop.launch_at_login" | "general.prevent_sleep" | "general.clipboard_magnet" | "desktop.magnet_protocol" | "general.clipboard_share" | "general.link_preview" | "desktop.gpu_acceleration" | "desktop.compat_rendering" | "appearance.wallpaper" | "appearance.blur" | "appearance.brightness" | "appearance.transparency" | "appearance.sidebar_blur" | "transfer.max_concurrent" | "transfer.global_rate_limit_kib" | "download.default_directory" | "transfer.ask_before_download" | "notifications.task_completed" | "notifications.task_failed" | "network.proxy" | "history.view_mode" | "history.filter" | "player.volume";
 
 export type PreferenceValueDto = PreferenceValueDto_Serialize | PreferenceValueDto_Deserialize;
 
@@ -2895,6 +2950,8 @@ export type RenameResultDto = RenameResultDto_Serialize | RenameResultDto_Deseri
 export type RenameResultDto_Deserialize = { status: "renamed"; entry: DriveEntryDto_Deserialize } | { status: "name_conflict"; suggestedName: string };
 
 export type RenameResultDto_Serialize = { status: "renamed"; entry: DriveEntryDto_Serialize } | { status: "name_conflict"; suggestedName: string };
+
+export type ResourceStatusDto = "ok" | "limited" | "error" | "unknown";
 
 export type RetryPolicy = "none" | "manual" | "reconcile";
 

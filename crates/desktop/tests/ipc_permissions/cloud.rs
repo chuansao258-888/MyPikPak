@@ -674,3 +674,252 @@ fn cld_pop_popup_grant_create_succeeds() {
         assert_eq!(cross["code"], "invalid_input");
     });
 }
+
+const PV_MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+
+#[derive(Default)]
+struct CountingPreview {
+    calls: std::sync::atomic::AtomicUsize,
+}
+
+impl mypikpak_core::cloud::LinkPreviewSource for CountingPreview {
+    fn preview(
+        &self,
+        _link: &str,
+    ) -> mypikpak_core::cloud::ports::CloudFuture<'_, Option<mypikpak_core::cloud::RawLinkPreview>>
+    {
+        self.calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Box::pin(async {
+            Ok(Some(mypikpak_core::cloud::RawLinkPreview {
+                name: "示例视频.mkv".into(),
+                size_bytes: Some(1_048_576),
+                file_count: Some(3),
+                is_folder: true,
+                cover: Some(mypikpak_core::cloud::PreviewCover {
+                    mime: "image/png",
+                    bytes: vec![0x89, b'P', b'N', b'G'].into(),
+                }),
+            }))
+        })
+    }
+}
+
+#[test]
+fn cld_pv_preview_allowed_workspace() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        state.set_link_preview_source(Arc::new(CountingPreview::default()));
+        let grant = state
+            .cloud_grants
+            .issue_magnet("workspace", &sid, PV_MAGNET.to_owned());
+        let dto = invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": grant}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dto["resourceStatus"], "ok");
+        assert_eq!(dto["preview"]["name"], "示例视频.mkv");
+        assert_eq!(dto["preview"]["size"], 1_048_576);
+        assert_eq!(dto["preview"]["fileCount"], 3);
+        assert_eq!(dto["preview"]["isFolder"], true);
+        assert!(
+            dto["preview"]["coverDataUrl"]
+                .as_str()
+                .unwrap()
+                .starts_with("data:image/png;base64,")
+        );
+        let text = dto.to_string();
+        assert!(!text.contains("urn:btih"));
+    });
+}
+
+#[test]
+fn cld_pv_preview_allowed_clip_popup() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        state.set_link_preview_source(Arc::new(CountingPreview::default()));
+        state.seed_clip_popup("clip-popup-1", &sid, PV_MAGNET);
+        let popup = window(&app, "clip-popup-1");
+        let payload = invoke(&popup, "clip_popup_payload", json!({}))
+            .await
+            .unwrap();
+        let grant = payload["items"][0]["grantId"].as_str().unwrap().to_owned();
+        let dto = invoke(
+            &popup,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": grant}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dto["resourceStatus"], "ok");
+        assert_eq!(dto["preview"]["name"], "示例视频.mkv");
+    });
+}
+
+#[test]
+fn cld_pv_preview_foreign_window_grant_rejected() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        state.set_link_preview_source(Arc::new(CountingPreview::default()));
+        state.seed_clip_popup("clip-popup-1", &sid, PV_MAGNET);
+        let first = window(&app, "clip-popup-1");
+        let payload = invoke(&first, "clip_popup_payload", json!({}))
+            .await
+            .unwrap();
+        let grant = payload["items"][0]["grantId"].as_str().unwrap().to_owned();
+        let second = window(&app, "clip-popup-2");
+        let error = invoke(
+            &second,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": grant}}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error["code"], "invalid_input");
+    });
+}
+
+#[test]
+fn cld_pv_preview_second_call_hits_cache() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        let source = Arc::new(CountingPreview::default());
+        state.set_link_preview_source(source.clone());
+        let grant = state
+            .cloud_grants
+            .issue_magnet("workspace", &sid, PV_MAGNET.to_owned());
+        let body = json!({"input": {"expectedSessionId": sid, "grantId": grant}});
+        let first = invoke(&workspace, "cloud_link_preview", body.clone())
+            .await
+            .unwrap();
+        let second = invoke(&workspace, "cloud_link_preview", body)
+            .await
+            .unwrap();
+        assert_eq!(first, second);
+        assert_eq!(
+            source.calls.load(std::sync::atomic::Ordering::Relaxed),
+            1,
+            "a cached grant never re-requests the third-party preview"
+        );
+    });
+}
+
+/// PV-CR-3: the privacy switch is the AppState flag the settings consumer
+/// writes; with it off the command sends no whatslink request at all.
+#[test]
+fn cld_pv_setting_off_never_calls_source() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        let source = Arc::new(CountingPreview::default());
+        state.set_link_preview_source(source.clone());
+        state.set_link_preview_enabled(false);
+        let grant = state
+            .cloud_grants
+            .issue_magnet("workspace", &sid, PV_MAGNET.to_owned());
+        let dto = invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": grant}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dto["preview"], Value::Null);
+        assert_eq!(
+            source.calls.load(std::sync::atomic::Ordering::Relaxed),
+            0,
+            "the switch off sends no whatslink request"
+        );
+    });
+}
+
+/// PV-CR-7: the diag log never carries the raw link, its host or a visible
+/// fragment — for a magnet grant, an https grant, and the invalid-grant error.
+#[test]
+fn cld_pv_diag_never_contains_link() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        mypikpak_desktop::platform::diag::init_file_logger(dir.path());
+        let log_path = mypikpak_desktop::platform::diag::logs_dir()
+            .expect("diag log dir")
+            .join("mypikpak.log");
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        state.set_link_preview_source(Arc::new(CountingPreview::default()));
+
+        let magnet =
+            "magnet:?xt=urn:btih:c1d9b7a0c1d9b7a0c1d9b7a0c1d9b7a0c1d9b7a0&dn=cld-pv-diag-secret";
+        let link = "https://cld-pv-diag.invalid/cld-pv-diag-secret.mp4";
+        let magnet_grant = state
+            .cloud_grants
+            .issue_magnet("workspace", &sid, magnet.to_owned());
+        invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": magnet_grant}}),
+        )
+        .await
+        .unwrap();
+        let link_grant = state.cloud_grants.issue_link(
+            "workspace",
+            &sid,
+            mypikpak_domain::cloud::CloudTaskKind::Url,
+            link.to_owned(),
+        );
+        invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": link_grant}}),
+        )
+        .await
+        .unwrap();
+        let error = invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": "cld-pv-diag-missing"}}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error["code"], "invalid_input");
+
+        let log = std::fs::read_to_string(&log_path).expect("diag log file");
+        // The command did write its own line here; only the link is absent.
+        assert!(
+            log.contains("link_preview outcome=ok"),
+            "preview diag line missing"
+        );
+        for needle in ["cld-pv-diag", "c1d9b7a0", "urn:btih", "whatslink"] {
+            assert!(!log.contains(needle), "diag leaked {needle}");
+        }
+    });
+}

@@ -58,6 +58,8 @@ pub enum PreferenceKey {
     DesktopMagnetProtocol,
     #[serde(rename = "general.clipboard_share")]
     GeneralClipboardShare,
+    #[serde(rename = "general.link_preview")]
+    GeneralLinkPreview,
     #[serde(rename = "desktop.gpu_acceleration")]
     DesktopGpuAcceleration,
     #[serde(rename = "desktop.compat_rendering")]
@@ -96,12 +98,13 @@ pub enum PreferenceKey {
 
 impl PreferenceKey {
     // PlayerVolume is internal playback state, not an entry in the settings UI.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::DesktopLaunchAtLogin,
         Self::GeneralPreventSleep,
         Self::GeneralClipboardMagnet,
         Self::DesktopMagnetProtocol,
         Self::GeneralClipboardShare,
+        Self::GeneralLinkPreview,
         Self::DesktopGpuAcceleration,
         Self::DesktopCompatRendering,
         Self::AppearanceWallpaper,
@@ -127,6 +130,7 @@ impl PreferenceKey {
             Self::GeneralClipboardMagnet => "general.clipboard_magnet",
             Self::DesktopMagnetProtocol => "desktop.magnet_protocol",
             Self::GeneralClipboardShare => "general.clipboard_share",
+            Self::GeneralLinkPreview => "general.link_preview",
             Self::DesktopGpuAcceleration => "desktop.gpu_acceleration",
             Self::DesktopCompatRendering => "desktop.compat_rendering",
             Self::AppearanceWallpaper => "appearance.wallpaper",

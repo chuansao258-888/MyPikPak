@@ -7,12 +7,16 @@ import type { ClipboardMagnetHit } from "../../../domain/clipboard";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
+import { useLinkPreview, type LinkPreviewPort } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
 const cloudLabels = zhCN.cloud;
 
-/** CLIP-3b / R-CLD3: the create surface this dialog needs, a `CloudPort` slice. */
-export interface MagnetCreatePort {
+/**
+ * CLIP-3b / R-CLD3: the create surface this dialog needs, a `CloudPort` slice.
+ * CLD-PV-2 adds the optional preview call for single-link cards.
+ */
+export interface MagnetCreatePort extends LinkPreviewPort {
   createTasks(input: {
     expectedSessionId: string;
     requestId: string;
@@ -55,6 +59,13 @@ export function ClipboardMagnetDialog({
   const [admission, setAdmission] = useState<CloudAdmissionItem | null>(null);
   const [failed, setFailed] = useState(false);
   const [choosingTarget, setChoosingTarget] = useState(false);
+  const { preview, resourceStatus } = useLinkPreview({
+    grantId: hit.grantId,
+    sessionId,
+    port,
+    submitted: phase !== "confirm",
+  });
+  const blocked = resourceStatus === "limited" || resourceStatus === "error";
   const requestId = useRef<string | null>(null);
   const operationId = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -107,7 +118,8 @@ export function ClipboardMagnetDialog({
       originElement={originElement ?? null}
       onClose={onClose}
     >
-      <ClipboardLinkCard hit={hit} phase={phase} admission={admission} failed={failed} />
+      <ClipboardLinkCard hit={hit} phase={phase} admission={admission} failed={failed}
+        preview={preview} resourceStatus={resourceStatus} target={target} />
 
       {phase === "confirm" ? (
         <div className="mp-clipboard-target">
@@ -125,11 +137,14 @@ export function ClipboardMagnetDialog({
       <div className="mp-clipboard-dialog-actions">
         {phase === "confirm" ? (
           <>
-            <Button variant="primary" className="mp-clipboard-magnet-add" onClick={() => { void addNow(); }}>
+            <Button variant="primary" className="mp-clipboard-magnet-add" disabled={blocked}
+              onClick={() => { void addNow(); }}>
               {labels.addNow}
             </Button>
             {hit.kind === "magnet" ? (
-              <Button variant="secondary" onClick={onOpenAdvanced}>{labels.advancedAdd}</Button>
+              <Button variant="secondary" disabled={blocked} onClick={onOpenAdvanced}>
+                {labels.advancedAdd}
+              </Button>
             ) : null}
             <Button variant="ghost" className="mp-clipboard-magnet-ignore" onClick={onClose}>
               {labels.ignore}

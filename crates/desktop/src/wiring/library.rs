@@ -37,6 +37,15 @@ impl Diagnostics for ScrapeDiagnostics {
 pub(super) fn production_queue(http: Arc<dyn ScrapeHttp>) -> Arc<PreviewQueue> {
     queue(http, Arc::new(Dmm), Some(Arc::new(JavDb)))
 }
+/// CLD-PV (R1/R11): the whatslink adapter rides the same proxy-aware scrape
+/// client as the library scrapers.
+pub(super) fn link_preview_source(
+    http: &Arc<mypikpak_scrape::http::ReqwestScrapeHttp>,
+) -> Arc<dyn mypikpak_core::cloud::LinkPreviewSource> {
+    Arc::new(mypikpak_scrape::whatslink::WhatsLinkPreview::new(
+        http.clone(),
+    ))
+}
 pub(super) fn queue(
     http: Arc<dyn ScrapeHttp>,
     primary: Arc<dyn ScrapeSource>,

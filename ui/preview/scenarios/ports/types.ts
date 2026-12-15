@@ -98,6 +98,8 @@ export interface PreviewPortsOptions {
   clipboardShare?: string;
   /** CLIP-2/MAG-1 preview harness: "magnet" seeds a clipboard magnet hit, "pending" an external one. */
   clipboardMagnet?: string;
+  /** CLD-PV e2e: "", "cover", "off", "limited", "error" or "nocover" preview fixture. */
+  linkPreview?: string;
   driveTest?: {
     beforeList: (input: DriveListInput) => Promise<void>;
     gets: { entryId: string; localOnly: boolean }[];

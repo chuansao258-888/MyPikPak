@@ -52,6 +52,7 @@ export function createSyntheticCloud(
   accountFor: (sessionId: string) => string,
   extraActiveRows = 0,
   snapshotOptions: { netSnapshots?: boolean; netSnapshotFail?: boolean; netSnapshotDelayMs?: number } = {},
+  linkPreviewMode = "",
 ): CloudPort {
   let session: string | null = null;
   let revision = 0;
@@ -278,6 +279,27 @@ export function createSyntheticCloud(
       return { cleared: before - tasks.length };
     },
 
+    // CLD-PV e2e fixture: cover / no cover / switch off / CLD-09 blockers.
+    async linkPreview({ expectedSessionId }) {
+      activate(expectedSessionId);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const base = {
+        name: "演示合集", size: 14799165823, fileCount: 3, isFolder: true,
+        coverDataUrl: CLIP3_PREVIEW_THUMB as string | null,
+      };
+      if (linkPreviewMode === "off") return { preview: null, resourceStatus: "ok" as const };
+      if (linkPreviewMode === "limited") return { preview: base, resourceStatus: "limited" as const };
+      if (linkPreviewMode === "error") return { preview: base, resourceStatus: "error" as const };
+      if (linkPreviewMode === "nocover") {
+        return {
+          preview: { ...base, name: "演示文件.mkv", fileCount: 1, isFolder: false, coverDataUrl: null },
+          resourceStatus: "ok" as const,
+        };
+      }
+      if (linkPreviewMode === "cover") return { preview: base, resourceStatus: "ok" as const };
+      // Existing scenarios keep the plain card; only CLD-PV opts in.
+      return { preview: null, resourceStatus: "ok" as const };
+    },
     async readClipboardMagnet({ expectedSessionId }) {
       activate(expectedSessionId);
       clipboardReads += 1;

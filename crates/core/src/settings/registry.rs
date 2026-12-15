@@ -58,6 +58,7 @@ pub fn apply_kind(key: PreferenceKey) -> ApplyKind {
         PreferenceKey::GeneralPreventSleep
         | PreferenceKey::GeneralClipboardMagnet
         | PreferenceKey::GeneralClipboardShare
+        | PreferenceKey::GeneralLinkPreview
         | PreferenceKey::AppearanceWallpaper
         | PreferenceKey::AppearanceBlur
         | PreferenceKey::AppearanceBrightness
@@ -83,6 +84,7 @@ pub fn default_stored(key: PreferenceKey) -> Option<StoredPreferenceValue> {
         PreferenceKey::GeneralPreventSleep => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::GeneralClipboardMagnet => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::GeneralClipboardShare => Some(StoredPreferenceValue::Bool(true)),
+        PreferenceKey::GeneralLinkPreview => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::DesktopGpuAcceleration => Some(StoredPreferenceValue::Bool(true)),
         PreferenceKey::DesktopCompatRendering => Some(StoredPreferenceValue::Bool(false)),
         PreferenceKey::AppearanceWallpaper => Some(StoredPreferenceValue::Wallpaper(
@@ -116,6 +118,7 @@ pub fn validate_input(key: PreferenceKey, value: &PreferenceValue) -> Result<(),
             | PreferenceKey::GeneralPreventSleep
             | PreferenceKey::GeneralClipboardMagnet
             | PreferenceKey::GeneralClipboardShare
+            | PreferenceKey::GeneralLinkPreview
             | PreferenceKey::DesktopGpuAcceleration
             | PreferenceKey::DesktopCompatRendering
             | PreferenceKey::TransferAskBeforeDownload
@@ -190,6 +193,7 @@ pub fn validate_stored(
             | PreferenceKey::GeneralPreventSleep
             | PreferenceKey::GeneralClipboardMagnet
             | PreferenceKey::GeneralClipboardShare
+            | PreferenceKey::GeneralLinkPreview
             | PreferenceKey::DesktopGpuAcceleration
             | PreferenceKey::DesktopCompatRendering
             | PreferenceKey::TransferAskBeforeDownload

@@ -28,6 +28,7 @@ function createDefaultValues(): SettingsValues {
     "general.clipboard_magnet": true,
     "desktop.magnet_protocol": false,
     "general.clipboard_share": true,
+    "general.link_preview": true,
     "desktop.gpu_acceleration": true,
     "desktop.compat_rendering": false,
     "appearance.wallpaper": { kind: "default" },

@@ -266,6 +266,14 @@
       "implementedInModule": "M5"
     },
     {
+      "operationId": "cloud.resource.status",
+      "capabilityFamily": "PK-CLOUD",
+      "surface": "HTTP",
+      "evidenceLevel": "LIVE_OBSERVED",
+      "status": "CONFIRMED",
+      "implementedInModule": "M5"
+    },
+    {
       "operationId": "cloud.tar.create",
       "capabilityFamily": "PK-TAR",
       "surface": "HTTP",

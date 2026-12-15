@@ -17,6 +17,11 @@ impl ReqwestScrapeHttp {
     pub fn new(builder: ClientBuilder) -> Result<Self, DomainError> {
         Ok(Self(RwLock::new(Self::build(builder)?)))
     }
+    /// R1 (CLD-PV): a snapshot of the current (proxy-aware) client for callers
+    /// that send their own requests. Existing requests keep their snapshot.
+    pub fn client(&self) -> Client {
+        self.0.read().unwrap().clone()
+    }
     /// Block new scrape snapshots across the host's proxy publication.
     /// Existing requests keep their snapshot. A failed publication changes neither client.
     pub fn rebuild_with(

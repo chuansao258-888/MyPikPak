@@ -17,6 +17,7 @@ mod pikpak_real;
 pub mod playback;
 mod playback_disabled;
 pub mod power;
+pub(crate) mod preview;
 mod proxy;
 mod resolve_timeline;
 mod restore_gate;

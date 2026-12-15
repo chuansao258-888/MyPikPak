@@ -11,7 +11,9 @@ use std::{
 use mypikpak_core::{
     account::AccountService,
     capability::CapabilityService,
-    cloud::CloudService,
+    cloud::{
+        CloudService, LinkPreviewOutcome, LinkPreviewService, LinkPreviewSource, ResourceStatus,
+    },
     drive::{DriveService, FolderDisplayStore},
     playback::{HistoryService, PlaybackService},
     search::{ObservedDriveRemote, SearchService},
@@ -96,6 +98,12 @@ pub struct AppState {
     pub(super) clipboard_magnet_enabled: Arc<AtomicBool>,
     pub(super) clipboard_magnet_throttle: Mutex<mypikpak_core::clipboard::FocusThrottle>,
     pub(super) clipboard_share_enabled: Arc<AtomicBool>,
+    /// CLD-PV-4 (R7): mirrors `general.link_preview`; off sends no whatslink request.
+    pub(super) link_preview_enabled: Arc<AtomicBool>,
+    /// CLD-PV-2: the adapter assembled alongside the scrape runtime (or a dev fake).
+    pub(super) link_preview_source: Mutex<Option<Arc<dyn LinkPreviewSource>>>,
+    /// CLD-PV R10: single-flight + result cache keyed by (window, grant).
+    pub(super) link_preview_cache: crate::wiring::preview::LinkPreviewCache,
     pub(super) clipboard_share_throttle: Mutex<mypikpak_core::clipboard::FocusThrottle>,
     pub(super) clipboard_share_source: Mutex<Option<ClipboardTextSource>>,
     /// CLIP-WIN-3: only the clipboard change counter is retained here; text is
@@ -762,6 +770,107 @@ impl AppState {
                 );
                 Err(DomainError::InvalidInput)
             }
+        }
+    }
+
+    /// CLD-PV (R11): production installs the converter over the scrape client;
+    /// the fake assembly installs its own source.
+    pub(super) fn install_link_preview(&mut self, source: Arc<dyn LinkPreviewSource>) {
+        *self.link_preview_source.lock().unwrap() = Some(source);
+    }
+
+    #[doc(hidden)]
+    pub fn set_link_preview_source(&self, source: Arc<dyn LinkPreviewSource>) {
+        *self.link_preview_source.lock().unwrap() = Some(source);
+    }
+
+    #[doc(hidden)]
+    pub fn set_link_preview_enabled(&self, enabled: bool) {
+        self.link_preview_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    /// CLD-PV (PV-CR-9): the session commit loop drops every preview cached for
+    /// the previous account on logout/switch.
+    pub(crate) fn clear_link_preview_cache(&self) {
+        self.link_preview_cache.clear();
+    }
+
+    fn preview_link(&self) -> Option<Arc<dyn LinkPreviewSource>> {
+        self.link_preview_source.lock().unwrap().clone()
+    }
+
+    /// CLD-PV-2/3 (R6/R10): resolve the grant (never consumed), join the
+    /// third-party preview with CLD-09 under one 5 s deadline, cache by
+    /// (window, grant) once the preview switch is on.
+    pub(crate) async fn link_preview(
+        &self,
+        window: &str,
+        session: &str,
+        grant_id: &str,
+    ) -> Result<crate::wiring::preview::LinkPreviewResult, DomainError> {
+        let link = match self.cloud_grants.resolve(grant_id, window, session)? {
+            ResolvedCloudGrant::Torrent { .. } => {
+                return Ok(crate::wiring::preview::LinkPreviewResult {
+                    preview: None,
+                    status: ResourceStatus::Ok,
+                    outcome: "unknown",
+                });
+            }
+            ResolvedCloudGrant::Magnet { text } | ResolvedCloudGrant::Link { text, .. } => text,
+        };
+        if !self.link_preview_enabled.load(Ordering::Relaxed) {
+            return Ok(crate::wiring::preview::LinkPreviewResult {
+                preview: None,
+                status: self.resource_status_within_budget(session, &link).await,
+                outcome: "disabled",
+            });
+        }
+        let source = self.preview_link();
+        let key = (window.to_owned(), grant_id.to_owned());
+        Ok(self
+            .link_preview_cache
+            .get_or_fetch(key, || async {
+                // R5: one 5 s deadline for both legs; each leg keeps its own
+                // adapter timeout underneath.
+                let service = LinkPreviewService::new(source);
+                let joined = tokio::time::timeout(Duration::from_secs(5), async {
+                    tokio::join!(
+                        service.preview(&link),
+                        self.cloud.resource_status(session, &link),
+                    )
+                })
+                .await;
+                let (outcome, status) = match joined {
+                    Ok((outcome, Ok(status))) => (outcome, status),
+                    Ok((outcome, Err(_))) => (outcome, ResourceStatus::Other),
+                    Err(_) => (LinkPreviewOutcome::Failed, ResourceStatus::Other),
+                };
+                let (preview, outcome) = match outcome {
+                    LinkPreviewOutcome::Found(preview) => (Some(preview), "ok"),
+                    LinkPreviewOutcome::Missing => (None, "unknown"),
+                    LinkPreviewOutcome::Disabled => (None, "disabled"),
+                    LinkPreviewOutcome::Failed => (None, "failed"),
+                };
+                crate::wiring::preview::LinkPreviewResult {
+                    preview,
+                    status,
+                    outcome,
+                }
+            })
+            .await)
+    }
+
+    async fn resource_status_within_budget(&self, session: &str, link: &str) -> ResourceStatus {
+        match tokio::time::timeout(
+            Duration::from_secs(5),
+            self.cloud.resource_status(session, link),
+        )
+        .await
+        {
+            Ok(Ok(status)) => status,
+            // CLD-09 never blocks a submission: timeout and provider failure
+            // both read as `unknown`.
+            Ok(Err(_)) | Err(_) => ResourceStatus::Other,
         }
     }
 

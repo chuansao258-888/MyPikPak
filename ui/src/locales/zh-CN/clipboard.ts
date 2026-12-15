@@ -26,6 +26,12 @@ export const clipboard = {
   failedBadge: "添加失败",
   noPreview: "未返回预览图",
   unknownSize: "大小未知",
+  // CLD-PV-3: CLD-09 verdicts that block the add buttons.
+  resourceLimited: "该资源涉及违规内容，无法保存",
+  resourceInvalid: "链接无效",
+  // CLD-PV-7 (R9): the success card names where the task landed.
+  addedToFolder: (name: string) => `已添加到「${name}」`,
+  addedToDefault: "已添加到默认下载目录",
   viewCloudTasks: "查看云下载",
   done: "完成",
   // CLIP-3d: the share-link modal dialog.

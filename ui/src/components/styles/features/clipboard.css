@@ -176,6 +176,23 @@
   font-size: 13px;
 }
 
+/* CLD-PV-7: the success line under the result card names the destination. */
+.mp-clipboard-preview-arrival {
+  margin: 8px 0 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
+}
+
+/* CLD-PV-3: CLD-09 said the link cannot be saved; the reason sits under the card. */
+.mp-clipboard-preview-blocked {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+  font-size: var(--font-size-meta);
+}
+
 .mp-clipboard-target-label {
   color: var(--color-ink-secondary);
   white-space: nowrap;

@@ -1,6 +1,6 @@
 # Cloud download
 
-All commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider. CLD-POP-4 (R-CLD4) adds two popup commands and opens exactly two workspace commands to the `clip-popup-*` label family: `cloud_create_tasks` and `drive_list_folders` (plus `session_get`/`capability_get`); no other command accepts a popup label.
+All commands accept a single `input` object and require the real `workspace` WebView; the framework ACL and `access::require_window` reject `login` and third windows. Every command re-reads the committed session and rejects a mismatched `expectedSessionId` with `session_changed` before touching the ledger or provider. CLD-POP-4 (R-CLD4) adds two popup commands and opens exactly three workspace commands to the `clip-popup-*` label family: `cloud_create_tasks`, `drive_list_folders`, and `cloud_link_preview` (plus `session_get`/`capability_get`); no other command accepts a popup label.
 
 Cloud task data is never mirrored locally: the provider is the only authority for task lists, and the `cloud_operation_ledger` in `0002` only records submission receipts. Submissions write a `pending` ledger row before the provider call, and every provider round trip is fenced by the session epoch so a late reply after a session switch commits nothing.
 
@@ -18,8 +18,20 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | `cloud_subscribe` | `expectedSessionId` + `Channel<CloudSnapshot>` | `()`; first frame is a snapshot | `cloud.task.list` |
 | `cloud_set_polling` | `enabled` | `{enabled}` | `cloud.task.list` |
 | `cloud_remove_task` | `taskId` | `{removed:true}` | `cloud.task.remove` |
+| `cloud_link_preview` | `expectedSessionId`, `grantId` | `{preview, resourceStatus}`; `preview:null` when off/unavailable | `cloud.resource.status` |
 | `clip_popup_payload` | — | `{sessionId, summary, items:[{kind, grantId, fingerprint, displayName}]}` | popup label only |
 | `clip_popup_open_main` | — | `()`; raises the workspace and emits `clipboard://open-create` | popup label only |
+
+## Link preview before saving (CLD-PV)
+
+`cloud_link_preview` is accepted from `workspace` and the `clip-popup-*` family only. The renderer sends just `{expectedSessionId, grantId}`; the host resolves the grant without consuming it (`CloudGrants::resolve`, bound to the calling window and session), so a grant belonging to another window is `invalid_input` and the raw link never crosses IPC.
+
+Only a single-link card calls it. The host concurrently runs:
+
+1. The third-party preview through the whatslink adapter (HTTPS only, no redirects, no retries, 6 s per request, JSON ≤ 64 KiB, cover ≤ 2 MiB; only `https://whatslink.info/api/v1/link?url=…` and `https://whatslink.link/image/<32 hex>` are allowed). `general.link_preview` is the only switch for this leg: when it is off, **no** whatslink request is sent.
+2. CLD-09 `GET /drive/v1/resource/status?url=<link>`. The `cloud.resource.status` capability gates this leg only.
+
+The pair shares one 5 s deadline; each leg's failure is silent. If `cloud.resource.status` is disabled, the CLD-09 leg is skipped and the DTO reports `resourceStatus:"unknown"`; the whatslink leg is unaffected. Only a successful result (a preview or a definite CLD-09 verdict, i.e. not a failure/timeout/unknown) is cached per `(window, grant)` for the grant TTL (≤ 64 entries, LRU) and a repeat call never re-requests; a failed or unknown result is not cached, so the next call retries. The cache is dropped when the session or account changes. `preview` carries a sanitized `name` (≤ 160 chars), `size`, `fileCount`, `isFolder` and a `data:` cover URL (magic-number MIME only); `resourceStatus` is `ok`, `limited`, `error` or `unknown`. `limited`/`error` disable 立即添加/高级添加 in the card; `unknown` never blocks — CLD-01 remains the authority. Logs record only `link_preview outcome=<ok|unknown|failed|disabled> elapsed_ms=…`; the raw link, its host and the cover URL never appear.
 
 ## Torrent and clipboard grants
 

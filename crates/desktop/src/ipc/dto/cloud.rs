@@ -599,3 +599,80 @@ impl From<crate::wiring::ClipboardMagnetHit> for ClipboardMagnetHitDto {
         }
     }
 }
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudLinkPreviewInput {
+    pub expected_session_id: String,
+    pub grant_id: String,
+}
+
+/// CLD-PV-2/6: sanitized third-party preview. The cover is a `data:` URL the
+/// renderer may draw directly (CSP already allows `data:`) — the webview never
+/// talks to the third-party host.
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPreviewDto {
+    pub name: Option<String>,
+    #[specta(type = Option<Number>)]
+    pub size: Option<u64>,
+    #[specta(type = Option<Number>)]
+    pub file_count: Option<u32>,
+    pub is_folder: bool,
+    pub cover_data_url: Option<String>,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceStatusDto {
+    Ok,
+    Limited,
+    Error,
+    Unknown,
+}
+
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudLinkPreviewDto {
+    pub preview: Option<LinkPreviewDto>,
+    pub resource_status: ResourceStatusDto,
+}
+
+impl From<mypikpak_core::cloud::LinkPreview> for LinkPreviewDto {
+    fn from(preview: mypikpak_core::cloud::LinkPreview) -> Self {
+        Self {
+            name: preview.name,
+            size: preview.size_bytes,
+            file_count: preview.file_count,
+            is_folder: preview.is_folder,
+            cover_data_url: preview
+                .cover
+                .map(|cover| format!("data:{};base64,{}", cover.mime, base64(&cover.bytes))),
+        }
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        out.push(ALPHABET[(b[0] >> 2) as usize] as char);
+        out.push(ALPHABET[(((b[0] & 0x03) << 4) | (b[1] >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(((b[1] & 0x0f) << 2) | (b[2] >> 6)) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[(b[2] & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}

@@ -12,6 +12,7 @@ pub const CLOUD_CREATE_OPERATION: &str = "cloud.task.create";
 pub const CLOUD_LIST_OPERATION: &str = "cloud.task.list";
 pub const CLOUD_STATUS_OPERATION: &str = "cloud.task.status";
 pub const CLOUD_REMOVE_OPERATION: &str = "cloud.task.remove";
+pub const CLOUD_RESOURCE_STATUS_OPERATION: &str = "cloud.resource.status";
 pub const ARCHIVE_LIST_OPERATION: &str = "archive.list";
 pub const ARCHIVE_EXTRACT_OPERATION: &str = "archive.extract";
 pub const ARCHIVE_STATUS_OPERATION: &str = "archive.status";

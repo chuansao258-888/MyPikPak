@@ -75,6 +75,20 @@ export function BasicSection({
         )}
       />
       <SettingRow
+        title={t.linkPreviewTitle}
+        description={t.linkPreviewDesc}
+        saving={savingKeys["general.link_preview"]}
+        feedback={feedback["general.link_preview"]}
+        control={(labelId) => (
+          <Toggle
+            labelledBy={labelId}
+            checked={values["general.link_preview"]}
+            busy={Boolean(savingKeys["general.link_preview"])}
+            onChange={(next) => onUpdate("general.link_preview", next)}
+          />
+        )}
+      />
+      <SettingRow
         title={t.magnetProtocolTitle}
         description={t.magnetProtocolDesc}
         saving={savingKeys["desktop.magnet_protocol"]}
