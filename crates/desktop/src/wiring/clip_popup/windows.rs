@@ -16,7 +16,6 @@ use crate::{
 /// CLD-POP-2: the compact card window (official client uses 412×707 for its
 /// ambient preview; ours is sized to the compact card it actually renders).
 const POPUP_SIZE: (f64, f64) = (440.0, 480.0);
-const POPUP_MARGIN: f64 = 16.0;
 const POPUP_STACK_OFFSET: f64 = 20.0;
 
 /// Wires the native listener and the Tauri-side popup host into `AppState`.
@@ -105,10 +104,16 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         if let Ok(Some(monitor)) = window.primary_monitor() {
             let area = monitor.work_area();
             let scale = monitor.scale_factor();
-            let right = area.position.x as f64 / scale + area.size.width as f64 / scale;
-            let bottom = area.position.y as f64 / scale + area.size.height as f64 / scale;
-            let x = right - POPUP_SIZE.0 - POPUP_MARGIN;
-            let y = bottom - POPUP_SIZE.1 - POPUP_MARGIN - stacked * POPUP_STACK_OFFSET;
+            // CLD-POP-2: official opens the first window centred (`center: true`)
+            // and every further one 20 px below the previous one.
+            let left = area.position.x as f64 / scale;
+            let top = area.position.y as f64 / scale;
+            let width = area.size.width as f64 / scale;
+            let height = area.size.height as f64 / scale;
+            let x = left + (width - POPUP_SIZE.0) / 2.0;
+            let y = (top + (height - POPUP_SIZE.1) / 2.0 + stacked * POPUP_STACK_OFFSET)
+                .min(top + height - POPUP_SIZE.1)
+                .max(top);
             let _ = window.set_position(LogicalPosition::new(x, y));
         }
         let _ = window.show();
