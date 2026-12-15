@@ -183,22 +183,20 @@ pub fn parse_challenge_callback(
     Ok((token, expires_in))
 }
 
-fn json_error_reason(doc: &Value) -> String {
-    let Some(obj) = doc.as_object() else {
-        return String::new();
-    };
-    for key in ["error_description", "error", "error_code", "message"] {
-        if let Some(value) = obj.get(key).and_then(Value::as_str)
-            && !value.is_empty()
-        {
-            return value.to_ascii_lowercase();
-        }
-    }
-    obj.get("data").map(json_error_reason).unwrap_or_default()
-}
-
+/// LIVE 2026-12-15: the server answers `{"error":"captcha_invalid", "error_description":"<plain prose>"}`;
+/// the prose need not mention captcha, so every reason field is checked, not only the first one.
 pub fn looks_like_captcha_error(doc: &Value) -> bool {
-    json_error_reason(doc).contains("captcha")
+    let Some(obj) = doc.as_object() else {
+        return false;
+    };
+    ["error", "error_code", "error_description", "message"]
+        .iter()
+        .any(|key| {
+            obj.get(*key)
+                .and_then(Value::as_str)
+                .is_some_and(|value| value.to_ascii_lowercase().contains("captcha"))
+        })
+        || obj.get("data").is_some_and(looks_like_captcha_error)
 }
 
 #[derive(Clone)]

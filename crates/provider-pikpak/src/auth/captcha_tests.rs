@@ -126,6 +126,19 @@ fn detects_captcha_errors_like_legacy() {
     assert!(!looks_like_captcha_error(&Value::Null));
 }
 
+#[test]
+fn detects_captcha_code_behind_plain_description() {
+    // LIVE 2026-12-15 shape: the code field says captcha, the prose does not.
+    assert!(looks_like_captcha_error(&json!({
+        "error": "captcha_invalid",
+        "error_description": "Verification failed, please try again"
+    })));
+    assert!(!looks_like_captcha_error(&json!({
+        "error": "file_not_found",
+        "error_description": "Not found"
+    })));
+}
+
 use crate::http_port::{HttpFuture, HttpResponse};
 use std::sync::atomic::{AtomicU64, Ordering};
 
