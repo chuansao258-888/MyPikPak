@@ -60,6 +60,7 @@ export { selectInList, type ListSelection } from "./selection/listSelection";
 export { SelectAllButton, type SelectAllButtonProps } from "./SelectAllButton";
 export { SelectionCircle, type SelectionCircleProps } from "./SelectionCircle";
 export { Slider, type SliderProps } from "./Slider";
+export { MenuTrigger, type MenuTriggerProps } from "./MenuTrigger";
 export { SortMenu, type SortMenuOption, type SortMenuProps } from "./SortMenu";
 export { TaskRow, type TaskRowProps } from "./TaskRow";
 export { Toast, type ToastProps } from "./Toast";

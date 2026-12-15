@@ -18,10 +18,12 @@ interface OptionData {
  * - Keyboard: ↑/↓/Home/End move, Enter/Space choose, Escape closes ONLY the listbox (does not close the dialog),
  *   Tab closes and continues the normal tab order; focus returns to the trigger after choosing or closing.
  */
-export function Select({ id, value, onChange, children }: {
+export function Select({ id, value, onChange, size = "md", children }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  /** CONS-R16: "sm" is the 36 px / 13 px toolbar scale; "md" stays the 40 px form field. */
+  size?: "md" | "sm";
   children: ReactNode;
 }) {
   const options: OptionData[] = [];
@@ -146,7 +148,7 @@ export function Select({ id, value, onChange, children }: {
   };
 
   return <>
-    <button ref={trigger} type="button" id={id} className="mp-select-trigger" role="combobox"
+    <button ref={trigger} type="button" id={id} className={`mp-select-trigger${size === "sm" ? " mp-select-trigger--sm" : ""}`} role="combobox"
       aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
       onClick={() => (open ? close(true) : openList())}
       onKeyDown={(event) => {

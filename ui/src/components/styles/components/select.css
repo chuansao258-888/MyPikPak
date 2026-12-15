@@ -70,6 +70,15 @@
 }
 
 .mp-select-trigger svg { color: var(--color-ink-secondary); flex: none; }
+
+/* CONS-R16: toolbar selects share the 36 px / 13 px trigger scale. */
+.mp-select-trigger--sm {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-control);
+}
 .mp-select-trigger svg { transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-select-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mp-select-trigger:focus-visible,

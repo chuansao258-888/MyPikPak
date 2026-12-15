@@ -16,8 +16,46 @@ pub struct DuplicateVerification {
     pub entry_id: EntryId,
     pub exists: bool,
     pub trashed: bool,
+    /// CTL-7: the provider could not confirm this entry (non-"not found" error);
+    /// cleanup skips it and never deletes an unconfirmed file.
+    pub unverified: bool,
     pub content_hash: Option<String>,
     pub size_bytes: Option<u64>,
+}
+
+/// CTL-7: one entry's lookup result, never an abort signal. `None` is the
+/// provider's "not found" answer; an error marks the entry unverified while the
+/// rest of the batch keeps verifying.
+fn verification_from_lookup(
+    id: EntryId,
+    lookup: Result<Option<(Option<String>, Option<u64>)>, DomainError>,
+) -> DuplicateVerification {
+    match lookup {
+        Ok(Some((content_hash, size_bytes))) => DuplicateVerification {
+            entry_id: id,
+            exists: true,
+            trashed: false,
+            unverified: false,
+            content_hash,
+            size_bytes,
+        },
+        Ok(None) => DuplicateVerification {
+            entry_id: id,
+            exists: false,
+            trashed: true,
+            unverified: false,
+            content_hash: None,
+            size_bytes: None,
+        },
+        Err(_) => DuplicateVerification {
+            entry_id: id,
+            exists: false,
+            trashed: false,
+            unverified: true,
+            content_hash: None,
+            size_bytes: None,
+        },
+    }
 }
 
 /// Session-fenced duplicate reads. Storage is synchronous over SQLite's WAL read pool;
@@ -75,36 +113,18 @@ impl DuplicatesService {
                 let account = account.clone();
                 let id = id.clone();
                 join_set.spawn(async move {
-                    let outcome = match remote.get_entry(&account, &id).await {
-                        Ok(detail) => Ok(DuplicateVerification {
-                            entry_id: id,
-                            exists: true,
-                            trashed: false,
-                            content_hash: detail.entry.content_hash,
-                            size_bytes: detail.entry.size_bytes,
-                        }),
-                        Err(DomainError::DriveNotFound) => Ok(DuplicateVerification {
-                            entry_id: id,
-                            exists: false,
-                            trashed: true,
-                            content_hash: None,
-                            size_bytes: None,
-                        }),
+                    let lookup = match remote.get_entry(&account, &id).await {
+                        Ok(detail) => Ok(Some((detail.entry.content_hash, detail.entry.size_bytes))),
+                        Err(DomainError::DriveNotFound) => Ok(None),
                         Err(error) => Err(error),
                     };
-                    (index, outcome)
+                    (index, verification_from_lookup(id, lookup))
                 });
             }
             let mut ordered: Vec<Option<DuplicateVerification>> = vec![None; batch.len()];
             while let Some(joined) = join_set.join_next().await {
-                let (index, outcome) = joined.map_err(|_| DomainError::OutcomeUnknown)?;
-                match outcome {
-                    Ok(item) => ordered[index] = Some(item),
-                    Err(error) => {
-                        join_set.abort_all();
-                        return Err(error);
-                    }
-                }
+                let (index, verification) = joined.map_err(|_| DomainError::OutcomeUnknown)?;
+                ordered[index] = Some(verification);
             }
             self.ensure_live(expected_session_id, epoch, &account)?;
             results.extend(ordered.into_iter().flatten());
@@ -125,5 +145,39 @@ impl DuplicatesService {
                     .then_some(())
                     .ok_or(DomainError::SessionChanged)
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dup_verify_single_failure_marks_unverified_not_abort() {
+        let results = vec![
+            verification_from_lookup(
+                EntryId("ok".into()),
+                Ok(Some((Some("hash".into()), Some(42)))),
+            ),
+            verification_from_lookup(EntryId("flaky".into()), Err(DomainError::NetworkFailed)),
+            verification_from_lookup(EntryId("gone".into()), Ok(None)),
+        ];
+        assert_eq!(
+            results.len(),
+            3,
+            "one failed lookup must not drop the rest of the batch"
+        );
+        assert!(results[0].exists && !results[0].unverified);
+        assert!(
+            results[1].unverified && !results[1].exists,
+            "a provider error marks the entry unverified"
+        );
+        assert_eq!(results[1].content_hash, None);
+        assert_eq!(results[1].size_bytes, None);
+        assert!(
+            !results[2].unverified && results[2].trashed,
+            "the provider's not-found answer stays a confirmed miss, not unverified"
+        );
+        assert_eq!(results[2].entry_id, EntryId("gone".into()));
     }
 }

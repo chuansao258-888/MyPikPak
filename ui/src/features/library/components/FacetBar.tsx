@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FilterChips, Input, SortMenu, useCompactViewport } from "../../../components";
+import { FilterChips, Input, MenuTrigger, SortMenu, useCompactViewport } from "../../../components";
 import { DriveMenu } from "../../../components/DriveMenu";
 import type { LibraryEntityKind, LibraryFacetFilter, LibraryFacetValue, LibrarySort } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
@@ -131,18 +131,20 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   const close = () => { setPicker(null); setQuery(""); };
   const pickerLabel = (kind: LibraryEntityKind, label: string) => {
     const ids = selectedIds(filter, kind);
-    if (ids.length === 0) return <><span>{label}</span><span className="mp-library-facet-caret" aria-hidden="true">▾</span></>;
+    if (ids.length === 0) return <span>{label}</span>;
     const names = ids.map((id) => (facets[kind] ?? []).find((value) => value.entityId === id)?.name).filter((name): name is string => Boolean(name));
     return <><span>{label}：{names.length === 1 ? names[0] : names.length || ids.length}</span><span className="mp-library-facet-x" aria-label={zhCN.library.facets.clear} onClick={(event) => { event.stopPropagation(); onChange(clear(filter, kind)); }}>×</span></>;
   };
   return (
     <div className="mp-library-facets">
       <div className="mp-library-entity-pickers" aria-label={zhCN.library.facets.filter}>
-        {PICKERS.map(({ kind, label }) => <button key={kind} type="button" className={selectedIds(filter, kind).length ? "is-on" : undefined}
-          aria-haspopup="menu" aria-expanded={picker?.kind === kind}
+        {PICKERS.map(({ kind, label }) => <MenuTrigger key={kind} label={label}
+          active={selectedIds(filter, kind).length > 0}
+          expanded={picker?.kind === kind}
+          className="mp-library-entity-picker"
           onClick={(event) => setPicker(picker?.kind === kind ? null : { kind, anchor: event.currentTarget })}>
           {pickerLabel(kind, label)}
-        </button>)}
+        </MenuTrigger>)}
       </div>
       <div className="mp-library-facet-end">
         <FilterChips ariaLabel={zhCN.library.facets.status} className="mp-library-state-chips">

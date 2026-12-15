@@ -42,7 +42,7 @@ export function DuplicatesToolbar({
       <div className="mp-duplicates-selects">
         <div className="mp-duplicates-select-field">
           <label htmlFor={minSizeId}>{t.minSizeLabel}</label>
-          <Select id={minSizeId} value={String(minSize)} onChange={(val) => onMinSize(Number(val))}>
+          <Select id={minSizeId} size="sm" value={String(minSize)} onChange={(val) => onMinSize(Number(val))}>
             <option value="0">{t.minSizeUnlimited}</option>
             <option value="1048576">1 MB</option>
             <option value="10485760">10 MB</option>
@@ -52,7 +52,7 @@ export function DuplicatesToolbar({
         </div>
         <div className="mp-duplicates-select-field">
           <label htmlFor={strategyId}>{t.strategyLabel}</label>
-          <Select id={strategyId} value={strategy} onChange={(val) => onStrategy(val as KeepStrategy)}>
+          <Select id={strategyId} size="sm" value={strategy} onChange={(val) => onStrategy(val as KeepStrategy)}>
             <option value="oldest">{t.strategyOldest}</option>
             <option value="newest">{t.strategyNewest}</option>
             <option value="shortest-path">{t.strategyShortestPath}</option>

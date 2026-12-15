@@ -10,15 +10,31 @@ export interface DuplicateCleanupProgress {
   total: number;
 }
 
+/** CTL-7: files the provider could not confirm. They are never trashed. */
+export interface DuplicateSkippedFile {
+  id: string;
+  name: string;
+}
+
 export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void) {
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
   const [progress, setProgress] = useState<DuplicateCleanupProgress | null>(null);
-  const [notice, setNotice] = useState<{ succeeded: string[]; failed: number; unknown: number; retryIds: string[] } | null>(null);
+  const [notice, setNotice] = useState<{
+    succeeded: string[];
+    failed: number;
+    unknown: number;
+    skipped: DuplicateSkippedFile[];
+    retryIds: string[];
+  } | null>(null);
   const cleanup = async (groups: readonly DuplicateGroup[], keepIds: ReadonlySet<string>, markedIds: readonly string[]) => {
     if (!markedIds.length || pending) return;
     setPending(true);
     setConfirmation(false);
+    const markedNames = groups
+      .flatMap((group) => group.entries)
+      .filter((entry) => markedIds.includes(entry.id))
+      .map((entry) => ({ id: entry.id, name: entry.name }));
     const pairs = groups.flatMap((group) => {
       const keep = group.entries.find((entry) => keepIds.has(entry.id));
       return keep ? group.entries.filter((entry) => markedIds.includes(entry.id)).map((entry) => ({ group, keep, entry })) : [];
@@ -37,9 +53,11 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
       const valid = pairs.filter(({ group, keep, entry }) => {
         const keeper = verifications.get(keep.id);
         const duplicate = verifications.get(entry.id);
-        return keeper?.exists && !keeper.trashed && keeper.contentHash === group.contentHash && keeper.sizeBytes === group.sizeBytes
-          && duplicate?.exists && !duplicate.trashed && duplicate.contentHash === group.contentHash && duplicate.sizeBytes === group.sizeBytes;
+        return keeper?.exists && !keeper.trashed && !keeper.unverified && keeper.contentHash === group.contentHash && keeper.sizeBytes === group.sizeBytes
+          && duplicate?.exists && !duplicate.trashed && !duplicate.unverified && duplicate.contentHash === group.contentHash && duplicate.sizeBytes === group.sizeBytes;
       });
+      const skipped = pairs.filter((pair) => !valid.includes(pair))
+        .map(({ entry }) => ({ id: entry.id, name: entry.name }));
       const retryIds = pairs.filter((pair) => !valid.includes(pair)).map(({ entry }) => entry.id);
       if (valid.length) {
         const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds: valid.map(({ entry }) => entry.id) });
@@ -79,10 +97,10 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
         setProgress({ phase: "trashing", done: trashedCount, total: valid.length });
       }
       const previousSucceeded = notice?.succeeded ?? [];
-      setNotice({ succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, retryIds: [...new Set(retryIds)] });
+      setNotice({ succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, skipped, retryIds: [...new Set(retryIds)] });
       if (succeeded.length) onFinished();
     } catch {
-      setNotice({ succeeded: notice?.succeeded ?? [], failed: markedIds.length, unknown: 0, retryIds: [...markedIds] });
+      setNotice({ succeeded: notice?.succeeded ?? [], failed: markedIds.length, unknown: 0, skipped: markedNames, retryIds: [...markedIds] });
     } finally {
       setProgress(null);
       setPending(false);

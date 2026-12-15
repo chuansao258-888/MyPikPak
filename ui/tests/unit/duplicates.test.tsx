@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { DuplicatesView } from "../../src/features/duplicates/DuplicatesView";
 import { useDuplicatesFlow } from "../../src/app/hooks/useDuplicatesFlow";
 import { useDuplicateCleanup } from "../../src/features/duplicates/hooks/useDuplicateCleanup";
+import { zhCN } from "../../src/locales/zh-CN";
 import type { DuplicateEntry, DuplicateGroup, DuplicatesPort } from "../../src/domain/duplicates";
 
 const entry = (id: string, patch: Partial<DuplicateEntry> = {}): DuplicateEntry => ({ id, name: id, parentId: null, parentPath: "", modifiedAt: null, createdAt: "2024-01-01T00:00:00Z", starred: false, inCollections: 0, ...patch });
@@ -14,7 +15,7 @@ function port(overrides: Partial<DuplicatesPort> = {}): DuplicatesPort {
   return {
     find: vi.fn(async () => result()),
     verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
-      entryId, exists: true, trashed: false, contentHash: "hash", sizeBytes: 2_000_000,
+      entryId, exists: true, trashed: false, unverified: false, contentHash: "hash", sizeBytes: 2_000_000,
     }))),
     entryMemberships: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, collectionIds: [] }))),
     listCollectionIds: vi.fn(async () => ["collection"]),
@@ -56,7 +57,7 @@ describe("duplicate finder UI", () => {
     expect(rows[1]).toHaveAttribute("aria-pressed", "true"); expect(screen.getByText(/已标记 1 个/)).toBeVisible();
   });
   it("dup_07_reverify_drops_changed_items", async () => {
-    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, contentHash: entryId === "remove" ? "changed" : "hash", sizeBytes: 2_000_000 }))) });
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, unverified: false, contentHash: entryId === "remove" ? "changed" : "hash", sizeBytes: 2_000_000 }))) });
     const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
     await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
     expect(p.moveToTrash).not.toHaveBeenCalled(); expect(hook.current.notice?.failed).toBe(1);
@@ -121,9 +122,34 @@ describe("duplicate finder UI", () => {
     expect(source).not.toMatch(/deletePermanently|trashDeletePermanently/);
   });
   it("dup_09_trash_only_after_reverify", async () => {
-    const events: string[] = []; const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => { events.push("verify"); return entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, contentHash: "hash", sizeBytes: 2_000_000 })); }),
+    const events: string[] = []; const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => { events.push("verify"); return entryIds.map((entryId) => ({ entryId, exists: true, trashed: false, unverified: false, contentHash: "hash", sizeBytes: 2_000_000 })); }),
       moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => { events.push("trash"); return entryIds.map((entryId) => ({ entryId, name: entryId, outcome: "succeeded" as const })); }) });
     const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
     await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); }); expect(events).toEqual(["verify", "trash"]);
+  });
+  it("dup_cleanup_skips_unverified", async () => {
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: entryId !== "remove", trashed: false, unverified: entryId === "remove",
+      contentHash: entryId === "remove" ? null : "hash", sizeBytes: entryId === "remove" ? null : 2_000_000,
+    }))) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    expect(p.moveToTrash).not.toHaveBeenCalled();
+    expect(hook.current.notice?.succeeded).toEqual([]);
+    expect(hook.current.notice?.skipped).toEqual([{ id: "remove", name: "remove" }]);
+  });
+  it("dup_cleanup_reports_skipped", async () => {
+    const groups = [group(), group([entry("keep2"), entry("remove2")])];
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: entryId !== "remove2", trashed: false, unverified: entryId === "remove2",
+      contentHash: entryId === "remove2" ? null : "hash", sizeBytes: entryId === "remove2" ? null : 2_000_000,
+    }))) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup(groups, new Set(["keep", "keep2"]), ["remove", "remove2"]); });
+    expect(p.moveToTrash).toHaveBeenCalledTimes(1);
+    expect(hook.current.notice?.succeeded).toEqual(["remove"]);
+    expect(hook.current.notice?.skipped).toEqual([{ id: "remove2", name: "remove2" }]);
+    expect(zhCN.duplicates.cleanupNotice(1, 1)).toContain("已移到回收站 1 个");
+    expect(zhCN.duplicates.cleanupNotice(1, 1)).toContain("1 个无法确认已跳过");
   });
 });

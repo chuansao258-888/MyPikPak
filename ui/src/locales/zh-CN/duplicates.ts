@@ -29,7 +29,15 @@ export const duplicates = {
   needsManualChoice: "多份受保护，请手动选择",
   cleanupBar: (count: number, size: string) => `已标记 ${count} 个 · 可释放 ${size}`,
   moveToTrash: "移到回收站",
-  cleanupNotice: (succeeded: number, failed: number, unknown: number) => `已移到回收站 ${succeeded} 个，失败 ${failed} 个，结果未知 ${unknown} 个。`,
+  cleanupNotice: (succeeded: number, skipped: number, failed = 0, unknown = 0) => {
+    let text = `已移到回收站 ${succeeded} 个`;
+    if (skipped > 0) text += `，${skipped} 个无法确认已跳过`;
+    if (failed > 0) text += `，失败 ${failed} 个`;
+    if (unknown > 0) text += `，结果未知 ${unknown} 个`;
+    return `${text}。`;
+  },
+  skippedListToggle: (count: number) => `查看跳过的文件（${count}）`,
+  skippedListAria: "无法确认而已跳过的文件",
   retryFailed: "重试失败项",
   undo: "撤销",
   filterAriaLabel: "重复文件筛选",

@@ -167,7 +167,7 @@ export function BubblePanel({
           <Button variant="ghost" size="sm" onClick={onClose}>{labels.collapse}</Button>
         </div>
       </header>
-      <div className="mp-bubble-tabs mp-segmented" role="tablist" aria-label={labels.tabsAria}
+      <div className="mp-bubble-tabs mp-segmented mp-segmented--sm" role="tablist" aria-label={labels.tabsAria}
         onKeyDown={onTabKeyDown}>
         {TAB_ORDER.map((item, index) => (
           <button

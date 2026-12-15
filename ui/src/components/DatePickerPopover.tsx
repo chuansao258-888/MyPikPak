@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
 import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 const DAY_MS = 86_400_000;
@@ -64,11 +64,11 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
       onClick={(event) => { if ((event.target as HTMLElement).closest("button")) requestClose(); }}>{presets}</div>
     <div className="mp-share-calendar" role="group" aria-label="自定义有效期">
     <div className="mp-share-month">
-      <Button variant="ghost" aria-label="上个月" disabled={firstInMonth <= firstDay}
-        onClick={() => setMonth(previousMonth)}><Icon name="chevron-left" size={20} /></Button>
+      <IconButton size="md" label="上个月" disabled={firstInMonth <= firstDay}
+        onClick={() => setMonth(previousMonth)}><Icon name="chevron-left" size={20} /></IconButton>
       <span aria-live="polite">{date.getUTCFullYear()}年{date.getUTCMonth() + 1}月</span>
-      <Button variant="ghost" aria-label="下个月" disabled={nextMonth / DAY_MS > lastDay}
-        onClick={() => setMonth(nextMonth)}><Icon name="chevron-right" size={20} /></Button>
+      <IconButton size="md" label="下个月" disabled={nextMonth / DAY_MS > lastDay}
+        onClick={() => setMonth(nextMonth)}><Icon name="chevron-right" size={20} /></IconButton>
     </div>
     <div className="mp-share-days">
       {["日", "一", "二", "三", "四", "五", "六"].map((day) => <span key={day}>{day}</span>)}

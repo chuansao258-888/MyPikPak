@@ -209,11 +209,12 @@ test("lur2_14_library_pickers_match_toolbar_button", async ({ page }) => {
   test.setTimeout(90_000);
   await enterLibrary(page, 1440);
   await importRoots(page, 1440);
-  const picker = await boxHeightAndRadius(page.locator(".mp-library-entity-pickers button").first());
-  await page.getByRole("button", { name: "全部文件", exact: true }).click();
-  const filesControl = await boxHeightAndRadius(page.locator(".mp-files-root .mp-filter-chips .mp-filter-chip").first());
-  expect(Math.abs(picker.height - filesControl.height)).toBeLessThanOrEqual(0.5);
-  expect(picker.radius).toBe(filesControl.radius);
+  // CONS-R16 (2026-12-15): the four entity pickers are the shared MenuTrigger, so
+  // they match the sort trigger's 36 px / --radius-control geometry instead of the chips.
+  const picker = await boxHeightAndRadius(page.locator(".mp-library-entity-pickers .mp-menu-trigger").first());
+  const sort = await boxHeightAndRadius(page.locator(".mp-library-facets .mp-sort-trigger"));
+  expect(Math.abs(picker.height - sort.height)).toBeLessThanOrEqual(0.5);
+  expect(picker.radius).toBe(sort.radius);
 });
 
 test("lur2_15_library_chips_same_height_as_files", async ({ page }) => {
