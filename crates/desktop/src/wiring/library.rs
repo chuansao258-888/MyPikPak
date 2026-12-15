@@ -6,7 +6,7 @@ use mypikpak_core::{
         PreviewQueue,
         ports::*,
         scrape::{
-            queue::Sources,
+            queue::{ScrapeRouter, Sources},
             throttle::{Diagnostics, ThrottledHttp},
         },
         write::WritePorts,
@@ -20,7 +20,16 @@ use mypikpak_domain::{
     library::{UploadOutcome, WriteProgressEvent},
     transfers::SourceGrantId,
 };
-use mypikpak_scrape::{dmm::Dmm, dmm_cover::OfficialCover, javdb::JavDb};
+use mypikpak_scrape::{
+    dmm::Dmm,
+    javdb::JavDb,
+    official_cover::OfficialSiteCover,
+    uncensored::{
+        carib::Carib,
+        d2pass::{OnePondo, Pacopacomama, TenMusume},
+        tokyohot::TokyoHot,
+    },
+};
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -35,7 +44,18 @@ impl Diagnostics for ScrapeDiagnostics {
     }
 }
 pub(super) fn production_queue(http: Arc<dyn ScrapeHttp>) -> Arc<PreviewQueue> {
-    queue(http, Arc::new(Dmm), Some(Arc::new(JavDb)))
+    // R9: the router dispatches censored → DMM and each uncensored factory to
+    // its official source, falling back to JavDB; `queue` keeps one fallback.
+    let router = ScrapeRouter {
+        dmm: Arc::new(Dmm),
+        javdb: Arc::new(JavDb),
+        one_pondo: Arc::new(OnePondo),
+        ten_musume: Arc::new(TenMusume),
+        pacopacomama: Arc::new(Pacopacomama),
+        carib: Arc::new(Carib),
+        tokyo_hot: Arc::new(TokyoHot),
+    };
+    queue(http, Arc::new(router), None)
 }
 pub(super) fn queue(
     http: Arc<dyn ScrapeHttp>,
@@ -46,7 +66,7 @@ pub(super) fn queue(
         sources: Sources {
             primary,
             fallback,
-            covers: Arc::new(OfficialCover),
+            covers: Arc::new(OfficialSiteCover::default()),
         },
         http: Arc::new(ThrottledHttp::new(http, Arc::new(ScrapeDiagnostics))),
     })

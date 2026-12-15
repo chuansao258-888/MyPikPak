@@ -169,6 +169,28 @@ pub enum Site {
     Dmm,
     JavDb,
     Mgstage,
+    OnePondo,
+    TenMusume,
+    Pacopacomama,
+    Carib,
+    TokyoHot,
+    Xunlei,
+    SubtitleCat,
+}
+impl Site {
+    pub const COUNT: usize = 10;
+    pub const ALL: [Site; Self::COUNT] = [
+        Site::Dmm,
+        Site::JavDb,
+        Site::Mgstage,
+        Site::OnePondo,
+        Site::TenMusume,
+        Site::Pacopacomama,
+        Site::Carib,
+        Site::TokyoHot,
+        Site::Xunlei,
+        Site::SubtitleCat,
+    ];
 }
 #[derive(Clone)]
 pub struct HttpRequest {

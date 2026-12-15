@@ -108,6 +108,11 @@ pub(super) fn commit_work_metadata(
             let source = match op.payload.candidate.source {
                 ScrapeSourceKind::Dmm => "dmm",
                 ScrapeSourceKind::JavDb => "javdb",
+                ScrapeSourceKind::OnePondo => "one_pondo",
+                ScrapeSourceKind::TenMusume => "ten_musume",
+                ScrapeSourceKind::Pacopacomama => "pacopacomama",
+                ScrapeSourceKind::Carib => "carib",
+                ScrapeSourceKind::TokyoHot => "tokyo_hot",
             };
             update(
                 &tx,

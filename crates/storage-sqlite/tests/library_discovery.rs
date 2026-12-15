@@ -549,3 +549,70 @@ fn lib_b02_root_itself_with_videos_is_a_work() {
     .unwrap();
     assert_eq!(p.0[0].folder_id, "root");
 }
+
+#[test]
+fn migration_0027_code_kind_backfill() {
+    // R6: 0027 adds a nullable `code_kind`; the next discover recomputes it
+    // from the folder + largest video for rows that predate the column, while
+    // D2Pass keeps its original `_` separator in `code`.
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).unwrap();
+    let g = store.begin_generation(search::A, 1).unwrap();
+    let entries = [
+        row(
+            "root",
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "Root",
+        ),
+        row(
+            "work",
+            Some("root"),
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "1PON-010121_001",
+        ),
+        row(
+            "video",
+            Some("work"),
+            EntryKind::File,
+            EntryCategory::Video,
+            "movie.mp4",
+        ),
+    ];
+    store.insert_batch(search::A, g, &entries).unwrap();
+    store
+        .activate_generation(
+            search::A,
+            g,
+            search::coverage(true),
+            1,
+            entries.len() as u64,
+            2,
+        )
+        .unwrap();
+    set_coverage(&dir, g, "root", true);
+    set_coverage(&dir, g, "work", true);
+    import(&store, &["root"]);
+    let db = dir.path().join("mypikpak.sqlite3");
+    // Simulate a row that existed before 0027.
+    Connection::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE library_works SET code_kind=NULL WHERE folder_id='work'",
+            [],
+        )
+        .unwrap();
+    LibraryStore::sync_now(&store, search::A).unwrap();
+    let row: (String, String) = Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT code,code_kind FROM library_works WHERE folder_id='work'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(row.0, "010121_001");
+    assert_eq!(row.1, "d2pass_one_pondo");
+}

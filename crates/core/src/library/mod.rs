@@ -23,7 +23,7 @@ pub fn fold_facet_query(value: &str) -> String {
         .collect()
 }
 
-pub use code::extract_code;
+pub use code::{CodeKind, D2PassVariant, ExtractedCode, classify, extract_code};
 pub use discover::{DiscoveryDiff, discovery_diff, parent_refresh};
 pub use ports::{LibraryStore, SyncStats, WorksPage};
 pub use service::LibraryService;

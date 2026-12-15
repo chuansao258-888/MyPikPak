@@ -1,4 +1,10 @@
-use mypikpak_core::library::extract_code;
+use mypikpak_core::library::{CodeKind, D2PassVariant, classify, extract_code};
+
+/// LIB-B03 still pins the normalized value; R6 added the factory kind, so the
+/// table unwraps `ExtractedCode.value` and the kind table below covers kind.
+fn value(input: &str) -> Option<String> {
+    extract_code(input, &[]).map(|extracted| extracted.value)
+}
 
 #[test]
 fn lib_b03_code_extract_table() {
@@ -60,14 +66,10 @@ fn lib_b03_code_extract_table() {
     ];
     assert!(cases.len() >= 40);
     for (input, expected) in cases {
-        assert_eq!(
-            extract_code(input, &[]),
-            expected.map(str::to_owned),
-            "{input}"
-        );
+        assert_eq!(value(input), expected.map(str::to_owned), "{input}");
     }
     assert_eq!(
-        extract_code("影片", &["FC2-PPV-1234567.mp4".into()]),
+        extract_code("影片", &["FC2-PPV-1234567.mp4".into()]).map(|c| c.value),
         Some("FC2-PPV-1234567".into())
     );
     assert_eq!(
@@ -78,4 +80,109 @@ fn lib_b03_code_extract_table() {
         None,
         "the store orders video names by descending file size so only the largest filename is consulted first",
     );
+}
+
+#[test]
+fn scrx_code_kind_table() {
+    let cases = [
+        // Censored: LIB-B03 normalization, `_` becomes `-`.
+        ("ABP-123", Some(("ABP-123", CodeKind::Censored))),
+        ("SSIS_456", Some(("SSIS-456", CodeKind::Censored))),
+        (
+            "作品 IPX-999 中文字幕",
+            Some(("IPX-999", CodeKind::Censored)),
+        ),
+        ("MIDE-333-C", Some(("MIDE-333", CodeKind::Censored))),
+        // HEYZO keeps its factory prefix.
+        ("HEYZO-1234", Some(("HEYZO-1234", CodeKind::Heyzo))),
+        ("heyzo-0101", Some(("HEYZO-0101", CodeKind::Heyzo))),
+        // FC2 keeps the PPV marker, discards separators.
+        ("FC2-PPV-1234567", Some(("FC2-PPV-1234567", CodeKind::Fc2))),
+        ("FC2PPV-1234567", Some(("FC2-PPV-1234567", CodeKind::Fc2))),
+        // Tokyo-Hot ids.
+        ("n1500", Some(("N1500", CodeKind::TokyoHot))),
+        ("k0001", Some(("K0001", CodeKind::TokyoHot))),
+        ("red-123", Some(("RED-123", CodeKind::TokyoHot))),
+        // 1pondo / Pacopacomama / 10musume keep `_`.
+        (
+            "010121_001",
+            Some(("010121_001", CodeKind::D2Pass(D2PassVariant::Ambiguous))),
+        ),
+        (
+            "1pon-010121_001",
+            Some(("010121_001", CodeKind::D2Pass(D2PassVariant::OnePondo))),
+        ),
+        (
+            "1pondo_010121_001",
+            Some(("010121_001", CodeKind::D2Pass(D2PassVariant::OnePondo))),
+        ),
+        (
+            "paco-010121_001",
+            Some(("010121_001", CodeKind::D2Pass(D2PassVariant::Pacopacomama))),
+        ),
+        (
+            "pacopacomama 010121_001",
+            Some(("010121_001", CodeKind::D2Pass(D2PassVariant::Pacopacomama))),
+        ),
+        (
+            "10mu-010121_01",
+            Some(("010121_01", CodeKind::D2Pass(D2PassVariant::TenMusume))),
+        ),
+        (
+            "010121_01",
+            Some(("010121_01", CodeKind::D2Pass(D2PassVariant::TenMusume))),
+        ),
+        // Caribbean keeps `-`.
+        ("010121-001", Some(("010121-001", CodeKind::Carib))),
+        ("carib-010121-001", Some(("010121-001", CodeKind::Carib))),
+        ("caribpr 123120-999", Some(("123120-999", CodeKind::Carib))),
+        // False positives never become codes.
+        ("1080p", None),
+        ("720P", None),
+        ("x264", None),
+        ("x265", None),
+        ("h265", None),
+        ("hevc", None),
+        ("4k", None),
+        ("8k", None),
+        ("1920x1080", None),
+        ("2021", None),
+        ("2024", None),
+        ("2021年作品", None),
+        ("12月31日", None),
+        ("12-31", None),
+        ("0101", None),
+        ("1231", None),
+        ("N1", None),
+        ("n123456", None),
+        ("N1234-567", Some(("N1234-567", CodeKind::Censored))),
+        ("FC2-PPV", None),
+        ("FC2 PPV 1234567", None),
+        ("RED-12", None),
+        ("HEYZO", None),
+        ("20240101", None),
+        ("12-31-2021", None),
+        ("www.example.com", None),
+    ];
+    assert!(cases.len() >= 40);
+    for (input, expected) in cases {
+        let got = extract_code(input, &[]).map(|c| (c.value, c.kind));
+        let want = expected.map(|(value, kind)| (value.to_owned(), kind));
+        assert_eq!(got, want, "{input}");
+    }
+    // classify is the same pure table for stored values.
+    assert_eq!(
+        classify("010121_001"),
+        CodeKind::D2Pass(D2PassVariant::Ambiguous)
+    );
+    assert_eq!(
+        classify("010121_01"),
+        CodeKind::D2Pass(D2PassVariant::TenMusume)
+    );
+    assert_eq!(classify("010121-001"), CodeKind::Carib);
+    assert_eq!(classify("HEYZO-1234"), CodeKind::Heyzo);
+    assert_eq!(classify("FC2-PPV-1234567"), CodeKind::Fc2);
+    assert_eq!(classify("N1500"), CodeKind::TokyoHot);
+    assert_eq!(classify("ABP-123"), CodeKind::Censored);
+    assert_eq!(classify("junk"), CodeKind::Unknown);
 }

@@ -2561,6 +2561,7 @@ dependencies = [
 name = "mypikpak-scrape"
 version = "0.11.0-beta.3"
 dependencies = [
+ "encoding_rs",
  "image",
  "mypikpak-core",
  "mypikpak-domain",

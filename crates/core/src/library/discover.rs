@@ -68,6 +68,8 @@ pub fn discovery_diff(
         value.title = previous.title.clone().or(value.title);
         value.release_date = previous.release_date.clone().or(value.release_date);
         value.code = previous.code.clone().or(value.code);
+        // R6: fill-only so a pre-0027 row gains its kind on first discover.
+        value.code_kind = previous.code_kind.clone().or(value.code_kind);
         value.discovered_at_ms = previous.discovered_at_ms;
         value.has_nfo = previous.has_nfo;
         value.has_scraped_metadata = previous.has_scraped_metadata;
@@ -98,14 +100,15 @@ pub fn discovery_diff(
 }
 
 /// True when a discovered snapshot forces a stored column to change. Sync
-/// writes only `root_id`, `state`, `visible`, `code` (fill-only),
-/// `last_parent_id` and `updated_at`.
+/// writes only `root_id`, `state`, `visible`, `code` and `code_kind`
+/// (both fill-only), `last_parent_id` and `updated_at`.
 fn is_changed(previous: &LibraryWork, next: &LibraryWork) -> bool {
     previous.root_id != next.root_id
         || previous.state != next.state
         || previous.visible != next.visible
         || previous.last_parent_id != next.last_parent_id
         || (previous.code.is_none() && next.code.is_some())
+        || (previous.code_kind.is_none() && next.code_kind.is_some())
 }
 
 /// Works that were seen in the index this sync but whose state must only

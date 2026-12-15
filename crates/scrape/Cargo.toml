@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 mypikpak-core.workspace = true
 mypikpak-domain.workspace = true
+encoding_rs.workspace = true
 reqwest.workspace = true
 scraper.workspace = true
 image.workspace = true

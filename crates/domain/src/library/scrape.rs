@@ -7,6 +7,11 @@ use specta::Type;
 pub enum ScrapeSourceKind {
     Dmm,
     JavDb,
+    OnePondo,
+    TenMusume,
+    Pacopacomama,
+    Carib,
+    TokyoHot,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -15,6 +20,9 @@ pub enum CoverSource {
     DmmOfficialHd,
     DmmProbed,
     MgstageOfficial,
+    /// SCRX R8: the uncensored factory's own image, validated by
+    /// `OfficialSiteCover` (https host allow-list, decodable JPEG, ≥400×225).
+    OfficialSite,
     #[default]
     NoOfficialCover,
 }

@@ -13,7 +13,7 @@ pub trait Diagnostics: Send + Sync {
 pub struct ThrottledHttp {
     inner: Arc<dyn ScrapeHttp>,
     diag: Arc<dyn Diagnostics>,
-    lanes: [Mutex<tokio::time::Instant>; 3],
+    lanes: [Mutex<tokio::time::Instant>; Site::COUNT],
 }
 impl ThrottledHttp {
     pub fn new(inner: Arc<dyn ScrapeHttp>, diag: Arc<dyn Diagnostics>) -> Self {
@@ -90,6 +90,20 @@ mod tests {
             json: None,
             no_redirect: true,
         }
+    }
+    #[test]
+    fn scrx_throttle_lanes_cover_all_sites() {
+        let all = Site::ALL;
+        assert_eq!(all.len(), Site::COUNT);
+        let lanes: Vec<usize> = all.iter().map(|site| *site as usize).collect();
+        assert_eq!(
+            lanes,
+            (0..Site::COUNT).collect::<Vec<_>>(),
+            "lanes index by `Site as usize`, so every variant needs its own lane"
+        );
+        let t = Arc::new(Transport::default());
+        let http = ThrottledHttp::new(t.clone(), t);
+        assert_eq!(http.lanes.len(), Site::COUNT);
     }
     #[tokio::test(start_paused = true)]
     async fn lib_b13_one_in_flight_and_spacing() {

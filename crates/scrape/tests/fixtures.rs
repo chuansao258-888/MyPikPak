@@ -1,8 +1,9 @@
 use mypikpak_core::library::ports::*;
-use mypikpak_domain::library::CoverSource;
+use mypikpak_domain::library::{CoverSource, ScrapeSourceKind};
 use mypikpak_scrape::{
     dmm::{Dmm, graphql},
     javdb,
+    uncensored::{carib, d2pass, tokyohot},
 };
 use std::sync::Mutex;
 const DETAIL: &str = include_str!("fixtures/dmm_ppv_ssis00001.json");
@@ -91,4 +92,75 @@ async fn lib_b13_outbound_contains_only_code() {
         calls[1].json.as_ref().unwrap()["variables"],
         serde_json::json!({"id":"1start00100"})
     );
+}
+
+#[test]
+fn d2pass_parses_fixture() {
+    let hit = d2pass::parse(
+        include_bytes!("fixtures/d2pass_movie_details.json"),
+        "010121_001",
+        ScrapeSourceKind::OnePondo,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(hit.metadata.title, "示例标题 A");
+    assert_eq!(hit.metadata.original_title, "Sample Title A");
+    assert_eq!(hit.metadata.release_date, "2021-01-01");
+    assert_eq!(hit.metadata.runtime_min, Some(60));
+    assert_eq!(hit.metadata.actors, ["演员 甲"]);
+    assert_eq!(hit.metadata.tags, ["标签一", "标签二", "1080p"]);
+    assert_eq!(hit.source, ScrapeSourceKind::OnePondo);
+    assert_eq!(hit.cover, CoverSource::OfficialSite);
+    assert!(
+        hit.metadata
+            .fanart
+            .starts_with("https://www.1pondo.tv/moviepages/010121_001/images/")
+    );
+}
+
+#[test]
+fn carib_parses_euc_jp_fixture() {
+    let hit = carib::parse(
+        include_bytes!("fixtures/carib_moviepage.euc-jp.html"),
+        "010121-001",
+    )
+    .unwrap();
+    assert_eq!(hit.metadata.title, "示例タイトル Vol.32");
+    assert_eq!(hit.metadata.release_date, "2021-01-01");
+    assert_eq!(hit.metadata.runtime_min, Some(61));
+    assert_eq!(hit.metadata.actors, ["出演者 甲"]);
+    assert_eq!(hit.metadata.tags, ["タグ一", "タグ二"]);
+    assert_eq!(hit.source, ScrapeSourceKind::Carib);
+    assert_eq!(hit.cover, CoverSource::OfficialSite);
+    assert_eq!(
+        hit.metadata.fanart,
+        "https://www.caribbeancom.com/moviepages/010121-001/images/l_l.jpg"
+    );
+}
+
+#[test]
+fn tokyohot_search_and_detail_fixture() {
+    let (id, cover) =
+        tokyohot::search(include_str!("fixtures/tokyohot_search.html"), "N1500").unwrap();
+    assert_eq!(id, "n1500");
+    assert_eq!(
+        cover,
+        "https://my.cdn.tokyo-hot.com/media/n1500/list_image/20200923104836/220x124_default.jpg"
+    );
+    let hit = tokyohot::detail(
+        include_str!("fixtures/tokyohot_detail.html"),
+        "N1500",
+        &id,
+        &cover,
+    )
+    .unwrap();
+    assert_eq!(hit.metadata.title, "Sample Title B");
+    assert_eq!(hit.metadata.release_date, "2020-10-06");
+    assert_eq!(hit.metadata.runtime_min, Some(34));
+    assert_eq!(hit.metadata.actors, ["Performer A", "Performer B"]);
+    assert_eq!(hit.metadata.tags, ["Tag One", "Theme One"]);
+    assert_eq!(hit.metadata.label, "Tokyo-Hot");
+    assert_eq!(hit.source, ScrapeSourceKind::TokyoHot);
+    assert_eq!(hit.cover, CoverSource::OfficialSite);
+    assert_eq!(hit.metadata.fanart, cover);
 }
