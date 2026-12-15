@@ -503,6 +503,7 @@ pub fn setup<R: Runtime>(
                 let app_state = handle.state::<AppState>();
                 app_state.cancel_stale_preview(active);
                 app_state.thumbnail_handles.clear_all();
+                app_state.clear_link_preview_cache();
                 app_state.sync_playback_login_session(active).await;
             }
             if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated

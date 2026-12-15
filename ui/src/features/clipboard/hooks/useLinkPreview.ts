@@ -37,6 +37,7 @@ export function useLinkPreview({
   const requested = useRef<Set<string>>(new Set());
   const submittedRef = useRef(submitted);
   const latestGrant = useRef(grantId);
+  const activeGrant = useRef(grantId);
   const alive = useRef(true);
   submittedRef.current = submitted;
   latestGrant.current = grantId;
@@ -47,6 +48,15 @@ export function useLinkPreview({
       alive.current = false;
     };
   }, []);
+
+  // PV-CR-1: a new grant never inherits the previous link's preview or CLD-09
+  // verdict; the reset runs before the fetch effect below.
+  useEffect(() => {
+    if (activeGrant.current === grantId) return;
+    activeGrant.current = grantId;
+    requested.current = new Set();
+    setState(EMPTY);
+  }, [grantId]);
 
   useEffect(() => {
     if (!port?.linkPreview || requested.current.has(grantId)) return;

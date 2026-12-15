@@ -133,7 +133,7 @@ fn number(value: &serde_json::Value) -> Option<u64> {
 /// One GET with a 6 s timeout and a strict streaming cap; never redirected
 /// (the shared client is `redirect::Policy::none()`).
 async fn fetch(client: &Client, url: &Url, cap: usize) -> Result<Vec<u8>, DomainError> {
-    let response = client
+    let mut response = client
         .get(url.clone())
         .timeout(REQUEST_TIMEOUT)
         .send()
@@ -142,16 +142,34 @@ async fn fetch(client: &Client, url: &Url, cap: usize) -> Result<Vec<u8>, Domain
     if response.status().as_u16() != 200 {
         return Err(DomainError::NetworkFailed);
     }
-    read_capped(response, cap).await
+    read_capped(&mut response, cap).await
 }
 
-async fn read_capped(mut response: reqwest::Response, cap: usize) -> Result<Vec<u8>, DomainError> {
+/// PV-CR-6: the streaming body the cap applies to — `reqwest::Response` in
+/// production, a chunk list in tests, so the cap is provable without a network.
+/// Boxed and `Send` so the adapter's `CloudFuture` stays `Send`.
+type ChunkFuture<'a> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<Option<Vec<u8>>, DomainError>> + Send + 'a>,
+>;
+
+trait ChunkStream {
+    fn next_chunk(&mut self) -> ChunkFuture<'_>;
+}
+
+impl ChunkStream for reqwest::Response {
+    fn next_chunk(&mut self) -> ChunkFuture<'_> {
+        Box::pin(async move {
+            self.chunk()
+                .await
+                .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
+                .map_err(|_| DomainError::NetworkFailed)
+        })
+    }
+}
+
+async fn read_capped<S: ChunkStream>(source: &mut S, cap: usize) -> Result<Vec<u8>, DomainError> {
     let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| DomainError::NetworkFailed)?
-    {
+    while let Some(chunk) = source.next_chunk().await? {
         if body.len() + chunk.len() > cap {
             return Err(DomainError::InvalidInput);
         }
@@ -170,7 +188,7 @@ async fn fetch_cover(client: &Client, url: &str) -> Option<PreviewCover> {
         .ok()?;
     Some(PreviewCover {
         mime: cover_mime(&bytes)?,
-        bytes,
+        bytes: bytes.into(),
     })
 }
 
@@ -300,5 +318,41 @@ mod tests {
             "https://whatslink.link/image/{}",
             HEX.to_ascii_uppercase()
         )));
+    }
+
+    /// PV-CR-6/R2: the API URL the adapter builds carries the original link in
+    /// exactly one `url` pair, nothing else.
+    #[test]
+    fn whatslink_api_url_has_single_url_pair() {
+        let link = "magnet:?xt=urn:btih:demo&dn=a b#fragment";
+        let url = api_url(link);
+        assert_eq!(url.scheme(), "https");
+        assert_eq!(url.host_str(), Some("whatslink.info"));
+        assert_eq!(url.path(), "/api/v1/link");
+        let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+        assert_eq!(pairs, vec![("url".to_owned(), link.to_owned())]);
+    }
+
+    /// PV-CR-6/R1: the streamed cap aborts on the byte that would exceed it and
+    /// keeps an exactly-at-cap body.
+    #[tokio::test]
+    async fn whatslink_read_capped_aborts_at_cap_plus_one() {
+        struct Chunks(std::collections::VecDeque<Vec<u8>>);
+
+        impl ChunkStream for Chunks {
+            fn next_chunk(&mut self) -> ChunkFuture<'_> {
+                let next = self.0.pop_front();
+                Box::pin(async move { Ok(next) })
+            }
+        }
+
+        let mut exact = Chunks([vec![1_u8; 8]].into());
+        assert_eq!(read_capped(&mut exact, 8).await.unwrap().len(), 8);
+
+        let mut over = Chunks([vec![1_u8; 8], vec![2_u8; 1]].into());
+        assert_eq!(
+            read_capped(&mut over, 8).await.unwrap_err(),
+            DomainError::InvalidInput
+        );
     }
 }

@@ -164,7 +164,29 @@ pub(super) fn sanitize_hint(value: &str) -> String {
 pub(super) fn sanitize_display(value: &str, max_chars: usize) -> String {
     value
         .chars()
-        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
+        .filter(|c| !c.is_control() && !is_spoofing_format(*c) && *c != '/' && *c != '\\')
         .take(max_chars)
         .collect()
+}
+
+/// PV-CR-8: bidi overrides/isolates and zero-width marks can visually reorder
+/// or hide third-party text, so they are dropped like control characters.
+fn is_spoofing_format(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x200B..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069 | 0xFEFF
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_display;
+
+    #[test]
+    fn sanitize_display_drops_bidi_and_zero_width() {
+        let dirty = "a\u{200B}b\u{200F}c\u{202E}d\u{202C}e\u{2066}f\u{2069}g\u{FEFF}h";
+        assert_eq!(sanitize_display(dirty, 160), "abcdefgh");
+        // Ordinary text (including spaces) keeps its behaviour on the 64 hint path.
+        assert_eq!(sanitize_display("示例 视频.mkv", 64), "示例 视频.mkv");
+    }
 }

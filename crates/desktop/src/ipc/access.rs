@@ -72,7 +72,8 @@ pub fn require_clip_popup_window(label: &str) -> Result<(), IpcError> {
 }
 
 /// Only the commands a popup may use (`cloud_create_tasks`,
-/// `drive_list_folders`) accept the popup family alongside the workspace.
+/// `drive_list_folders`, `cloud_link_preview`) accept the popup family
+/// alongside the workspace.
 pub fn require_workspace_or_clip_popup(label: &str) -> Result<(), IpcError> {
     if label == "workspace" || is_clip_popup_label(label) {
         Ok(())

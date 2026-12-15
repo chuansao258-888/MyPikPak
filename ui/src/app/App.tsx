@@ -501,7 +501,8 @@ function WorkspaceApp({
       {/* CLIP-3a: one clipboard modal at a time, magnet first; a pending share
           hit shows once the magnet dialog is dismissed. */}
       {clipboard.magnetHit && cloudPort && canCreateCloud ? (
-        <ClipboardMagnetDialog hit={clipboard.magnetHit} sessionId={session.sessionId} port={cloudPort}
+        <ClipboardMagnetDialog key={clipboard.magnetHit.grantId} hit={clipboard.magnetHit}
+          sessionId={session.sessionId} port={cloudPort}
           target={cloud.cloudTarget} onTargetChange={cloud.setCloudTarget}
           listFolders={drivePort.listFolders}
           onOpenAdvanced={clipboard.openClipboardMagnetAdvanced}

@@ -789,6 +789,12 @@ impl AppState {
         self.link_preview_enabled.store(enabled, Ordering::Relaxed);
     }
 
+    /// CLD-PV (PV-CR-9): the session commit loop drops every preview cached for
+    /// the previous account on logout/switch.
+    pub(crate) fn clear_link_preview_cache(&self) {
+        self.link_preview_cache.clear();
+    }
+
     fn preview_link(&self) -> Option<Arc<dyn LinkPreviewSource>> {
         self.link_preview_source.lock().unwrap().clone()
     }
@@ -826,7 +832,7 @@ impl AppState {
             .get_or_fetch(key, || async {
                 // R5: one 5 s deadline for both legs; each leg keeps its own
                 // adapter timeout underneath.
-                let service = LinkPreviewService::new(source, true);
+                let service = LinkPreviewService::new(source);
                 let joined = tokio::time::timeout(Duration::from_secs(5), async {
                     tokio::join!(
                         service.preview(&link),

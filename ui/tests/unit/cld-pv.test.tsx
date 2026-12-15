@@ -109,6 +109,22 @@ describe("ClipboardMagnetDialog CLD-PV", () => {
     // The card still shows the third-party identity and the cover.
     expect(screen.getByText("示例合集")).toBeInTheDocument();
   });
+
+  it("cld_pv_3_error_disables_add", async () => {
+    const linkPreview = vi.fn().mockResolvedValue({
+      preview: PREVIEW,
+      resourceStatus: "error",
+    } satisfies CloudLinkPreview);
+    render(
+      <ClipboardMagnetDialog hit={HIT} sessionId="s1"
+        port={{ createTasks: vi.fn(), linkPreview }}
+        target={{ id: null, name: "全部文件" }} onTargetChange={() => {}}
+        onOpenAdvanced={() => {}} onOpenTasks={() => {}} onClose={() => {}} />,
+    );
+    expect(await screen.findByText("链接无效")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "立即添加云下载" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "高级添加" })).toBeDisabled();
+  });
 });
 
 function HookHarness({
@@ -147,6 +163,26 @@ describe("useLinkPreview CLD-PV", () => {
     rerender(<HookHarness port={{ ...port }} submitted={false} />);
     rerender(<HookHarness port={{ ...port }} submitted={false} />);
     expect(port.linkPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it("cld_pv_2_grant_swap_clears_previous_preview", async () => {
+    let resolveSecond!: (value: CloudLinkPreview) => void;
+    const linkPreview = vi
+      .fn()
+      .mockResolvedValueOnce({ preview: PREVIEW, resourceStatus: "ok" })
+      .mockReturnValueOnce(
+        new Promise<CloudLinkPreview>((resolve) => { resolveSecond = resolve; }),
+      );
+    const { rerender } = render(<HookHarness port={{ linkPreview }} submitted={false} />);
+    await waitFor(() => expect(screen.getByTestId("preview")).toHaveTextContent("示例合集"));
+    rerender(<HookHarness port={{ linkPreview }} submitted={false} grantId="grant-other" />);
+    // PV-CR-1: the new grant starts from the plain card, not the old preview.
+    expect(screen.getByTestId("preview")).toHaveTextContent("none");
+    expect(linkPreview).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      resolveSecond({ preview: { ...PREVIEW, name: "新链接" }, resourceStatus: "ok" });
+    });
+    expect(screen.getByTestId("preview")).toHaveTextContent("新链接");
   });
 });
 

@@ -2405,7 +2405,7 @@ export type MediaVariant = {
 	selectable: boolean,
 };
 
-export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M5c" | "M7" | "M8" | "CLD-PV";
+export type Module = "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M5c" | "M7" | "M8";
 
 export type MutationOutcome = "succeeded" | "failed" | "unknown";
 

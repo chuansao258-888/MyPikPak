@@ -698,7 +698,7 @@ impl mypikpak_core::cloud::LinkPreviewSource for CountingPreview {
                 is_folder: true,
                 cover: Some(mypikpak_core::cloud::PreviewCover {
                     mime: "image/png",
-                    bytes: vec![0x89, b'P', b'N', b'G'],
+                    bytes: vec![0x89, b'P', b'N', b'G'].into(),
                 }),
             }))
         })
@@ -824,5 +824,102 @@ fn cld_pv_preview_second_call_hits_cache() {
             1,
             "a cached grant never re-requests the third-party preview"
         );
+    });
+}
+
+/// PV-CR-3: the privacy switch is the AppState flag the settings consumer
+/// writes; with it off the command sends no whatslink request at all.
+#[test]
+fn cld_pv_setting_off_never_calls_source() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        let source = Arc::new(CountingPreview::default());
+        state.set_link_preview_source(source.clone());
+        state.set_link_preview_enabled(false);
+        let grant = state
+            .cloud_grants
+            .issue_magnet("workspace", &sid, PV_MAGNET.to_owned());
+        let dto = invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": grant}}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dto["preview"], Value::Null);
+        assert_eq!(
+            source.calls.load(std::sync::atomic::Ordering::Relaxed),
+            0,
+            "the switch off sends no whatslink request"
+        );
+    });
+}
+
+/// PV-CR-7: the diag log never carries the raw link, its host or a visible
+/// fragment — for a magnet grant, an https grant, and the invalid-grant error.
+#[test]
+fn cld_pv_diag_never_contains_link() {
+    scenario(async {
+        let dir = tempfile::tempdir().unwrap();
+        mypikpak_desktop::platform::diag::init_file_logger(dir.path());
+        let log_path = mypikpak_desktop::platform::diag::logs_dir()
+            .expect("diag log dir")
+            .join("mypikpak.log");
+        let (app, _frames, _cloud, _archive) =
+            app_in(dir.path(), Some(CloudScenario::Normal), None);
+        let workspace = window(&app, "workspace");
+        let sid = session(&workspace).await.as_str().unwrap().to_owned();
+        let state = app.state::<AppState>();
+        state.set_link_preview_source(Arc::new(CountingPreview::default()));
+
+        let magnet =
+            "magnet:?xt=urn:btih:c1d9b7a0c1d9b7a0c1d9b7a0c1d9b7a0c1d9b7a0&dn=cld-pv-diag-secret";
+        let link = "https://cld-pv-diag.invalid/cld-pv-diag-secret.mp4";
+        let magnet_grant = state
+            .cloud_grants
+            .issue_magnet("workspace", &sid, magnet.to_owned());
+        invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": magnet_grant}}),
+        )
+        .await
+        .unwrap();
+        let link_grant = state.cloud_grants.issue_link(
+            "workspace",
+            &sid,
+            mypikpak_domain::cloud::CloudTaskKind::Url,
+            link.to_owned(),
+        );
+        invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": link_grant}}),
+        )
+        .await
+        .unwrap();
+        let error = invoke(
+            &workspace,
+            "cloud_link_preview",
+            json!({"input": {"expectedSessionId": sid, "grantId": "cld-pv-diag-missing"}}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error["code"], "invalid_input");
+
+        let log = std::fs::read_to_string(&log_path).expect("diag log file");
+        // The command did write its own line here; only the link is absent.
+        assert!(
+            log.contains("link_preview outcome=ok"),
+            "preview diag line missing"
+        );
+        for needle in ["cld-pv-diag", "c1d9b7a0", "urn:btih", "whatslink"] {
+            assert!(!log.contains(needle), "diag leaked {needle}");
+        }
     });
 }

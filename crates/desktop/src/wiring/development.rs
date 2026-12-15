@@ -476,7 +476,7 @@ impl mypikpak_core::cloud::LinkPreviewSource for DevLinkPreview {
                 is_folder: true,
                 cover: Some(mypikpak_core::cloud::PreviewCover {
                     mime: "image/png",
-                    bytes: DEV_COVER_PNG.to_vec(),
+                    bytes: DEV_COVER_PNG.into(),
                 }),
             }))
         })

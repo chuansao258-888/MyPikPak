@@ -20,7 +20,8 @@ pub struct PreviewCover {
     /// Whitelisted MIME (`image/jpeg`, `image/png`, `image/webp`), sniffed
     /// from the magic number only — never decoded (R8).
     pub mime: &'static str,
-    pub bytes: Vec<u8>,
+    /// PV-CR-9: shared so a cache hit never copies up to 2 MiB.
+    pub bytes: Arc<[u8]>,
 }
 
 /// What the adapter hands back before any sanitizing.
@@ -60,21 +61,19 @@ pub enum LinkPreviewOutcome {
     Found(LinkPreview),
 }
 
-/// CLD-PV-2/4: applies the setting and sanitizes whatever the adapter said.
+/// CLD-PV-2: applies the setting and sanitizes whatever the adapter said. The
+/// on/off switch lives in the desktop layer (PV-CR-3): with no adapter
+/// assembled this reports `Disabled` and sends nothing.
 pub struct LinkPreviewService {
     source: Option<Arc<dyn LinkPreviewSource>>,
-    enabled: bool,
 }
 
 impl LinkPreviewService {
-    pub fn new(source: Option<Arc<dyn LinkPreviewSource>>, enabled: bool) -> Self {
-        Self { source, enabled }
+    pub fn new(source: Option<Arc<dyn LinkPreviewSource>>) -> Self {
+        Self { source }
     }
 
     pub async fn preview(&self, link: &str) -> LinkPreviewOutcome {
-        if !self.enabled {
-            return LinkPreviewOutcome::Disabled;
-        }
         let Some(source) = &self.source else {
             return LinkPreviewOutcome::Disabled;
         };
@@ -145,9 +144,9 @@ mod tests {
                     cover: Some(PreviewCover {
                         mime: "image/png",
                         bytes: if self.oversized_cover {
-                            vec![0_u8; PREVIEW_MAX_COVER_BYTES + 1]
+                            vec![0_u8; PREVIEW_MAX_COVER_BYTES + 1].into()
                         } else {
-                            vec![0x89, b'P', b'N', b'G']
+                            vec![0x89, b'P', b'N', b'G'].into()
                         },
                     }),
                 }))
@@ -155,33 +154,27 @@ mod tests {
         }
     }
 
-    fn build(source: ScriptedSource, enabled: bool) -> (Arc<ScriptedSource>, LinkPreviewService) {
+    fn build(source: ScriptedSource) -> (Arc<ScriptedSource>, LinkPreviewService) {
         let source = Arc::new(source);
-        let service =
-            LinkPreviewService::new(Some(source.clone() as Arc<dyn LinkPreviewSource>), enabled);
+        let service = LinkPreviewService::new(Some(source.clone() as Arc<dyn LinkPreviewSource>));
         (source, service)
     }
 
     #[tokio::test]
-    async fn disabled_sends_no_request() {
-        let (source, service) = build(ScriptedSource::default(), false);
+    async fn no_source_is_disabled() {
+        let service = LinkPreviewService::new(None);
         assert_eq!(
             service.preview("magnet:?xt=urn:btih:demo").await,
             LinkPreviewOutcome::Disabled
         );
-        assert_eq!(source.calls.load(Ordering::Relaxed), 0);
-        assert_eq!(source.requests.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test]
     async fn json_timeout_is_silent_failure() {
-        let (_source, service) = build(
-            ScriptedSource {
-                fail: true,
-                ..ScriptedSource::default()
-            },
-            true,
-        );
+        let (_source, service) = build(ScriptedSource {
+            fail: true,
+            ..ScriptedSource::default()
+        });
         assert_eq!(
             service.preview("magnet:?xt=urn:btih:demo").await,
             LinkPreviewOutcome::Failed
@@ -190,13 +183,10 @@ mod tests {
 
     #[tokio::test]
     async fn image_too_large_drops_cover_keeps_name() {
-        let (_source, service) = build(
-            ScriptedSource {
-                oversized_cover: true,
-                ..ScriptedSource::default()
-            },
-            true,
-        );
+        let (_source, service) = build(ScriptedSource {
+            oversized_cover: true,
+            ..ScriptedSource::default()
+        });
         let LinkPreviewOutcome::Found(preview) = service.preview("magnet:?xt=urn:btih:demo").await
         else {
             panic!("expected a preview");
@@ -208,7 +198,7 @@ mod tests {
 
     #[tokio::test]
     async fn at_most_two_whatslink_requests() {
-        let (source, service) = build(ScriptedSource::default(), true);
+        let (source, service) = build(ScriptedSource::default());
         assert!(matches!(
             service.preview("magnet:?xt=urn:btih:demo").await,
             LinkPreviewOutcome::Found(_)
@@ -216,13 +206,10 @@ mod tests {
         assert_eq!(source.calls.load(Ordering::Relaxed), 1);
         assert_eq!(source.requests.load(Ordering::Relaxed), 2);
 
-        let (failing, failing_service) = build(
-            ScriptedSource {
-                fail: true,
-                ..ScriptedSource::default()
-            },
-            true,
-        );
+        let (failing, failing_service) = build(ScriptedSource {
+            fail: true,
+            ..ScriptedSource::default()
+        });
         assert_eq!(
             failing_service.preview("magnet:?xt=urn:btih:demo").await,
             LinkPreviewOutcome::Failed

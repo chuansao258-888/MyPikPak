@@ -34,7 +34,7 @@ catalog_enum!(Status {
 });
 catalog_enum!(Module {
     M1 => "M1", M2 => "M2", M3 => "M3", M4 => "M4", M5 => "M5", M6 => "M6",
-    M5c => "M5c", M7 => "M7", M8 => "M8", CldPv => "CLD-PV",
+    M5c => "M5c", M7 => "M7", M8 => "M8",
 });
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
