@@ -56,6 +56,10 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 json!({"expectedSessionId":"stale","folderId":"work"}),
             ),
             (
+                "library_work_details",
+                json!({"expectedSessionId":"stale","folderIds":["work"]}),
+            ),
+            (
                 "library_tags_edit",
                 json!({"expectedSessionId":"stale","requestId":"r","folderIds":["work"],"add":["tag"],"remove":[]}),
             ),

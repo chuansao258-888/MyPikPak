@@ -163,8 +163,9 @@ impl From<LibraryWork> for LibraryWorkDto {
 pub struct LibraryWorksPageDto {
     pub works: Vec<LibraryWorkDto>,
     pub next_cursor: Option<String>,
-    #[specta(type=Number)]
-    pub total: u64,
+    /// L09: counted on the first page only; later cursor pages send `null`.
+    #[specta(type = Option<Number>)]
+    pub total: Option<u64>,
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -224,6 +225,13 @@ pub struct LibraryWorkDetailInput {
 
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryWorkDetailsInput {
+    pub expected_session_id: String,
+    pub folder_ids: Vec<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryTagsEditInput {
     pub expected_session_id: String,
     pub request_id: String,
@@ -269,8 +277,9 @@ pub struct LibraryEntityDto {
 pub struct LibraryEntitiesPageDto {
     pub items: Vec<LibraryEntityDto>,
     pub next_cursor: Option<String>,
-    #[specta(type=Number)]
-    pub total: u64,
+    /// L28: counted on the first page only; later cursor pages send `null`.
+    #[specta(type = Option<Number>)]
+    pub total: Option<u64>,
 }
 
 impl From<EntityPage> for LibraryEntitiesPageDto {

@@ -130,7 +130,7 @@ async fn lib_b06_zero_count_entities_hidden() {
         .service
         .entities_page(&h.sid, "actor", "count", None, None, 50)
         .unwrap();
-    assert_eq!(page.total, 1);
+    assert_eq!(page.total, Some(1));
     assert_eq!(page.items.len(), 1);
     assert_eq!(page.items[0].name, "A");
     assert_eq!(page.items[0].count, 1);
@@ -344,7 +344,7 @@ async fn lib_b15_actor_grid_under_200ms_5k() {
         .entities_page("a", "actor", EntitySort::Count, None, None, 5000)
         .unwrap();
     let elapsed = started.elapsed();
-    assert_eq!(page.total, 5000);
+    assert_eq!(page.total, Some(5000));
     assert_eq!(page.items.len(), 5000);
     assert!(elapsed.as_millis() <= 200, "actor grid took {elapsed:?}");
 }
@@ -357,7 +357,7 @@ async fn lib_b26_entity_search_queries_by_folded_name() {
         .service
         .entities_page(&h.sid, "actor", "name", None, Some(" Alice "), 20)
         .unwrap();
-    assert_eq!(page.total, 1);
+    assert_eq!(page.total, Some(1));
     assert_eq!(page.items[0].name, "Ａlice Smith");
 }
 

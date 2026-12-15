@@ -92,6 +92,37 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
     return [...result.values()];
   }
 
+  function workDetailFor(expectedSessionId: string, folderId: string): LibraryWorkDetail {
+    const work = visible(expectedSessionId).find((item) => item.folderId === folderId);
+    if (!work) throw new Error("not_found");
+    const index = indexFor(folderId);
+    const data = state(expectedSessionId);
+    const ref = (id: number, name: string): LibraryEntityRef => ({ entityId: id, name, avatarEntryId: null });
+    const actorRefs = actorIds(index).map((id) => {
+      const actorIndex = id - 101;
+      return { entityId: id, name: ACTORS[actorIndex] ?? "", avatarEntryId: actorIndex % 4 === 3 ? null : `lib-avatar-${actorIndex + 1}` };
+    });
+    return {
+      folderId,
+      code: work.code,
+      manualCode: work.manualCode,
+      title: work.title,
+      originalTitle: work.title ? `${work.title}（原题）` : null,
+      releaseDate: work.releaseDate,
+      runtimeMin: 120 + (index % 5) * 6,
+      rating: 4 + (index % 10) / 10,
+      plot: "离线预览中的示例简介。",
+      source: work.state === "scraped" ? "dmm" : null,
+      state: work.state,
+      actors: actorRefs,
+      directors: [ref(701, "監督示例")],
+      tags: (data.workTags.get(folderId) ?? []).map((id) => ref(id, data.tags.get(id) ?? "")),
+      series: ref(seriesId(index), SERIES[seriesId(index) - 201] ?? ""),
+      studio: ref(studioId(index), STUDIOS[studioId(index) - 301] ?? ""),
+      label: ref(labelId(index), LABELS[labelId(index) - 401] ?? ""),
+    };
+  }
+
   return {
     ...syntheticScrape((session) => visible(session), key),
     async rootsList({ expectedSessionId }) { return [...(roots.get(key(expectedSessionId)) ?? [])]; },
@@ -132,7 +163,7 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       });
       const total = values.length; const start = cursor ? Math.max(0, values.findIndex((work) => work.folderId === cursor) + 1) : 0;
       const page = values.slice(start, start + limit);
-      return { works: page, total, nextCursor: start + limit < total ? page.at(-1)?.folderId ?? null : null };
+      return { works: page, total: cursor ? null : total, nextCursor: start + limit < total ? page.at(-1)?.folderId ?? null : null };
     },
     async facets({ expectedSessionId, kind, query, filter, limit }) {
       const folderIds = new Set(workIds(expectedSessionId, { ...filter, ...(kind === "actor" ? { actorIds: [] } : kind === "tag" ? { tagIds: [] } : kind === "director" ? { directorIds: [] } : kind === "series" ? { seriesId: null } : kind === "studio" ? { studioId: null } : kind === "label" ? { labelId: null } : {}) }));
@@ -215,38 +246,15 @@ export function createSyntheticLibrary(accountFor: (sessionId: string) => string
       values.sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : b.count - a.count || a.name.localeCompare(b.name));
       const start = cursor ? Math.max(0, values.findIndex((item) => String(item.entityId) === cursor) + 1) : 0;
       const page = values.slice(start, start + (limit ?? 200));
-      return { items: page, nextCursor: start + (limit ?? 200) < values.length ? String(page.at(-1)?.entityId ?? "") : null, total: values.length };
+      return { items: page, nextCursor: start + (limit ?? 200) < values.length ? String(page.at(-1)?.entityId ?? "") : null, total: cursor ? null : values.length };
     },
     async workDetail({ expectedSessionId, folderId }) {
-      const work = visible(expectedSessionId).find((item) => item.folderId === folderId);
-      if (!work) throw new Error("not_found");
-      const index = indexFor(folderId);
-      const data = state(expectedSessionId);
-      const ref = (id: number, name: string): LibraryEntityRef => ({ entityId: id, name, avatarEntryId: null });
-      const actorRefs = actorIds(index).map((id) => {
-        const actorIndex = id - 101;
-        return { entityId: id, name: ACTORS[actorIndex] ?? "", avatarEntryId: actorIndex % 4 === 3 ? null : `lib-avatar-${actorIndex + 1}` };
+      return workDetailFor(expectedSessionId, folderId);
+    },
+    async workDetails({ expectedSessionId, folderIds }) {
+      return folderIds.flatMap((folderId) => {
+        try { return [workDetailFor(expectedSessionId, folderId)]; } catch { return []; }
       });
-      const detail: LibraryWorkDetail = {
-        folderId,
-        code: work.code,
-        manualCode: work.manualCode,
-        title: work.title,
-        originalTitle: work.title ? `${work.title}（原题）` : null,
-        releaseDate: work.releaseDate,
-        runtimeMin: 120 + (index % 5) * 6,
-        rating: 4 + (index % 10) / 10,
-        plot: "离线预览中的示例简介。",
-        source: work.state === "scraped" ? "dmm" : null,
-        state: work.state,
-        actors: actorRefs,
-        directors: [ref(701, "監督示例")],
-        tags: (data.workTags.get(folderId) ?? []).map((id) => ref(id, data.tags.get(id) ?? "")),
-        series: ref(seriesId(index), SERIES[seriesId(index) - 201] ?? ""),
-        studio: ref(studioId(index), STUDIOS[studioId(index) - 301] ?? ""),
-        label: ref(labelId(index), LABELS[labelId(index) - 401] ?? ""),
-      };
-      return detail;
     },
     async tagsEdit({ expectedSessionId, folderIds, add, remove }) {
       const data = state(expectedSessionId);

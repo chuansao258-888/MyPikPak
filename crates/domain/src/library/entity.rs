@@ -46,7 +46,8 @@ pub struct EntityPageItem {
 pub struct EntityPage {
     pub items: Vec<EntityPageItem>,
     pub next_cursor: Option<String>,
-    pub total: u64,
+    /// L28: only the first page (`cursor` absent) counts; later pages carry `None`.
+    pub total: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -5,24 +5,20 @@ use mypikpak_domain::{
     library::{EntityKind, EntityPage, EntityPageItem, EntityRef, EntitySort, WorkDetail},
 };
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
+use std::collections::HashMap;
 
-const ENTITIES_SQL: &str = "SELECT e.entity_id,e.name,e.avatar_entry_id,count(we.folder_id) AS cnt
-FROM library_entities AS e
-CROSS JOIN library_work_entities AS we INDEXED BY idx_library_we_kind
-WHERE e.account_scope=?1 AND e.kind=?2
-  AND we.account_scope=e.account_scope AND we.entity_id=e.entity_id AND we.kind=e.kind
-GROUP BY e.entity_id
-HAVING count(we.folder_id)>0
+/// L28: pages on the maintained `library_entities.work_count` (kept by the
+/// `library_we_count_*` triggers), so no page aggregates the kind partition.
+const ENTITIES_SQL: &str = "SELECT e.entity_id,e.name,e.avatar_entry_id,e.work_count
+FROM library_entities AS e INDEXED BY idx_library_entities_count
+WHERE e.account_scope=?1 AND e.kind=?2 AND e.work_count>0
 __CURSOR__
 AND (? IS NULL OR e.folded_name LIKE ? ESCAPE '\\')
 ORDER BY __ORDER__
 LIMIT ?";
 
-const COUNT_SQL: &str = "SELECT count(*) FROM (
-SELECT we.entity_id FROM library_work_entities AS we INDEXED BY idx_library_we_kind
-JOIN library_entities AS e ON e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind=we.kind
-WHERE we.account_scope=?1 AND we.kind=?2 AND (?3 IS NULL OR e.folded_name LIKE ?4 ESCAPE '\\')
-GROUP BY we.entity_id)";
+const COUNT_SQL: &str = "SELECT count(*) FROM library_entities AS e INDEXED BY idx_library_entities_count
+WHERE e.account_scope=?1 AND e.kind=?2 AND e.work_count>0 AND (?3 IS NULL OR e.folded_name LIKE ?4 ESCAPE '\\')";
 
 const RECENT_SQL: &str = "SELECT entity_id,folder_id FROM (
 SELECT we.entity_id AS entity_id,w.folder_id AS folder_id,
@@ -43,6 +39,14 @@ JOIN library_entities AS e
 WHERE we.account_scope=?1 AND we.folder_id=?2
 ORDER BY we.kind,we.ord,e.entity_id";
 
+const BATCH_WORK_ENTITY_SQL: &str =
+    "SELECT we.folder_id,e.kind,e.entity_id,e.name,e.avatar_entry_id
+FROM library_work_entities AS we
+JOIN library_entities AS e
+  ON e.account_scope=we.account_scope AND e.entity_id=we.entity_id AND e.kind=we.kind
+WHERE we.account_scope=?1 AND we.folder_id IN (__IDS__)
+ORDER BY we.folder_id,we.kind,we.ord,e.entity_id";
+
 fn parse_kind(kind: &str) -> Option<EntityKind> {
     Some(match kind {
         "actor" => EntityKind::Actor,
@@ -61,6 +65,30 @@ fn cursor_parts(cursor: Option<&str>) -> Option<(String, i64)> {
             .ok()
             .map(|entity_id| (value.to_owned(), entity_id))
     })
+}
+
+pub(super) fn entities_query(sort: EntitySort, has_cursor: bool) -> String {
+    let (cursor_sql, order) = match sort {
+        EntitySort::Count => (
+            if has_cursor {
+                "AND (e.work_count<?3 OR (e.work_count=?3 AND e.entity_id>?4))"
+            } else {
+                ""
+            },
+            "e.work_count DESC,e.entity_id ASC",
+        ),
+        EntitySort::Name => (
+            if has_cursor {
+                "AND (e.name COLLATE NOCASE>?3 OR (e.name COLLATE NOCASE=?3 AND e.entity_id>?4))"
+            } else {
+                ""
+            },
+            "e.name COLLATE NOCASE,e.entity_id ASC",
+        ),
+    };
+    ENTITIES_SQL
+        .replace("__CURSOR__", cursor_sql)
+        .replace("__ORDER__", order)
 }
 
 fn recent_for(
@@ -113,6 +141,7 @@ pub(super) fn entities_page(
     let account = account.to_owned();
     let kind = kind.to_owned();
     let cursor = cursor_parts(after);
+    let first_page = after.is_none();
     let query = query
         .map(|value| fold_facet_query(value.trim()))
         .filter(|value| !value.is_empty())
@@ -123,44 +152,19 @@ pub(super) fn entities_page(
                 .replace('_', "\\_")
         });
     store.call_search_read(move |conn| {
-        let (cursor_sql, order) = match sort {
-            EntitySort::Count => (
-                cursor
-                    .as_ref()
-                    .map(|_| {
-                        "AND (cnt<?3 OR (cnt=?3 AND e.entity_id>?4))"
-                    })
-                    .unwrap_or(""),
-                "cnt DESC,e.name COLLATE NOCASE,e.entity_id ASC",
-            ),
-            EntitySort::Name => (
-                cursor
-                    .as_ref()
-                    .map(|_| {
-                        "AND (e.name COLLATE NOCASE>?3 OR (e.name COLLATE NOCASE=?3 AND e.entity_id>?4))"
-                    })
-                    .unwrap_or(""),
-                "e.name COLLATE NOCASE,e.entity_id ASC",
-            ),
-        };
-        let sql = ENTITIES_SQL
-            .replace("__CURSOR__", cursor_sql)
-            .replace("__ORDER__", order);
-        let mut values = vec![
-            Value::Text(account.clone()),
-            Value::Text(kind.clone()),
-        ];
+        let sql = entities_query(sort, cursor.is_some());
+        let mut values = vec![Value::Text(account.clone()), Value::Text(kind.clone())];
         if let Some((value, entity_id)) = &cursor {
             values.push(Value::Text(value.clone()));
             values.push(Value::Integer(*entity_id));
         }
-        let pattern = query.map(|value| Value::Text(format!("%{value}%"))).unwrap_or(Value::Null);
+        let pattern = query
+            .map(|value| Value::Text(format!("%{value}%")))
+            .unwrap_or(Value::Null);
         values.push(pattern.clone());
         values.push(pattern.clone());
         values.push(Value::Integer(i64::from(limit) + 1));
-        let mut stmt = conn
-            .prepare(&sql)
-            .map_err(|_| DomainError::StorageFailed)?;
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
         let rows = stmt
             .query_map(params_from_iter(values.iter()), |row| {
                 Ok((
@@ -208,13 +212,21 @@ pub(super) fn entities_page(
                 recent_folder_ids: recent.get(&entity_id).cloned().unwrap_or_default(),
             })
             .collect();
-        let total: i64 = conn
-            .query_row(COUNT_SQL, params![account, kind, pattern, pattern], |row| row.get(0))
-            .map_err(|_| DomainError::StorageFailed)?;
+        let total = if first_page {
+            Some(
+                conn.query_row(COUNT_SQL, params![account, kind, pattern, pattern], |row| {
+                    row.get::<_, i64>(0)
+                })
+                .map_err(|_| DomainError::StorageFailed)?
+                .max(0) as u64,
+            )
+        } else {
+            None
+        };
         Ok(EntityPage {
             items,
             next_cursor,
-            total: total.max(0) as u64,
+            total,
         })
     })
 }
@@ -230,6 +242,73 @@ fn entity_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, EntityRef)> 
     ))
 }
 
+#[derive(Default)]
+struct DetailFields {
+    code: Option<String>,
+    manual_code: Option<String>,
+    title: Option<String>,
+    original_title: Option<String>,
+    release_date: Option<String>,
+    runtime_min: Option<u32>,
+    rating: Option<f64>,
+    plot: Option<String>,
+    source: Option<String>,
+    state: Option<String>,
+}
+
+impl DetailFields {
+    /// Reads code..state in `DETAIL_SQL` order starting at `offset`.
+    fn read(row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<Self> {
+        Ok(Self {
+            code: row.get(offset)?,
+            manual_code: row.get(offset + 1)?,
+            title: row.get(offset + 2)?,
+            original_title: row.get(offset + 3)?,
+            release_date: row.get(offset + 4)?,
+            runtime_min: row.get(offset + 5)?,
+            rating: row.get(offset + 6)?,
+            plot: row.get(offset + 7)?,
+            source: row.get(offset + 8)?,
+            state: row.get(offset + 9)?,
+        })
+    }
+
+    fn into_detail(self, folder_id: String) -> Result<WorkDetail, DomainError> {
+        Ok(WorkDetail {
+            folder_id,
+            code: self.code,
+            manual_code: self.manual_code,
+            title: self.title,
+            original_title: self.original_title,
+            release_date: self.release_date,
+            runtime_min: self.runtime_min,
+            rating: self.rating,
+            plot: self.plot,
+            source: self.source,
+            state: parse_state(self.state.as_deref().unwrap_or(""))?,
+            actors: vec![],
+            directors: vec![],
+            tags: vec![],
+            series: None,
+            studio: None,
+            label: None,
+        })
+    }
+}
+
+fn push_entity(detail: &mut WorkDetail, kind: &str, value: EntityRef) -> Result<(), DomainError> {
+    match kind {
+        "actor" => detail.actors.push(value),
+        "director" => detail.directors.push(value),
+        "tag" => detail.tags.push(value),
+        "series" => detail.series = Some(value),
+        "studio" => detail.studio = Some(value),
+        "label" => detail.label = Some(value),
+        _ => return Err(DomainError::StorageFailed),
+    }
+    Ok(())
+}
+
 pub(super) fn work_detail(
     store: &SqliteTransferStore,
     account: &str,
@@ -237,43 +316,14 @@ pub(super) fn work_detail(
 ) -> Result<WorkDetail, DomainError> {
     let keys = [account.to_owned(), folder_id.to_owned()];
     store.call_search_read(move |conn| {
-        let base = conn
+        let fields = conn
             .query_row(DETAIL_SQL, params![keys[0], keys[1]], |row| {
-                Ok((
-                    row.get::<_, Option<String>>(0)?,
-                    row.get::<_, Option<String>>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<i64>>(5)?,
-                    row.get::<_, Option<f64>>(6)?,
-                    row.get::<_, Option<String>>(7)?,
-                    row.get::<_, Option<String>>(8)?,
-                    row.get::<_, String>(9)?,
-                ))
+                DetailFields::read(row, 0)
             })
             .optional()
             .map_err(|_| DomainError::StorageFailed)?
             .ok_or(DomainError::DriveNotFound)?;
-        let mut detail = WorkDetail {
-            folder_id: keys[1].clone(),
-            code: base.0,
-            manual_code: base.1,
-            title: base.2,
-            original_title: base.3,
-            release_date: base.4,
-            runtime_min: base.5.and_then(|value| value.try_into().ok()),
-            rating: base.6,
-            plot: base.7,
-            source: base.8,
-            state: parse_state(&base.9)?,
-            actors: vec![],
-            directors: vec![],
-            tags: vec![],
-            series: None,
-            studio: None,
-            label: None,
-        };
+        let mut detail = fields.into_detail(keys[1].clone())?;
         let mut stmt = conn
             .prepare(WORK_ENTITY_SQL)
             .map_err(|_| DomainError::StorageFailed)?;
@@ -282,16 +332,250 @@ pub(super) fn work_detail(
             .map_err(|_| DomainError::StorageFailed)?;
         for row in rows {
             let (kind, value) = row.map_err(|_| DomainError::StorageFailed)?;
-            match kind.as_str() {
-                "actor" => detail.actors.push(value),
-                "director" => detail.directors.push(value),
-                "tag" => detail.tags.push(value),
-                "series" => detail.series = Some(value),
-                "studio" => detail.studio = Some(value),
-                "label" => detail.label = Some(value),
-                _ => return Err(DomainError::StorageFailed),
-            }
+            push_entity(&mut detail, &kind, value)?;
         }
         Ok(detail)
     })
+}
+
+/// L31: one call for the tag dialog instead of one `workDetail` invoke per work.
+pub(super) fn work_details(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder_ids: &[String],
+) -> Result<Vec<WorkDetail>, DomainError> {
+    let account = account.to_owned();
+    let folder_ids = folder_ids.to_vec();
+    store.call_search_read(move |conn| {
+        let mut details: HashMap<String, WorkDetail> = HashMap::new();
+        for chunk in folder_ids.chunks(400) {
+            let ids = vec!["?"; chunk.len()].join(",");
+            let sql = format!(
+                "SELECT folder_id,code,manual_code,title,original_title,release_date,runtime_min,rating,plot,source,state FROM library_works WHERE account_scope=? AND visible=1 AND folder_id IN ({ids})"
+            );
+            let mut values = vec![Value::Text(account.clone())];
+            values.extend(chunk.iter().cloned().map(Value::Text));
+            let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+            let rows = stmt
+                .query_map(params_from_iter(values.iter()), |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        DetailFields::read(row, 1)?,
+                    ))
+                })
+                .map_err(|_| DomainError::StorageFailed)?;
+            for row in rows {
+                let (folder_id, fields) = row.map_err(|_| DomainError::StorageFailed)?;
+                details.insert(folder_id.clone(), fields.into_detail(folder_id)?);
+            }
+            let entity_sql = BATCH_WORK_ENTITY_SQL.replace("__IDS__", &ids);
+            let mut stmt = conn
+                .prepare(&entity_sql)
+                .map_err(|_| DomainError::StorageFailed)?;
+            let rows = stmt
+                .query_map(params_from_iter(values.iter()), |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        EntityRef {
+                            entity_id: row.get(2)?,
+                            name: row.get(3)?,
+                            avatar_entry_id: row.get(4)?,
+                        },
+                    ))
+                })
+                .map_err(|_| DomainError::StorageFailed)?;
+            for row in rows {
+                let (folder_id, kind, value) = row.map_err(|_| DomainError::StorageFailed)?;
+                if let Some(detail) = details.get_mut(&folder_id) {
+                    push_entity(detail, &kind, value)?;
+                }
+            }
+        }
+        Ok(folder_ids
+            .iter()
+            .filter_map(|id| details.remove(id))
+            .collect())
+    })
+}
+
+#[cfg(test)]
+mod h0_tests {
+    use crate::store::SqliteTransferStore;
+    use mypikpak_core::library::LibraryStore;
+    use mypikpak_domain::library::EntitySort;
+    use rusqlite::Connection;
+
+    fn setup() -> (tempfile::TempDir, SqliteTransferStore, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite3");
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,title,discovered_at,updated_at) VALUES
+               ('a','w1','r','scraped',1,'ABP-1','One',1,1),
+               ('a','w2','r','scraped',1,'ABP-2','Two',2,1),
+               ('a','w3','r','scraped',1,'ABP-3','Three',3,1),
+               ('a','w4','r','scraped',1,'ABP-4','Four',4,1);
+             INSERT INTO library_entities(entity_id,account_scope,kind,name,folded_name) VALUES
+               (1,'a','actor','Ada','ada'),(2,'a','actor','Bob','bob'),
+               (3,'a','actor','Cid','cid'),(4,'a','actor','Dee','dee'),
+               (20,'a','series','Ser','ser'),(10,'a','tag','TagA','taga'),(11,'a','tag','TagB','tagb');
+             INSERT INTO library_work_entities(account_scope,folder_id,entity_id,kind,ord) VALUES
+               ('a','w1',20,'series',0),('a','w1',1,'actor',0),('a','w1',10,'tag',0),('a','w1',11,'tag',1),
+               ('a','w2',1,'actor',0),('a','w3',1,'actor',0),
+               ('a','w4',2,'actor',0),('a','w4',3,'actor',1);",
+        )
+        .unwrap();
+        (dir, store, conn)
+    }
+
+    /// L28: entity pages page on the maintained work_count and count only the
+    /// first page; a cross join over the links is never used.
+    #[test]
+    fn h0_l28_entities_page_uses_work_count() {
+        let (_dir, store, conn) = setup();
+        let counts: Vec<(i64, i64)> = conn
+            .prepare("SELECT entity_id,work_count FROM library_entities WHERE kind='actor' ORDER BY entity_id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(counts, [(1, 3), (2, 1), (3, 1), (4, 0)]);
+
+        let sql = super::entities_query(EntitySort::Count, false);
+        assert!(sql.contains("e.work_count>0"), "{sql}");
+        assert!(!sql.contains("library_work_entities"), "{sql}");
+        let plan = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map(
+                rusqlite::params![
+                    "a",
+                    "actor",
+                    rusqlite::types::Value::Null,
+                    rusqlite::types::Value::Null,
+                    2_i64
+                ],
+                |row| row.get::<_, String>(3),
+            )
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n");
+        assert!(plan.contains("idx_library_entities_count"), "{plan}");
+        assert!(!plan.contains("library_work_entities"), "{plan}");
+
+        let first =
+            LibraryStore::entities_page(&store, "a", "actor", EntitySort::Count, None, None, 2)
+                .unwrap();
+        assert_eq!(
+            first
+                .items
+                .iter()
+                .map(|item| item.entity_id)
+                .collect::<Vec<_>>(),
+            [1, 2]
+        );
+        assert_eq!(first.items[0].count, 3);
+        assert_eq!(first.total, Some(3));
+        let cursor = first.next_cursor.expect("second page exists");
+        let second = LibraryStore::entities_page(
+            &store,
+            "a",
+            "actor",
+            EntitySort::Count,
+            Some(&cursor),
+            None,
+            2,
+        )
+        .unwrap();
+        assert_eq!(
+            second
+                .items
+                .iter()
+                .map(|item| item.entity_id)
+                .collect::<Vec<_>>(),
+            [3]
+        );
+        assert_eq!(second.total, None);
+
+        let by_name =
+            LibraryStore::entities_page(&store, "a", "actor", EntitySort::Name, None, None, 10)
+                .unwrap();
+        assert_eq!(
+            by_name
+                .items
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Ada", "Bob", "Cid"]
+        );
+        assert_eq!(by_name.total, Some(3));
+
+        // The trigger keeps work_count in step with link changes.
+        conn.execute(
+            "DELETE FROM library_work_entities WHERE account_scope='a' AND folder_id='w4' AND entity_id=2",
+            [],
+        )
+        .unwrap();
+        let after =
+            LibraryStore::entities_page(&store, "a", "actor", EntitySort::Count, None, None, 10)
+                .unwrap();
+        assert_eq!(after.total, Some(2));
+        assert_eq!(
+            after
+                .items
+                .iter()
+                .map(|item| item.entity_id)
+                .collect::<Vec<_>>(),
+            [1, 3]
+        );
+    }
+
+    /// L31: one batch read returns the same details as the single-work read.
+    #[test]
+    fn h0_l31_batch_work_details_single_call() {
+        let (_dir, store, _conn) = setup();
+        let details = LibraryStore::work_details(
+            &store,
+            "a",
+            &["w3".to_owned(), "w1".to_owned(), "missing".to_owned()],
+        )
+        .unwrap();
+        assert_eq!(
+            details
+                .iter()
+                .map(|detail| detail.folder_id.as_str())
+                .collect::<Vec<_>>(),
+            ["w3", "w1"]
+        );
+        assert_eq!(details[0].code.as_deref(), Some("ABP-3"));
+        assert_eq!(
+            details[0]
+                .actors
+                .iter()
+                .map(|actor| actor.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Ada"]
+        );
+        assert_eq!(
+            details[1]
+                .tags
+                .iter()
+                .map(|tag| tag.name.as_str())
+                .collect::<Vec<_>>(),
+            ["TagA", "TagB"]
+        );
+        assert_eq!(
+            details[1]
+                .series
+                .as_ref()
+                .map(|series| series.name.as_str()),
+            Some("Ser")
+        );
+        let single = LibraryStore::work_detail(&store, "a", "w1").unwrap();
+        assert_eq!(details[1], single);
+    }
 }

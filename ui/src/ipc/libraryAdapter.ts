@@ -53,6 +53,8 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     entitiesPage: (input) => callIpc(() => commands.libraryEntitiesPage({ ...input, cursor: input.cursor ?? null, limit: input.limit ?? 200 }))
       .then((page) => ({ ...page, items: page.items.map((item) => ({ ...item, kind: item.kind as LibraryEntityKind })) })),
     workDetail: (input) => callIpc(() => commands.libraryWorkDetail(input)).then((detail) => ({ ...detail, state: parseState(detail.state) })),
+    workDetails: (input) => callIpc(() => commands.libraryWorkDetails(input))
+      .then((details) => details.map((detail) => ({ ...detail, state: parseState(detail.state) }))),
     tagsEdit: (input) => callIpc(() => commands.libraryTagsEdit(input)),
     tagRename: (input) => callIpc(() => commands.libraryTagRename(input)),
     tagDelete: (input) => callIpc(() => commands.libraryTagDelete(input)),

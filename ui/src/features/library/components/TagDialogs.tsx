@@ -114,7 +114,7 @@ export interface BatchTagWork {
 export function BatchTagDialog({ open, works, port, sessionId, tagOptions, originElement, onClose, onSaved }: {
   open: boolean;
   works: BatchTagWork[];
-  port: Pick<LibraryPort, "workDetail" | "tagsEdit">;
+  port: Pick<LibraryPort, "workDetails" | "tagsEdit">;
   sessionId: string;
   tagOptions: Array<{ entityId: number; name: string }>;
   originElement: HTMLElement | null;
@@ -128,10 +128,10 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
   const sequence = useMemo(() => ({ value: 0 }), []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || works.length === 0) return;
     let live = true;
     setError("");
-    void Promise.all(works.map((work) => port.workDetail({ expectedSessionId: sessionId, folderId: work.folderId })))
+    void port.workDetails({ expectedSessionId: sessionId, folderIds: works.map((work) => work.folderId) })
       .then((details) => {
         if (!live) return;
         const next = new Map<number, { name: string; folders: Set<string> }>();

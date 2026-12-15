@@ -63,6 +63,24 @@ pub async fn library_work_detail<R: Runtime>(
     .map_err(IpcError::from)
 }
 
+/// L31: one invoke for the tag dialog's per-work metadata.
+#[tauri::command]
+#[specta::specta]
+pub async fn library_work_details<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibraryWorkDetailsInput,
+) -> Result<Vec<LibraryWorkDetailDto>, IpcError> {
+    let svc = service(&window, &state, &input.expected_session_id)?;
+    tokio::task::spawn_blocking(move || {
+        svc.work_details(&input.expected_session_id, &input.folder_ids)
+            .map(|details| details.into_iter().map(Into::into).collect())
+    })
+    .await
+    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
+    .map_err(IpcError::from)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn library_tags_edit<R: Runtime>(

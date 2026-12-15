@@ -44,6 +44,7 @@ function makePort(overrides: Partial<LibraryPort> = {}): LibraryPort {
     facets: vi.fn(async () => []),
     entitiesPage: vi.fn(async () => ({ items: [], nextCursor: null, total: 0 })),
     workDetail: vi.fn(async () => { throw new Error("not_found"); }),
+    workDetails: vi.fn(async () => []),
     tagsEdit: vi.fn(async () => ({ tags: [], opIds: [] })),
     tagRename: vi.fn(async () => ({ mergeRequired: null, affectedWorks: 0, opIds: [] })),
     tagDelete: vi.fn(async () => ({ affectedWorks: 0, opIds: [] })),

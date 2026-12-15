@@ -14,13 +14,13 @@ export function useLibraryWorks(port: LibraryPort, sessionId: string, accountKey
     setLoadingFirst(true);
     await pagination.runFirst(
       () => port.worksPage({ expectedSessionId: sessionId, filter, sort, limit: 96 }),
-      { onPage: (page) => { setWorks(page.works); setTotal(page.total); worksSnapshot.write(accountKey, page.works); } },
+      { onPage: (page) => { setWorks(page.works); if (page.total !== null) setTotal(page.total); worksSnapshot.write(accountKey, page.works); } },
     );
     setLoadingFirst(false);
   }, [accountKey, filter, pagination.runFirst, port, sessionId, sort]);
   const loadNext = useCallback(() => pagination.loadMore(
     (cursor) => port.worksPage({ expectedSessionId: sessionId, filter, sort, cursor, limit: 96 }),
-    { onPage: (page) => { setWorks((current) => [...current, ...page.works.filter((item) => !current.some((known) => known.folderId === item.folderId))]); setTotal(page.total); } },
+    { onPage: (page) => { setWorks((current) => [...current, ...page.works.filter((item) => !current.some((known) => known.folderId === item.folderId))]); if (page.total !== null) setTotal(page.total); } },
   ), [filter, pagination.loadMore, port, sessionId, sort]);
   const onVisible = useCallback((start: number, end: number) => {
     const visibleCount = Math.max(1, end - start + 1);

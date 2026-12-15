@@ -1,5 +1,6 @@
 use super::discover::{self, SyncPlan};
 use crate::store::SqliteTransferStore;
+use mypikpak_core::library::WorksPage;
 use mypikpak_domain::{
     error::DomainError,
     library::{FacetFilter, LibraryWork, WorkSort, WorkState},
@@ -30,7 +31,7 @@ const HIDE_OUTSIDE_SQL: &str = "UPDATE library_works SET state='outside',visible
 const HIDE_MISSING_SQL: &str = "UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'missing' OR visible<>0)";
 const REFRESH_PARENT_SQL: &str = "UPDATE library_works SET last_parent_id=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2";
 
-const EXISTING_WORKS_SQL: &str = "SELECT folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL) FROM library_works WHERE account_scope=?1";
+const EXISTING_WORKS_COLUMNS: &str = "folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL) FROM library_works WHERE account_scope=?";
 
 /// LIB2-5: a subtitle is a file ending .srt/.ass/.ssa/.vtt (case-insensitive)
 /// in the work folder. Works are folders holding their direct videos
@@ -70,12 +71,40 @@ fn encode_state(state: WorkState) -> &'static str {
     }
 }
 
-fn read_existing_works(conn: &Connection, account: &str) -> Result<Vec<LibraryWork>, DomainError> {
-    let mut stmt = conn
-        .prepare(EXISTING_WORKS_SQL)
-        .map_err(|_| DomainError::StorageFailed)?;
+fn read_existing_works(
+    conn: &Connection,
+    account: &str,
+    ids: Option<&[String]>,
+) -> Result<Vec<LibraryWork>, DomainError> {
+    let mut works = Vec::new();
+    match ids {
+        None => works.extend(query_existing_works(conn, account, None)?),
+        Some(ids) => {
+            for chunk in ids.chunks(500) {
+                works.extend(query_existing_works(conn, account, Some(chunk))?);
+            }
+        }
+    }
+    Ok(works)
+}
+
+fn query_existing_works(
+    conn: &Connection,
+    account: &str,
+    ids: Option<&[String]>,
+) -> Result<Vec<LibraryWork>, DomainError> {
+    let scope = match ids {
+        None => "1=1".to_owned(),
+        Some(chunk) => format!("folder_id IN ({})", vec!["?"; chunk.len()].join(",")),
+    };
+    let sql = format!("SELECT {EXISTING_WORKS_COLUMNS} AND {scope}");
+    let mut values = vec![Value::Text(account.to_owned())];
+    if let Some(chunk) = ids {
+        values.extend(chunk.iter().cloned().map(Value::Text));
+    }
+    let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
     let rows = stmt
-        .query_map([account], |row| {
+        .query_map(params_from_iter(values.iter()), |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -131,12 +160,13 @@ fn read_existing_works(conn: &Connection, account: &str) -> Result<Vec<LibraryWo
         .collect()
 }
 
-pub(super) fn existing(
-    store: &SqliteTransferStore,
+/// Full-table read for a full sync and the scoped read for a patch sync (L10).
+pub(super) fn read_existing(
+    conn: &Connection,
     account: &str,
+    ids: Option<&[String]>,
 ) -> Result<Vec<LibraryWork>, DomainError> {
-    let account = account.to_owned();
-    store.call_search_read(move |conn| read_existing_works(conn, &account))
+    read_existing_works(conn, account, ids)
 }
 
 fn state_clause(filter: &FacetFilter, values: &mut Vec<Value>) -> String {
@@ -231,7 +261,7 @@ pub(super) fn works_page(
     sort: WorkSort,
     after: Option<&str>,
     limit: u32,
-) -> Result<(Vec<LibraryWork>, Option<String>, u64), DomainError> {
+) -> Result<WorksPage, DomainError> {
     let account = account.to_owned();
     let filter = filter.clone();
     let cursor = after.map(str::to_owned);
@@ -308,14 +338,19 @@ pub(super) fn works_page(
                 },
             )
             .collect::<Result<Vec<_>, DomainError>>()?;
-        let (count_where, count_values) = filtered_where(&account, &filter, generation, None);
-        let count_sql = format!("SELECT count(*) FROM library_works AS w WHERE {count_where}");
-        let total: i64 = conn
-            .query_row(&count_sql, params_from_iter(count_values.iter()), |row| {
-                row.get(0)
-            })
-            .map_err(|_| DomainError::StorageFailed)?;
-        Ok((works, next, total as u64))
+        let total = if cursor.is_none() {
+            let (count_where, count_values) = filtered_where(&account, &filter, generation, None);
+            let count_sql = format!("SELECT count(*) FROM library_works AS w WHERE {count_where}");
+            let total: i64 = conn
+                .query_row(&count_sql, params_from_iter(count_values.iter()), |row| {
+                    row.get(0)
+                })
+                .map_err(|_| DomainError::StorageFailed)?;
+            Some(total.max(0) as u64)
+        } else {
+            None
+        };
+        Ok((works, next, total))
     })
 }
 
@@ -522,7 +557,7 @@ mod subtitle_tests {
     ) -> (
         Vec<mypikpak_domain::library::LibraryWork>,
         Option<String>,
-        u64,
+        Option<u64>,
     ) {
         LibraryStore::works_page(store, "a", filter, WorkSort::Added, after, limit).unwrap()
     }
@@ -561,7 +596,7 @@ mod subtitle_tests {
             "other",
         );
         let (works, _, total) = page(&store, &FacetFilter::default(), None, 10);
-        assert_eq!(total, 3);
+        assert_eq!(total, Some(3));
         let by_id = |id: &str| works.iter().find(|w| w.folder_id == id).unwrap();
         assert!(!by_id("plain").has_subtitle);
         assert_eq!(by_id("plain").subtitle_count, 0);
@@ -569,6 +604,31 @@ mod subtitle_tests {
         assert_eq!(by_id("with-sub").subtitle_count, 1);
         // Subtitle files in a nested folder are not at the videos' level.
         assert!(!by_id("nested-only").has_subtitle);
+    }
+
+    #[test]
+    fn h0_l09_total_first_page_only() {
+        let (_dir, store, conn) = setup();
+        for (id, added) in [("w1", 1_i64), ("w2", 2), ("w3", 3)] {
+            work(&conn, id, added);
+        }
+        let (first, cursor, first_total) = page(&store, &FacetFilter::default(), None, 2);
+        assert_eq!(first.len(), 2);
+        assert_eq!(first_total, Some(3));
+        let cursor = cursor.expect("first page has a next cursor");
+        let (second, next, second_total) = page(&store, &FacetFilter::default(), Some(&cursor), 2);
+        assert_eq!(second.len(), 1);
+        assert!(next.is_none());
+        assert_eq!(second_total, None);
+        // The keyset cursor keeps paging stable when the total is skipped.
+        assert_eq!(
+            first
+                .iter()
+                .chain(&second)
+                .map(|w| w.folder_id.as_str())
+                .collect::<Vec<_>>(),
+            ["w3", "w2", "w1"]
+        );
     }
 
     #[test]
@@ -610,7 +670,7 @@ mod subtitle_tests {
                 .collect::<Vec<_>>(),
             ["w3", "w1"]
         );
-        assert_eq!(with_total, 2);
+        assert_eq!(with_total, Some(2));
         let (without, _, without_total) = page(&store, &filter(false), None, 10);
         assert_eq!(
             without
@@ -619,14 +679,14 @@ mod subtitle_tests {
                 .collect::<Vec<_>>(),
             ["w2"]
         );
-        assert_eq!(without_total, 1);
-        // Cursor paging keeps the filter: page 2 and the count still agree.
+        assert_eq!(without_total, Some(1));
+        // Cursor paging keeps the filter; L09/H1 only counts the first page.
         let (_, cursor, first_total) = page(&store, &filter(true), None, 1);
-        assert_eq!(first_total, 2);
+        assert_eq!(first_total, Some(2));
         let cursor = cursor.expect("first page has a next cursor");
         let (second, _, second_total) = page(&store, &filter(true), Some(&cursor), 1);
         assert_eq!(second.len(), 1);
-        assert_eq!(second_total, 2);
+        assert_eq!(second_total, None);
     }
 
     #[test]
@@ -706,7 +766,7 @@ mod subtitle_tests {
             let elapsed = start.elapsed();
             println!("subtitle first page run {}: {elapsed:?}", run + 1);
             assert_eq!(works.len(), 20);
-            assert_eq!(total, 20_000);
+            assert_eq!(total, Some(20_000));
             assert!(
                 works
                     .iter()

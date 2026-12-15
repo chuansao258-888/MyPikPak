@@ -8,7 +8,7 @@ use crate::{
 };
 pub use entities::{
     library_entities_page, library_tag_delete, library_tag_rename, library_tags_edit,
-    library_work_detail,
+    library_work_detail, library_work_details,
 };
 use mypikpak_core::library::LibraryService;
 use mypikpak_domain::error::DomainError;

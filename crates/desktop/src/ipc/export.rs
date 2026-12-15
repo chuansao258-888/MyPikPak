@@ -50,6 +50,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::library::works::library_facets::<tauri::Wry>,
             crate::commands::library::entities::library_entities_page::<tauri::Wry>,
             crate::commands::library::entities::library_work_detail::<tauri::Wry>,
+            crate::commands::library::entities::library_work_details::<tauri::Wry>,
             crate::commands::library::entities::library_tags_edit::<tauri::Wry>,
             crate::commands::library::entities::library_tag_rename::<tauri::Wry>,
             crate::commands::library::entities::library_tag_delete::<tauri::Wry>,
