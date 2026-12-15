@@ -13,19 +13,27 @@ First stable release of the 0.11 line; it includes everything in 0.11.0-beta.1 a
 ### Added
 
 - **More cloud download link types, as in the official client.** The new cloud download dialog accepts ed2k (`ed2k://|file|…`), Thunder (`thunder://`, decoded to the real address before submitting) and FTP links besides magnet and HTTP(S) links and `.torrent` files, and lists the supported types under the input. ed2k links show the decoded file name and size.
-- **Clipboard detection for download links.** Copying an ed2k, `thunder://` or FTP link and switching back offers it like a magnet link, showing the link type and name; 添加 opens the cloud download dialog with the link already checked. HTTP(S) links are still not detected, so ordinary web addresses never trigger a prompt.
+- **Clipboard links pop up even while MyPikPak is minimized.** Copying a magnet, ed2k, `thunder://` or FTP link is noticed the moment it is copied (system clipboard listener, no polling). With MyPikPak in front, the prompt opens inside the window; otherwise a small always-on-top popup appears at the bottom right without restoring the main window. Every link type has 立即添加; after a successful add the popup shows the cover and closes by itself after a few seconds, and on failure it stays open with the reason and 重试. Up to five popups stack; more than five links open one summary popup. The same links are offered once per 12 hours, as in the official client. HTTP(S) links are still not detected.
+- **Subtitle detection in Library.** Works whose folder holds `.srt`, `.ass`, `.ssa` or `.vtt` files show a 字幕 badge; the work page lists the subtitle files, and a 有字幕 filter sits next to 全部 / 未刮削 / 失败.
+- **Scrape progress at a glance.** A header entry shows 获取中 i/k while metadata is fetched, 刮削中 n/m while writing back, or 写入未完成 N when only failures remain; it opens a list of every work with 重试 / 放弃 (also for all at once). Clicking 写入云盘 closes the scrape panel immediately and the work continues in the background.
 
 ### Changed
 
 - **Library imports from Files and from Library behave the same.** 导入到影库 in the Files menu and 导入… in Library share one path; 正在识别作品… stays visible until that import's own sync finishes, even if Library is not open, and then reports how many works were found.
 - **Library pages load in pages.** The work wall and the Actors, Series, Studios and Tags segments load more as you scroll; searching an entity segment and the filter menus queries the whole library instead of the loaded rows.
 - **Library headers use the shared controls** (segmented control, sort menu, back button, header buttons), matching the rest of the app.
+- **Library layout cleanup.** The filter row sits right under the header and stays visible while scrolling; the header count follows the segment (works, actors, tags…); 继续观看 is hidden when it would only repeat 最近加入; 导入影库文件夹… lives in the toolbar like 新建文件夹, and 刮削全部未刮削 collapses to an icon in narrow windows; menus stay inside the window and scroll; the scrape panel opens below the header with a close button; long names in 片单 are truncated (the work page keeps the full title).
+- **Faster Library on large drives.** Later pages no longer recount the whole library, syncs after small changes load only the affected works, filter menus fetch only the open list, entity pages read a maintained work count, and batch tag editing loads all selected works in one request.
 
 ### Fixed
 
 - Library syncs no longer run twice in parallel: every sync is queued on one background worker, and the page refreshes when it finishes.
 - Merging duplicate library roots counts affected works with one request instead of one per root.
 - The hidden login window no longer runs workspace features after a session restore, which logged about ten denied commands on every start.
+- 「打开所在文件夹」 from a 片单 work no longer turns the window blank: a thumbnail update loop was fixed, and a page that fails now shows an in-page error with 重试 instead of a blank app.
+- The Library work page's 打开所在文件夹, 下载 and 加入合集 buttons now work (they did nothing before).
+- Existing `movie.nfo` files are imported after each Library sync again (the import crashed in the background).
+- 发现 N 部作品 is shown once per change instead of on every page visit.
 
 ## [0.11.0-beta.2] - 2026-12-14
 
