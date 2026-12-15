@@ -36,6 +36,24 @@ impl CodeKind {
             CodeKind::Unknown => "unknown",
         }
     }
+
+    /// Reverse of `as_str` for the stored `library_works.code_kind` column; a
+    /// NULL or unrecognised value means the caller falls back to `classify`.
+    pub fn decode(value: &str) -> Option<Self> {
+        Some(match value {
+            "censored" => CodeKind::Censored,
+            "heyzo" => CodeKind::Heyzo,
+            "fc2" => CodeKind::Fc2,
+            "tokyo_hot" => CodeKind::TokyoHot,
+            "d2pass_one_pondo" => CodeKind::D2Pass(D2PassVariant::OnePondo),
+            "d2pass_ten_musume" => CodeKind::D2Pass(D2PassVariant::TenMusume),
+            "d2pass_pacopacomama" => CodeKind::D2Pass(D2PassVariant::Pacopacomama),
+            "d2pass_ambiguous" => CodeKind::D2Pass(D2PassVariant::Ambiguous),
+            "carib" => CodeKind::Carib,
+            "unknown" => CodeKind::Unknown,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

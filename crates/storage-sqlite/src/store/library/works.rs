@@ -1,6 +1,6 @@
 use super::discover::{self, SyncPlan};
 use crate::store::SqliteTransferStore;
-use mypikpak_core::library::WorksPage;
+use mypikpak_core::library::{WorksPage, classify, extract_code};
 use mypikpak_domain::{
     error::DomainError,
     library::{FacetFilter, LibraryWork, WorkSort, WorkState},
@@ -371,11 +371,21 @@ pub(super) fn set_manual_code(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
+    // CR-7: the effective code changes, so its stored family must too; a
+    // cleared manual code leaves the kind NULL for the next discover to refill
+    // from the folder name (which still carries the factory prefix word).
+    let kind = code.as_deref().map(|value| {
+        extract_code(value, &[])
+            .map(|extracted| extracted.kind)
+            .unwrap_or_else(|| classify(value))
+            .as_str()
+            .to_owned()
+    });
     store.call_search(move |conn| {
         let changed = conn
             .execute(
-                "UPDATE library_works SET manual_code=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2",
-                params![account, folder, code, now],
+                "UPDATE library_works SET manual_code=?3,code_kind=?4,updated_at=?5 WHERE account_scope=?1 AND folder_id=?2",
+                params![account, folder, code, kind, now],
             )
             .map_err(|_| DomainError::StorageFailed)?;
         if changed == 0 {

@@ -1,4 +1,4 @@
-use super::super::{CodeKind, D2PassVariant, LibraryStore, classify, cover::cid, merge, ports::*};
+use super::super::{CodeKind, D2PassVariant, LibraryStore, classify, merge, ports::*};
 use mypikpak_domain::{error::DomainError, library::*};
 use std::sync::Arc;
 
@@ -27,11 +27,11 @@ fn incomplete(m: &NfoMetadata) -> bool {
         || m.directors.is_empty()
 }
 
-/// R6 `CodeKind` gate: an empty code is rejected; a censored code still needs
-/// usable label/number parts. Factory codes (D2Pass/Carib/Tokyo-Hot/HEYZO/FC2)
-/// and unknown-shaped identifiers are let through so JavDB can search them.
+/// R6 `CodeKind` gate: only an empty identifier is rejected. `Unknown` shapes
+/// (manual codes, unrecognised censored ids) still search, with JavDB as their
+/// route (R9).
 fn gate(code: &str) -> Result<(), DomainError> {
-    if code.is_empty() || (classify(code) == CodeKind::Censored && cid::parts(code).is_none()) {
+    if code.is_empty() {
         return Err(DomainError::InvalidInput);
     }
     Ok(())
@@ -44,16 +44,17 @@ async fn with_fallback(
     fallback: Option<&dyn ScrapeSource>,
     http: &dyn ScrapeHttp,
     code: &str,
+    kind: Option<CodeKind>,
 ) -> Result<Vec<ScrapeCandidate>, DomainError> {
-    let mut matches = primary.lookup(http, code).await?;
+    let mut matches = primary.lookup_kind(http, code, kind).await?;
     if let Some(fallback) = fallback {
         if matches.is_empty() {
-            return fallback.lookup(http, code).await;
+            return fallback.lookup_kind(http, code, kind).await;
         }
         if let [hit] = matches.as_mut_slice()
             && incomplete(&hit.metadata)
         {
-            let other = match fallback.lookup(http, code).await {
+            let other = match fallback.lookup_kind(http, code, kind).await {
                 Ok(candidates) => candidates,
                 Err(DomainError::RateLimited) => return Err(DomainError::RateLimited),
                 Err(_) => return Ok(matches),
@@ -72,8 +73,23 @@ impl Sources {
         http: &dyn ScrapeHttp,
         code: &str,
     ) -> Result<Vec<ScrapeCandidate>, DomainError> {
+        self.lookup_kind(http, code, None).await
+    }
+    pub async fn lookup_kind(
+        &self,
+        http: &dyn ScrapeHttp,
+        code: &str,
+        kind: Option<CodeKind>,
+    ) -> Result<Vec<ScrapeCandidate>, DomainError> {
         gate(code)?;
-        with_fallback(self.primary.as_ref(), self.fallback.as_deref(), http, code).await
+        with_fallback(
+            self.primary.as_ref(),
+            self.fallback.as_deref(),
+            http,
+            code,
+            kind,
+        )
+        .await
     }
     pub async fn preview(
         &self,
@@ -83,8 +99,12 @@ impl Sources {
         folder: &str,
     ) -> Result<ScrapeOutcome, DomainError> {
         let old = store.work_metadata(account, folder)?;
+        let kind = store
+            .work_code_kind(account, folder)?
+            .as_deref()
+            .and_then(CodeKind::decode);
         let removed = store.list_removed_values(account, folder)?;
-        let mut hits = self.lookup(http, &old.code).await?;
+        let mut hits = self.lookup_kind(http, &old.code, kind).await?;
         for hit in &mut hits {
             self.covers.resolve(http, store, hit).await?;
             hit.diff = merge::additive(&mut old.clone(), &hit.metadata, &removed);
@@ -124,6 +144,66 @@ async fn official_then_javdb(
     }
 }
 
+impl ScrapeRouter {
+    async fn route(
+        &self,
+        http: &dyn ScrapeHttp,
+        code: &str,
+        kind: CodeKind,
+    ) -> Result<Vec<ScrapeCandidate>, DomainError> {
+        match kind {
+            CodeKind::Censored => {
+                with_fallback(
+                    self.dmm.as_ref(),
+                    Some(self.javdb.as_ref()),
+                    http,
+                    code,
+                    Some(kind),
+                )
+                .await
+            }
+            CodeKind::D2Pass(D2PassVariant::OnePondo) => {
+                official_then_javdb(self.one_pondo.as_ref(), self.javdb.as_ref(), http, code).await
+            }
+            CodeKind::D2Pass(D2PassVariant::TenMusume) => {
+                official_then_javdb(self.ten_musume.as_ref(), self.javdb.as_ref(), http, code).await
+            }
+            CodeKind::D2Pass(D2PassVariant::Pacopacomama) => {
+                official_then_javdb(self.pacopacomama.as_ref(), self.javdb.as_ref(), http, code)
+                    .await
+            }
+            // R9: ambiguous `MMDDYY_NNN` tries 1pondo, Paco, 10musume, then
+            // Carib (CR-1: stored kinds are absent here, so `_` codes that the
+            // folder prefix could not resolve still reach their factory).
+            CodeKind::D2Pass(D2PassVariant::Ambiguous) => {
+                for official in [
+                    self.one_pondo.as_ref(),
+                    self.pacopacomama.as_ref(),
+                    self.ten_musume.as_ref(),
+                    self.carib.as_ref(),
+                ] {
+                    if let Ok(hits) = official.lookup(http, code).await
+                        && !hits.is_empty()
+                    {
+                        return Ok(hits);
+                    }
+                }
+                self.javdb.lookup(http, code).await
+            }
+            CodeKind::Carib => {
+                official_then_javdb(self.carib.as_ref(), self.javdb.as_ref(), http, code).await
+            }
+            CodeKind::TokyoHot => {
+                official_then_javdb(self.tokyo_hot.as_ref(), self.javdb.as_ref(), http, code).await
+            }
+            // R9: HEYZO official is not wired in phase one; FC2 uses JavDB.
+            CodeKind::Heyzo | CodeKind::Fc2 | CodeKind::Unknown => {
+                self.javdb.lookup(http, code).await
+            }
+        }
+    }
+}
+
 impl ScrapeSource for ScrapeRouter {
     fn lookup<'a>(
         &'a self,
@@ -132,49 +212,19 @@ impl ScrapeSource for ScrapeRouter {
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
         Box::pin(async move {
             gate(code)?;
-            match classify(code) {
-                CodeKind::Censored => {
-                    with_fallback(self.dmm.as_ref(), Some(self.javdb.as_ref()), http, code).await
-                }
-                CodeKind::D2Pass(D2PassVariant::OnePondo) => {
-                    official_then_javdb(self.one_pondo.as_ref(), self.javdb.as_ref(), http, code)
-                        .await
-                }
-                CodeKind::D2Pass(D2PassVariant::TenMusume) => {
-                    official_then_javdb(self.ten_musume.as_ref(), self.javdb.as_ref(), http, code)
-                        .await
-                }
-                CodeKind::D2Pass(D2PassVariant::Pacopacomama) => {
-                    official_then_javdb(self.pacopacomama.as_ref(), self.javdb.as_ref(), http, code)
-                        .await
-                }
-                // R9: ambiguous `MMDDYY_NNN` tries 1pondo, Paco, then 10musume.
-                CodeKind::D2Pass(D2PassVariant::Ambiguous) => {
-                    for official in [
-                        self.one_pondo.as_ref(),
-                        self.pacopacomama.as_ref(),
-                        self.ten_musume.as_ref(),
-                    ] {
-                        if let Ok(hits) = official.lookup(http, code).await
-                            && !hits.is_empty()
-                        {
-                            return Ok(hits);
-                        }
-                    }
-                    self.javdb.lookup(http, code).await
-                }
-                CodeKind::Carib => {
-                    official_then_javdb(self.carib.as_ref(), self.javdb.as_ref(), http, code).await
-                }
-                CodeKind::TokyoHot => {
-                    official_then_javdb(self.tokyo_hot.as_ref(), self.javdb.as_ref(), http, code)
-                        .await
-                }
-                // R9: HEYZO official is not wired in phase one; FC2 uses JavDB.
-                CodeKind::Heyzo | CodeKind::Fc2 | CodeKind::Unknown => {
-                    self.javdb.lookup(http, code).await
-                }
-            }
+            self.route(http, code, classify(code)).await
+        })
+    }
+    fn lookup_kind<'a>(
+        &'a self,
+        http: &'a dyn ScrapeHttp,
+        code: &'a str,
+        kind: Option<CodeKind>,
+    ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
+        Box::pin(async move {
+            gate(code)?;
+            self.route(http, code, kind.unwrap_or_else(|| classify(code)))
+                .await
         })
     }
 }
@@ -331,5 +381,50 @@ mod tests {
         assert_eq!(first_id(&r, "010121-001").await, "javdb");
         assert_eq!(r.carib.calls(), 1);
         assert_eq!(r.javdb.calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn scrx_router_uses_stored_kind() {
+        // `010121_001` classifies as Ambiguous; the stored kind must win and
+        // skip the 1pondo/Paco guesses.
+        let r = rig();
+        r.ten.hits();
+        let hits = r
+            .router
+            .lookup_kind(
+                &NoHttp,
+                "010121_001",
+                Some(CodeKind::D2Pass(D2PassVariant::TenMusume)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(hits[0].candidate_id, "10musume");
+        assert_eq!(r.one.calls(), 0);
+        assert_eq!(r.paco.calls(), 0);
+    }
+
+    #[tokio::test]
+    async fn scrx_router_carib_underscore_routes_to_carib() {
+        // A `carib-010121_001` folder stores value `010121_001` + kind Carib;
+        // the stored kind must reach Carib instead of the Ambiguous chain.
+        let r = rig();
+        r.carib.hits();
+        let hits = r
+            .router
+            .lookup_kind(&NoHttp, "010121_001", Some(CodeKind::Carib))
+            .await
+            .unwrap();
+        assert_eq!(hits[0].candidate_id, "carib");
+        assert_eq!(r.one.calls(), 0);
+        assert_eq!(r.paco.calls(), 0);
+        assert_eq!(r.ten.calls(), 0);
+
+        // Without a stored kind the Ambiguous chain still reaches Carib last.
+        let r = rig();
+        r.carib.hits();
+        assert_eq!(first_id(&r, "010121_001").await, "carib");
+        assert_eq!(r.one.calls(), 1);
+        assert_eq!(r.paco.calls(), 1);
+        assert_eq!(r.ten.calls(), 1);
     }
 }

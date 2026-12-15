@@ -54,6 +54,23 @@ pub(super) fn work_metadata(
     let [a, f] = [account, folder].map(str::to_owned);
     store.call_search_read(move |c| load(c, &a, &f))
 }
+
+const KIND_SQL: &str =
+    "SELECT code_kind FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+
+pub(super) fn work_code_kind(
+    store: &SqliteTransferStore,
+    account: &str,
+    folder: &str,
+) -> Result<Option<String>, DomainError> {
+    let [a, f] = [account.to_owned(), folder.to_owned()];
+    store.call_search_read(move |c| {
+        c.query_row(KIND_SQL, [a, f], |r| r.get::<_, Option<String>>(0))
+            .optional()
+            .map(Option::flatten)
+            .map_err(db)
+    })
+}
 fn update(
     c: &Connection,
     a: &str,

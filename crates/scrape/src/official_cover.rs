@@ -132,11 +132,14 @@ mod tests {
     use super::*;
     use image::ImageEncoder;
 
-    struct Jpeg(Vec<u8>);
+    struct Jpeg {
+        site: Site,
+        bytes: Vec<u8>,
+    }
     impl ScrapeHttp for Jpeg {
         fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
-            assert_eq!(r.site, Site::OnePondo);
-            let body = self.0.clone();
+            assert_eq!(r.site, self.site);
+            let body = self.bytes.clone();
             Box::pin(async move { Ok(HttpResponse { status: 200, body }) })
         }
     }
@@ -148,20 +151,200 @@ mod tests {
         }
     }
 
-    fn jpeg_400x225() -> Vec<u8> {
+    /// The censored branch stops before any store call in these tests; this
+    /// double only satisfies `CoverResolver::resolve`'s signature.
+    struct NoStore;
+    impl LibraryStore for NoStore {
+        fn now_ms(&self) -> i64 {
+            unimplemented!()
+        }
+        fn roots(&self, _: &str) -> Result<Vec<LibraryRoot>, DomainError> {
+            unimplemented!()
+        }
+        fn import_roots(
+            &self,
+            _: &str,
+            _: &[String],
+            _: i64,
+        ) -> Result<(usize, usize, usize), DomainError> {
+            unimplemented!()
+        }
+        fn remove_root(&self, _: &str, _: &str) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn roots_contains(&self, _: &str, _: &[String]) -> Result<Vec<String>, DomainError> {
+            unimplemented!()
+        }
+        fn merge_count(&self, _: &str, _: &[String]) -> Result<u32, DomainError> {
+            unimplemented!()
+        }
+        fn works_page(
+            &self,
+            _: &str,
+            _: &FacetFilter,
+            _: WorkSort,
+            _: Option<&str>,
+            _: u32,
+        ) -> Result<WorksPage, DomainError> {
+            unimplemented!()
+        }
+        fn facets(
+            &self,
+            _: &str,
+            _: &FacetFilter,
+            _: &str,
+            _: Option<&str>,
+            _: u32,
+        ) -> Result<Vec<FacetValue>, DomainError> {
+            unimplemented!()
+        }
+        fn entities_page(
+            &self,
+            _: &str,
+            _: &str,
+            _: EntitySort,
+            _: Option<&str>,
+            _: Option<&str>,
+            _: u32,
+        ) -> Result<EntityPage, DomainError> {
+            unimplemented!()
+        }
+        fn work_detail(&self, _: &str, _: &str) -> Result<WorkDetail, DomainError> {
+            unimplemented!()
+        }
+        fn work_details(&self, _: &str, _: &[String]) -> Result<Vec<WorkDetail>, DomainError> {
+            unimplemented!()
+        }
+        fn tags_edit(
+            &self,
+            _: &str,
+            _: &[String],
+            _: &[String],
+            _: &[i64],
+            _: i64,
+        ) -> Result<TagEditResult, DomainError> {
+            unimplemented!()
+        }
+        fn tag_rename(
+            &self,
+            _: &str,
+            _: i64,
+            _: &str,
+            _: bool,
+            _: i64,
+        ) -> Result<TagRenameResult, DomainError> {
+            unimplemented!()
+        }
+        fn tag_delete(&self, _: &str, _: i64, _: i64) -> Result<TagDeleteResult, DomainError> {
+            unimplemented!()
+        }
+        fn set_manual_code(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+            _: i64,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn sync_now(&self, _: &str) -> Result<SyncStats, DomainError> {
+            unimplemented!()
+        }
+        fn upsert_write_op(&self, _: &str, _: &WriteOp) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn get_write_op(&self, _: &str, _: &str) -> Result<Option<WriteOp>, DomainError> {
+            unimplemented!()
+        }
+        fn list_incomplete(&self, _: &str) -> Result<Vec<WriteOp>, DomainError> {
+            unimplemented!()
+        }
+        fn delete_write_op(&self, _: &str, _: &str) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn get_dmm_prefix(&self, _: &str) -> Result<Option<String>, DomainError> {
+            unimplemented!()
+        }
+        fn put_dmm_prefix(&self, _: &str, _: &str, _: i64) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn list_removed_values(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> Result<Vec<(String, String)>, DomainError> {
+            unimplemented!()
+        }
+        fn add_removed_value(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: i64,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn remove_removed_value(
+            &self,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn find_actor_avatar(&self, _: &str, _: &str) -> Result<Option<String>, DomainError> {
+            unimplemented!()
+        }
+        fn set_actor_avatar(&self, _: &str, _: &str, _: &str) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn write_target(&self, _: &str, _: &str) -> Result<(String, Option<String>), DomainError> {
+            unimplemented!()
+        }
+        fn work_metadata(&self, _: &str, _: &str) -> Result<NfoMetadata, DomainError> {
+            unimplemented!()
+        }
+        fn work_code_kind(&self, _: &str, _: &str) -> Result<Option<String>, DomainError> {
+            unimplemented!()
+        }
+        fn commit_work_metadata(&self, _: &str, _: &WriteOp) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn update_nfo_import(
+            &self,
+            _: &str,
+            _: &NfoItem,
+            _: Option<&NfoMetadata>,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn pending_nfos(&self, _: &str) -> Result<Vec<NfoItem>, DomainError> {
+            unimplemented!()
+        }
+    }
+
+    fn jpeg(width: u32, height: u32) -> Vec<u8> {
         let mut bytes = Vec::new();
-        let image = image::RgbImage::from_pixel(400, 225, image::Rgb([10, 20, 30]));
+        let image = image::RgbImage::from_pixel(width, height, image::Rgb([10, 20, 30]));
         image::codecs::jpeg::JpegEncoder::new(&mut bytes)
-            .write_image(image.as_raw(), 400, 225, image::ExtendedColorType::Rgb8)
+            .write_image(
+                image.as_raw(),
+                width,
+                height,
+                image::ExtendedColorType::Rgb8,
+            )
             .unwrap();
         bytes
     }
 
-    fn candidate(fanart: &str) -> ScrapeCandidate {
+    fn candidate_with(source: ScrapeSourceKind, fanart: &str) -> ScrapeCandidate {
         ScrapeCandidate {
             candidate_id: "010121_001".into(),
-            source: ScrapeSourceKind::OnePondo,
+            source,
             metadata: NfoMetadata {
+                code: "SSIS-001".into(),
                 fanart: fanart.into(),
                 ..Default::default()
             },
@@ -170,9 +353,16 @@ mod tests {
         }
     }
 
+    fn candidate(fanart: &str) -> ScrapeCandidate {
+        candidate_with(ScrapeSourceKind::OnePondo, fanart)
+    }
+
     #[tokio::test]
     async fn official_site_cover_accepts_d2pass_thumb() {
-        let http = Jpeg(jpeg_400x225());
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: jpeg(400, 225),
+        };
         let url = "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg";
         let mut c = candidate(url);
         resolve_official(&http, &mut c).await.unwrap();
@@ -184,6 +374,52 @@ mod tests {
     async fn official_site_cover_rejects_other_hosts() {
         let mut c = candidate("https://evil.example/moviepages/010121_001/images/str.jpg");
         resolve_official(&NoHttp, &mut c).await.unwrap();
+        assert_eq!(c.cover, CoverSource::NoOfficialCover);
+        assert!(c.metadata.fanart.is_empty());
+    }
+
+    #[tokio::test]
+    async fn official_site_cover_rejects_non_jpeg() {
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: b"not a jpeg".to_vec(),
+        };
+        let mut c = candidate("https://www.1pondo.tv/moviepages/010121_001/images/str.jpg");
+        resolve_official(&http, &mut c).await.unwrap();
+        assert_eq!(c.cover, CoverSource::NoOfficialCover);
+        assert!(c.metadata.fanart.is_empty());
+    }
+
+    #[tokio::test]
+    async fn official_site_cover_rejects_undersized_220x124() {
+        let http = Jpeg {
+            site: Site::TokyoHot,
+            bytes: jpeg(220, 124),
+        };
+        let mut c = candidate_with(
+            ScrapeSourceKind::TokyoHot,
+            "https://my.cdn.tokyo-hot.com/media/n1500/list_image/20200923104836/220x124_default.jpg",
+        );
+        resolve_official(&http, &mut c).await.unwrap();
+        assert_eq!(c.cover, CoverSource::NoOfficialCover);
+        assert!(c.metadata.fanart.is_empty());
+    }
+
+    #[tokio::test]
+    async fn censored_candidate_still_uses_dmm_probe_official_does_not() {
+        // A DMM candidate keeps an official-shaped fanart URL, but it must be
+        // resolved by the DMM probe: with an empty landscape that probe stops
+        // before any request, clearing the URL and returning Ok. The official
+        // path would instead fetch and fail against `NoHttp`.
+        assert!(!official_source(ScrapeSourceKind::Dmm));
+        let mut c = candidate_with(
+            ScrapeSourceKind::Dmm,
+            "https://www.caribbeancom.com/moviepages/010121-001/images/l_l.jpg",
+        );
+        OfficialSiteCover::default()
+            .resolve(&NoHttp, &NoStore, &mut c)
+            .await
+            .unwrap();
         assert_eq!(c.cover, CoverSource::NoOfficialCover);
         assert!(c.metadata.fanart.is_empty());
     }

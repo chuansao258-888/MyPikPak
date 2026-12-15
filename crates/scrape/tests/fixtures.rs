@@ -140,18 +140,14 @@ fn carib_parses_euc_jp_fixture() {
 
 #[test]
 fn tokyohot_search_and_detail_fixture() {
-    let (id, cover) =
-        tokyohot::search(include_str!("fixtures/tokyohot_search.html"), "N1500").unwrap();
-    assert_eq!(id, "n1500");
     assert_eq!(
-        cover,
-        "https://my.cdn.tokyo-hot.com/media/n1500/list_image/20200923104836/220x124_default.jpg"
+        tokyohot::search(include_str!("fixtures/tokyohot_search.html"), "N1500").as_deref(),
+        Some("n1500")
     );
     let hit = tokyohot::detail(
         include_str!("fixtures/tokyohot_detail.html"),
         "N1500",
-        &id,
-        &cover,
+        "n1500",
     )
     .unwrap();
     assert_eq!(hit.metadata.title, "Sample Title B");
@@ -162,5 +158,24 @@ fn tokyohot_search_and_detail_fixture() {
     assert_eq!(hit.metadata.label, "Tokyo-Hot");
     assert_eq!(hit.source, ScrapeSourceKind::TokyoHot);
     assert_eq!(hit.cover, CoverSource::OfficialSite);
-    assert_eq!(hit.metadata.fanart, cover);
+    assert_eq!(
+        hit.metadata.fanart,
+        "https://my.cdn.tokyo-hot.com/media/n1500/vcap/20200923104836/640x480_default.jpg"
+    );
+}
+
+#[test]
+fn tokyohot_cover_is_detail_vcap() {
+    // CR-2: the detail page's 640x480 vcap is the cover, not the 220x124 list
+    // thumbnail the size gate would reject.
+    let hit = tokyohot::detail(
+        include_str!("fixtures/tokyohot_detail.html"),
+        "N1500",
+        "n1500",
+    )
+    .unwrap();
+    assert!(hit.metadata.fanart.contains("/vcap/"));
+    assert!(hit.metadata.fanart.ends_with("/640x480_default.jpg"));
+    assert!(!hit.metadata.fanart.contains("/list_image/"));
+    assert_eq!(hit.cover, CoverSource::OfficialSite);
 }

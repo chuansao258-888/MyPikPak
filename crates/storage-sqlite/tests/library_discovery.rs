@@ -616,3 +616,39 @@ fn migration_0027_code_kind_backfill() {
     assert_eq!(row.0, "010121_001");
     assert_eq!(row.1, "d2pass_one_pondo");
 }
+
+#[test]
+fn manual_code_updates_code_kind() {
+    // CR-7: the manual code is the effective code, so saving it must store its
+    // own family; the router reads the same column (CR-1).
+    let (dir, store, _) = fixture(false);
+    import(&store, &["root-a"]);
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("censored".to_owned()),
+        "ABP-123 folder starts censored"
+    );
+    LibraryStore::set_manual_code(&store, search::A, "work-a", Some("010121-001"), 20).unwrap();
+    let db = dir.path().join("mypikpak.sqlite3");
+    let stored = |db: &std::path::Path| -> (Option<String>, Option<String>) {
+        Connection::open(db)
+            .unwrap()
+            .query_row(
+                "SELECT manual_code,code_kind FROM library_works WHERE folder_id='work-a'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    };
+    let (manual, kind) = stored(&db);
+    assert_eq!(manual.as_deref(), Some("010121-001"));
+    assert_eq!(kind.as_deref(), Some("carib"));
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("carib".to_owned())
+    );
+    // Clearing the manual code clears the kind so the next discover refills it
+    // from the folder name.
+    LibraryStore::set_manual_code(&store, search::A, "work-a", None, 21).unwrap();
+    assert_eq!(stored(&db), (None, None));
+}

@@ -221,6 +221,9 @@ impl LibraryStore for super::SqliteTransferStore {
     fn work_metadata(&self, account: &str, folder: &str) -> Result<NfoMetadata, DomainError> {
         metadata::work_metadata(self, account, folder)
     }
+    fn work_code_kind(&self, account: &str, folder: &str) -> Result<Option<String>, DomainError> {
+        metadata::work_code_kind(self, account, folder)
+    }
     fn commit_work_metadata(&self, account: &str, op: &WriteOp) -> Result<(), DomainError> {
         metadata::commit_work_metadata(self, account, op)
     }

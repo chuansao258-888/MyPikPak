@@ -15,9 +15,9 @@ fn text(node: ElementRef<'_>) -> String {
     node.text().collect::<String>().trim().to_owned()
 }
 
-/// Find the product link whose `/product/<id>/` equals `code` (case-insensitive)
-/// and return its list thumbnail. `None` when the search page has no exact hit.
-pub fn search(html: &str, code: &str) -> Option<(String, String)> {
+/// Find the product link whose `/product/<id>/` equals `code` (case-insensitive).
+/// `None` when the search page has no exact hit.
+pub fn search(html: &str, code: &str) -> Option<String> {
     let doc = Html::parse_document(html);
     for anchor in doc.select(&selector("a[href]")) {
         let Some(href) = anchor.attr("href") else {
@@ -35,16 +35,28 @@ pub fn search(html: &str, code: &str) -> Option<(String, String)> {
         {
             continue;
         }
-        let cover = anchor
-            .select(&selector("img"))
-            .next()
-            .and_then(|img| img.attr("src"))
-            .filter(|src| crate::http::allowed(Site::TokyoHot, src))
-            .unwrap_or_default()
-            .to_owned();
-        return Some((id.to_owned(), cover));
+        return Some(id.to_owned());
     }
     None
+}
+
+/// R8/CR-2: the factory cover is the detail page's first 640×480 vcap still
+/// (`my.cdn.tokyo-hot.com/media/<id>/vcap/...`), never the 220×124 search
+/// thumbnail that the size gate rejects.
+fn vcap(html: &str) -> String {
+    let doc = Html::parse_document(html);
+    doc.select(&selector("a[href]"))
+        .filter_map(|anchor| anchor.attr("href"))
+        .find(|href| {
+            href.contains("/vcap/")
+                && href
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|name| name.starts_with("640x480") && name.ends_with(".jpg"))
+                && crate::http::allowed(Site::TokyoHot, href)
+        })
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn clock_minutes(value: &str) -> Option<u32> {
@@ -68,12 +80,8 @@ fn detail_rows(doc: &Html) -> Vec<(String, ElementRef<'_>)> {
         .collect()
 }
 
-pub fn detail(
-    html: &str,
-    code: &str,
-    id: &str,
-    cover: &str,
-) -> Result<ScrapeCandidate, DomainError> {
+pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, DomainError> {
+    let fanart = vcap(html);
     let doc = Html::parse_document(html);
     let title = doc
         .select(&selector("h2"))
@@ -104,7 +112,6 @@ pub fn detail(
             _ => {}
         }
     }
-    let fanart = cover.to_owned();
     let cover_source = if fanart.is_empty() {
         CoverSource::NoOfficialCover
     } else {
@@ -147,11 +154,11 @@ async fn get(http: &dyn ScrapeHttp, url: String) -> Result<String, DomainError> 
 async fn lookup(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<ScrapeCandidate>, DomainError> {
     let id = code.to_ascii_lowercase();
     let html = get(http, format!("https://{HOST}/product/?q={id}")).await?;
-    let Some((id, cover)) = search(&html, code) else {
+    let Some(id) = search(&html, code) else {
         return Ok(vec![]);
     };
     let html = get(http, format!("https://{HOST}/product/{id}/")).await?;
-    Ok(vec![detail(&html, code, &id, &cover)?])
+    Ok(vec![detail(&html, code, &id)?])
 }
 
 impl ScrapeSource for TokyoHot {

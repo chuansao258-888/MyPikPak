@@ -136,6 +136,8 @@ fn scrx_code_kind_table() {
         ("010121-001", Some(("010121-001", CodeKind::Carib))),
         ("carib-010121-001", Some(("010121-001", CodeKind::Carib))),
         ("caribpr 123120-999", Some(("123120-999", CodeKind::Carib))),
+        // CR-1: a carib prefix word wins even when the folder used `_`.
+        ("carib-010121_001", Some(("010121_001", CodeKind::Carib))),
         // False positives never become codes.
         ("1080p", None),
         ("720P", None),
@@ -163,6 +165,13 @@ fn scrx_code_kind_table() {
         ("20240101", None),
         ("12-31-2021", None),
         ("www.example.com", None),
+        // CR-4: release-group / codec / resolution tags.
+        ("-RARBG", None),
+        ("x265-GROUP", None),
+        ("WEB-DL", None),
+        ("10bit", None),
+        ("HEVC-xxx", None),
+        ("2160p", None),
     ];
     assert!(cases.len() >= 40);
     for (input, expected) in cases {
