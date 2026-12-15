@@ -246,7 +246,7 @@ function LibrarySession({
           sort: "added",
           limit: 1,
         })
-        .then((page) => page.total);
+        .then((page) => page.total ?? 0);
     void Promise.all([
       readTotal({ ...activeFilter, state: "unscraped" }),
       readTotal({ ...activeFilter, state: "failed" }),

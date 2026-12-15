@@ -325,7 +325,7 @@ fn lib_b15_home_first_page_under_300ms_20k() {
         )
         .unwrap();
         assert_eq!(page.0.len(), 20);
-        assert_eq!(page.2, 20_000);
+        assert_eq!(page.2, Some(20_000));
     });
     println!("home_first_page best-of-five: {best:?}");
     assert!(
@@ -345,7 +345,7 @@ fn lib_b15_filter_under_150ms() {
         let page =
             LibraryStore::works_page(&store, "a", &filter, WorkSort::Added, None, 20).unwrap();
         assert_eq!(page.0.len(), 20);
-        assert_eq!(page.2, 20_000);
+        assert_eq!(page.2, Some(20_000));
     });
     println!("filter_under_150ms best-of-five: {best:?}");
     assert!(

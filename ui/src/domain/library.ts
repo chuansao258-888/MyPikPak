@@ -7,7 +7,8 @@ export interface LibraryWork { folderId: string; rootId: string; state: LibraryW
 export interface LibraryFacetFilter { actorIds: number[]; tagIds: number[]; directorIds: number[]; seriesId: number | null; studioId: number | null; labelId: number | null; state: "unscraped" | "failed" | null; subtitle: boolean | null }
 export type LibrarySort = "added" | "releaseDate" | "code" | "title";
 export type LibraryEntitySort = "count" | "name";
-export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number }
+/** L09: the backend counts only the first page; later pages carry null. */
+export interface LibraryWorkPage { works: LibraryWork[]; nextCursor: string | null; total: number | null }
 export interface LibraryFacetValue { entityId: number; name: string; count: number; avatarEntryId: string | null }
 export interface LibraryEntity {
   entityId: number;
@@ -17,7 +18,8 @@ export interface LibraryEntity {
   avatarEntryId: string | null;
   recentFolderIds: string[];
 }
-export interface LibraryEntityPage { items: LibraryEntity[]; nextCursor: string | null; total: number }
+/** L28: the backend counts only the first page; later pages carry null. */
+export interface LibraryEntityPage { items: LibraryEntity[]; nextCursor: string | null; total: number | null }
 export interface LibraryEntityRef { entityId: number; name: string; avatarEntryId: string | null }
 export interface LibraryWorkDetail {
   folderId: string;
@@ -94,6 +96,7 @@ export interface LibraryPort extends LibraryScrapePort {
   facets(input: { expectedSessionId: string; filter: LibraryFacetFilter; kind: string; query?: string; limit: number }): Promise<LibraryFacetValue[]>;
   entitiesPage(input: { expectedSessionId: string; kind: LibraryEntityKind; sort: LibraryEntitySort; cursor?: string | null; query?: string | null; limit?: number }): Promise<LibraryEntityPage>;
   workDetail(input: { expectedSessionId: string; folderId: string }): Promise<LibraryWorkDetail>;
+  workDetails(input: { expectedSessionId: string; folderIds: string[] }): Promise<LibraryWorkDetail[]>;
   tagsEdit(input: { expectedSessionId: string; requestId: string; folderIds: string[]; add: string[]; remove: number[] }): Promise<LibraryTagsEditResult>;
   tagRename(input: { expectedSessionId: string; entityId: number; name: string; confirmMerge: boolean }): Promise<LibraryTagRenameResult>;
   tagDelete(input: { expectedSessionId: string; entityId: number }): Promise<LibraryTagDeleteResult>;

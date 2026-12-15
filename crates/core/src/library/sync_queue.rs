@@ -6,7 +6,11 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Condvar, Mutex},
     thread,
+    time::Duration,
 };
+
+/// L10: a patch burst is coalesced for this long before one parents sync runs.
+const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);
 
 pub trait SyncNotifier: Send + Sync {
     fn finished(
@@ -56,6 +60,26 @@ impl PendingSync {
 #[derive(Default)]
 struct QueueState {
     pending: HashMap<String, PendingSync>,
+    /// Earliest instant a pending parents batch may run (L10 debounce).
+    parents_due: Option<tokio::time::Instant>,
+}
+
+impl QueueState {
+    fn has_full(&self) -> bool {
+        self.pending
+            .values()
+            .any(|pending| matches!(pending, PendingSync::Full { .. }))
+    }
+
+    /// How long the worker still has to wait before running parents-only work.
+    fn debounce_remaining(&self, now: tokio::time::Instant) -> Option<Duration> {
+        if self.pending.is_empty() || self.has_full() {
+            return None;
+        }
+        self.parents_due
+            .map(|due| due.saturating_duration_since(now))
+            .filter(|remaining| !remaining.is_zero())
+    }
 }
 
 fn recover_store_call(
@@ -76,11 +100,26 @@ fn notify_finished(
 }
 
 fn merge_pending(queue: &mut QueueState, account: &str, incoming: PendingSync) {
+    merge_pending_at(queue, account, incoming, tokio::time::Instant::now());
+}
+
+fn merge_pending_at(
+    queue: &mut QueueState,
+    account: &str,
+    incoming: PendingSync,
+    now: tokio::time::Instant,
+) {
+    let parents_only = matches!(incoming, PendingSync::Parents { .. });
     queue
         .pending
         .entry(account.to_owned())
         .and_modify(|pending| pending.merge(incoming.clone()))
         .or_insert(incoming);
+    if parents_only && !queue.has_full() {
+        queue.parents_due = Some(now + PARENTS_DEBOUNCE);
+    } else if queue.has_full() {
+        queue.parents_due = None;
+    }
 }
 
 pub struct LibrarySyncQueue {
@@ -98,11 +137,24 @@ impl LibrarySyncQueue {
                     let batch = {
                         let (lock, wake) = &*worker_state;
                         let mut queue = lock.lock().unwrap_or_else(|poison| poison.into_inner());
-                        while queue.pending.is_empty() {
-                            queue = wake
-                                .wait(queue)
+                        loop {
+                            if queue.pending.is_empty() {
+                                queue = wake
+                                    .wait(queue)
+                                    .unwrap_or_else(|poison| poison.into_inner());
+                                continue;
+                            }
+                            let Some(remaining) =
+                                queue.debounce_remaining(tokio::time::Instant::now())
+                            else {
+                                break;
+                            };
+                            let (next, _) = wake
+                                .wait_timeout(queue, remaining)
                                 .unwrap_or_else(|poison| poison.into_inner());
+                            queue = next;
                         }
+                        queue.parents_due = None;
                         std::mem::take(&mut queue.pending)
                     };
                     for (account, sync) in batch {
@@ -169,11 +221,13 @@ impl IndexChangeObserver for LibrarySyncQueue {
 mod tests {
     use super::SyncStats;
     use super::{
-        PendingSync, QueueState, SyncNotifier, merge_pending, notify_finished, recover_store_call,
+        PARENTS_DEBOUNCE, PendingSync, QueueState, SyncNotifier, merge_pending, merge_pending_at,
+        notify_finished, recover_store_call,
     };
     use mypikpak_domain::error::DomainError;
     use std::collections::{BTreeSet, HashSet};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
 
     struct NotifyCounter(AtomicUsize);
     impl SyncNotifier for NotifyCounter {
@@ -309,5 +363,60 @@ mod tests {
             .discovered,
             1
         );
+    }
+
+    /// L10: a patch burst is debounced 2 s from its last request and a full
+    /// sync request is never delayed.
+    #[test]
+    fn h0_l10_parents_sync_debounced() {
+        let t0 = tokio::time::Instant::now();
+        let mut queue = QueueState::default();
+        merge_pending_at(
+            &mut queue,
+            "a",
+            PendingSync::Parents {
+                parents: HashSet::from(["p1".into()]),
+                requested: BTreeSet::new(),
+            },
+            t0,
+        );
+        assert_eq!(queue.debounce_remaining(t0), Some(PARENTS_DEBOUNCE));
+        // A second patch parent keeps the burst pending.
+        merge_pending_at(
+            &mut queue,
+            "a",
+            PendingSync::Parents {
+                parents: HashSet::from(["p2".into()]),
+                requested: BTreeSet::new(),
+            },
+            t0 + Duration::from_secs(1),
+        );
+        assert_eq!(
+            queue.debounce_remaining(t0 + Duration::from_secs(1)),
+            Some(PARENTS_DEBOUNCE)
+        );
+        assert_eq!(
+            queue.debounce_remaining(t0 + Duration::from_secs(2)),
+            Some(Duration::from_secs(1))
+        );
+        assert_eq!(queue.debounce_remaining(t0 + Duration::from_secs(3)), None);
+        assert_eq!(
+            queue.pending["a"],
+            PendingSync::Parents {
+                parents: HashSet::from(["p1".into(), "p2".into()]),
+                requested: BTreeSet::new(),
+            }
+        );
+        // A full sync clears the debounce.
+        merge_pending_at(
+            &mut queue,
+            "a",
+            PendingSync::Full {
+                requested: BTreeSet::new(),
+            },
+            t0 + Duration::from_secs(1),
+        );
+        assert_eq!(queue.debounce_remaining(t0 + Duration::from_secs(1)), None);
+        assert!(queue.has_full());
     }
 }

@@ -1,18 +1,32 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { LibraryFacetFilter, LibraryFacetValue, LibraryPort } from "../../../domain/library";
 
 const KINDS = ["actor", "tag", "director", "series", "studio", "label"];
+
+/** L27: fetch only the kind whose picker is open; cached kinds stay for chip labels. */
 export function useFacets(port: LibraryPort, sessionId: string, filter: LibraryFacetFilter, search: { kind: string | null; query: string }) {
   const [facets, setFacets] = useState<Record<string, LibraryFacetValue[]>>(() => Object.fromEntries(KINDS.map((kind) => [kind, []])));
   const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const timer = useRef<number | null>(null);
+  // L31: coalesce a burst of library://changed reloads into one trailing fetch.
+  const reload = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      setVersion((value) => value + 1);
+    }, 250);
+  }, []);
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+  }, []);
+  const kind = search.kind;
   useEffect(() => {
+    if (!kind) return;
     let live = true;
-    void Promise.all(KINDS.map(async (kind) => {
-      const values = await port.facets({ expectedSessionId: sessionId, filter, kind, query: search.kind === kind ? search.query : "", limit: 200 });
-      return [kind, values] as const;
-    })).then((rows) => { if (live) setFacets(Object.fromEntries(rows)); }).catch(() => undefined);
+    void port.facets({ expectedSessionId: sessionId, filter, kind, query: search.query, limit: 200 })
+      .then((values) => { if (live) setFacets((previous) => ({ ...previous, [kind]: values })); })
+      .catch(() => undefined);
     return () => { live = false; };
-  }, [filter, port, search.kind, search.query, sessionId, version]);
+  }, [filter, kind, port, search.query, sessionId, version]);
   return { facets, reload };
 }

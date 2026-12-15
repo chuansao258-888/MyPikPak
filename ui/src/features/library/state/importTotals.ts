@@ -5,5 +5,5 @@ export async function libraryImportTotals(libraryPort: LibraryPort, sessionId: s
     libraryPort.worksPage({ expectedSessionId: sessionId, filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, sort, limit: 1 }),
     libraryPort.worksPage({ expectedSessionId: sessionId, filter: { actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: "unscraped", subtitle: null }, sort, limit: 1 }),
   ]);
-  return { works: all.total, unscraped: unscraped.total };
+  return { works: all.total ?? 0, unscraped: unscraped.total ?? 0 };
 }

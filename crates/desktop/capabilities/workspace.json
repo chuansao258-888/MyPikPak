@@ -44,6 +44,7 @@
     "allow-library-facets",
     "allow-library-entities-page",
     "allow-library-work-detail",
+    "allow-library-work-details",
     "allow-library-tags-edit",
     "allow-library-tag-rename",
     "allow-library-tag-delete",

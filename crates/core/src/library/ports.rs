@@ -15,6 +15,9 @@ pub struct SyncStats {
     pub rows_written: u64,
 }
 
+/// (works, next cursor, first-page total). L09: `total` is `None` after page 1.
+pub type WorksPage = (Vec<LibraryWork>, Option<String>, Option<u64>);
+
 pub trait LibraryStore: Send + Sync {
     fn now_ms(&self) -> i64;
     fn roots(&self, account: &str) -> Result<Vec<LibraryRoot>, DomainError>;
@@ -31,6 +34,8 @@ pub trait LibraryStore: Send + Sync {
         entry_ids: &[String],
     ) -> Result<Vec<String>, DomainError>;
     fn merge_count(&self, account: &str, folder_ids: &[String]) -> Result<u32, DomainError>;
+    /// L09: `total` is counted only for the first page (`after` is `None`);
+    /// later cursor pages return `None` and the UI keeps the first page total.
     fn works_page(
         &self,
         account: &str,
@@ -38,7 +43,7 @@ pub trait LibraryStore: Send + Sync {
         sort: WorkSort,
         after: Option<&str>,
         limit: u32,
-    ) -> Result<(Vec<LibraryWork>, Option<String>, u64), DomainError>;
+    ) -> Result<WorksPage, DomainError>;
     fn facets(
         &self,
         account: &str,
@@ -57,6 +62,12 @@ pub trait LibraryStore: Send + Sync {
         limit: u32,
     ) -> Result<EntityPage, DomainError>;
     fn work_detail(&self, account: &str, folder_id: &str) -> Result<WorkDetail, DomainError>;
+    /// L31: one call for a batch of works (at most 500 folder IDs).
+    fn work_details(
+        &self,
+        account: &str,
+        folder_ids: &[String],
+    ) -> Result<Vec<WorkDetail>, DomainError>;
     fn tags_edit(
         &self,
         account: &str,

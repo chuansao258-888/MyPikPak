@@ -1,11 +1,8 @@
-use super::LibraryStore;
+use super::{LibraryStore, WorksPage};
 use crate::session::SessionService;
 use mypikpak_domain::{
     error::DomainError,
-    library::{
-        EntityPage, EntitySort, FacetFilter, FacetValue, LibraryRoot, LibraryWork, WorkDetail,
-        WorkSort,
-    },
+    library::{EntityPage, EntitySort, FacetFilter, FacetValue, LibraryRoot, WorkDetail, WorkSort},
 };
 use std::sync::{Arc, OnceLock};
 
@@ -116,7 +113,7 @@ impl LibraryService {
         sort: WorkSort,
         after: Option<&str>,
         limit: u32,
-    ) -> Result<(Vec<LibraryWork>, Option<String>, u64), DomainError> {
+    ) -> Result<WorksPage, DomainError> {
         if limit == 0 || limit > 96 {
             return Err(DomainError::InvalidInput);
         }
@@ -180,6 +177,21 @@ impl LibraryService {
         }
         let (epoch, account) = self.account_epoch(expected)?;
         let result = self.store.work_detail(&account, folder_id)?;
+        self.refence(expected, epoch, &account)?;
+        Ok(result)
+    }
+
+    /// L31: one batch read for the tag dialog instead of one invoke per work.
+    pub fn work_details(
+        &self,
+        expected: &str,
+        folder_ids: &[String],
+    ) -> Result<Vec<WorkDetail>, DomainError> {
+        if folder_ids.is_empty() || folder_ids.len() > 500 {
+            return Err(DomainError::InvalidInput);
+        }
+        let (epoch, account) = self.account_epoch(expected)?;
+        let result = self.store.work_details(&account, folder_ids)?;
         self.refence(expected, epoch, &account)?;
         Ok(result)
     }

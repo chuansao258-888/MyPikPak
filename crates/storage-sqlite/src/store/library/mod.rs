@@ -13,6 +13,8 @@ fn db(_: rusqlite::Error) -> DomainError {
 mod discover;
 mod entity_pages;
 mod facets;
+#[cfg(test)]
+mod h0_perf;
 mod roots;
 mod tags;
 mod works;
@@ -62,14 +64,7 @@ impl LibraryStore for super::SqliteTransferStore {
         sort: mypikpak_domain::library::WorkSort,
         after: Option<&str>,
         limit: u32,
-    ) -> Result<
-        (
-            Vec<mypikpak_domain::library::LibraryWork>,
-            Option<String>,
-            u64,
-        ),
-        mypikpak_domain::error::DomainError,
-    > {
+    ) -> Result<mypikpak_core::library::WorksPage, mypikpak_domain::error::DomainError> {
         works::works_page(self, account, filter, sort, after, limit)
     }
     fn facets(
@@ -100,6 +95,14 @@ impl LibraryStore for super::SqliteTransferStore {
         folder_id: &str,
     ) -> Result<mypikpak_domain::library::WorkDetail, mypikpak_domain::error::DomainError> {
         entity_pages::work_detail(self, account, folder_id)
+    }
+    fn work_details(
+        &self,
+        account: &str,
+        folder_ids: &[String],
+    ) -> Result<Vec<mypikpak_domain::library::WorkDetail>, mypikpak_domain::error::DomainError>
+    {
+        entity_pages::work_details(self, account, folder_ids)
     }
     fn tags_edit(
         &self,

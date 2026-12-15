@@ -56,6 +56,8 @@ export const commands = {
 	libraryFacets: (input: LibraryFacetsInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryFacetValueDto_Serialize[]>("library_facets", { input }, options),
 	libraryEntitiesPage: (input: LibraryEntitiesPageInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryEntitiesPageDto_Serialize>("library_entities_page", { input }, options),
 	libraryWorkDetail: (input: LibraryWorkDetailInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorkDetailDto_Serialize>("library_work_detail", { input }, options),
+	/**  L31: one invoke for the tag dialog's per-work metadata. */
+	libraryWorkDetails: (input: LibraryWorkDetailsInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWorkDetailDto_Serialize[]>("library_work_details", { input }, options),
 	libraryTagsEdit: (input: LibraryTagsEditInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagsEditDto>("library_tags_edit", { input }, options),
 	libraryTagRename: (input: LibraryTagRenameInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagRenameDto_Serialize>("library_tag_rename", { input }, options),
 	libraryTagDelete: (input: LibraryTagDeleteInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryTagDeleteDto>("library_tag_delete", { input }, options),
@@ -1786,13 +1788,15 @@ export type LibraryEntitiesPageDto = LibraryEntitiesPageDto_Serialize | LibraryE
 export type LibraryEntitiesPageDto_Deserialize = {
 	items: LibraryEntityDto_Deserialize[],
 	nextCursor?: string | null,
-	total: number,
+	/**  L28: counted on the first page only; later cursor pages send `null`. */
+	total?: number | null,
 };
 
 export type LibraryEntitiesPageDto_Serialize = {
 	items: LibraryEntityDto_Serialize[],
 	nextCursor: string | null,
-	total: number,
+	/**  L28: counted on the first page only; later cursor pages send `null`. */
+	total: number | null,
 };
 
 export type LibraryEntitiesPageInput = LibraryEntitiesPageInput_Serialize | LibraryEntitiesPageInput_Deserialize;
@@ -2101,6 +2105,11 @@ export type LibraryWorkDetailInput = {
 	folderId: string,
 };
 
+export type LibraryWorkDetailsInput = {
+	expectedSessionId: string,
+	folderIds: string[],
+};
+
 export type LibraryWorkDto = LibraryWorkDto_Serialize | LibraryWorkDto_Deserialize;
 
 export type LibraryWorkDto_Deserialize = {
@@ -2136,13 +2145,15 @@ export type LibraryWorksPageDto = LibraryWorksPageDto_Serialize | LibraryWorksPa
 export type LibraryWorksPageDto_Deserialize = {
 	works: LibraryWorkDto_Deserialize[],
 	nextCursor?: string | null,
-	total: number,
+	/**  L09: counted on the first page only; later cursor pages send `null`. */
+	total?: number | null,
 };
 
 export type LibraryWorksPageDto_Serialize = {
 	works: LibraryWorkDto_Serialize[],
 	nextCursor: string | null,
-	total: number,
+	/**  L09: counted on the first page only; later cursor pages send `null`. */
+	total: number | null,
 };
 
 export type LibraryWorksPageInput = LibraryWorksPageInput_Serialize | LibraryWorksPageInput_Deserialize;

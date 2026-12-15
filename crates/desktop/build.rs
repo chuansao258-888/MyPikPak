@@ -41,6 +41,7 @@ fn main() {
             "library_facets",
             "library_entities_page",
             "library_work_detail",
+            "library_work_details",
             "library_tags_edit",
             "library_tag_rename",
             "library_tag_delete",

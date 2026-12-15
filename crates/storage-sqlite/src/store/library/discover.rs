@@ -537,14 +537,14 @@ fn plan_from(
 }
 
 /// Patch mode (LIB-B02 ③): the patched parents, their ancestors up to the
-/// root, their direct child folders, and every stored work keyed to one of
-/// those folders.
-fn affected_targets(
+/// root, their direct child folders, and stored works keyed to one of those
+/// folders. Works are found by their `folder_id`/`last_parent_id` in SQL, so
+/// the whole `library_works` table is never loaded (L10).
+pub(super) fn affected_targets(
     conn: &Connection,
     account: &str,
     generation: i64,
     parent_ids: &[String],
-    existing: &[LibraryWork],
 ) -> Result<HashSet<String>, DomainError> {
     let mut chain: HashSet<String> = parent_ids.iter().cloned().collect();
     let parents: Vec<String> = parent_ids.to_vec();
@@ -573,20 +573,40 @@ fn affected_targets(
             .collect();
     }
     let children = direct_children(conn, account, generation, &chain)?;
-    let mut targets: HashSet<String> = chain.clone();
+    let mut targets: HashSet<String> = chain;
     targets.extend(children);
-    let scope: HashSet<String> = targets.iter().cloned().collect();
-    let works_in_scope = existing.iter().filter(|work| {
-        scope.contains(&work.folder_id)
-            || work
-                .last_parent_id
-                .as_ref()
-                .is_some_and(|parent| scope.contains(parent))
-    });
-    for work in works_in_scope {
-        targets.insert(work.folder_id.clone());
+    let scope: Vec<String> = targets.iter().cloned().collect();
+    for folder_id in last_parented_in(conn, account, &scope)? {
+        targets.insert(folder_id);
     }
     Ok(targets)
+}
+
+/// Works whose recorded parent is one of `scope` (L10; `idx_library_works_parent`).
+fn last_parented_in(
+    conn: &Connection,
+    account: &str,
+    scope: &[String],
+) -> Result<Vec<String>, DomainError> {
+    let mut folder_ids = Vec::new();
+    for chunk in scope.chunks(BATCH) {
+        let sql = format!(
+            "SELECT folder_id FROM library_works WHERE account_scope=? AND last_parent_id IN ({})",
+            placeholders(chunk.len())
+        );
+        let mut values = vec![Value::Text(account.to_owned())];
+        values.extend(chunk.iter().cloned().map(Value::Text));
+        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
+        let rows = stmt
+            .query_map(params_from_iter(values.iter()), |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|_| DomainError::StorageFailed)?;
+        for row in rows {
+            folder_ids.push(row.map_err(|_| DomainError::StorageFailed)?);
+        }
+    }
+    Ok(folder_ids)
 }
 
 fn observe_parents(
@@ -634,12 +654,10 @@ fn sync_snapshot(
     store: &SqliteTransferStore,
     account: &str,
     roots: &[LibraryRoot],
-    existing: &[LibraryWork],
     patch_parents: Option<&[String]>,
     now: i64,
 ) -> Result<Option<SyncOutcome>, DomainError> {
     let roots = roots.to_vec();
-    let existing = existing.to_vec();
     let parents = patch_parents.map(<[String]>::to_vec);
     let account = account.to_owned();
     store.call_search_read(move |conn| {
@@ -653,29 +671,20 @@ fn sync_snapshot(
                 for root in &roots {
                     scan_root_subtree(conn, &account, generation, &root.root_id, &mut folders)?;
                 }
+                let existing = works::read_existing(conn, &account, None)?;
                 let absent: Vec<String> = existing
                     .iter()
                     .map(|work| work.folder_id.clone())
                     .filter(|id| !folders.contains_key(id))
                     .collect();
                 observe_folders(conn, &account, generation, &absent, &mut folders)?;
-                existing.clone()
+                existing
             }
             Some(parent_ids) => {
-                let targets = affected_targets(conn, &account, generation, parent_ids, &existing)?;
+                let targets = affected_targets(conn, &account, generation, parent_ids)?;
                 let ids: Vec<String> = targets.iter().cloned().collect();
                 observe_folders(conn, &account, generation, &ids, &mut folders)?;
-                existing
-                    .iter()
-                    .filter(|work| {
-                        targets.contains(&work.folder_id)
-                            || work
-                                .last_parent_id
-                                .as_ref()
-                                .is_some_and(|parent| targets.contains(parent))
-                    })
-                    .cloned()
-                    .collect()
+                works::read_existing(conn, &account, Some(&ids))?
             }
         };
         fetch_missing_parents(conn, &account, generation, &mut folders)?;
@@ -708,10 +717,8 @@ fn sync_roots(
     patch_parents: Option<&[String]>,
 ) -> Result<SyncStats, DomainError> {
     let roots = super::roots::roots(store, account)?;
-    let existing = works::existing(store, account)?;
     let now = now_ms();
-    let Some(outcome) = sync_snapshot(store, account, &roots, &existing, patch_parents, now)?
-    else {
+    let Some(outcome) = sync_snapshot(store, account, &roots, patch_parents, now)? else {
         return Ok(SyncStats::default());
     };
     let rows_written = works::apply_sync_plan(store, account, &outcome.plan, now)?;
@@ -745,6 +752,101 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod h0_patch_tests {
+    use crate::store::SqliteTransferStore;
+    use mypikpak_core::library::LibraryStore;
+    use mypikpak_domain::library::WorkState;
+    use rusqlite::{Connection, params};
+
+    fn setup() -> (tempfile::TempDir, SqliteTransferStore, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.sqlite3");
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            "INSERT INTO search_index_generations(account_scope,generation,state,coverage,started_at) VALUES('a',1,'active','complete',1)",
+            [],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO library_roots(account_scope,root_id,content_kind,added_at) VALUES('a','root-a','jav',1),('a','root-b','jav',1)",
+        )
+        .unwrap();
+        let mut entry = conn
+            .prepare("INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category) VALUES('a',1,?1,?2,?1,?1,?3,?4)")
+            .unwrap();
+        let mut coverage = conn
+            .prepare("INSERT INTO search_folder_coverage(account_scope,generation,parent_id,complete) VALUES('a',1,?1,1)")
+            .unwrap();
+        for root in ["root-a", "root-b"] {
+            entry
+                .execute(params![root, Option::<String>::None, "folder", "folder"])
+                .unwrap();
+            coverage.execute([root]).unwrap();
+        }
+        for (folder, root) in [
+            ("a1", "root-a"),
+            ("a2", "root-a"),
+            ("b1", "root-b"),
+            ("b2", "root-b"),
+        ] {
+            entry
+                .execute(params![folder, root, "folder", "folder"])
+                .unwrap();
+            coverage.execute([folder]).unwrap();
+            entry
+                .execute(params![format!("{folder}-v"), folder, "file", "video"])
+                .unwrap();
+        }
+        drop(entry);
+        drop(coverage);
+        (dir, store, conn)
+    }
+
+    fn read_work(conn: &Connection, folder: &str) -> (String, bool) {
+        conn.query_row(
+            "SELECT state,visible FROM library_works WHERE account_scope='a' AND folder_id=?1",
+            [folder],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    }
+
+    /// L10: a patch sync loads only the affected works; out-of-scope works are
+    /// never read or re-decided, and the in-scope patch settles its own subtree.
+    #[test]
+    fn h0_l10_patch_sync_scopes_existing_rows() {
+        let (_dir, store, conn) = setup();
+        let stats = LibraryStore::sync_now(&store, "a").unwrap();
+        assert_eq!(stats.discovered, 4);
+        conn.execute(
+            "DELETE FROM search_index_entries WHERE entry_id IN ('b1','b1-v')",
+            [],
+        )
+        .unwrap();
+        let stats = LibraryStore::sync_parents(&store, "a", &["root-a".to_owned()]).unwrap();
+        assert_eq!(stats.rows_written, 0);
+        assert_eq!(read_work(&conn, "b1"), ("no_code".to_owned(), true));
+        let stats = LibraryStore::sync_parents(&store, "a", &["root-b".to_owned()]).unwrap();
+        assert_eq!(stats.rows_written, 1);
+        assert_eq!(read_work(&conn, "b1"), ("missing".to_owned(), false));
+        assert_eq!(read_work(&conn, "a1"), ("no_code".to_owned(), true));
+        // The scoped loader reads exactly the requested rows (and their siblings
+        // stay out of the patch).
+        let scoped =
+            super::works::read_existing(&conn, "a", Some(&["a1".to_owned(), "b2".to_owned()]))
+                .unwrap();
+        let mut ids: Vec<&str> = scoped.iter().map(|work| work.folder_id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["a1", "b2"]);
+        assert!(scoped.iter().all(|work| work.state == WorkState::NoCode));
+        let mut parented = super::last_parented_in(&conn, "a", &["root-a".to_owned()]).unwrap();
+        parented.sort();
+        assert_eq!(parented, ["a1".to_owned(), "a2".to_owned()]);
+    }
 }
 
 #[cfg(test)]
