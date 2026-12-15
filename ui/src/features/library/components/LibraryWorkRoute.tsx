@@ -106,7 +106,6 @@ export function LibraryWorkRoute({
         onAdd={() => onAddWorkToCollection?.(work.folderId)}
         onOpenStill={(entry) => onOpenStill?.(entry)}
         onSetCover={onSetCover}
-        onRemove={() => undefined}
         onAlsoIn={() => undefined}
       />
     </>

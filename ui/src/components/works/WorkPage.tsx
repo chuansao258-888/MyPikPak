@@ -49,7 +49,8 @@ interface Props {
   onAdd: () => void;
   onOpenStill: (entry: DriveEntry) => void;
   onSetCover: (id: string | null) => void;
-  onRemove: () => void;
+  /** LUB-CR-12: 移出合集 renders only when the route can actually remove it. */
+  onRemove?: () => void;
   onAlsoIn: (id: string) => void;
   /** COL-3g: sharp hero layer (cover original bytes or SIZE_LARGE frame). */
   coverUrl?: string;
@@ -62,10 +63,11 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
   const [othersOpen, setOthersOpen] = useState(false);
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [readyCoverUrl, setReadyCoverUrl] = useState<string | null>(null);
-  // R5: the frame takes the ratio of the last layer that decoded — the grid
-  // thumbnail first, the sharp original once it arrives.
-  const [heroSize, setHeroSize] = useState<CoverNaturalSize | null>(null);
-  const heroStyle = heroCoverVars(heroSize) as CSSProperties;
+  // R5/LUB-CR-15: the sharp layer owns the frame ratio; a thumbnail decode
+  // that lands later must never pull it back to the coarse ratio.
+  const [thumbSize, setThumbSize] = useState<CoverNaturalSize | null>(null);
+  const [sharpSize, setSharpSize] = useState<CoverNaturalSize | null>(null);
+  const heroStyle = heroCoverVars(sharpSize ?? thumbSize) as CSSProperties;
   const cover = detail?.cover && thumbnails.get(detail.cover.entryId);
   const coverEntry = resolveCoverEntry(detail);
   // LIB-R1-2: an image cover opens the same viewer as a still; a video-frame or
@@ -94,8 +96,8 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
 
   return <div className="mp-work-page" ref={pageRef}>
     {coverOpensViewer && coverEntry
-      ? <button type="button" className="mp-work-cover mp-work-cover--button" data-work-thumbnail={detail?.cover?.entryId} aria-label="查看封面" style={heroStyle} onClick={() => onOpenStill(coverEntry)}>{cover ? <CoverImage src={cover} mode="hero" onNaturalSize={setHeroSize} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} mode="hero" src={coverUrl} onNaturalSize={setHeroSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</button>
-      : <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId} style={heroStyle}>{cover ? <CoverImage src={cover} mode="hero" onNaturalSize={setHeroSize} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} mode="hero" src={coverUrl} onNaturalSize={setHeroSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>}
+      ? <button type="button" className="mp-work-cover mp-work-cover--button" data-work-thumbnail={detail?.cover?.entryId} aria-label="查看封面" style={heroStyle} onClick={() => onOpenStill(coverEntry)}>{cover ? <CoverImage src={cover} mode="hero" onNaturalSize={setThumbSize} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} mode="hero" src={coverUrl} onNaturalSize={setSharpSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</button>
+      : <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId} style={heroStyle}>{cover ? <CoverImage src={cover} mode="hero" onNaturalSize={setThumbSize} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} mode="hero" src={coverUrl} onNaturalSize={setSharpSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>}
     <div className="mp-work-main">
     <header className="mp-work-hero">
       <div className="mp-work-heading">
@@ -123,7 +125,7 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
             {stills[0] && <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(stills[0]!.id))}>设为封面</button>}
             <button type="button" role="menuitem" onClick={() => choose(() => onSetCover(null))}>恢复自动封面</button>
             {moreActions?.((action) => choose(action))}
-            <button type="button" role="menuitem" onClick={() => choose(onRemove)}>移出合集</button>
+            {onRemove && <button type="button" role="menuitem" onClick={() => choose(onRemove)}>移出合集</button>}
           </DriveMenu>}
         </>}
         {extraActions}

@@ -124,7 +124,6 @@ export const library = {
   libraryOperations: "影库操作",
   updating: "正在更新影库…",
   continueWatching: "继续观看",
-  recentlyAdded: "最近加入",
   selectedFolders: (count: number) => `已选 ${count} 个文件夹 · 内容类型：番号`,
   mergePrefix: "将合并",
   entitySort: "实体排序",

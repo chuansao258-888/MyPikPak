@@ -1,5 +1,5 @@
-/** R17: roving focus for the entity card grids. Columns come from the
- *  rendered grid template, falling back to first-row membership. */
+/** R17: roving focus for the artwork grids. Columns come from the rendered
+ *  grid template, falling back to first-row membership. */
 export function gridColumns(el: HTMLElement | null): number {
   if (!el || typeof window === "undefined") return 1;
   const template = window.getComputedStyle(el).gridTemplateColumns;

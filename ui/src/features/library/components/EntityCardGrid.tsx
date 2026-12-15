@@ -3,7 +3,7 @@ import type { LibraryEntity } from "../../../domain/library";
 import { useVirtualRows } from "../../../components/useVirtualRows";
 import { useRowPitch } from "../../../components/useRowPitch";
 import { zhCN } from "../../../locales/zh-CN";
-import { gridColumns, moveGridFocus } from "./gridNavigation";
+import { gridColumns, moveGridFocus } from "../../../components/gridNavigation";
 
 const ENTITY_CARD_ROW_HEIGHT = 250;
 

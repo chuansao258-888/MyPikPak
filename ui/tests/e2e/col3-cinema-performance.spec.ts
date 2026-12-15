@@ -8,7 +8,11 @@ async function openWall(page: Page, width = 1440, large = false) {
   await page.getByRole("button", { name: "影库", exact: true }).click();
   await page.getByRole("button", { name: "片单", exact: true }).click();
   // ca6bbf7d (v0.6.1-beta.1): overview shelf cards open on double-click; a single click selects.
-  await page.locator(".mp-collection-overview").getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
+  // CONS-R14/LUB-CR-10: the selection half is asserted here, not just commented.
+  const overviewCard = page.locator(".mp-collection-overview").getByRole("button", { name: /^私人影库 .*部作品/ });
+  await overviewCard.click();
+  await expect(overviewCard).toHaveAttribute("aria-selected", "true");
+  await overviewCard.dblclick();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible();
 }
 

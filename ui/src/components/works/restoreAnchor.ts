@@ -5,7 +5,6 @@
 
 export interface PosterRestoreAnchor {
   folderId: string | null;
-  entityId?: number | null;
   offsetPx: number;
 }
 
@@ -34,6 +33,12 @@ export type RestorePlan =
 export function planAnchorRestore(input: {
   anchor: PosterRestoreAnchor | null | undefined;
   entries: readonly { id: string }[];
+  /** True once the caller's first page has answered (loading finished). */
+  loaded: boolean;
+  /** A page request is in flight; never stack a second one for this anchor. */
+  loading: boolean;
+  /** The user took over the viewport (wheel/scrollbar) before restore settled. */
+  userScrolled: boolean;
   /** Pages requested so far for this anchor. */
   pagesAttempted: number;
   canLoadMore: boolean;
@@ -42,14 +47,18 @@ export function planAnchorRestore(input: {
   rowGap: number;
   listOffset?: number;
 }): RestorePlan {
-  const { anchor, entries, pagesAttempted, canLoadMore, columns, rowHeight, rowGap, listOffset = 0 } = input;
+  const { anchor, entries, loaded, loading, userScrolled, pagesAttempted, canLoadMore, columns, rowHeight, rowGap, listOffset = 0 } = input;
   if (!anchor?.folderId) return { action: "idle" };
   const index = entries.findIndex((entry) => entry.id === anchor.folderId);
   if (index >= 0) {
     return { action: "scroll", scrollTop: anchorRowScrollTop(index, columns, rowHeight, rowGap, anchor.offsetPx, listOffset) };
   }
-  // The first page has not painted yet: restore waits for real data.
-  if (entries.length === 0) return { action: "wait" };
+  // LUB-CR-7: a user scroll ends the chase before any further paging.
+  if (userScrolled) return { action: "idle" };
+  // The first page has not answered yet: restore waits for real data.
+  if (!loaded) return { action: "wait" };
+  // LUB-CR-7: one onLoadMore per page — wait while the request is in flight.
+  if (loading) return { action: "wait" };
   if (canLoadMore && pagesAttempted < RESTORE_MAX_PAGES) return { action: "load", pages: pagesAttempted + 1 };
   return { action: "missing", scrollTop: 0 };
 }
@@ -76,4 +85,13 @@ export function readRowGap(list: HTMLElement | null, fallback = 24): number {
   if (!list || typeof window === "undefined") return fallback;
   const gap = Number.parseFloat(window.getComputedStyle(list).rowGap);
   return Number.isFinite(gap) && gap >= 0 ? gap : fallback;
+}
+
+/** R4: the list's own top in the scroller's content coordinates. `offsetTop`
+ *  is relative to the nearest positioned ancestor (not the scroller), so the
+ *  restored scrollTop must be derived from both rects while the panel holds
+ *  the current scroll position. */
+export function readListOffset(scrollEl: HTMLElement | null, list: HTMLElement | null): number {
+  if (!scrollEl || !list) return 0;
+  return list.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop;
 }

@@ -8,6 +8,9 @@ import { EntitySegment } from "../../../src/features/library/components/EntitySe
 import { TagList } from "../../../src/features/library/components/TagList";
 import { WorkStills } from "../../../src/components/works/WorkStills";
 import { CollectionImportDialog } from "../../../src/components/import/CollectionImportDialog";
+import { CollectionOverview } from "../../../src/features/collections/components/CollectionOverview";
+import { ChildCollectionStrip } from "../../../src/features/collections/components/ChildCollectionStrip";
+import type { CollectionNode } from "../../../src/domain/collections";
 import type { LibraryEntity, LibraryWork } from "../../../src/domain/library";
 import type { DriveEntry } from "../../../src/domain/drive";
 import type { WorkSummary } from "../../../src/domain/collectionWorks";
@@ -163,6 +166,11 @@ describe("CONS-R14 click model", () => {
     const article = document.querySelector<HTMLElement>(".mp-work-poster-card")!;
     fireEvent.keyDown(article, { key: "Enter" });
     expect(wall.onOpen).toHaveBeenCalledTimes(2);
+    // LUB-CR-4: the code and meta rows belong to the card body too.
+    fireEvent.click(document.querySelector(".mp-work-poster-code")!);
+    expect(wall.onSelect).toHaveBeenCalledTimes(2);
+    fireEvent.doubleClick(document.querySelector(".mp-work-poster-meta")!);
+    expect(wall.onOpen).toHaveBeenCalledTimes(3);
     fireEvent.contextMenu(article, { clientX: 10, clientY: 12 });
     expect(wall.onContext).toHaveBeenCalled();
     const list = document.querySelector(".mp-work-poster-wall")!;
@@ -225,9 +233,136 @@ describe("CONS-R14 click model", () => {
     expect(enter).toHaveBeenCalledWith(folderRow);
     fireEvent.keyDown(screen.getByRole("option", { name: /文件夹/ }), { key: "Enter" });
     expect(enter).toHaveBeenCalledTimes(2);
+    // LUB-CR-11: Enter/Space/double-click inside the nested checkbox or chevron
+    // belongs to that control and must not bubble into the folder row.
+    fireEvent.keyDown(screen.getByRole("button", { name: "选择 文件夹" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "选择 文件夹" }), { key: " " });
+    fireEvent.doubleClick(screen.getByRole("button", { name: "选择 文件夹" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "进入 文件夹" }), { key: "Enter" });
+    fireEvent.doubleClick(screen.getByRole("button", { name: "进入 文件夹" }));
+    expect(enter).toHaveBeenCalledTimes(2);
     // Files toggle on click and stay in the list.
     fireEvent.click(screen.getByRole("option", { name: /文件\.mp4/ }));
     expect(toggle).toHaveBeenCalledWith(fileRow);
     expect(within(screen.getByRole("dialog")).getByText(/已选/)).toBeInTheDocument();
+  });
+
+  it("lur2_9_entity_selection_narrows_on_query", () => {
+    // CONS-R1: a query reload narrows the rows; hidden entities leave the
+    // selection and the 打开 entry with it.
+    const items = [actor(101, "演员甲"), actor(102, "演员乙")];
+    const view = render(<EntitySegment
+      segment="actors" items={items} total={2} query="" sort="count"
+      onQuery={() => {}} onSort={() => {}} loading={false} error=""
+      thumbnailUrls={new Map()} coverFor={() => undefined}
+      onOpen={vi.fn()} onOpenTag={() => {}} onRenameTag={() => {}} onDeleteTag={() => {}}
+    />);
+    fireEvent.click(screen.getByRole("option", { name: /演员甲/ }));
+    expect(screen.getByLabelText("已选 1 项")).toBeInTheDocument();
+    view.rerender(<EntitySegment
+      segment="actors" items={[items[1]!]} total={1} query="乙" sort="count"
+      onQuery={() => {}} onSort={() => {}} loading={false} error=""
+      thumbnailUrls={new Map()} coverFor={() => undefined}
+      onOpen={vi.fn()} onOpenTag={() => {}} onRenameTag={() => {}} onDeleteTag={() => {}}
+    />);
+    expect(screen.queryByLabelText(/已选 \d+ 项/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "打开" })).toBeNull();
+    expect(screen.getByRole("option", { name: /演员乙/ })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("lur2_r17_wall_roving_tabindex", () => {
+    const wall = posterWallProps();
+    wall.entries = [work("w1"), work("w2"), work("w3")].map((item) => ({ id: item.folderId, name: item.title ?? item.folderId, kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: null, starred: false }));
+    render(<PosterWall {...wall} />);
+    const cards = () => Array.from(document.querySelectorAll<HTMLElement>(".mp-work-poster-card"));
+    // LUB-CR-8: exactly one roving tab stop for the whole wall.
+    expect(cards().filter((card) => card.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(cards()[0]).toHaveAttribute("tabindex", "0");
+    cards()[0]!.focus();
+    fireEvent.keyDown(cards()[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(cards()[1]);
+    expect(cards()[1]).toHaveAttribute("tabindex", "0");
+    expect(cards()[0]).toHaveAttribute("tabindex", "-1");
+    fireEvent.keyDown(cards()[1]!, { key: " " });
+    expect(wall.onSelect).toHaveBeenCalledWith("w2", { additive: true, range: false });
+    fireEvent.keyDown(cards()[1]!, { key: "Enter" });
+    expect(wall.onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(cards()[1]!, { key: "Escape" });
+    expect(wall.onClearSelection).toHaveBeenCalled();
+  });
+
+  it("lur2_r17_tags_roving_tabindex", () => {
+    render(<TagList items={[tag(501, "标签甲"), tag(502, "标签乙")]} onOpen={vi.fn()} onRename={() => {}} onDelete={() => {}} />);
+    const rows = () => Array.from(document.querySelectorAll<HTMLElement>(".mp-lib-tag-row"));
+    // LUB-CR-8: one roving tab stop per tag collection.
+    expect(rows().filter((row) => row.getAttribute("tabindex") === "0")).toHaveLength(1);
+    rows()[0]!.focus();
+    fireEvent.keyDown(rows()[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(rows()[1]).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(rows()[1]!, { key: " " });
+    expect(rows()[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(rows()[1]!, { key: "Escape" });
+    expect(rows()[1]).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("lur2_r17_stills_roving_tabindex", () => {
+    const stills = [still, { ...still, id: "still-2", name: "剧照2.jpg" }];
+    const onOpen = vi.fn();
+    render(<WorkStills stills={stills} coverId={null} thumbnails={new Map()} onOpen={onOpen} onSetCover={() => {}} />);
+    const options = () => Array.from(document.querySelectorAll<HTMLElement>(".mp-work-stills [role='option']"));
+    // LUB-CR-8: one roving tab stop per stills collection.
+    expect(options().filter((option) => option.getAttribute("tabindex") === "0")).toHaveLength(1);
+    options()[0]!.focus();
+    fireEvent.keyDown(options()[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(options()[1]);
+    expect(options()[1]).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(options()[1]!, { key: " " });
+    expect(options()[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(options()[1]!, { key: "Enter" });
+    expect(onOpen).toHaveBeenCalledWith(stills[1]);
+    fireEvent.keyDown(options()[1]!, { key: "Escape" });
+    expect(options()[1]).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("lur2_r17_overview_and_child_collection_select_then_open", () => {
+    // CONS-R14/LUB-CR-10: single click selects (aria-selected), double-click /
+    // Enter opens, right click selects before the menu, blank click clears.
+    const node = (id: string, name: string, parentId: string | null = null): CollectionNode => ({
+      collectionId: id, parentId, name, itemCount: 0, directItemCount: 0, createdAtMs: 0, updatedAtMs: 0,
+    });
+    const onSelect = vi.fn();
+    const onOpen = vi.fn();
+    const onContext = vi.fn();
+    const onClearSelection = vi.fn();
+    const overview = render(<CollectionOverview roots={[node("c1", "合集甲")]} shelves={new Map()} thumbnails={new Map()}
+      selectedIds={["c1"]} onSelect={onSelect} onOpen={onOpen} onContext={onContext} onClearSelection={onClearSelection} />);
+    const card = screen.getByRole("button", { name: /合集甲 合集/ });
+    expect(card).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(card);
+    expect(onSelect).toHaveBeenCalledWith("c1", { additive: false, range: false });
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.doubleClick(card);
+    expect(onOpen).toHaveBeenCalledWith("c1");
+    fireEvent.contextMenu(card, { clientX: 10, clientY: 12 });
+    expect(onContext).toHaveBeenCalledWith("c1", "合集甲", card, 10, 12);
+    fireEvent.click(overview.container.querySelector(".mp-collection-overview")!);
+    expect(onClearSelection).toHaveBeenCalled();
+    overview.unmount();
+
+    const onChildOpen = vi.fn();
+    const onChildSelect = vi.fn();
+    const strip = render(<ChildCollectionStrip children={[node("c2", "子合集甲", "c1")]} selectedIds={["c2"]}
+      onOpen={onChildOpen} onSelect={onChildSelect} onContext={onContext} onClearSelection={onClearSelection} />);
+    const childCard = screen.getByRole("button", { name: /子合集甲/ });
+    expect(childCard).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(childCard);
+    expect(onChildSelect).toHaveBeenCalledWith("c2", { additive: false, range: false });
+    expect(onChildOpen).not.toHaveBeenCalled();
+    fireEvent.doubleClick(childCard);
+    expect(onChildOpen).toHaveBeenCalledWith("c2");
+    fireEvent.keyDown(childCard, { key: "Enter" });
+    expect(onChildOpen).toHaveBeenCalledTimes(2);
+    strip.unmount();
   });
 });

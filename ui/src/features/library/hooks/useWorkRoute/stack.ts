@@ -9,7 +9,6 @@ export type LibraryNavKind = "wall" | "segment" | "entity" | "work";
 
 export interface LibraryScrollAnchor {
   folderId: string | null;
-  entityId: number | null;
   offsetPx: number;
 }
 

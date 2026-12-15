@@ -96,6 +96,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   const childPreviews = useChildCollectionPreviews(port, drivePort, sessionId, childNodes);
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+  // CONS-R14/LUB-CR-10: 合集总览 and 子合集 cards share one select-then-open model.
+  const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
+  const [collectionContext, setCollectionContext] = useState<{ id: string; name: string; anchor: HTMLElement; x: number; y: number } | null>(null);
   const [stageScrolled, setStageScrolled] = useState(false);
   const contentRef = useRef<HTMLElement>(null);
   const onOverview = useCallback(() => collections.setActiveId(null), [collections.setActiveId]);
@@ -231,6 +234,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   useEffect(() => {
     setSelected([]);
     setSelectionAnchorId(null);
+    setSelectedCollections([]);
+    setCollectionContext(null);
     setContext(null);
     setPicker(null);
     setConfirm(false);
@@ -403,6 +408,11 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     onOverview();
   };
   const openRoutedEntry = (entry: DriveEntry) => {
+    // LUB-CR-2/CONS-R14: opening leaves no selection behind, or the floating
+    // bar would float above the opened work page.
+    setSelected([]);
+    setSelectionAnchorId(null);
+    setContext(null);
     if (entry.kind === "folder") {
       const known = workSummaries.summaries[entry.id];
       void route.open(entry, async () => {
@@ -416,6 +426,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     if (onOpenEntry) onOpenEntry(entry); else onOpenMedia?.(entry);
   };
   const quickPlay = async (entry: DriveEntry) => {
+    setSelected([]);
+    setSelectionAnchorId(null);
+    setContext(null);
     if (entry.category === "video") { onOpenMedia?.(entry); return; }
     try {
       if (!worksPort) { openRoutedEntry(entry); return; }
@@ -534,7 +547,38 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     setSelected(areAllSelected(selectableIds, selected) ? [] : [...selectableIds]);
     setSelectionAnchorId(null);
   }, [selectableIds, selected]);
+  const clearCollectionSelection = useCallback(() => {
+    setSelectedCollections([]);
+    setCollectionContext(null);
+  }, []);
+  const openCollectionCard = useCallback((id: string) => {
+    setSelectedCollections([]);
+    setCollectionContext(null);
+    setSelected([]);
+    collections.setActiveId(id);
+  }, [collections.setActiveId]);
+  const selectCollectionCard = (id: string, modifiers: { additive: boolean; range: boolean }) => {
+    setSelectedCollections((old) => modifiers.additive
+      ? (old.includes(id) ? old.filter((value) => value !== id) : [...old, id])
+      : [id]);
+  };
+  const openCollectionContext = (id: string, name: string, anchor: HTMLElement, x: number, y: number) => {
+    setSelectedCollections((old) => old.includes(id) ? old : [id]);
+    setCollectionContext({ id, name, anchor, x, y });
+  };
+  const collectionSummary = selectedCollections.length > 0
+    ? <span className="mp-lib-collection-selection">
+      <SelectionSummary count={selectedCollections.length} text={`已选 ${selectedCollections.length} 个合集`}
+        clearLabel={zhCN.bubble.clearSelection} onClear={clearCollectionSelection} />
+      {selectedCollections.length === 1 && <button type="button" className="mp-lib-entity-selection-action" onClick={() => openCollectionCard(selectedCollections[0]!)}>打开</button>}
+    </span>
+    : undefined;
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
+    // CONS-R14: Esc clears a collection-card selection (the 打开 model never
+    // opens on a single click, so Esc owns the selection here).
+    if (event.key === "Escape" && selectedCollections.length > 0) {
+      clearCollectionSelection();
+    }
     if (event.altKey && event.key === "ArrowLeft" && (trail.length > 0 || workFolder || collections.activeId)) {
       event.preventDefault();
       navigateBack();
@@ -619,14 +663,21 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         onOverview={onOverview} onBack={navigateBack} trail={trail.map((entry) => ({ id: entry.id, name: entry.name }))} onTrail={(index) => route.truncate(index + 1)}
         work={workFolder ? { id: workFolder.id, name: workFolder.name } : null} workCount={headerWorkCount} folderCount={folderRows.length} onImport={drivePort.listDirectory ? () => setImportOpen(true) : undefined}
         onNewCollection={() => { sidebar.open(); setCreateRootRequest((value) => value + 1); }}
-        selectionSummary={<SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
-          clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />}
+        selectionSummary={selected.length > 0
+          ? <SelectionSummary count={selected.length} text={zhCN.files.selectionCountText(selected.length)}
+            clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />
+          : collectionSummary}
+        childSelectedIds={selectedCollections}
+        onChildOpen={openCollectionCard}
+        onChildSelect={selectCollectionCard}
+        onChildContext={openCollectionContext}
+        onChildClearSelection={clearCollectionSelection}
         selectAll={collections.activeId !== null && !workFolder ? <SelectAllButton ids={selectableIds} selectedIds={selected}
           disabled={selectableIds.length === 0}
           onChange={(ids) => { setSelected(ids); setSelectionAnchorId(null); }} /> : undefined}
         onLibraryRoot={onLibraryRoot} />
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
-      <SelectionActionBar open={selected.length > 0} groups={[actions]} />
+      <SelectionActionBar open={selected.length > 0 && !workFolder} groups={[actions]} />
       {error || collections.error ? <InlineNotice tone="error" message={error || t.loadFailed} /> : null}
       {missing.length > 0 && <InlineNotice tone="warning" message={t.missingItems(missing.length)}
         action={<Button variant="secondary" size="sm" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError(t.cleanupFailed)); }}>{t.cleanupMissing}</Button>} />}
@@ -676,7 +727,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       />
         : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}>{view === "grid" && worksPort ? <PosterWall entries={folderRows} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = folderRows.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; if (cover) return [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }]; return entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FolderBrowse scopeKey={routeKey} entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} restoringIds={folderListing?.restoringIds} onOpen={openRoutedEntry} onSelect={openSelection} onSelectAllKey={selectAllFromKeyboard} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} />}<div ref={folderListing?.tailRef} aria-hidden="true" /></div>
         : collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>{t.emptyTitle}</h2><p>{t.emptyDescription}</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>{t.create}</Button><Button variant="secondary" onClick={onNavigateFiles}>{t.goToFiles}</Button></div>
-        : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls} onOpen={(id) => collections.setActiveId(id)} />
+        : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls}
+          selectedIds={selectedCollections} onSelect={selectCollectionCard} onOpen={openCollectionCard}
+          onContext={openCollectionContext} onClearSelection={clearCollectionSelection} />
         : visibleEntries.length === 0 && missing.length === 0 && unknown.length === 0
           ? (filter
             ? <EmptyState icon="folder-open" title={t.noMatch} description={t.tryOtherName} />
@@ -697,6 +750,15 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     </section>
     {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={openRoutedEntry} onReveal={onRevealEntry} selectionActions={[actions]}
       onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
+    {collectionContext && <DriveMenu className="mp-context-menu" label={`${collectionContext.name} 合集操作`} anchor={collectionContext.anchor}
+      position={{ left: Math.max(8, Math.min(collectionContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(collectionContext.y, window.innerHeight - 120)) }}
+      onClose={(restore) => { if (restore) collectionContext.anchor.focus({ preventScroll: true }); setCollectionContext(null); }}>
+      <button type="button" role="menuitem" onClick={() => {
+        const id = collectionContext.id;
+        setCollectionContext(null);
+        openCollectionCard(id);
+      }}>打开</button>
+    </DriveMenu>}
     {blankContext ? (
       <DriveMenu className="mp-context-menu" label="合集空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
         position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}

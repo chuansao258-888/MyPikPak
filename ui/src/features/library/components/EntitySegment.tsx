@@ -72,6 +72,20 @@ export function EntitySegment(props: Props) {
     setSelection(EMPTY_SELECTION);
     setMenu(null);
   }, [props.segment]);
+  // CONS-R1: a search/sort reload narrows the rows; the selection must follow,
+  // or hidden entities stay counted and the 打开 entry keeps pointing at them.
+  useEffect(() => {
+    const visible = new Set(props.items.map((item) => String(item.entityId)));
+    setSelection((current) => {
+      if (current.selectedIds.length === 0 && current.anchorId === null) return current;
+      const selectedIds = current.selectedIds.filter((id) => visible.has(id));
+      const anchorId = current.anchorId !== null && visible.has(current.anchorId) ? current.anchorId : null;
+      return selectedIds.length === current.selectedIds.length && anchorId === current.anchorId
+        ? current
+        : { selectedIds, anchorId };
+    });
+    setMenu((current) => current && visible.has(String(current.entity.entityId)) ? current : null);
+  }, [props.items, props.query]);
   const selectedCount = selection.selectedIds.length;
   return <>
     <div className="mp-library-entity-tools">
