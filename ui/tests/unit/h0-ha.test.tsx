@@ -190,7 +190,7 @@ describe("H0 lane H-A fixes", () => {
     const resume: WorkSummary = {
       folderId: "w1", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0,
       subtitleCount: 0, countsTruncated: false, cover: null, firstVideoId: "video-1",
-      resume: { entryId: "video-1", positionMs: 30, durationMs: 100 },
+      resume: { entryId: "video-1", positionMs: 30, durationMs: 100, updatedAtMs: 1_766_000_000_000 },
     };
     const idle: WorkSummary = { ...resume, folderId: "w2", resume: null };
     expect(continueShelfWorks([work("w1"), work("w2")], { w1: resume, w2: idle }).map((item) => item.folderId)).toEqual(["w1"]);

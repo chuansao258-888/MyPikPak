@@ -319,6 +319,8 @@ pub struct WorkProgressDto {
     pub position_ms: u64,
     #[specta(type=Number)]
     pub duration_ms: u64,
+    #[specta(type=Number)]
+    pub updated_at_ms: i64,
 }
 impl From<WorkProgress> for WorkProgressDto {
     fn from(v: WorkProgress) -> Self {
@@ -326,6 +328,7 @@ impl From<WorkProgress> for WorkProgressDto {
             entry_id: v.entry_id,
             position_ms: v.position_ms,
             duration_ms: v.duration_ms,
+            updated_at_ms: v.updated_at_ms,
         }
     }
 }
@@ -460,4 +463,35 @@ pub struct CollectionSetWorkCoverInput {
 #[serde(rename_all = "camelCase")]
 pub struct CollectionSetWorkCoverOutput {
     pub cover: Option<WorkCoverDto>,
+}
+
+#[cfg(test)]
+mod tests {
+    use mypikpak_core::collections::works::{WorkCoverage, WorkProgress, WorkSummary};
+
+    use super::WorkSummaryDto;
+
+    #[test]
+    fn work_summary_resume_dto_serializes_updated_at_ms() {
+        let summary = WorkSummary {
+            folder_id: "w1".to_owned(),
+            coverage: WorkCoverage::Complete,
+            is_work: true,
+            video_count: 1,
+            image_count: 0,
+            subtitle_count: 0,
+            counts_truncated: false,
+            cover: None,
+            first_video_id: Some("video".to_owned()),
+            resume: Some(WorkProgress {
+                entry_id: "video".to_owned(),
+                position_ms: 120_000,
+                duration_ms: 1_000_000,
+                updated_at_ms: 1_766_000_000_123,
+            }),
+        };
+        let dto = WorkSummaryDto::try_from(summary).unwrap();
+        let json = serde_json::to_value(&dto).unwrap();
+        assert_eq!(json["resume"]["updatedAtMs"], 1_766_000_000_123i64);
+    }
 }

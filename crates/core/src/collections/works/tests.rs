@@ -102,3 +102,21 @@ fn col_3c_resume_uses_latest_history() {
         Some(120_000)
     );
 }
+
+#[test]
+fn work_summary_resume_carries_updated_at() {
+    let store = Arc::new(LocalStore {
+        reads: AtomicUsize::new(0),
+        videos: videos(),
+    });
+    let progress = FixedHistory(HashMap::from([
+        (EntryId("v1".into()), (900_000, 1_000_000, 100)),
+        (EntryId("v2".into()), (120_000, 1_000_000, 300)),
+    ]));
+    let svc = WorkService::new(store, Arc::new(progress));
+    let summary = svc.summaries("a", &["f".into()]).unwrap().remove(0);
+    assert_eq!(
+        summary.resume.as_ref().map(|resume| resume.updated_at_ms),
+        Some(300)
+    );
+}

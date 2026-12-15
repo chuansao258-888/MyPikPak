@@ -83,7 +83,7 @@ describe("LIB-1a library surfaces", () => {
     const view = render(<Shelf title="继续观看" works={[]} summaries={{}} onOpen={vi.fn()} />);
     expect(view.container.firstChild).toBeNull();
     view.rerender(<Shelf title="继续观看" works={[work("resume")]}
-      summaries={{ resume: { folderId: "resume", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0, subtitleCount: 0, countsTruncated: false, cover: null, firstVideoId: "video", resume: { entryId: "video", positionMs: 1, durationMs: 2 } }}}
+      summaries={{ resume: { folderId: "resume", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0, subtitleCount: 0, countsTruncated: false, cover: null, firstVideoId: "video", resume: { entryId: "video", positionMs: 1, durationMs: 2, updatedAtMs: 1_766_000_000_000 } }}}
       onOpen={vi.fn()} />);
     expect(view.container.querySelector(".mp-library-shelf-row")).toBeTruthy();
   });

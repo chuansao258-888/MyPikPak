@@ -47,6 +47,7 @@ pub struct WorkProgress {
     pub entry_id: String,
     pub position_ms: u64,
     pub duration_ms: u64,
+    pub updated_at_ms: i64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorkHistory {
@@ -148,6 +149,7 @@ pub(super) fn make_summary(
                 entry_id: video.id.0.clone(),
                 position_ms: position,
                 duration_ms: duration,
+                updated_at_ms: updated_at,
             },
             updated_at,
         ));
