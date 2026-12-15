@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Icon, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
@@ -158,8 +158,10 @@ function LibrarySession({
     sort: prefs.sort, setSort: prefs.setSort,
     filter, setFilter, entityQuery, setEntityQuery, setSelectedIds,
     works: model.works, loading: model.loading,
+    worksComplete: model.nextCursor === null && model.works.length >= model.total,
     knownEntities: [...actors.items, ...series.items, ...studios.items, ...tags.items],
     entitiesLoaded: !segmentModel.loading,
+    entitiesComplete: segmentModel.nextCursor === null && segmentModel.items.length >= segmentModel.total,
     scrapeOpen: job.open, cancelScrape: job.cancelPreview,
     segmentLabel: (value) => SEGMENT_LABEL[value],
     workLabel: (folderId) => {
@@ -167,7 +169,7 @@ function LibrarySession({
       return work ? libraryWorkEntry(work).name : folderId;
     },
   });
-  const { selectedWork, entity, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
+  const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
   const [context, setContext] = useState<{ anchor: HTMLElement; left: number; top: number } | null>(null);
   const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
 
@@ -534,7 +536,7 @@ function LibrarySession({
   </>;
 
   const entityPage = entity && <>
-    <EntityHeader entity={entity} thumbnailUrls={thumbs.thumbnailUrls} trail={trail} onTrail={onTrail} />
+    <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} trail={trail} onTrail={onTrail} />
     {facetBar}
     <SelectionActionBar open={selected.length > 0 && !job.open} groups={actionGroups} />
     {wall}
@@ -565,11 +567,27 @@ function LibrarySession({
   // shelves, and both rows stay pinned while the wall scrolls.
   const showFacet = empty === null && !selectedWork && !entity && prefs.segment === "works";
 
+  // NAV-CR-2: the mouse back thumb (button 3) pops the 影库 stack only while the
+  // page is active and the pointer is not in a layer it must not disturb; the
+  // default is always suppressed so Chromium never runs its own history-back.
+  const blockMouseBack = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.button === 3) event.preventDefault();
+  };
+  const onMouseBack = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.button !== 3 || !active) return;
+    event.preventDefault();
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"], .mp-scrape-panel, .mp-scrape-dock')) return;
+    goBack();
+  };
+
   return (
     <main
       className="mp-library-page mp-content-panel mp-library-panel"
       data-testid="library-content-panel"
-      onMouseUp={(event) => { if (event.button === 3) goBack(); }}
+      onMouseDown={blockMouseBack}
+      onAuxClick={blockMouseBack}
+      onMouseUp={onMouseBack}
       onScroll={(event) => {
         event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 2);
         if (prefs.segment !== "works" && prefs.segment !== "collections" &&

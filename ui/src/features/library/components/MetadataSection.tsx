@@ -47,6 +47,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnai
     setCopy("done");
     const settle = (state: "done" | "failed") => {
       setCopy(state);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopy("idle"), COPY_RESET_MS);
     };
     if (!navigator.clipboard) {

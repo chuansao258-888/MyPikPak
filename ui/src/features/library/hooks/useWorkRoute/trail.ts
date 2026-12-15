@@ -29,13 +29,15 @@ export interface TrailLabels {
 
 const isRootLevel = (entry: LibraryNavEntry) => entry.kind === "wall" || entry.kind === "segment";
 
+/** NAV-CR-9: 影库 is the stack's root entry (index 0, unfiltered) — never the
+ *  nearest wall, which an R8 demotion may have left filtered. */
 function rootCrumb(entries: readonly LibraryNavEntry[], labels: TrailLabels): LibraryTrailCrumb {
-  const wall = lastIndex(entries, (entry) => entry.kind === "wall", entries.length - 1);
+  const root = entries[0];
   return {
     id: "root",
     label: labels.root,
     current: false,
-    target: wall >= 0 ? { kind: "truncate", index: wall } : { kind: "root" },
+    target: root && isRootLevel(root) ? { kind: "truncate", index: 0 } : { kind: "root" },
   };
 }
 

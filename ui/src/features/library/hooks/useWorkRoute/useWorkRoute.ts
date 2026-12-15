@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { LibraryEntity, LibraryEntityKind, LibraryEntityRef, LibraryFacetFilter, LibrarySort, LibraryWork } from "../../../../domain/library";
 import { entitySegment } from "../../../../domain/library";
 import type { LibrarySegment } from "../useLibraryPrefs";
-import type { LibraryNavEntry, LibraryScrollAnchor } from "./stack";
+import type { LibraryNavEntry, LibraryNavKind, LibraryScrollAnchor } from "./stack";
 import {
   EMPTY_LIBRARY_FILTER,
   applyFacetToTop,
@@ -11,6 +11,7 @@ import {
   pushEntry,
   replaceTop,
   rootEntry,
+  sameEntity,
   staleEntityEntry,
   staleWorkEntry,
   workEntryFor,
@@ -35,8 +36,12 @@ interface Options {
   setSelectedIds: Dispatch<SetStateAction<string[]>>;
   works: LibraryWork[];
   loading: boolean;
+  /** NAV-CR-1: no next page and every row present. */
+  worksComplete: boolean;
   knownEntities: LibraryEntity[];
   entitiesLoaded: boolean;
+  /** NAV-CR-1: no next page and every row present. */
+  entitiesComplete: boolean;
   scrapeOpen: boolean;
   cancelScrape: () => void;
   segmentLabel: (segment: LibrarySegment) => string;
@@ -52,9 +57,12 @@ export function useWorkRoute(options: Options) {
   stackRef.current = stack;
   const [notice, setNotice] = useState("");
 
-  const focusTitle = useCallback(() => {
+  const focusTitle = useCallback((kind: LibraryNavKind = "wall") => {
+    const selector = kind === "work" ? ".mp-work-heading h1"
+      : kind === "entity" ? ".mp-lib-entity-header h1"
+      : ".mp-page-title";
     requestAnimationFrame(() => {
-      const node = document.querySelector<HTMLElement>(".mp-page-title, .mp-lib-entity-header h1, .mp-work-heading h1");
+      const node = document.querySelector<HTMLElement>(selector);
       if (node) { node.tabIndex = -1; node.focus({ preventScroll: true }); }
     });
   }, []);
@@ -95,7 +103,7 @@ export function useWorkRoute(options: Options) {
     commit(pushEntry([...stackRef.current.slice(0, -1), anchored], workEntryFor(anchored, id)));
     options.setSelectedIds([]);
     setNotice("");
-    focusTitle();
+    focusTitle("work");
   }, [captureAnchor, commit, focusTitle, options.setSelectedIds]);
 
   const openEntity = useCallback((entity: LibraryEntity) => {
@@ -110,7 +118,7 @@ export function useWorkRoute(options: Options) {
     options.setSelectedIds([]);
     commit(pushEntry(stackRef.current, entry));
     setNotice("");
-    focusTitle();
+    focusTitle("entity");
   }, [commit, focusTitle, options.setEntityQuery, options.setFilter, options.setSelectedIds, options.setSegment]);
 
   const openEntityRef = useCallback((kind: LibraryEntityKind, ref: LibraryEntityRef) => {
@@ -130,9 +138,9 @@ export function useWorkRoute(options: Options) {
   }, [openEntityRef]);
 
   const isStale = useCallback((entry: LibraryNavEntry) =>
-    staleWorkEntry(entry, options.works, options.loading, options.filter)
-    || staleEntityEntry(entry, options.knownEntities, options.entitiesLoaded, options.segment),
-  [options.entitiesLoaded, options.filter, options.knownEntities, options.loading, options.segment, options.works]);
+    staleWorkEntry(entry, options.works, options.loading, options.worksComplete, options.filter)
+    || staleEntityEntry(entry, options.knownEntities, options.entitiesLoaded, options.entitiesComplete, options.segment),
+  [options.entitiesComplete, options.entitiesLoaded, options.filter, options.knownEntities, options.loading, options.segment, options.works, options.worksComplete]);
 
   const goBack = useCallback(() => {
     const current = stackRef.current;
@@ -149,7 +157,7 @@ export function useWorkRoute(options: Options) {
     commit(next);
     applyEntry(target);
     setNotice(skipped > 0 ? zhCN.library.ui.staleEntrySkipped : "");
-    focusTitle();
+    focusTitle(target.kind);
   }, [applyEntry, commit, focusTitle, isStale]);
 
   const truncateTo = useCallback((index: number) => {
@@ -159,7 +167,7 @@ export function useWorkRoute(options: Options) {
     commit(current.slice(0, index + 1));
     applyEntry(target);
     setNotice("");
-    focusTitle();
+    focusTitle(target.kind);
   }, [applyEntry, commit, focusTitle]);
 
   const changeSegment = useCallback((segment: LibrarySegment) => {
@@ -170,13 +178,14 @@ export function useWorkRoute(options: Options) {
     options.setSelectedIds([]);
     commit([rootEntry(segment, options.sort)]);
     setNotice("");
-    focusTitle();
+    focusTitle("wall");
   }, [commit, focusTitle, options.cancelScrape, options.scrapeOpen, options.setEntityQuery, options.setFilter, options.setSelectedIds, options.setSegment, options.sort]);
 
   /** R8/R13: a facet change replaces the top entry (entity kept while it stays in the filter). */
   const setFacetFilter = useCallback((next: LibraryFacetFilter) => {
     options.setFilter(next);
     options.setSelectedIds([]);
+    setNotice("");
     const current = stackRef.current;
     const top = current.at(-1);
     if (!top) return;
@@ -190,6 +199,7 @@ export function useWorkRoute(options: Options) {
 
   const changeSort = useCallback((sort: LibrarySort) => {
     options.setSort(sort);
+    setNotice("");
     const current = stackRef.current;
     const top = current.at(-1);
     if (!top) return;
@@ -198,6 +208,7 @@ export function useWorkRoute(options: Options) {
 
   const changeEntityQuery = useCallback((entityQuery: string) => {
     options.setEntityQuery(entityQuery);
+    setNotice("");
     const current = stackRef.current;
     const top = current.at(-1);
     if (!top) return;
@@ -243,9 +254,28 @@ export function useWorkRoute(options: Options) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [goBack, options.active]);
 
+  // NAV-CR-7: an entity opened from metadata arrives as a bare ref; once the
+  // segment listing knows it, the entry takes the loaded name/count/avatar.
+  useEffect(() => {
+    const current = stackRef.current;
+    const top = current.at(-1);
+    const ref = top?.kind === "entity" ? top.entityRef : null;
+    if (!top || !ref) return;
+    const known = options.knownEntities.find((item) => item.entityId === ref.entityId && item.kind === ref.kind);
+    if (!known || sameEntity(known, ref)) return;
+    commit([...current.slice(0, -1), { ...top, entityRef: known }]);
+  }, [commit, options.knownEntities]);
+
   const top = stack.at(-1) ?? rootEntry("works", options.sort);
   const selectedWork = top.kind === "work" ? top.workId : null;
   const entity = top.kind === "entity" ? top.entityRef : null;
+  // NAV-CR-7: an unknown entity has no count yet; the header omits the row
+  // rather than claiming 0 部作品.
+  const entityCount = useMemo(() => {
+    if (!entity) return null;
+    const known = options.knownEntities.find((item) => item.entityId === entity.entityId && item.kind === entity.kind);
+    return known ? known.count : null;
+  }, [entity, options.knownEntities]);
   const labels = useMemo(() => ({
     segment: options.segmentLabel,
     director: zhCN.library.metadata.facts.director,
@@ -258,6 +288,7 @@ export function useWorkRoute(options: Options) {
     stack,
     selectedWork,
     entity,
+    entityCount,
     trail: trail as LibraryTrailCrumb[],
     restoreAnchor: top.scrollAnchor,
     notice,

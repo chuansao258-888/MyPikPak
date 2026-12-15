@@ -136,20 +136,35 @@ export function applyFacetToTop(top: LibraryNavEntry, filter: LibraryFacetFilter
   return { entry: { ...top, filter }, demoted: false };
 }
 
-/** R13: a work entry whose wall no longer contains it is skipped on back. */
-export function staleWorkEntry(entry: LibraryNavEntry, works: readonly { folderId: string }[], loading: boolean, filter: LibraryFacetFilter): boolean {
+/** NAV-CR-1: only a fully loaded wall (no next page, every row present) can
+ *  prove a work gone; a paginated first page cannot. */
+export function staleWorkEntry(entry: LibraryNavEntry, works: readonly { folderId: string }[], loading: boolean, worksComplete: boolean, filter: LibraryFacetFilter): boolean {
   if (entry.kind !== "work") return false;
-  if (loading || !sameFilter(entry.filter, filter)) return false;
+  if (loading || !worksComplete || !sameFilter(entry.filter, filter)) return false;
   return !works.some((work) => work.folderId === entry.workId);
 }
 
-/** R13: an entity entry whose segment list no longer knows it is skipped on back. */
-export function staleEntityEntry(entry: LibraryNavEntry, entities: readonly LibraryEntity[], entitiesLoaded: boolean, segment: LibrarySegment): boolean {
+/** NAV-CR-1: staleness is decided only from a complete, enumerable listing.
+ *  发行商(影库收录为 studios) and 导演 have no enumerable page of their own, so
+ *  they can never be proven absent. */
+export function staleEntityEntry(entry: LibraryNavEntry, entities: readonly LibraryEntity[], entitiesLoaded: boolean, entitiesComplete: boolean, segment: LibrarySegment): boolean {
   if (entry.kind !== "entity" || !entry.entityRef) return false;
-  const segmentKind = entitySegment(entry.entityRef.kind);
+  const { kind, entityId } = entry.entityRef;
+  if (kind === "label" || kind === "director") return false;
+  const segmentKind = entitySegment(kind);
   if (!segmentKind || segmentKind !== segment) return false;
-  if (!entitiesLoaded) return false;
-  return !entities.some((item) => item.entityId === entry.entityRef!.entityId && item.kind === entry.entityRef!.kind);
+  if (!entitiesLoaded || !entitiesComplete) return false;
+  return !entities.some((item) => item.entityId === entityId && item.kind === kind);
+}
+
+/** NAV-CR-7: value equality for reconciling an entry ref with the loaded list. */
+export function sameEntity(left: LibraryEntity, right: LibraryEntity): boolean {
+  return left.entityId === right.entityId
+    && left.kind === right.kind
+    && left.name === right.name
+    && left.count === right.count
+    && left.avatarEntryId === right.avatarEntryId
+    && left.recentFolderIds.join("\u0000") === right.recentFolderIds.join("\u0000");
 }
 
 export function lastIndex(stack: readonly LibraryNavEntry[], predicate: (entry: LibraryNavEntry) => boolean, before = stack.length): number {

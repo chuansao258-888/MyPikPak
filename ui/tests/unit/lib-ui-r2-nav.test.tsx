@@ -55,11 +55,13 @@ interface HostBinding {
   api: ReturnType<typeof useWorkRoute> | null;
   setWorks: ((works: LibraryWork[]) => void) | null;
   setEntities: ((entities: LibraryEntity[]) => void) | null;
+  setWorksComplete: ((complete: boolean) => void) | null;
+  setEntitiesComplete: ((complete: boolean) => void) | null;
   state: (() => { segment: LibrarySegment; filter: LibraryFacetFilter; sort: LibrarySort; entityQuery: string }) | null;
 }
 
 function newBinding(): HostBinding {
-  return { api: null, setWorks: null, setEntities: null, state: null };
+  return { api: null, setWorks: null, setEntities: null, setWorksComplete: null, setEntitiesComplete: null, state: null };
 }
 
 function HookHost({ binding, initial }: {
@@ -73,12 +75,14 @@ function HookHost({ binding, initial }: {
   const [, setSelectedIds] = useState<string[]>([]);
   const [works, setWorks] = useState<LibraryWork[]>(initial.works ?? []);
   const [entities, setEntities] = useState<LibraryEntity[]>(initial.entities ?? []);
+  const [worksComplete, setWorksComplete] = useState(true);
+  const [entitiesComplete, setEntitiesComplete] = useState(true);
   const api = useWorkRoute({
     active: true,
     segment, setSegment, sort, setSort, filter, setFilter, entityQuery, setEntityQuery, setSelectedIds,
-    works, loading: false,
+    works, loading: false, worksComplete,
     knownEntities: entities,
-    entitiesLoaded: true,
+    entitiesLoaded: true, entitiesComplete,
     scrapeOpen: false, cancelScrape: () => undefined,
     segmentLabel: (value) => SEGMENT_LABEL[value],
     workLabel: (folderId) => works.find((item) => item.folderId === folderId)?.title ?? folderId,
@@ -86,9 +90,14 @@ function HookHost({ binding, initial }: {
   binding.api = api;
   binding.setWorks = (next) => act(() => setWorks(next));
   binding.setEntities = (next) => act(() => setEntities(next));
+  binding.setWorksComplete = (complete) => act(() => setWorksComplete(complete));
+  binding.setEntitiesComplete = (complete) => act(() => setEntitiesComplete(complete));
   binding.state = () => ({ segment, filter, sort, entityQuery });
   return (
     <div className="mp-library-panel" data-testid="hook-panel">
+      <h1 className="mp-page-title">影库</h1>
+      <div className="mp-work-heading"><h1>作品页标题</h1></div>
+      <header className="mp-lib-entity-header"><h1>实体页标题</h1></header>
       {works.map((item) => <div key={item.folderId} className="mp-work-poster-card" data-work-id={item.folderId} />)}
     </div>
   );
@@ -162,6 +171,12 @@ async function viWaitFor<T>(read: () => T | null | undefined): Promise<T> {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   }
   throw new Error("waitFor timed out");
+}
+
+/** Runs queued requestAnimationFrame callbacks inside act. */
+async function flushFrame(callbacks: FrameRequestCallback[]) {
+  const pending = callbacks.splice(0);
+  await act(async () => { pending.forEach((callback) => callback(16)); });
 }
 
 /* --------------------------------------------------------------------------- */
@@ -243,7 +258,8 @@ describe("LUR2-4 trail", () => {
     const crumbs = api().trail;
     expect(crumbs.map((crumb) => crumb.label)).toEqual(["影库", "系列", "夏の記憶", "作品 w1"]);
     const targets = crumbs.slice(0, 3).map((crumb) => crumb.target);
-    expect(targets[0]).toEqual({ kind: "root" });
+    // NAV-CR-9: 影库 truncates to the stack's root entry (index 0), not the nearest wall.
+    expect(targets[0]).toEqual({ kind: "truncate", index: 0 });
     expect(targets[1]).toEqual({ kind: "truncate", index: 0 });
     expect(targets[2]).toEqual({ kind: "truncate", index: 1 });
     act(() => api().onTrail(crumbs[2]!.target!));
@@ -380,6 +396,74 @@ describe("LUR2-8 navigation stack", () => {
     expect(api().entity).toBeNull();
   });
 
+  it("lur2_8_focus_moves_to_destination_heading", async () => {
+    const callbacks: FrameRequestCallback[] = [];
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    try {
+      // Drain real frames queued by earlier tests before installing the spy.
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 32)); });
+      const actor = entity("actor", 101, "桜井みお");
+      const { api, view } = renderHookHost({ works: [work("w1")], entities: [actor] });
+      const pageTitle = view.container.querySelector<HTMLElement>(".mp-page-title")!;
+      const workTitle = view.container.querySelector<HTMLElement>(".mp-work-heading h1")!;
+      const entityTitle = view.container.querySelector<HTMLElement>(".mp-lib-entity-header h1")!;
+      act(() => api().openWork("w1"));
+      await flushFrame(callbacks);
+      expect(document.activeElement).toBe(workTitle);
+      act(() => api().openEntity(actor));
+      await flushFrame(callbacks);
+      expect(document.activeElement).toBe(entityTitle);
+      act(() => api().goBack());
+      await flushFrame(callbacks);
+      expect(document.activeElement).toBe(workTitle);
+      act(() => api().goBack());
+      await flushFrame(callbacks);
+      expect(document.activeElement).toBe(pageTitle);
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
+  it("lur2_8_mouse_back_ignored_in_input_and_scrape_drawer", async () => {
+    const port = makePort([work("w1")]);
+    const worksPort = {
+      workDetail: vi.fn(async () => ({ folderId: "w1", coverage: "complete", cover: null, totalSizeBytes: 0, videos: [], stills: [], subfolders: [], others: [], alsoIn: [] })),
+      workSummaries: vi.fn(async () => []),
+      setWorkCover: vi.fn(async () => ({ cover: null })),
+    };
+    const { container } = render(<LibraryPage {...pageProps(port, SESSION, { worksPort })} />);
+    await openFirstWork(container);
+    const panel = container.querySelector<HTMLElement>(".mp-library-panel")!;
+
+    // Button 3 inside the manual-code input keeps the typed route state.
+    const more = await viWaitFor(() => container.querySelector<HTMLElement>('button[aria-label="更多"]'));
+    fireEvent.click(more);
+    await screen.findByRole("menu", { name: "作品操作" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "手动填番号" }));
+    const input = await viWaitFor(() => container.querySelector<HTMLInputElement>(".mp-library-code input"));
+    const auxClick = (node: Element) =>
+      fireEvent(node, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 3 }));
+    fireEvent.mouseDown(input, { button: 3 });
+    auxClick(input);
+    fireEvent.mouseUp(input, { button: 3 });
+    expect(container.querySelector(".mp-work-heading")).toBeTruthy();
+
+    // The default is suppressed so Chromium never runs its own history-back.
+    expect(fireEvent.mouseDown(panel, { button: 3 })).toBe(false);
+    expect(auxClick(panel)).toBe(false);
+
+    // Button 3 inside the scrape drawer leaves the underlying route alone.
+    fireEvent.click(more);
+    await screen.findByRole("menu", { name: "作品操作" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "重新刮削" }));
+    const drawer = await viWaitFor(() => container.querySelector<HTMLElement>(".mp-scrape-panel"));
+    fireEvent.mouseUp(drawer, { button: 3 });
+    expect(container.querySelector(".mp-work-heading")).toBeTruthy();
+  });
+
   it("lur2_8_alt_left_and_mouse_back_pop", async () => {
     const port = makePort([work("w1")]);
     const worksPort = {
@@ -442,7 +526,8 @@ describe("R1 history isolation", () => {
         api = useWorkRoute({
           active: true, segment, setSegment, sort: "added", setSort: () => undefined,
           filter, setFilter, entityQuery, setEntityQuery, setSelectedIds,
-          works: [work("w1")], loading: false, knownEntities: [], entitiesLoaded: true,
+          works: [work("w1")], loading: false, worksComplete: true, knownEntities: [],
+          entitiesLoaded: true, entitiesComplete: true,
           scrapeOpen: false, cancelScrape: () => undefined,
           segmentLabel: (value) => SEGMENT_LABEL[value], workLabel: (id) => id,
         });
@@ -583,6 +668,83 @@ describe("R13 stack rules", () => {
     expect(api().selectedWork).toBeNull();
     expect(api().entity).toBeNull();
     expect(api().notice).toBe("返回时跳过了已不存在的条目");
+  });
+
+  it("lur2_r13_partial_entity_list_not_stale", () => {
+    const actor = entity("actor", 101, "桜井みお");
+    const { api, binding } = renderHookHost({ works: [work("w1")], entities: [actor] });
+    act(() => api().openEntity(actor));
+    act(() => api().openWork("w1"));
+    // NAV-CR-1: a paginated first page cannot prove the actor gone.
+    binding.setEntities!([]);
+    binding.setEntitiesComplete!(false);
+    act(() => api().goBack());
+    expect(api().entity?.entityId).toBe(101);
+    expect(api().notice).toBe("");
+  });
+
+  it("lur2_r13_label_entity_not_stale", () => {
+    const label = entity("label", 401, "Moonlight");
+    const studio = entity("studio", 301, "Moonlight Films");
+    const { api } = renderHookHost({ works: [work("w1")], entities: [studio] });
+    act(() => api().openEntity(label));
+    act(() => api().openWork("w1"));
+    // NAV-CR-1: the studios listing only carries kind:"studio" rows, so a label
+    // can never be proven absent from it.
+    act(() => api().goBack());
+    expect(api().entity?.kind).toBe("label");
+    expect(api().entity?.entityId).toBe(401);
+    expect(api().notice).toBe("");
+  });
+
+  it("lur2_r13_stale_work_entry_skipped_only_when_complete", () => {
+    const actor = entity("actor", 101, "桜井みお");
+    const { api, binding } = renderHookHost({ works: [work("w1"), work("w2")], entities: [actor] });
+    act(() => api().setFacetFilter({ ...EMPTY_LIBRARY_FILTER, actorIds: [101] }));
+    act(() => api().openWork("w1"));
+    act(() => api().openEntity(actor));
+    binding.setWorks!([work("w2")]);
+    binding.setWorksComplete!(false);
+    act(() => api().goBack());
+    // NAV-CR-1: a paginated wall is not authoritative — the work level is kept.
+    expect(api().selectedWork).toBe("w1");
+    expect(api().notice).toBe("");
+    act(() => api().openEntity(actor));
+    binding.setWorksComplete!(true);
+    act(() => api().goBack());
+    expect(api().stack.at(-1)?.kind).toBe("wall");
+    expect(api().notice).toBe("返回时跳过了已不存在的条目");
+  });
+
+  it("lur2_r7_entity_count_omitted_until_listing_knows_it", () => {
+    const { api, binding } = renderHookHost({ works: [work("w1")] });
+    act(() => api().openEntityRef("series", { entityId: 201, name: "夏の記憶", avatarEntryId: null }));
+    expect(api().entity?.name).toBe("夏の記憶");
+    // NAV-CR-7: an entity opened from metadata has no count until it is listed.
+    expect(api().entityCount).toBeNull();
+    const header = render(<EntityHeader entity={{ entityId: 201, kind: "series", name: "夏の記憶", count: 0, avatarEntryId: null, recentFolderIds: [] }}
+      count={null} thumbnailUrls={new Map()} trail={[]} onTrail={vi.fn()} />);
+    expect(header.container.querySelector(".mp-lib-entity-header p")).toBeNull();
+    header.unmount();
+    binding.setEntities!([entity("series", 201, "夏の記憶", 9)]);
+    expect(api().entityCount).toBe(9);
+    // NAV-CR-7: the stack entry takes the loaded row.
+    expect(api().entity?.count).toBe(9);
+  });
+
+  it("lur2_r9_root_crumb_returns_to_unfiltered_root", () => {
+    const actor = entity("actor", 101, "桜井みお");
+    const { api } = renderHookHost({ works: [work("w1")], entities: [actor] });
+    act(() => api().openEntity(actor));
+    // R8 demotion leaves a filtered wall on top of the stack.
+    act(() => api().setFacetFilter({ ...EMPTY_LIBRARY_FILTER, state: "unscraped" }));
+    act(() => api().openWork("w1"));
+    const root = api().trail[0]!;
+    // NAV-CR-9: 影库 is the stack's root entry, not the demoted filtered wall.
+    expect(root.target).toEqual({ kind: "truncate", index: 0 });
+    act(() => api().onTrail(root.target!));
+    expect(api().stack.at(-1)?.kind).toBe("wall");
+    expect(api().stack.at(-1)?.filter).toEqual(EMPTY_LIBRARY_FILTER);
   });
 
   it("lur2_r13_account_switch_resets_stack", async () => {

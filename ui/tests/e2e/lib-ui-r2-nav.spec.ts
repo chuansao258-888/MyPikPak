@@ -143,12 +143,27 @@ for (const width of [1440, 1024, 980]) {
     }
 
     await page.getByRole("button", { name: "作品", exact: true }).click();
-    const poster = page.locator(".mp-work-poster-wall button.mp-work-poster").first();
-    await poster.scrollIntoViewIfNeeded();
-    await poster.click();
+    const posters = page.locator(".mp-work-poster-wall button.mp-work-poster");
+    await posters.first().scrollIntoViewIfNeeded();
+    await posters.first().click();
     await expect(page.locator(".mp-work-poster-card[aria-selected='true']").first()).toBeVisible();
-    const afterSelect = await readRail();
-    xs.push(afterSelect.x);
+    xs.push((await readRail()).x);
+
+    // R11/NAV-CR-8: selection 0 → N → 0 never moves the segment bar.
+    // The floating selection bar covers the wall's bottom rows at compact
+    // widths, so multi-select toggles dispatch the Ctrl+click on the card.
+    const ctrlClick = (index: number) => posters.nth(index).dispatchEvent("click", { ctrlKey: true });
+    await ctrlClick(1);
+    xs.push((await readRail()).x);
+    await expect(page.locator(".mp-work-poster-card[aria-selected='true']")).toHaveCount(2);
+    await ctrlClick(1);
+    await ctrlClick(0);
+    await expect(page.locator(".mp-work-poster-card[aria-selected='true']")).toHaveCount(0);
+    xs.push((await readRail()).x);
+
+    // The 刮削全部未刮削 slot fills without moving the segment bar.
+    await expect(page.getByRole("button", { name: "刮削全部未刮削" })).toBeVisible();
+    xs.push((await readRail()).x);
     for (const x of xs) expect(Math.abs(x - xs[0]!)).toBeLessThanOrEqual(0.5);
   });
 }
