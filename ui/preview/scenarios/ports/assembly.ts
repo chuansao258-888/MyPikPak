@@ -103,6 +103,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       // LIB-R1-2 e2e: work 01 carries an image child so its cover is an image
       // entry (clickable into the viewer) instead of a video frame.
       if (i === 0) records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-cover`, name: "cover.jpg", kind: "file", category: "image", sizeBytes: 1200000, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
+      // LUR2-1/R14 e2e: works 40 and 39 carry image covers in landscape and
+      // portrait ratios (the sizes live in the drive thumbnail port).
+      if (i === 39 || i === 38) records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-cover`, name: "cover.jpg", kind: "file", category: "image", sizeBytes: 1200000, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
       if (i % 3 !== 0) {
         records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-sub`, name: `ABP-${100 + i}.srt`, kind: "file", category: "other", sizeBytes: 42000 + i, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
       }

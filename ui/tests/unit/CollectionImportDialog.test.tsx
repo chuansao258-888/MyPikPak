@@ -88,7 +88,7 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     expect(memberStatus).not.toHaveAttribute("aria-pressed");
   });
 
-  it.each(["chevron", "row click", "Enter", "ArrowRight", "double-click"] as const)("allows drilling into a member folder by %s", async (method) => {
+  it.each(["chevron", "Enter", "ArrowRight", "double-click"] as const)("allows drilling into a member folder by %s", async (method) => {
     const listDirectory = vi.fn(async (input: DriveListInput) => input.parentId === "member-folder"
       ? page(entry("inside", "目录内文件")) : page(entry("member-folder", "普通资料夹", "folder")));
     render(<Harness listDirectory={listDirectory} memberships={[{ entryId: "member-folder", collectionIds: ["collection-a"] }]} />);
@@ -96,11 +96,21 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     const folder = await screen.findByRole("option", { name: /普通资料夹/ });
     expect(folder).not.toHaveAttribute("aria-disabled", "true");
     if (method === "chevron") fireEvent.click(within(folder).getByRole("button", { name: "进入 普通资料夹" }));
-    else if (method === "row click") fireEvent.click(folder);
     else if (method === "Enter" || method === "ArrowRight") fireEvent.keyDown(folder, { key: method });
     else fireEvent.doubleClick(folder);
     expect(await screen.findByRole("option", { name: /目录内文件/ })).toBeInTheDocument();
     expect(screen.getByLabelText("已选 0 项，来自 0 个文件夹")).toBeInTheDocument();
+  });
+
+  it("single row click selects instead of drilling (CONS-R14)", async () => {
+    const listDirectory = vi.fn(async (input: DriveListInput) => input.parentId === "member-folder"
+      ? page(entry("inside", "目录内文件")) : page(entry("member-folder", "普通资料夹", "folder")));
+    render(<Harness listDirectory={listDirectory} memberships={[{ entryId: "member-folder", collectionIds: ["collection-a"] }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "导入…" }));
+    const folder = await screen.findByRole("option", { name: /普通资料夹/ });
+    fireEvent.click(folder);
+    expect(screen.queryByRole("option", { name: /目录内文件/ })).not.toBeInTheDocument();
+    expect(folder).toBeInTheDocument();
   });
 
   it("keeps cross-folder selections when returning to a breadcrumb", async () => {
@@ -108,7 +118,8 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     render(<Harness listDirectory={listDirectory} />);
     fireEvent.click(screen.getByRole("button", { name: "导入…" }));
     await screen.findByRole("option", { name: /子目录/ });
-    fireEvent.click(await screen.findByRole("option", { name: /子目录/ }));
+    // CONS-R14: a folder row enters on double-click, not a single click.
+    fireEvent.doubleClick(await screen.findByRole("option", { name: /子目录/ }));
     fireEvent.click(await screen.findByRole("option", { name: /子文件/ }));
     fireEvent.click(screen.getByRole("button", { name: "全部文件" }));
     fireEvent.click(await screen.findByRole("option", { name: /根文件/ }));
@@ -158,7 +169,7 @@ describe("CollectionImportDialog COL-4-R5/R9", () => {
     render(<Harness listDirectory={listDirectory} />);
     fireEvent.click(screen.getByRole("button", { name: "导入…" }));
     fireEvent.click(await screen.findByRole("option", { name: /即将消失/ }));
-    fireEvent.click(await screen.findByRole("option", { name: /子目录/ }));
+    fireEvent.doubleClick(await screen.findByRole("option", { name: /子目录/ }));
     fireEvent.click(await screen.findByRole("option", { name: /子文件/ }));
     fireEvent.click(screen.getByRole("button", { name: "全部文件" }));
     expect(await screen.findByText("1 项已不在原位置，已取消选择")).toBeInTheDocument();

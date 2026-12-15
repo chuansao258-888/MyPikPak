@@ -250,7 +250,7 @@ test("col_3a_reveal_still_navigates_files", async ({ page }) => {
   await start(page, 1440);
   await wall(page);
   await openPoster(page);
-  await stage(page).getByRole("button", { name: "打开剧照 剧照 01.jpg" }).click({ button: "right" });
+  await stage(page).getByRole("option", { name: "剧照 剧照 01.jpg" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "打开所在文件夹" }).click();
   // The collections page is keep-alive (content.tsx `.mp-collections-keepalive`: display:none +
   // inert once another page is active), so revealing in Files hides the stage rather than

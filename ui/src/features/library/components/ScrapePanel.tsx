@@ -17,7 +17,7 @@ export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?:
   const titles = new Map([...job.works, ...job.rows.map((r) => r.work)].map((w) =>
     [w.folderId, w.title ?? w.manualCode ?? w.code ?? w.folderId],
   ));
-  return <section className="mp-scrape-incomplete">
+  return <section className="mp-scrape-incomplete" data-testid="incomplete-writes">
     <strong>{text.incomplete}</strong>
     {ops.map((op) => <div key={op.opId}>
       <span>

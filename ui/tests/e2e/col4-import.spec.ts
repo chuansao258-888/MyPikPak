@@ -23,7 +23,8 @@ for (const width of [1440, 980]) {
     const memberFolder = dialog.getByRole("option", { name: /普通资料夹/ });
     await expect(memberFolder).not.toHaveAttribute("aria-disabled", "true");
     await memberFolder.getByRole("button", { name: "进入 普通资料夹" }).click();
-    await dialog.getByRole("option", { name: /嵌套资料夹/ }).click();
+    // CONS-R14: rows select on click; a folder drills in on double-click.
+    await dialog.getByRole("option", { name: /嵌套资料夹/ }).dblclick();
     await dialog.getByRole("option", { name: /笔记\.txt/ }).getByRole("button", { name: /选择/ }).click();
     await dialog.getByRole("button", { name: "导入 2 项" }).click();
     await expect(dialog).toBeHidden();

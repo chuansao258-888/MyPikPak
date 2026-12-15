@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import type { DriveEntry, WorkDetail, WorkSummary } from "./types";
 import { formatByteSize } from "../../domain/format";
 import { Icon } from "../Icon";
@@ -8,8 +8,26 @@ import { formatWorkTime, WorkReels } from "./WorkReels";
 import { WorkStills } from "./WorkStills";
 import { useWorkThumbnails } from "./useWorkThumbnails";
 import { resolveCoverEntry } from "./coverEntry";
-import { CoverImage } from "./CoverImage";
+import { CoverImage, type CoverNaturalSize } from "./CoverImage";
 import { driveEntryToListItem } from "./driveEntryToListItem";
+
+/** LUR2-1/R5: the hero cover box follows the loaded image's own ratio, with
+ *  the height capped at 480 px (1440×900) by shrinking and centring. */
+export const HERO_COVER_MAX_HEIGHT = 480;
+export const HERO_COVER_DEFAULT_RATIO = 1.5;
+
+export interface HeroCoverVars {
+  "--cover-ratio": string;
+  "--cover-max": string;
+}
+
+export function heroCoverVars(size: CoverNaturalSize | null): HeroCoverVars {
+  const ratio = size && size.width > 0 && size.height > 0 ? size.width / size.height : HERO_COVER_DEFAULT_RATIO;
+  return {
+    "--cover-ratio": String(ratio),
+    "--cover-max": `${(HERO_COVER_MAX_HEIGHT * ratio).toFixed(2)}px`,
+  };
+}
 
 interface Props {
   extraActions?: ReactNode;
@@ -44,6 +62,10 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
   const [othersOpen, setOthersOpen] = useState(false);
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [readyCoverUrl, setReadyCoverUrl] = useState<string | null>(null);
+  // R5: the frame takes the ratio of the last layer that decoded — the grid
+  // thumbnail first, the sharp original once it arrives.
+  const [heroSize, setHeroSize] = useState<CoverNaturalSize | null>(null);
+  const heroStyle = heroCoverVars(heroSize) as CSSProperties;
   const cover = detail?.cover && thumbnails.get(detail.cover.entryId);
   const coverEntry = resolveCoverEntry(detail);
   // LIB-R1-2: an image cover opens the same viewer as a still; a video-frame or
@@ -72,8 +94,8 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
 
   return <div className="mp-work-page" ref={pageRef}>
     {coverOpensViewer && coverEntry
-      ? <button type="button" className="mp-work-cover mp-work-cover--button" data-work-thumbnail={detail?.cover?.entryId} aria-label="查看封面" onClick={() => onOpenStill(coverEntry)}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} src={coverUrl} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</button>
-      : <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} src={coverUrl} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>}
+      ? <button type="button" className="mp-work-cover mp-work-cover--button" data-work-thumbnail={detail?.cover?.entryId} aria-label="查看封面" style={heroStyle} onClick={() => onOpenStill(coverEntry)}>{cover ? <CoverImage src={cover} mode="hero" onNaturalSize={setHeroSize} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} mode="hero" src={coverUrl} onNaturalSize={setHeroSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</button>
+      : <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId} style={heroStyle}>{cover ? <CoverImage src={cover} mode="hero" onNaturalSize={setHeroSize} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} mode="hero" src={coverUrl} onNaturalSize={setHeroSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>}
     <div className="mp-work-main">
     <header className="mp-work-hero">
       <div className="mp-work-heading">

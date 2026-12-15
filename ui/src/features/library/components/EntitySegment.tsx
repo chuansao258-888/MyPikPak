@@ -1,5 +1,8 @@
-import { Input, SortMenu, useCompactViewport } from "../../../components";
+import { useEffect, useState } from "react";
+import { DriveMenu } from "../../../components/DriveMenu";
+import { Input, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
 import type { LibraryEntity, LibraryEntitySort } from "../../../domain/library";
+import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
 import { zhCN } from "../../../locales/zh-CN";
 import { ActorGrid } from "./ActorGrid";
 import { EntityCardGrid } from "./EntityCardGrid";
@@ -28,15 +31,55 @@ const SORTS = [
   { value: "name" as const, label: zhCN.library.entities.sortByName },
 ];
 
+const EMPTY_SELECTION: ListSelection = { selectedIds: [], anchorId: null };
+
 export function EntitySegment(props: Props) {
   const compact = useCompactViewport();
+  const [selection, setSelection] = useState<ListSelection>(EMPTY_SELECTION);
+  const [menu, setMenu] = useState<{ entity: LibraryEntity; anchor: HTMLElement; left: number; top: number } | null>(null);
   const search = props.segment === "actors" ? zhCN.library.entities.search.actor
     : props.segment === "series" ? zhCN.library.entities.search.series
     : props.segment === "studios" ? zhCN.library.entities.search.studio : zhCN.library.entities.search.tag;
+  const byId = (id: string) => props.items.find((item) => String(item.entityId) === id);
+  const select = (entity: LibraryEntity, modifiers: { additive: boolean; range: boolean }) => {
+    setSelection((current) => selectInList(props.items.map((item) => String(item.entityId)), current, String(entity.entityId), modifiers));
+  };
+  const openSelected = () => {
+    const [id] = selection.selectedIds;
+    const entity = id ? byId(id) : undefined;
+    setSelection(EMPTY_SELECTION);
+    if (entity) props.onOpen(entity);
+  };
+  const copyNames = (ids: readonly string[]) => {
+    const names = ids.flatMap((id) => byId(id) ? [byId(id)!.name] : []).join("\n");
+    if (names && typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(names).catch(() => undefined);
+    }
+  };
+  // CONS-R14: right-click selects the card before opening the entity menu.
+  const onContext = (entity: LibraryEntity, anchor: HTMLElement, x: number, y: number) => {
+    const id = String(entity.entityId);
+    setSelection((current) => current.selectedIds.includes(id) ? current : { selectedIds: [id], anchorId: id });
+    setMenu({ entity, anchor, left: Math.min(x, window.innerWidth - 240), top: Math.min(y, window.innerHeight - 140) });
+  };
+  const clear = () => setSelection(EMPTY_SELECTION);
+  // R17: opening from a card leaves no selection behind.
+  const openEntity = (entity: LibraryEntity) => {
+    setSelection(EMPTY_SELECTION);
+    props.onOpen(entity);
+  };
+  useEffect(() => {
+    setSelection(EMPTY_SELECTION);
+    setMenu(null);
+  }, [props.segment]);
+  const selectedCount = selection.selectedIds.length;
   return <>
     <div className="mp-library-entity-tools">
       <Input className="mp-library-entity-search" value={props.query} aria-label={search} placeholder={search} onChange={(event) => props.onQuery(event.target.value)} />
       <span className="mp-library-entity-total">{zhCN.library.entities.resultTotal(props.total)}</span>
+      {selectedCount > 0 && <SelectionSummary count={selectedCount} text={`已选 ${selectedCount} 项`} clearLabel={zhCN.bubble.clearSelection} onClear={clear} />}
+      {selectedCount === 1 && <button type="button" className="mp-lib-entity-selection-action" onClick={openSelected}>打开</button>}
+      {selectedCount > 0 && <button type="button" className="mp-lib-entity-selection-action" onClick={() => copyNames(selection.selectedIds)}>复制名称</button>}
       <SortMenu label={zhCN.library.entities.sort} value={props.sort} options={SORTS} compact={compact} onChange={props.onSort} />
     </div>
     {props.error && <p className="mp-library-error" role="alert">{props.error}</p>}
@@ -45,7 +88,14 @@ export function EntitySegment(props: Props) {
       : props.segment === "tags"
         ? <TagList items={props.items} onOpen={props.onOpenTag} onRename={props.onRenameTag} onDelete={props.onDeleteTag} />
         : props.segment === "actors"
-          ? <ActorGrid items={props.items} thumbnailUrls={props.thumbnailUrls} onOpen={props.onOpen} />
-          : <EntityCardGrid items={props.items} coverFor={props.coverFor} onOpen={props.onOpen} />}
+          ? <ActorGrid items={props.items} thumbnailUrls={props.thumbnailUrls} onOpen={openEntity}
+            selectedIds={selection.selectedIds} onSelect={select} onContext={onContext} onClearSelection={clear} />
+          : <EntityCardGrid items={props.items} coverFor={props.coverFor} onOpen={openEntity}
+            selectedIds={selection.selectedIds} onSelect={select} onContext={onContext} onClearSelection={clear} />}
+    {menu && <DriveMenu className="mp-context-menu" label={menu.entity.name} anchor={menu.anchor}
+      position={{ left: menu.left, top: menu.top }} onClose={() => setMenu(null)}>
+      <button type="button" role="menuitem" onClick={() => { const entity = menu.entity; setMenu(null); clear(); props.onOpen(entity); }}>打开</button>
+      <button type="button" role="menuitem" onClick={() => { copyNames(selection.selectedIds.length ? selection.selectedIds : [String(menu.entity.entityId)]); setMenu(null); }}>复制名称</button>
+    </DriveMenu>}
   </>;
 }

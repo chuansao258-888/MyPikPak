@@ -145,7 +145,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         </button>)}
       </div>
       <div className="mp-library-facet-end">
-        <FilterChips ariaLabel={zhCN.library.facets.status} size="sm" className="mp-library-state-chips">
+        <FilterChips ariaLabel={zhCN.library.facets.status} className="mp-library-state-chips">
           {chips.map((chip) => <button key={chip.label} type="button" aria-pressed={filter.state === chip.value}
             className="mp-filter-chip" onClick={() => onChange({ ...filter, state: chip.value })}>
             {chip.label} {chip.count}

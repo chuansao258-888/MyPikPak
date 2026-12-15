@@ -1,8 +1,9 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { LibraryEntity } from "../../../domain/library";
 import { useVirtualRows } from "../../../components/useVirtualRows";
 import { useRowPitch } from "../../../components/useRowPitch";
 import { zhCN } from "../../../locales/zh-CN";
+import { gridColumns, moveGridFocus } from "./gridNavigation";
 
 const ENTITY_CARD_ROW_HEIGHT = 250;
 
@@ -10,13 +11,19 @@ interface Props {
   items: LibraryEntity[];
   coverFor: (folderId: string) => string | undefined;
   onOpen: (entity: LibraryEntity) => void;
+  /** CONS-R14/R17: single click selects, double-click/Enter opens. */
+  selectedIds?: readonly string[];
+  onSelect?: (entity: LibraryEntity, modifiers: { additive: boolean; range: boolean }) => void;
+  onContext?: (entity: LibraryEntity, anchor: HTMLElement, x: number, y: number) => void;
+  onClearSelection?: () => void;
 }
 
 /** LIB-B06: series/studio cards fan the three most recently added works.
  *  H0-L30: virtualised like the actor grid. */
-export function EntityCardGrid({ items, coverFor, onOpen }: Props) {
+export function EntityCardGrid({ items, coverFor, onOpen, selectedIds = [], onSelect, onContext, onClearSelection }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const rowHeight = useRowPitch({ listRef, cardSelector: ".mp-lib-entity-card", initial: ENTITY_CARD_ROW_HEIGHT });
   const { startIndex, endIndex, spacerStyle } = useVirtualRows({
     itemCount: items.length,
@@ -27,22 +34,49 @@ export function EntityCardGrid({ items, coverFor, onOpen }: Props) {
     scrollSelector: ".mp-library-panel",
     overscanViewport: true,
   });
-  return <div className="mp-lib-entity-scroll" ref={containerRef}>
-    <div className="mp-lib-entity-grid" role="listbox" aria-label={zhCN.library.entities.entityGrid} ref={listRef} style={spacerStyle}>
-      {items.slice(startIndex, endIndex + 1).map((entity) => <button key={entity.entityId} type="button" role="option" className="mp-lib-entity-card"
-        data-entity-id={entity.entityId} onClick={() => onOpen(entity)}>
-        <span className="mp-lib-fan" aria-hidden="true">
-          {Array.from({ length: 3 }, (_, index) => {
-            const folder = entity.recentFolderIds[index];
-            const url = folder ? coverFor(folder) : undefined;
-            return <span key={index} className={`mp-lib-fan-slot mp-lib-fan-slot--${index}`}>
-              {url ? <img src={url} alt="" /> : <span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>}
-            </span>;
-          })}
-        </span>
-        <span className="mp-lib-entity-card-name">{entity.name}</span>
-        <span className="mp-lib-entity-count">{zhCN.library.entities.works(entity.count)}</span>
-      </button>)}
+  const rendered = items.slice(startIndex, endIndex + 1);
+  const ids = rendered.map((entity) => String(entity.entityId));
+  const activeId = focusId && ids.includes(focusId) ? focusId : ids[0] ?? null;
+  return <div className="mp-lib-entity-scroll" ref={containerRef} onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
+    <div className="mp-lib-entity-grid" role="listbox" aria-label={zhCN.library.entities.entityGrid} ref={listRef} style={spacerStyle}
+      onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
+      {rendered.map((entity) => {
+        const id = String(entity.entityId);
+        return <button key={entity.entityId} type="button" role="option" className="mp-lib-entity-card"
+          data-entity-id={entity.entityId} aria-selected={selectedIds.includes(id)} tabIndex={activeId === id ? 0 : -1}
+          onClick={(event) => onSelect?.(entity, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
+          onDoubleClick={() => onOpen(entity)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onOpen(entity);
+              return;
+            }
+            if (!/^Arrow(Left|Right|Up|Down)$/.test(event.key)) return;
+            event.preventDefault();
+            const next = moveGridFocus(ids, id, event.key, gridColumns(listRef.current));
+            if (next !== null) {
+              setFocusId(next);
+              listRef.current?.querySelector<HTMLElement>(`[data-entity-id="${next}"]`)?.focus();
+            }
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            onContext?.(entity, event.currentTarget, event.clientX, event.clientY);
+          }}>
+          <span className="mp-lib-fan" aria-hidden="true">
+            {Array.from({ length: 3 }, (_, index) => {
+              const folder = entity.recentFolderIds[index];
+              const url = folder ? coverFor(folder) : undefined;
+              return <span key={index} className={`mp-lib-fan-slot mp-lib-fan-slot--${index}`}>
+                {url ? <img src={url} alt="" /> : <span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>}
+              </span>;
+            })}
+          </span>
+          <span className="mp-lib-entity-card-name">{entity.name}</span>
+          <span className="mp-lib-entity-count">{zhCN.library.entities.works(entity.count)}</span>
+        </button>;
+      })}
     </div>
   </div>;
 }

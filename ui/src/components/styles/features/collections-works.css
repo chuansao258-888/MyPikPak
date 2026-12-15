@@ -114,6 +114,11 @@
 @media (prefers-contrast: more) { .mp-cover-backdrop { display: none; } }
 @media (forced-colors: active) { .mp-cover-backdrop { display: none; } }
 .mp-work-stills img, .mp-work-reel-thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* LUR2-1/R5: the hero frame never crops — it takes the image's own ratio and
+   the picture is contained inside it (no matte, no blurred fill). */
+.mp-cover-image[data-cover-fit="hero"] .mp-cover-foreground { object-fit: contain; }
+.mp-work-stills button[role="option"] { cursor: pointer; }
+.mp-work-stills button[role="option"][aria-selected="true"] { box-shadow: 0 0 0 2px var(--color-accent); }
 .mp-work-poster .mp-cover-image, .mp-work-cover .mp-cover-image, .mp-cinema-fan .mp-cover-image { position: absolute; inset: 0; }
 .mp-work-poster--folder { background: var(--tint-folder); color: var(--hue-folder); }
 .mp-work-poster--tint { background: var(--poster-tint); color: var(--poster-hue); }
@@ -163,7 +168,7 @@
 }
 .mp-work-glow > span { position: absolute; inset: -80px; background: var(--work-glow) center / cover; filter: var(--work-glow-filter); }
 .mp-work-main { min-width: 0; max-width: 860px; }
-.mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--surface-border-color); }
+.mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: var(--cover-ratio, 1.5); max-height: 480px; margin-inline: auto; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--surface-border-color); transition: aspect-ratio var(--motion-duration-normal) var(--motion-ease-standard); }
 /* LIB-R1-2: an image cover is a button that opens the viewer; reset the control
    chrome and reuse the press-scale token so it reads like the stills. */
 .mp-work-cover--button { padding: 0; border: 0; color: inherit; font: inherit; cursor: pointer; transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
@@ -224,15 +229,29 @@
 }
 @media (max-width: 760px) {
   .mp-content-panel { padding: 12px; }
-  .mp-work-cover { width: 100%; }
+  .mp-work-cover { width: 100%; max-height: none; }
 }
 /* LIB-B07 two-column work hero (user 2026-12-13 「封面太大了，本来一个屏幕装得下的」):
-   cover left, title/facts/actions/resume right, video list and stills full width below. */
+   cover left, title/facts/actions/resume right, video list and stills full width below.
+   LUR2-1/LUR2-2: the cover column grew to 58 % of the panel and the right column
+   shrank to the approved compact type scale so the video list keeps the first
+   screen at 1440×900. The same shell serves 片单 work pages (R9). */
 @media (min-width: 761px) {
-  .mp-work-page { grid-template-columns: minmax(300px, 42%) minmax(0, 1fr); column-gap: 32px; row-gap: 22px; }
+  .mp-work-page { grid-template-columns: minmax(320px, 58%) minmax(0, 1fr); column-gap: 24px; row-gap: 16px; }
   .mp-work-main { display: contents; min-width: 0; max-width: none; }
-  .mp-work-page .mp-work-cover { grid-column: 1; grid-row: 1; width: 100%; max-width: 560px; }
+  .mp-work-page .mp-work-cover { grid-column: 1; grid-row: 1; width: min(100%, var(--cover-max, 780px)); max-width: 100%; justify-self: center; }
   .mp-work-hero { grid-column: 2; grid-row: 1; align-self: start; }
   .mp-work-main > :not(.mp-work-hero) { grid-column: 1 / -1; }
-  .mp-work-heading h1 { font-size: 28px; }
+  .mp-work-heading.mp-work-heading h1 { font-size: 22px; line-height: 1.3; margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .mp-work-facts.mp-work-facts { font-size: 12.5px; gap: 12px; margin-bottom: 8px; }
+  .mp-work-actions.mp-work-actions { gap: 8px; }
+  .mp-work-actions.mp-work-actions .mp-work-primary { height: 34px; padding: 0 16px 0 12px; font-size: 13px; }
+  .mp-work-actions.mp-work-actions .mp-work-secondary { height: 32px; padding: 0 12px; font-size: 12.5px; }
+  .mp-work-actions.mp-work-actions .mp-work-more { width: 32px; height: 32px; }
+  .mp-work-resume.mp-work-resume { margin-top: 8px; font-size: 12px; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .mp-work-cover { transition: none; }
+}
+/* LUR2-R4: the restored anchor's work disappeared while we were away. */
+.mp-work-anchor-missing { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-control); color: var(--color-ink-secondary); background: var(--surface-secondary-btn-bg); font-size: 13px; }

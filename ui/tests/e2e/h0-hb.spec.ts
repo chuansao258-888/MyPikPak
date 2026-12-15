@@ -26,8 +26,9 @@ async function importSeeds(page: Page, width: number): Promise<void> {
 }
 
 async function openSeededWork(page: Page): Promise<void> {
-  // 影库示例作品 40 carries the seeded incomplete write (lib-work-40).
-  await page.getByRole("region", { name: "最近加入" }).locator(".mp-work-poster-title").first().dblclick();
+  // 影库示例作品 40 carries the seeded incomplete write (lib-work-40). LUR2-12:
+  // 最近加入 is gone, so the card is the wall's first one (added order).
+  await page.locator('.mp-work-poster-card[data-work-id="lib-work-40"] .mp-work-poster-title').dblclick();
   await expect(page.locator(".mp-work-actions")).toBeVisible();
 }
 

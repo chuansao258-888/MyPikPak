@@ -96,6 +96,15 @@ export function createSyntheticDrivePort(
       return input.entries.map(({ entryId }) => {
         const image = thumbnailUrl?.(entryId);
         if (image) return { entryId, url: image };
+        // LUR2-1: the library's cover-ratio fixtures — work 40 is landscape
+        // (800×538) and work 39 is portrait (420×600), at every requested size.
+        const libraryCover = options.scenario === "library" ? /^lib-work-(\d+)-cover$/.exec(entryId) : null;
+        const librarySize = libraryCover
+          ? libraryCover[1] === "40" ? { width: 800, height: 538 }
+            : libraryCover[1] === "39" ? { width: 420, height: 600 }
+              : null
+          : null;
+        if (librarySize) return { entryId, url: makeSyntheticSvgUrl("", librarySize.width, librarySize.height, hueOf(entryId)) };
         if (input.size === "large") return { entryId, url: makeSyntheticSvgUrl("", 960, 540, hueOf(entryId)) };
         const cinemaCover = options.scenario === "col3-cinema" ? /^col3-work-(\d+)-cover$/.exec(entryId) : null;
         const url = cinemaCover

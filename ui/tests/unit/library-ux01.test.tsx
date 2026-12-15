@@ -138,21 +138,22 @@ describe("LIB-1a UX-01 optimistic import/remove with rollback", () => {
       rootRemove: vi.fn(() => removeCall.promise),
     });
     mount(port);
-    await waitFor(() => expect(screen.getByRole("region", { name: "最近加入" })).toBeTruthy());
+    // LUR2-12: the wall itself is the observable (the 最近加入 shelf is gone).
+    await waitFor(() => expect(document.querySelectorAll(".mp-work-poster-card").length).toBeGreaterThan(0));
 
     fireEvent.click(screen.getByRole("button", { name: zhCN.library.manageRoots }));
     fireEvent.click(await screen.findByRole("menuitem", { name: zhCN.library.manageRoots }));
     fireEvent.click(await screen.findByRole("button", { name: "移除" }));
 
-    // Same frame: the root's works disappear (its shelf is gone) while pending.
-    expect(screen.queryByRole("region", { name: "最近加入" })).toBeNull();
+    // Same frame: the root's works disappear while the removal is pending.
+    expect(document.querySelectorAll(".mp-work-poster-card").length).toBe(0);
     expect(port.rootRemove).toHaveBeenCalledWith({ expectedSessionId: SESSION, rootId: "root-a" });
 
     await act(async () => {
       removeCall.reject(new Error("ipc down"));
       await expect(removeCall.promise).rejects.toThrow("ipc down");
     });
-    await waitFor(() => expect(screen.getByRole("region", { name: "最近加入" })).toBeTruthy());
+    await waitFor(() => expect(document.querySelectorAll(".mp-work-poster-card").length).toBeGreaterThan(0));
     expect(document.querySelector(".mp-library-error[role='alert']")?.textContent).toBe(
       zhCN.library.removeFailed,
     );
