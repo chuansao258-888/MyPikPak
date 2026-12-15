@@ -5,6 +5,19 @@ import { CoverImage } from "./works/CoverImage";
 
 export interface CinemaShelf { count: number; posters: CollectionEntry[] }
 
+interface Props {
+  roots: CollectionNode[];
+  allNodes?: CollectionNode[];
+  shelves?: ReadonlyMap<string, CinemaShelf>;
+  thumbnails?: ReadonlyMap<string, string>;
+  /** CONS-R14/LUB-CR-10: single click selects, double-click/Enter opens. */
+  selectedIds?: readonly string[];
+  onSelect?: (id: string, modifiers: { additive: boolean; range: boolean }) => void;
+  onOpen: (id: string) => void;
+  onContext?: (id: string, name: string, anchor: HTMLElement, x: number, y: number) => void;
+  onClearSelection?: () => void;
+}
+
 function countLabel(childCount: number, workCount: number): string {
   const parts: string[] = [];
   if (childCount > 0) parts.push(`${childCount} 个子合集`);
@@ -12,20 +25,27 @@ function countLabel(childCount: number, workCount: number): string {
   return parts.join("，");
 }
 
-export function CollectionOverview({ roots, allNodes, shelves, thumbnails, onOpen }: {
-  roots: CollectionNode[];
-  allNodes?: CollectionNode[];
-  shelves?: ReadonlyMap<string, CinemaShelf>;
-  thumbnails?: ReadonlyMap<string, string>;
-  onOpen: (id: string) => void;
-}) {
-  return <div className="mp-collection-overview" aria-label="合集总览">
+export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selectedIds = [], onSelect, onOpen, onContext, onClearSelection }: Props) {
+  return <div className="mp-collection-overview" aria-label="合集总览"
+    onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
     {roots.map((node) => {
       const shelf = shelves?.get(node.collectionId);
       const childCount = (allNodes ?? roots).filter((child) => child.parentId === node.collectionId).length;
       const posters = shelf?.posters.slice(0, 3) ?? [];
       const counts = countLabel(childCount, shelf?.count ?? 0);
-      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={`${node.name} 合集${counts ? ` ${counts}` : ""}`} onDoubleClick={() => onOpen(node.collectionId)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onOpen(node.collectionId); } }}>
+      const selected = selectedIds.includes(node.collectionId);
+      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={`${node.name} 合集${counts ? ` ${counts}` : ""}`}
+        aria-selected={selected}
+        onClick={(event) => onSelect?.(node.collectionId, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
+        onDoubleClick={() => onOpen(node.collectionId)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") { event.preventDefault(); onOpen(node.collectionId); }
+          else if (event.key === " " || event.key === "Spacebar") { event.preventDefault(); onSelect?.(node.collectionId, { additive: true, range: false }); }
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          onContext?.(node.collectionId, node.name, event.currentTarget, event.clientX, event.clientY);
+        }}>
         <span className="mp-cinema-fan" aria-hidden="true">
           {[0, 1, 2].map((index) => {
             const poster = posters[index];

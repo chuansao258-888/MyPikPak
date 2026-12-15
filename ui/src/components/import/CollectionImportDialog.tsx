@@ -61,7 +61,12 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
   }, [open, browser.loadMore]);
 
   const select = (entry: ImportRow) => { if (!entry.member && (!foldersOnly || entry.kind === "folder")) browser.toggle(entry); };
+  // LUB-CR-11: Enter/Space/ArrowRight belong to a focused nested checkbox or
+  // chevron; letting them bubble would toggle-and-enter (or enter twice).
+  const fromNestedControl = (target: EventTarget | null) =>
+    target instanceof HTMLElement && Boolean(target.closest(".mp-import-check, .mp-import-chevron"));
   const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (fromNestedControl(event.target) && (event.key === "Enter" || event.key === " " || event.key === "Spacebar" || event.key === "ArrowRight")) return;
     const rows = browser.rows.filter((row) => !row.member || row.kind === "folder");
     const targetRow = (event.target as HTMLElement).closest<HTMLElement>("[data-entry-id]");
     const focusedId = targetRow?.dataset.entryId ?? browser.focusId;
@@ -144,7 +149,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
           role="option" aria-selected={checked} aria-disabled={entry.member && entry.kind !== "folder" || undefined} tabIndex={(!entry.member || entry.kind === "folder") && browser.focusId === entry.id ? 0 : -1}
           data-entry-id={entry.id} data-selected={checked ? "true" : "false"} data-member={entry.member ? "true" : undefined}
           // CONS-R14/R10: single click selects/toggles; double-click and Enter enter a folder.
-          onFocus={() => browser.setFocusId(entry.id)} onClick={() => { browser.setFocusId(entry.id); select(entry); }} onDoubleClick={() => { if (entry.kind === "folder") browser.enter(entry); }}>
+          onFocus={() => browser.setFocusId(entry.id)} onClick={() => { browser.setFocusId(entry.id); select(entry); }} onDoubleClick={(event) => { if (fromNestedControl(event.target)) return; if (entry.kind === "folder") browser.enter(entry); }}>
           <button type="button" className="mp-import-check" aria-label={entry.member ? `${entry.name} ${foldersOnly ? "已在影库中" : "已在合集中"}` : `${checked ? "取消选择" : "选择"} ${entry.name}`} aria-pressed={entry.member ? undefined : checked} disabled={entry.member || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name="check" size={13} /></button>
           <span className="mp-import-kind"><EntryIcon entry={entry} /></span>
           <span className="mp-import-name">{entry.name}{subtitle ? <small>{subtitle}</small> : null}</span>

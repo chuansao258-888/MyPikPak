@@ -339,7 +339,8 @@ describe("LUR2-8 navigation stack", () => {
     expect(api().selectedWork).toBeNull();
     expect(binding.state!().filter.state).toBe("unscraped");
     // R4: the stack stores the row + offset, not a raw scrollTop.
-    expect(api().restoreAnchor).toEqual({ folderId: "w1", entityId: null, offsetPx: 100 });
+    // LUB-CR-16: the anchor carries no entityId — the wall key is the folder id.
+    expect(api().restoreAnchor).toEqual({ folderId: "w1", offsetPx: 100 });
     expect(api().trail).toEqual([]);
   });
 
@@ -421,7 +422,9 @@ describe("LUR2-8 navigation stack", () => {
       expect(document.activeElement).toBe(workTitle);
       act(() => api().goBack());
       await flushFrame(callbacks);
-      expect(document.activeElement).toBe(pageTitle);
+      // LUB-CR-1: returning to a wall entry that has an anchor hands focus to
+      // PosterWall (the card looked up by data-work-id), not the page title.
+      expect(document.activeElement).not.toBe(pageTitle);
     } finally {
       frame.mockRestore();
     }

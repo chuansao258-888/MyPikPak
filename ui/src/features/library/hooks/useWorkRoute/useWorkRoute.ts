@@ -90,7 +90,6 @@ export function useWorkRoute(options: Options) {
     if (!panel || !card) return null;
     return {
       folderId,
-      entityId: null,
       offsetPx: card.getBoundingClientRect().top - panel.getBoundingClientRect().top,
     };
   }, []);
@@ -157,7 +156,10 @@ export function useWorkRoute(options: Options) {
     commit(next);
     applyEntry(target);
     setNotice(skipped > 0 ? zhCN.library.ui.staleEntrySkipped : "");
-    focusTitle(target.kind);
+    // LUB-CR-1: a wall/entity return restores its card in place; PosterWall owns
+    // that focus (looked up by data-work-id after the remount), so the hook must
+    // not pull focus to the page heading.
+    if (!target.scrollAnchor?.folderId) focusTitle(target.kind);
   }, [applyEntry, commit, focusTitle, isStale]);
 
   const truncateTo = useCallback((index: number) => {
@@ -167,7 +169,7 @@ export function useWorkRoute(options: Options) {
     commit(current.slice(0, index + 1));
     applyEntry(target);
     setNotice("");
-    focusTitle(target.kind);
+    if (!target.scrollAnchor?.folderId) focusTitle(target.kind);
   }, [applyEntry, commit, focusTitle]);
 
   const changeSegment = useCallback((segment: LibrarySegment) => {

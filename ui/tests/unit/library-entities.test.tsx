@@ -54,13 +54,13 @@ describe("LIB-1c entity surfaces", () => {
     expect(applyEntityToFilter({ actorIds: [], tagIds: [], directorIds: [], seriesId: null, studioId: null, labelId: null, state: null, subtitle: null }, "tag", 10)).toMatchObject({ tagIds: [10] });
   });
 
-  it("lib_b06_tag_click_applies_filter", () => {
+  // CONS-R14/R10: a single click selects the tag row; double-click opens it.
+  it("lib_b06_tag_single_click_selects_double_click_opens", () => {
     const onOpen = vi.fn();
     render(<TagList
       items={[{ entityId: 501, kind: "tag", name: "剧情", count: 12, avatarEntryId: null, recentFolderIds: [] }]}
       onOpen={onOpen} onRename={vi.fn()} onDelete={vi.fn()}
     />);
-    // CONS-R14/R10: a single click selects the tag row; double-click opens it.
     const row = screen.getByRole("option", { name: /剧情/ });
     fireEvent.click(row);
     expect(onOpen).not.toHaveBeenCalled();

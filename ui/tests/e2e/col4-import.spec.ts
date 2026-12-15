@@ -11,7 +11,11 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
     // ca6bbf7d (v0.6.1-beta.1): collection cards open on double-click; a single click selects.
-    await page.getByRole("button", { name: /^私人影库 合集/ }).dblclick();
+    // CONS-R14/LUB-CR-10: the selection half is asserted (see also col3-cinema.spec.ts).
+    const importCard = page.getByRole("button", { name: /^私人影库 合集/ });
+    await importCard.click();
+    await expect(importCard).toHaveAttribute("aria-selected", "true");
+    await importCard.dblclick();
     await expect(page.getByRole("heading", { name: "私人影库", exact: true })).toBeVisible();
     const headerCount = page.locator(".mp-cinema-meta");
     const countBefore = Number((await headerCount.innerText()).match(/\d+/)?.[0]);

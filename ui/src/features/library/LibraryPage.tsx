@@ -171,6 +171,20 @@ function LibrarySession({
   const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
   const [context, setContext] = useState<{ anchor: HTMLElement; left: number; top: number } | null>(null);
   const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
+  // R18: the range anchor is an id, not "the last selected card", so a shelf
+  // click after a wall click can fall back to a plain select instead of slicing
+  // the shelf's resume order from a wall anchor it does not contain.
+  const selectionAnchorRef = useRef<string | null>(null);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  useEffect(() => {
+    if (selectedIds.length === 0) selectionAnchorRef.current = null;
+  }, [selectedIds.length]);
+  const selectFrom = useCallback((order: readonly string[]) => (id: string, modifiers: { additive: boolean; range: boolean }) => {
+    const anchor = selectionAnchorRef.current;
+    setSelectedIds(applyPosterSelection(selectedIdsRef.current, id, modifiers, order as string[], anchor));
+    if (!modifiers.range || anchor === null || !order.includes(anchor)) selectionAnchorRef.current = id;
+  }, []);
 
   const tagOptions: LibraryFacetValue[] = useMemo(
     () => tags.items.map((tag) => ({ entityId: tag.entityId, name: tag.name, count: tag.count, avatarEntryId: tag.avatarEntryId })),
@@ -281,6 +295,8 @@ function LibrarySession({
   }, [libraryPort, selectedWork, sessionId]);
 
   const entries = useMemo(() => model.works.map(libraryWorkEntry), [model.works]);
+  const wallOrder = useMemo(() => entries.map((entry) => entry.id), [entries]);
+  const selectOnWall = useMemo(() => selectFrom(wallOrder), [selectFrom, wallOrder]);
   const summaryModel = useWorkSummaries(worksPort, sessionId, entries);
   const summaries = summaryModel.summaries as Record<string, WorkSummary>;
   const collectionWorkDetail = useWorkDetail(worksPort, sessionId, selectedWork);
@@ -472,7 +488,10 @@ function LibrarySession({
 
   const openCardContext = (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => {
     if (job.open) return;
-    if (!selectedIds.includes(entry.id)) setSelectedIds([entry.id]);
+    if (!selectedIds.includes(entry.id)) {
+      setSelectedIds([entry.id]);
+      selectionAnchorRef.current = entry.id;
+    }
     setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });
   };
 
@@ -486,14 +505,11 @@ function LibrarySession({
     onVisible={publishVisible}
     onOpen={(entry) => openWork(entry.id)}
     onPlay={(entry) => openWork(entry.id)}
-    onSelect={(id, modifiers) =>
-      setSelectedIds((ids) =>
-        applyPosterSelection(ids, id, modifiers, entries.map((entry) => entry.id)),
-      )
-    }
-    onClearSelection={() => setSelectedIds([])}
+    onSelect={selectOnWall}
+    onClearSelection={() => { selectionAnchorRef.current = null; setSelectedIds([]); }}
     onContext={openCardContext}
     {...(restoreAnchor ? { restoreAnchor } : {})}
+    loading={model.loading}
     onLoadMore={model.nextCursor ? () => void model.loadNext() : undefined}
   />;
 
@@ -519,9 +535,7 @@ function LibrarySession({
           cardDetails={cardDetails}
           selectedIds={selected.map((work) => work.folderId)}
           onOpen={openWork}
-          onSelect={(id, modifiers) => setSelectedIds((ids) =>
-            applyPosterSelection(ids, id, modifiers, section.works.map((work) => work.folderId)),
-          )}
+          onSelect={selectFrom(section.works.map((work) => work.folderId))}
           onContext={openCardContext}
         />)}
       </div>

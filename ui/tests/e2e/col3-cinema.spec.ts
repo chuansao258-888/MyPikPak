@@ -24,7 +24,8 @@ async function start(page: Page, width: number, params = "") {
 }
 
 // ca6bbf7d (v0.6.1-beta.1, unified double-click): overview shelf cards, poster cards and child
-// collection cards open on double-click; a single click only selects.
+// collection cards open on double-click; a single click only selects. CONS-R14/LUB-CR-10 asserts
+// the selection half of that promise below and in col_3a_open_work_folder_stays_in_collection.
 async function wall(page: Page) {
   await shelf(page).dblclick();
   await expect(collectionHeading(page, collection)).toBeVisible();
@@ -101,7 +102,13 @@ for (const width of [1440, 980]) {
       expect(placeholder).not.toBe("rgb(255, 255, 255)");
     }
     await screenshot(page, "overview", width);
+    // CONS-R14/LUB-CR-10: a single click selects the collection card and shows
+    // the selection summary; only the double click enters it.
+    await card.click();
+    await expect(card).toHaveAttribute("aria-selected", "true");
+    await expect(stage(page).getByText("已选 1 个合集")).toBeVisible();
     await card.dblclick();
+    await expect(stage(page).getByText("已选 1 个合集")).toHaveCount(0);
     await expect(page.locator(".mp-work-poster img").first()).toBeVisible();
     await screenshot(page, "wall", width);
     const posterFrame = await page.locator(".mp-work-poster").first().boundingBox();
@@ -118,8 +125,12 @@ for (const width of [1440, 980]) {
     // COL-3g layered a second sharp image over the hero; this asserts the base grid cover layer
     // still paints its foreground underneath (COL-3g-3, no placeholder flash).
     await expect(stage(page).locator(".mp-work-cover > .mp-cover-image:not(.mp-work-cover-sharp) .mp-cover-foreground")).toBeVisible();
+    // LUR2-1/R5 + LUB-CR-15: the hero box follows the sharp original (the
+    // 1600×1000 fixture), and the 240×360 grid thumbnail must not pull the
+    // ratio back down. (This replaces the old fixed-16:9 expectation.)
+    await expect(stage(page).locator(".mp-work-cover-sharp.is-ready")).toBeVisible();
     const workCover = await stage(page).locator(".mp-work-cover").boundingBox();
-    expect(Math.abs(workCover!.width - workCover!.height * 16 / 9)).toBeLessThanOrEqual(1);
+    expect(Math.abs(workCover!.width / workCover!.height - 1600 / 1000)).toBeLessThanOrEqual(0.02);
     const stageBox = await stage(page).boundingBox();
     const glowBox = await stage(page).locator(".mp-work-glow").boundingBox();
     expect(glowBox!.x).toBeCloseTo(stageBox!.x, 0);
@@ -244,6 +255,22 @@ test("col_3a_route_change_clears_selection_focuses_title", async ({ page }) => {
   await back(page).click();
   await expect(collectionHeading(page, collection)).toBeFocused();
   await expect(stage(page).locator("[aria-selected=true]")).toHaveCount(0);
+});
+
+test("lur2_r17_collection_dblclick_leaves_no_selection", async ({ page }) => {
+  await start(page, 1440);
+  await wall(page);
+  const poster = await posterTitle(page, film);
+  // LUB-CR-2: the 片单 wall opens on double click and the prior single-click
+  // selection (and its floating bar) must be gone once the work page shows.
+  await poster.click();
+  await expect(stage(page).locator(".mp-selection-bar[data-open='true']")).toBeVisible();
+  await poster.dblclick();
+  await expect(heading(page, film)).toBeVisible();
+  await expect(stage(page).locator(".mp-selection-bar[data-open='true']")).toHaveCount(0);
+  await back(page).click();
+  await expect(collectionHeading(page, collection)).toBeVisible();
+  await expect(stage(page).locator("[aria-selected='true']")).toHaveCount(0);
 });
 
 test("col_3a_reveal_still_navigates_files", async ({ page }) => {

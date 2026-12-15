@@ -26,6 +26,12 @@ interface Props {
   selectionSummary?: ReactNode;
   /** SEL-R2: rendered before the trailing selection summary, only on selectable views. */
   selectAll?: ReactNode;
+  /** CONS-R14/LUB-CR-10: 子合集 cards share the select-then-open click model. */
+  childSelectedIds?: readonly string[];
+  onChildOpen?: (id: string) => void;
+  onChildSelect?: (id: string, modifiers: { additive: boolean; range: boolean }) => void;
+  onChildContext?: (id: string, name: string, anchor: HTMLElement, x: number, y: number) => void;
+  onChildClearSelection?: () => void;
   /** CONS-R9: title-row refresh; rendered as the shared 28 px IconButton like FilesPage. */
   onRefresh?: () => void;
   refreshLabel?: string;
@@ -33,7 +39,7 @@ interface Props {
   onLibraryRoot?: () => void;
 }
 
-export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, onRefresh, refreshLabel, onLibraryRoot }: Props) {
+export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, childSelectedIds, onChildOpen, onChildSelect, onChildContext, onChildClearSelection, onRefresh, refreshLabel, onLibraryRoot }: Props) {
   const t = zhCN.common.collectionsHeader;
   const compact = useCompactViewport();
   const sortOptions: Array<{ value: string; label: string }> = [
@@ -96,7 +102,9 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       <Checkbox checked={includeDescendants} onChange={onIncludeDescendants} label={t.includeDescendants} />
       {onImport ? <HeaderActionButton className="mp-collection-import-trigger" onClick={onImport}><Icon name="plus" size={16} />{t.importAction(hostedInLibrary)}</HeaderActionButton> : null}
     </div>}
-    {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews} onOpen={onSelect} />}
+    {showControls && <ChildCollectionStrip children={tree.filter((node) => node.parentId === activeId)} allNodes={tree} previews={childPreviews}
+      onOpen={onChildOpen ?? onSelect} selectedIds={childSelectedIds} onSelect={onChildSelect} onContext={onChildContext}
+      onClearSelection={onChildClearSelection} />}
     {children}
   </header>;
 }
