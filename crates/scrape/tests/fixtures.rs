@@ -92,3 +92,70 @@ async fn lib_b13_outbound_contains_only_code() {
         serde_json::json!({"id":"1start00100"})
     );
 }
+
+#[test]
+fn xunlei_strict_match_fixture() {
+    use mypikpak_core::library::subtitle::pick::{Candidate, best};
+    use mypikpak_scrape::subtitle::xunlei;
+
+    let items = xunlei::parse(include_str!("fixtures/xunlei_subtitle_search.json"));
+    let candidates: Vec<Candidate> = items
+        .iter()
+        .map(|item| Candidate {
+            name: &item.name,
+            duration_ms: item.duration,
+            lang: &item.lang,
+            score: item.score,
+        })
+        .collect();
+    // SSIS-001 at 2 h: 简体 beats 繁体, and SSIS-0011 is not a match.
+    let index = best(&candidates, "SSIS-001", Some(7_200_000)).expect("strict match");
+    let item = &items[index];
+    assert_eq!(item.name, "SSIS-001.chs.srt");
+    assert_eq!(item.lang, "zh-Hans");
+    // Extension comes from the download URL, which ends `.srt`.
+    assert_eq!(item.ext, "srt");
+
+    let only_longer: Vec<Candidate> = items
+        .iter()
+        .filter(|item| item.name == "SSIS-0011.srt")
+        .map(|item| Candidate {
+            name: &item.name,
+            duration_ms: item.duration,
+            lang: &item.lang,
+            score: item.score,
+        })
+        .collect();
+    assert_eq!(only_longer.len(), 1);
+    assert_eq!(best(&only_longer, "SSIS-001", Some(7_200_000)), None);
+}
+
+#[test]
+fn subtitlecat_search_and_detail_fixture() {
+    use mypikpak_core::library::subtitle::pick::slug_matches;
+    use mypikpak_scrape::subtitle::subtitlecat;
+
+    let hits = subtitlecat::parse_search(include_str!("fixtures/subtitlecat_search.html"));
+    assert_eq!(hits.len(), 4);
+    let matching: Vec<&str> = hits
+        .iter()
+        .filter(|hit| slug_matches(&hit.slug, "SSIS-001"))
+        .map(|hit| hit.slug.as_str())
+        .collect();
+    assert_eq!(matching, ["ssis-001-zhTW", "SSIS-001 T", "SSIS-001"]);
+    assert!(!matching.contains(&"SSIS-0011"));
+
+    let links = subtitlecat::parse_detail(include_str!("fixtures/subtitlecat_detail.html"));
+    assert!(
+        links
+            .zh_cn
+            .as_deref()
+            .is_some_and(|url| url.ends_with("-zh-CN.srt"))
+    );
+    assert!(
+        links
+            .zh_tw
+            .as_deref()
+            .is_some_and(|url| url.ends_with("-zh-TW.srt"))
+    );
+}

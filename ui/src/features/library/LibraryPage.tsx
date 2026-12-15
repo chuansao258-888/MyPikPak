@@ -163,7 +163,10 @@ function LibrarySession({
 
   const activeFilter = useMemo(() => filter, [filter]);
   const model = useLibraryWorks(libraryPort, sessionId, accountKey, activeFilter, prefs.sort);
-  const job = useScrapeJob(libraryPort, sessionId, model.reload, model.works);
+  const job = useScrapeJob(libraryPort, sessionId, model.reload, model.works, {
+    checked: prefs.scrapeSubtitles,
+    set: prefs.setScrapeSubtitles,
+  });
   const { facets, reload: reloadFacets } = useFacets(libraryPort, sessionId, activeFilter, facetSearch);
   const actors = useEntities(libraryPort, sessionId, "actor", entitySort, prefs.segment === "actors");
   const series = useEntities(libraryPort, sessionId, "series", entitySort, prefs.segment === "series");
@@ -218,6 +221,18 @@ function LibrarySession({
         setBatchAnchor(context?.anchor ?? null);
         setContext(null);
         setBatchOpen(true);
+      },
+      disabled: job.busy,
+    }],
+    [{
+      id: "find-subtitle",
+      label: zhCN.library.scrape.findSubtitle,
+      icon: <Icon name="search" />,
+      onSelect: () => {
+        const folderIds = selected.map((work) => work.folderId);
+        setContext(null);
+        setSelectedIds([]);
+        void job.findSubtitle(folderIds);
       },
       disabled: job.busy,
     }],
@@ -284,6 +299,8 @@ function LibrarySession({
     void libraryPort.workDetail({ expectedSessionId: sessionId, folderId: selectedWork })
       .then((value) => { if (live) setDetail(value); })
       .catch(() => { if (live) setDetailError(zhCN.library.entities.loadFailed); });
+    // SCRX R14: load the subtitle job state for the work page's subtitle row.
+    void job.refreshSubtitleStatus([selectedWork]);
     return () => { live = false; };
   }, [libraryPort, selectedWork, sessionId]);
 
@@ -677,6 +694,8 @@ function LibrarySession({
                   detail={detail}
                   subtitleCount={openedWork.subtitleCount}
                   subtitleNames={subtitleNames}
+                  subtitleStatus={job.subtitleStates[openedWork.folderId]}
+                  onRetrySubtitle={() => void job.findSubtitle([openedWork.folderId])}
                   thumbnailUrls={thumbs.thumbnailUrls}
                   tagOptions={tagOptions}
                   port={libraryPort}

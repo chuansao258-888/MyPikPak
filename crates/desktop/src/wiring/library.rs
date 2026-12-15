@@ -9,8 +9,12 @@ use mypikpak_core::{
             queue::Sources,
             throttle::{Diagnostics, ThrottledHttp},
         },
+        subtitle::{
+            PickedSubtitle, PresignedUrl, SubtitlePorts, SubtitleQuery, SubtitleSourcePort,
+        },
         write::WritePorts,
     },
+    playback::PlaybackRemote,
     transfers::{TransferService, UploadInput, ports::SourceGrants},
     trash::TrashService,
 };
@@ -20,9 +24,17 @@ use mypikpak_domain::{
     library::{UploadOutcome, WriteProgressEvent},
     transfers::SourceGrantId,
 };
-use mypikpak_scrape::{dmm::Dmm, dmm_cover::OfficialCover, javdb::JavDb};
+use mypikpak_scrape::{
+    dmm::Dmm,
+    dmm_cover::OfficialCover,
+    javdb::JavDb,
+    subtitle::{subtitlecat, xunlei},
+};
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
+
+/// SCRX C1: subtitle files are capped at 2 MiB.
+const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 struct ScrapeDiagnostics;
 impl Diagnostics for ScrapeDiagnostics {
@@ -65,6 +77,76 @@ impl ScrapeRuntime {
             events,
         }
     }
+    pub(crate) fn http(&self) -> Arc<dyn ScrapeHttp> {
+        self.queue.http.clone() as Arc<dyn ScrapeHttp>
+    }
+    pub(crate) fn subtitle_cloud(&self) -> (Arc<dyn CloudWritePort>, Arc<dyn StagingPort>) {
+        let cloud = self.cloud.clone() as Arc<dyn CloudWritePort>;
+        let staging = self.cloud.staging.clone() as Arc<dyn StagingPort>;
+        (cloud, staging)
+    }
+}
+
+/// SCRX R5: the server subtitle source. The presigned link stays inside this
+/// struct; only the downloaded bytes leave through `SubtitleSourcePort`.
+struct ServerSubtitle {
+    remote: Arc<dyn PlaybackRemote>,
+    links: Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader>,
+}
+
+pub(crate) struct SubtitleSources {
+    http: Arc<dyn ScrapeHttp>,
+    server: Option<ServerSubtitle>,
+}
+
+impl SubtitleSources {
+    async fn server_pick(&self, query: &SubtitleQuery<'_>) -> Option<PickedSubtitle> {
+        let server = self.server.as_ref()?;
+        let gcid = query.content_hash.filter(|gcid| !gcid.is_empty())?;
+        let duration = query.duration_ms.filter(|duration| *duration > 0)?;
+        // SCRX R4: a server error must not block the web sources.
+        let matches = server
+            .remote
+            .server_subtitles(query.account, gcid, query.video_name, duration)
+            .await
+            .ok()?;
+        let allowed = |ext: &str| matches!(ext, "srt" | "ass" | "ssa" | "vtt");
+        let found = matches
+            .into_iter()
+            .find(|found| allowed(&found.ext.to_ascii_lowercase()))?;
+        let url = PresignedUrl::new(found.url.clone());
+        let bytes = server
+            .links
+            .read(url.as_str(), SUBTITLE_MAX_BYTES)
+            .await
+            .ok()?;
+        if bytes.is_empty() || bytes.len() > SUBTITLE_MAX_BYTES {
+            return None;
+        }
+        let lang = mypikpak_core::library::subtitle::pick::detect_language(&bytes);
+        Some(PickedSubtitle {
+            source: "server".into(),
+            lang: lang.into(),
+            ext: found.ext.to_ascii_lowercase(),
+            bytes,
+        })
+    }
+}
+
+impl SubtitleSourcePort for SubtitleSources {
+    fn find<'a>(&'a self, query: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>> {
+        Box::pin(async move {
+            if let Some(hit) = self.server_pick(&query).await {
+                return Ok(Some(hit));
+            }
+            if let Some(hit) =
+                xunlei::find(self.http.as_ref(), query.code, query.duration_ms).await?
+            {
+                return Ok(Some(hit));
+            }
+            subtitlecat::find(self.http.as_ref(), query.code).await
+        })
+    }
 }
 impl AppState {
     pub(super) fn install_scrape(&mut self, dir: &Path, queue: Arc<PreviewQueue>) {
@@ -102,6 +184,55 @@ impl AppState {
                     super::diag_log(super::DiagLogLevel::Warn, "library", "nfo_import_failed");
                 }
             });
+        }
+    }
+
+    /// SCRX R5: install the playback remote + content link reader the server
+    /// subtitle source needs (real-PikPak path only).
+    pub(crate) fn set_subtitle_server(
+        &mut self,
+        remote: Arc<dyn PlaybackRemote>,
+        links: Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader>,
+    ) {
+        self.subtitle_server = Some((remote, links));
+    }
+
+    /// SCRX R2: start the per-account subtitle worker on a session change and
+    /// stop it when the session clears or changes.
+    pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>) {
+        let mut slot = self.subtitle_worker.lock().unwrap();
+        if slot
+            .as_ref()
+            .is_some_and(|(active, _)| Some(active.as_str()) == session)
+        {
+            return;
+        }
+        // Dropping the old handle (a different session) stops its worker.
+        *slot = None;
+        let (Some(session), Some(_account)) = (session, account) else {
+            return;
+        };
+        let (Some(service), Some(runtime)) = (self.library.clone(), self.scrape.as_ref()) else {
+            return;
+        };
+        let server = self
+            .subtitle_server
+            .as_ref()
+            .map(|(remote, links)| ServerSubtitle {
+                remote: remote.clone(),
+                links: links.clone(),
+            });
+        let (cloud, staging) = runtime.subtitle_cloud();
+        let ports = SubtitlePorts {
+            sources: Arc::new(SubtitleSources {
+                http: runtime.http(),
+                server,
+            }),
+            cloud,
+            staging,
+        };
+        if let Ok(handle) = service.subtitle_start(session, ports) {
+            *slot = Some((session.to_owned(), handle));
         }
     }
 }

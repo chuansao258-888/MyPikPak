@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newRequestId } from "../../../domain/id";
 import type {
-  LibraryPort, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, WriteProgress,
+  LibraryPort, LibrarySubtitleStatus, LibraryWork, LibraryWriteOp, ScrapeCandidate, ScrapeOutcome, ScrapeProgress, WriteProgress,
 } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -32,7 +32,7 @@ function opState(op: LibraryWriteOp): ProgressState {
   return "writing";
 }
 
-export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reload: () => Promise<void>, works: LibraryWork[] = []) {
+export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reload: () => Promise<void>, works: LibraryWork[] = [], subtitles?: { checked: boolean; set: (checked: boolean) => void }) {
   const session = { expectedSessionId };
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<PreviewRow[]>([]);
@@ -41,6 +41,13 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   const [error, setError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
+  /** SCRX R13: when the page persists the choice it passes prefs; tests get a
+   *  local default of checked. */
+  const [localSubtitles, setLocalSubtitles] = useState(true);
+  const withSubtitles = subtitles ? subtitles.checked : localSubtitles;
+  const setWithSubtitles = subtitles ? subtitles.set : setLocalSubtitles;
+  /** SCRX R14: the background subtitle job state per folder. */
+  const [subtitleStates, setSubtitleStates] = useState<Record<string, LibrarySubtitleStatus["state"]>>({});
   /** LIB2-3/LIB2-4: the committed batch outlives the collapsed panel. `ready`
    *  turns on once the write-op table was read after the commit, so the first
    *  frames do not mistake "no op rows yet" for "every work finished". */
@@ -209,6 +216,26 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     return row.outcome?.kind === "matched" && !row.step && !ops.some((op) => op.folderId === row.work.folderId);
   }
   const selected = rows.filter((row) => row.checked && eligible(row));
+
+  function refreshSubtitleStatus(folderIds: string[]) {
+    if (!folderIds.length) return Promise.resolve();
+    return port.subtitleStatus({ ...session, folderIds })
+      .then((list) => setSubtitleStates((prev) => {
+        const next = { ...prev };
+        for (const item of list) next[item.folderId] = item.state;
+        return next;
+      }))
+      .catch(() => undefined);
+  }
+
+  /** SCRX R15: queue works for the background subtitle worker (menu entries). */
+  function findSubtitle(folderIds: string[]) {
+    if (!folderIds.length) return Promise.resolve();
+    return port.subtitleEnqueue({ ...session, folderIds })
+      .then(() => refreshSubtitleStatus(folderIds))
+      .catch(() => setError(text.error));
+  }
+
   function check(checked: boolean, id?: string) {
     setRows((items) => items.map((row) => (!id || id === row.work.folderId) && eligible(row) ? { ...row, checked } : row));
   }
@@ -245,7 +272,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
     setBusy(true);
     pending.current = pending.current.then(async () => {
       try {
-        await port.scrapeCommit({ ...session, jobId, folderIds, overwriteCover: overwrite });
+        await port.scrapeCommit({ ...session, jobId, folderIds, overwriteCover: overwrite, withSubtitles });
       } catch {
         setBatch({ folderIds, error: text.error, ready: false });
       } finally {
@@ -354,6 +381,7 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   return {
     open, rows, ops, works, busy, error, cursor, overwrite, setOverwrite, check, eligible, selected,
     startPreview, chooseCandidate, cancelPreview, commitSelected, retryOp, discardOp, retryAllOps, discardAllOps, refreshOps,
+    withSubtitles, setWithSubtitles, findSubtitle, refreshSubtitleStatus, subtitleStates,
     progressRows, progressVisible, progressLabel, progressFailed, progressError,
   };
 }

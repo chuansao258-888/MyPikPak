@@ -13,7 +13,7 @@ pub trait Diagnostics: Send + Sync {
 pub struct ThrottledHttp {
     inner: Arc<dyn ScrapeHttp>,
     diag: Arc<dyn Diagnostics>,
-    lanes: [Mutex<tokio::time::Instant>; 3],
+    lanes: [Mutex<tokio::time::Instant>; Site::COUNT],
 }
 impl ThrottledHttp {
     pub fn new(inner: Arc<dyn ScrapeHttp>, diag: Arc<dyn Diagnostics>) -> Self {

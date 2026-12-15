@@ -9,6 +9,7 @@ pub mod nfo;
 pub mod nfo_read;
 pub mod ports;
 mod service;
+pub mod subtitle;
 mod sync_queue;
 mod tags;
 pub mod write;

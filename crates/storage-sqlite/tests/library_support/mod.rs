@@ -378,10 +378,22 @@ impl Harness {
         (job, event.outcome)
     }
     pub async fn commit(&self, job: &str, overwrite: bool) -> Result<Vec<String>, DomainError> {
-        bounded(
-            self.service
-                .commit(&self.sid, job, &["w".into()], overwrite, &self.ports),
-        )
+        self.commit_with_subtitles(job, overwrite, false).await
+    }
+    pub async fn commit_with_subtitles(
+        &self,
+        job: &str,
+        overwrite: bool,
+        with_subtitles: bool,
+    ) -> Result<Vec<String>, DomainError> {
+        bounded(self.service.commit(
+            &self.sid,
+            job,
+            &["w".into()],
+            overwrite,
+            with_subtitles,
+            &self.ports,
+        ))
         .await
     }
     pub async fn write(&self, overwrite: bool) {

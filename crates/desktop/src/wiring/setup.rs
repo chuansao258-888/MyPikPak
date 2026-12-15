@@ -512,6 +512,11 @@ pub fn setup<R: Runtime>(
                 handle.state::<AppState>().search.on_sign_in(session_id);
             }
             upload_sources.select_session(active);
+            // SCRX R2: one subtitle worker per account; a session change stops
+            // the old one and starts a fresh one.
+            handle
+                .state::<AppState>()
+                .reconcile_subtitle_worker(active, account);
             // TRF-U06 (UPL-PR-2): the upload completion slot follows the
             // session selection; a cleared session empties it.
             handle

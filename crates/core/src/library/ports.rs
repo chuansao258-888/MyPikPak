@@ -18,6 +18,69 @@ pub struct SyncStats {
 /// (works, next cursor, first-page total). L09: `total` is `None` after page 1.
 pub type WorksPage = (Vec<LibraryWork>, Option<String>, Option<u64>);
 
+/// SCRX R4: the largest video in a work folder (direct child, or one folder
+/// deep), the file a subtitle is named after and queried by.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MainVideo {
+    pub entry_id: String,
+    pub name: String,
+    pub content_hash: Option<String>,
+    pub size: Option<u64>,
+}
+
+/// SCRX R1: the states of `library_subtitle_jobs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubtitleJobState {
+    Pending,
+    Running,
+    Done,
+    None,
+    Failed,
+}
+
+impl SubtitleJobState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::None => "none",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "pending" => Self::Pending,
+            "running" => Self::Running,
+            "done" => Self::Done,
+            "none" => Self::None,
+            "failed" => Self::Failed,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubtitleJob {
+    pub folder_id: String,
+    pub state: SubtitleJobState,
+    pub source: Option<String>,
+    pub lang: Option<String>,
+    pub attempts: u32,
+    pub error_code: Option<String>,
+}
+
+/// The mutable columns a worker cycle writes; borrowing keeps the store call
+/// small (SCRX R1).
+pub struct SubtitleJobUpdate<'a> {
+    pub state: SubtitleJobState,
+    pub source: Option<&'a str>,
+    pub lang: Option<&'a str>,
+    pub attempts: u32,
+    pub error_code: Option<&'a str>,
+}
+
 pub trait LibraryStore: Send + Sync {
     fn now_ms(&self) -> i64;
     fn roots(&self, account: &str) -> Result<Vec<LibraryRoot>, DomainError>;
@@ -147,6 +210,28 @@ pub trait LibraryStore: Send + Sync {
         metadata: Option<&NfoMetadata>,
     ) -> Result<(), DomainError>;
     fn pending_nfos(&self, account: &str) -> Result<Vec<NfoItem>, DomainError>;
+
+    /// SCRX R4: the work's main video (largest video, one folder deep).
+    fn main_video(&self, account: &str, folder: &str) -> Result<Option<MainVideo>, DomainError>;
+    /// SCRX R1: upsert a `pending` subtitle job for the folder.
+    fn subtitle_enqueue(&self, account: &str, folder: &str, now_ms: i64)
+    -> Result<(), DomainError>;
+    /// SCRX R2: on worker start, crashed `running` rows return to `pending`.
+    fn subtitle_reset_running(&self, account: &str) -> Result<(), DomainError>;
+    /// SCRX R2: claim the oldest `pending` job (marks it `running`).
+    fn subtitle_next_pending(&self, account: &str) -> Result<Option<SubtitleJob>, DomainError>;
+    fn subtitle_set(
+        &self,
+        account: &str,
+        folder: &str,
+        update: &SubtitleJobUpdate<'_>,
+        now_ms: i64,
+    ) -> Result<(), DomainError>;
+    fn subtitle_jobs(
+        &self,
+        account: &str,
+        folders: &[String],
+    ) -> Result<Vec<SubtitleJob>, DomainError>;
 }
 use mypikpak_domain::library::{NfoMetadata, WriteOp};
 #[derive(Clone)]
@@ -169,6 +254,15 @@ pub enum Site {
     Dmm,
     JavDb,
     Mgstage,
+    // SCRX S-lane: temporary minimal additions; the uncensored lane owns the
+    // full `Site` set on merge.
+    Xunlei,
+    SubtitleCat,
+}
+
+impl Site {
+    /// One request lane per site (SCRX R10 / throttle.rs).
+    pub const COUNT: usize = 5;
 }
 #[derive(Clone)]
 pub struct HttpRequest {
@@ -213,6 +307,11 @@ pub trait StagingPort: Send + Sync {
         formal_name: &'a str,
         temp_name: &'a str,
     ) -> LibraryFuture<'a, SourceGrantId>;
+    /// SCRX R3: delete a staged digest's file after the subtitle upload. A
+    /// no-op by default so existing fakes stay valid.
+    fn discard<'a>(&'a self, _sha1: &'a str) -> LibraryFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 }
 #[derive(Clone)]
 pub struct CloudEntry {

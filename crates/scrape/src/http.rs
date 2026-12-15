@@ -50,6 +50,23 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
             host == "javdb.com" || host.ends_with(".jdbstatic.com") && u.query().is_none()
         }
         Site::Mgstage => host == "image.mgstage.com" && u.query().is_none(),
+        Site::Xunlei => {
+            let download = host == "subtitle.v.geilijiasu.com" && u.query().is_none();
+            let search = host == "api-shoulei-ssl.xunlei.com"
+                && u.path() == "/oracle/subtitle"
+                && u.query().is_some_and(|query| query.starts_with("name="));
+            download || search
+        }
+        Site::SubtitleCat => {
+            let search = host == "www.subtitlecat.com"
+                && u.path() == "/index.php"
+                && u.query().is_some_and(|query| query.starts_with("search="));
+            let page = host == "www.subtitlecat.com"
+                && u.query().is_none()
+                && (u.path().ends_with(".html") || u.path().ends_with(".srt"))
+                && u.path().starts_with("/subs/");
+            search || page
+        }
     }
 }
 impl ScrapeHttp for ReqwestScrapeHttp {

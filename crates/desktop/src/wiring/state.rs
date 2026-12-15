@@ -84,6 +84,15 @@ pub struct AppState {
     pub(crate) library_sync_notifier: Arc<super::library_sync::DesktopSyncNotifier>,
     pub(crate) nfo_reader: Option<Arc<mypikpak_core::library::nfo_read::MediaNfoReader>>,
     pub(crate) preview_job: Mutex<Option<(String, String, String)>>,
+    /// SCRX R2: the running per-account subtitle worker (dropping stops it).
+    pub(crate) subtitle_worker:
+        Mutex<Option<(String, mypikpak_core::library::subtitle::SubtitleHandle)>>,
+    /// SCRX R5: the playback remote + content link reader the server subtitle
+    /// source needs; wired only on the real-PikPak path.
+    pub(crate) subtitle_server: Option<(
+        Arc<dyn mypikpak_core::playback::PlaybackRemote>,
+        Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader>,
+    )>,
     pub share: Arc<ShareService>,
     pub search: Arc<SearchService>,
     pub duplicates: Option<Arc<mypikpak_core::duplicates::DuplicatesService>>,

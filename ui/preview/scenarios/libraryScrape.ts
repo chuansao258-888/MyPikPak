@@ -21,6 +21,7 @@ export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s
   const writes = new Set<(e: WriteProgress) => void>();
   const discarded = new Set<string>();
   const results = new Map<string, ScrapeOutcome>();
+  const subtitles = new Map<string, "pending" | "done">();
   let active = "";
   let sequence = 0;
   const incomplete: LibraryWriteOp = { opId: "unfinished", folderId: "lib-work-40", step: "upload", error: "quota_exceeded" };
@@ -79,6 +80,23 @@ export function syntheticScrape(works: (s: string) => LibraryWork[], account: (s
         return op;
       });
       return { opIds };
+    },
+    async subtitleEnqueue({ expectedSessionId, folderIds }) {
+      for (const folderId of folderIds) subtitles.set(`${account(expectedSessionId)}:${folderId}`, "pending");
+      setTimeout(() => {
+        for (const folderId of folderIds) subtitles.set(`${account(expectedSessionId)}:${folderId}`, "done");
+      }, 20);
+    },
+    async subtitleStatus({ expectedSessionId, folderIds }) {
+      return folderIds.map((folderId) => {
+        const state = subtitles.get(`${account(expectedSessionId)}:${folderId}`) ?? "none";
+        return {
+          folderId, state,
+          source: state === "done" ? "xunlei" : null,
+          lang: state === "done" ? "zh-Hans" : null,
+          error: null,
+        };
+      });
     },
     async writeOpsList({ expectedSessionId }) {
       return discarded.has(account(expectedSessionId)) || !works(expectedSessionId).some((w) => w.folderId === incomplete.folderId)

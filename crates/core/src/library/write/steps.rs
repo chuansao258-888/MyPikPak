@@ -177,22 +177,19 @@ impl Runner<'_> {
         op.payload.files[i].request_id = Some(request.clone());
         self.save(op)?;
         let file = &op.payload.files[i];
-        self.fence()?;
-        let grant = self
-            .ports
-            .staging
-            .grant(self.session, &file.sha1, &file.name, &name)
-            .await?;
-        self.fence()?;
-        self.ports
-            .cloud
-            .enqueue(self.session, &file.folder_id, &request, grant)
-            .await?;
-        let outcome = self
-            .ports
-            .cloud
-            .upload_outcome(&self.account, &request)
-            .await?;
+        let outcome = super::upload_one::enqueue_and_wait(
+            self.ports.staging.as_ref(),
+            self.ports.cloud.as_ref(),
+            &self.account,
+            self.session,
+            &file.folder_id,
+            &file.name,
+            &name,
+            &file.sha1,
+            &request,
+            &|| self.fence(),
+        )
+        .await?;
         let entry = match outcome {
             UploadOutcome::Completed {
                 entry_id,

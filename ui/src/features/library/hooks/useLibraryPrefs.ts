@@ -24,6 +24,10 @@ export function useLibraryPrefs(accountKey: string) {
     }
   });
   const [sort, setSort] = useState<LibrarySort>(() => { try { return storedSort(localStorage.getItem(`${key}:sort`)); } catch { return "added"; } });
+  /** SCRX R13: default checked; remembered per account via localStorage. */
+  const [scrapeSubtitles, setScrapeSubtitles] = useState<boolean>(() => {
+    try { return localStorage.getItem(`${key}:scrape-subtitles`) !== "0"; } catch { return true; }
+  });
   useEffect(() => {
     try {
       localStorage.setItem(key, segment);
@@ -34,5 +38,8 @@ export function useLibraryPrefs(accountKey: string) {
   useEffect(() => {
     try { localStorage.setItem(`${key}:sort`, sort); } catch { /* storage may be unavailable */ }
   }, [key, sort]);
-  return { segment, setSegment, sort, setSort };
+  useEffect(() => {
+    try { localStorage.setItem(`${key}:scrape-subtitles`, scrapeSubtitles ? "1" : "0"); } catch { /* storage may be unavailable */ }
+  }, [key, scrapeSubtitles]);
+  return { segment, setSegment, sort, setSort, scrapeSubtitles, setScrapeSubtitles };
 }

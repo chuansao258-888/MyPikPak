@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibraryWorkDetail } from "../../../domain/library";
+import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibrarySubtitleStatus, LibraryWorkDetail } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 import { SubtitleBadge } from "./SubtitleBadge";
@@ -9,6 +9,9 @@ interface Props {
   detail: LibraryWorkDetail;
   subtitleCount: number;
   subtitleNames: readonly string[];
+  /** SCRX R14: the background subtitle job state, for the failed+retry row. */
+  subtitleStatus?: LibrarySubtitleStatus["state"];
+  onRetrySubtitle?: () => void;
   thumbnailUrls: ReadonlyMap<string, string>;
   tagOptions: LibraryFacetValue[];
   port: Pick<LibraryPort, "tagsEdit">;
@@ -21,7 +24,7 @@ interface Props {
 
 const text = zhCN.library.metadata;
 
-export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onOpenWorks, onChanged }: Props) {
+export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, onRetrySubtitle, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onOpenWorks, onChanged }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -77,7 +80,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnai
     void edit([name], [], () => setTags((list) => [...list, temp]), () => setTags(previous));
   };
 
-  const hasFacts = Boolean(code || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0);
+  const hasFacts = Boolean(code || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0 || subtitleStatus === "failed");
   if (!hasFacts) {
     return <p className="mp-lib-meta-empty" role="status">{text.unscraped}</p>;
   }
@@ -103,6 +106,13 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnai
           {subtitleNames.length > 0 && <span className="mp-lib-subtitle-files">
             {subtitleNames.map((name) => <span key={name} title={name}>{name}</span>)}
           </span>}
+        </dd>
+      </>}
+      {subtitleStatus === "failed" && <>
+        <dt>{text.facts.subtitle}</dt>
+        <dd className="mp-lib-subtitle">
+          <span className="mp-lib-meta-error" role="status">{text.subtitleFailed}</span>
+          {onRetrySubtitle && <button type="button" className="mp-lib-meta-link" onClick={onRetrySubtitle}>{zhCN.library.scrape.retry}</button>}
         </dd>
       </>}
       <dt className="mp-lib-tag-label">{text.label}</dt>

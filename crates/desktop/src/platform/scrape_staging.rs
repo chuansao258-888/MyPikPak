@@ -100,6 +100,27 @@ impl StagingPort for Staging {
             .map_err(|_| DomainError::FileFailed)?
         })
     }
+    fn discard<'a>(&'a self, sha1: &'a str) -> LibraryFuture<'a, ()> {
+        let root = self.root.clone();
+        let hash = sha1.to_owned();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                if !valid(&hash) {
+                    return;
+                }
+                let dir = root.join(&hash);
+                if let Ok(files) = fs::read_dir(&dir) {
+                    for file in files.flatten() {
+                        let _ = fs::remove_file(file.path());
+                    }
+                }
+                let _ = fs::remove_dir(&dir);
+            })
+            .await
+            .map_err(|_| DomainError::FileFailed)?;
+            Ok(())
+        })
+    }
 }
 
 impl Staging {

@@ -22,7 +22,9 @@ All commands are restricted to the `workspace` window and require `expectedSessi
 | `library_scrape_preview` | `expectedSessionId`, `requestId`, `folderIds` | `{ jobId }` | 1–500 folders, one active preview per session. Repeating the active request returns the same job. |
 | `library_scrape_choose` | `expectedSessionId`, `jobId`, `folderId`, `candidateId` | `null` | Resolve one ambiguous result in memory. |
 | `library_scrape_cancel` | `expectedSessionId`, `jobId` | `null` | Drop pending requests and uncommitted candidates. |
-| `library_scrape_commit` | `expectedSessionId`, `jobId`, `folderIds`, `overwriteCover` | `{ opIds }` | 1–500 distinct matched folders. Returns after settlement. A failure leaves resumable operations. |
+| `library_scrape_commit` | `expectedSessionId`, `jobId`, `folderIds`, `overwriteCover`, `withSubtitles?` | `{ opIds }` | 1–500 distinct matched folders. Returns after settlement. A failure leaves resumable operations. `withSubtitles` defaults to `false` when absent (old clients); when true, each work whose metadata write landed is queued `pending` in `library_subtitle_jobs` (SCRX R1). |
+| `library_subtitle_enqueue` | `expectedSessionId`, `folderIds` | `null` | SCRX R15: queue works for the background subtitle worker (work-page and wall「查找字幕」). Does not require prior scraping; the worker skips works without a code. |
+| `library_subtitle_status` | `expectedSessionId`, `folderIds` | `LibrarySubtitleStatusDto[]` | SCRX R14: per-folder job state (`pending`/`running`/`done`/`none`/`failed`) with source, lang and error code. |
 | `library_write_ops_list` | `expectedSessionId` | `LibraryWriteOpDto[]` | Incomplete operations with opId, folderId, step and nullable error. |
 | `library_write_retry` | `expectedSessionId`, `opId` | `null` | Resume the saved step. |
 | `library_write_discard` | `expectedSessionId`, `opId` | `null` | Move verified temporary uploads to trash, then discard the incomplete local operation. Final names are left alone. |

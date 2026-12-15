@@ -1,0 +1,102 @@
+{
+ "code": 0,
+ "data": [
+  {
+   "gcid": "0000000000000000000000000000000000000000",
+   "cid": "0000000000000000000000000000000000000000",
+   "url": "https://subtitle.v.geilijiasu.com/00/00/0000000000000000000000000000000000000000.ass",
+   "ext": "ass",
+   "name": "SS-25-1.ass",
+   "simple_name": "SS-25-1.ass",
+   "duration": 1533300,
+   "languages": [
+    "繁体"
+   ],
+   "source": 0,
+   "score": 0,
+   "fingerprintf_score": 0,
+   "mt": 5
+  },
+  {
+   "gcid": "0000000000000000000000000000000000000001",
+   "cid": "0000000000000000000000000000000000000001",
+   "url": "https://subtitle.v.geilijiasu.com/00/00/0000000000000000000000000000000000000001.srt",
+   "ext": "ass",
+   "name": "ssni271.srt",
+   "simple_name": "ssni271.srt",
+   "duration": 1533300,
+   "languages": [
+    "繁体"
+   ],
+   "source": 0,
+   "score": 1,
+   "fingerprintf_score": 0,
+   "mt": 5
+  },
+  {
+   "gcid": "0000000000000000000000000000000000000002",
+   "cid": "0000000000000000000000000000000000000002",
+   "url": "https://subtitle.v.geilijiasu.com/00/00/0000000000000000000000000000000000000002.srt",
+   "ext": "ass",
+   "name": "SSIS-001.chs.srt",
+   "simple_name": "SSIS-001.chs.srt",
+   "duration": 7200000,
+   "languages": [
+    "简体"
+   ],
+   "source": 0,
+   "score": 2,
+   "fingerprintf_score": 0,
+   "mt": 5
+  },
+  {
+   "gcid": "0000000000000000000000000000000000000003",
+   "cid": "0000000000000000000000000000000000000003",
+   "url": "https://subtitle.v.geilijiasu.com/00/00/0000000000000000000000000000000000000003.ass",
+   "ext": "ass",
+   "name": "ssis001.cht.ass",
+   "simple_name": "ssis001.cht.ass",
+   "duration": 7200000,
+   "languages": [
+    "繁体"
+   ],
+   "source": 0,
+   "score": 3,
+   "fingerprintf_score": 0,
+   "mt": 5
+  },
+  {
+   "gcid": "0000000000000000000000000000000000000004",
+   "cid": "0000000000000000000000000000000000000004",
+   "url": "https://subtitle.v.geilijiasu.com/00/00/0000000000000000000000000000000000000004.srt",
+   "ext": "ass",
+   "name": "SSIS-0011.srt",
+   "simple_name": "SSIS-0011.srt",
+   "duration": 7200000,
+   "languages": [
+    "简体"
+   ],
+   "source": 0,
+   "score": 4,
+   "fingerprintf_score": 0,
+   "mt": 5
+  },
+  {
+   "gcid": "0000000000000000000000000000000000000005",
+   "cid": "0000000000000000000000000000000000000005",
+   "url": "https://subtitle.v.geilijiasu.com/00/00/0000000000000000000000000000000000000005.srt",
+   "ext": "ass",
+   "name": "SSNI-602-1.srt",
+   "simple_name": "SSNI-602-1.srt",
+   "duration": 1533300,
+   "languages": [
+    "繁体"
+   ],
+   "source": 0,
+   "score": 5,
+   "fingerprintf_score": 0,
+   "mt": 5
+  }
+ ],
+ "result": "ok"
+}
