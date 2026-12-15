@@ -78,12 +78,14 @@ export function useScrapeJob(port: LibraryPort, expectedSessionId: string, reloa
   }
 
   /** R-LIB3: write progress owns `ops` for the whole job, including after commit
-   *  returned (the panel is already collapsed then). `done` leaves the table. */
+   *  returned (the panel is already collapsed then). `done` leaves the table.
+   *  LIB-R1-3: the op keeps its real failing step (e.g. `upload`) instead of
+   *  collapsing it to `failed`, so the reason can tell a cloud-write rejection
+   *  from a scrape/code error. */
   function applyWriteProgress(event: WriteProgress) {
-    const step: LibraryWriteOp["step"] = event.error ? "failed" : event.step;
     setOps((list) => {
-      if (step === "done") return list.some((op) => op.opId === event.opId) ? list.filter((op) => op.opId !== event.opId) : list;
-      const entry: LibraryWriteOp = { opId: event.opId, folderId: event.folderId, step, error: event.error ?? null };
+      if (event.step === "done") return list.some((op) => op.opId === event.opId) ? list.filter((op) => op.opId !== event.opId) : list;
+      const entry: LibraryWriteOp = { opId: event.opId, folderId: event.folderId, step: event.step, error: event.error ?? null };
       const index = list.findIndex((op) => op.opId === event.opId);
       if (index < 0) return [...list, entry];
       const next = [...list];

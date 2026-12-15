@@ -100,6 +100,9 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
       const n = String(i + 1).padStart(2, "0"); const id = `lib-work-${n}`; const rootId = i < 20 ? "lib-root-a" : "lib-root-b";
       records.push({ account: "synthetic-a", parent: rootId, entry: { id, name: i % 7 === 0 ? `示例片段 ${n}` : `ABP-${100 + i} 示例作品 ${n}`, kind: "folder", category: "folder", sizeBytes: null, modifiedAt: `2026-12-${String(i % 28 + 1).padStart(2, "0")}T00:00:00Z`, starred: false } });
       records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-video`, name: `ABP-${100 + i}.mp4`, kind: "file", category: "video", sizeBytes: 800000000 + i, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
+      // LIB-R1-2 e2e: work 01 carries an image child so its cover is an image
+      // entry (clickable into the viewer) instead of a video frame.
+      if (i === 0) records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-cover`, name: "cover.jpg", kind: "file", category: "image", sizeBytes: 1200000, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
       if (i % 3 !== 0) {
         records.push({ account: "synthetic-a", parent: id, entry: { id: `${id}-sub`, name: `ABP-${100 + i}.srt`, kind: "file", category: "other", sizeBytes: 42000 + i, modifiedAt: "2026-12-01T00:00:00Z", starred: false } });
       }

@@ -153,6 +153,14 @@ pub(crate) fn string_ids(ids: &[EntryId]) -> Vec<String> {
     ids.iter().map(|id| id.0.clone()).collect()
 }
 
+/// LIB-R1-3: a failed PikPak write keeps its definite/ambiguous error plus the
+/// HTTP status and server code the shared diagnostics already redacted.
+pub(crate) struct WriteFailure {
+    pub(crate) error: DomainError,
+    pub(crate) status: Option<u16>,
+    pub(crate) server_code: Option<String>,
+}
+
 pub struct Client<T: ApiTransport, S: Sleeper = TokioSleeper> {
     transport: T,
     sleeper: S,
@@ -241,6 +249,10 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     Ok(response)
                 } else {
                     let wire = wire::error::parse(response.status, &response.body);
+                    // LIB-R1-3: the failed read's own server code joins the
+                    // `[api]` line so a 4xx that collapses into InvalidInput
+                    // still says why (e.g. file_not_found, quota_scope_invalid).
+                    diag.server_code = wire.code.clone();
                     Err((wire::map_error(&wire), Some(wire)))
                 };
             }
@@ -260,21 +272,52 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
     /// result is the ambiguous outcome the core ports express as
     /// `MutationUnknown`; 429 and the remaining 4xx are definite failures.
     pub(crate) async fn send_write(&self, request: ApiRequest) -> Result<ApiResponse, DomainError> {
+        self.send_write_detailed(request)
+            .await
+            .map_err(|failure| failure.error)
+    }
+
+    /// LIB-R1-3: same write policy as [`send_write`], keeping the failed
+    /// answer's HTTP status and PikPak server code so the upload stage line can
+    /// diagnose a 4xx/5xx. Every failed write also records one redacted `[api]`
+    /// line via the shared diagnostics.
+    pub(crate) async fn send_write_detailed(
+        &self,
+        request: ApiRequest,
+    ) -> Result<ApiResponse, WriteFailure> {
         let response = self
             .transport
-            .send(request)
+            .send(request.clone())
             .await
-            .map_err(|_| DomainError::MutationUnknown)?;
+            .map_err(|_| WriteFailure {
+                error: DomainError::MutationUnknown,
+                status: None,
+                server_code: None,
+            })?;
         if (200..300).contains(&response.status) {
             return Ok(response);
         }
-        if response.status == 408 || (500..600).contains(&response.status) {
-            return Err(DomainError::MutationUnknown);
-        }
-        Err(wire::map_error(&wire::error::parse(
+        let wire = wire::error::parse(response.status, &response.body);
+        crate::api_diag::record(format!(
+            "api method={} path={} status={}{}",
+            request.method,
+            request.path,
             response.status,
-            &response.body,
-        )))
+            wire.code
+                .as_deref()
+                .map(|code| format!(" server_code={}", crate::api_diag::safe_server_code(code)))
+                .unwrap_or_default(),
+        ));
+        let error = if response.status == 408 || (500..600).contains(&response.status) {
+            DomainError::MutationUnknown
+        } else {
+            wire::map_error(&wire)
+        };
+        Err(WriteFailure {
+            error,
+            status: Some(response.status),
+            server_code: wire.code,
+        })
     }
 
     /// One drive list page with its rows already split into accepted files and
@@ -479,6 +522,8 @@ struct ReadDiag {
     backoff_ms: u64,
     /// `None` while no response has arrived, so the line says `neterr`.
     status: Option<u16>,
+    /// LIB-R1-3: the failed answer's PikPak `error` code, when the body had one.
+    server_code: Option<String>,
 }
 
 impl ReadDiag {
@@ -490,6 +535,7 @@ impl ReadDiag {
             attempts: 0,
             backoff_ms: 0,
             status: None,
+            server_code: None,
         }
     }
 
@@ -505,7 +551,7 @@ impl ReadDiag {
 
 impl Drop for ReadDiag {
     fn drop(&mut self) {
-        crate::api_diag::record(format!(
+        let mut line = format!(
             "api method={} path={} status={} attempts={} backoff_ms={} elapsed_ms={}",
             self.method,
             self.path,
@@ -513,7 +559,14 @@ impl Drop for ReadDiag {
             self.attempts,
             self.backoff_ms,
             self.started.elapsed().as_millis(),
-        ));
+        );
+        if let Some(code) = &self.server_code {
+            line.push_str(&format!(
+                " server_code={}",
+                crate::api_diag::safe_server_code(code)
+            ));
+        }
+        crate::api_diag::record(line);
     }
 }
 

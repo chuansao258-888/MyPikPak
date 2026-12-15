@@ -22,6 +22,15 @@ fn ring() -> &'static Mutex<std::collections::VecDeque<String>> {
 }
 
 /// Records one redacted diagnostic line, keeping the newest `CAP` entries.
+/// LIB-R1-3: a PikPak `error` code is server text; only a short code-shaped
+/// token may reach the log (no newlines, no free text).
+pub(crate) fn safe_server_code(code: &str) -> String {
+    code.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        .take(64)
+        .collect()
+}
+
 pub fn record(line: String) {
     let Ok(mut q) = ring().lock() else {
         return;
@@ -58,6 +67,19 @@ mod diag2_tests {
                 Ok(ApiResponse {
                     status: self.0,
                     body: Value::Null,
+                })
+            })
+        }
+    }
+
+    /// Answers every attempt with the same status and JSON body.
+    struct FixedReply(u16, Value);
+    impl ApiTransport for FixedReply {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                Ok(ApiResponse {
+                    status: self.0,
+                    body: self.1.clone(),
                 })
             })
         }
@@ -163,5 +185,30 @@ mod diag2_tests {
             backoff < 1_000,
             "no-wait sleeper must not bill back-off: {line}"
         );
+    }
+
+    /// LIB-R1-3: a failed read records PikPak's own `error` code on the `[api]`
+    /// line, so a 4xx that collapsed into `invalid_input` still names its cause
+    /// (the `error_description` text never reaches the line).
+    #[tokio::test]
+    async fn failed_read_logs_server_code() {
+        let _serial = ring_lock().await;
+        let body = serde_json::json!({
+            "error": "quota_scope_invalid",
+            "error_description": "secret-description-text",
+        });
+        let client = Client::with_sleeper(FixedReply(400, body), NoWait);
+        let error = client
+            .read(request("GET", "/diag2/fail", vec![], None))
+            .await
+            .unwrap_err();
+        assert_eq!(error, mypikpak_domain::error::DomainError::InvalidInput);
+
+        let lines = lines_for("/diag2/fail");
+        assert_eq!(lines.len(), 1, "one line per read: {lines:?}");
+        let line = &lines[0];
+        assert!(line.contains("status=400"), "{line}");
+        assert!(line.contains("server_code=quota_scope_invalid"), "{line}");
+        assert!(!line.contains("secret-description-text"), "{line}");
     }
 }

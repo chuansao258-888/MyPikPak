@@ -236,22 +236,30 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                 }
             }
             let stage = diag::UploadStage::new("probe", index as u32 + 1);
-            match self.client.send_write(body.clone()).await {
+            match self.client.send_write_detailed(body.clone()).await {
                 Ok(response) => {
                     stage.done(&diag::status_tag(response.status), "ok");
                     self.clear_ambiguous_create(key);
                     return Ok(response.body);
                 }
-                Err(DomainError::MutationUnknown) => {
+                Err(failure) if failure.error == DomainError::MutationUnknown => {
                     if index + 1 < 1 + upload_session::CREATE_RESEND_MS.len() {
                         stage.retryable(&DomainError::MutationUnknown);
                     } else {
-                        stage.failed(&DomainError::MutationUnknown);
+                        stage.failed_with(
+                            &DomainError::MutationUnknown,
+                            failure.status,
+                            failure.server_code.as_deref(),
+                        );
                     }
                 }
-                Err(error) => {
-                    stage.failed(&error);
-                    return Err(ambiguous(error));
+                Err(failure) => {
+                    stage.failed_with(
+                        &failure.error,
+                        failure.status,
+                        failure.server_code.as_deref(),
+                    );
+                    return Err(ambiguous(failure.error));
                 }
             }
         }

@@ -661,7 +661,21 @@ impl From<WriteProgressEvent> for LibraryWriteProgressDto {
 #[cfg(test)]
 mod scrape_tests {
     use super::*;
-    use mypikpak_domain::library::{NfoMetadata, ScrapeDiff, ScrapeSourceKind};
+    use mypikpak_domain::library::{
+        NfoMetadata, ScrapeDiff, ScrapeSourceKind, WriteOpPayload, WriteProgressEvent,
+    };
+
+    fn candidate() -> ScrapeCandidate {
+        ScrapeCandidate {
+            candidate_id: "one".into(),
+            source: ScrapeSourceKind::Dmm,
+            cover: CoverSource::DmmOfficialHd,
+            metadata: NfoMetadata::default(),
+            diff: ScrapeDiff {
+                additions: NfoMetadata::default(),
+            },
+        }
+    }
 
     #[test]
     fn lib_b08_candidate_projection_excludes_asset_urls_and_existing_values() {
@@ -689,5 +703,44 @@ mod scrape_tests {
         assert_eq!(json["actors"], 0);
         assert!(!json.to_string().contains(url));
         assert!(!json.to_string().contains("existing"));
+    }
+
+    /// LIB-R1-3: the storage error code reaches the wire on both the op list and
+    /// the progress event, and the failing step (`upload`) is kept instead of
+    /// being collapsed into `failed`, so the UI can explain the cause.
+    #[test]
+    fn write_op_error_code_reaches_dto() {
+        let op = WriteOp {
+            op_id: "op".into(),
+            folder_id: "folder".into(),
+            step: WriteOpStep::Upload,
+            attempt: 1,
+            payload: WriteOpPayload {
+                root_id: "root".into(),
+                video_id: None,
+                candidate: candidate(),
+                overwrite_cover: false,
+                files: Vec::new(),
+                prepared: false,
+                nfo_only: false,
+            },
+            error_code: Some("invalid_input".into()),
+            updated_at: 0,
+        };
+        let json = serde_json::to_value(LibraryWriteOpDto::from(op)).unwrap();
+        assert_eq!(json["step"], "upload");
+        assert_eq!(json["error"], "invalid_input");
+
+        let event = WriteProgressEvent {
+            folder_id: "folder".into(),
+            session_id: "session".into(),
+            job_id: "job".into(),
+            op_id: "op".into(),
+            step: WriteOpStep::Upload,
+            error_code: Some("invalid_input".into()),
+        };
+        let json = serde_json::to_value(LibraryWriteProgressDto::from(event)).unwrap();
+        assert_eq!(json["step"], "upload");
+        assert_eq!(json["error"], "invalid_input");
     }
 }

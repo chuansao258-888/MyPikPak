@@ -4,6 +4,7 @@
 mod common;
 mod tcommon;
 
+use mypikpak_domain::error::DomainError;
 use mypikpak_provider_pikpak::api_diag;
 use tcommon::{entry_body, harness, probe, probe_resumable_body, target, upload_task_body};
 
@@ -76,4 +77,34 @@ async fn upl_i09_upload_diag_lines_are_redacted() {
 async fn ring_lock() -> tokio::sync::MutexGuard<'static, ()> {
     static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     LOCK.lock().await
+}
+
+#[tokio::test]
+async fn upload_probe_failure_logs_http_and_server_code() {
+    // LIB-R1-3: a non-2xx probe names the HTTP status and PikPak's own `error`
+    // code on the `[upload]` line, so `invalid_input` from a write says why.
+    let _serial = ring_lock().await;
+    let _ = api_diag::drain();
+    let api = common::Fake::make(vec![Ok(common::resp(
+        400,
+        serde_json::json!({
+            "error": "file_name_invalid",
+            "error_description": "the name secret-file-name is invalid",
+        }),
+    ))]);
+    let h = tcommon::harness_with_api(api, tcommon::ObjectFake::new());
+    let error = tcommon::plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::InvalidInput);
+
+    let lines = upload_lines();
+    let line = lines
+        .iter()
+        .find(|line| line.contains("stage=probe"))
+        .unwrap_or_else(|| panic!("no probe diag line: {lines:?}"));
+    assert!(line.contains("http=400"), "{line}");
+    assert!(line.contains("server_code=file_name_invalid"), "{line}");
+    // SEC-01: neither the file name nor the server description leaks.
+    assert!(!line.contains("a.bin"), "{line}");
+    assert!(!line.contains("secret-file-name"), "{line}");
+    assert!(!line.contains("description"), "{line}");
 }

@@ -22,7 +22,7 @@ export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?:
     {ops.map((op) => <div key={op.opId}>
       <span>
         {!folderId && <b>{titles.get(op.folderId) ?? op.folderId}</b>}
-        {reason(op.error)}
+        {reason(op.error, op.step)}
       </span>
       <Button size="sm" disabled={job.busy} onClick={() => void job.retryOp(op.opId)}>{text.retry}</Button>
       <Button size="sm" variant="ghost" disabled={job.busy} onClick={() => void job.discardOp(op.opId)}>{text.discard}</Button>

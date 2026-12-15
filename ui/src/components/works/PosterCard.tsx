@@ -27,9 +27,6 @@ export const PosterCard = memo(function PosterCard({ entry, summary, thumbnailUr
     : summary?.isWork
       ? `${summary.countsTruncated ? "200+" : summary.videoCount} 个视频`
       : looseVideo ? "视频" : entry.category === "image" ? "图片" : isFolder ? "文件夹" : "";
-  const meta = metaText || subtitleBadge
-    ? <div className="mp-work-poster-meta">{subtitleBadge}{metaText}</div>
-    : null;
   const open = () => looseVideo ? onPlay() : onOpen();
   return <article className="mp-work-poster-card" role="option" tabIndex={0} aria-selected={selected} data-work-id={entry.id}
     onClick={(event) => { if (event.target === event.currentTarget) onSelect(event.ctrlKey || event.metaKey, event.shiftKey); }}
@@ -53,9 +50,9 @@ export const PosterCard = memo(function PosterCard({ entry, summary, thumbnailUr
     </div>
     {selected && <span className="mp-work-selected-badge" aria-hidden="true"><Icon name="check" size={14} /></span>}
     <div className="mp-work-poster-copy">
-      {displayCode ? <div className="mp-work-poster-code">{displayCode}</div> : null}
+      <div className="mp-work-poster-code">{displayCode}</div>
       <button type="button" className="mp-work-poster-title mp-text-clamp-2" title={displayTitle ?? entry.name} onClick={(event) => onSelect(event.ctrlKey || event.metaKey, event.shiftKey)} onDoubleClick={open}>{displayTitle ?? entry.name}</button>
     </div>
-    {meta}
+    <div className="mp-work-poster-meta">{subtitleBadge}{metaText}</div>
   </article>;
 });
