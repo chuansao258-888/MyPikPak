@@ -61,10 +61,16 @@
   height: auto;
 }
 
+/* LUR2-13: the heading aligns with the first item's text (items are 0 10px)
+   and stays bold 600 at meta size, on every sort menu in the app. */
 .mp-sort-heading, .mp-upload-menu-heading {
   line-height: 22px;
   font-size: var(--font-size-meta);
   font-weight: 600;
+}
+
+.mp-sort-heading {
+  padding: 6px 10px 4px;
 }
 
 .mp-sort-popover .mp-folders-first {

@@ -112,11 +112,8 @@ body:has(.mp-scrape-dock) .mp-bubble-layer {
   display: none;
 }
 
-/* L08: the 写入未完成 banner in the work page keeps clear of the floating ball's
-   column (the ball rests 36 px from the right edge). */
-.mp-work-heading .mp-scrape-incomplete {
-  margin-right: 72px;
-}
+/* L08: the 写入未完成 card in the work page is capped at 560 px and lives in
+   the right column (LUR2-6), so it no longer needs the floating-ball gutter. */
 
 /* L20: on the thin-glass wallpaper (transparency 100) the work page carries text
    directly over the image. Links switch to the primary ink with an underline so

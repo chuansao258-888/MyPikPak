@@ -2,7 +2,10 @@ import type { DriveEntry } from "./drive";
 
 export type WorkCoverage = "complete" | "partial" | "none";
 export interface WorkCover { entryId: string; modifiedAt: string | null; source: "manual" | "auto" | "videoFrame" }
-export interface WorkResume { entryId: string; positionMs: number; durationMs: number | null }
+/** LUR2-16/17: `updatedAtMs` arrives from the summary DTO; until both ends
+ *  ship together the UI treats it as optional and sorts unknowns first-ish
+ *  with `?? 0`. */
+export interface WorkResume { entryId: string; positionMs: number; durationMs: number | null; updatedAtMs?: number }
 export interface WorkSummary {
   folderId: string; coverage: WorkCoverage; isWork: boolean; videoCount: number; imageCount: number;
   subtitleCount: number; countsTruncated: boolean; cover: WorkCover | null; firstVideoId: string | null; resume: WorkResume | null;

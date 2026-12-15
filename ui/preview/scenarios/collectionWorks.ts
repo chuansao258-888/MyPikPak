@@ -49,8 +49,12 @@ export function createSyntheticCollectionWorks(
   media?: { thumbnailUrl: (entryId: string) => string | undefined; history?: HistoryEntry[] },
 ): CollectionWorksPort {
   const manual = new Map<string, string>();
-  const workHistory = new Map(media?.history?.map(({ entryId, positionMs, durationMs, status }) =>
-    [entryId, { positionMs, durationMs, status }]));
+  const workHistory = new Map(media?.history?.map(({ entryId, positionMs, durationMs, status, updatedAt }) => {
+    // LUR2-17: the preview carries the same last-watched stamp the summary DTO
+    // will (LUR2-16), so the continue shelf can order itself.
+    const updatedAtMs = Date.parse(updatedAt);
+    return [entryId, { positionMs, durationMs, status, ...(Number.isFinite(updatedAtMs) ? { updatedAtMs } : {}) }];
+  }));
   const children = (account: string, id: string) => records.filter((row) => row.account === account && row.parent === id).map((row) => row.entry);
   const inspect = (account: string, folderId: string) => {
     const rows = children(account, folderId);
@@ -77,7 +81,7 @@ export function createSyntheticCollectionWorks(
       imageCount: images.length, subtitleCount: videos.reduce((count, video) => count + video.subtitleEntryIds.length, 0),
       countsTruncated: rows.filter((row) => row.kind === "file").length > 200, cover,
       firstVideoId: first?.entry.id ?? null,
-      resume: first?.history ? { entryId: first.entry.id, positionMs: first.history.positionMs, durationMs: first.history.durationMs } : null,
+      resume: first?.history ? { entryId: first.entry.id, positionMs: first.history.positionMs, durationMs: first.history.durationMs, updatedAtMs: (first.history as { updatedAtMs?: number }).updatedAtMs } : null,
     };
     return { rows, images, videos, summary };
   };

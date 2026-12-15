@@ -60,7 +60,12 @@ describe("LIB-1c entity surfaces", () => {
       items={[{ entityId: 501, kind: "tag", name: "剧情", count: 12, avatarEntryId: null, recentFolderIds: [] }]}
       onOpen={onOpen} onRename={vi.fn()} onDelete={vi.fn()}
     />);
-    fireEvent.click(screen.getByRole("option", { name: /剧情/ }));
+    // CONS-R14/R10: a single click selects the tag row; double-click opens it.
+    const row = screen.getByRole("option", { name: /剧情/ });
+    fireEvent.click(row);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(row).toHaveAttribute("aria-selected", "true");
+    fireEvent.doubleClick(row);
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ entityId: 501 }));
   });
 

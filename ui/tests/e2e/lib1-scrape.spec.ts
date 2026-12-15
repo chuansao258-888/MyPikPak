@@ -52,8 +52,9 @@ for (const width of [1440, 980]) {
     await panel.getByRole("button", { name: "取消" }).click();
     await expect(panel).toBeHidden();
 
-    const shelf = page.getByRole("region", { name: "最近加入" });
-    await shelf.locator(".mp-work-poster-title").first().dblclick();
+    // LUR2-12: 最近加入 is gone; work 40 (the seeded incomplete write) is the
+    // wall's first card in added order.
+    await page.locator('.mp-work-poster-wall .mp-work-poster-card[data-work-id="lib-work-40"] .mp-work-poster-title').dblclick();
     // H0-L33: 重新刮削 / 手动填番号 moved into the work page's ⋯ menu.
     await button("更多").click();
     await expect(page.getByRole("menuitem", { name: "重新刮削" })).toBeVisible();
@@ -61,7 +62,7 @@ for (const width of [1440, 980]) {
     await expect(page.getByText("写入未完成", { exact: true })).toBeVisible();
     await button("重试").click();
     await expect(page.getByText("写入未完成", { exact: true })).toBeHidden();
-    await button("返回作品列表").click();
+    await page.getByTestId("library-content-panel").getByRole("navigation", { name: "面包屑" }).getByRole("button").first().click();
     await page.getByRole("button", { name: /^未刮削/ }).click();
     const wall = page.locator(".mp-work-poster-wall");
     const unscripted = wall.locator(".mp-work-poster-card").first();
@@ -77,7 +78,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("menuitem", { name: "刮削", exact: true }).click();
     await expect(panel.getByText("匹配", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "取消" }).click();
-    await button("返回作品列表").click();
+    await page.getByTestId("library-content-panel").getByRole("navigation", { name: "面包屑" }).getByRole("button").first().click();
     const posters = wall.locator("button.mp-work-poster");
     await posters.first().click();
     await posters.nth(1).click({ modifiers: ["Control"] });

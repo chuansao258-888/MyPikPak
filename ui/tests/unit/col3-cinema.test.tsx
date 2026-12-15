@@ -228,8 +228,9 @@ describe("COL-3 cinema", () => {
   it("col_3c_stills_exclude_cover_and_set_cover", () => {
     const setCover = vi.fn();
     render(<WorkPage folder={folder} detail={{ ...detail, stills: [{ ...still, id: "cover", name: "封面.jpg" }, still] }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={setCover} onRemove={() => {}} onAlsoIn={() => {}} />);
-    expect(screen.queryByRole("button", { name: "打开剧照 封面.jpg" })).toBeNull();
-    fireEvent.contextMenu(screen.getByRole("button", { name: "打开剧照 剧照.jpg" }));
+    expect(screen.queryByRole("option", { name: "剧照 封面.jpg" })).toBeNull();
+    // CONS-R14: a still is a selectable option; the menu still sets the cover.
+    fireEvent.contextMenu(screen.getByRole("option", { name: "剧照 剧照.jpg" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "设为封面" }));
     expect(setCover).toHaveBeenCalledWith("still-1");
   });
@@ -237,7 +238,7 @@ describe("COL-3 cinema", () => {
   it("col_3a_reveal_still_navigates_files", () => {
     const reveal = vi.fn();
     render(<WorkPage folder={folder} detail={detail} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onRevealEntry={reveal} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
-    fireEvent.contextMenu(screen.getByRole("button", { name: "打开剧照 剧照.jpg" }));
+    fireEvent.contextMenu(screen.getByRole("option", { name: "剧照 剧照.jpg" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "打开所在文件夹" }));
     expect(reveal).toHaveBeenCalledWith(still);
   });

@@ -24,7 +24,9 @@ describe("h0 review lane H-B guards", () => {
     expect(toast).toMatch(/body:has\(\.mp-bubble-anchor\) \.mp-toast\s*\{[^}]*bottom:/);
     expect(toast).toMatch(/body:has\(\.mp-drive-menu\) \.mp-toast[^{]*\{[^}]*display: none/);
     expect(toast).toMatch(/body:has\(\.mp-scrape-dock\) \.mp-toast[^{]*\{[^}]*display: none/);
-    expect(overlays()).toMatch(/\.mp-work-heading \.mp-scrape-incomplete\s*\{[^}]*margin-right:/);
+    // LUR2-6: the 写入未完成 card is capped at 560 px inside the work page's
+    // right column, so the old 72 px floating-ball gutter is gone.
+    expect(read("features/library/library.css")).toMatch(/\.mp-scrape-incomplete\s*\{[^}]*max-width: 560px/);
   });
 
   it("h0_l15_import_verbs_are_unique_per_action", () => {

@@ -27,7 +27,7 @@ for (const width of [1440, 980]) {
     await expect(page.locator(".mp-lib-actor").first()).toContainText("部作品");
     await shot("actors");
 
-    await page.getByRole("option", { name: /桜井みお/ }).click();
+    await page.getByRole("option", { name: /桜井みお/ }).dblclick();
     await expect(page.locator(".mp-lib-entity-header h1")).toHaveText("桜井みお");
     await expect(page.locator(".mp-lib-entity-header")).toContainText("部作品");
     await shot("entity");
@@ -44,9 +44,11 @@ for (const width of [1440, 980]) {
 
     await segments.getByRole("button", { name: "标签", exact: true }).click();
     await expect(page.locator(".mp-lib-tag-list")).toBeVisible();
-    await page.getByRole("option", { name: /剧情/ }).click();
-    await expect(segments.getByRole("button", { name: "作品", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(picker.getByRole("button", { name: /标签：剧情/ })).toBeVisible();
+    // LUR2-8/CONS-R14: a tag item opens its entity page on double-click; the
+    // segment highlight follows the tag kind.
+    await page.getByRole("option", { name: /剧情/ }).dblclick();
+    await expect(page.locator(".mp-lib-entity-header h1")).toHaveText("剧情");
+    await expect(segments.getByRole("button", { name: "标签", exact: true })).toHaveAttribute("aria-pressed", "true");
 
     const card = page.locator('.mp-work-poster-card[data-work-id="lib-work-05"]');
     await card.evaluate((node) => node.scrollIntoView({ block: "center" }));

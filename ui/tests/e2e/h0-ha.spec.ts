@@ -36,7 +36,9 @@ for (const width of [1440, 980]) {
     // H0-L04: the filter row sits above the shelves and stays pinned while the wall scrolls.
     const facets = page.locator(".mp-library-facets");
     await expect(facets).toBeVisible();
-    const shelf = page.getByRole("region", { name: "最近加入" });
+    // LUR2-12: 最近加入 left the wall; 继续观看 is the only shelf, and the
+    // facet row still sits above it.
+    const shelf = page.getByRole("region", { name: "继续观看" });
     await expect(shelf).toBeVisible();
     const [facetBox, shelfBox] = await Promise.all([facets.boundingBox(), shelf.boundingBox()]);
     expect(facetBox!.y).toBeLessThan(shelfBox!.y);
@@ -78,7 +80,7 @@ for (const width of [1440, 980]) {
     expect(countBox.x - (nameBox.x + nameBox.width)).toBeLessThan(200);
 
     await segments.getByRole("button", { name: "演员", exact: true }).click();
-    await page.getByRole("option", { name: /桜井みお/ }).click();
+    await page.getByRole("option", { name: /桜井みお/ }).dblclick();
     await expect(page.locator(".mp-lib-entity-header h1")).toHaveText("桜井みお");
     await expect(page.locator(".mp-page-meta")).toHaveCount(0);
     const crumb = page.getByRole("navigation", { name: "面包屑" });

@@ -39,7 +39,7 @@ import { useWorkRoute } from "./hooks/useWorkRoute";
 import { LibraryImportStatus } from "./components/LibraryImportStatus";
 import { LibraryHeader } from "./components/LibraryHeader";
 import { FacetBar } from "./components/FacetBar";
-import { Shelf, continueShelfWorks, shelfIsPrefix } from "./components/Shelf";
+import { Shelf, shelfSections } from "./components/Shelf";
 import { LibraryRootsDialog } from "./components/LibraryRootsDialog";
 import { LibraryManageDialog } from "./components/LibraryManageDialog";
 import { LibraryWorkRoute } from "./components/LibraryWorkRoute";
@@ -85,8 +85,6 @@ const EMPTY_FILTER: LibraryFacetFilter = {
   state: null,
   subtitle: null,
 };
-
-const SHELF_LIMIT = 12;
 
 const SEGMENT_LABEL: Record<LibrarySegment, string> = {
   works: zhCN.library.segments.works,
@@ -394,12 +392,9 @@ function LibrarySession({
     }
     return details;
   }, [model.works, entries, summaries]);
-  const recentWorks = model.works.slice(0, SHELF_LIMIT);
-  // H0-L05: 继续观看 only lists resumed works, and disappears while it repeats
-  // the head of 最近加入.
-  const continueWorks = continueShelfWorks(model.works, summaries).slice(0, SHELF_LIMIT);
-  const showContinueShelf = continueWorks.length > 0
-    && !shelfIsPrefix(continueWorks.map((work) => work.folderId), recentWorks.map((work) => work.folderId));
+  // LUR2-12: the shelves are only 继续观看 now; the old 最近加入 row repeated
+  // the wall's own newest-first order and is gone.
+  const shelves = shelfSections(model.works, summaries);
   const workCounts: Record<string, number> = {};
   for (const work of model.works) {
     workCounts[work.rootId] = (workCounts[work.rootId] ?? 0) + 1;
@@ -491,6 +486,12 @@ function LibrarySession({
     }
   }, [prefs.segment, recentKey, summaries, actors.items, selectedWork]);
 
+  const openCardContext = (entry: DriveEntry, anchor: HTMLElement, x: number, y: number) => {
+    if (job.open) return;
+    if (!selectedIds.includes(entry.id)) setSelectedIds([entry.id]);
+    setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });
+  };
+
   const wall = <PosterWall
     entries={entries}
     summaries={summaries}
@@ -507,11 +508,8 @@ function LibrarySession({
       )
     }
     onClearSelection={() => setSelectedIds([])}
-    onContext={(entry, anchor, x, y) => {
-      if (job.open) return;
-      if (!selectedIds.includes(entry.id)) setSelectedIds([entry.id]);
-      setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });
-    }}
+    onContext={openCardContext}
+    onLoadMore={model.nextCursor ? () => void model.loadNext() : undefined}
   />;
 
   const facetBar = <FacetBar
@@ -528,24 +526,22 @@ function LibrarySession({
     onPickerSearch={onPickerSearch}
   />;
   const worksRoot = <>
-    {!hasActiveLibraryFilter(filter) && (
+    {!hasActiveLibraryFilter(filter) && shelves.length > 0 && (
       <div className="mp-library-shelves">
-        {showContinueShelf && <Shelf
-          title={zhCN.library.continueWatching}
-          works={continueWorks}
+        {shelves.map((section) => <Shelf
+          key={section.key}
+          title={section.title}
+          works={section.works}
           summaries={summaries}
           thumbnailUrls={thumbs.thumbnailUrls}
           cardDetails={cardDetails}
+          selectedIds={selected.map((work) => work.folderId)}
           onOpen={openWork}
-        />}
-        <Shelf
-          title={zhCN.library.recentlyAdded}
-          works={recentWorks}
-          summaries={summaries}
-          thumbnailUrls={thumbs.thumbnailUrls}
-          cardDetails={cardDetails}
-          onOpen={openWork}
-        />
+          onSelect={(id, modifiers) => setSelectedIds((ids) =>
+            applyPosterSelection(ids, id, modifiers, section.works.map((work) => work.folderId)),
+          )}
+          onContext={openCardContext}
+        />)}
       </div>
     )}
     <SelectionActionBar open={selected.length > 0 && !job.open} groups={actionGroups} />

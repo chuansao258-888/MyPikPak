@@ -12,7 +12,7 @@ import { ActorGrid } from "../../src/features/library/components/ActorGrid";
 import { EntityCardGrid } from "../../src/features/library/components/EntityCardGrid";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
-import { Shelf, continueShelfWorks, shelfIsPrefix } from "../../src/features/library/components/Shelf";
+import { Shelf, continueShelfWorks } from "../../src/features/library/components/Shelf";
 import { useScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
 import type { ScrapeJob } from "../../src/features/library/hooks/useScrapeJob";
 import { buildCardDetails } from "../../src/features/library/domain/cardDetails";
@@ -168,7 +168,7 @@ describe("H0 lane H-A fixes", () => {
     }
   });
 
-  it("h0_l04_filter_row_precedes_shelves_and_is_pinned", async () => {
+  it("h0_l04_filter_row_precedes_wall_and_is_pinned", async () => {
     const works = [work("w1"), work("w2")];
     const port = makePort({
       rootsList: vi.fn(async () => [{ rootId: "root", contentKind: "jav" as const, addedAtMs: 1 }]),
@@ -180,13 +180,14 @@ describe("H0 lane H-A fixes", () => {
       expect(node).toBeTruthy();
       return node!;
     });
-    const shelves = view.container.querySelector(".mp-library-shelves")!;
-    expect(shelves).toBeTruthy();
-    expect(Boolean(facets.compareDocumentPosition(shelves) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    // LUR2-12: 最近加入 is gone, so the pinned filter row now precedes the wall.
+    const wall = view.container.querySelector(".mp-work-poster-wall")!;
+    expect(wall).toBeTruthy();
+    expect(Boolean(facets.compareDocumentPosition(wall) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(view.container.querySelector(".mp-library-sticky")?.contains(facets)).toBe(true);
   });
 
-  it("h0_l05_continue_shelf_hides_prefix_and_shows_progress", () => {
+  it("h0_l05_continue_shelf_shows_progress", () => {
     const resume: WorkSummary = {
       folderId: "w1", coverage: "complete", isWork: true, videoCount: 1, imageCount: 0,
       subtitleCount: 0, countsTruncated: false, cover: null, firstVideoId: "video-1",
@@ -194,9 +195,8 @@ describe("H0 lane H-A fixes", () => {
     };
     const idle: WorkSummary = { ...resume, folderId: "w2", resume: null };
     expect(continueShelfWorks([work("w1"), work("w2")], { w1: resume, w2: idle }).map((item) => item.folderId)).toEqual(["w1"]);
-    expect(shelfIsPrefix(["w1", "w2"], ["w1", "w2", "w3"])).toBe(true);
-    expect(shelfIsPrefix(["w2"], ["w1", "w2"])).toBe(false);
-    expect(shelfIsPrefix([], ["w1"])).toBe(false);
+    // LUR2-12: the old 「继续观看 是 最近加入 前缀时隐藏」 rule is gone with the
+    // 最近加入 shelf itself; only resumed works remain in the list.
 
     const view = render(<Shelf title="继续观看" works={[work("w1")]} summaries={{ w1: resume }} onOpen={vi.fn()} />);
     expect(view.container.querySelector(".mp-work-progress")).toBeTruthy();
