@@ -133,7 +133,12 @@ pub async fn find(
     let search_url = format!("{BASE}/index.php?search={}", encode_code(code));
     let response = get(http, search_url).await?;
     if response.status != 200 {
-        return Err(DomainError::NetworkFailed);
+        // SCRX-CR-5: a non-transient 4xx means "no result here", not a failure.
+        return if super::no_result(response.status) {
+            Ok(None)
+        } else {
+            Err(DomainError::NetworkFailed)
+        };
     }
     let hits = parse_search(&String::from_utf8_lossy(&response.body));
     let Some(hit) = hits
@@ -144,7 +149,11 @@ pub async fn find(
     };
     let detail = get(http, hit.href).await?;
     if detail.status != 200 {
-        return Err(DomainError::NetworkFailed);
+        return if super::no_result(detail.status) {
+            Ok(None)
+        } else {
+            Err(DomainError::NetworkFailed)
+        };
     }
     let links = parse_detail(&String::from_utf8_lossy(&detail.body));
     let (url, lang) = match (links.zh_cn, links.zh_tw) {
@@ -154,7 +163,11 @@ pub async fn find(
     };
     let download = get(http, url).await?;
     if download.status != 200 {
-        return Err(DomainError::NetworkFailed);
+        return if super::no_result(download.status) {
+            Ok(None)
+        } else {
+            Err(DomainError::NetworkFailed)
+        };
     }
     if download.body.len() > MAX_BYTES {
         return Err(DomainError::DriveInvalidResponse);

@@ -19,10 +19,12 @@ pub struct SyncStats {
 pub type WorksPage = (Vec<LibraryWork>, Option<String>, Option<u64>);
 
 /// SCRX R4: the largest video in a work folder (direct child, or one folder
-/// deep), the file a subtitle is named after and queried by.
+/// deep), the file a subtitle is named after and queried by. SCRX-CR-8: the
+/// subtitle is written next to the video, i.e. into its `parent_id` folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MainVideo {
     pub entry_id: String,
+    pub parent_id: String,
     pub name: String,
     pub content_hash: Option<String>,
     pub size: Option<u64>,

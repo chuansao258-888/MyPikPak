@@ -1,6 +1,12 @@
 //! SCRX R2: the background subtitle worker against the real store. Web/server
 //! sources, cloud and staging are faked; the queue and SQL are real.
 
+#[allow(dead_code)]
+mod library_support;
+#[path = "../../core/tests/session_common/mod.rs"]
+#[allow(dead_code, unused_imports)]
+mod session_common;
+
 use mypikpak_core::library::ports::{
     CloudEntry, CloudWritePort, LibraryFuture, LibraryStore, StagingPort, SubtitleJobState,
 };
@@ -10,6 +16,7 @@ use mypikpak_core::library::subtitle::{
 use mypikpak_domain::{error::DomainError, library::UploadOutcome, transfers::SourceGrantId};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use rusqlite::{Connection, params};
+use std::path::Path;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering::SeqCst},
@@ -22,9 +29,31 @@ enum Behavior {
     Fail,
 }
 
+fn picked() -> PickedSubtitle {
+    PickedSubtitle {
+        source: "xunlei".into(),
+        lang: "zh-Hans".into(),
+        ext: "srt".into(),
+        bytes: "1\n00:00:01,000 --> 00:00:02,000\n示例\n"
+            .as_bytes()
+            .to_vec(),
+    }
+}
+
+/// The fake cloud's shared state: fixed entries, the folders uploads went to,
+/// and the last granted name.
+#[derive(Default)]
+struct CloudState {
+    entries: Vec<CloudEntry>,
+    enqueued: Vec<String>,
+    uploaded_name: Option<String>,
+}
+
 struct FakeSource {
     behavior: Behavior,
     calls: AtomicUsize,
+    /// SCRX-CR-7: a subtitle that lands after the worker's first listing.
+    land: Option<Arc<Mutex<CloudState>>>,
 }
 
 impl FakeSource {
@@ -32,24 +61,35 @@ impl FakeSource {
         Arc::new(Self {
             behavior,
             calls: AtomicUsize::new(0),
+            land: None,
+        })
+    }
+
+    fn landing(behavior: Behavior, state: Arc<Mutex<CloudState>>) -> Arc<Self> {
+        Arc::new(Self {
+            behavior,
+            calls: AtomicUsize::new(0),
+            land: Some(state),
         })
     }
 }
 
 impl SubtitleSourcePort for FakeSource {
-    fn find<'a>(&'a self, _query: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>> {
+    fn find<'a>(&'a self, query: SubtitleQuery<'a>) -> LibraryFuture<'a, Option<PickedSubtitle>> {
         self.calls.fetch_add(1, SeqCst);
+        if let Some(state) = &self.land {
+            let name = picked().file_name(query.video_name);
+            state.lock().unwrap().entries.push(CloudEntry {
+                id: "landed".into(),
+                name,
+                sha1: String::new(),
+                folder: false,
+            });
+        }
         let behavior = self.behavior;
         Box::pin(async move {
             match behavior {
-                Behavior::Found => Ok(Some(PickedSubtitle {
-                    source: "xunlei".into(),
-                    lang: "zh-Hans".into(),
-                    ext: "srt".into(),
-                    bytes: "1\n00:00:01,000 --> 00:00:02,000\n示例\n"
-                        .as_bytes()
-                        .to_vec(),
-                })),
+                Behavior::Found => Ok(Some(picked())),
                 Behavior::Empty => Ok(None),
                 Behavior::Fail => Err(DomainError::NetworkFailed),
             }
@@ -58,8 +98,7 @@ impl SubtitleSourcePort for FakeSource {
 }
 
 struct FakeCloud {
-    entries: Vec<CloudEntry>,
-    uploaded_name: Arc<Mutex<Option<String>>>,
+    state: Arc<Mutex<CloudState>>,
 }
 
 impl CloudWritePort for FakeCloud {
@@ -68,7 +107,8 @@ impl CloudWritePort for FakeCloud {
         _session: &'a str,
         _folder: &'a str,
     ) -> LibraryFuture<'a, Vec<CloudEntry>> {
-        Box::pin(async move { Ok(self.entries.clone()) })
+        let entries = self.state.lock().unwrap().entries.clone();
+        Box::pin(async move { Ok(entries) })
     }
     fn create_folder<'a>(
         &'a self,
@@ -89,10 +129,11 @@ impl CloudWritePort for FakeCloud {
     fn enqueue<'a>(
         &'a self,
         _session: &'a str,
-        _folder: &'a str,
+        folder: &'a str,
         _request: &'a str,
         _grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {
+        self.state.lock().unwrap().enqueued.push(folder.to_owned());
         Box::pin(async { Ok(()) })
     }
     fn upload_outcome<'a>(
@@ -101,9 +142,10 @@ impl CloudWritePort for FakeCloud {
         _request: &'a str,
     ) -> LibraryFuture<'a, UploadOutcome> {
         let name = self
-            .uploaded_name
+            .state
             .lock()
             .unwrap()
+            .uploaded_name
             .clone()
             .unwrap_or_default();
         Box::pin(async move {
@@ -127,7 +169,7 @@ impl CloudWritePort for FakeCloud {
 }
 
 struct FakeStaging {
-    uploaded_name: Arc<Mutex<Option<String>>>,
+    state: Arc<Mutex<CloudState>>,
 }
 
 impl StagingPort for FakeStaging {
@@ -141,7 +183,7 @@ impl StagingPort for FakeStaging {
         formal_name: &'a str,
         _temp_name: &'a str,
     ) -> LibraryFuture<'a, SourceGrantId> {
-        *self.uploaded_name.lock().unwrap() = Some(formal_name.to_owned());
+        self.state.lock().unwrap().uploaded_name = Some(formal_name.to_owned());
         Box::pin(async move { Ok(SourceGrantId("grant".into())) })
     }
 }
@@ -207,17 +249,24 @@ fn job_state(
     (job.state, job.source, job.lang, job.attempts)
 }
 
-fn empty_cloud() -> (FakeCloud, FakeStaging) {
-    let name = Arc::new(Mutex::new(None));
+fn cloud(entries: Vec<CloudEntry>) -> (FakeCloud, FakeStaging, Arc<Mutex<CloudState>>) {
+    let state = Arc::new(Mutex::new(CloudState {
+        entries,
+        ..Default::default()
+    }));
     (
         FakeCloud {
-            entries: vec![],
-            uploaded_name: name.clone(),
+            state: state.clone(),
         },
         FakeStaging {
-            uploaded_name: name,
+            state: state.clone(),
         },
+        state,
     )
+}
+
+fn empty_cloud() -> (FakeCloud, FakeStaging, Arc<Mutex<CloudState>>) {
+    cloud(vec![])
 }
 
 #[tokio::test(start_paused = true)]
@@ -225,7 +274,7 @@ async fn subtitle_worker_pending_to_done() {
     let harness = harness("w1");
     harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
     let source = FakeSource::new(Behavior::Found);
-    let (cloud, staging) = empty_cloud();
+    let (cloud, staging, _) = empty_cloud();
     worker(&harness.store, &source, cloud, staging)
         .drain()
         .await
@@ -242,7 +291,7 @@ async fn subtitle_worker_none_when_no_source() {
     let harness = harness("w1");
     harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
     let source = FakeSource::new(Behavior::Empty);
-    let (cloud, staging) = empty_cloud();
+    let (cloud, staging, _) = empty_cloud();
     worker(&harness.store, &source, cloud, staging)
         .drain()
         .await
@@ -257,7 +306,7 @@ async fn subtitle_worker_failed_retries_max_3() {
     let harness = harness("w1");
     harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
     let source = FakeSource::new(Behavior::Fail);
-    let (cloud, staging) = empty_cloud();
+    let (cloud, staging, _) = empty_cloud();
     worker(&harness.store, &source, cloud, staging)
         .drain()
         .await
@@ -277,7 +326,7 @@ async fn subtitle_worker_resets_running_on_start() {
         .execute("UPDATE library_subtitle_jobs SET state='running'", [])
         .unwrap();
     let source = FakeSource::new(Behavior::Empty);
-    let (cloud, staging) = empty_cloud();
+    let (cloud, staging, _) = empty_cloud();
     worker(&harness.store, &source, cloud, staging)
         .drain()
         .await
@@ -293,19 +342,12 @@ async fn subtitle_existing_file_short_circuits() {
     let harness = harness("w1");
     harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
     let source = FakeSource::new(Behavior::Found);
-    let name = Arc::new(Mutex::new(None));
-    let cloud = FakeCloud {
-        entries: vec![CloudEntry {
-            id: "existing".into(),
-            name: "already.srt".into(),
-            sha1: String::new(),
-            folder: false,
-        }],
-        uploaded_name: name.clone(),
-    };
-    let staging = FakeStaging {
-        uploaded_name: name,
-    };
+    let (cloud, staging, _) = cloud(vec![CloudEntry {
+        id: "existing".into(),
+        name: "already.srt".into(),
+        sha1: String::new(),
+        folder: false,
+    }]);
     worker(&harness.store, &source, cloud, staging)
         .drain()
         .await
@@ -316,9 +358,140 @@ async fn subtitle_existing_file_short_circuits() {
     assert_eq!(source.calls.load(SeqCst), 0);
 }
 
-// SCRX R1: `LibraryService::subtitle_enqueue` is exactly what `commit` calls
-// for the works whose metadata write landed when `with_subtitles` is set. This
-// test commits a real session + real store so the enqueue contract is pinned.
+// SCRX-CR-6: re-enqueueing a finished work must keep its recorded source/lang.
+#[tokio::test(start_paused = true)]
+async fn subtitle_reenqueue_keeps_recorded_source() {
+    let harness = harness("w1");
+    harness
+        .conn
+        .execute(
+            "INSERT INTO library_subtitle_jobs(account_scope,folder_id,state,source,lang,attempts,updated_at) \
+             VALUES('a','w1','done','xunlei','zh-Hans',0,1)",
+            [],
+        )
+        .unwrap();
+    harness.store.subtitle_enqueue("a", "w1", 2).unwrap();
+    let (state, source, _, _) = job_state(&harness.store, "w1");
+    assert_eq!(state, SubtitleJobState::Pending);
+    assert_eq!(source.as_deref(), Some("xunlei"));
+
+    // The worker sees the already-present file and keeps the real source.
+    let found = FakeSource::new(Behavior::Found);
+    let (cloud, staging, _) = cloud(vec![CloudEntry {
+        id: "existing".into(),
+        name: "already.srt".into(),
+        sha1: String::new(),
+        folder: false,
+    }]);
+    worker(&harness.store, &found, cloud, staging)
+        .drain()
+        .await
+        .unwrap();
+    let (state, source, lang, _) = job_state(&harness.store, "w1");
+    assert_eq!(state, SubtitleJobState::Done);
+    assert_eq!(source.as_deref(), Some("xunlei"));
+    assert_eq!(lang.as_deref(), Some("zh-Hans"));
+}
+
+// SCRX-CR-7: a subtitle that lands between the first listing and the upload
+// is detected by the pre-upload re-list, so no duplicate is uploaded.
+#[tokio::test(start_paused = true)]
+async fn subtitle_upload_relist_skips_landed_file() {
+    let harness = harness("w1");
+    harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    let (cloud, staging, state) = empty_cloud();
+    let source = FakeSource::landing(Behavior::Found, state.clone());
+    worker(&harness.store, &source, cloud, staging)
+        .drain()
+        .await
+        .unwrap();
+    let (job, source_name, _, _) = job_state(&harness.store, "w1");
+    assert_eq!(job, SubtitleJobState::Done);
+    assert_eq!(source_name.as_deref(), Some("xunlei"));
+    assert!(
+        state.lock().unwrap().enqueued.is_empty(),
+        "the landed file must not be uploaded again"
+    );
+}
+
+// SCRX-CR-8: a main video one folder deep takes its subtitle into that folder.
+#[tokio::test(start_paused = true)]
+async fn subtitle_targets_nested_main_video_folder() {
+    let harness = harness("w1");
+    harness
+        .conn
+        .execute(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) \
+             VALUES('a',1,'w1-sub','w1','sub','sub','folder','folder',NULL,NULL)",
+            [],
+        )
+        .unwrap();
+    harness
+        .conn
+        .execute(
+            "INSERT INTO search_index_entries(account_scope,generation,entry_id,parent_id,display_name,folded_name,entry_kind,category,size_bytes,content_hash) \
+             VALUES('a',1,'w1-nested','w1-sub','SSIS-001.mp4','ssis-001.mp4','file','video',2000000,'gcid-nested')",
+            [],
+        )
+        .unwrap();
+    harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    let source = FakeSource::new(Behavior::Found);
+    let (cloud, staging, state) = empty_cloud();
+    worker(&harness.store, &source, cloud, staging)
+        .drain()
+        .await
+        .unwrap();
+    let (job, _, _, _) = job_state(&harness.store, "w1");
+    assert_eq!(job, SubtitleJobState::Done);
+    assert_eq!(
+        state.lock().unwrap().enqueued,
+        vec!["w1-sub".to_string()],
+        "the upload must target the main video's own folder"
+    );
+}
+
+// SCRX-CR-2: the commit -> enqueue contract, over a real LibraryService and a
+// loose video that Organize moves under the code folder.
+#[tokio::test]
+async fn library_commit_with_subtitles_enqueues_organized_folders() {
+    let with = library_support::Harness::new().await;
+    with.loose();
+    let (job, _) = with.preview().await;
+    with.commit_with_subtitles(&job, false, true).await.unwrap();
+    assert_eq!(
+        subtitle_rows(&with.path()),
+        vec![("ABC-123".to_string(), "pending".to_string())],
+        "the job follows the organized folder, not the original root"
+    );
+
+    let without = library_support::Harness::new().await;
+    without.loose();
+    let (job, _) = without.preview().await;
+    without
+        .commit_with_subtitles(&job, false, false)
+        .await
+        .unwrap();
+    assert!(
+        subtitle_rows(&without.path()).is_empty(),
+        "with_subtitles=false must not enqueue"
+    );
+}
+
+fn subtitle_rows(path: &Path) -> Vec<(String, String)> {
+    let conn = Connection::open(path).unwrap();
+    let mut statement = conn
+        .prepare("SELECT folder_id,state FROM library_subtitle_jobs ORDER BY folder_id")
+        .unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+}
+
+// SCRX R1: the service entry point `commit` calls for landed works. The real
+// commit path itself is covered by
+// `library_commit_with_subtitles_enqueues_organized_folders`.
 mod commit_enqueue_support {
     use mypikpak_core::{
         capability::{AdapterKind, CapabilityService},

@@ -4,7 +4,8 @@ use mypikpak_domain::error::DomainError;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
 /// SCRX R4: the largest video in the work folder, or one folder deep.
-const MAIN_VIDEO_SQL: &str = "SELECT e.entry_id,e.display_name,e.content_hash,e.size_bytes \
+/// SCRX-CR-8: `parent_id` is the folder the subtitle lands in.
+const MAIN_VIDEO_SQL: &str = "SELECT e.entry_id,e.display_name,e.content_hash,e.size_bytes,e.parent_id \
 FROM search_index_generations g \
 JOIN search_index_entries e ON e.account_scope=g.account_scope AND e.generation=g.generation \
 WHERE g.account_scope=?1 AND g.state='active' AND e.entry_kind='file' AND e.category='video' \
@@ -14,7 +15,7 @@ ORDER BY COALESCE(e.size_bytes,0) DESC,e.entry_id LIMIT 1";
 
 const ENQUEUE_SQL: &str = "INSERT INTO library_subtitle_jobs(account_scope,folder_id,state,source,lang,attempts,error_code,updated_at) \
 VALUES(?1,?2,'pending',NULL,NULL,0,NULL,?3) \
-ON CONFLICT(account_scope,folder_id) DO UPDATE SET state='pending',source=NULL,lang=NULL,attempts=0,error_code=NULL,updated_at=excluded.updated_at";
+ON CONFLICT(account_scope,folder_id) DO UPDATE SET state='pending',attempts=0,error_code=NULL,updated_at=excluded.updated_at";
 
 const RESET_SQL: &str =
     "UPDATE library_subtitle_jobs SET state='pending' WHERE account_scope=?1 AND state='running'";
@@ -23,7 +24,8 @@ const NEXT_SQL: &str = "SELECT folder_id FROM library_subtitle_jobs WHERE accoun
 const CLAIM_SQL: &str =
     "UPDATE library_subtitle_jobs SET state='running' WHERE account_scope=?1 AND folder_id=?2";
 const ROW_SQL: &str = "SELECT folder_id,state,source,lang,attempts,error_code FROM library_subtitle_jobs WHERE account_scope=?1 AND folder_id=?2";
-const SET_SQL: &str = "UPDATE library_subtitle_jobs SET state=?3,source=?4,lang=?5,attempts=?6,error_code=?7,updated_at=?8 WHERE account_scope=?1 AND folder_id=?2";
+// SCRX-CR-6: a NULL source/lang keeps the recorded value instead of wiping it.
+const SET_SQL: &str = "UPDATE library_subtitle_jobs SET state=?3,source=COALESCE(?4,source),lang=COALESCE(?5,lang),attempts=?6,error_code=?7,updated_at=?8 WHERE account_scope=?1 AND folder_id=?2";
 
 fn read_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubtitleJob> {
     let state: String = row.get(1)?;
@@ -52,6 +54,7 @@ pub(super) fn main_video(
                 size: row
                     .get::<_, Option<i64>>(3)?
                     .and_then(|n| u64::try_from(n).ok()),
+                parent_id: row.get(4)?,
             })
         })
         .optional()

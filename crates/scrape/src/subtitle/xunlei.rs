@@ -119,7 +119,12 @@ pub async fn find(
     );
     let response = get(http, url).await?;
     if response.status != 200 {
-        return Err(DomainError::NetworkFailed);
+        // SCRX-CR-5: a non-transient 4xx means "no result here", not a failure.
+        return if super::no_result(response.status) {
+            Ok(None)
+        } else {
+            Err(DomainError::NetworkFailed)
+        };
     }
     let items = parse(&String::from_utf8_lossy(&response.body));
     let candidates = items
@@ -137,7 +142,11 @@ pub async fn find(
     let item = &items[index];
     let download = get(http, https(&item.url)).await?;
     if download.status != 200 {
-        return Err(DomainError::NetworkFailed);
+        return if super::no_result(download.status) {
+            Ok(None)
+        } else {
+            Err(DomainError::NetworkFailed)
+        };
     }
     if download.body.len() > MAX_BYTES {
         return Err(DomainError::DriveInvalidResponse);

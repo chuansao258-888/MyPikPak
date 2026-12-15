@@ -74,36 +74,10 @@ impl SubtitleWorker {
         let Some(job) = self.store.subtitle_next_pending(&self.account)? else {
             return Ok(false);
         };
-        let entries = match self.cloud.list(&self.session, &job.folder_id).await {
-            Ok(entries) => entries,
-            Err(error) => {
-                self.fail(&job, error).await?;
-                return Ok(true);
-            }
-        };
-        // SCRX-S1: a folder that already holds a subtitle file is done.
-        if has_subtitle(&entries).is_some() {
-            self.set(
-                &job.folder_id,
-                SubtitleJobState::Done,
-                Some("existing"),
-                None,
-                job.attempts,
-                None,
-            )?;
-            return Ok(true);
-        }
         let metadata = match self.store.work_metadata(&self.account, &job.folder_id) {
             Ok(metadata) => metadata,
             Err(DomainError::DriveNotFound) => {
-                self.set(
-                    &job.folder_id,
-                    SubtitleJobState::None,
-                    None,
-                    None,
-                    job.attempts,
-                    None,
-                )?;
+                self.none(&job)?;
                 return Ok(true);
             }
             Err(error) => {
@@ -114,27 +88,28 @@ impl SubtitleWorker {
         let code = metadata.code.trim().to_owned();
         // SCRX R15: a work without a code cannot be searched; nothing to do.
         if code.is_empty() {
-            self.set(
-                &job.folder_id,
-                SubtitleJobState::None,
-                None,
-                None,
-                job.attempts,
-                None,
-            )?;
+            self.none(&job)?;
             return Ok(true);
         }
         let Some(main) = self.store.main_video(&self.account, &job.folder_id)? else {
-            self.set(
-                &job.folder_id,
-                SubtitleJobState::None,
-                None,
-                None,
-                job.attempts,
-                None,
-            )?;
+            self.none(&job)?;
             return Ok(true);
         };
+        // SCRX-CR-8: the subtitle sits next to the main video, which may be one
+        // folder deep; that parent folder is both target and detection folder.
+        let target = main.parent_id.as_str();
+        let entries = match self.cloud.list(&self.session, target).await {
+            Ok(entries) => entries,
+            Err(error) => {
+                self.fail(&job, error).await?;
+                return Ok(true);
+            }
+        };
+        // SCRX-S1: a folder that already holds a subtitle file is done.
+        if has_subtitle(&entries).is_some() {
+            self.finish_existing(&job)?;
+            return Ok(true);
+        }
         let duration_ms = metadata
             .runtime_min
             .map(|minutes| u64::from(minutes) * 60_000);
@@ -146,16 +121,9 @@ impl SubtitleWorker {
             duration_ms,
         };
         match self.sources.find(query).await {
-            Ok(Some(pick)) => self.save_pick(&job, &entries, &main.name, pick).await,
+            Ok(Some(pick)) => self.save_pick(&job, target, &main.name, pick).await,
             Ok(None) => {
-                self.set(
-                    &job.folder_id,
-                    SubtitleJobState::None,
-                    None,
-                    None,
-                    job.attempts,
-                    None,
-                )?;
+                self.none(&job)?;
                 Ok(true)
             }
             Err(error) => {
@@ -168,24 +136,26 @@ impl SubtitleWorker {
     async fn save_pick(
         &self,
         job: &SubtitleJob,
-        entries: &[CloudEntry],
+        target: &str,
         video_name: &str,
         pick: PickedSubtitle,
     ) -> Result<bool, DomainError> {
         let name = pick.file_name(video_name);
+        // SCRX-CR-7: re-list right before the upload — a previous attempt may
+        // have settled after this cycle's first listing.
+        let entries = match self.cloud.list(&self.session, target).await {
+            Ok(entries) => entries,
+            Err(error) => {
+                self.fail(job, error).await?;
+                return Ok(true);
+            }
+        };
         // SCRX R3: the final name is the upload name; an existing copy is done.
         if entries
             .iter()
             .any(|entry| !entry.folder && entry.name.eq_ignore_ascii_case(&name))
         {
-            self.set(
-                &job.folder_id,
-                SubtitleJobState::Done,
-                Some(&pick.source),
-                Some(&pick.lang),
-                job.attempts,
-                None,
-            )?;
+            self.done(job, Some(&pick.source), Some(&pick.lang))?;
             return Ok(true);
         }
         let upload = upload_one(
@@ -193,27 +163,54 @@ impl SubtitleWorker {
             self.cloud.as_ref(),
             &self.account,
             &self.session,
-            &job.folder_id,
+            target,
             &name,
             pick.bytes,
         )
         .await;
         match upload {
             Ok(_) => {
-                self.set(
-                    &job.folder_id,
-                    SubtitleJobState::Done,
-                    Some(&pick.source),
-                    Some(&pick.lang),
-                    job.attempts,
-                    None,
-                )?;
+                self.done(job, Some(&pick.source), Some(&pick.lang))?;
             }
             Err(error) => {
                 self.fail(job, error).await?;
             }
         }
         Ok(true)
+    }
+
+    /// SCRX-S1 / SCRX-CR-6: an existing subtitle finishes the job; keep the
+    /// recorded source/lang and only fall back to `existing`.
+    fn finish_existing(&self, job: &SubtitleJob) -> Result<(), DomainError> {
+        let source = job.source.as_deref().unwrap_or("existing");
+        self.done(job, Some(source), job.lang.as_deref())
+    }
+
+    fn done(
+        &self,
+        job: &SubtitleJob,
+        source: Option<&str>,
+        lang: Option<&str>,
+    ) -> Result<(), DomainError> {
+        self.set(
+            &job.folder_id,
+            SubtitleJobState::Done,
+            source,
+            lang,
+            job.attempts,
+            None,
+        )
+    }
+
+    fn none(&self, job: &SubtitleJob) -> Result<(), DomainError> {
+        self.set(
+            &job.folder_id,
+            SubtitleJobState::None,
+            None,
+            None,
+            job.attempts,
+            None,
+        )
     }
 
     async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError> {

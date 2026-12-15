@@ -20,7 +20,8 @@ pub fn normalize_code(code: &str) -> String {
 
 /// The normalized name must contain the normalized code and the code must not
 /// be a prefix of a longer code (`SSIS0011` is a different title than
-/// `SSIS001`). A short alphabetic suffix such as `CHS`/`T` is allowed.
+/// `SSIS001`). A short alphabetic suffix such as `CHS`/`T` is allowed on the
+/// right; the left must be a boundary (`MSSIS001` is a different title).
 pub fn name_contains_code(name: &str, code: &str) -> bool {
     let name = normalize_code(name);
     let code = normalize_code(code);
@@ -38,7 +39,7 @@ pub fn name_contains_code(name: &str, code: &str) -> bool {
         let prev_ok = name[..start]
             .chars()
             .next_back()
-            .is_none_or(|c| !c.is_ascii_digit());
+            .is_none_or(|c| !c.is_ascii_alphanumeric());
         if next_ok && prev_ok {
             return true;
         }
@@ -115,20 +116,28 @@ pub fn slug_matches(slug: &str, code: &str) -> bool {
 }
 
 /// SCRX-S3 ①: a server subtitle carries no language; decide from the content.
-/// Simplified Chinese tag is the safe default once the body is clearly CJK.
+/// Any kana means Japanese (SCRX-CR-3); Han-only text defaults to Simplified
+/// Chinese once the body is clearly CJK.
 pub fn detect_language(bytes: &[u8]) -> &'static str {
     let text = String::from_utf8_lossy(bytes);
     let mut total = 0_u32;
     let mut cjk = 0_u32;
+    let mut kana = 0_u32;
     for ch in text.chars().filter(|c| !c.is_whitespace()) {
         total += 1;
-        if matches!(ch as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0x3040..=0x30FF | 0xF900..=0xFAFF)
-        {
-            cjk += 1;
+        match ch as u32 {
+            0x3040..=0x30FF => {
+                cjk += 1;
+                kana += 1;
+            }
+            0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF => cjk += 1,
+            _ => {}
         }
     }
     if total == 0 || cjk.saturating_mul(100) < total.saturating_mul(20) {
         "und"
+    } else if kana > 0 {
+        "ja"
     } else {
         "zh-Hans"
     }
@@ -150,6 +159,38 @@ mod tests {
             lang,
             score,
         }
+    }
+
+    #[test]
+    fn subtitle_pick_rejects_left_adjacent_letter() {
+        // SCRX-CR-4: the code must start on a non-alphanumeric boundary, so a
+        // letter runs straight into it once separators are dropped.
+        assert!(!name_contains_code("MSSIS-001.srt", "SSIS-001"));
+        assert!(!name_contains_code("x.ABCSSIS-001.srt", "SSIS-001"));
+        assert!(!name_contains_code("MSSIS001", "SSIS-001"));
+        // The code at the start of the name is a boundary.
+        assert!(name_contains_code("SSIS-001.srt", "SSIS-001"));
+    }
+
+    #[test]
+    fn detect_language_kana_is_ja() {
+        // SCRX-CR-3: any kana outweighs the Han default.
+        assert_eq!(
+            detect_language(
+                "1\n00:00:01,000 --> 00:00:03,000\nこんにちはこれはテストですとても良い天気ですね\n"
+                    .as_bytes()
+            ),
+            "ja"
+        );
+        assert_eq!(
+            detect_language("1\n00:00:01,000 --> 00:00:02,000\nこれはテストです\n".as_bytes()),
+            "ja"
+        );
+        // Han-only text stays Simplified Chinese.
+        assert_eq!(
+            detect_language("1\n00:00:01,000 --> 00:00:02,000\n示例字幕第一行\n".as_bytes()),
+            "zh-Hans"
+        );
     }
 
     #[test]
