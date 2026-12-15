@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import type { LibraryEntity } from "../../../domain/library";
 import { useVirtualRows } from "../../../components/useVirtualRows";
+import { useRowPitch } from "../../../components/useRowPitch";
 import { zhCN } from "../../../locales/zh-CN";
 
 const ENTITY_CARD_ROW_HEIGHT = 250;
@@ -16,7 +17,7 @@ interface Props {
 export function EntityCardGrid({ items, coverFor, onOpen }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [rowHeight, setRowHeight] = useState(ENTITY_CARD_ROW_HEIGHT);
+  const rowHeight = useRowPitch({ listRef, cardSelector: ".mp-lib-entity-card", initial: ENTITY_CARD_ROW_HEIGHT });
   const { startIndex, endIndex, spacerStyle } = useVirtualRows({
     itemCount: items.length,
     viewMode: "grid",
@@ -26,21 +27,6 @@ export function EntityCardGrid({ items, coverFor, onOpen }: Props) {
     scrollSelector: ".mp-library-panel",
     overscanViewport: true,
   });
-  useLayoutEffect(() => {
-    const card = listRef.current?.querySelector<HTMLElement>(".mp-lib-entity-card");
-    if (!card) return;
-    const measure = () => {
-      const height = card.getBoundingClientRect().height;
-      if (height > 0) setRowHeight(height);
-    };
-    if (typeof ResizeObserver === "undefined") {
-      measure();
-      return;
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [items.length, startIndex]);
   return <div className="mp-lib-entity-scroll" ref={containerRef}>
     <div className="mp-lib-entity-grid" role="listbox" aria-label={zhCN.library.entities.entityGrid} ref={listRef} style={spacerStyle}>
       {items.slice(startIndex, endIndex + 1).map((entity) => <button key={entity.entityId} type="button" role="option" className="mp-lib-entity-card"

@@ -1,14 +1,17 @@
 import { useId } from "react";
 import { Checkbox, Icon, Select } from "../../../components";
-import type { ScrapeCandidate } from "../../../domain/library";
+import type { LibraryWriteOp, ScrapeCandidate } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PreviewRow, ScrapeJob } from "../hooks/useScrapeJob";
 
 const text = zhCN.library.scrape;
-export function reason(code: string | null) {
+/** LIB-R1-3: a write failure keeps its failing step, so an `invalid_input`
+ *  from the cloud upload no longer shows the 番号 hint meant for the scrape
+ *  step. Missing code stays 写入中断. */
+export function reason(code: string | null, step?: LibraryWriteOp["step"]) {
   if (!code) return text.interrupted;
   switch (code) {
-    case "invalid_input": return text.invalid_input;
+    case "invalid_input": return step === "upload" ? text.upload_rejected : text.invalid_input;
     case "quota_exceeded":
     case "drive_quota_exceeded": return text.quota_exceeded;
     case "network_failed": return text.network_failed;

@@ -45,8 +45,33 @@ impl UploadStage {
         self.done(&error_tag(error), "retry");
     }
 
-    pub(crate) fn failed(self, error: &DomainError) {
-        self.done(&error_tag(error), "fail");
+    /// LIB-R1-3: a failed API write names the HTTP status and PikPak's own
+    /// `error` code (both already redacted by `ops/client.rs`) so a 4xx that
+    /// maps to `invalid_input` still shows the server's reason. Never a name,
+    /// id, path or the `error_description` text.
+    pub(crate) fn failed_with(
+        self,
+        error: &DomainError,
+        status: Option<u16>,
+        server_code: Option<&str>,
+    ) {
+        let mut line = format!(
+            "[upload] stage={} status={} attempt={} elapsed_ms={} outcome=fail",
+            self.stage,
+            error_tag(error),
+            self.attempt,
+            self.started.elapsed().as_millis(),
+        );
+        if let Some(status) = status {
+            line.push_str(&format!(" http={status}"));
+        }
+        if let Some(code) = server_code {
+            line.push_str(&format!(
+                " server_code={}",
+                crate::api_diag::safe_server_code(code)
+            ));
+        }
+        api_diag::record(line);
     }
 }
 

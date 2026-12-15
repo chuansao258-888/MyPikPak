@@ -81,8 +81,11 @@
 .mp-cinema-fan > span:nth-child(2) { left: 34px; z-index: 2; }
 .mp-cinema-fan > span:nth-child(3) { left: 68px; transform: rotate(8deg); transform-origin: bottom center; }
 
-.mp-work-poster-scroll { flex: none; }
-.mp-work-poster-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 22px; row-gap: 24px; align-items: stretch; padding: 5px; }
+.mp-work-poster-scroll { flex: none; padding: 5px; }
+/* LIB-R1-1: the grid carries NO padding of its own — the virtualiser's spacer
+   padding must be the only thing setting the wall height, or a full-render frame
+   (spacer undefined) flips against the base padding and the thumb jumps 10 px. */
+.mp-work-poster-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 22px; row-gap: 24px; align-items: stretch; }
 .mp-work-poster-card { position: relative; min-width: 0; }
 .mp-work-poster-frame { position: relative; }
 .mp-work-poster {
@@ -126,11 +129,13 @@
 .mp-work-poster-frame:hover .mp-work-play, .mp-work-poster-frame:focus-within .mp-work-play { opacity: 1; }
 .mp-work-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; background: rgba(0, 0, 0, .35); }
 .mp-work-progress::after { content: ""; display: block; width: var(--work-progress); height: 100%; background: var(--color-accent); }
-.mp-work-poster-title { display: -webkit-box; width: 100%; margin-top: 9px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: 14px; font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
+.mp-work-poster-title { display: -webkit-box; width: 100%; height: 2.7em; margin-top: 9px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: 14px; font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
 .mp-work-poster-copy { min-width: 0; margin-top: 8px; }
 .mp-work-poster-copy .mp-work-poster-title { margin-top: 0; }
-.mp-work-poster-code { overflow: hidden; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.mp-work-poster-meta { margin-top: 2px; min-height: 1.4em; color: var(--color-ink-secondary); font-size: 12px; }
+.mp-work-poster-code { overflow: hidden; min-height: 1.2em; line-height: 1.2; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+/* LIB-R1-1: every card reserves the same code line, two title lines and one meta
+   line (badge/empty included) so the wall has one stride regardless of content. */
+.mp-work-poster-meta { display: flex; align-items: center; height: 20px; margin-top: 2px; overflow: hidden; color: var(--color-ink-secondary); font-size: 12px; }
 
 .mp-work-page {
   --color-ink-secondary: var(--color-ink-primary);
@@ -159,6 +164,10 @@
 .mp-work-glow > span { position: absolute; inset: -80px; background: var(--work-glow) center / cover; filter: var(--work-glow-filter); }
 .mp-work-main { min-width: 0; max-width: 860px; }
 .mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--surface-border-color); }
+/* LIB-R1-2: an image cover is a button that opens the viewer; reset the control
+   chrome and reuse the press-scale token so it reads like the stills. */
+.mp-work-cover--button { padding: 0; border: 0; color: inherit; font: inherit; cursor: pointer; transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-work-cover--button:active { transform: scale(var(--motion-press-scale)); }
 /* COL-3g-3: the sharp cover (original bytes / SIZE_LARGE) cross-fades over the grid thumbnail once decoded. */
 .mp-work-cover .mp-work-cover-sharp { opacity: 0; transition: opacity var(--motion-duration-cover-crossfade) var(--motion-ease-standard); pointer-events: none; z-index: 1; }
 .mp-work-cover .mp-work-cover-sharp.is-ready { opacity: 1; }

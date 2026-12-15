@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { DriveEntry, WorkSummary } from "./types";
 import { useVirtualRows } from "../useVirtualRows";
+import { useRowPitch } from "../useRowPitch";
 import { useBlankClickClear } from "../useBlankClickClear";
 import { PosterCard } from "./PosterCard";
 
@@ -24,7 +25,7 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, car
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
   const listRef = useRef<HTMLDivElement>(null);
-  const [rowHeight, setRowHeight] = useState(240);
+  const rowHeight = useRowPitch({ listRef, cardSelector: ".mp-work-poster-card", initial: 240 });
   const { startIndex, endIndex, visibleStartIndex, visibleEndIndex, spacerStyle } = useVirtualRows({
     itemCount: entries.length, viewMode: "grid", containerRef, listBodyRef: listRef,
     rowHeight, scrollSelector, overscanViewport: true,
@@ -38,23 +39,6 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, car
     if (endIndex >= startIndex) onVisibleRef.current(startIndex, endIndex, visibleStartIndex, visibleEndIndex);
     // New data must republish even when the virtual window indices are unchanged.
   }, [startIndex, endIndex, visibleStartIndex, visibleEndIndex, entries, summaries]);
-  useLayoutEffect(() => {
-    const card = listRef.current?.querySelector<HTMLElement>(".mp-work-poster-card");
-    if (!card) return;
-    const measure = () => {
-      const height = card.getBoundingClientRect().height;
-      if (height > 0) setRowHeight(height);
-    };
-    if (typeof ResizeObserver === "undefined") {
-      measure();
-      return;
-    }
-    // H0-L29: the observer's first callback does the measuring; a scrolled row
-    // never pays for a synchronous getBoundingClientRect.
-    const observer = new ResizeObserver(measure);
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [entries, startIndex]);
 
   return <div className="mp-work-poster-scroll" ref={containerRef}>
     <div className="mp-work-poster-wall" role="listbox" aria-label="文件与文件夹列表" ref={listRef} style={spacerStyle} onKeyDown={handleClearKey}>

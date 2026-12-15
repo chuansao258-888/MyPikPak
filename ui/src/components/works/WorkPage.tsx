@@ -7,6 +7,7 @@ import { FileList } from "../FileList";
 import { formatWorkTime, WorkReels } from "./WorkReels";
 import { WorkStills } from "./WorkStills";
 import { useWorkThumbnails } from "./useWorkThumbnails";
+import { resolveCoverEntry } from "./coverEntry";
 import { CoverImage } from "./CoverImage";
 import { driveEntryToListItem } from "./driveEntryToListItem";
 
@@ -44,6 +45,10 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
   const [readyCoverUrl, setReadyCoverUrl] = useState<string | null>(null);
   const cover = detail?.cover && thumbnails.get(detail.cover.entryId);
+  const coverEntry = resolveCoverEntry(detail);
+  // LIB-R1-2: an image cover opens the same viewer as a still; a video-frame or
+  // absent cover stays a plain surface. Only the image case is clickable.
+  const coverOpensViewer = coverEntry?.category === "image";
   const stills = detail?.stills.filter((entry) => entry.id !== detail.cover?.entryId) ?? [];
   const resume = summary?.resume;
   const fallbackResume = !summary
@@ -66,7 +71,9 @@ export function WorkPage({ extraActions, moreActions, metadataSection, folder, d
   };
 
   return <div className="mp-work-page" ref={pageRef}>
-    <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} src={coverUrl} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>
+    {coverOpensViewer && coverEntry
+      ? <button type="button" className="mp-work-cover mp-work-cover--button" data-work-thumbnail={detail?.cover?.entryId} aria-label="查看封面" onClick={() => onOpenStill(coverEntry)}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} src={coverUrl} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</button>
+      : <div className="mp-work-cover" data-work-thumbnail={detail?.cover?.entryId}>{cover ? <CoverImage src={cover} placeholder={<Icon name="video" size={44} />} /> : <Icon name="video" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? " is-ready" : ""}`} src={coverUrl} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</div>}
     <div className="mp-work-main">
     <header className="mp-work-hero">
       <div className="mp-work-heading">
