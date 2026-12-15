@@ -10,9 +10,20 @@
   overflow: auto;
 }
 
-/* L16: the drawer starts under the page header. ScrapePanel measures the header
-   bottom into --mp-scrape-top and drives the fixed scrim geometry below; the
-   panel height gives that offset back so it still ends inside the content area. */
+/* N2: 导入影库文件夹… is longer than Files' 新建文件夹, so the toolbar action
+   grows to its content instead of the fixed 136 px that clipped the plus. */
+.mp-toolbar .mp-toolbar-action.mp-library-import-action {
+  width: auto;
+}
+
+.mp-toolbar .mp-library-import-action svg {
+  flex: none;
+}
+
+/* L16/N4: the drawer starts under the whole pinned block (title + filter row).
+   ScrapePanel measures the sticky block bottom into --mp-scrape-top and drives
+   the scrim geometry below; the panel height gives that offset back so it still
+   ends inside the content area. */
 .mp-library-page .mp-scrape-dock {
   top: var(--mp-scrape-top, 0px);
 }
@@ -21,12 +32,16 @@
   max-height: var(--mp-scrape-max, calc(100dvh - var(--topbar-height) - var(--content-top) - 128px));
 }
 
+/* N4: the scrim is absolute inside the sticky dock, measured in the dock's own
+   coordinates. A fixed scrim is anchored by the glass content panel (its
+   backdrop-filter makes it the containing block), which shifted the dimming one
+   panel-width right and left the first card column bright. */
 .mp-scrape-scrim {
-  position: fixed;
-  top: var(--mp-scrape-scrim-top, 0px);
+  position: absolute;
+  top: 0;
   left: var(--mp-scrape-scrim-left, 0px);
   width: var(--mp-scrape-scrim-width, 0px);
-  bottom: var(--mp-scrape-scrim-bottom, 0px);
+  height: var(--mp-scrape-scrim-height, 0px);
   z-index: -1;
   background: var(--surface-scrim-bg);
   -webkit-backdrop-filter: var(--surface-scrim-filter);

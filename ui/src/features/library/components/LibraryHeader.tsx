@@ -33,7 +33,7 @@ export function LibraryHeader({ selection, onScrapeAll, progress, meta, segment,
         {progress}
         {onScrapeAll && (compact
           ? <IconButton size="sm" label={zhCN.library.scrape.all} onClick={onScrapeAll}>
-            <Icon name="search" size={16} />
+            <Icon name="sparkle" size={16} />
           </IconButton>
           : <Button variant="secondary" size="sm" onClick={onScrapeAll}>{zhCN.library.scrape.all}</Button>)}
         <IconButton

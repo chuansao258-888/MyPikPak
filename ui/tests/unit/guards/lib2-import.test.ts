@@ -17,6 +17,13 @@ describe("lib2_6 import_toolbar_action guard", () => {
     expect(action).toContain("createPortal");
     expect(action).toContain("mp-toolbar-action");
     expect(action).toContain('name="plus"');
+    // H0-N2: the full aria-label survives even though the visible label is long,
+    // and the action grows to its content so the plus and label never clip.
+    expect(action).toContain("mp-library-import-action");
+    expect(action).toContain("aria-label={zhCN.library.import}");
+    const overlays = read("components/styles/features/library-overlays.css");
+    expect(overlays).toContain(".mp-toolbar .mp-toolbar-action.mp-library-import-action");
+    expect(overlays).toMatch(/\.mp-toolbar \.mp-library-import-action svg \{[^}]*flex: none/);
     const buttons = parseOpeningTags(action, "Button").filter((tag) => classNameTokens(tag.attrs).includes("mp-toolbar-action"));
     expect(buttons).toHaveLength(1);
     expect(buttons[0]!.attrs).toContain('variant="secondary"');

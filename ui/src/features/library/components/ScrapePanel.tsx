@@ -38,29 +38,33 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
   const scroll = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(0);
 
-  // L16: the drawer opens under the page header and its scrim dims the content
-  // column only — both geometries are measured from the live layout.
+  // L16/N4: the drawer opens under the whole pinned block (title row + filter
+  // row), and its scrim covers the content column from there to the panel
+  // bottom. Both geometries are measured from the live layout: the scrim is an
+  // absolute child of the sticky dock (a fixed child would be anchored to the
+  // glass content panel, which forms its containing block), so its offsets are
+  // taken relative to the dock instead of the viewport.
   useLayoutEffect(() => {
     const node = dock.current;
     const page = node?.closest<HTMLElement>(".mp-library-page");
-    const header = page?.querySelector<HTMLElement>(".mp-content-header");
-    if (!node || !page || !header) return;
+    const sticky = page?.querySelector<HTMLElement>(".mp-library-sticky");
+    if (!node || !page || !sticky) return;
     const place = () => {
       const pageRect = page.getBoundingClientRect();
-      const headerRect = header.getBoundingClientRect();
-      const top = headerRect.bottom - pageRect.top + page.scrollTop + 8;
+      const stickyRect = sticky.getBoundingClientRect();
+      const top = stickyRect.bottom - pageRect.top + 8;
       node.style.setProperty("--mp-scrape-top", `${Math.max(0, Math.round(top))}px`);
-      // The panel fills the scrollport from the header bottom to its lower edge
-      // (the floating ball is hidden while the drawer is open).
+      // The panel fills the scrollport from the sticky block bottom to its lower
+      // edge (the floating ball is hidden while the drawer is open).
       node.style.setProperty("--mp-scrape-max", `${Math.max(260, Math.round(page.clientHeight - top - 24))}px`);
-      node.style.setProperty("--mp-scrape-scrim-top", `${Math.round(headerRect.bottom + 8)}px`);
-      node.style.setProperty("--mp-scrape-scrim-left", `${Math.round(pageRect.left)}px`);
+      const dockRect = node.getBoundingClientRect();
+      node.style.setProperty("--mp-scrape-scrim-left", `${Math.round(pageRect.left - dockRect.left)}px`);
       node.style.setProperty("--mp-scrape-scrim-width", `${Math.round(pageRect.width)}px`);
-      node.style.setProperty("--mp-scrape-scrim-bottom", `${Math.max(0, Math.round(window.innerHeight - pageRect.bottom))}px`);
+      node.style.setProperty("--mp-scrape-scrim-height", `${Math.max(0, Math.round(pageRect.bottom - dockRect.top))}px`);
     };
     place();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
-    observer?.observe(header);
+    observer?.observe(sticky);
     observer?.observe(page);
     window.addEventListener("resize", place);
     return () => {
