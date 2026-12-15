@@ -6,9 +6,9 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-15
+## [0.11.0-beta.3] - 2026-12-15
 
-First stable release of the 0.11 line; it includes everything in 0.11.0-beta.1 and 0.11.0-beta.2.
+Pre-release: adding an ed2k link to cloud download still needs a live check on a real account; everything else is verified. Includes everything in 0.11.0-beta.1 and 0.11.0-beta.2.
 
 ### Added
 
