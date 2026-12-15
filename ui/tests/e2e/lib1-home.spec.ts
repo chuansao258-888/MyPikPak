@@ -93,7 +93,7 @@ for (const width of [1440, 980]) {
     const b07Card = wallLocator.locator('.mp-work-poster-card[data-work-id="lib-work-05"]');
     await b07Card.scrollIntoViewIfNeeded();
     await b07Card.locator(".mp-work-poster-title").dblclick();
-    await expect(panel.getByRole("button", { name: "返回作品列表" })).toBeVisible();
+    await expect(panel.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true })).toBeVisible();
     const b07Cover = await panel.locator(".mp-work-cover").boundingBox();
     const b07Title = await panel.locator(".mp-work-heading h1").boundingBox();
     expect(b07Cover).not.toBeNull();
@@ -110,11 +110,11 @@ for (const width of [1440, 980]) {
       expect(b07Title!.x).toBeGreaterThanOrEqual(b07Cover!.x + b07Cover!.width - 1);
       expect(b07Cover!.y).toBeLessThanOrEqual(b07ViewportHeight);
     }
-    await panel.getByRole("button", { name: "返回作品列表" }).click();
+    await panel.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true }).click();
     await page.waitForTimeout(350);
 
     await firstCard.locator(".mp-work-poster-title").dblclick();
-    const backToWall = panel.getByRole("button", { name: "返回作品列表" });
+    const backToWall = panel.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true });
     await expect(backToWall).toBeVisible();
     await backToWall.click();
     await page.getByRole("button", { name: "片单", exact: true }).click();

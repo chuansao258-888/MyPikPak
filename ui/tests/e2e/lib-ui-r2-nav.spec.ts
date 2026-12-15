@@ -1,0 +1,191 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openLibraryImport } from "./helpers/library";
+
+async function setupLibrary(page: Page, width: number) {
+  await page.setViewportSize({ width, height: width <= 1120 ? 720 : 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible();
+  await openLibraryImport(page, width);
+  const dialog = page.getByRole("dialog", { name: "导入到影库" });
+  await dialog.getByRole("button", { name: "选择 影库示例 A" }).click();
+  await dialog.getByRole("button", { name: "选择 影库示例 B" }).click();
+  await dialog.getByRole("button", { name: "导入", exact: true }).click();
+  await expect(page.getByText("40 部作品", { exact: true })).toBeVisible();
+  await expect(page.locator(".mp-work-poster-wall .mp-work-poster-card").first()).toBeVisible();
+}
+
+async function openWorkFromWall(page: Page) {
+  // The wall is virtualised: reveal it, let the scroll frame settle, then open
+  // whichever first row is rendered.
+  const wall = page.locator(".mp-work-poster-wall");
+  await wall.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(350);
+  await wall.locator(".mp-work-poster-title").first().dblclick();
+  await expect(page.locator(".mp-work-heading h1")).toBeVisible();
+}
+
+/** LUR2-5: the path is the 面包屑 nav; 影库 returns to the wall. */
+async function clickCrumb(page: Page, name: string) {
+  await page.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name, exact: true }).click();
+}
+
+interface StickyBoxes {
+  title: DOMRectLike | null;
+  segments: DOMRectLike | null;
+  meta: DOMRectLike | null;
+}
+interface DOMRectLike { x: number; y: number; width: number; height: number }
+
+async function stickyBoxes(page: Page): Promise<StickyBoxes> {
+  return page.evaluate(() => {
+    const read = (selector: string) => {
+      const node = document.querySelector<HTMLElement>(selector);
+      if (!node) return null;
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    };
+    return {
+      title: read(".mp-library-sticky .mp-content-title-row"),
+      segments: read(".mp-library-sticky .mp-segmented"),
+      meta: read(".mp-library-sticky .mp-page-meta"),
+    };
+  });
+}
+
+/** R12: 0 / 40 / 90 / 150 ms after the switch; sticky boxes must not move. */
+async function sampleAfterSwitch(page: Page, act: () => Promise<void>) {
+  const before = await stickyBoxes(page);
+  await act();
+  const frames = [await stickyBoxes(page)];
+  for (const delay of [40, 50, 60]) {
+    await page.waitForTimeout(delay);
+    frames.push(await stickyBoxes(page));
+  }
+  return { before, frames };
+}
+
+function expectSameBoxes(actual: DOMRectLike | null, expected: DOMRectLike | null) {
+  expect(actual).not.toBeNull();
+  expect(expected).not.toBeNull();
+  for (const key of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs(actual![key] - expected![key]), `${key} moved`).toBeLessThanOrEqual(0.5);
+  }
+}
+
+for (const width of [1440, 980]) {
+  test(`lur2_breadcrumb_entity_path_navigates_each_level at ${width}`, async ({ page }) => {
+    await setupLibrary(page, width);
+
+    // 作品墙 → 作品: 影库 / <作品>; 影库 returns to the wall.
+    await openWorkFromWall(page);
+    const trail = page.getByRole("navigation", { name: "面包屑" });
+    await expect(trail.getByRole("button", { name: "影库", exact: true })).toBeVisible();
+    await clickCrumb(page, "影库");
+    await expect(page.locator(".mp-work-poster-wall .mp-work-poster-card").first()).toBeVisible();
+
+    // 作品 → 系列实体页: 影库 / 系列 / <实体名>.
+    await openWorkFromWall(page);
+    const seriesName = await page.locator(".mp-lib-meta dt", { hasText: "系列" }).evaluate((dt) => dt.nextElementSibling?.querySelector("button")?.textContent ?? "");
+    expect(seriesName.length).toBeGreaterThan(0);
+    await page.getByRole("button", { name: seriesName, exact: true }).click();
+    await expect(page.locator(".mp-lib-entity-header h1")).toHaveText(seriesName);
+    await expect(page.getByRole("navigation", { name: "面包屑" })).toContainText("系列");
+
+    // 实体页 → 作品: 影库 / 系列 / <实体名> / <作品>; each middle crumb is its own level.
+    const entityCard = page.locator(".mp-work-poster-wall .mp-work-poster-title").first();
+    await entityCard.dblclick();
+    await expect(page.locator(".mp-work-heading h1")).toBeVisible();
+    const workTrail = page.getByRole("navigation", { name: "面包屑" });
+    await expect(workTrail).toContainText("影库");
+    await expect(workTrail).toContainText("系列");
+    await expect(workTrail).toContainText(seriesName);
+    await clickCrumb(page, seriesName);
+    await expect(page.locator(".mp-lib-entity-header h1")).toHaveText(seriesName);
+
+    await clickCrumb(page, "系列");
+    await expect(page.locator(".mp-library-entity-tools")).toBeVisible();
+    await expect(page.locator(".mp-segmented button[aria-pressed='true']")).toHaveText("系列");
+  });
+}
+
+for (const width of [1440, 1024, 980]) {
+  test(`lur2_r11_header_rail_stable at ${width}`, async ({ page }) => {
+    await setupLibrary(page, width);
+    const segments = page.locator(".mp-library-sticky .mp-segmented");
+    const readRail = async () => {
+      const box = await segments.boundingBox();
+      const tools = await page.locator(".mp-lib-header-tools").boundingBox();
+      const slot = await page.locator(".mp-lib-header-selection-slot").boundingBox();
+      const row = await page.locator(".mp-library-sticky .mp-content-title-row").boundingBox();
+      expect(box && tools && slot && row).toBeTruthy();
+      return {
+        x: box!.x,
+        segmentsRight: box!.x + box!.width,
+        toolsLeft: tools!.x,
+        toolsRight: tools!.x + tools!.width,
+        slotLeft: slot!.x,
+        slotRight: slot!.x + slot!.width,
+        rowRight: row!.x + row!.width,
+      };
+    };
+    const xs: number[] = [];
+    for (const name of ["作品", "演员", "系列", "厂商", "标签"]) {
+      const rail = await readRail();
+      xs.push(rail.x);
+      // R11: the tools rail never overlaps the selection slot; both stay in the row.
+      expect(rail.segmentsRight).toBeLessThanOrEqual(rail.toolsLeft + 0.5);
+      expect(rail.toolsRight).toBeLessThanOrEqual(rail.slotLeft + 0.5);
+      expect(rail.slotRight).toBeLessThanOrEqual(rail.rowRight + 0.5);
+      if (name !== "标签") await segments.getByRole("button", { name, exact: true }).click();
+    }
+
+    await page.getByRole("button", { name: "作品", exact: true }).click();
+    const poster = page.locator(".mp-work-poster-wall button.mp-work-poster").first();
+    await poster.scrollIntoViewIfNeeded();
+    await poster.click();
+    await expect(page.locator(".mp-work-poster-card[aria-selected='true']").first()).toBeVisible();
+    const afterSelect = await readRail();
+    xs.push(afterSelect.x);
+    for (const x of xs) expect(Math.abs(x - xs[0]!)).toBeLessThanOrEqual(0.5);
+  });
+}
+
+for (const width of [1440, 980]) {
+  test(`lur2_10_tag_click_no_header_shift at ${width}`, async ({ page }) => {
+    await setupLibrary(page, width);
+    await openWorkFromWall(page);
+    // R12 samples the sticky block only; keep the panel's own scroll at 0 and
+    // fire the click without Playwright scrolling, so the sample is not moved
+    // by the click's scroll-into-view.
+    await page.getByTestId("library-content-panel").evaluate((node) => { node.scrollTop = 0; });
+    const tag = page.locator(".mp-lib-tag-name").first();
+    const { before, frames } = await sampleAfterSwitch(page, async () => {
+      await tag.evaluate((node) => (node as HTMLElement).click());
+    });
+    await expect(page.locator(".mp-lib-entity-header h1")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "面包屑" })).toContainText("标签");
+    for (const frame of frames) {
+      expectSameBoxes(frame.title, before.title);
+      expectSameBoxes(frame.segments, before.segments);
+      expectSameBoxes(frame.meta, before.meta);
+    }
+  });
+
+  test(`lur2_10_segment_switch_no_header_shift at ${width}`, async ({ page }) => {
+    await setupLibrary(page, width);
+    const steps = ["演员", "系列", "作品", "标签"] as const;
+    for (const name of steps) {
+      const { before, frames } = await sampleAfterSwitch(page, async () => {
+        await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name, exact: true }).click();
+      });
+      for (const frame of frames) {
+        expectSameBoxes(frame.title, before.title);
+        expectSameBoxes(frame.segments, before.segments);
+        expectSameBoxes(frame.meta, before.meta);
+      }
+    }
+  });
+}

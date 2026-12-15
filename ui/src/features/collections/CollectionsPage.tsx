@@ -73,6 +73,8 @@ interface Props {
   onNavigateFiles?: () => void;
   /** BRN-01/BRN-08: App-owned batch rename entry; the collection refreshes once after the batch. */
   onBatchRename?: (request: BatchRenameOpenRequest) => void;
+  /** R2: hosted 片单 path root — returns to the 影库 works wall. */
+  onLibraryRoot?: () => void;
   active?: boolean;
   worksPort?: CollectionWorksPort;
   searchDrive?: (input: ImportSearchInput) => Promise<ImportSearchOutput>;
@@ -85,7 +87,7 @@ interface Props {
   };
 }
 
-export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedInLibrary = false, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename, worksPort, searchDrive, folderListing, active = true }: Props) {
+export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedInLibrary = false, accountLabel, onOpenMedia, onOpenEntry, onRevealEntry, onDownload, onShare, onPublishFeedback, onNavigateFiles = () => {}, onBatchRename, onLibraryRoot, worksPort, searchDrive, folderListing, active = true }: Props) {
   const collections = useCollections(port, sessionId, accountLabel);
   const childNodes = useMemo(
     () => collections.tree.filter((node) => node.parentId === collections.activeId),
@@ -621,7 +623,8 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
           clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelected([])} />}
         selectAll={collections.activeId !== null && !workFolder ? <SelectAllButton ids={selectableIds} selectedIds={selected}
           disabled={selectableIds.length === 0}
-          onChange={(ids) => { setSelected(ids); setSelectionAnchorId(null); }} /> : undefined} />
+          onChange={(ids) => { setSelected(ids); setSelectionAnchorId(null); }} /> : undefined}
+        onLibraryRoot={onLibraryRoot} />
       {routeNotice ? <InlineNotice tone="warning" message={routeNotice} /> : null}
       <SelectionActionBar open={selected.length > 0} groups={[actions]} />
       {error || collections.error ? <InlineNotice tone="error" message={error || t.loadFailed} /> : null}

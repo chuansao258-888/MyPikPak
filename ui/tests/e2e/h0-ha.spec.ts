@@ -80,7 +80,8 @@ for (const width of [1440, 980]) {
     await segments.getByRole("button", { name: "演员", exact: true }).click();
     await page.getByRole("option", { name: /桜井みお/ }).click();
     await expect(page.locator(".mp-lib-entity-header h1")).toHaveText("桜井みお");
-    await expect(page.locator(".mp-page-meta")).toHaveCount(0);
+    // LUR2-10/CONS-R15: the count row keeps its place with an &nbsp; placeholder.
+    await expect(page.locator(".mp-page-meta")).toHaveText(" ");
     const crumb = page.getByRole("navigation", { name: "面包屑" });
     await expect(crumb).toContainText("影库");
     await expect(crumb).toContainText("演员");

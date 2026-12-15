@@ -134,22 +134,30 @@ export function applyEntityToFilter(filter: LibraryFacetFilter, kind: LibraryEnt
   return { ...filter, ...entityFilter(kind, entityId) };
 }
 
-/** LIB-B17: back order is work page → entity page → segment root. */
-export function backTarget(route: { work: string | null; entity: LibraryEntity | null }): "work" | "entity" | "root" {
-  if (route.work) return "work";
-  if (route.entity) return "entity";
-  return "root";
+/** LUR2-4/R6: the segment an entity page highlights; 导演 has no segment and
+ *  keeps the segment the user came from. */
+export type LibraryEntitySegment = "actors" | "series" | "studios" | "tags";
+export function entitySegment(kind: LibraryEntityKind): LibraryEntitySegment | null {
+  switch (kind) {
+    case "actor": return "actors";
+    case "series": return "series";
+    case "studio":
+    case "label": return "studios";
+    case "tag": return "tags";
+    case "director": return null;
+    default: return null;
+  }
 }
 
-export function removeEntityFromFilter(filter: LibraryFacetFilter, kind: LibraryEntityKind): LibraryFacetFilter {
-  switch (kind) {
-    case "actor": return { ...filter, actorIds: [] };
-    case "tag": return { ...filter, tagIds: [] };
-    case "director": return { ...filter, directorIds: [] };
-    case "series": return { ...filter, seriesId: null };
-    case "studio": return { ...filter, studioId: null };
-    case "label": return { ...filter, labelId: null };
-    default: return filter;
+export function entityInFilter(filter: LibraryFacetFilter, entity: Pick<LibraryEntity, "kind" | "entityId">): boolean {
+  switch (entity.kind) {
+    case "actor": return filter.actorIds.includes(entity.entityId);
+    case "tag": return filter.tagIds.includes(entity.entityId);
+    case "director": return filter.directorIds.includes(entity.entityId);
+    case "series": return filter.seriesId === entity.entityId;
+    case "studio": return filter.studioId === entity.entityId;
+    case "label": return filter.labelId === entity.entityId;
+    default: return false;
   }
 }
 

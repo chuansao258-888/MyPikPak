@@ -220,15 +220,24 @@ describe("H0 lane H-A fixes", () => {
 
     localStorage.setItem("mypikpak:library:prefs:" + ACCOUNT, "collections");
     const collectionsView = render(<LibraryPage {...pageProps(port)} />);
-    await waitFor(() => expect(collectionsView.container.querySelector(".mp-page-meta")).toBeNull());
+    // LUR2-10/CONS-R15: the count row stays in place with an &nbsp; placeholder.
+    await waitFor(() => expect(collectionsView.container.querySelector(".mp-page-meta")?.textContent).toBe("\u00a0"));
   });
 
   it("h0_l12_entity_breadcrumb_labels_the_back_control", () => {
-    render(<EntityHeader entity={actor(101, "七瀬りん")} thumbnailUrls={new Map()} onBack={vi.fn()} />);
+    // LUR2-4/R15: the chevron is gone; the trail names each level and the
+    // current one is an aria-current span.
+    render(<EntityHeader entity={actor(101, "七瀬りん")} thumbnailUrls={new Map()}
+      trail={[
+        { id: "root", label: "影库", current: false, target: { kind: "root" } },
+        { id: "segment", label: "演员", current: true, target: null },
+      ]}
+      onTrail={vi.fn()} />);
     const nav = screen.getByRole("navigation", { name: "面包屑" });
     expect(nav).toHaveTextContent("影库");
     expect(nav).toHaveTextContent("演员");
-    expect(screen.getByRole("button", { name: "返回演员" })).toBeTruthy();
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe("演员");
+    expect(screen.queryByRole("button", { name: "返回演员" })).toBeNull();
   });
 
   it("h0_l14_menu_item_names_its_action", async () => {
@@ -367,12 +376,15 @@ describe("H0 lane H-A fixes", () => {
       job={job}
       saveCode={async () => {}}
       metadataSection={null}
-      middleLabel="作品"
+      trail={[
+        { id: "root", label: "影库", current: false, target: { kind: "root" } },
+        { id: "work-work-1", label: "作品 work-1", current: true, target: null },
+      ]}
+      onTrail={() => {}}
       folder={folder}
       detail={detail}
       thumbnails={new Map()}
       onVisibleThumbnails={() => {}}
-      onBack={() => {}}
       onPlay={() => {}}
       onSetCover={() => {}}
     />);
@@ -392,7 +404,6 @@ describe("H0 lane H-A fixes", () => {
       sessionId={SESSION}
       onOpenEntity={vi.fn()}
       onOpenTag={vi.fn()}
-      onOpenWorks={vi.fn()}
     />);
     expect(screen.getByText("发行日期")).toBeTruthy();
     expect(screen.queryByText("发行", { exact: true })).toBeNull();

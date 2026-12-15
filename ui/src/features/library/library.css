@@ -116,3 +116,57 @@
 
 /* LIB2-5 subtitle marker; colours/radius/type come from tokens.css (UI-R67). */
 .mp-subtitle-badge { display: inline-flex; align-items: center; margin-right: 6px; padding: 1px 6px; border-radius: var(--radius-pill); color: var(--color-accent-link); background: var(--color-accent-tint); font-size: var(--font-size-meta); line-height: 1.4; vertical-align: middle; }
+
+/* LUR2 part A — breadcrumb path (LUR2-4/LUR2-5), stable header rail (LUR2-10/R11),
+   code copy (LUR2-3) and page entrance motion. Tokens only (UI-R67). */
+.mp-lib-trail { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; min-width: 0; max-width: 100%; height: 32px; color: var(--color-ink-location); font-size: 13px; }
+.mp-lib-trail-item { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.mp-lib-trail-sep { padding: 0 2px; color: var(--color-ink-muted); }
+.mp-lib-trail button, .mp-work-route-bar .mp-lib-trail button, .mp-lib-entity-bar .mp-lib-trail button {
+  appearance: none; height: 28px; max-width: 320px; min-width: 0; padding: 0 10px; border: 0; border-radius: var(--radius-pill);
+  overflow: hidden; color: inherit; background: transparent; font: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard), color var(--motion-duration-fast) var(--motion-ease-standard), transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.mp-lib-trail button:hover, .mp-lib-trail button:focus-visible { color: var(--color-ink-strong); background: var(--surface-card-hover-bg); }
+.mp-lib-trail button:active { transform: scale(var(--motion-press-scale)); }
+.mp-lib-trail-current { min-width: 0; max-width: 320px; overflow: hidden; color: var(--color-ink-strong); font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
+.mp-lib-trail-plain { min-width: 0; max-width: 320px; overflow: hidden; color: var(--color-ink-location); line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* LUR2-5: entering a work/entity page fades the path and title up 6px. */
+@keyframes mp-lib-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.mp-work-route-bar, .mp-work-heading, .mp-lib-entity-bar, .mp-lib-entity-header { animation: mp-lib-page-in var(--motion-duration-normal) var(--motion-ease-standard) both; }
+@media (prefers-reduced-motion: reduce) {
+  .mp-work-route-bar, .mp-work-heading, .mp-lib-entity-bar, .mp-lib-entity-header { animation: none; }
+}
+
+/* R11: the tools rail and the selection summary reserve their slots so the
+   segment bar keeps the same x across segments, sub-pages and selection. */
+.mp-lib-header-tools { display: flex; align-items: center; gap: 8px; }
+.mp-lib-header-slot { display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; }
+.mp-lib-header-slot--progress { width: 160px; justify-content: flex-end; }
+.mp-lib-header-slot--scrape { width: 124px; }
+.mp-lib-header-slot--menu { width: 32px; }
+.mp-lib-header-slot--progress .mp-scrape-progress-button { max-width: 100%; }
+.mp-lib-header-slot--progress .mp-scrape-progress-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-lib-header-selection-slot { display: inline-flex; flex: none; align-items: center; justify-content: flex-end; width: 140px; min-height: 36px; }
+.mp-lib-header-selection-slot .mp-selection-header { max-width: 100%; }
+.mp-lib-selection-badge { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border-radius: var(--radius-pill); color: var(--color-ink-strong); background: var(--surface-notice-base-bg); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 1120px) {
+  .mp-lib-header-slot--progress, .mp-lib-header-slot--scrape, .mp-lib-header-slot--menu { width: 32px; justify-content: center; }
+  .mp-lib-header-selection-slot { width: 32px; min-height: 32px; }
+}
+@keyframes mp-lib-notice-in { from { opacity: 0; } to { opacity: 1; } }
+.mp-library-notice { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-control); color: var(--color-ink-secondary); background: var(--surface-secondary-btn-bg); font-size: var(--font-size-meta); animation: mp-lib-notice-in var(--motion-duration-fast) var(--motion-ease-standard) both; }
+
+/* LUR2-3: 番号 plain text with a copy control that appears on hover/focus. */
+.mp-lib-meta-code { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--color-ink-primary); }
+.mp-lib-meta-plain { color: var(--color-ink-primary); }
+.mp-lib-copy { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); color: var(--color-ink-muted); background: transparent; opacity: 0; cursor: pointer; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard), background-color var(--motion-duration-fast) var(--motion-ease-standard), color var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-lib-meta dd:hover .mp-lib-copy, .mp-lib-copy:focus-visible { opacity: 1; }
+.mp-lib-copy:hover { color: var(--color-ink-strong); background: var(--surface-card-hover-bg); }
+.mp-lib-copy:active { transform: scale(var(--motion-press-scale)); }
+.mp-lib-copy-state { color: var(--color-ink-secondary); font-size: var(--font-size-meta); }
+.mp-lib-copy-state.is-failed { color: var(--color-danger-text); }
+
+/* LUR2-11: the facet row keeps one height while chips come and go. */
+.mp-library-facets { height: 48px; box-sizing: border-box; padding: 6px 0; }

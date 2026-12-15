@@ -68,7 +68,7 @@ describe("LIB-B20 tag editing", () => {
   it("lib_b20_order_is_insertion_order", async () => {
     const tagsEdit = vi.fn(async () => ({ tags: [], opIds: [] }));
     render(<MetadataSection detail={detail(tags(["剧情", "4K"]))} subtitleCount={0} subtitleNames={[]} thumbnailUrls={new Map()} tagOptions={[]}
-      port={{ tagsEdit }} sessionId="s" onOpenEntity={vi.fn()} onOpenTag={vi.fn()} onOpenWorks={vi.fn()} />);
+      port={{ tagsEdit }} sessionId="s" onOpenEntity={vi.fn()} onOpenTag={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "添加标签" }));
     const input = screen.getByRole("textbox", { name: "输入标签名" });
     fireEvent.change(input, { target: { value: "新标签" } });
@@ -82,7 +82,7 @@ describe("LIB-B20 tag editing", () => {
     let reject: (error: Error) => void = () => undefined;
     const tagsEdit = vi.fn(() => new Promise<never>((_, fail) => { reject = fail; }));
     render(<MetadataSection detail={detail(tags(["剧情", "4K"]))} subtitleCount={0} subtitleNames={[]} thumbnailUrls={new Map()} tagOptions={[]}
-      port={{ tagsEdit }} sessionId="s" onOpenEntity={vi.fn()} onOpenTag={vi.fn()} onOpenWorks={vi.fn()} />);
+      port={{ tagsEdit }} sessionId="s" onOpenEntity={vi.fn()} onOpenTag={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "删除标签 剧情" }));
     expect(screen.queryByRole("button", { name: "剧情" })).toBeNull();
     await act(async () => { reject(new Error("fail")); });

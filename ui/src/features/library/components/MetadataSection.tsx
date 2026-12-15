@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibraryWorkDetail } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
+import { Icon } from "../../../components";
 import { SubtitleBadge } from "./SubtitleBadge";
 import { TagEditor } from "./TagEditor";
 
@@ -15,24 +16,48 @@ interface Props {
   sessionId: string;
   onOpenEntity: (kind: "actor" | "director" | "series" | "studio" | "label", entity: LibraryEntityRef) => void;
   onOpenTag: (tag: LibraryEntityRef) => void;
-  onOpenWorks: (sort: "added" | "releaseDate" | "code") => void;
   onChanged?: () => void;
 }
 
 const text = zhCN.library.metadata;
+const COPY_RESET_MS = 1500;
 
-export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onOpenWorks, onChanged }: Props) {
+export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
+  const copyTimer = useRef<number | null>(null);
   const sequence = useRef(0);
 
   useEffect(() => {
     setTags(detail.tags);
     setError("");
+    setCopy("idle");
   }, [detail.folderId]);
 
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+  }, []);
+
   const code = detail.manualCode ?? detail.code;
+  const copyCode = (value: string) => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    // UX-01: the in-place confirmation lands in the click's own frame.
+    setCopy("done");
+    const settle = (state: "done" | "failed") => {
+      setCopy(state);
+      copyTimer.current = window.setTimeout(() => setCopy("idle"), COPY_RESET_MS);
+    };
+    if (!navigator.clipboard) {
+      settle("failed");
+      return;
+    }
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(value))
+      .then(() => settle("done"))
+      .catch(() => settle("failed"));
+  };
   const actor = (entity: LibraryEntityRef) => {
     const url = entity.avatarEntryId ? thumbnailUrls.get(entity.avatarEntryId) : undefined;
     return <button key={entity.entityId} type="button" className="mp-lib-person" onClick={() => onOpenEntity("actor", entity)}>
@@ -84,10 +109,21 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, thumbnai
 
   return <>
     <dl className="mp-lib-meta" aria-label={text.aria}>
-      {code && <><dt>{text.facts.code}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenWorks("code")}>{code}</button></dd></>}
-      {detail.releaseDate && <><dt>{text.facts.release}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenWorks("releaseDate")}>{detail.releaseDate}</button></dd></>}
-      {detail.runtimeMin !== null && <><dt>{text.facts.runtime}</dt><dd><button type="button" className="mp-lib-meta-link" onClick={() => onOpenWorks("added")}>{text.minutes(detail.runtimeMin)}</button></dd></>}
-      {detail.rating !== null && <><dt>{text.facts.rating}</dt><dd>{detail.rating.toFixed(1)}</dd></>}
+      {code && <>
+        <dt>{text.facts.code}</dt>
+        <dd><span className="mp-lib-meta-code">
+          <span className="mp-lib-meta-plain">{code}</span>
+          <button type="button" className="mp-lib-copy" aria-label={text.copyCode} title={text.copyCode} onClick={() => copyCode(code)}>
+            <Icon name="copy" size={14} />
+          </button>
+          {copy !== "idle" && <span className={`mp-lib-copy-state${copy === "failed" ? " is-failed" : ""}`} role="status">
+            {copy === "failed" ? text.copyFailed : text.copied}
+          </span>}
+        </span></dd>
+      </>}
+      {detail.releaseDate && <><dt>{text.facts.release}</dt><dd><span className="mp-lib-meta-plain">{detail.releaseDate}</span></dd></>}
+      {detail.runtimeMin !== null && <><dt>{text.facts.runtime}</dt><dd><span className="mp-lib-meta-plain">{text.minutes(detail.runtimeMin)}</span></dd></>}
+      {detail.rating !== null && <><dt>{text.facts.rating}</dt><dd><span className="mp-lib-meta-plain">{detail.rating.toFixed(1)}</span></dd></>}
       {detail.directors.length > 0 && <><dt>{text.facts.director}</dt><dd className="mp-lib-people">
         {detail.directors.map((director) => <button key={director.entityId} type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("director", director)}>{director.name}</button>)}
       </dd></>}

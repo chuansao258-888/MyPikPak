@@ -38,7 +38,6 @@ describe("LIB2-5 subtitle surfaces", () => {
       sessionId="session"
       onOpenEntity={vi.fn()}
       onOpenTag={vi.fn()}
-      onOpenWorks={vi.fn()}
     />);
     const row = view.container.querySelector(".mp-lib-subtitle");
     expect(row?.querySelector(".mp-subtitle-badge")?.textContent).toBe("字幕");

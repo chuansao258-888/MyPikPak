@@ -72,12 +72,15 @@ describe("LIB2-2 library work actions", () => {
       job={scrapeJobStub()}
       saveCode={async () => {}}
       metadataSection={null}
-      middleLabel="作品"
+      trail={[
+        { id: "root", label: "影库", current: false, target: { kind: "root" } },
+        { id: "work-work-1", label: "作品", current: true, target: null },
+      ]}
+      onTrail={() => {}}
       folder={folder}
       detail={detail}
       thumbnails={new Map()}
       onVisibleThumbnails={() => {}}
-      onBack={() => {}}
       onPlay={() => {}}
       onSetCover={() => {}}
       onRevealWorkFolder={onRevealWorkFolder}
