@@ -49,8 +49,8 @@ export function createSyntheticCollectionWorks(
   media?: { thumbnailUrl: (entryId: string) => string | undefined; history?: HistoryEntry[] },
 ): CollectionWorksPort {
   const manual = new Map<string, string>();
-  const workHistory = new Map(media?.history?.map(({ entryId, positionMs, durationMs, status }) =>
-    [entryId, { positionMs, durationMs, status }]));
+  const workHistory = new Map(media?.history?.map(({ entryId, positionMs, durationMs, status, updatedAt }) =>
+    [entryId, { positionMs, durationMs, status, updatedAtMs: Date.parse(updatedAt) }]));
   const children = (account: string, id: string) => records.filter((row) => row.account === account && row.parent === id).map((row) => row.entry);
   const inspect = (account: string, folderId: string) => {
     const rows = children(account, folderId);
@@ -65,9 +65,9 @@ export function createSyntheticCollectionWorks(
       subtitleEntryIds: rows.filter((row) => row.name === video.name.replace(/\.mp4$/, ".srt")).map((row) => row.id),
       history: folderId === "col3-work-2"
         ? index === 0
-          ? { positionMs: 4_170_000, durationMs: 6_700_000, status: "resumable" }
+          ? { positionMs: 4_170_000, durationMs: 6_700_000, status: "resumable", updatedAtMs: Date.parse(modifiedAt) }
           : index === 1
-            ? { positionMs: 1_200_000, durationMs: 1_200_000, status: "resumable" }
+            ? { positionMs: 1_200_000, durationMs: 1_200_000, status: "resumable", updatedAtMs: Date.parse(modifiedAt) - 60_000 }
             : null
         : workHistory.get(video.id) ?? null,
     }));
@@ -77,7 +77,7 @@ export function createSyntheticCollectionWorks(
       imageCount: images.length, subtitleCount: videos.reduce((count, video) => count + video.subtitleEntryIds.length, 0),
       countsTruncated: rows.filter((row) => row.kind === "file").length > 200, cover,
       firstVideoId: first?.entry.id ?? null,
-      resume: first?.history ? { entryId: first.entry.id, positionMs: first.history.positionMs, durationMs: first.history.durationMs } : null,
+      resume: first?.history ? { entryId: first.entry.id, positionMs: first.history.positionMs, durationMs: first.history.durationMs, updatedAtMs: first.history.updatedAtMs } : null,
     };
     return { rows, images, videos, summary };
   };

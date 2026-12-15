@@ -4123,6 +4123,7 @@ export type WorkProgressDto = {
 	entryId: string,
 	positionMs: number,
 	durationMs: number,
+	updatedAtMs: number,
 };
 
 export type WorkSummaryDto = WorkSummaryDto_Serialize | WorkSummaryDto_Deserialize;

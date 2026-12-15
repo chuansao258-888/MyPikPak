@@ -209,7 +209,7 @@ describe("COL-3 cinema", () => {
   });
 
   it("col_3c_work_page_sections", () => {
-    render(<WorkPage folder={folder} detail={detail} summary={{ ...summary("film"), subtitleCount: 1, resume: { entryId: video.id, positionMs: 300, durationMs: 1000 } }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
+    render(<WorkPage folder={folder} detail={detail} summary={{ ...summary("film"), subtitleCount: 1, resume: { entryId: video.id, positionMs: 300, durationMs: 1000, updatedAtMs: 1_766_000_000_000 } }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
     expect(screen.getByRole("heading", { name: "示例作品" })).toBeVisible();
     expect(screen.getByRole("heading", { name: /^视频/ })).toBeVisible();
     expect(screen.getByRole("heading", { name: /^剧照/ })).toBeVisible();
