@@ -17,6 +17,13 @@
   scrollbar-color: var(--scrollbar-thumb-bg) transparent;
 }
 
+/* A menu that hosts an inline submenu (加入合集 → 最近使用的合集) must not clip it:
+   the submenu is positioned outside the parent box (ui-round6 topmost hit test). */
+.mp-drive-menu:has(.mp-collection-recent-menu) {
+  max-height: none;
+  overflow: visible;
+}
+
 .mp-drive-menu::-webkit-scrollbar {
   width: 4px;
 }

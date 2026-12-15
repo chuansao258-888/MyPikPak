@@ -21,7 +21,7 @@ async function start(page: Page, width: number, height: number) {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-  await expect(collectionHeading(page, "片单")).toBeVisible();
+  await expect(collectionHeading(page, "全部片单")).toBeVisible();
   await expect(shelf(page)).toBeVisible();
   // ca6bbf7d unified card opening to double-click.
   await shelf(page).dblclick();

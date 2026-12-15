@@ -19,7 +19,7 @@ async function start(page: Page, width: number, params = "") {
   await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
-  await expect(collectionHeading(page, "片单")).toBeVisible();
+  await expect(collectionHeading(page, "全部片单")).toBeVisible();
   await expect(shelf(page)).toBeVisible();
 }
 
@@ -205,10 +205,10 @@ test("col_3a_back_pops_trail_then_collection", async ({ page }) => {
   await back(page).click();
   await expect(collectionHeading(page, collection)).toBeVisible();
   await page.keyboard.press("Alt+ArrowLeft");
-  await expect(collectionHeading(page, "片单")).toBeVisible();
+  await expect(collectionHeading(page, "全部片单")).toBeVisible();
   await wall(page);
   await page.goBack({ timeout: 8000 });
-  await expect(collectionHeading(page, "片单")).toBeVisible();
+  await expect(collectionHeading(page, "全部片单")).toBeVisible();
 });
 
 test("col_3a_trashed_or_moved_trail_truncates", async ({ page }) => {
@@ -293,7 +293,7 @@ test("col_3e_revisit_wall_zero_thumbnail_requests", async ({ page }) => {
   const before = await page.evaluate(() => window.previewDriveTest!.thumbnailCalls.length);
   expect(before).toBeGreaterThan(0);
   await back(page).click();
-  await expect(collectionHeading(page, "片单")).toBeVisible();
+  await expect(collectionHeading(page, "全部片单")).toBeVisible();
   await wallFromShelf(page);
   await expect(firstPoster.locator("img")).toBeVisible();
   await page.waitForFunction(() => document.querySelectorAll(".mp-work-poster img").length >= 8, undefined, { timeout: 5000 });
