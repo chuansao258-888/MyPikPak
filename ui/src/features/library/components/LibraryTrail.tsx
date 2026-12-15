@@ -1,0 +1,21 @@
+import { zhCN } from "../../../locales/zh-CN";
+import type { LibraryTrailCrumb, LibraryTrailTarget } from "../hooks/useWorkRoute";
+
+/** LUR2-4/5/R15: the real path. Ancestor crumbs are links; the current level is
+ *  plain text with aria-current="page". A crumb without a target (导演) is text. */
+export function LibraryTrail({ crumbs, onSelect }: {
+  crumbs: readonly LibraryTrailCrumb[];
+  onSelect: (target: LibraryTrailTarget) => void;
+}) {
+  if (crumbs.length === 0) return null;
+  return <nav className="mp-lib-trail" aria-label={zhCN.library.ui.breadcrumb}>
+    {crumbs.map((crumb, index) => <span key={crumb.id} className="mp-lib-trail-item">
+      {index > 0 && <span className="mp-lib-trail-sep" aria-hidden="true">/</span>}
+      {crumb.current
+        ? <span className="mp-lib-trail-current" aria-current="page" title={crumb.label}>{crumb.label}</span>
+        : crumb.target
+          ? <button type="button" title={crumb.label} onClick={() => onSelect(crumb.target!)}>{crumb.label}</button>
+          : <span className="mp-lib-trail-plain" title={crumb.label}>{crumb.label}</span>}
+    </span>)}
+  </nav>;
+}

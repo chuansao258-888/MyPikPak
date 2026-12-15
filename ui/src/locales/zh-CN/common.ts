@@ -21,6 +21,9 @@ export const common = {
     /** L13: hosted 片单 keeps three distinct labels — tab 片单, eyebrow 我的片单, H1 全部片单 / the open collection. */
     title: (hosted: boolean) => (hosted ? "全部片单" : "我的影库"),
     overview: (hosted: boolean) => (hosted ? "我的片单" : "全部合集"),
+    /** R2: the leading 影库 crumb of the hosted path; the name keeps it distinct
+     *  from the sidebar's 影库 module button for assistive tech and tests. */
+    libraryRoot: "影库首页",
     newCollection: (hosted: boolean) => (hosted ? "新建片单" : "新建合集"),
     breadcrumb: "合集路径",
     showTree: (hosted: boolean) => (hosted ? "显示片单树" : "显示合集树"),

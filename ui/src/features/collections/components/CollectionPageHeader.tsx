@@ -29,9 +29,11 @@ interface Props {
   /** CONS-R9: title-row refresh; rendered as the shared 28 px IconButton like FilesPage. */
   onRefresh?: () => void;
   refreshLabel?: string;
+  /** R2: the hosted 片单 trail starts with 影库, which returns to the works wall. */
+  onLibraryRoot?: () => void;
 }
 
-export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, onRefresh, refreshLabel }: Props) {
+export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, view, filter, sortField, sortDirection, includeDescendants, onView, onFilter, onSort, onIncludeDescendants, onSelect, onOverview, onBack, trail, onTrail, work, workCount, folderCount = 0, children, treeCollapsed, onShowTree, childPreviews, onImport, onNewCollection, selectionSummary, selectAll, onRefresh, refreshLabel, onLibraryRoot }: Props) {
   const t = zhCN.common.collectionsHeader;
   const compact = useCompactViewport();
   const sortOptions: Array<{ value: string; label: string }> = [
@@ -66,6 +68,10 @@ export function CollectionPageHeader({ hostedInLibrary = false, tree, activeId, 
       {treeCollapsed && <button type="button" className="mp-collection-show-tree" aria-label={`${t.showTree(hostedInLibrary)}（${t.treeShortcut}）`} aria-expanded="false" aria-controls="mp-collection-tree-panel" onClick={onShowTree}><Icon name="collection" size={16} />{t.showTree(hostedInLibrary)}</button>}
       {treeCollapsed && onNewCollection && <HeaderActionButton className="mp-collection-new" onClick={onNewCollection}><Icon name="plus" size={16} />{t.newCollection(hostedInLibrary)}</HeaderActionButton>}
       <nav className="mp-collection-breadcrumb" aria-label={t.breadcrumb}>
+        {hostedInLibrary && onLibraryRoot && <>
+          <button type="button" className="mp-collection-library-root" title={zhCN.library.title} aria-label={t.libraryRoot} onClick={onLibraryRoot}>{zhCN.library.title}</button>
+          <span aria-hidden="true"> / </span>
+        </>}
         <button type="button" aria-current={!activeId ? "page" : undefined} onClick={onOverview}>{t.overview(hostedInLibrary)}</button>
         {path.map((node, index) => <span key={node.collectionId}><span aria-hidden="true"> / </span><button type="button" aria-current={!trail.length && !workOpen && index === path.length - 1 ? "page" : undefined} onClick={() => onSelect(node.collectionId)}>{node.name}</button></span>)}
         {trail.map((entry, index) => <span key={entry.id}><span aria-hidden="true"> / </span><button type="button" aria-current={!workOpen && index === trail.length - 1 ? "page" : undefined} onClick={() => onTrail(index)}>{entry.name}</button></span>)}

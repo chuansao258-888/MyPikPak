@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Icon, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
@@ -35,7 +35,7 @@ import { buildCardDetails } from "./domain/cardDetails";
 import { libraryImportTotals } from "./state/importTotals";
 import { useLibraryRoots } from "./hooks/useLibraryRoots";
 import { useLibraryChanged } from "./hooks/useLibraryChanged";
-import { useWorkRoute } from "./hooks/useWorkRoute";
+import { EMPTY_LIBRARY_FILTER, useWorkRoute } from "./hooks/useWorkRoute";
 import { LibraryImportStatus } from "./components/LibraryImportStatus";
 import { LibraryHeader } from "./components/LibraryHeader";
 import { FacetBar } from "./components/FacetBar";
@@ -60,7 +60,8 @@ interface Props {
   accountKey: string;
   onOpenMedia?: (entry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
   resolveFolder?: (id: string) => Promise<{ name: string; path: string }>;
-  collectionsContent: (active: boolean) => ReactNode;
+  /** R2: 片单 keeps its own trail; the callback adds the leading 影库 crumb. */
+  collectionsContent: (active: boolean, onLibraryRoot: () => void) => ReactNode;
   onPublishFeedback: (message: string, icon?: "check" | "alert") => void;
   importFolders: (folderIds: string[]) => Promise<void>;
   importStatus: LibraryImportSnapshot;
@@ -75,17 +76,6 @@ interface Props {
   onAddWorkToCollection?: (folderId: string) => void;
 }
 
-const EMPTY_FILTER: LibraryFacetFilter = {
-  actorIds: [],
-  tagIds: [],
-  directorIds: [],
-  seriesId: null,
-  studioId: null,
-  labelId: null,
-  state: null,
-  subtitle: null,
-};
-
 const SHELF_LIMIT = 12;
 
 const SEGMENT_LABEL: Record<LibrarySegment, string> = {
@@ -96,18 +86,6 @@ const SEGMENT_LABEL: Record<LibrarySegment, string> = {
   tags: zhCN.library.segments.tags,
   collections: zhCN.library.segments.collections,
 };
-
-function entityInFilter(filter: LibraryFacetFilter, entity: LibraryEntity): boolean {
-  switch (entity.kind) {
-    case "actor": return filter.actorIds.includes(entity.entityId);
-    case "tag": return filter.tagIds.includes(entity.entityId);
-    case "director": return filter.directorIds.includes(entity.entityId);
-    case "series": return filter.seriesId === entity.entityId;
-    case "studio": return filter.studioId === entity.entityId;
-    case "label": return filter.labelId === entity.entityId;
-    default: return false;
-  }
-}
 
 export function LibraryPage(props: Props) {
   return <LibrarySession key={props.sessionId} {...props} />;
@@ -136,7 +114,7 @@ function LibrarySession({
   const prefs = useLibraryPrefs(accountKey);
   const isCompactViewport = useCompactViewport();
   const compact = isCompactViewport && Boolean(compactToolbar);
-  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [filter, setFilter] = useState<LibraryFacetFilter>(EMPTY_LIBRARY_FILTER);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
@@ -169,13 +147,29 @@ function LibrarySession({
   const series = useEntities(libraryPort, sessionId, "series", entitySort, prefs.segment === "series");
   const studios = useEntities(libraryPort, sessionId, "studio", entitySort, prefs.segment === "studios");
   const tags = useEntities(libraryPort, sessionId, "tag", entitySort, prefs.segment === "tags");
+  const segmentModel = prefs.segment === "actors" ? actors
+    : prefs.segment === "series" ? series
+    : prefs.segment === "studios" ? studios
+    : tags;
+  useEffect(() => { segmentModel.setQuery(entityQuery); }, [entityQuery, segmentModel.setQuery]);
   const route = useWorkRoute({
-    filter, setFilter, setSelectedIds, setEntityQuery, setSegment: prefs.setSegment, setSort: prefs.setSort,
+    active,
+    segment: prefs.segment, setSegment: prefs.setSegment,
+    sort: prefs.sort, setSort: prefs.setSort,
+    filter, setFilter, entityQuery, setEntityQuery, setSelectedIds,
     works: model.works, loading: model.loading,
+    worksComplete: model.nextCursor === null && model.works.length >= model.total,
     knownEntities: [...actors.items, ...series.items, ...studios.items, ...tags.items],
+    entitiesLoaded: !segmentModel.loading,
+    entitiesComplete: segmentModel.nextCursor === null && segmentModel.items.length >= segmentModel.total,
     scrapeOpen: job.open, cancelScrape: job.cancelPreview,
+    segmentLabel: (value) => SEGMENT_LABEL[value],
+    workLabel: (folderId) => {
+      const work = model.works.find((item) => item.folderId === folderId);
+      return work ? libraryWorkEntry(work).name : folderId;
+    },
   });
-  const { selectedWork, entity, setEntity, openWork, exitEntity, goBack, openEntity, openEntityRef, openTag, openFilteredWorks, changeSegment } = route;
+  const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
   const [context, setContext] = useState<{ anchor: HTMLElement; left: number; top: number } | null>(null);
   const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
 
@@ -286,12 +280,6 @@ function LibrarySession({
       .catch(() => { if (live) setDetailError(zhCN.library.entities.loadFailed); });
     return () => { live = false; };
   }, [libraryPort, selectedWork, sessionId]);
-
-  useEffect(() => {
-    if (entity && !entityInFilter(filter, entity)) {
-      setEntity(null);
-    }
-  }, [entity, filter]);
 
   const entries = useMemo(() => model.works.map(libraryWorkEntry), [model.works]);
   const summaryModel = useWorkSummaries(worksPort, sessionId, entries);
@@ -435,11 +423,6 @@ function LibrarySession({
     return undefined;
   }, [actors.total, entity, model.total, prefs.segment, roots.length, series.total, studios.total, tags.total]);
 
-  const segmentModel = prefs.segment === "actors" ? actors
-    : prefs.segment === "series" ? series
-    : prefs.segment === "studios" ? studios
-    : tags;
-  useEffect(() => { segmentModel.setQuery(entityQuery); }, [entityQuery, segmentModel.setQuery]);
   const segmentItems = segmentModel.items;
   const coverFor = (folderId: string) => {
     const cover = summaries[folderId]?.cover;
@@ -491,6 +474,8 @@ function LibrarySession({
     }
   }, [prefs.segment, recentKey, summaries, actors.items, selectedWork]);
 
+  // LUR2-R4: the wall restores the returning entry's anchor. Capture/storage
+  // live in useWorkRoute; PosterWall consumes the prop in part B.
   const wall = <PosterWall
     entries={entries}
     summaries={summaries}
@@ -512,17 +497,15 @@ function LibrarySession({
       if (!selectedIds.includes(entry.id)) setSelectedIds([entry.id]);
       setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });
     }}
+    {...(restoreAnchor ? { restoreAnchor } : {})}
   />;
 
   const facetBar = <FacetBar
     filter={filter}
     facets={facets}
-    onChange={(value) => {
-      setSelectedIds([]);
-      setFilter(value);
-    }}
+    onChange={setFacetFilter}
     sort={prefs.sort}
-    onSort={prefs.setSort}
+    onSort={changeSort}
     total={model.total}
     {...stateCounts}
     onPickerSearch={onPickerSearch}
@@ -553,7 +536,7 @@ function LibrarySession({
   </>;
 
   const entityPage = entity && <>
-    <EntityHeader entity={entity} thumbnailUrls={thumbs.thumbnailUrls} onBack={exitEntity} />
+    <EntityHeader entity={entity} count={entityCount} thumbnailUrls={thumbs.thumbnailUrls} trail={trail} onTrail={onTrail} />
     {facetBar}
     <SelectionActionBar open={selected.length > 0 && !job.open} groups={actionGroups} />
     {wall}
@@ -565,7 +548,7 @@ function LibrarySession({
     total={segmentModel.total}
     query={entityQuery}
     sort={entitySort}
-    onQuery={(value) => { setEntityQuery(value); segmentModel.setQuery(value); }}
+    onQuery={(value) => { changeEntityQuery(value); segmentModel.setQuery(value); }}
     onSort={setEntitySort}
     loading={segmentModel.loading}
     error={segmentModel.error}
@@ -584,10 +567,27 @@ function LibrarySession({
   // shelves, and both rows stay pinned while the wall scrolls.
   const showFacet = empty === null && !selectedWork && !entity && prefs.segment === "works";
 
+  // NAV-CR-2: the mouse back thumb (button 3) pops the 影库 stack only while the
+  // page is active and the pointer is not in a layer it must not disturb; the
+  // default is always suppressed so Chromium never runs its own history-back.
+  const blockMouseBack = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.button === 3) event.preventDefault();
+  };
+  const onMouseBack = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.button !== 3 || !active) return;
+    event.preventDefault();
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"], .mp-scrape-panel, .mp-scrape-dock')) return;
+    goBack();
+  };
+
   return (
     <main
       className="mp-library-page mp-content-panel mp-library-panel"
       data-testid="library-content-panel"
+      onMouseDown={blockMouseBack}
+      onAuxClick={blockMouseBack}
+      onMouseUp={onMouseBack}
       onScroll={(event) => {
         event.currentTarget.dataset.scrolled = String(event.currentTarget.scrollTop > 2);
         if (prefs.segment !== "works" && prefs.segment !== "collections" &&
@@ -603,6 +603,8 @@ function LibrarySession({
         <LibraryHeader
           selection={<SelectionSummary count={selected.length} text={zhCN.library.scrape.selected(selected.length)}
             clearLabel={zhCN.bubble.clearSelection} onClear={() => setSelectedIds([])} />}
+          selectionCount={selected.length}
+          selectionLabel={zhCN.library.scrape.selected(selected.length)}
           progress={<ScrapeProgress job={job} disabled={job.busy} open={progressOpen} onOpenChange={setProgressOpen} />}
           onScrapeAll={!job.busy && prefs.segment === "works" && !selectedWork && !entity && stateCounts.unscraped > 0 && !job.open
             ? () => void job.startPreview() : undefined}
@@ -652,6 +654,7 @@ function LibrarySession({
         <SelectionActionMenuItems groups={actionGroups} />
       </DriveMenu>}
       {!job.open && job.error && <p role="alert" className="mp-library-error">{job.error}</p>}
+      {notice && <p className="mp-library-notice" role="status">{notice}</p>}
       {pageError && (
         <p className="mp-library-error" role="alert">
           {pageError}
@@ -671,7 +674,8 @@ function LibrarySession({
             ? <LibraryWorkRoute
               key={openedWork.folderId}
               job={job}
-              middleLabel={entity?.name ?? SEGMENT_LABEL[prefs.segment]}
+              trail={trail}
+              onTrail={onTrail}
               metadataSection={detail
                 ? <MetadataSection
                   detail={detail}
@@ -683,7 +687,6 @@ function LibrarySession({
                   sessionId={sessionId}
                   onOpenEntity={openEntityRef}
                   onOpenTag={openTag}
-                  onOpenWorks={openFilteredWorks}
                   onChanged={refreshTagSurfaces}
                 />
                 : detailError ? <p className="mp-library-error" role="alert">{detailError}</p> : null}
@@ -717,7 +720,6 @@ function LibrarySession({
                 })] : []);
                 thumbs.onVisibleEntriesChange([...visible.map(driveEntryToListItem), ...avatars]);
               }}
-              onBack={goBack}
               onPlay={(video, autoResume) => onOpenMedia?.(video, autoResume)}
               onRevealWorkFolder={onRevealWorkFolder}
               onDownloadWork={onDownloadWork}
@@ -763,7 +765,7 @@ function LibrarySession({
         aria-hidden={prefs.segment !== "collections" || undefined}
         inert={prefs.segment !== "collections"}
       >
-        {collectionsContent(prefs.segment === "collections")}
+        {collectionsContent(prefs.segment === "collections", () => changeSegment("works"))}
       </div>
       <LibraryRootsDialog
         open={dialogOpen}

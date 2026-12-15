@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ActorGrid } from "../../src/features/library/components/ActorGrid";
 import { TagList } from "../../src/features/library/components/TagList";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
-import { applyEntityToFilter, backTarget, type LibraryEntity, type LibraryWorkDetail } from "../../src/domain/library";
+import { applyEntityToFilter, entitySegment, type LibraryEntity, type LibraryWorkDetail } from "../../src/domain/library";
 
 const actor = (id: number, name: string, count: number, avatarEntryId: string | null = null): LibraryEntity => ({
   entityId: id, kind: "actor", name, count, avatarEntryId, recentFolderIds: [],
@@ -65,16 +65,19 @@ describe("LIB-1c entity surfaces", () => {
   });
 
   it("lib_b06_back_navigation", () => {
-    const entity = actor(1, "A", 1);
-    expect(backTarget({ work: "w", entity })).toBe("work");
-    expect(backTarget({ work: null, entity })).toBe("entity");
-    expect(backTarget({ work: null, entity: null })).toBe("root");
+    // LUR2-4/R6/R15: back is stack-based now; the kind→segment mapping drives
+    // the highlighted segment and the 导演 trail level.
+    expect(entitySegment("actor")).toBe("actors");
+    expect(entitySegment("series")).toBe("series");
+    expect(entitySegment("studio")).toBe("studios");
+    expect(entitySegment("label")).toBe("studios");
+    expect(entitySegment("tag")).toBe("tags");
+    expect(entitySegment("director")).toBeNull();
   });
 
   it("lib_b07_metadata_section_links", () => {
     const onOpenEntity = vi.fn();
     const onOpenTag = vi.fn();
-    const onOpenWorks = vi.fn();
     render(<MetadataSection
       detail={detail}
       subtitleCount={0}
@@ -85,10 +88,14 @@ describe("LIB-1c entity surfaces", () => {
       sessionId="s"
       onOpenEntity={onOpenEntity}
       onOpenTag={onOpenTag}
-      onOpenWorks={onOpenWorks}
     />);
-    fireEvent.click(screen.getByRole("button", { name: "ABP-123" }));
-    expect(onOpenWorks).toHaveBeenCalledWith("code");
+    // LUR2-3/R16: 番号/发行日期/时长 are plain text, not buttons.
+    expect(screen.getByText("ABP-123")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "ABP-123" })).toBeNull();
+    expect(screen.getByText("2026-10-14")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "2026-10-14" })).toBeNull();
+    expect(screen.getByText("128 分钟")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "128 分钟" })).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Moonlight" })[0]!);
     expect(onOpenEntity).toHaveBeenCalledWith("studio", expect.objectContaining({ entityId: 301 }));
     fireEvent.click(screen.getByRole("button", { name: "夏の記憶" }));

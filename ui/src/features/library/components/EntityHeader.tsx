@@ -1,37 +1,26 @@
 import type { LibraryEntity } from "../../../domain/library";
-import { BackButton } from "../../../components";
+import type { LibraryTrailCrumb, LibraryTrailTarget } from "../hooks/useWorkRoute";
 import { zhCN } from "../../../locales/zh-CN";
+import { LibraryTrail } from "./LibraryTrail";
 
-const KIND_LABEL: Record<string, string> = {
-  actor: zhCN.library.segments.actors,
-  series: zhCN.library.segments.series,
-  studio: zhCN.library.segments.studios,
-  label: zhCN.library.segments.studios,
-  director: zhCN.library.metadata.facts.director,
-  tag: zhCN.library.segments.tags,
-};
-
-/** H0-L12: the entity page carries the same 「影库 / 演员」 breadcrumb as the work
- *  page instead of a bare chevron; the header's meta stays on the wall only. */
-export function EntityHeader({ entity, thumbnailUrls, onBack }: {
+/** H0-L12/LUR2-4/R6: the entity page carries the real path (影库 / 分段 / 名称).
+ *  Director and publisher pages have no count data, so the count row is not
+ *  rendered at all (the CONS-R15 placeholder does not apply to hidden rows).
+ *  NAV-CR-7: an entity opened from metadata before its listing loads passes
+ *  `count: null` — the row is omitted until the real number is known. */
+export function EntityHeader({ entity, count, thumbnailUrls, trail, onTrail }: {
   entity: LibraryEntity;
+  count?: number | null;
   thumbnailUrls: ReadonlyMap<string, string>;
-  onBack: () => void;
+  trail: readonly LibraryTrailCrumb[];
+  onTrail: (target: LibraryTrailTarget) => void;
 }) {
-  const label = KIND_LABEL[entity.kind] ?? zhCN.library.segments.works;
   const url = entity.avatarEntryId ? thumbnailUrls.get(entity.avatarEntryId) : undefined;
+  const works = count === undefined ? entity.count : count;
+  const showCount = works !== null && entity.kind !== "director" && entity.kind !== "label";
   return <>
     <div className="mp-lib-entity-bar">
-      <BackButton label={zhCN.library.ui.backTo(label)} onClick={onBack} />
-      <nav aria-label={zhCN.library.ui.breadcrumb}>
-        <span>
-          <button type="button" title={zhCN.library.title} onClick={onBack}>{zhCN.library.title}</button>
-        </span>
-        <span aria-hidden="true"> / </span>
-        <span>
-          <button type="button" aria-current="page" title={label}>{label}</button>
-        </span>
-      </nav>
+      <LibraryTrail crumbs={trail} onSelect={onTrail} />
     </div>
     <header className="mp-lib-entity-header">
       {entity.kind === "actor" && <span className="mp-lib-avatar mp-lib-avatar--xl" aria-hidden="true">
@@ -39,7 +28,7 @@ export function EntityHeader({ entity, thumbnailUrls, onBack }: {
       </span>}
       <div>
         <h1 tabIndex={-1}>{entity.name}</h1>
-        <p>{zhCN.library.entities.works(entity.count)}</p>
+        {showCount && <p>{zhCN.library.entities.works(works)}</p>}
       </div>
     </header>
   </>;

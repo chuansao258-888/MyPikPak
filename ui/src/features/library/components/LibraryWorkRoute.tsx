@@ -1,25 +1,28 @@
 import { useState, type ReactNode } from "react";
-import { BackButton, Button } from "../../../components";
+import { Button } from "../../../components";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 import { IncompleteWrites } from "./ScrapePanel";
 import type { DriveEntry } from "../../../domain/drive";
 import type { WorkDetail, WorkSummary } from "../../../domain/collectionWorks";
 import type { LibraryWork } from "../../../domain/library";
+import type { LibraryTrailCrumb, LibraryTrailTarget } from "../hooks/useWorkRoute";
 import { WorkPage } from "../../../components/works/WorkPage";
 import { zhCN } from "../../../locales/zh-CN";
+import { LibraryTrail } from "./LibraryTrail";
 
 interface Props {
   job: ScrapeJob;
   saveCode: (code: string | null) => Promise<void>;
   metadataSection?: ReactNode;
-  middleLabel: string;
+  /** LUR2-4/R3: 影库 / … / <work> from the navigation stack. */
+  trail: readonly LibraryTrailCrumb[];
+  onTrail: (target: LibraryTrailTarget) => void;
   work: LibraryWork;
   folder: DriveEntry;
   detail: WorkDetail | null;
   summary?: WorkSummary;
   thumbnails: ReadonlyMap<string, string>;
   onVisibleThumbnails: (entries: DriveEntry[]) => void;
-  onBack: () => void;
   onPlay: (videoEntry: { id: string; name: string; category: string }, autoResume?: boolean) => void;
   onSetCover: (imageEntryId: string | null) => void;
   /** R-LIB2: the same reveal / download / add-to-collection path as 片单. */
@@ -29,20 +32,20 @@ interface Props {
   onOpenStill?: (entry: DriveEntry) => void;
 }
 
-/** LIB-B17: opening a work renders the shared WorkPage with the
- *  「影库 / 作品 / <name>」 breadcrumb over the wall. */
+/** LIB-B17/LUR2-4: opening a work renders the shared WorkPage under the real
+ *  path; the old BackButton is gone — crumbs, Alt+←, Esc and mouse-back return. */
 export function LibraryWorkRoute({
   work,
   job,
   saveCode,
   metadataSection,
-  middleLabel,
+  trail,
+  onTrail,
   folder,
   detail,
   summary,
   thumbnails,
   onVisibleThumbnails,
-  onBack,
   onPlay,
   onSetCover,
   onRevealWorkFolder,
@@ -54,28 +57,10 @@ export function LibraryWorkRoute({
   const [saving, setSaving] = useState(false);
   const [code, setCode] = useState("");
   const text = zhCN.library.scrape;
-  const name = work.title ?? work.manualCode ?? work.code ?? folder.name;
   return (
     <>
       <div className="mp-work-route-bar">
-        <BackButton label={zhCN.library.ui.backToWorkList} onClick={onBack} />
-        <nav aria-label={zhCN.library.ui.breadcrumb}>
-          <span>
-            <button type="button" title={zhCN.library.title} onClick={onBack}>
-              {zhCN.library.title}
-            </button>
-          </span>
-          <span aria-hidden="true"> / </span>
-          <span>
-            <button type="button" title={middleLabel} onClick={onBack}>
-              {middleLabel}
-            </button>
-          </span>
-          <span aria-hidden="true"> / </span>
-          <span>
-            <button aria-current="page" title={name}>{name}</button>
-          </span>
-        </nav>
+        <LibraryTrail crumbs={trail} onSelect={onTrail} />
       </div>
       <WorkPage
         extraActions={<>

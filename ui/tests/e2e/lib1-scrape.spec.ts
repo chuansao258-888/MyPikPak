@@ -7,6 +7,7 @@ for (const width of [1440, 980]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/?scenario=library&chrome=hidden&delayMs=0", { timeout: 15_000 });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const backToWall = () => page.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true }).click();
     await button("使用 Google 登录").click();
     await button("影库").click();
     await openLibraryImport(page, width);
@@ -61,7 +62,7 @@ for (const width of [1440, 980]) {
     await expect(page.getByText("写入未完成", { exact: true })).toBeVisible();
     await button("重试").click();
     await expect(page.getByText("写入未完成", { exact: true })).toBeHidden();
-    await button("返回作品列表").click();
+    await backToWall();
     await page.getByRole("button", { name: /^未刮削/ }).click();
     const wall = page.locator(".mp-work-poster-wall");
     const unscripted = wall.locator(".mp-work-poster-card").first();
@@ -77,7 +78,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("menuitem", { name: "刮削", exact: true }).click();
     await expect(panel.getByText("匹配", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "取消" }).click();
-    await button("返回作品列表").click();
+    await backToWall();
     const posters = wall.locator("button.mp-work-poster");
     await posters.first().click();
     await posters.nth(1).click({ modifiers: ["Control"] });
