@@ -1,7 +1,7 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ClipboardMagnetHit, ClipboardPort } from "../features/clipboard";
 import type { ClipPopupPayload } from "../domain/clipboard";
-import type { CloudAdmissionItem } from "../domain/cloud";
+import type { CloudAdmissionItem, CloudLinkPreview } from "../domain/cloud";
 import { callIpc } from "./client";
 import { commands, type ClipboardMagnetHitDto } from "./generated/bindings";
 
@@ -84,6 +84,8 @@ export interface ClipPopupAppPort {
     expectedSessionId: string;
   }): Promise<{ items: { id: string; name: string }[]; nextCursor: string | null }>;
   openMain(): Promise<void>;
+  /** CLD-PV-2: one third-party preview per single-link grant. */
+  linkPreview(input: { expectedSessionId: string; grantId: string }): Promise<CloudLinkPreview>;
   /** F2: the reused summary window was handed a new payload; reload it. */
   subscribePayloadUpdated(onUpdated: () => void): () => void;
   close(): void;
@@ -118,6 +120,18 @@ export function createClipPopupAdapter(): ClipPopupAppPort {
         nextCursor: page.nextCursor ?? null,
       })),
     openMain: () => callIpc(() => commands.clipPopupOpenMain()).then(() => undefined),
+    linkPreview: (input) => callIpc(() => commands.cloudLinkPreview(input)).then((dto) => ({
+      preview: dto.preview
+        ? {
+            name: dto.preview.name ?? null,
+            size: dto.preview.size ?? null,
+            fileCount: dto.preview.fileCount ?? null,
+            isFolder: dto.preview.isFolder,
+            coverDataUrl: dto.preview.coverDataUrl ?? null,
+          }
+        : null,
+      resourceStatus: dto.resourceStatus,
+    })),
     subscribePayloadUpdated: (onUpdated) =>
       subscribeEvent(POPUP_PAYLOAD_UPDATED_EVENT, () => onUpdated()),
     close() {

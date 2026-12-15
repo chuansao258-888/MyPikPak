@@ -105,6 +105,7 @@
     "allow-cloud-read-clipboard-share",
     "allow-cloud-detect-clipboard-magnet",
     "allow-cloud-take-pending-magnet",
+    "allow-cloud-link-preview",
     "allow-cloud-precheck-links",
     "allow-cloud-create-tasks",
     "allow-cloud-create-tar-pack",

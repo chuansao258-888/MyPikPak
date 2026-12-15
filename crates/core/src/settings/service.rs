@@ -230,6 +230,19 @@ impl SettingsService {
                 failed.push(PreferenceKey::GeneralClipboardShare);
             }
 
+            let link_preview = match loaded
+                .entries
+                .get(&PreferenceKey::GeneralLinkPreview)
+                .map(|e| e.value.clone())
+                .or_else(|| default_stored(PreferenceKey::GeneralLinkPreview))
+            {
+                Some(StoredPreferenceValue::Bool(b)) => b,
+                _ => true,
+            };
+            if consumers.set_link_preview(link_preview).await.is_err() {
+                failed.push(PreferenceKey::GeneralLinkPreview);
+            }
+
             let (completed, failed_notif) = Self::notification_pair(&loaded.entries);
             if consumers
                 .set_notifications(completed, failed_notif)

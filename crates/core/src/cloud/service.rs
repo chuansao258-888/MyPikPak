@@ -14,6 +14,7 @@ use crate::{
 use crate::cloud::{
     ports::{ArchiveRemote, CloudClock, CloudRemote},
     runtime::Inner,
+    views::CLOUD_RESOURCE_STATUS_OPERATION,
 };
 
 pub struct CloudService {
@@ -110,6 +111,24 @@ impl CloudService {
         self.ledger
             .clone()
             .ok_or(DomainError::UnsupportedCapability)
+    }
+
+    /// CLD-09 (R4/R6): pre-submit resource verdict. A provider failure is a
+    /// dependency failure the caller treats as `Other`; it never blocks.
+    pub async fn resource_status(
+        &self,
+        expected: &str,
+        link: &str,
+    ) -> Result<crate::cloud::ports::ResourceStatus, DomainError> {
+        if link.trim().is_empty() || link.len() > 2048 {
+            return Err(DomainError::InvalidInput);
+        }
+        let epoch = self.require_cloud(expected, CLOUD_RESOURCE_STATUS_OPERATION)?;
+        let remote = self.cloud_remote()?;
+        let account = self.account(expected, epoch)?;
+        let status = remote.resource_status(&account, link).await?;
+        self.fence(expected, epoch)?;
+        Ok(status)
     }
 
     pub(in crate::cloud) async fn ledger_call<T: Send + 'static>(

@@ -66,6 +66,9 @@ impl SettingsService {
             (PreferenceKey::GeneralClipboardShare, StoredPreferenceValue::Bool(enabled)) => {
                 consumers.set_clipboard_share(*enabled).await
             }
+            (PreferenceKey::GeneralLinkPreview, StoredPreferenceValue::Bool(enabled)) => {
+                consumers.set_link_preview(*enabled).await
+            }
             (PreferenceKey::NotificationsTaskCompleted, StoredPreferenceValue::Bool(completed)) => {
                 consumers
                     .set_notifications(*completed, notifications.1)

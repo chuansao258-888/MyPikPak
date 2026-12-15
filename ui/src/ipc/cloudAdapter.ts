@@ -176,6 +176,18 @@ export function createCloudAdapter(capabilities: CapabilitySnapshotDto): CloudAd
         ? { grantId: dto.grantId, displayHint: dto.displayHint ?? "" }
         : null,
     ),
+    linkPreview: (input) => callIpc(() => commands.cloudLinkPreview(input)).then((dto) => ({
+      preview: dto.preview
+        ? {
+            name: dto.preview.name ?? null,
+            size: dto.preview.size ?? null,
+            fileCount: dto.preview.fileCount ?? null,
+            isFolder: dto.preview.isFolder,
+            coverDataUrl: dto.preview.coverDataUrl ?? null,
+          }
+        : null,
+      resourceStatus: dto.resourceStatus,
+    })),
   };
 
   return { cloudPort, canCreateCloud, canListCloud, canReconcileCloud, canRemoveCloud, canCreateTar, canReadTar, tarNameManagedByServer: canCreateTar };

@@ -90,6 +90,23 @@ export interface CloudAdmissionItem {
   thumbnailPreviewUrl?: string | null;
 }
 
+/** CLD-PV-3: CLD-09's pre-submit verdict; `unknown` never blocks. */
+export type CloudResourceStatus = "ok" | "limited" | "error" | "unknown";
+
+/** CLD-PV-2: sanitized third-party preview; the cover is a local `data:` URL. */
+export interface CloudLinkPreviewItem {
+  name: string | null;
+  size: number | null;
+  fileCount: number | null;
+  isFolder: boolean;
+  coverDataUrl: string | null;
+}
+
+export interface CloudLinkPreview {
+  preview: CloudLinkPreviewItem | null;
+  resourceStatus: CloudResourceStatus;
+}
+
 export type CloudReconcileOutcome = "confirmed" | "failed" | "unknown";
 
 export interface CloudReconcileResult {

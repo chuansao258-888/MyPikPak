@@ -107,6 +107,7 @@ fn main() {
             "cloud_take_pending_magnet",
             "clip_popup_payload",
             "clip_popup_open_main",
+            "cloud_link_preview",
             "cloud_precheck_links",
             "cloud_create_tasks",
             "cloud_create_tar_pack",

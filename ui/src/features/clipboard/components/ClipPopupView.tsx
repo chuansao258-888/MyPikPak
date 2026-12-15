@@ -7,6 +7,7 @@ import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
+import { useLinkPreview, type LinkPreviewPort } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
 const cloudLabels = zhCN.cloud;
@@ -18,7 +19,7 @@ const cloudLabels = zhCN.cloud;
 export const AUTO_SUBMIT_ON_OPEN = false;
 
 /** The create surface the popup needs, structurally a slice of `CloudPort`. */
-export interface ClipPopupCreatePort {
+export interface ClipPopupCreatePort extends LinkPreviewPort {
   createTasks(input: {
     expectedSessionId: string;
     requestId: string;
@@ -82,6 +83,15 @@ export function ClipPopupView({
   const mounted = useRef(true);
   const requestSeq = useRef(0);
   mounted.current = true;
+  // CLD-PV-2 (R6): only a single-link popup previews; the summary never does.
+  const singleGrantId = !payload.summary && items.length === 1 ? items[0]?.grantId ?? "" : "";
+  const { preview, resourceStatus } = useLinkPreview({
+    grantId: singleGrantId,
+    sessionId,
+    port: singleGrantId ? port : null,
+    submitted: phase !== "confirm",
+  });
+  const blocked = singleGrantId !== "" && (resourceStatus === "limited" || resourceStatus === "error");
 
   useEffect(() => () => { mounted.current = false; }, []);
   useEffect(() => { setItems(payload.items); }, [payload.items]);
@@ -185,6 +195,7 @@ export function ClipPopupView({
 
       {single ? (
         <ClipboardLinkCard hit={single} phase={cardPhase} admission={admission} failed={failed}
+          preview={preview} resourceStatus={resourceStatus} target={target}
           title={succeeded ? "" : undefined} />
       ) : (
         <div className="mp-clip-popup-summary">
@@ -241,7 +252,8 @@ export function ClipPopupView({
           </>
         ) : phase === "confirm" ? (
           <>
-            <Button variant="primary" className="mp-clip-popup-add" onClick={() => { void submit(); }}>
+            <Button variant="primary" className="mp-clip-popup-add" disabled={blocked}
+              onClick={() => { void submit(); }}>
               {labels.popupAddNow}
             </Button>
             <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>

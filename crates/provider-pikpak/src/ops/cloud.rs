@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use mypikpak_core::cloud::ports::{
     CloudClearRequest, CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope,
-    CloudPage, CloudReceipt, CloudRemote, CloudTaskResult,
+    CloudPage, CloudReceipt, CloudRemote, CloudTaskResult, ResourceStatus,
 };
 use mypikpak_domain::{
     cloud::{
@@ -446,6 +446,30 @@ impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
                 .send_write(request("POST", "/drive/v1/tasks:clear", vec![], Some(body)))
                 .await
                 .map(|_| clear.scope.phases().len() as u32)
+        })
+    }
+
+    /// CLD-09: `GET /drive/v1/resource/status?url=` — the read path retries
+    /// like any other read; `OK`/`LIMITED`/`ERROR` are the official values and
+    /// everything else is `Other` (R4).
+    fn resource_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        link: &'a str,
+    ) -> CloudFuture<'a, ResourceStatus> {
+        Box::pin(async move {
+            let mut query = Vec::new();
+            add_query(&mut query, "url", link);
+            let response = self
+                .client
+                .read(request("GET", "/drive/v1/resource/status", query, None))
+                .await?;
+            Ok(match response.body["status"].as_str() {
+                Some("OK") => ResourceStatus::Ok,
+                Some("LIMITED") => ResourceStatus::Limited,
+                Some("ERROR") => ResourceStatus::Error,
+                _ => ResourceStatus::Other,
+            })
         })
     }
 }

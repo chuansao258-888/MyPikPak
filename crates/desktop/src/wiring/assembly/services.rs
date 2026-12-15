@@ -190,6 +190,7 @@ impl AppState {
         let default_directory = transfers.default_directory;
         let clipboard_magnet_enabled = Arc::new(AtomicBool::new(true));
         let clipboard_share_enabled = Arc::new(AtomicBool::new(true));
+        let link_preview_enabled = Arc::new(AtomicBool::new(true));
         let notification_port = settings_assembly
             .notifications
             .clone()
@@ -265,6 +266,7 @@ impl AppState {
             default_directory,
             clipboard_magnet_enabled.clone(),
             clipboard_share_enabled.clone(),
+            link_preview_enabled.clone(),
             notifications.clone(),
             settings_assembly,
             settings_clock,
@@ -313,6 +315,9 @@ impl AppState {
                 mypikpak_core::clipboard::FOCUS_READ_INTERVAL_MS,
             )),
             clipboard_share_source: Mutex::new(None),
+            link_preview_enabled,
+            link_preview_source: Mutex::new(None),
+            link_preview_cache: crate::wiring::preview::LinkPreviewCache::default(),
             clipboard_share_last_seq: Mutex::new(None),
             clipboard_magnet_last_seq: Mutex::new(None),
             clipboard_sequence_source: Mutex::new(None),

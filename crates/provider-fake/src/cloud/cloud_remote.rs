@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use mypikpak_core::cloud::ports::{
     CloudClearRequest, CloudClearScope, CloudCreateRequest, CloudFuture, CloudListRequest,
-    CloudListScope, CloudPage, CloudReceipt, CloudRemote, CloudTaskResult,
+    CloudListScope, CloudPage, CloudReceipt, CloudRemote, CloudTaskResult, ResourceStatus,
 };
 use mypikpak_domain::{
     cloud::{
@@ -417,5 +417,13 @@ impl CloudRemote for FakeCloud {
         clear: CloudClearRequest,
     ) -> CloudFuture<'a, u32> {
         Box::pin(async move { self.clear(account, clear.scope, clear.delete_files) })
+    }
+
+    fn resource_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _link: &'a str,
+    ) -> CloudFuture<'a, ResourceStatus> {
+        Box::pin(async move { Ok(*self.resource_status.lock().unwrap()) })
     }
 }

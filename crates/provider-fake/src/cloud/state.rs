@@ -6,6 +6,7 @@ use std::{
     },
 };
 
+use mypikpak_core::cloud::ports::ResourceStatus;
 use mypikpak_domain::cloud::{CloudTaskRecord, TarTaskSnapshot};
 
 use super::scenarios::{ArchiveScenario, CloudScenario};
@@ -30,6 +31,8 @@ pub struct FakeCloud {
     pub(super) remove_records: Mutex<Vec<(String, bool)>>,
     /// BUB-2d: every CLD-07 call with its phases and `delete_files`.
     pub(super) clear_records: Mutex<Vec<(Vec<String>, bool)>>,
+    /// CLD-09: the injectable pre-submit verdict (default `Ok`).
+    pub(super) resource_status: Mutex<ResourceStatus>,
 }
 
 impl Default for FakeCloud {
@@ -56,7 +59,13 @@ impl FakeCloud {
             list_filters: Mutex::new(Vec::new()),
             remove_records: Mutex::new(Vec::new()),
             clear_records: Mutex::new(Vec::new()),
+            resource_status: Mutex::new(ResourceStatus::Ok),
         }
+    }
+
+    /// CLD-09 test seam: inject the verdict the fake provider reports.
+    pub fn set_resource_status(&self, status: ResourceStatus) {
+        *self.resource_status.lock().unwrap() = status;
     }
 
     pub fn list_filters(&self) -> Vec<Option<String>> {

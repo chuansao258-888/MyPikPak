@@ -75,7 +75,8 @@ pub(super) fn development_state<R: Runtime>(
             real.mpv_proxy_option,
         );
         let mut state = super::pikpak::build_pikpak_state(instance, host, real.ports)?;
-        state.install_scrape(data_dir, super::library::production_queue(scrape));
+        state.install_scrape(data_dir, super::library::production_queue(scrape.clone()));
+        state.install_link_preview(super::library::link_preview_source(&scrape));
         return Ok(state);
     }
     let scenario = std::env::var("MYPIKPAK_FAKE_SCENARIO").unwrap_or_default();
@@ -430,6 +431,7 @@ pub(super) fn development_state<R: Runtime>(
             None,
         ),
     );
+    state.install_link_preview(Arc::new(DevLinkPreview));
     state
         .clipboard_fail_once
         .store(scenario == "share-password-required", Ordering::Relaxed);
@@ -444,5 +446,39 @@ impl mypikpak_core::library::ports::ScrapeHttp for OfflineHttp {
     ) -> mypikpak_core::library::ports::LibraryFuture<'_, mypikpak_core::library::ports::HttpResponse>
     {
         Box::pin(async { Err(mypikpak_domain::error::DomainError::NetworkFailed) })
+    }
+}
+
+/// CLD-PV (R11, dev-fake only): a deterministic preview so a development build
+/// can show the cover card without any third-party request.
+struct DevLinkPreview;
+
+/// 1×1 transparent PNG; the data URL path only needs a real magic + MIME.
+const DEV_COVER_PNG: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+    0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+    0x42, 0x60, 0x82,
+];
+
+impl mypikpak_core::cloud::LinkPreviewSource for DevLinkPreview {
+    fn preview(
+        &self,
+        _link: &str,
+    ) -> mypikpak_core::cloud::ports::CloudFuture<'_, Option<mypikpak_core::cloud::RawLinkPreview>>
+    {
+        Box::pin(async move {
+            Ok(Some(mypikpak_core::cloud::RawLinkPreview {
+                name: "开发预览示例.mkv".into(),
+                size_bytes: Some(1_073_741_824),
+                file_count: Some(3),
+                is_folder: true,
+                cover: Some(mypikpak_core::cloud::PreviewCover {
+                    mime: "image/png",
+                    bytes: DEV_COVER_PNG.to_vec(),
+                }),
+            }))
+        })
     }
 }

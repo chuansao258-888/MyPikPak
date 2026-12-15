@@ -150,14 +150,21 @@ fn url_host(text: &str) -> Option<&str> {
 }
 
 pub(super) fn sanitize_hint(value: &str) -> String {
-    let hint: String = value
-        .chars()
-        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
-        .take(64)
-        .collect();
+    let hint = sanitize_display(value, 64);
     if hint.trim().is_empty() {
         "未命名".into()
     } else {
         hint
     }
+}
+
+/// R3/CLD-PV: one display-string cleaner for hints and third-party preview
+/// names — control characters and path separators never survive, and the
+/// length is capped before it crosses a boundary.
+pub(super) fn sanitize_display(value: &str, max_chars: usize) -> String {
+    value
+        .chars()
+        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
+        .take(max_chars)
+        .collect()
 }

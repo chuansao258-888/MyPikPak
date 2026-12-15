@@ -388,6 +388,7 @@ pub struct FakeRuntimeConsumers {
     pub prevent_sleep: Mutex<Vec<bool>>,
     pub clipboard_magnet: Mutex<Vec<bool>>,
     pub clipboard_share: Mutex<Vec<bool>>,
+    pub link_preview: Mutex<Vec<bool>>,
     pub notifications: Mutex<Vec<(bool, bool)>>,
     pub fail_keys: Mutex<HashSet<&'static str>>,
 }
@@ -450,6 +451,16 @@ impl RuntimeConsumers for FakeRuntimeConsumers {
                 return Err(DomainError::InvalidInput);
             }
             self.clipboard_share.lock().unwrap().push(enabled);
+            Ok(())
+        })
+    }
+
+    fn set_link_preview(&self, enabled: bool) -> SettingsFuture<'_, ()> {
+        Box::pin(async move {
+            if self.fail_keys.lock().unwrap().contains("link_preview") {
+                return Err(DomainError::InvalidInput);
+            }
+            self.link_preview.lock().unwrap().push(enabled);
             Ok(())
         })
     }

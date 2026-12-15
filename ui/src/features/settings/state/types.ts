@@ -13,6 +13,7 @@ export type PreferenceKey =
   | "general.clipboard_magnet"
   | "desktop.magnet_protocol"
   | "general.clipboard_share"
+  | "general.link_preview"
   | "desktop.gpu_acceleration"
   | "desktop.compat_rendering"
   | "appearance.wallpaper"
@@ -66,6 +67,7 @@ export interface SettingsValues {
   "general.clipboard_magnet": boolean;
   "desktop.magnet_protocol": boolean;
   "general.clipboard_share": boolean;
+  "general.link_preview": boolean;
   "desktop.gpu_acceleration": boolean;
   "desktop.compat_rendering": boolean;
   "appearance.wallpaper": WallpaperPreference;

@@ -309,7 +309,7 @@ export function createSyntheticPorts(options: PreviewPortsOptions): {
         netSnapshots: options.netSnapshots,
         netSnapshotFail: options.netSnapshotFail,
         netSnapshotDelayMs: options.netSnapshotDelayMs,
-      }) : undefined;
+      }, options.linkPreview ?? "") : undefined;
   const clipboardPort: ClipboardPort | undefined = options.clipboardShare === "share"
     || options.clipboardMagnet === "magnet" || options.clipboardMagnet === "ed2k" || options.clipboardMagnet === "pending"
     ? createSyntheticClipboardPort({

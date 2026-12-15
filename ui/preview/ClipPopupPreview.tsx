@@ -41,6 +41,17 @@ export function ClipPopupPreview({ kind }: { kind: string }) {
       sessionId="preview"
       closeDelayMs={4_000}
       port={{
+        linkPreview: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          const preview = {
+            name: "ABW-118 演示合集", size: 14799165823, fileCount: 3, isFolder: true,
+            coverDataUrl: kind === "nocover" ? null : (cover as string | null),
+          };
+          if (kind === "limited") return { preview, resourceStatus: "limited" as const };
+          if (kind === "error") return { preview, resourceStatus: "error" as const };
+          if (kind === "off") return { preview: null, resourceStatus: "ok" as const };
+          return { preview, resourceStatus: "ok" as const };
+        },
         createTasks: async (input) => {
           await new Promise((resolve) => setTimeout(resolve, 300));
           if (kind === "fail") throw { code: "network_failed", messageKey: "ipc.network_failed", retry: "manual" };

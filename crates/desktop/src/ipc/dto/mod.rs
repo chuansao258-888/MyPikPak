@@ -34,13 +34,14 @@ pub use capability::{CapabilityDescriptorDto, CapabilitySnapshotDto};
 pub use cloud::{
     ClipboardMagnetDto, ClipboardMagnetHitDto, ClipboardShareDto, CloudAdmissionDto,
     CloudAdmissionOutcomeDto, CloudClearInput, CloudClearResultDto, CloudClearScopeDto,
-    CloudClipboardInput, CloudCreateInput, CloudCreateLineDto, CloudLineInput, CloudListInput,
-    CloudListingDto, CloudPickTorrentInput, CloudPollingDto, CloudPollingInput, CloudPrecheckInput,
-    CloudReconcileInput, CloudReconcileOutcomeDto, CloudReconcileResultDto, CloudRemoveInput,
-    CloudRemoveResultDto, CloudSnapshotDto, CloudSubscribeInput, CloudTaskDto, CloudTaskKindDto,
-    CloudTaskStateDto, CloudTasksSnapshotInput, CloudTorrentInput, LineCheckDto, LineStatusDto,
-    PendingSubmissionDto, TarCreateInputDto, TarCreateResultDto, TarStatusInputDto,
-    TarTaskSnapshotDto, TarTaskStateDto, TorrentPickDto,
+    CloudClipboardInput, CloudCreateInput, CloudCreateLineDto, CloudLineInput, CloudLinkPreviewDto,
+    CloudLinkPreviewInput, CloudListInput, CloudListingDto, CloudPickTorrentInput, CloudPollingDto,
+    CloudPollingInput, CloudPrecheckInput, CloudReconcileInput, CloudReconcileOutcomeDto,
+    CloudReconcileResultDto, CloudRemoveInput, CloudRemoveResultDto, CloudSnapshotDto,
+    CloudSubscribeInput, CloudTaskDto, CloudTaskKindDto, CloudTaskStateDto,
+    CloudTasksSnapshotInput, CloudTorrentInput, LineCheckDto, LineStatusDto, LinkPreviewDto,
+    PendingSubmissionDto, ResourceStatusDto, TarCreateInputDto, TarCreateResultDto,
+    TarStatusInputDto, TarTaskSnapshotDto, TarTaskStateDto, TorrentPickDto,
 };
 pub use common::{
     BatchItemResultDto, BatchResultsDto, ReconcileInputDto, ReconcileResultDto, batch_results,

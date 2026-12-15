@@ -141,6 +141,7 @@ it("ui_r69_notifications_clear_cache_dialog_uses_alert_layout_and_desc", async (
     "general.clipboard_magnet": true,
     "desktop.magnet_protocol": false,
     "general.clipboard_share": true,
+    "general.link_preview": true,
     "desktop.gpu_acceleration": true,
     "desktop.compat_rendering": false,
     "appearance.wallpaper": { kind: "default" },

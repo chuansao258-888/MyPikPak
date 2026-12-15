@@ -4,7 +4,7 @@ mod common;
 
 use common::{Fake, query_value, resp, timed};
 use mypikpak_core::cloud::ports::{
-    CloudCreateRequest, CloudListRequest, CloudListScope, CloudRemote,
+    CloudCreateRequest, CloudListRequest, CloudListScope, CloudRemote, ResourceStatus,
 };
 use mypikpak_domain::{
     cloud::{CloudTaskId, CloudTaskKind, CloudTaskState},
@@ -570,4 +570,33 @@ async fn list_bad_numbers_and_dates_do_not_fail_the_page() {
     assert_eq!(good.size_bytes, Some(2048));
     assert_eq!(good.progress_permille, 0);
     assert_eq!(good.created_at_unix_ms, Some(1_767_323_045_000));
+}
+
+#[tokio::test]
+async fn resource_status_maps_ok_limited_error_other() {
+    let cases = [
+        ("OK", ResourceStatus::Ok),
+        ("LIMITED", ResourceStatus::Limited),
+        ("ERROR", ResourceStatus::Error),
+        ("WEIRD", ResourceStatus::Other),
+    ];
+    let responses = cases
+        .iter()
+        .map(|(status, _)| resp(200, json!({ "status": status })))
+        .collect();
+    let (fake, cloud) = cloud_ok(responses).await;
+    for (wire, expected) in cases {
+        let status = timed(cloud.resource_status(&ACCOUNT.into(), LINK))
+            .await
+            .unwrap();
+        assert_eq!(status, expected, "wire {wire}");
+    }
+    let sent = fake.requests();
+    assert_eq!(sent.len(), cases.len());
+    for request in &sent {
+        assert_eq!(request.method, "GET");
+        assert_eq!(request.path, "/drive/v1/resource/status");
+        assert_eq!(query_value(request, "url"), Some(LINK));
+        assert!(request.segments.is_empty() && request.body.is_none());
+    }
 }

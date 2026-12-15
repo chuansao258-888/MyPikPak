@@ -14,9 +14,47 @@ use crate::{
 };
 
 /// CLD-POP-2: the compact card window (official client uses 412×707 for its
-/// ambient preview; ours is sized to the compact card it actually renders).
-const POPUP_SIZE: (f64, f64) = (440.0, 480.0);
+/// ambient preview; ours is sized to the card). CLD-PV-2 adds the preview
+/// line, so the height grows from 480 to 520 (R13 allows up to 560).
+const POPUP_SIZE: (f64, f64) = (440.0, 520.0);
 const POPUP_STACK_OFFSET: f64 = 20.0;
+const SUMMARY_POPUP_LABEL: &str = "clip-popup-summary";
+
+fn clamp_in(edge: f64, span: f64, size: f64, offset: f64) -> f64 {
+    (edge + (span - size) / 2.0 + offset)
+        .min(edge + span - size)
+        .max(edge)
+}
+
+/// CLD-PV-1 (R12): pure popup placement. `area` is the monitor work area in
+/// physical pixels, `scale` its factor; the result is logical. The first popup
+/// is centred and each stacked one moves 20 px down, clamped to the work area.
+fn popup_position(area: (i32, i32, u32, u32), scale: f64, stacked: usize) -> (f64, f64) {
+    let (left, top, width, height) = (
+        area.0 as f64 / scale,
+        area.1 as f64 / scale,
+        area.2 as f64 / scale,
+        area.3 as f64 / scale,
+    );
+    let x = clamp_in(left, width, POPUP_SIZE.0, 0.0);
+    let y = clamp_in(
+        top,
+        height,
+        POPUP_SIZE.1,
+        stacked as f64 * POPUP_STACK_OFFSET,
+    );
+    (x, y)
+}
+
+/// R12: only per-link popups stack; the reused summary window never offsets a
+/// first link popup.
+fn stacked_link_popups<'a>(labels: impl Iterator<Item = &'a str>) -> usize {
+    labels
+        .filter(|label| {
+            crate::ipc::access::is_clip_popup_label(label) && *label != SUMMARY_POPUP_LABEL
+        })
+        .count()
+}
 
 /// Wires the native listener and the Tauri-side popup host into `AppState`.
 /// CLD-POP-1 / R-CLD1b: the listener is always registered; preference and
@@ -67,12 +105,7 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
     }
 
     fn open_popup(&self, label: String, summary: bool) -> bool {
-        let stacked = self
-            .app
-            .webview_windows()
-            .keys()
-            .filter(|candidate| crate::ipc::access::is_clip_popup_label(candidate))
-            .count() as f64;
+        let stacked = stacked_link_popups(self.app.webview_windows().keys().map(String::as_str));
         let title = if summary {
             "发现多个链接"
         } else {
@@ -103,17 +136,16 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         };
         if let Ok(Some(monitor)) = window.primary_monitor() {
             let area = monitor.work_area();
-            let scale = monitor.scale_factor();
-            // CLD-POP-2: official opens the first window centred (`center: true`)
-            // and every further one 20 px below the previous one.
-            let left = area.position.x as f64 / scale;
-            let top = area.position.y as f64 / scale;
-            let width = area.size.width as f64 / scale;
-            let height = area.size.height as f64 / scale;
-            let x = left + (width - POPUP_SIZE.0) / 2.0;
-            let y = (top + (height - POPUP_SIZE.1) / 2.0 + stacked * POPUP_STACK_OFFSET)
-                .min(top + height - POPUP_SIZE.1)
-                .max(top);
+            let (x, y) = popup_position(
+                (
+                    area.position.x,
+                    area.position.y,
+                    area.size.width,
+                    area.size.height,
+                ),
+                monitor.scale_factor(),
+                stacked,
+            );
             let _ = window.set_position(LogicalPosition::new(x, y));
         }
         let _ = window.show();
@@ -140,5 +172,46 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         if let Some(window) = self.app.get_webview_window(label) {
             let _ = window.close();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_popup_centred() {
+        assert_eq!(popup_position((0, 0, 1920, 1040), 1.0, 0), (740.0, 260.0));
+        // Physical work area on a 200% display.
+        assert_eq!(popup_position((0, 0, 3840, 2080), 2.0, 0), (740.0, 260.0));
+    }
+
+    #[test]
+    fn stacked_offset_20_clamped() {
+        // 20 px per open link popup, clamped to the work-area bottom edge.
+        assert_eq!(popup_position((0, 0, 1920, 1040), 1.0, 1), (740.0, 280.0));
+        assert_eq!(popup_position((0, 0, 1920, 1040), 1.0, 100), (740.0, 520.0));
+        // A very short work area clamps to its top edge.
+        assert_eq!(popup_position((0, 0, 1920, 400), 1.0, 3), (740.0, 0.0));
+    }
+
+    #[test]
+    fn summary_open_does_not_offset_first_link_popup() {
+        assert_eq!(stacked_link_popups(["clip-popup-summary"].into_iter()), 0);
+        assert_eq!(
+            stacked_link_popups(["clip-popup-summary", "clip-popup-0"].into_iter()),
+            1
+        );
+        let stacked = stacked_link_popups(["clip-popup-summary"].into_iter());
+        assert_eq!(
+            popup_position((0, 0, 1920, 1040), 1.0, stacked),
+            (740.0, 260.0)
+        );
+    }
+
+    #[test]
+    fn x_clamped_on_narrow_work_area() {
+        assert_eq!(popup_position((0, 0, 400, 1000), 1.0, 0).0, 0.0);
+        assert_eq!(popup_position((-100, 0, 300, 1000), 1.0, 0).0, -100.0);
     }
 }

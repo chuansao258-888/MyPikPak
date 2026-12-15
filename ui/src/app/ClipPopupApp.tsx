@@ -89,7 +89,7 @@ export function ClipPopupApp() {
       key={payloadKey}
       payload={loaded.payload}
       sessionId={loaded.sessionId}
-      port={{ createTasks: adapter.createTasks }}
+      port={{ createTasks: adapter.createTasks, linkPreview: adapter.linkPreview }}
       listFolders={adapter.listFolders}
       onClose={adapter.close}
       onOpenMain={() => { void adapter.openMain().catch(() => undefined); }}

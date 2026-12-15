@@ -292,7 +292,8 @@ pub fn production_state<R: Runtime>(
             release.mpv_proxy_option,
         );
         let mut state = build_pikpak_state(instance, host, release.ports)?;
-        state.install_scrape(data_dir, super::library::production_queue(scrape));
+        state.install_scrape(data_dir, super::library::production_queue(scrape.clone()));
+        state.install_link_preview(super::library::link_preview_source(&scrape));
         return Ok(state);
     }
     #[cfg(windows)]

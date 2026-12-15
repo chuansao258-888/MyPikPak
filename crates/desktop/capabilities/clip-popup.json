@@ -11,6 +11,7 @@
     "allow-clip-popup-payload",
     "allow-clip-popup-open-main",
     "core:window:allow-close",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "allow-cloud-link-preview"
   ]
 }

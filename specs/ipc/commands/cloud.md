@@ -18,8 +18,20 @@ Cloud task data is never mirrored locally: the provider is the only authority fo
 | `cloud_subscribe` | `expectedSessionId` + `Channel<CloudSnapshot>` | `()`; first frame is a snapshot | `cloud.task.list` |
 | `cloud_set_polling` | `enabled` | `{enabled}` | `cloud.task.list` |
 | `cloud_remove_task` | `taskId` | `{removed:true}` | `cloud.task.remove` |
+| `cloud_link_preview` | `expectedSessionId`, `grantId` | `{preview, resourceStatus}`; `preview:null` when off/unavailable | `cloud.resource.status` |
 | `clip_popup_payload` | — | `{sessionId, summary, items:[{kind, grantId, fingerprint, displayName}]}` | popup label only |
 | `clip_popup_open_main` | — | `()`; raises the workspace and emits `clipboard://open-create` | popup label only |
+
+## Link preview before saving (CLD-PV)
+
+`cloud_link_preview` is accepted from `workspace` and the `clip-popup-*` family only. The renderer sends just `{expectedSessionId, grantId}`; the host resolves the grant without consuming it (`CloudGrants::resolve`, bound to the calling window and session), so a grant belonging to another window is `invalid_input` and the raw link never crosses IPC.
+
+Only a single-link card calls it. The host concurrently runs:
+
+1. The third-party preview through the whatslink adapter (HTTPS only, no redirects, no retries, 6 s per request, JSON ≤ 64 KiB, cover ≤ 2 MiB; only `https://whatslink.info/api/v1/link?url=…` and `https://whatslink.link/image/<32 hex>` are allowed). `general.link_preview` off sends nothing.
+2. CLD-09 `GET /drive/v1/resource/status?url=<link>` under the `cloud.resource.status` capability.
+
+The pair shares one 5 s deadline; each leg's failure is silent. The result is cached per `(window, grant)` for the grant TTL (≤ 64 entries) and a repeat call never re-requests. `preview` carries a sanitized `name` (≤ 160 chars), `size`, `fileCount`, `isFolder` and a `data:` cover URL (magic-number MIME only); `resourceStatus` is `ok`, `limited`, `error` or `unknown`. `limited`/`error` disable 立即添加/高级添加 in the card; `unknown` never blocks — CLD-01 remains the authority. Logs record only `link_preview outcome=<ok|unknown|failed|disabled> elapsed_ms=…`.
 
 ## Torrent and clipboard grants
 

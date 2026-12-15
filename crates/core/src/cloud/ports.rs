@@ -115,6 +115,17 @@ pub enum CloudTaskResult {
     Unknown,
 }
 
+/// CLD-09 (R4): the provider's pre-submit verdict for a link. Only `Ok`,
+/// `Limited` and `Error` are officially observed values; any other wire value
+/// is `Other` and never blocks the user (CLD-01 stays the real gate).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceStatus {
+    Ok,
+    Limited,
+    Error,
+    Other,
+}
+
 pub trait CloudRemote: Send + Sync {
     fn create_tar_pack<'a>(
         &'a self,
@@ -163,6 +174,14 @@ pub trait CloudRemote: Send + Sync {
         account: &'a AccountScope,
         request: CloudClearRequest,
     ) -> CloudFuture<'a, u32>;
+    /// CLD-09: pre-submit resource availability for a raw link.
+    fn resource_status<'a>(
+        &'a self,
+        _account: &'a AccountScope,
+        _link: &'a str,
+    ) -> CloudFuture<'a, ResourceStatus> {
+        Box::pin(async { Err(DomainError::UnsupportedCapability) })
+    }
 }
 
 #[derive(Debug)]
