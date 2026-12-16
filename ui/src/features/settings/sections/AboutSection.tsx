@@ -46,7 +46,7 @@ export function AboutSection({
 }: AboutSectionProps) {
   const t = zhCN.settings.about;
   const showButton = canCheckUpdate && updateResult?.status !== "unavailable";
-  const showDiagnostics = canOpenLogs || canToggleDebugLogging;
+  const showDiagnostics = canOpenLogs || canToggleDebugLogging || canExportDiagnostics;
 
   return (
     <div className="mp-settings-section">

@@ -6,7 +6,9 @@ mod file_log;
 mod report;
 mod timeline;
 
-pub use export::{ExportMeta, export_bundle, write_export_bundle};
+pub use export::{
+    ExportMeta, export_bundle, export_bundle_to, write_export_bundle, write_export_bundle_with,
+};
 pub use file_log::{
     LogLevel, init_file_logger, is_debug_enabled, log_line, logs_dir, open_logs_dir,
     resolve_debug_enabled, sanitize_log_text, set_debug_enabled,

@@ -48,6 +48,41 @@ describe("About diagnostics bundle export", () => {
     expect(screen.getByRole("button", { name: "导出诊断包" })).not.toBeDisabled();
   });
 
+  it("renders export button when port only provides exportDiagnosticsBundle", async () => {
+    const base = createSyntheticSettingsPort("default");
+    const port: SettingsPort = {
+      ...base,
+      openLogsDir: undefined,
+      setDebugLogging: undefined,
+      exportDiagnosticsBundle: async () => ({
+        folderLabel: "MyPikPak-诊断-20261216-120000",
+      }),
+    };
+    const button = await openAbout(port);
+    expect(button).toBeInTheDocument();
+  });
+
+  it("ignores repeated clicks while export is in flight", async () => {
+    const pending = deferred<DiagnosticsExportResult>();
+    let calls = 0;
+    const port = makePort(() => {
+      calls += 1;
+      return pending.promise;
+    });
+    const button = await openAbout(port);
+
+    fireEvent.click(button);
+    const busy = screen.getByRole("button", { name: "导出中…" });
+    expect(busy).toBeDisabled();
+    fireEvent.click(busy);
+    expect(calls).toBe(1);
+
+    pending.resolve({ folderLabel: "MyPikPak-诊断-20261216-120000" });
+    expect(await screen.findByText(/MyPikPak-诊断-20261216-120000/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "导出诊断包" })).not.toBeDisabled();
+    expect(calls).toBe(1);
+  });
+
   it("rolls back the pending state and clears the previous label on failure", async () => {
     const first = deferred<DiagnosticsExportResult>();
     let call = 0;

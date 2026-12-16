@@ -6,7 +6,10 @@ use std::{
 
 use mypikpak_domain::error::DomainError;
 
-use super::file_log::{is_debug_enabled, logs_dir, open_folder_in_os, sanitize_log_text, utc_now_stamp_and_iso};
+use super::file_log::{
+    LogLevel, is_debug_enabled, log_line, logs_dir, open_folder_in_os, sanitize_log_text,
+    utc_now_stamp_and_iso,
+};
 
 const BUNDLE_PREFIX: &str = "MyPikPak-诊断-";
 const ABOUT_FILE: &str = "about.txt";
@@ -39,34 +42,87 @@ pub fn export_bundle() -> Result<String, DomainError> {
         os_version: os_version_string(),
         debug_enabled: is_debug_enabled(),
         export_time_utc,
-        log_dir_label: logs.to_string_lossy().into_owned(),
+        log_dir_label: log_dir_folder_name(&logs),
     };
-    let folder = write_export_bundle(&logs, &parent, &stamp, &meta)?;
-    open_folder_in_os(&folder)?;
-    folder
+    export_bundle_to(&logs, &parent, &stamp, &meta, open_folder_in_os)
+}
+
+/// Testable core of the export flow: writes the bundle, then reveals it with
+/// the injected opener. Reveal failure is best-effort: the write already
+/// succeeded, so the folder label is still returned and a warning is logged.
+pub fn export_bundle_to(
+    logs: &Path,
+    parent: &Path,
+    stamp: &str,
+    meta: &ExportMeta,
+    opener: impl FnOnce(&Path) -> Result<(), DomainError>,
+) -> Result<String, DomainError> {
+    let folder = write_export_bundle(logs, parent, stamp, meta)?;
+    let label = folder
         .file_name()
         .and_then(|name| name.to_str())
         .map(str::to_owned)
-        .ok_or(DomainError::FileFailed)
+        .ok_or(DomainError::FileFailed)?;
+    if let Err(error) = opener(&folder) {
+        log_line(
+            LogLevel::Warn,
+            "diag",
+            &format!("failed to reveal diagnostics bundle: {error:?}"),
+        );
+    }
+    Ok(label)
 }
 
-/// Testable core of DIAG-X1: copies every `mypikpak.log*` (redacted per line)
-/// plus `about.txt` into a fresh `MyPikPak-诊断-<stamp>` folder under `parent`.
+fn log_dir_folder_name(logs: &Path) -> String {
+    folder_name_from_label(&logs.to_string_lossy())
+}
+
+fn folder_name_from_label(label: &str) -> String {
+    label
+        .trim_end_matches(['\\', '/'])
+        .rsplit(['\\', '/'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or("logs")
+        .to_owned()
+}
+
+/// Testable core of DIAG-X1: copies rotation logs (redacted per line) plus
+/// `about.txt` into a fresh `MyPikPak-诊断-<stamp>` folder under `parent`.
+/// Staging happens in a sibling folder that is renamed only on success, so a
+/// failure never leaves a partial bundle.
 pub fn write_export_bundle(
     logs: &Path,
     parent: &Path,
     stamp: &str,
     meta: &ExportMeta,
 ) -> Result<PathBuf, DomainError> {
-    let folder = create_bundle_dir(parent, stamp)?;
-    copy_redacted_logs(logs, &folder)?;
-    write_about(&folder, meta)?;
-    Ok(folder)
+    write_export_bundle_with(logs, parent, stamp, meta, copy_redacted_logs)
 }
 
-fn create_bundle_dir(parent: &Path, stamp: &str) -> Result<PathBuf, DomainError> {
+pub fn write_export_bundle_with<F>(
+    logs: &Path,
+    parent: &Path,
+    stamp: &str,
+    meta: &ExportMeta,
+    copy_logs: F,
+) -> Result<PathBuf, DomainError>
+where
+    F: FnOnce(&Path, &Path) -> Result<(), DomainError>,
+{
+    let stage = create_stage_dir(parent, stamp)?;
+    let result = copy_logs(logs, &stage)
+        .and_then(|()| write_about(&stage, meta))
+        .and_then(|()| commit_stage_dir(parent, &stage, stamp));
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&stage);
+    }
+    result
+}
+
+fn create_stage_dir(parent: &Path, stamp: &str) -> Result<PathBuf, DomainError> {
     fs::create_dir_all(parent).map_err(|_| DomainError::FileFailed)?;
-    let base = format!("{BUNDLE_PREFIX}{stamp}");
+    let base = format!(".{BUNDLE_PREFIX}{stamp}.staging");
     for attempt in 0..100 {
         let name = if attempt == 0 {
             base.clone()
@@ -83,6 +139,27 @@ fn create_bundle_dir(parent: &Path, stamp: &str) -> Result<PathBuf, DomainError>
     Err(DomainError::FileFailed)
 }
 
+fn commit_stage_dir(parent: &Path, stage: &Path, stamp: &str) -> Result<PathBuf, DomainError> {
+    let base = format!("{BUNDLE_PREFIX}{stamp}");
+    for attempt in 0..100 {
+        let name = if attempt == 0 {
+            base.clone()
+        } else {
+            format!("{base}-{attempt}")
+        };
+        let path = parent.join(name);
+        if path.exists() {
+            continue;
+        }
+        match fs::rename(stage, &path) {
+            Ok(()) => return Ok(path),
+            Err(_) if path.exists() => continue,
+            Err(_) => return Err(DomainError::FileFailed),
+        }
+    }
+    Err(DomainError::FileFailed)
+}
+
 /// DIAG-X2: each exported line goes through the live logger's redactor by name.
 fn copy_redacted_logs(logs: &Path, destination: &Path) -> Result<(), DomainError> {
     let entries = fs::read_dir(logs).map_err(|_| DomainError::FileFailed)?;
@@ -92,7 +169,7 @@ fn copy_redacted_logs(logs: &Path, destination: &Path) -> Result<(), DomainError
         let Some(name_text) = name.to_str() else {
             continue;
         };
-        if !name_text.starts_with(LOG_PREFIX) {
+        if !is_rotation_log_name(name_text) {
             continue;
         }
         let source = entry.path();
@@ -102,6 +179,21 @@ fn copy_redacted_logs(logs: &Path, destination: &Path) -> Result<(), DomainError
         copy_redacted_file(&source, &destination.join(&name))?;
     }
     Ok(())
+}
+
+fn is_rotation_log_name(name: &str) -> bool {
+    if name == LOG_PREFIX {
+        return true;
+    }
+    name.strip_prefix(LOG_PREFIX)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .is_some_and(|suffix| {
+            !suffix.is_empty()
+                && suffix.bytes().all(|byte| byte.is_ascii_digit())
+                && suffix
+                    .parse::<u32>()
+                    .is_ok_and(|index| (1..=4).contains(&index))
+        })
 }
 
 fn copy_redacted_file(source: &Path, destination: &Path) -> Result<(), DomainError> {
@@ -141,7 +233,7 @@ fn write_about(destination: &Path, meta: &ExportMeta) -> Result<(), DomainError>
         meta.os_version,
         meta.debug_enabled,
         meta.export_time_utc,
-        meta.log_dir_label
+        folder_name_from_label(&meta.log_dir_label)
     );
     fs::write(destination.join(ABOUT_FILE), content).map_err(|_| DomainError::FileFailed)
 }
@@ -189,23 +281,63 @@ fn shell_folder(guid: &windows_sys::core::GUID) -> Option<PathBuf> {
     Some(path)
 }
 
+fn format_os_version(major: u32, minor: u32, build: u32) -> String {
+    format!("Windows {major}.{minor}.{build}")
+}
+
 #[cfg(windows)]
 fn os_version_string() -> String {
-    use windows_sys::Win32::System::SystemInformation::{GetVersionExW, OSVERSIONINFOW};
+    match windows_os_version() {
+        Some((major, minor, build)) => format_os_version(major, minor, build),
+        None => format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+    }
+}
+
+/// Reads the true OS build through ntdll's `RtlGetVersion` (GetVersionExW lies
+/// without an application manifest).
+#[cfg(windows)]
+fn windows_os_version() -> Option<(u32, u32, u32)> {
+    use windows_sys::Win32::{
+        Foundation::FARPROC,
+        System::{
+            LibraryLoader::{GetModuleHandleW, GetProcAddress},
+            SystemInformation::OSVERSIONINFOW,
+        },
+    };
+    type RtlGetVersionFn = unsafe extern "system" fn(*mut OSVERSIONINFOW) -> i32;
+
+    let module_name: Vec<u16> = "ntdll.dll\0".encode_utf16().collect();
+    let module = unsafe { GetModuleHandleW(module_name.as_ptr()) };
+    if module.is_null() {
+        return None;
+    }
+    let proc = unsafe { GetProcAddress(module, b"RtlGetVersion\0".as_ptr()) };
+    if proc.is_none() {
+        return None;
+    }
+    let rtl_get_version =
+        unsafe { std::mem::transmute::<FARPROC, RtlGetVersionFn>(proc) };
     let mut info: OSVERSIONINFOW = unsafe { std::mem::zeroed() };
     info.dwOSVersionInfoSize = std::mem::size_of::<OSVERSIONINFOW>() as u32;
-    let ok = unsafe { GetVersionExW(&mut info) };
-    if ok != 0 {
-        format!(
-            "Windows {}.{}.{}",
-            info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber
-        )
+    let status = unsafe { rtl_get_version(&mut info) };
+    if status >= 0 {
+        Some((info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber))
     } else {
-        format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
+        None
     }
 }
 
 #[cfg(not(windows))]
 fn os_version_string() -> String {
     format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_version_string_formats_build() {
+        assert_eq!(format_os_version(10, 0, 26100), "Windows 10.0.26100");
+    }
 }

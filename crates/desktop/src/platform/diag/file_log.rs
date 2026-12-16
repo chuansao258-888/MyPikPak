@@ -299,16 +299,123 @@ fn sanitize_target(target: &str) -> String {
     }
 }
 
-/// Redacts query strings, bearer tokens, and common secret key/value pairs,
-/// collapses control characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
+/// Redacts user-profile paths, query strings, emails, bearer tokens, colon
+/// secret headers, and common secret key/value pairs, collapses control
+/// characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
 pub fn sanitize_log_text(raw: &str) -> String {
     let collapsed: String = raw
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
-    let mut redacted = redact_query_strings(&collapsed);
+    let mut redacted = redact_user_profile_paths(&collapsed);
+    redacted = redact_query_strings(&redacted);
+    redacted = redact_emails(&redacted);
     redacted = redact_sensitive_tokens(&redacted);
     truncate_utf8(&redacted, MAX_MESSAGE_BYTES)
+}
+
+fn redact_user_profile_paths(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let lower = input.to_ascii_lowercase().into_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some((end, had_separator)) = match_user_profile_path(&lower, i) {
+            out.push_str("%USERPROFILE%");
+            if had_separator {
+                out.push('\\');
+            }
+            i = end;
+        } else {
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// Matches `X:\Users\<name>` (either separator, case-insensitive) and returns
+/// the index after the span plus whether a trailing separator was consumed.
+fn match_user_profile_path(bytes: &[u8], start: usize) -> Option<(usize, bool)> {
+    if start + 9 > bytes.len() {
+        return None;
+    }
+    if !bytes[start].is_ascii_alphabetic()
+        || bytes[start + 1] != b':'
+        || !matches!(bytes[start + 2], b'\\' | b'/')
+        || &bytes[start + 3..start + 8] != b"users"
+        || !matches!(bytes[start + 8], b'\\' | b'/')
+    {
+        return None;
+    }
+    let mut end = start + 9;
+    while end < bytes.len()
+        && !matches!(
+            bytes[end],
+            b'\\' | b'/'
+                | b' '
+                | b'\t'
+                | b'"'
+                | b'\''
+                | b')'
+                | b']'
+                | b'<'
+                | b'>'
+                | b','
+                | b';'
+        )
+    {
+        end += 1;
+    }
+    if end == start + 9 {
+        return None;
+    }
+    let had_separator = end < bytes.len() && matches!(bytes[end], b'\\' | b'/');
+    Some((if had_separator { end + 1 } else { end }, had_separator))
+}
+
+fn redact_emails(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'@' {
+            let mut start = i;
+            while start > 0 && is_email_local_byte(bytes[start - 1]) {
+                start -= 1;
+            }
+            let mut end = i + 1;
+            while end < bytes.len() && is_email_domain_byte(bytes[end]) {
+                end += 1;
+            }
+            if start < i && input[i + 1..end].contains('.') {
+                let local_len = i - start;
+                if out.len() >= local_len {
+                    out.truncate(out.len() - local_len);
+                }
+                out.push_str("[REDACTED]");
+                i = end;
+                continue;
+            }
+        }
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn is_email_local_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'%' | b'+' | b'-')
+}
+
+fn is_email_domain_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-')
 }
 
 fn redact_query_strings(input: &str) -> String {
@@ -348,7 +455,7 @@ fn redact_sensitive_tokens(input: &str) -> String {
     let bytes = input.as_bytes();
     let lower = input.to_ascii_lowercase();
     let mut i = 0;
-    const PREFIXES: [&str; 9] = [
+    const PREFIXES: [&str; 15] = [
         "bearer ",
         "access_token=",
         "refresh_token=",
@@ -358,8 +465,32 @@ fn redact_sensitive_tokens(input: &str) -> String {
         "passwd=",
         "cookie=",
         "authorization=",
+        "account=",
+        "account_id=",
+        "user_id=",
+        "email=",
+        "phone=",
+        "user=",
+    ];
+    const COLON_HEADERS: [&str; 4] = [
+        "set-cookie:",
+        "authorization:",
+        "cookie:",
+        "token:",
     ];
     while i < bytes.len() {
+        if let Some(matched) = COLON_HEADERS
+            .iter()
+            .find(|prefix| lower[i..].starts_with(*prefix))
+        {
+            out.push_str(&input[i..i + matched.len()]);
+            i += matched.len();
+            if i < bytes.len() && bytes[i] == b' ' {
+                out.push(' ');
+            }
+            out.push_str("[REDACTED]");
+            break;
+        }
         if let Some(matched) = PREFIXES
             .iter()
             .find(|prefix| lower[i..].starts_with(*prefix))
@@ -376,7 +507,9 @@ fn redact_sensitive_tokens(input: &str) -> String {
                 i += 1;
             }
         } else {
-            let ch = input[i..].chars().next().unwrap();
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
         }
