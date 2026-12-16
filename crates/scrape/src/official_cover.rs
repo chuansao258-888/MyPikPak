@@ -422,5 +422,23 @@ mod tests {
             .unwrap();
         assert_eq!(c.cover, CoverSource::NoOfficialCover);
         assert!(c.metadata.fanart.is_empty());
+
+        // An official candidate never reaches the DMM probe: the double only
+        // answers `Site::OnePondo`, so any JavDb reference fetch would panic.
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: jpeg(400, 225),
+        };
+        let mut c = candidate_with(
+            ScrapeSourceKind::OnePondo,
+            "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg",
+        );
+        c.metadata.landscape = "https://c.javdb.com/cover.jpg".into();
+        OfficialSiteCover::default()
+            .resolve(&http, &NoStore, &mut c)
+            .await
+            .unwrap();
+        assert_eq!(c.cover, CoverSource::OfficialSite);
+        assert!(c.metadata.fanart.contains("1pondo.tv/moviepages"));
     }
 }
