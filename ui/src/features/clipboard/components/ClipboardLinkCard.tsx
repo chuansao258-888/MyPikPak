@@ -142,13 +142,17 @@ export function ClipboardLinkCard({
                 <Icon name="doc" size={16} />
               </span>
               <span className="mp-clipboard-preview-name" title={resultName}>{resultName}</span>
-              <span className="mp-clipboard-preview-meta">
-                {/* L26: the confirm hint prints the ed2k size with one decimal, so the
-                    result card uses the same shared compact precision. */}
-                {resultSize
-                  ? formatByteSize(resultSize, "file", labels.unknownSize, { compact: true })
-                  : labels.unknownSize}
-              </span>
+              {/* Without an admission (add failed) the link's own display name already
+                  carries its size hint, so no second, contradicting size is shown. */}
+              {admission ? (
+                <span className="mp-clipboard-preview-meta">
+                  {/* L26: the confirm hint prints the ed2k size with one decimal, so the
+                      result card uses the same shared compact precision. */}
+                  {resultSize
+                    ? formatByteSize(resultSize, "file", labels.unknownSize, { compact: true })
+                    : labels.unknownSize}
+                </span>
+              ) : null}
               <span className="mp-clipboard-preview-status" data-failed={failed ? "true" : "false"}>
                 {badge}
               </span>

@@ -61,6 +61,18 @@ describe("ClipboardLinkCard CLD-PV", () => {
     expect(document.querySelector("img.mp-clipboard-preview-image")).toBeNull();
   });
 
+  it("cld_pv_failed_result_shows_no_contradicting_size", () => {
+    // beta.4 screenshot review: an ed2k display name already carries its size,
+    // so a failed add (no admission) must not add 「大小未知」 next to it.
+    render(
+      <ClipboardLinkCard hit={{ ...HIT, kind: "ed2k", displayName: "ABW-118.mp4 · 13.8 GB" }}
+        phase="result" admission={null} failed preview={null} resourceStatus="ok" />,
+    );
+    expect(screen.getByText("ABW-118.mp4 · 13.8 GB")).toBeInTheDocument();
+    expect(screen.queryByText("大小未知")).toBeNull();
+    expect(document.querySelector(".mp-clipboard-preview-status")).toHaveAttribute("data-failed", "true");
+  });
+
   it("cld_pv_2_broken_cover_falls_back", () => {
     render(
       <ClipboardLinkCard hit={HIT} phase="confirm" admission={null} failed={false}
