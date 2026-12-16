@@ -530,3 +530,64 @@ test("dup_check_skips_edits_of_committed_symbols", () => {
     repo.cleanup();
   }
 });
+
+test("reuse_local_jsx_const_is_not_a_symbol", () => {
+  const repo = makeRepo({
+    ...BASE_FILES,
+    "ui/src/domain/Widget.tsx": "export function Widget() {\n  return <section />;\n}\n",
+  });
+  try {
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "catalog"]);
+    writeFiles(repo.root, {
+      "ui/src/domain/Widget.tsx": [
+        "export function Widget() {",
+        "  const icon = (<svg viewBox=\"0 0 24 24\"><path d=\"M0 0h24v24H0z\" /></svg>);",
+        "  const label = <span>hi</span>;",
+        "  return <section>{icon}{label}</section>;",
+        "}",
+        "",
+      ].join("\n"),
+    });
+    repo.git(["add", "ui/src/domain/Widget.tsx"]);
+    const res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /dup-check: 0 new symbol/);
+    assert.doesNotMatch(res.stdout, /REUSE FAIL new icon/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("reuse_top_level_arrow_still_detected", () => {
+  const repo = makeRepo({
+    ...BASE_FILES,
+    "ui/src/domain/Placeholder.tsx": "export function Placeholder() {\n  return <div />;\n}\n",
+  });
+  try {
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "catalog"]);
+    writeFiles(repo.root, {
+      "ui/src/domain/ArrowPanel.tsx": [
+        "export const ArrowPanel = ({ title }: { title: string }) => {",
+        "  return <section>{title}</section>;",
+        "};",
+        "",
+      ].join("\n"),
+    });
+    repo.git(["add", "ui/src/domain/ArrowPanel.tsx"]);
+    const res = runScript(
+      REUSE_SCRIPT,
+      ["dup-check", "--staged"],
+      repo.root,
+      { REUSE_DEBUG_SCORES: "1" },
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stderr, /DEBUG new ArrowPanel \(ui\/src\/domain\/ArrowPanel\.tsx:1\)/);
+    assert.match(res.stdout, /dup-check: 1 new symbol/);
+  } finally {
+    repo.cleanup();
+  }
+});
