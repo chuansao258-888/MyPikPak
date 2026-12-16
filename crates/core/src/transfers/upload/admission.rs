@@ -12,9 +12,7 @@ use crate::drive::DriveService;
 use crate::transfers::{
     engine::core::EngineCommand,
     ports::InsertOutcome,
-    state::{
-        MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, random_tag, sanitize_segment, stable_code, valid_key,
-    },
+    state::{MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, sanitize_segment, stable_code, valid_key},
     store_call::store_call,
 };
 
@@ -172,7 +170,8 @@ impl super::super::service::facade::TransferService {
                     continue;
                 }
                 let key = format!("{}:{index}", grant.0);
-                let token = random_tag(&[expected, &request, &key]);
+                let token =
+                    crate::shared::ids::random_tag(&now.to_le_bytes(), &[expected, &request, &key]);
                 let id = TransferId(format!("u-{token}"));
                 tasks.push(UploadTaskRecord {
                     transfer_id: id.clone(),

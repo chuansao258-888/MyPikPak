@@ -20,6 +20,9 @@ pub struct Data {
     pub device_polls: VecDeque<Result<DeviceLoginPoll, DomainError>>,
     pub device_poll_at: Vec<u64>,
     pub device_start: Option<tokio::time::Instant>,
+    pub refresh_at: Vec<u64>,
+    pub refresh_start: Option<tokio::time::Instant>,
+    pub repeat_faults: HashMap<Step, DomainError>,
 }
 
 #[derive(Clone, Default)]
@@ -63,11 +66,27 @@ impl Fixture {
         self.0.lock().unwrap().faults.insert(step, error);
     }
 
+    pub fn fail_always(&self, step: Step, error: DomainError) {
+        self.0.lock().unwrap().repeat_faults.insert(step, error);
+    }
+
+    pub fn mark_refresh_start(&self) {
+        self.0.lock().unwrap().refresh_start = Some(tokio::time::Instant::now());
+    }
+
+    pub fn refresh_poll_at_ms(&self) -> Vec<u64> {
+        self.0.lock().unwrap().refresh_at.clone()
+    }
+
     pub async fn step(&self, step: Step) -> Result<(), DomainError> {
         let (gate, error) = {
             let mut data = self.0.lock().unwrap();
             data.calls.push(step);
-            (data.pauses.remove(&step), data.faults.remove(&step))
+            let error = data
+                .faults
+                .remove(&step)
+                .or_else(|| data.repeat_faults.get(&step).copied());
+            (data.pauses.remove(&step), error)
         };
         if let Some((entered, resume)) = gate {
             entered.send(()).unwrap();
@@ -213,6 +232,16 @@ impl AuthRemote for Fixture {
         _: &'a str,
     ) -> PortResult<'a, StoredCredential> {
         Box::pin(async move {
+            {
+                let mut data = self.0.lock().unwrap();
+                if let Some(start) = data.refresh_start {
+                    data.refresh_at.push(
+                        tokio::time::Instant::now()
+                            .saturating_duration_since(start)
+                            .as_millis() as u64,
+                    );
+                }
+            }
             self.step(Step::Refresh).await?;
             Ok(credential(account))
         })

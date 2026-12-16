@@ -35,10 +35,14 @@ impl Engine {
         }
         let tx = self.commands.clone();
         let id = id.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            let _ = tx.send(EngineCommand::UploadAutoRetry { id, attempt, epoch });
-        });
+        self.spawns.spawn(
+            "transfer.upload-auto-retry",
+            crate::shared::tasks::TaskScope::named(format!("upload-auto-retry:{attempt}")),
+            async move {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+                let _ = tx.send(EngineCommand::UploadAutoRetry { id, attempt, epoch });
+            },
+        );
     }
 
     /// TRF-U05 (f): the single automatic reconcile of one ambiguous run.
@@ -51,10 +55,14 @@ impl Engine {
         }
         let tx = self.commands.clone();
         let id = id.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(UPLOAD_AUTO_RECONCILE_DELAY_MS)).await;
-            let _ = tx.send(EngineCommand::UploadAutoReconcile { id, attempt, epoch });
-        });
+        self.spawns.spawn(
+            "transfer.upload-auto-reconcile",
+            crate::shared::tasks::TaskScope::named(format!("upload-auto-reconcile:{attempt}")),
+            async move {
+                tokio::time::sleep(Duration::from_millis(UPLOAD_AUTO_RECONCILE_DELAY_MS)).await;
+                let _ = tx.send(EngineCommand::UploadAutoReconcile { id, attempt, epoch });
+            },
+        );
     }
 
     /// TRF-U05 (f): Retry on an ambiguous row reconciles first; the query
@@ -88,19 +96,23 @@ impl Engine {
             return;
         };
         let tx = self.commands.clone();
-        tokio::spawn(async move {
-            let outcome = remote
-                .get_upload_result(&account, &operation)
-                .await
-                .unwrap_or(UploadResult::Unknown);
-            let _ = tx.send(EngineCommand::UploadRetryReconciled {
-                id,
-                attempt,
-                operation,
-                user_retry,
-                outcome,
-            });
-        });
+        self.spawns.spawn(
+            "transfer.upload-query",
+            crate::shared::tasks::TaskScope::named(format!("upload-query:{attempt}")),
+            async move {
+                let outcome = remote
+                    .get_upload_result(&account, &operation)
+                    .await
+                    .unwrap_or(UploadResult::Unknown);
+                let _ = tx.send(EngineCommand::UploadRetryReconciled {
+                    id,
+                    attempt,
+                    operation,
+                    user_retry,
+                    outcome,
+                });
+            },
+        );
     }
 
     /// UPL-PR-4: the armed command only applies while the row is the very

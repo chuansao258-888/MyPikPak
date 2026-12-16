@@ -29,25 +29,64 @@ impl ScrapeHttp for ThrottledHttp {
         Box::pin(async move {
             let site = request.site;
             let mut next = self.lanes[site as usize].lock().await;
-            for retry in 0..=4 {
-                sleep_until(*next).await;
-                let start = tokio::time::Instant::now();
-                *next = start + Duration::from_millis(1500);
-                let result = timeout(Duration::from_secs(15), self.inner.send(request.clone()))
-                    .await
-                    .unwrap_or(Err(DomainError::DriveTimeout));
-                self.diag.record(
-                    site,
-                    result.as_ref().map_or(0, |r| r.status),
-                    start.elapsed(),
-                );
-                let response = result?;
-                if response.status != 429 && !(500..600).contains(&response.status) {
-                    return Ok(response);
-                }
-                *next = tokio::time::Instant::now() + Duration::from_secs(3 << retry);
+            let outcome: Arc<std::sync::Mutex<Option<Result<HttpResponse, DomainError>>>> =
+                Arc::new(std::sync::Mutex::new(None));
+            let inner = Arc::clone(&self.inner);
+            let diag = Arc::clone(&self.diag);
+            let slot = Arc::clone(&outcome);
+            let spec = crate::shared::tasks::PollSpec::new(0);
+            crate::shared::tasks::run_poller_with_state(
+                &mut *next,
+                spec,
+                move |next_deadline: &mut tokio::time::Instant, state| {
+                    let inner = Arc::clone(&inner);
+                    let diag = Arc::clone(&diag);
+                    let slot = Arc::clone(&slot);
+                    let req = request.clone();
+                    Box::pin(async move {
+                        sleep_until(*next_deadline).await;
+                        let start = tokio::time::Instant::now();
+                        *next_deadline = start + Duration::from_millis(1500);
+                        let result = timeout(
+                            Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS),
+                            inner.send(req),
+                        )
+                        .await
+                        .unwrap_or(Err(DomainError::DriveTimeout));
+                        diag.record(
+                            site,
+                            result.as_ref().map_or(0, |r| r.status),
+                            start.elapsed(),
+                        );
+                        let response = match result {
+                            Ok(response) => response,
+                            Err(error) => {
+                                *crate::shared::sync::lock(&slot) = Some(Err(error));
+                                return crate::shared::tasks::PollTick::Stop;
+                            }
+                        };
+                        // Legacy predicate: retry only 429 and every 5xx.
+                        if response.status != 429 && !(500..600).contains(&response.status) {
+                            *crate::shared::sync::lock(&slot) = Some(Ok(response));
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
+                        let retry = state.tick.min(4);
+                        *next_deadline =
+                            tokio::time::Instant::now() + Duration::from_secs(3 << retry);
+                        if state.tick >= 4 {
+                            crate::shared::tasks::PollTick::Stop
+                        } else {
+                            crate::shared::tasks::PollTick::Idle
+                        }
+                    })
+                },
+            )
+            .await;
+            match crate::shared::sync::lock(&outcome).take() {
+                Some(Ok(response)) => Ok(response),
+                Some(Err(error)) => Err(error),
+                None => Err(DomainError::RateLimited),
             }
-            Err(DomainError::RateLimited)
         })
     }
 }
@@ -64,10 +103,7 @@ mod tests {
     }
     impl Diagnostics for Transport {
         fn record(&self, s: Site, status: u16, _: Duration) {
-            self.log
-                .lock()
-                .unwrap()
-                .push((s, status, tokio::time::Instant::now()));
+            crate::shared::sync::lock(&self.log).push((s, status, tokio::time::Instant::now()));
         }
     }
     impl ScrapeHttp for Transport {
@@ -111,7 +147,7 @@ mod tests {
         let http = ThrottledHttp::new(t.clone(), t.clone());
         let (a, b) = tokio::join!(http.send(request()), http.send(request()));
         assert!(a.is_ok() && b.is_ok());
-        let log = t.log.lock().unwrap();
+        let log = crate::shared::sync::lock(&t.log);
         assert!(log[1].2 - log[0].2 >= Duration::from_millis(1500));
     }
     #[tokio::test(start_paused = true)]
@@ -126,7 +162,7 @@ mod tests {
                 http.send(request()).await,
                 Err(DomainError::RateLimited)
             ));
-            let log = t.log.lock().unwrap();
+            let log = crate::shared::sync::lock(&t.log);
             assert_eq!(
                 log.windows(2)
                     .map(|p| (p[1].2 - p[0].2).as_secs())
@@ -134,6 +170,60 @@ mod tests {
                 [3, 6, 12, 24]
             );
         }
+    }
+    #[tokio::test(start_paused = true)]
+    async fn throttle_retry_status_matrix_matches_legacy() {
+        for status in [200, 403, 404, 408] {
+            let t = Arc::new(Transport {
+                status,
+                ..Default::default()
+            });
+            let http = ThrottledHttp::new(t.clone(), t.clone());
+            let response = http.send(request()).await.unwrap();
+            assert_eq!(response.status, status);
+            assert_eq!(
+                crate::shared::sync::lock(&t.log).len(),
+                1,
+                "status {status} must return Ok on the first attempt"
+            );
+        }
+        for status in [429, 500, 501, 503, 599] {
+            let t = Arc::new(Transport {
+                status,
+                ..Default::default()
+            });
+            let http = ThrottledHttp::new(t.clone(), t.clone());
+            assert!(
+                matches!(http.send(request()).await, Err(DomainError::RateLimited)),
+                "status {status} must exhaust the retry budget"
+            );
+            assert_eq!(
+                crate::shared::sync::lock(&t.log).len(),
+                5,
+                "status {status} must be attempted five times"
+            );
+        }
+    }
+    #[tokio::test(start_paused = true)]
+    async fn retry_policy_throttle() {
+        let t = Arc::new(Transport {
+            status: 503,
+            ..Default::default()
+        });
+        let http = ThrottledHttp::new(t.clone(), t.clone());
+        assert!(matches!(
+            http.send(request()).await,
+            Err(DomainError::RateLimited)
+        ));
+        let log = crate::shared::sync::lock(&t.log);
+        assert_eq!(log.len(), 5, "one initial attempt plus four retries");
+        assert_eq!(
+            log.windows(2)
+                .map(|p| (p[1].2 - p[0].2).as_secs())
+                .collect::<Vec<_>>(),
+            [3, 6, 12, 24],
+            "unscaled legacy backoff sequence, no Retry-After override"
+        );
     }
     #[tokio::test(start_paused = true)]
     async fn lib_b13_no_identifiers_in_diag_report() {
@@ -145,7 +235,7 @@ mod tests {
             .send(request())
             .await
             .unwrap();
-        let report = format!("{:?}", t.log.lock().unwrap());
+        let report = format!("{:?}", crate::shared::sync::lock(&t.log));
         assert!(report.contains("Dmm") && !report.contains("secret") && !report.contains("https"));
     }
 }

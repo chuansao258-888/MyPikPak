@@ -240,7 +240,7 @@ fn apply_and_emit_film(
     mut queue: FilmQueue,
 ) {
     {
-        let mut core = record.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&record.core);
         if record.is_released() {
             return;
         }

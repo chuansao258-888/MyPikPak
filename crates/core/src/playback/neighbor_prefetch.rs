@@ -35,13 +35,13 @@ impl DriverState {
 
 impl SessionRecord {
     pub(super) fn stop_prefetch_for_switch(&self) -> Option<JoinHandle<()>> {
-        let mut state = self.prefetch.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.prefetch);
         state.switching = true;
         state.invalidate()
     }
 
     pub(super) fn claim_release(&self) -> bool {
-        let mut state = self.prefetch.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.prefetch);
         if self.released.swap(true, Ordering::AcqRel) {
             return false;
         }
@@ -56,6 +56,7 @@ pub(super) struct NeighborPrefetch {
     session: Arc<SessionService>,
     cache: Arc<Mutex<DescriptorCache>>,
     foreground: Arc<ForegroundActivityGate>,
+    tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl PlaybackService {
@@ -65,6 +66,7 @@ impl PlaybackService {
             session: self.session.clone(),
             cache: self.descriptor_cache.clone(),
             foreground: self.foreground_gate.clone(),
+            tasks: self.tasks.clone(),
         }
     }
 }
@@ -81,7 +83,7 @@ impl NeighborPrefetch {
     fn install_inner(&self, record: &Arc<SessionRecord>, switch_settled: bool) {
         // Read the film before taking prefetch. Retain core until installation
         // so a newer film snapshot cannot install before this one.
-        let core = record.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&record.core);
         let index = core.film.index as usize;
         let targets: Vec<_> = [index.checked_sub(1), index.checked_add(1)]
             .into_iter()
@@ -90,7 +92,7 @@ impl NeighborPrefetch {
             .filter(|entry| entry.category == MediaCategory::Video)
             .map(|entry| entry.entry_id.clone())
             .collect();
-        let mut state = record.prefetch.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&record.prefetch);
         if switch_settled {
             state.switching = false;
         }
@@ -102,7 +104,11 @@ impl NeighborPrefetch {
             let driver = self.clone();
             let record = Arc::downgrade(record);
             let id = state.id;
-            state.handle = Some(tokio::spawn(driver.run(record, id, targets)));
+            state.handle = Some(self.tasks.spawn(
+                "playback.neighbor-prefetch",
+                crate::shared::tasks::TaskScope::Global,
+                driver.run(record, id, targets),
+            ));
         }
     }
 
@@ -121,10 +127,7 @@ impl NeighborPrefetch {
                     .yield_if_busy(Duration::from_millis(250))
                     .await;
             }
-            if self
-                .cache
-                .lock()
-                .unwrap()
+            if crate::shared::sync::lock(&self.cache)
                 .get(&account, epoch, &target)
                 .is_some()
             {
@@ -143,7 +146,7 @@ impl NeighborPrefetch {
             let Some(record) = record.upgrade() else {
                 return;
             };
-            let state = record.prefetch.lock().unwrap();
+            let state = crate::shared::sync::lock(&record.prefetch);
             if state.id != id || record.is_released() {
                 return;
             }
@@ -154,7 +157,7 @@ impl NeighborPrefetch {
                     if committed != &account {
                         return Err(DomainError::SessionChanged);
                     }
-                    self.cache.lock().unwrap().insert(
+                    crate::shared::sync::lock(&self.cache).insert(
                         &account,
                         epoch,
                         &target,
@@ -206,7 +209,7 @@ impl<'a> SwitchPrefetch<'a> {
 impl Drop for SwitchPrefetch<'_> {
     fn drop(&mut self) {
         if !self.committed {
-            self.service.descriptor_cache.lock().unwrap().evict_epoch(
+            crate::shared::sync::lock(&self.service.descriptor_cache).evict_epoch(
                 &self.record.account,
                 self.record.login_epoch,
                 self.target,

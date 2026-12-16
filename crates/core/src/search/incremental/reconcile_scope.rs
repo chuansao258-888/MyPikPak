@@ -99,7 +99,7 @@ impl ScopeEpochs {
     pub(crate) async fn acquire(&self, account: &str, parent_id: Option<&str>) -> ScopeGuard {
         let key = Self::key(account, parent_id);
         let (epoch, gate) = {
-            let mut registry = self.registry.lock().unwrap();
+            let mut registry = crate::shared::sync::lock(&self.registry);
             let state = registry
                 .scopes
                 .entry(key.clone())
@@ -134,7 +134,7 @@ impl ScopeEpochs {
     /// slot has a different epoch cell, so a stale crawl is superseded, never
     /// matched by coincidence).
     pub(crate) fn guard_is_current(&self, guard: &ScopeGuard, epoch: u64) -> bool {
-        let registry = self.registry.lock().unwrap();
+        let registry = crate::shared::sync::lock(&self.registry);
         registry.scopes.get(&guard.key).is_some_and(|state| {
             Arc::ptr_eq(&state.epoch, &guard.epoch) && state.epoch.load(Ordering::Acquire) == epoch
         })
@@ -156,7 +156,7 @@ impl ScopeEpochs {
     /// reconcile runs at the user's scope and is itself superseded by the
     /// user's next folder open.
     pub fn current(&self, account: &str, parent_id: Option<&str>) -> Option<u64> {
-        let registry = self.registry.lock().unwrap();
+        let registry = crate::shared::sync::lock(&self.registry);
         registry
             .scopes
             .get(&Self::key(account, parent_id))
@@ -165,7 +165,7 @@ impl ScopeEpochs {
     }
 
     pub fn is_current(&self, account: &str, parent_id: Option<&str>, epoch: u64) -> bool {
-        let registry = self.registry.lock().unwrap();
+        let registry = crate::shared::sync::lock(&self.registry);
         registry
             .scopes
             .get(&Self::key(account, parent_id))

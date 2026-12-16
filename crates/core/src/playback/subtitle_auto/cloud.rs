@@ -111,17 +111,14 @@ impl PlaybackService {
             .rsplit_once('.')
             .and_then(|(_, ext)| SubtitleFormat::from_extension(ext))
             .ok_or(CloudFetchError::Unavailable)?;
-        if let Some(text) = record
-            .subtitle_text_cache
-            .lock()
-            .unwrap()
+        if let Some(text) = crate::shared::sync::lock(&record.subtitle_text_cache)
             .get(&candidate.key)
             .map(str::to_owned)
         {
             return Ok((format, text));
         }
         {
-            let mut fetched = record.subtitle_text_fetched.lock().unwrap();
+            let mut fetched = crate::shared::sync::lock(&record.subtitle_text_fetched);
             if !fetched.insert(candidate.key.clone()) {
                 return Err(CloudFetchError::Unavailable);
             }
@@ -142,10 +139,7 @@ impl PlaybackService {
         }
         let (format, text) =
             decode_auto_subtitle(bytes, &candidate.label).ok_or(CloudFetchError::Unavailable)?;
-        record
-            .subtitle_text_cache
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&record.subtitle_text_cache)
             .insert(candidate.key.clone(), text.clone());
         Ok((format, text))
     }

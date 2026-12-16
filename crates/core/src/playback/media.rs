@@ -270,12 +270,12 @@ impl PlaybackService {
     }
 
     fn cached_image(&self, key: &ImageCacheKey) -> Option<MediaBytes> {
-        let cached = self.image_cache.lock().unwrap().get(key)?;
+        let cached = crate::shared::sync::lock(&self.image_cache).get(key)?;
         Some(cached.as_ref().clone())
     }
 
     fn store_cached_image(&self, key: ImageCacheKey, media: MediaBytes) {
-        self.image_cache.lock().unwrap().insert(key, media);
+        crate::shared::sync::lock(&self.image_cache).insert(key, media);
     }
 
     /// Reads a thumbnail for an entry inside the current session's film queue,

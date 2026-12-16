@@ -49,10 +49,7 @@ impl PlaybackService {
             "local" if id.starts_with("local-sub-") => {
                 let _command = record.command_lock.lock().await;
                 self.authorize_media_command(&record, key, &account)?;
-                let grant = record
-                    .core
-                    .lock()
-                    .unwrap()
+                let grant = crate::shared::sync::lock(&record.core)
                     .subtitle_grants
                     .iter()
                     .find(|grant| grant.grant_id == id)

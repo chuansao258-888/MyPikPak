@@ -49,7 +49,7 @@ impl SearchService {
         patches: Vec<IndexPatch>,
         new_sync_time: Option<&str>,
     ) -> Result<PatchOutcome, DomainError> {
-        let _gate = self.mutation_gate.lock().unwrap();
+        let _gate = crate::shared::sync::lock(&self.mutation_gate);
         self.apply_changes_gated(account, patches, new_sync_time, ApplySideEffects::Now)
             .map(|(outcome, _)| outcome)
     }
@@ -64,7 +64,7 @@ impl SearchService {
         new_sync_time: Option<&str>,
         side_effects: ApplySideEffects,
     ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError> {
-        let _gate = self.mutation_gate.lock().unwrap();
+        let _gate = crate::shared::sync::lock(&self.mutation_gate);
         self.apply_changes_gated(account, patches, new_sync_time, side_effects)
     }
 
@@ -99,13 +99,13 @@ impl SearchService {
         // activation/late-replay cannot finish between the active write and
         // log registration (M7A-IR-18).
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             if let Some(build) = state
                 .building
                 .as_ref()
                 .filter(|build| &build.account == account)
             {
-                build.patch_log.lock().unwrap().extend(patches.clone());
+                crate::shared::sync::lock(&build.patch_log).extend(patches.clone());
             }
             if !has_active {
                 let l2 = state.l2_entries.entry(account.clone()).or_default();
@@ -205,21 +205,26 @@ impl SearchService {
         };
         let account = account.clone();
         let service = Arc::clone(self);
-        tokio::spawn(async move {
-            let Some((session_id, epoch)) = service.current_session_for(&account).await else {
-                return;
-            };
-            let look_back = format_rfc3339_utc_ms(service.now_ms().saturating_sub(10 * 60 * 1_000));
-            let _ = service
-                .l3_sync_once(
-                    &source,
-                    &store,
-                    (&session_id, epoch, &account),
-                    &look_back,
-                    false,
-                )
-                .await;
-        });
+        self.tasks.spawn(
+            "search.l3.force",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                let Some((session_id, epoch)) = service.current_session_for(&account).await else {
+                    return;
+                };
+                let look_back =
+                    format_rfc3339_utc_ms(service.clock.now_ms().saturating_sub(10 * 60 * 1_000));
+                let _ = service
+                    .l3_sync_once(
+                        &source,
+                        &store,
+                        (&session_id, epoch, &account),
+                        &look_back,
+                        false,
+                    )
+                    .await;
+            },
+        );
     }
 
     pub fn force_l3_for_session(
@@ -235,11 +240,11 @@ impl SearchService {
     /// incremental sync (subject to the 1 s throttle).
     pub fn mark_dirty_and_trigger_l3(self: &Arc<Self>, account: &AccountScope) {
         {
-            let _gate = self.mutation_gate.lock().unwrap();
+            let _gate = crate::shared::sync::lock(&self.mutation_gate);
             self.invalidate_mutation(account);
         }
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             let entry = state.l3.entry(account.clone()).or_default();
             entry.dirty = true;
         }
@@ -269,7 +274,7 @@ impl SearchService {
         let now = self.monotonic_ms();
         let mut trailing_delay_ms: Option<u32> = None;
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             let l3 = state.l3.entry(account.clone()).or_default();
             if l3.in_flight {
                 l3.dirty = true;
@@ -307,21 +312,32 @@ impl SearchService {
         account: AccountScope,
     ) {
         let service = Arc::clone(self);
-        tokio::spawn(async move {
-            let mut should_follow_up = false;
-            if let Some((session_id, epoch)) = service.current_session_for(&account).await
-                && let Some(sync_time) = store
-                    .status(&account)
-                    .ok()
-                    .and_then(|record| record.active)
-                    .and_then(|active| active.sync_time)
-            {
-                should_follow_up = service
-                    .run_l3_with_retries(&source, &store, &session_id, epoch, &account, &sync_time)
-                    .await;
-            }
-            service.finish_l3_run(source, store, account, should_follow_up);
-        });
+        self.tasks.spawn(
+            "search.l3.immediate",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                let mut should_follow_up = false;
+                if let Some((session_id, epoch)) = service.current_session_for(&account).await
+                    && let Some(sync_time) = store
+                        .status(&account)
+                        .ok()
+                        .and_then(|record| record.active)
+                        .and_then(|active| active.sync_time)
+                {
+                    should_follow_up = service
+                        .run_l3_with_retries(
+                            &source,
+                            &store,
+                            &session_id,
+                            epoch,
+                            &account,
+                            &sync_time,
+                        )
+                        .await;
+                }
+                service.finish_l3_run(source, store, account, should_follow_up);
+            },
+        );
     }
 
     fn spawn_trailing_l3(
@@ -332,42 +348,53 @@ impl SearchService {
         delay_ms: u32,
     ) {
         let service = Arc::clone(self);
-        tokio::spawn(async move {
-            if delay_ms > 0 {
-                service.clock.sleep(delay_ms).await;
-            }
-            let Some((session_id, epoch)) = service.current_session_for(&account).await else {
-                let mut state = service.state.lock().unwrap();
-                if let Some(l3) = state.l3.get_mut(&account) {
-                    l3.trailing_scheduled = false;
+        self.tasks.spawn(
+            "search.l3.trailing",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                if delay_ms > 0 {
+                    service.clock.sleep(delay_ms).await;
                 }
-                return;
-            };
-            {
-                let mut state = service.state.lock().unwrap();
-                let l3 = state.l3.entry(account.clone()).or_default();
-                l3.trailing_scheduled = false;
-                if l3.in_flight {
-                    l3.dirty = true;
+                let Some((session_id, epoch)) = service.current_session_for(&account).await else {
+                    let mut state = crate::shared::sync::lock(&service.state);
+                    if let Some(l3) = state.l3.get_mut(&account) {
+                        l3.trailing_scheduled = false;
+                    }
                     return;
+                };
+                {
+                    let mut state = crate::shared::sync::lock(&service.state);
+                    let l3 = state.l3.entry(account.clone()).or_default();
+                    l3.trailing_scheduled = false;
+                    if l3.in_flight {
+                        l3.dirty = true;
+                        return;
+                    }
+                    l3.dirty = false;
+                    l3.in_flight = true;
+                    l3.last_attempt_ms = Some(service.monotonic_ms());
                 }
-                l3.dirty = false;
-                l3.in_flight = true;
-                l3.last_attempt_ms = Some(service.monotonic_ms());
-            }
-            let mut should_follow_up = false;
-            if let Some(sync_time) = store
-                .status(&account)
-                .ok()
-                .and_then(|record| record.active)
-                .and_then(|active| active.sync_time)
-            {
-                should_follow_up = service
-                    .run_l3_with_retries(&source, &store, &session_id, epoch, &account, &sync_time)
-                    .await;
-            }
-            service.finish_l3_run(source, store, account, should_follow_up);
-        });
+                let mut should_follow_up = false;
+                if let Some(sync_time) = store
+                    .status(&account)
+                    .ok()
+                    .and_then(|record| record.active)
+                    .and_then(|active| active.sync_time)
+                {
+                    should_follow_up = service
+                        .run_l3_with_retries(
+                            &source,
+                            &store,
+                            &session_id,
+                            epoch,
+                            &account,
+                            &sync_time,
+                        )
+                        .await;
+                }
+                service.finish_l3_run(source, store, account, should_follow_up);
+            },
+        );
     }
 
     fn finish_l3_run(
@@ -378,7 +405,7 @@ impl SearchService {
         succeeded: bool,
     ) {
         let trailing_delay_ms = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             let Some(l3) = state.l3.get_mut(&account) else {
                 return;
             };
@@ -443,55 +470,103 @@ impl SearchService {
         account: &AccountScope,
         initial_sync_time: &str,
     ) -> bool {
-        let mut attempt: u8 = 0;
-        loop {
-            if !self.is_session_live(session_id, epoch, account) {
-                return false;
-            }
-            let current_sync_time = store
-                .status(account)
-                .ok()
-                .and_then(|record| record.active)
-                .and_then(|active| active.sync_time)
-                .unwrap_or_else(|| initial_sync_time.to_owned());
+        struct ClockSleeper<'a>(&'a dyn crate::search::SearchClock);
 
-            match self
-                .l3_sync_once(
-                    source,
-                    store,
-                    (session_id, epoch, account),
-                    &current_sync_time,
-                    true,
-                )
-                .await
-            {
-                Ok(()) => return true,
-                Err(error) => {
-                    if matches!(
-                        error,
-                        DomainError::UnsupportedCapability
-                            | DomainError::AuthDenied
-                            | DomainError::AuthExpired
-                            | DomainError::SessionChanged
-                            | DomainError::PermissionDenied
-                    ) {
-                        return false;
-                    }
-                    if attempt >= L3_MAX_RETRIES {
-                        return false;
-                    }
-                    attempt += 1;
-                    self.clock.sleep(L3_RETRY_DELAY_MS).await;
-                    if !self.is_session_live(session_id, epoch, account) {
-                        return false;
-                    }
-                    let mut state = self.state.lock().unwrap();
-                    if let Some(l3) = state.l3.get_mut(account) {
-                        l3.last_attempt_ms = Some(self.monotonic_ms());
-                    }
-                }
+        impl crate::shared::retry::Sleeper for ClockSleeper<'_> {
+            fn sleep<'a>(
+                &'a self,
+                delay_ms: u64,
+            ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+                self.0.sleep(delay_ms as u32)
             }
         }
+
+        let retry_policy = mypikpak_domain::retry::RetryPolicy {
+            max_attempts: u32::from(L3_MAX_RETRIES) + 1,
+            initial_delay_ms: u64::from(L3_RETRY_DELAY_MS),
+            max_delay_ms: u64::from(L3_RETRY_DELAY_MS),
+            multiplier_x10: 10,
+            jitter: false,
+            honor_retry_after: false,
+        };
+        struct L3RetryState<'a> {
+            service: &'a SearchService,
+            source: &'a Arc<dyn SearchIndexSource>,
+            store: &'a Arc<dyn SearchIndexStore>,
+            session_id: &'a str,
+            epoch: u64,
+            account: &'a AccountScope,
+            initial_sync_time: &'a str,
+            first: bool,
+        }
+
+        let sleeper = ClockSleeper(self.clock.as_ref());
+        let mut retry_state = L3RetryState {
+            service: self,
+            source,
+            store,
+            session_id,
+            epoch,
+            account,
+            initial_sync_time,
+            first: true,
+        };
+        let result: Result<(), DomainError> = crate::shared::retry::run_retry(
+            &retry_policy,
+            false,
+            &sleeper,
+            &mut retry_state,
+            |state: &mut L3RetryState<'_>| {
+                Box::pin(async move {
+                    let service = state.service;
+                    let source = state.source;
+                    let store = state.store;
+                    let session_id = state.session_id;
+                    let epoch = state.epoch;
+                    let account = state.account;
+                    if !state.first {
+                        if !service.is_session_live(session_id, epoch, account) {
+                            return Err(DomainError::SessionChanged);
+                        }
+                        let mut l3_state = crate::shared::sync::lock(&service.state);
+                        if let Some(l3) = l3_state.l3.get_mut(account) {
+                            l3.last_attempt_ms = Some(service.monotonic_ms());
+                        }
+                    }
+                    state.first = false;
+                    if !service.is_session_live(session_id, epoch, account) {
+                        return Err(DomainError::SessionChanged);
+                    }
+                    let current_sync_time = store
+                        .status(account)
+                        .ok()
+                        .and_then(|record| record.active)
+                        .and_then(|active| active.sync_time)
+                        .unwrap_or_else(|| state.initial_sync_time.to_owned());
+                    service
+                        .l3_sync_once(
+                            source,
+                            store,
+                            (session_id, epoch, account),
+                            &current_sync_time,
+                            true,
+                        )
+                        .await
+                })
+            },
+            |error| match error {
+                DomainError::UnsupportedCapability
+                | DomainError::AuthDenied
+                | DomainError::AuthExpired
+                | DomainError::SessionChanged
+                | DomainError::PermissionDenied => mypikpak_domain::http::HttpClass::InvalidInput,
+                _ => mypikpak_domain::http::HttpClass::Retryable {
+                    retry_after_ms: None,
+                },
+            },
+        )
+        .await;
+        result.is_ok()
     }
 
     async fn l3_sync_once(

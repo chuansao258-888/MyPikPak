@@ -50,7 +50,7 @@ impl CloudService {
         };
         let (sender, receiver) = mpsc::channel(SUBSCRIPTION_BUFFER);
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             let runtime = runtime_locked(&mut inner, expected, epoch);
             let has_recovered = !recovered.is_empty();
             if has_recovered {
@@ -66,10 +66,7 @@ impl CloudService {
             }
             runtime.subscribers.push(sender);
         }
-        if !self
-            .inner
-            .lock()
-            .unwrap()
+        if !crate::shared::sync::lock(&self.inner)
             .runtime
             .as_ref()
             .is_some_and(|runtime| runtime.session_id == expected && !runtime.tar_tasks.is_empty())
@@ -81,9 +78,7 @@ impl CloudService {
     }
 
     pub(in crate::cloud) fn has_subscribers(&self, expected: &str) -> bool {
-        self.inner
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.inner)
             .runtime
             .as_ref()
             .is_some_and(|runtime| {
@@ -93,7 +88,7 @@ impl CloudService {
 
     pub(in crate::cloud) fn maybe_start_loop(self: &Arc<Self>, expected: &str) {
         let should_start = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             let window_active = inner.window_active;
             let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
                 window_active
@@ -125,7 +120,7 @@ impl CloudService {
     ) -> Result<bool, DomainError> {
         let epoch = self.require_cloud(expected, CLOUD_LIST_OPERATION)?;
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             let runtime = runtime_locked(&mut inner, expected, epoch);
             runtime.polling = enabled;
             if enabled {
@@ -155,7 +150,7 @@ impl CloudService {
             RefreshNow(String),
         }
         let resume = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             if inner.window_active == active {
                 return;
             }
@@ -201,7 +196,7 @@ impl CloudService {
             .session
             .with_committed_account(expected, Some(epoch), |_, _| Ok(epoch))?;
         let generation = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             runtime_locked(&mut inner, expected, epoch).generation
         };
         let result = self.collect(expected, epoch).await;

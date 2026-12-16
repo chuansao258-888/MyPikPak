@@ -207,11 +207,11 @@ impl PlaybackService {
     ) -> Result<OpenedPlayback, DomainError> {
         let key = ctx.key;
         let account = ctx.account;
-        let cached =
-            self.descriptor_cache
-                .lock()
-                .unwrap()
-                .get(account, ctx.epoch, &next_entry.entry_id);
+        let cached = crate::shared::sync::lock(&self.descriptor_cache).get(
+            account,
+            ctx.epoch,
+            &next_entry.entry_id,
+        );
         let from_cache = cached.is_some();
         let resume_from_ms = if matches!(
             next_entry.category,
@@ -254,7 +254,7 @@ impl PlaybackService {
             }
             drop(guard);
             self.check_reopen_owner(record, ctx)?;
-            self.descriptor_cache.lock().unwrap().evict_epoch(
+            crate::shared::sync::lock(&self.descriptor_cache).evict_epoch(
                 account,
                 ctx.epoch,
                 &next_entry.entry_id,
@@ -340,7 +340,7 @@ impl PlaybackService {
             return Err(DomainError::StaleSession);
         }
         {
-            let mut windows = self.windows.lock().unwrap();
+            let mut windows = crate::shared::sync::lock(&self.windows);
             if windows
                 .get(&key.window_label.0)
                 .is_some_and(|slot| Arc::ptr_eq(&slot.record, &record))

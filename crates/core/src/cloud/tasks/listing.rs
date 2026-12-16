@@ -91,7 +91,7 @@ impl CloudService {
             .remove_task_record(&account, task_id, delete_files)
             .await?;
         self.fence(expected, epoch)?;
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = crate::shared::sync::lock(&self.inner);
         if let Some(runtime) = inner
             .runtime
             .as_mut()
@@ -125,7 +125,7 @@ impl CloudService {
             )
             .await?;
         self.fence(expected, epoch)?;
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = crate::shared::sync::lock(&self.inner);
         if let Some(runtime) = inner
             .runtime
             .as_mut()

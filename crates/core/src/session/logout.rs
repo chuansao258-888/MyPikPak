@@ -43,14 +43,25 @@ impl SessionService {
         };
         if let Some(attempt) = attempt {
             let service = Arc::clone(self);
-            tokio::spawn(async move {
-                service.cancel_remote(&attempt).await;
-            });
+            self.tasks.spawn(
+                "session.logout-cancel",
+                crate::shared::tasks::TaskScope::Global,
+                async move {
+                    service.cancel_remote(&attempt).await;
+                },
+            );
         }
         let service = Arc::clone(self);
-        tokio::spawn(async move { service.cleanup(epoch, CleanupMode::Logout(retry)).await })
-            .await
-            .expect("logout cleanup task failed")
+        let (done, result) = tokio::sync::oneshot::channel();
+        self.tasks.spawn(
+            "session.logout-cleanup",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                let outcome = service.cleanup(epoch, CleanupMode::Logout(retry)).await;
+                let _ = done.send(outcome);
+            },
+        );
+        result.await.expect("logout cleanup task failed")
     }
 
     pub(in crate::session) fn logout_scope(

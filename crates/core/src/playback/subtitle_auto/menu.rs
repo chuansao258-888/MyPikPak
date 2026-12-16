@@ -29,7 +29,7 @@ impl PlaybackService {
         self.still_owned(&record)
             .map_err(crate::playback::session::DomainErrorKind::into_error)?;
         let snapshot = {
-            let core = record.core.lock().unwrap();
+            let core = crate::shared::sync::lock(&record.core);
             (
                 core.state.clone(),
                 core.subtitle_candidates.clone(),

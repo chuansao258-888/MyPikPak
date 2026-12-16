@@ -88,7 +88,7 @@ pub(super) struct SessionRecord {
 
 impl SessionRecord {
     pub(super) fn key(&self) -> SessionKey {
-        let core = self.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&self.core);
         self.key_with(core.generation)
     }
 
@@ -110,25 +110,25 @@ impl SessionRecord {
     }
 
     pub(super) fn current_entry(&self) -> MediaEntryRef {
-        let core = self.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&self.core);
         core.film.items[core.film.index as usize].clone()
     }
 
     pub(super) fn position_and_duration(&self) -> (u64, u64) {
-        let core = self.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&self.core);
         (core.state.position_ms, core.state.duration_ms)
     }
 
     pub(super) fn set_phase(&self, phase: PlaybackPhase) {
-        self.core.lock().unwrap().state.phase = phase;
+        crate::shared::sync::lock(&self.core).state.phase = phase;
     }
 
     pub(super) fn set_pending_key(&self, key: SessionKey) {
-        self.core.lock().unwrap().pending_key = Some(key);
+        crate::shared::sync::lock(&self.core).pending_key = Some(key);
     }
 
     pub(super) fn take_pending_events(&self) -> Vec<PlaybackEvent> {
-        let mut core = self.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&self.core);
         core.pending_key = None;
         std::mem::take(&mut core.pending_events)
     }
@@ -142,7 +142,7 @@ impl SessionRecord {
     }
 
     pub(super) fn restore_phase_if_buffering(&self, phase: PlaybackPhase) -> bool {
-        let mut core = self.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&self.core);
         if core.state.phase == PlaybackPhase::Buffering {
             core.state.phase = phase;
             true
@@ -152,45 +152,45 @@ impl SessionRecord {
     }
 
     pub(super) fn current_phase(&self) -> PlaybackPhase {
-        self.core.lock().unwrap().state.phase
+        crate::shared::sync::lock(&self.core).state.phase
     }
 
     pub(super) fn current_state(&self) -> PlaybackState {
-        self.core.lock().unwrap().state.clone()
+        crate::shared::sync::lock(&self.core).state.clone()
     }
 
     pub(super) fn current_variants(&self) -> Vec<MediaVariant> {
-        self.core.lock().unwrap().variants.clone()
+        crate::shared::sync::lock(&self.core).variants.clone()
     }
 
     pub(super) fn set_position(&self, position_ms: u64) {
-        self.core.lock().unwrap().state.position_ms = position_ms;
+        crate::shared::sync::lock(&self.core).state.position_ms = position_ms;
     }
 
     pub(super) fn set_rate(&self, rate: PlaybackRate) {
-        self.core.lock().unwrap().state.rate = rate;
+        crate::shared::sync::lock(&self.core).state.rate = rate;
     }
 
     pub(super) fn set_volume(&self, volume: u8, muted: bool) {
-        let mut core = self.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&self.core);
         core.state.volume = volume;
         core.state.muted = muted;
     }
 
     pub(super) fn set_variant(&self, variant_id: String) {
-        self.core.lock().unwrap().state.variant_id = Some(variant_id);
+        crate::shared::sync::lock(&self.core).state.variant_id = Some(variant_id);
     }
 
     pub(super) fn set_audio_track(&self, track_id: Option<String>) {
-        self.core.lock().unwrap().state.audio_track = track_id;
+        crate::shared::sync::lock(&self.core).state.audio_track = track_id;
     }
 
     pub(super) fn set_subtitle_track(&self, track_id: Option<String>) {
-        self.core.lock().unwrap().state.subtitle_track = track_id;
+        crate::shared::sync::lock(&self.core).state.subtitle_track = track_id;
     }
 
     pub(super) fn register_subtitle_grant(&self, source: SubtitleSource) {
-        let mut core = self.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&self.core);
         if core.subtitle_grants.len() >= SUBTITLE_GRANT_LIMIT {
             core.subtitle_grants.pop_front();
         }
@@ -198,20 +198,18 @@ impl SessionRecord {
     }
 
     pub(super) fn has_subtitle_grant(&self, grant_id: &str) -> bool {
-        self.core
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.core)
             .subtitle_grants
             .iter()
             .any(|g| g.grant_id == grant_id)
     }
 
     pub(super) fn subtitle_grant_count(&self) -> usize {
-        self.core.lock().unwrap().subtitle_grants.len()
+        crate::shared::sync::lock(&self.core).subtitle_grants.len()
     }
 
     pub(super) fn current_subtitle_start(&self) -> Option<SubtitleStart> {
-        let core = self.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&self.core);
         let id = core.state.subtitle_track.as_ref()?;
         if let Some(grant) = core.subtitle_grants.iter().find(|g| g.grant_id == *id) {
             Some(SubtitleStart::Local(grant.clone()))
@@ -221,19 +219,17 @@ impl SessionRecord {
     }
 
     pub(super) fn clear_subtitle_grants(&self) {
-        let mut core = self.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&self.core);
         core.subtitle_grants.clear();
         core.server_subtitles.clear();
     }
 
     pub(super) fn set_server_subtitles(&self, matches: Vec<(String, ServerSubtitleMatch)>) {
-        self.core.lock().unwrap().server_subtitles = matches;
+        crate::shared::sync::lock(&self.core).server_subtitles = matches;
     }
 
     pub(super) fn server_subtitle(&self, match_id: &str) -> Option<ServerSubtitleMatch> {
-        self.core
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.core)
             .server_subtitles
             .iter()
             .find(|(id, _)| id == match_id)
@@ -241,28 +237,28 @@ impl SessionRecord {
     }
 
     pub(super) fn current_film(&self) -> FilmQueue {
-        self.core.lock().unwrap().film.clone()
+        crate::shared::sync::lock(&self.core).film.clone()
     }
 
     pub(super) fn cached_grant(&self) -> Option<StreamGrant> {
-        self.core.lock().unwrap().cached_grant.clone()
+        crate::shared::sync::lock(&self.core).cached_grant.clone()
     }
 
     pub(super) fn clear_cached_grant(&self) {
-        self.core.lock().unwrap().cached_grant = None;
+        crate::shared::sync::lock(&self.core).cached_grant = None;
     }
 
     pub(super) fn mark_siblings_loaded(&self) {
-        self.core.lock().unwrap().siblings_loaded = true;
+        crate::shared::sync::lock(&self.core).siblings_loaded = true;
         self.siblings_notify.notify_waiters();
     }
 
     pub(super) fn is_siblings_loaded(&self) -> bool {
-        self.core.lock().unwrap().siblings_loaded
+        crate::shared::sync::lock(&self.core).siblings_loaded
     }
 
     pub(super) fn resume_from_ms(&self) -> Option<u64> {
-        self.core.lock().unwrap().resume_from_ms
+        crate::shared::sync::lock(&self.core).resume_from_ms
     }
 
     pub(super) fn apply_step_locked(
@@ -318,7 +314,7 @@ impl SessionRecord {
     }
 
     pub(super) fn set_subscriber(&self, sender: mpsc::UnboundedSender<PlaybackEvent>) {
-        self.core.lock().unwrap().subscriber = Some(sender);
+        crate::shared::sync::lock(&self.core).subscriber = Some(sender);
     }
 
     pub(super) fn send_event(&self, event: PlaybackEvent) {
@@ -328,7 +324,7 @@ impl SessionRecord {
     }
 
     pub(super) fn subscriber(&self) -> Option<mpsc::UnboundedSender<PlaybackEvent>> {
-        self.core.lock().unwrap().subscriber.clone()
+        crate::shared::sync::lock(&self.core).subscriber.clone()
     }
 }
 
@@ -358,7 +354,7 @@ impl PlaybackService {
     ) {
         let mut handoff = None;
         {
-            let mut windows = self.windows.lock().unwrap();
+            let mut windows = crate::shared::sync::lock(&self.windows);
             if windows
                 .get(window)
                 .is_some_and(|slot| Arc::ptr_eq(&slot.record, ours))
@@ -382,7 +378,7 @@ impl PlaybackService {
     /// True while the window holds a session; close paths remove the slot
     /// synchronously before awaiting, letting tests observe the claim.
     pub fn has_window(&self, window: &str) -> bool {
-        self.windows.lock().unwrap().contains_key(window)
+        crate::shared::sync::lock(&self.windows).contains_key(window)
     }
 
     /// M8-R98b-2: the entry the window's live session is opening/playing.
@@ -394,7 +390,7 @@ impl PlaybackService {
         if record.is_released() {
             return None;
         }
-        let core = record.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&record.core);
         core.film
             .items
             .get(core.film.index as usize)
@@ -402,9 +398,7 @@ impl PlaybackService {
     }
 
     pub(super) fn slot(&self, window: &str) -> Option<Arc<SessionRecord>> {
-        self.windows
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.windows)
             .get(window)
             .map(|slot| Arc::clone(&slot.record))
     }
@@ -479,10 +473,7 @@ impl PlaybackService {
 
     /// Viewer window closed: deterministic close without the caller's key.
     pub async fn close_window(&self, window: &str) {
-        let record = self
-            .windows
-            .lock()
-            .unwrap()
+        let record = crate::shared::sync::lock(&self.windows)
             .remove(window)
             .map(|slot| slot.record);
         if let Some(record) = record {
@@ -495,7 +486,7 @@ impl PlaybackService {
     /// session of the account is closed exactly once, deterministically.
     pub async fn close_account(&self, account: &str) {
         let victims = {
-            let mut windows = self.windows.lock().unwrap();
+            let mut windows = crate::shared::sync::lock(&self.windows);
             let labels: Vec<String> = windows
                 .iter()
                 .filter(|(_, slot)| slot.record.account == account)
@@ -511,7 +502,7 @@ impl PlaybackService {
             .into_iter()
             .filter(|record| record.claim_release())
             .collect();
-        self.descriptor_cache.lock().unwrap().clear_account(account);
+        crate::shared::sync::lock(&self.descriptor_cache).clear_account(account);
         for record in claimed {
             self.finish_claimed_release(&record).await;
         }
@@ -522,7 +513,7 @@ impl PlaybackService {
     /// and returns the closed viewer window labels (M8-R40).
     pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String> {
         let victims = {
-            let mut windows = self.windows.lock().unwrap();
+            let mut windows = crate::shared::sync::lock(&self.windows);
             let labels: Vec<String> = windows
                 .iter()
                 .filter(|(_, slot)| {
@@ -539,7 +530,7 @@ impl PlaybackService {
             .into_iter()
             .filter(|(_, record)| record.claim_release())
             .collect();
-        self.descriptor_cache.lock().unwrap().clear();
+        crate::shared::sync::lock(&self.descriptor_cache).clear();
         let mut closed_labels = Vec::with_capacity(claimed.len());
         for (label, record) in claimed {
             closed_labels.push(label);
@@ -550,7 +541,7 @@ impl PlaybackService {
     }
 
     pub fn active_window_count(&self) -> usize {
-        self.windows.lock().unwrap().len()
+        crate::shared::sync::lock(&self.windows).len()
     }
 }
 

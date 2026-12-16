@@ -38,20 +38,29 @@ impl Engine {
     ) {
         let reports = self.reports.clone();
         let diag = self.diag.clone();
-        let handle = tokio::spawn(async move {
-            let worker = tokio::spawn(worker);
-            let _guard = WorkerAbort(worker.abort_handle());
-            if let Err(error) = worker.await
-                && error.is_panic()
-            {
-                // Never the entry, path or link: a panic payload can carry any of
-                // them, so only this fixed shape reaches the log.
-                if let Some(sink) = &diag {
-                    sink(format!("worker_panic kind={kind} attempt={attempt}"));
+        let spawns = self.spawns.clone();
+        let handle = self.spawns.spawn(
+            "transfer.supervisor",
+            crate::shared::tasks::TaskScope::named(format!("transfer-attempt:{attempt}")),
+            async move {
+                let worker = spawns.spawn(
+                    "transfer.worker",
+                    crate::shared::tasks::TaskScope::named(format!("transfer-attempt:{attempt}")),
+                    worker,
+                );
+                let _guard = WorkerAbort(worker.abort_handle());
+                if let Err(error) = worker.await
+                    && error.is_panic()
+                {
+                    // Never the entry, path or link: a panic payload can carry any of
+                    // them, so only this fixed shape reaches the log.
+                    if let Some(sink) = &diag {
+                        sink(format!("worker_panic kind={kind} attempt={attempt}"));
+                    }
+                    let _ = reports.send(failure);
                 }
-                let _ = reports.send(failure);
-            }
-        });
-        self.workers.lock().unwrap().insert(attempt, handle);
+            },
+        );
+        crate::shared::sync::lock(&self.workers).insert(attempt, handle);
     }
 }

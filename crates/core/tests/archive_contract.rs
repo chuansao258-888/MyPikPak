@@ -559,3 +559,29 @@ async fn archive_inputs_are_validated_and_capability_gated() {
     );
     assert_eq!(fixture.peer.archive_counters(), (0, 0, 0));
 }
+
+#[tokio::test]
+async fn extract_issue_twice_same_ms_returns_distinct_operation_ids() {
+    let fixture = CloudFixture::new().await;
+    let input = || ArchiveIssueInput {
+        archive_file_id: "fixture-archive".into(),
+        target_folder_id: Some("fixture-folder".into()),
+        selected_paths: vec!["readme.txt".into()],
+    };
+    let first = fixture
+        .service
+        .issue_operation_id(&fixture.sid, input())
+        .await
+        .unwrap();
+    let second = fixture
+        .service
+        .issue_operation_id(&fixture.sid, input())
+        .await
+        .unwrap();
+    assert_ne!(
+        first, second,
+        "two issues in the same millisecond must get distinct operation ids"
+    );
+    assert!(fixture.row(&first.0).is_some());
+    assert!(fixture.row(&second.0).is_some());
+}

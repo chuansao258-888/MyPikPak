@@ -104,7 +104,7 @@ impl CloudService {
         };
         self.fence(expected, epoch)?;
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             let runtime = runtime_locked(&mut inner, expected, epoch);
             runtime.tar_tasks.push(TarTaskSnapshot {
                 operation_id: operation_id.clone(),
@@ -151,7 +151,7 @@ impl CloudService {
                 next.updated_at = self.clock.now_ms();
                 self.commit_row(&ledger, next, SubmissionStatus::Pending, 0)
                     .await?;
-                let mut inner = self.inner.lock().unwrap();
+                let mut inner = crate::shared::sync::lock(&self.inner);
                 if let Some(runtime) = inner
                     .runtime
                     .as_mut()

@@ -10,7 +10,7 @@ use crate::cloud::ports::{self};
 
 use crate::cloud::service::CloudService;
 
-use crate::cloud::state::{MAX_ARCHIVE_PATHS, digest, random_tag, safe_entry_path, valid_token};
+use crate::cloud::state::{MAX_ARCHIVE_PATHS, digest, safe_entry_path, valid_token};
 use crate::cloud::views::{
     ARCHIVE_EXTRACT_OPERATION, ArchiveIssueInput, ExtractInput, ExtractStart,
 };
@@ -35,15 +35,20 @@ impl CloudService {
             input.target_folder_id.as_deref(),
             &paths,
         );
-        let operation_id = OperationId(format!(
-            "extract-{}",
-            random_tag(&[expected, &input.archive_file_id, &now.to_string()])
-        ));
+        let id_bytes = now.to_le_bytes();
+        let operation_id = crate::shared::ids::new_operation_id(
+            &id_bytes,
+            "extract",
+            &[expected, &input.archive_file_id],
+        );
         let submission = Submission {
             account,
             operation_id: operation_id.clone(),
             kind: OperationKind::Extract,
-            request_id: format!("archive-{}", random_tag(&[&operation_id.0])),
+            request_id: format!(
+                "archive-{}",
+                crate::shared::ids::random_tag(&id_bytes, &[&operation_id.0])
+            ),
             key: input.archive_file_id,
             digest: request_digest,
             status: SubmissionStatus::Pending,

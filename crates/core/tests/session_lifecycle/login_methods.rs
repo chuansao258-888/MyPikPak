@@ -473,3 +473,32 @@ async fn lgn06_every_method_completes_through_same_store_path() {
         ));
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn poller_device_login_timing() {
+    let fixture = Fixture::default();
+    fixture.0.lock().unwrap().next_account = "synthetic-a";
+    fixture.script_device(
+        2,
+        60,
+        vec![
+            Ok(DeviceLoginPoll::Pending),
+            Ok(DeviceLoginPoll::Scanned),
+            Ok(DeviceLoginPoll::SlowDown),
+            Ok(DeviceLoginPoll::Pending),
+            Ok(DeviceLoginPoll::Authenticated(credential("synthetic-a"))),
+        ],
+    );
+    let service = fixture.build("poller-device-timing");
+    let attempt = service.start_login().await.unwrap();
+    let id = attempt.attempt_id.clone();
+    let _events = attempt.events;
+    service.run_device_login(&id).await;
+    assert_eq!(
+        fixture.device_poll_at(),
+        vec![2, 4, 6, 10, 12],
+        "first poll after the base interval, SlowDown doubles the next gap only"
+    );
+    assert_eq!(fixture.calls(Step::DevicePoll), 5);
+    assert_eq!(fixture.calls(Step::DeviceBegin), 1);
+}

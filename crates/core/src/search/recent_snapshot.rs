@@ -125,7 +125,7 @@ impl SearchService {
         entry_ids: Vec<String>,
     ) -> Option<u64> {
         let generation = self.selected_index_generation(account);
-        let mut state = self.state.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.state);
         state.recent_chains.remember(account, generation, entry_ids)
     }
 
@@ -141,7 +141,7 @@ impl SearchService {
     ) -> Result<Option<DrivePage>, DomainError> {
         let generation = self.selected_index_generation(account);
         let slice = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             state
                 .recent_chains
                 .page(account, generation, chain_id, offset, limit)

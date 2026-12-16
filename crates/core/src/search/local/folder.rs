@@ -83,7 +83,7 @@ impl SearchService {
                 _ => return Err(DomainError::InvalidCursor),
             };
             let (ids, total) = {
-                let mut state = self.state.lock().unwrap();
+                let mut state = crate::shared::sync::lock(&self.state);
                 let snapshots = &mut state.folder_chains;
                 let chain = snapshots
                     .chains
@@ -131,7 +131,7 @@ impl SearchService {
         }
         let ids = items.iter().map(|item| item.id.0.clone()).collect();
         let chain_id = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             let snapshots = &mut state.folder_chains;
             snapshots.next += 1;
             let id = snapshots.next;
@@ -231,7 +231,7 @@ impl SearchService {
             Ok(rows) => reconcile_children_structural(rows, &indexed),
             Err(_) => true,
         };
-        let now_ms = self.now_ms();
+        let now_ms = self.clock.now_ms();
         let drive_change = stored_children
             .as_ref()
             .ok()
@@ -242,9 +242,9 @@ impl SearchService {
             entries: indexed,
         };
         let committed = tokio::task::spawn_blocking(move || {
-            let _gate = gate.lock().unwrap();
+            let _gate = crate::shared::sync::lock(&gate);
             {
-                let state = state.lock().unwrap();
+                let state = crate::shared::sync::lock(&state);
                 // BA-10: activation is now async, so `activations_in_flight`
                 // stays set briefly after the generation swap. The reconcile
                 // fence alone supersedes a crawl overtaken by an activation
@@ -260,7 +260,7 @@ impl SearchService {
             }
             let has_active = store.status(&account_for_commit)?.active.is_some();
             {
-                let mut state = state.lock().unwrap();
+                let mut state = crate::shared::sync::lock(&state);
                 // BRW-B19d (PR-2/PR-5): `mutation_epoch` keeps invalidating
                 // caches/stats (unchanged); the account cooldowns are no
                 // longer cleared at this bump.
@@ -271,7 +271,7 @@ impl SearchService {
                     .as_ref()
                     .filter(|build| build.account == account_for_commit)
                 {
-                    build.patch_log.lock().unwrap().push(patch.clone());
+                    crate::shared::sync::lock(&build.patch_log).push(patch.clone());
                 }
                 if !has_active {
                     let l2 = state
@@ -291,7 +291,7 @@ impl SearchService {
             )?;
             let committed = outcome.applied || !has_active;
             {
-                let mut state = state.lock().unwrap();
+                let mut state = crate::shared::sync::lock(&state);
                 state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
                 state.stats_cache.clear();
                 // BRW-B19d (PR-5): only a committed structural change is a
@@ -333,7 +333,7 @@ impl SearchService {
             self.publish_drive_change(change);
         }
         self.invalidate_cache_bytes(&account);
-        let mut state = self.state.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.state);
         // BRW-B19d (PR-1): X records its own cooldown only when nothing that
         // fences crawls happened during it — the fence moved exactly by X's
         // own structural commit (or not at all) and no activation is in
@@ -362,7 +362,7 @@ impl SearchService {
             account,
             parent_id.map(|id| id.0.as_str()),
             true,
-            Some(self.now_ms()),
+            Some(self.clock.now_ms()),
         )
     }
 
@@ -371,13 +371,13 @@ impl SearchService {
         account: &AccountScope,
         folder_id: &EntryId,
     ) -> Result<Option<FolderStats>, DomainError> {
-        let epoch_before = self.state.lock().unwrap().mutation_epoch;
+        let epoch_before = crate::shared::sync::lock(&self.state).mutation_epoch;
         let Some(generation) = self.selected_index_generation(account) else {
             return self.local_folder_stats(account, folder_id).await;
         };
         let key = (account.clone(), generation, folder_id.0.clone());
         {
-            let state = self.state.lock().unwrap();
+            let state = crate::shared::sync::lock(&self.state);
             if state.mutation_epoch == epoch_before
                 && state.activations_in_flight == 0
                 && let Some(stats) = state.stats_cache.get(&key)
@@ -387,7 +387,7 @@ impl SearchService {
         }
         let result = self.local_folder_stats(account, folder_id).await?;
         if let Some(stats) = &result {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             if state.mutation_epoch == epoch_before && state.activations_in_flight == 0 {
                 if state.stats_cache.len() >= 256 {
                     state.stats_cache.clear();

@@ -12,26 +12,26 @@ struct PausedStore {
 
 impl CredentialStore for PausedStore {
     fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
-        Box::pin(async { Ok(self.stored.lock().unwrap().clone()) })
+        Box::pin(async { Ok(crate::shared::sync::lock(&self.stored).clone()) })
     }
 
     fn save<'a>(&'a self, credential: &'a StoredCredential) -> PortResult<'a, ()> {
         Box::pin(async move {
-            let gate = self.gate.lock().unwrap().take();
+            let gate = crate::shared::sync::lock(&self.gate).take();
             if let Some((entered, release)) = gate {
                 entered.send(()).unwrap();
                 release.await.unwrap();
             }
-            *self.stored.lock().unwrap() = Some(credential.clone());
-            self.writes.lock().unwrap().push("save");
+            *crate::shared::sync::lock(&self.stored) = Some(credential.clone());
+            crate::shared::sync::lock(&self.writes).push("save");
             Ok(())
         })
     }
 
     fn clear(&self) -> PortResult<'_, ()> {
         Box::pin(async {
-            *self.stored.lock().unwrap() = None;
-            self.writes.lock().unwrap().push("clear");
+            *crate::shared::sync::lock(&self.stored) = None;
+            crate::shared::sync::lock(&self.writes).push("clear");
             Ok(())
         })
     }
@@ -86,8 +86,8 @@ async fn revoked_restore_save_is_compensated_before_later_writes() {
     };
     let (result, ()) = tokio::join!(commit, revoke);
     result.unwrap();
-    assert!(store.stored.lock().unwrap().is_none());
-    assert_eq!(*store.writes.lock().unwrap(), ["save", "clear"]);
+    assert!(crate::shared::sync::lock(&store.stored).is_none());
+    assert_eq!(*crate::shared::sync::lock(&store.writes), ["save", "clear"]);
     assert_eq!(
         events.recv().await.unwrap().projection.phase,
         SessionPhase::SignedOut
@@ -105,8 +105,14 @@ async fn revoked_restore_save_is_compensated_before_later_writes() {
     service.commit_restore(1, newer).await.unwrap();
     service.commit_restore(0, verified).await.unwrap();
     assert_eq!(
-        store.stored.lock().unwrap().as_ref().unwrap().account_scope,
+        crate::shared::sync::lock(&store.stored)
+            .as_ref()
+            .unwrap()
+            .account_scope,
         "synthetic-b"
     );
-    assert_eq!(*store.writes.lock().unwrap(), ["save", "clear", "save"]);
+    assert_eq!(
+        *crate::shared::sync::lock(&store.writes),
+        ["save", "clear", "save"]
+    );
 }

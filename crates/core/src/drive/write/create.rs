@@ -34,7 +34,7 @@ pub(in crate::drive) async fn create_folder(
         service
             .session
             .with_committed_account(expected_session_id, None, |epoch, account| {
-                let mut ledger = service.ledger.lock().unwrap();
+                let mut ledger = crate::shared::sync::lock(&service.ledger);
                 ledger.select_session(expected_session_id);
                 let replay = match ledger.lookup(request_id) {
                     Some(entry) if entry.digest != digest => {
@@ -71,7 +71,7 @@ pub(in crate::drive) async fn create_folder(
     service
         .session
         .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-            let mut ledger = service.ledger.lock().unwrap();
+            let mut ledger = crate::shared::sync::lock(&service.ledger);
             ledger.select_session(expected_session_id);
             let receipt = ledger.fresh_receipt();
             ledger.record(

@@ -10,7 +10,7 @@ use crate::transfers::{
     download::worker::{WorkerContext, run_worker},
     engine::core::WorkerReport,
     ports::DeleteOutcome,
-    state::{candidate_name, random_tag, stable_code},
+    state::{candidate_name, stable_code},
     store_call::store_call,
     views::TransferUpdate,
 };
@@ -209,7 +209,11 @@ impl super::core::Engine {
             })
             .await?;
         }
-        let owner = format!("o-{}", random_tag(&[&task.transfer_id.0]));
+        let id_bytes = self.clock.now_ms().to_le_bytes();
+        let owner = format!(
+            "o-{}",
+            crate::shared::ids::random_tag(&id_bytes, &[&task.transfer_id.0])
+        );
         let staging = self.files.create_staging(&task.transfer_id, &owner).await?;
         store_call(&self.store, {
             let id = task.transfer_id.clone();
@@ -229,7 +233,7 @@ impl super::core::Engine {
             return;
         };
         let attempt = runtime.attempt;
-        let worker = self.workers.lock().unwrap().remove(&attempt);
+        let worker = crate::shared::sync::lock(&self.workers).remove(&attempt);
         if let Some(worker) = worker {
             worker.abort();
             let _ = worker.await;

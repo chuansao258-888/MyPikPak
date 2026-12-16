@@ -1,4 +1,6 @@
 use std::{
+    future::Future,
+    pin::Pin,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -9,6 +11,8 @@ use std::{
 use bytes::Bytes;
 use mypikpak_domain::{
     error::DomainError,
+    http::HttpClass,
+    retry::RetryPolicy,
     session::AccountScope,
     transfers::{UploadReceipt, UploadTaskRecord},
 };
@@ -40,6 +44,7 @@ pub(in crate::transfers) enum WorkerOutcome {
     SourceUnavailable,
 }
 
+#[derive(Clone)]
 pub(super) struct UploadFence {
     pub(super) session: Arc<SessionService>,
     pub(super) capability: Arc<CapabilityService>,
@@ -71,7 +76,7 @@ pub(super) struct UploadWorker {
     pub(super) assembly: UploadAssembly,
     pub(super) fence: UploadFence,
     pub(super) reports: mpsc::UnboundedSender<WorkerReport>,
-    pub(super) stop: mpsc::Receiver<()>,
+    pub(super) stop: Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>,
     pub(super) checkpoint: Option<UploadCheckpoint>,
     pub(super) multipart_checkpoint: Option<UploadMultipartCheckpoint>,
     pub(super) upload_connections: Arc<Semaphore>,
@@ -123,9 +128,10 @@ impl UploadWorker {
         });
         let mut hash_fut =
             source.hash_with_control(&record.source, Arc::clone(&cancel), on_progress);
+        let stop = Arc::clone(&self.stop);
         let hash = tokio::select! {
             res = &mut hash_fut => res?,
-            _ = self.stop.recv() => {
+            _ = async move { stop.lock().await.recv().await } => {
                 cancel.store(true, Ordering::Release);
                 let _ = hash_fut.await;
                 return Err(DomainError::Cancelled);
@@ -236,39 +242,94 @@ impl UploadWorker {
         self.fence
             .capability
             .require_enabled("transfer.upload.put")?;
-        let mut backoffs = UPLOAD_RETRY_BACKOFF_MS.iter();
         let mut reprobed = false;
         loop {
-            self.acquire_rate(len as u64).await?;
-            match self
-                .fence
-                .call(
-                    "transfer.upload.complete",
-                    remote.upload_whole(account, write, bytes.clone()),
-                )
-                .await
-            {
+            let retry_policy = RetryPolicy {
+                max_attempts: UPLOAD_RETRY_BACKOFF_MS.len() as u32 + 1,
+                initial_delay_ms: UPLOAD_RETRY_BACKOFF_MS[0],
+                max_delay_ms: UPLOAD_RETRY_BACKOFF_MS[UPLOAD_RETRY_BACKOFF_MS.len() - 1],
+                multiplier_x10: 20,
+                jitter: false,
+                honor_retry_after: false,
+            };
+            let interrupted = Arc::new(AtomicBool::new(false));
+            let sleeper = StopSleeper {
+                stop: Arc::clone(&self.stop),
+                interrupted: Arc::clone(&interrupted),
+                fence: self.fence.clone(),
+            };
+            struct WholeRetry<'a, 'w> {
+                worker: &'a mut UploadWorker,
+                remote: Arc<dyn super::ports::UploadRemote>,
+                account: &'a AccountScope,
+                write: &'a UploadWrite<'w>,
+                bytes: Vec<u8>,
+                len: usize,
+                interrupted: Arc<AtomicBool>,
+            }
+
+            let mut retry = WholeRetry {
+                worker: self,
+                remote: remote.clone(),
+                account,
+                write,
+                bytes: bytes.clone(),
+                len,
+                interrupted: Arc::clone(&interrupted),
+            };
+            let result = crate::shared::retry::run_retry(
+                &retry_policy,
+                false,
+                &sleeper,
+                &mut retry,
+                |state: &mut WholeRetry<'_, '_>| {
+                    let remote = state.remote.clone();
+                    let account = state.account;
+                    let write = state.write;
+                    let bytes = state.bytes.clone();
+                    let len = state.len;
+                    let interrupted = Arc::clone(&state.interrupted);
+                    let worker = &mut *state.worker;
+                    Box::pin(async move {
+                        if interrupted.load(Ordering::SeqCst) {
+                            return Err(DomainError::Cancelled);
+                        }
+                        worker.check_stop()?;
+                        worker.acquire_rate(len as u64).await?;
+                        worker
+                            .fence
+                            .call(
+                                "transfer.upload.complete",
+                                remote.upload_whole(account, write, bytes),
+                            )
+                            .await
+                    })
+                },
+                |error| {
+                    if transient_upload_error(error) {
+                        HttpClass::Retryable {
+                            retry_after_ms: None,
+                        }
+                    } else {
+                        HttpClass::InvalidInput
+                    }
+                },
+            )
+            .await;
+            match result {
                 Ok(receipt) => return validate_receipt(receipt),
                 // TRF-U06 (I-06): `drive_timeout` is transient for uploads; a
                 // whole PUT that still timed out after the backoff budget is
                 // reported as the retryable network failure.
                 Err(error) if transient_upload_error(&error) => {
-                    let Some(wait) = backoffs.next().copied() else {
-                        return Err(if error == DomainError::DriveTimeout {
-                            DomainError::NetworkFailed
-                        } else {
-                            error
-                        });
-                    };
-                    self.check_stop()?;
-                    tokio::select! {
-                        _ = tokio::time::sleep(Duration::from_millis(wait)) => {}
-                        _ = self.stop.recv() => return Err(DomainError::Cancelled),
-                    }
+                    return Err(if error == DomainError::DriveTimeout {
+                        DomainError::NetworkFailed
+                    } else {
+                        error
+                    });
                 }
                 Err(DomainError::CheckpointRejected) if !reprobed => {
                     reprobed = true;
-                    backoffs = UPLOAD_RETRY_BACKOFF_MS.iter();
                     match self.probe_create(account, write).await? {
                         UploadPlan::Whole => continue,
                         UploadPlan::InstantHit => {
@@ -358,10 +419,44 @@ impl UploadWorker {
 
     pub(super) fn check_stop(&mut self) -> Result<(), DomainError> {
         self.fence.check()?;
-        if self.stop.try_recv().is_ok() {
+        if self
+            .stop
+            .try_lock()
+            .is_ok_and(|mut stop| stop.try_recv().is_ok())
+        {
             return Err(DomainError::Cancelled);
         }
         Ok(())
+    }
+}
+
+struct StopSleeper {
+    stop: Arc<tokio::sync::Mutex<mpsc::Receiver<()>>>,
+    interrupted: Arc<AtomicBool>,
+    fence: UploadFence,
+}
+
+impl crate::shared::retry::Sleeper for StopSleeper {
+    fn sleep<'a>(&'a self, delay_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            // Legacy arm ordering: fence and stop are checked before the
+            // backoff sleep. A failed fence lets the next attempt surface
+            // SessionChanged immediately without waiting out the delay.
+            if self.fence.check().is_err() {
+                return;
+            }
+            let mut stop = self.stop.lock().await;
+            if stop.try_recv().is_ok() {
+                self.interrupted.store(true, Ordering::SeqCst);
+                return;
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(delay_ms)) => {}
+                _ = stop.recv() => {
+                    self.interrupted.store(true, Ordering::SeqCst);
+                }
+            }
+        })
     }
 }
 
@@ -372,4 +467,142 @@ pub(super) fn validate_receipt(receipt: UploadReceipt) -> Result<UploadReceipt, 
         return Err(DomainError::OutcomeUnknown);
     }
     Ok(receipt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::capability::{AdapterKind, CapabilityService};
+    use crate::shared::retry::Sleeper;
+    use crate::session::{
+        AuthLaunchTicket, AuthRemote, CredentialStore, LOGIN_OPERATION, LogoutInput, PortResult,
+        SessionService, StoredCredential,
+    };
+    use mypikpak_domain::session::AttemptId;
+
+    #[derive(Default)]
+    struct TestAuth;
+
+    fn credential(account: &str) -> StoredCredential {
+        StoredCredential {
+            account_scope: account.into(),
+            account_label: account.into(),
+            access_token: "access".into(),
+            refresh_token: "refresh".into(),
+        }
+    }
+
+    impl AuthRemote for TestAuth {
+        fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
+            Box::pin(async {
+                Ok(AuthLaunchTicket {
+                    browser_return: Box::pin(async {}),
+                })
+            })
+        }
+        fn verify_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, StoredCredential> {
+            Box::pin(async { Ok(credential("synthetic-a")) })
+        }
+        fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn refresh_tokens<'a>(
+            &'a self,
+            scope: &'a AccountScope,
+            _: &'a str,
+        ) -> PortResult<'a, StoredCredential> {
+            Box::pin(async move { Ok(credential(scope)) })
+        }
+        fn revoke_tokens<'a>(
+            &'a self,
+            _: &'a AccountScope,
+            _: &'a str,
+        ) -> PortResult<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    impl CredentialStore for TestAuth {
+        fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
+            Box::pin(async { Ok(None) })
+        }
+        fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn clear(&self) -> PortResult<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn read_revocation(&self) -> PortResult<'_, Option<AccountScope>> {
+            Box::pin(async { Ok(None) })
+        }
+        fn write_revocation<'a>(&'a self, _: &'a AccountScope) -> PortResult<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn remove_revocation(&self) -> PortResult<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    fn capability() -> Arc<CapabilityService> {
+        Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../../specs/providers/pikpak/catalog.json"),
+                &[(LOGIN_OPERATION, AdapterKind::Fake)],
+            )
+            .unwrap(),
+        )
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn upload_whole_fence_change_before_backoff_returns_immediately() {
+        let capability = capability();
+        let auth = Arc::new(TestAuth);
+        let session = Arc::new(SessionService::new(
+            "runner-test".into(),
+            capability.clone(),
+            Some(auth.clone()),
+            auth,
+        ));
+        let started = session.start_login().await.unwrap();
+        session.run_login(&started.attempt_id).await;
+        let sid = session
+            .restore_or_get_session()
+            .await
+            .unwrap()
+            .session
+            .unwrap()
+            .session_id;
+        let epoch = session
+            .with_committed_account(&sid, None, |epoch, _| Ok(epoch))
+            .unwrap();
+        let fence = UploadFence {
+            session: session.clone(),
+            capability,
+            expected: sid.clone(),
+            epoch,
+        };
+        session
+            .logout(LogoutInput {
+                expected_session_id: Some(sid),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let (_stop_tx, stop_rx) = mpsc::channel(1);
+        let interrupted = Arc::new(AtomicBool::new(false));
+        let sleeper = super::StopSleeper {
+            stop: Arc::new(tokio::sync::Mutex::new(stop_rx)),
+            interrupted: Arc::clone(&interrupted),
+            fence: fence.clone(),
+        };
+        let start = tokio::time::Instant::now();
+        sleeper.sleep(8_000).await;
+        assert_eq!(
+            start.elapsed(),
+            Duration::ZERO,
+            "a fence change must skip the backoff sleep"
+        );
+        assert!(!interrupted.load(Ordering::SeqCst));
+        assert_eq!(fence.check().err(), Some(DomainError::SessionChanged));
+    }
 }

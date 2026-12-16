@@ -24,7 +24,7 @@ pub(super) struct SessionState {
 
 pub struct HistoryService {
     pub(super) remote: Option<Arc<dyn PlayHistoryRemote>>,
-    pub(super) clock: Arc<dyn PlaybackClock>,
+    pub(crate) clock: Arc<dyn PlaybackClock>,
     pub(super) token_source: TokenSource,
     pub(super) session: Arc<SessionService>,
     pub(super) sessions: Mutex<HashMap<SessionKey, SessionState>>,
@@ -35,6 +35,7 @@ pub struct HistoryService {
     /// same lock, so a pre-mutation read can never land after the invalidation.
     pub(super) clear_epoch: AtomicU64,
     pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
+    pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl HistoryService {
@@ -53,6 +54,7 @@ impl HistoryService {
             tokens: Mutex::new(VecDeque::new()),
             clear_epoch: AtomicU64::new(0),
             subtitle_choice_store: None,
+            tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }
 
@@ -75,10 +77,6 @@ impl HistoryService {
         self
     }
 
-    pub(crate) fn now_ms(&self) -> i64 {
-        self.clock.now_ms()
-    }
-
     /// Narrow read accessor over the HS-03 server resume cache. Mirrors the
     /// cached seconds into milliseconds and keeps the server `updated_time`
     /// for "latest resumable" selection.
@@ -87,7 +85,7 @@ impl HistoryService {
         account: &str,
         entry_ids: &[EntryId],
     ) -> HashMap<EntryId, (u64, u64, i64)> {
-        let cache = self.play_cache.lock().unwrap();
+        let cache = crate::shared::sync::lock(&self.play_cache);
         let Some(entries) = cache.get(account) else {
             return HashMap::new();
         };
@@ -141,7 +139,7 @@ impl HistoryService {
         {
             return Err(DomainError::InvalidInput);
         }
-        self.sessions.lock().unwrap().insert(
+        crate::shared::sync::lock(&self.sessions).insert(
             key,
             SessionState {
                 account: account.to_owned(),
@@ -155,6 +153,6 @@ impl HistoryService {
     }
 
     pub fn end_session(&self, key: &SessionKey) {
-        self.sessions.lock().unwrap().remove(key);
+        crate::shared::sync::lock(&self.sessions).remove(key);
     }
 }

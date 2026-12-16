@@ -47,7 +47,11 @@ impl SearchService {
         let is_recent = query.facet == DriveFacet::Recent;
         let (cutoff, offset, chain_id) = if is_recent {
             match query.cursor.as_deref() {
-                None => (self.now_ms().saturating_sub(RECENT_WINDOW_MS), 0usize, None),
+                None => (
+                    self.clock.now_ms().saturating_sub(RECENT_WINDOW_MS),
+                    0usize,
+                    None,
+                ),
                 Some(cursor) => decode_local_recent_cursor(cursor)?,
             }
         } else {
@@ -105,7 +109,7 @@ impl SearchService {
         let (cutoff, offset, expected_generation) = match query.cursor.as_deref() {
             None => (
                 if is_recent {
-                    self.now_ms().saturating_sub(RECENT_WINDOW_MS)
+                    self.clock.now_ms().saturating_sub(RECENT_WINDOW_MS)
                 } else {
                     0
                 },

@@ -67,7 +67,7 @@ impl CloudService {
             return Err(DomainError::PaginationLimit);
         }
         let (previous_active, previous_unresolved, previous_tar) = {
-            let inner = self.inner.lock().unwrap();
+            let inner = crate::shared::sync::lock(&self.inner);
             match inner
                 .runtime
                 .as_ref()
@@ -188,7 +188,7 @@ impl CloudService {
             let semaphore = Arc::clone(&semaphore);
             let remote = Arc::clone(&remote);
             let account = account.clone();
-            join_set.spawn(async move {
+            crate::shared::tasks::join_spawn(&mut join_set, async move {
                 let _permit = semaphore.acquire_owned().await.ok();
                 let res = remote.get_tar_status(&account, &task.operation_id).await;
                 (index, task, res)
@@ -334,7 +334,7 @@ impl CloudService {
         generation: u64,
         result: Result<Collected, DomainError>,
     ) -> Result<(), DomainError> {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = crate::shared::sync::lock(&self.inner);
         let mut pending_terminal = Vec::new();
         let mut active_ids = Vec::new();
         let mut result_error = None;
@@ -404,86 +404,100 @@ impl CloudService {
 
     pub(in crate::cloud) fn spawn_loop(self: &Arc<Self>, expected: String) {
         let service = self.clone();
-        tokio::spawn(async move {
-            loop {
-                let (generation, deadline) = {
-                    let mut inner = service.inner.lock().unwrap();
-                    let window_active = inner.window_active;
-                    let Some(runtime) = inner
-                        .runtime
-                        .as_mut()
-                        .filter(|runtime| runtime.session_id == expected)
-                    else {
-                        return;
+        self.tasks.spawn_poller(
+            "cloud.poll",
+            crate::shared::tasks::TaskScope::named(format!("cloud-poll:{expected}")),
+            crate::shared::tasks::PollSpec::new(0),
+            move |_poll| {
+                let service = service.clone();
+                let expected = expected.clone();
+                async move {
+                    let (generation, deadline) = {
+                        let mut inner = crate::shared::sync::lock(&service.inner);
+                        let window_active = inner.window_active;
+                        let Some(runtime) = inner
+                            .runtime
+                            .as_mut()
+                            .filter(|runtime| runtime.session_id == expected)
+                        else {
+                            return crate::shared::tasks::PollTick::Stop;
+                        };
+                        if !window_active
+                            || !runtime.polling
+                            || runtime.subscribers.is_empty()
+                            || !runtime.has_non_terminal()
+                        {
+                            runtime.loop_running = false;
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
+                        (runtime.generation, runtime.next_tick_ms)
                     };
-                    if !window_active
-                        || !runtime.polling
-                        || runtime.subscribers.is_empty()
-                        || !runtime.has_non_terminal()
-                    {
-                        runtime.loop_running = false;
-                        return;
+                    if service.clock.sleep_until(deadline).await.is_err() {
+                        service.stop_poll_loop(&expected);
+                        return crate::shared::tasks::PollTick::Stop;
                     }
-                    (runtime.generation, runtime.next_tick_ms)
-                };
-                if service.clock.sleep_until(deadline).await.is_err() {
-                    break;
-                }
-                {
-                    // The window may have blurred while asleep; a skipped
-                    // tick must not cost a request (PERF-F09).
-                    let mut inner = service.inner.lock().unwrap();
-                    let window_active = inner.window_active;
-                    let Some(runtime) = inner
-                        .runtime
-                        .as_mut()
-                        .filter(|runtime| runtime.session_id == expected)
-                    else {
-                        return;
-                    };
-                    if !window_active
-                        || !runtime.polling
-                        || runtime.subscribers.is_empty()
-                        || !runtime.has_non_terminal()
                     {
-                        runtime.loop_running = false;
-                        return;
+                        // The window may have blurred while asleep; a skipped
+                        // tick must not cost a request (PERF-F09).
+                        let mut inner = crate::shared::sync::lock(&service.inner);
+                        let window_active = inner.window_active;
+                        let Some(runtime) = inner
+                            .runtime
+                            .as_mut()
+                            .filter(|runtime| runtime.session_id == expected)
+                        else {
+                            return crate::shared::tasks::PollTick::Stop;
+                        };
+                        if !window_active
+                            || !runtime.polling
+                            || runtime.subscribers.is_empty()
+                            || !runtime.has_non_terminal()
+                        {
+                            runtime.loop_running = false;
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
                     }
-                }
-                if matches!(
-                    service.refresh(&expected).await,
-                    Err(DomainError::SessionChanged)
-                ) {
-                    break;
-                }
-                {
-                    let mut inner = service.inner.lock().unwrap();
-                    let window_active = inner.window_active;
-                    let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
-                        runtime.session_id == expected && runtime.generation == generation
-                    }) else {
-                        return;
-                    };
-                    if !window_active
-                        || !runtime.polling
-                        || runtime.subscribers.is_empty()
-                        || !runtime.has_non_terminal()
+                    if matches!(
+                        service.refresh(&expected).await,
+                        Err(DomainError::SessionChanged)
+                    ) {
+                        service.stop_poll_loop(&expected);
+                        return crate::shared::tasks::PollTick::Stop;
+                    }
                     {
-                        runtime.loop_running = false;
-                        return;
+                        let mut inner = crate::shared::sync::lock(&service.inner);
+                        let window_active = inner.window_active;
+                        let Some(runtime) = inner.runtime.as_mut().filter(|runtime| {
+                            runtime.session_id == expected && runtime.generation == generation
+                        }) else {
+                            return crate::shared::tasks::PollTick::Stop;
+                        };
+                        if !window_active
+                            || !runtime.polling
+                            || runtime.subscribers.is_empty()
+                            || !runtime.has_non_terminal()
+                        {
+                            runtime.loop_running = false;
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
+                        runtime.next_tick_ms =
+                            service.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
                     }
-                    runtime.next_tick_ms = service.clock.now_ms().saturating_add(POLL_INTERVAL_MS);
+                    tokio::task::yield_now().await;
+                    crate::shared::tasks::PollTick::Idle
                 }
-                tokio::task::yield_now().await;
-            }
-            let mut inner = service.inner.lock().unwrap();
-            if let Some(runtime) = inner
-                .runtime
-                .as_mut()
-                .filter(|runtime| runtime.session_id == expected)
-            {
-                runtime.loop_running = false;
-            }
-        });
+            },
+        );
+    }
+
+    fn stop_poll_loop(&self, expected: &str) {
+        let mut inner = crate::shared::sync::lock(&self.inner);
+        if let Some(runtime) = inner
+            .runtime
+            .as_mut()
+            .filter(|runtime| runtime.session_id == expected)
+        {
+            runtime.loop_running = false;
+        }
     }
 }

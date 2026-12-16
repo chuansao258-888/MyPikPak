@@ -113,7 +113,7 @@ impl DuplicatesService {
                 let remote = self.remote.clone();
                 let account = account.clone();
                 let id = id.clone();
-                join_set.spawn(async move {
+                crate::shared::tasks::join_spawn(&mut join_set, async move {
                     let lookup = match remote.get_entry(&account, &id).await {
                         Ok(detail) => {
                             Ok(Some((detail.entry.content_hash, detail.entry.size_bytes)))

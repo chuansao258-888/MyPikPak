@@ -27,6 +27,7 @@ pub struct SessionService {
     pub(in crate::session) state: Arc<Mutex<State>>,
     pub(in crate::session) initialization: OnceLock<watch::Receiver<Option<InitResult>>>,
     pub(in crate::session) store_mutations: AsyncMutex<()>,
+    pub(in crate::session) tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl SessionService {
@@ -44,11 +45,12 @@ impl SessionService {
             state: Default::default(),
             initialization: OnceLock::new(),
             store_mutations: AsyncMutex::new(()),
+            tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }
 
     pub(in crate::session) fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap()
+        crate::shared::sync::lock(&self.state)
     }
 
     /// Runs a short, synchronous read against an authenticated commit.
@@ -155,13 +157,17 @@ impl SessionService {
                 let (done, pending) = watch::channel(None);
                 let service = Arc::clone(self);
                 // The initialization belongs to the service even when the first caller disappears.
-                tokio::spawn(async move {
-                    let result = service
-                        .initialize()
-                        .await
-                        .map_err(|error| (service.state().revision, error));
-                    done.send_replace(Some(result));
-                });
+                self.tasks.spawn(
+                    "session.initialize",
+                    crate::shared::tasks::TaskScope::Global,
+                    async move {
+                        let result = service
+                            .initialize()
+                            .await
+                            .map_err(|error| (service.state().revision, error));
+                        done.send_replace(Some(result));
+                    },
+                );
                 pending
             })
             .clone();
@@ -193,70 +199,89 @@ impl SessionService {
             true
         };
         if started {
-            let service = Arc::clone(self);
-            tokio::spawn(async move {
-                service.run_restore_refresh(epoch, credential).await;
-            });
+            self.run_restore_refresh(epoch, credential);
         }
         Ok(())
     }
 
-    pub(in crate::session) async fn run_restore_refresh(
-        &self,
+    pub(in crate::session) fn run_restore_refresh(
+        self: &Arc<Self>,
         epoch: u64,
         credential: StoredCredential,
     ) {
         const BASE_BACKOFF_MS: u64 = 1_000;
         const MAX_BACKOFF_MS: u64 = 30_000;
-        let mut attempt: u32 = 0;
-        loop {
-            {
-                let state = self.state();
-                if state.epoch != epoch || state.phase != SessionPhase::Restoring {
-                    return;
-                }
+        let service = Arc::clone(self);
+        let stop_service = Arc::clone(self);
+        let spec = crate::shared::tasks::PollSpec::new(0)
+            .with_stop(move || {
+                let state = stop_service.state();
+                state.epoch != epoch || state.phase != SessionPhase::Restoring
+            })
+            .with_next_delay(move |state| {
+                let attempt = state.tick.saturating_sub(1);
+                let delay_ms = BASE_BACKOFF_MS
+                    .saturating_mul(1_u64 << attempt.min(5))
+                    .min(MAX_BACKOFF_MS);
+                Some(delay_ms)
+            });
+        self.tasks.spawn_poller(
+            "session.restore-refresh",
+            crate::shared::tasks::TaskScope::named(format!("session-restore:{epoch}")),
+            spec,
+            move |_poll| {
+                let service = Arc::clone(&service);
+                let credential = credential.clone();
+                async move { service.restore_refresh_tick(epoch, credential).await }
+            },
+        );
+    }
+
+    async fn restore_refresh_tick(
+        &self,
+        epoch: u64,
+        credential: StoredCredential,
+    ) -> crate::shared::tasks::PollTick {
+        {
+            let state = self.state();
+            if state.epoch != epoch || state.phase != SessionPhase::Restoring {
+                return crate::shared::tasks::PollTick::Stop;
             }
-            let Ok(remote) = self.auth_remote() else {
-                return;
-            };
-            match remote
-                .refresh_tokens(&credential.account_scope, &credential.refresh_token)
-                .await
-            {
-                Ok(verified) if verified.account_scope == credential.account_scope => {
-                    match self.commit_restore(epoch, verified).await {
-                        Ok(()) => return,
-                        Err(_) => {
-                            let _ = self
-                                .initialize_cleanup(epoch, credential.account_scope, false)
-                                .await;
-                            return;
-                        }
+        }
+        let Ok(remote) = self.auth_remote() else {
+            return crate::shared::tasks::PollTick::Stop;
+        };
+        match remote
+            .refresh_tokens(&credential.account_scope, &credential.refresh_token)
+            .await
+        {
+            Ok(verified) if verified.account_scope == credential.account_scope => {
+                match self.commit_restore(epoch, verified).await {
+                    Ok(()) => {}
+                    Err(_) => {
+                        let _ = self
+                            .initialize_cleanup(epoch, credential.account_scope, false)
+                            .await;
                     }
                 }
-                Ok(_) | Err(DomainError::AuthDenied | DomainError::AuthExpired) => {
-                    let _ = self
-                        .initialize_cleanup(epoch, credential.account_scope, false)
-                        .await;
-                    return;
+                crate::shared::tasks::PollTick::Stop
+            }
+            Ok(_) | Err(DomainError::AuthDenied | DomainError::AuthExpired) => {
+                let _ = self
+                    .initialize_cleanup(epoch, credential.account_scope, false)
+                    .await;
+                crate::shared::tasks::PollTick::Stop
+            }
+            Err(_) => {
+                let mut state = self.state();
+                if state.epoch != epoch || state.phase != SessionPhase::Restoring {
+                    return crate::shared::tasks::PollTick::Stop;
                 }
-                Err(_) => {
-                    {
-                        let mut state = self.state();
-                        if state.epoch != epoch || state.phase != SessionPhase::Restoring {
-                            return;
-                        }
-                        if !state.restore_retrying {
-                            state.restore_retrying = true;
-                            state.publish();
-                        }
-                    }
-                    let delay_ms = BASE_BACKOFF_MS
-                        .saturating_mul(1_u64 << attempt.min(5))
-                        .min(MAX_BACKOFF_MS);
-                    attempt = attempt.saturating_add(1);
-                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                if !state.restore_retrying {
+                    state.restore_retrying = true;
+                    state.publish();
                 }
+                crate::shared::tasks::PollTick::Idle
             }
         }
     }
@@ -364,9 +389,13 @@ impl SessionService {
                 let epoch = state.epoch;
                 let id = session_id.to_owned();
                 let service = Arc::clone(self);
-                tokio::spawn(async move {
-                    service.run_refresh(id, epoch, credential, done).await;
-                });
+                self.tasks.spawn(
+                    "session.refresh",
+                    crate::shared::tasks::TaskScope::Global,
+                    async move {
+                        service.run_refresh(id, epoch, credential, done).await;
+                    },
+                );
                 Some(pending)
             }
         };

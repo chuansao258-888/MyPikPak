@@ -198,7 +198,7 @@ impl Engine {
             assembly,
             fence,
             reports: self.reports.clone(),
-            stop,
+            stop: std::sync::Arc::new(tokio::sync::Mutex::new(stop)),
             checkpoint,
             multipart_checkpoint,
             upload_connections: std::sync::Arc::clone(&self.upload_connections),

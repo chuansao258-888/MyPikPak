@@ -406,3 +406,64 @@ async fn double_write_during_build_and_l4_repair_and_3day_rebuild() {
     assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
     assert!(h.store.active("acc-dw").unwrap().generation > g);
 }
+
+#[tokio::test]
+async fn retry_policy_l3_sync() {
+    let source = Arc::new(ProgrammableSource::default());
+    source.entries.lock().unwrap().push(ListedEntry {
+        entry: make_entry("e1", "alpha.txt", EntryKind::File, None),
+        parent_id: None,
+        created_at: None,
+        shared: false,
+        uploaded: false,
+        trashed: false,
+    });
+    let h = Harness::new(source.clone());
+    let sid = h.login("acc-l3-policy").await;
+    assert_eq!(h.wait_until_settled(&sid).await, SearchIndexPhase::Active);
+    for _ in 0..30 {
+        tokio::task::yield_now().await;
+    }
+    h.clock.advance(2_000);
+
+    // Retryable failures: 1 initial attempt + L3_MAX_RETRIES, each waiting 2 s.
+    source.changes_queue.lock().unwrap().clear();
+    {
+        let mut queue = source.changes_queue.lock().unwrap();
+        for _ in 0..=L3_MAX_RETRIES + 1 {
+            queue.push_back(Err(DomainError::NetworkFailed));
+        }
+    }
+    let baseline = source.changes_calls.load(Relaxed);
+    h.clock.sleeps.lock().unwrap().clear();
+    h.service.trigger_l3_for_account(&"acc-l3-policy".to_owned());
+    for _ in 0..150 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        source.changes_calls.load(Relaxed) - baseline,
+        usize::from(L3_MAX_RETRIES) + 1
+    );
+    assert_eq!(
+        *h.clock.sleeps.lock().unwrap(),
+        vec![2_000; usize::from(L3_MAX_RETRIES)],
+        "constant 2 s legacy retry delay"
+    );
+
+    // Non-retryable failures stop after a single attempt with no sleep.
+    source.changes_queue.lock().unwrap().clear();
+    source
+        .changes_queue
+        .lock()
+        .unwrap()
+        .push_back(Err(DomainError::AuthExpired));
+    h.clock.advance(2_000);
+    let baseline = source.changes_calls.load(Relaxed);
+    h.clock.sleeps.lock().unwrap().clear();
+    h.service.trigger_l3_for_account(&"acc-l3-policy".to_owned());
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(source.changes_calls.load(Relaxed) - baseline, 1);
+    assert!(h.clock.sleeps.lock().unwrap().is_empty());
+}

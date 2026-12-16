@@ -100,10 +100,7 @@ impl SearchService {
 
             track_max_sync_time(&mut max_sync_time, page.sync_time.as_deref());
             if page.skipped_entries > 0 {
-                *self
-                    .state
-                    .lock()
-                    .unwrap()
+                *crate::shared::sync::lock(&self.state)
                     .skipped_entries
                     .entry(build.account.clone())
                     .or_insert(0) += page.skipped_entries;
@@ -287,7 +284,7 @@ impl SearchService {
             let account = build.account.clone();
             let generation = build.generation;
             let parent_id = parent.as_ref().map(|id| id.0.clone());
-            let reconciled_at = self.now_ms();
+            let reconciled_at = self.clock.now_ms();
             store_call(move || {
                 store.mark_generation_folder_coverage(
                     &account,

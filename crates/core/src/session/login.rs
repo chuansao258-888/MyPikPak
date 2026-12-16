@@ -55,16 +55,22 @@ impl SessionService {
         let started = self.start_login().await?;
         let service = Arc::clone(self);
         let id = started.attempt_id.clone();
-        tokio::spawn(async move {
-            match method {
-                LoginMethod::Provider(provider) => service.run_provider_login(&id, provider).await,
-                LoginMethod::Password { username, password } => {
-                    service.run_password_login(&id, &username, &password).await
+        self.tasks.spawn(
+            "session.login",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                match method {
+                    LoginMethod::Provider(provider) => {
+                        service.run_provider_login(&id, provider).await
+                    }
+                    LoginMethod::Password { username, password } => {
+                        service.run_password_login(&id, &username, &password).await
+                    }
+                    LoginMethod::PhoneCode { phone } => service.run_phone_start(&id, &phone).await,
+                    LoginMethod::QrCode => service.run_device_login(&id).await,
                 }
-                LoginMethod::PhoneCode { phone } => service.run_phone_start(&id, &phone).await,
-                LoginMethod::QrCode => service.run_device_login(&id).await,
-            }
-        });
+            },
+        );
         Ok(started)
     }
 

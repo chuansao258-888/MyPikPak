@@ -34,7 +34,7 @@ struct WaiterGuard<'a> {
 impl Drop for WaiterGuard<'_> {
     fn drop(&mut self) {
         if self.armed {
-            let mut inner = self.limiter.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let mut inner = crate::shared::sync::lock(&self.limiter.inner);
             inner.waiters.retain(|ticket| *ticket != self.ticket);
             drop(inner);
             self.limiter.notify.notify_waiters();
@@ -72,7 +72,7 @@ impl RateLimiter {
 
     pub fn set_rate(&self, rate: u64) {
         let now = self.clock.now_ms();
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = crate::shared::sync::lock(&self.inner);
         Self::refill(&mut inner, now);
         inner.rate = rate;
         inner.milli_tokens = inner
@@ -89,7 +89,7 @@ impl RateLimiter {
             return 0;
         }
         let ticket = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::shared::sync::lock(&self.inner);
             if inner.rate == 0 {
                 return n;
             }
@@ -108,7 +108,7 @@ impl RateLimiter {
             tokio::pin!(notified);
             notified.as_mut().enable();
             let deadline = {
-                let mut inner = self.inner.lock().unwrap();
+                let mut inner = crate::shared::sync::lock(&self.inner);
                 if inner.rate == 0 {
                     inner.waiters.retain(|queued| *queued != ticket);
                     guard.armed = false;

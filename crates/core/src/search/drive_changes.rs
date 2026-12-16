@@ -29,9 +29,7 @@ pub struct DriveChange {
 impl SearchService {
     pub fn subscribe_drive_changes(&self) -> mpsc::Receiver<DriveChange> {
         let (sender, receiver) = mpsc::channel(DRIVE_CHANGE_CHANNEL_CAPACITY);
-        self.state
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.state)
             .drive_change_subscribers
             .push(DriveChangeSubscriber {
                 sender,
@@ -48,7 +46,7 @@ impl SearchService {
         let store = self.store.as_ref()?;
         let mut parents = HashSet::new();
         let mut facets = HashSet::new();
-        let now_ms = self.now_ms();
+        let now_ms = self.clock.now_ms();
         for patch in patches {
             match patch {
                 IndexPatch::ReconcileParent { parent_id, entries } => {
@@ -175,7 +173,7 @@ impl SearchService {
     }
 
     pub(super) fn publish_drive_change(&self, change: DriveChange) {
-        let mut subscribers = self.state.lock().unwrap();
+        let mut subscribers = crate::shared::sync::lock(&self.state);
         publish_to_subscribers(&mut subscribers.drive_change_subscribers, change);
     }
 }

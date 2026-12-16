@@ -158,7 +158,7 @@ impl TrashService {
         let (epoch, account, outcome, captures) =
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
-                    let mut ledger = self.ledger.lock().unwrap();
+                    let mut ledger = crate::shared::sync::lock(&self.ledger);
                     ledger.select_session(expected_session_id);
                     let (outcome, captures) = ledger
                         .reconcile_entry(receipt)
@@ -182,7 +182,7 @@ impl TrashService {
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {
                 let (reobserved, trash_ids) = observed?;
-                let mut ledger = self.ledger.lock().unwrap();
+                let mut ledger = crate::shared::sync::lock(&self.ledger);
                 ledger.select_session(expected_session_id);
                 if let Some(entry) = ledger.reconcile_entry_mut(receipt) {
                     let updated = match &reobserved {
@@ -199,7 +199,7 @@ impl TrashService {
                         _ => {}
                     }
                 }
-                let mut scope = self.scope.lock().unwrap();
+                let mut scope = crate::shared::sync::lock(&self.scope);
                 scope.select_session(expected_session_id);
                 let count = trash_ids.len() as u64;
                 if scope.discovered.is_some_and(|previous| previous != count)
@@ -226,7 +226,7 @@ impl TrashService {
         }
         self.session
             .with_committed_account(expected_session_id, None, |_, _| {
-                let mut ledger = self.ledger.lock().unwrap();
+                let mut ledger = crate::shared::sync::lock(&self.ledger);
                 ledger.select_session(expected_session_id);
                 ledger
                     .receipt_for(key)

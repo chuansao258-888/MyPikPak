@@ -69,6 +69,7 @@ pub struct PlaybackService {
     pub(super) preference_store: Option<Arc<dyn crate::settings::PreferenceStore>>,
     pub(super) settings_clock: Option<Arc<dyn crate::settings::SettingsClock>>,
     pub(super) subtitle_choice_store: Option<Arc<dyn SubtitleChoiceStore>>,
+    pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl PlaybackService {
@@ -117,6 +118,7 @@ impl PlaybackService {
             preference_store: None,
             settings_clock: None,
             subtitle_choice_store: None,
+            tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }
 
@@ -304,11 +306,21 @@ impl PlaybackService {
         if self.history.has_remote() {
             let history = Arc::clone(&self.history);
             let key = key.clone();
-            tokio::spawn(async move {
-                history
-                    .report_server_progress(&key, entry.category, position_ms, duration_ms, reason)
-                    .await;
-            });
+            self.tasks.spawn(
+                "playback.flush-progress",
+                crate::shared::tasks::TaskScope::Global,
+                async move {
+                    history
+                        .report_server_progress(
+                            &key,
+                            entry.category,
+                            position_ms,
+                            duration_ms,
+                            reason,
+                        )
+                        .await;
+                },
+            );
         }
     }
 
@@ -333,7 +345,7 @@ impl PlaybackService {
     }
 
     pub(super) fn snapshot(record: &SessionRecord) -> OpenedPlayback {
-        let core = record.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&record.core);
         OpenedPlayback {
             key: record.key_with(core.generation),
             state: core.state.clone(),

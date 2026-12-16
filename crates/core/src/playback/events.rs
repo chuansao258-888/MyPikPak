@@ -110,7 +110,7 @@ impl PlaybackService {
         F: FnOnce(&mut SessionCore),
     {
         let outcomes: Vec<(SessionKey, EventOutcome)> = {
-            let mut core = record.core.lock().unwrap();
+            let mut core = crate::shared::sync::lock(&record.core);
             mutate_core(&mut core);
             core.pending_key = None;
             let pending = std::mem::take(&mut core.pending_events);
@@ -146,7 +146,7 @@ impl PlaybackService {
         record: &SessionRecord,
         event: PlaybackEvent,
     ) -> EventOutcome {
-        let mut core = record.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&record.core);
         self.apply_media_event_locked(record, &mut core, event)
     }
 
@@ -156,7 +156,7 @@ impl PlaybackService {
         core: &mut SessionCore,
         event: PlaybackEvent,
     ) -> EventOutcome {
-        let now_ms = self.history.now_ms();
+        let now_ms = self.history.clock.now_ms();
         let key_matches = !record.is_released()
             && core.generation == event.session.generation
             && record.playback_id == event.session.playback_id
