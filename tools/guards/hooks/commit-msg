@@ -7,8 +7,14 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 RUNNER="tools/guards/run-all.mjs"
 if [ ! -f "$RUNNER" ]; then
-  echo "GATE FAIL: missing $RUNNER; fix: run from the repository root" >&2
-  exit 1
+  # A branch that predates the gates (HEAD never had the runner) is skipped;
+  # a checkout whose HEAD has the runner but lacks it on disk fails closed.
+  if git cat-file -e "HEAD:$RUNNER" 2>/dev/null; then
+    echo "GATE FAIL: missing $RUNNER although HEAD contains it; fix: restore it" >&2
+    exit 1
+  fi
+  echo "GATE SKIP: this branch predates the foundation gates (no $RUNNER in HEAD)" >&2
+  exit 0
 fi
 node "$RUNNER" --staged --commit-msg "${1:-}"
 rc=$?
