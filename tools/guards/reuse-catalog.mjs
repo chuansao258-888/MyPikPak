@@ -100,7 +100,7 @@ export function isTestLikePath(rel) {
   if (/\.test\.[cm]?[jt]sx?$/.test(rel)) return true;
   if (/\.spec\.[cm]?[jt]sx?$/.test(rel)) return true;
   const base = rel.slice(rel.lastIndexOf("/") + 1);
-  if (base === "tests.rs" || base.endsWith("_tests.rs")) return true;
+  if (base === "tests.rs" || base.endsWith("_tests.rs") || base.endsWith("_perf.rs")) return true;
   return false;
 }
 
@@ -179,14 +179,26 @@ export function extractDocRust(lines, declIdx) {
 }
 
 // Generic brace scanner used for body extraction in both catalog and dup-check.
+// The body starts only after the parameter list so destructured/inline-type
+// parameter braces are part of the signature, not the body.
 export function extractBody(text, declLineIdx, lang = "ts") {
   const starts = lineStartsOf(text);
-  let i = starts[Math.max(0, declLineIdx)] ?? 0;
+  const start = starts[Math.max(0, declLineIdx)] ?? 0;
+  let i = start;
   let state = "normal";
   let quoteChar = "";
   let braceDepth = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let skipTypeBraceDepth = 0;
+  let sawCloseParen = false;
+  let inReturnType = false;
   let started = false;
-  const start = i;
+  const prevNonSpace = (pos) => {
+    let k = pos - 1;
+    while (k >= start && /\s/.test(text[k])) k -= 1;
+    return k >= start ? text.slice(Math.max(start, k - 1), k + 1) : "";
+  };
   while (i < text.length) {
     const ch = text[i];
     const next = text[i + 1];
@@ -228,13 +240,49 @@ export function extractBody(text, declLineIdx, lang = "ts") {
       i += 1;
       continue;
     }
+    if (!started && ch === "(") { parenDepth += 1; i += 1; continue; }
+    if (!started && ch === ")") {
+      if (parenDepth > 0) {
+        parenDepth -= 1;
+        if (parenDepth === 0) sawCloseParen = true;
+      }
+      i += 1;
+      continue;
+    }
+    if (!started && ch === "[") { bracketDepth += 1; i += 1; continue; }
+    if (!started && ch === "]") {
+      if (bracketDepth > 0) bracketDepth -= 1;
+      i += 1;
+      continue;
+    }
+    if (!started && lang === "ts" && sawCloseParen && parenDepth === 0 && bracketDepth === 0 && ch === ":" && !inReturnType) {
+      inReturnType = true;
+      i += 1;
+      continue;
+    }
     if (ch === "{") {
+      if (!started && (parenDepth > 0 || bracketDepth > 0)) { i += 1; continue; }
+      if (!started && skipTypeBraceDepth > 0) { skipTypeBraceDepth += 1; i += 1; continue; }
+      if (!started && lang === "ts" && inReturnType) {
+        const prev = prevNonSpace(i);
+        const startsTypeBrace = prev.endsWith(":") || prev.endsWith("|") || prev.endsWith("&") || prev.endsWith("(") || prev.endsWith("<") || prev.endsWith(",") || prev === "=>";
+        if (startsTypeBrace) {
+          skipTypeBraceDepth = 1;
+          i += 1;
+          continue;
+        }
+      }
       started = true;
       braceDepth += 1;
       i += 1;
       continue;
     }
     if (ch === "}") {
+      if (!started && skipTypeBraceDepth > 0) {
+        skipTypeBraceDepth -= 1;
+        i += 1;
+        continue;
+      }
       if (started) {
         braceDepth -= 1;
         if (braceDepth === 0) return text.slice(start, i + 1);
@@ -242,10 +290,10 @@ export function extractBody(text, declLineIdx, lang = "ts") {
       i += 1;
       continue;
     }
-    if (!started && ch === ";" && braceDepth === 0) {
+    if (!started && ch === ";" && parenDepth === 0 && bracketDepth === 0 && skipTypeBraceDepth === 0) {
       return text.slice(start, i + 1);
     }
-    if (!started && ch === "\n") {
+    if (!started && ch === "\n" && parenDepth === 0 && bracketDepth === 0 && skipTypeBraceDepth === 0) {
       // single-line signature without braces (e.g. arrow expression); stop after a few lines
       const snippet = text.slice(start, i);
       if (/^\s*(?:export\s+)?(?:async\s+)?function\b/.test(snippet) || /=>/.test(snippet)) {
@@ -404,28 +452,285 @@ export function extractTsDecls(text, { exportedOnly = true } = {}) {
   return decls;
 }
 
+function sanitizeRust(text) {
+  const chars = text.split("");
+  const blank = (from, to) => {
+    for (let k = from; k < to; k += 1) if (chars[k] !== "\n") chars[k] = " ";
+  };
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === "/" && text[i + 1] === "/") {
+      let j = i;
+      while (j < text.length && text[j] !== "\n") j += 1;
+      blank(i, j);
+      i = j;
+      continue;
+    }
+    if (text[i] === "/" && text[i + 1] === "*") {
+      let j = i + 2;
+      let depth = 1;
+      while (j < text.length && depth > 0) {
+        if (text[j] === "/" && text[j + 1] === "*") { depth += 1; j += 2; continue; }
+        if (text[j] === "*" && text[j + 1] === "/") { depth -= 1; j += 2; continue; }
+        j += 1;
+      }
+      blank(i, j);
+      i = j;
+      continue;
+    }
+    const rawPrefix = text[i] === "r" ? i + 1 : (text[i] === "b" || text[i] === "c") && text[i + 1] === "r" ? i + 2 : -1;
+    if (rawPrefix >= 0) {
+      let j = rawPrefix;
+      let hashes = 0;
+      while (text[j] === "#") { hashes += 1; j += 1; }
+      if (text[j] === '"') {
+        const endSeq = `"${"#".repeat(hashes)}`;
+        const close = text.indexOf(endSeq, j + 1);
+        const end = close < 0 ? text.length : close + endSeq.length;
+        blank(i, end);
+        i = end;
+        continue;
+      }
+    }
+    if (text[i] === '"') {
+      let j = i + 1;
+      while (j < text.length) {
+        if (text[j] === "\\") { j += 2; continue; }
+        if (text[j] === '"') { j += 1; break; }
+        j += 1;
+      }
+      const end = Math.min(j, text.length);
+      blank(i, end);
+      i = end;
+      continue;
+    }
+    if (text[i] === "'") {
+      let j = i + 1;
+      if (text[j] === "\\") {
+        j += 2;
+        while (j < text.length && text[j] !== "'" && text[j] !== "\n") j += 1;
+      } else {
+        j = i + 2;
+      }
+      if (text[j] === "'") {
+        blank(i, j + 1);
+        i = j + 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return chars.join("");
+}
+
+function findMatchingBraceInSan(san, openIdx) {
+  let depth = 0;
+  for (let i = openIdx; i < san.length; i += 1) {
+    if (san[i] === "{") depth += 1;
+    else if (san[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function inSpanRanges(spans, offset) {
+  for (const [start, end] of spans) {
+    if (offset >= start && offset < end) return true;
+  }
+  return false;
+}
+
+function findAttachedItemEnd(san, pos) {
+  let i = pos;
+  while (i < san.length) {
+    while (i < san.length && /\s/.test(san[i])) i += 1;
+    if (san[i] === "#" && san[i + 1] === "[") {
+      let depth = 0;
+      let j = i + 1;
+      while (j < san.length) {
+        if (san[j] === "[") depth += 1;
+        else if (san[j] === "]") {
+          depth -= 1;
+          if (depth === 0) { j += 1; break; }
+        }
+        j += 1;
+      }
+      i = j;
+      continue;
+    }
+    break;
+  }
+  let paren = 0;
+  let bracket = 0;
+  while (i < san.length) {
+    const ch = san[i];
+    if (ch === "(") paren += 1;
+    else if (ch === ")") paren = Math.max(0, paren - 1);
+    else if (ch === "[") bracket += 1;
+    else if (ch === "]") bracket = Math.max(0, bracket - 1);
+    else if (ch === "{" && paren === 0 && bracket === 0) {
+      const close = findMatchingBraceInSan(san, i);
+      return close < 0 ? san.length : close + 1;
+    } else if (ch === ";" && paren === 0 && bracket === 0) {
+      return i + 1;
+    }
+    i += 1;
+  }
+  return san.length;
+}
+
+function computeRustTestSpans(san) {
+  const spans = [];
+  const innerRe = /#\s*!\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]/g;
+  let m;
+  while ((m = innerRe.exec(san))) {
+    spans.push([m.index, san.length]);
+  }
+  const outerRe = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]/g;
+  while ((m = outerRe.exec(san))) {
+    if (inSpanRanges(spans, m.index)) continue;
+    const end = findAttachedItemEnd(san, m.index + m[0].length);
+    spans.push([m.index, end]);
+    outerRe.lastIndex = Math.max(outerRe.lastIndex, end);
+  }
+  return spans;
+}
+
+export function rustTestSpans(text) {
+  return computeRustTestSpans(sanitizeRust(text));
+}
+
+function lineIndexAtOffset(starts, offset) {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (starts[mid] <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
 export function extractRustDecls(text) {
   const lines = text.split(/\r?\n/);
+  const starts = lineStartsOf(text);
+  const san = sanitizeRust(text);
+  const sanLines = san.split(/\r?\n/);
+  const testSpans = computeRustTestSpans(san);
   const decls = [];
-  const firstCfgTest = lines.findIndex((line) => /^\s*#\[cfg\(test\)\]/.test(line));
-  const limit = firstCfgTest >= 0 ? firstCfgTest : lines.length;
-  for (let idx = 0; idx < limit; idx += 1) {
+
+  const implOpenSet = new Set();
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const lineSan = sanLines[idx] ?? "";
+    if (!/^\s*(?:unsafe\s+)?impl\b/.test(lineSan)) continue;
+    const offset = starts[idx] ?? 0;
+    if (inSpanRanges(testSpans, offset)) continue;
+    let j = offset;
+    let paren = 0;
+    let bracket = 0;
+    while (j < san.length) {
+      const ch = san[j];
+      if (ch === "(") paren += 1;
+      else if (ch === ")") paren = Math.max(0, paren - 1);
+      else if (ch === "[") bracket += 1;
+      else if (ch === "]") bracket = Math.max(0, bracket - 1);
+      else if (ch === "{" && paren === 0 && bracket === 0) break;
+      else if (ch === ";" && paren === 0 && bracket === 0) { j = -1; break; }
+      j += 1;
+    }
+    if (j < 0 || j >= san.length) continue;
+    const close = findMatchingBraceInSan(san, j);
+    if (close < 0) continue;
+    implOpenSet.add(j);
+    idx = Math.max(idx, lineIndexAtOffset(starts, close));
+  }
+
+  const lineState = [];
+  const stack = [];
+  let lastDelim = 0;
+  for (let li = 0; li < lines.length; li += 1) {
+    const lineStart = starts[li] ?? 0;
+    const lineEnd = li + 1 < starts.length ? starts[li + 1] - 1 : san.length;
+    lineState[li] = {
+      top: stack.length > 0 ? stack[stack.length - 1] : "root",
+      allowed: stack.every((kind) => kind === "mod" || kind === "impl"),
+    };
+    for (let i = lineStart; i < lineEnd; i += 1) {
+      const ch = san[i];
+      if (ch === "{") {
+        let kind;
+        if (implOpenSet.has(i)) {
+          kind = "impl";
+        } else {
+          const segment = san.slice(lastDelim + 1, i);
+          const km = segment.match(/\b(fn|impl|mod|struct|enum|trait|union)\b/);
+          const word = km ? km[1] : "";
+          if (word === "fn") kind = "fn";
+          else if (word === "mod") kind = "mod";
+          else if (word === "impl") kind = "impl";
+          else if (word === "struct" || word === "enum" || word === "trait" || word === "union") kind = word;
+          else kind = "other";
+        }
+        stack.push(kind);
+        lastDelim = i;
+      } else if (ch === "}") {
+        stack.pop();
+        lastDelim = i;
+      } else if (ch === ";") {
+        lastDelim = i;
+      }
+    }
+  }
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
     const line = lines[idx];
-    const m = line.match(
-      /^\s*pub\s+(?:(?:const|async|unsafe|extern\s+"[^"]*")\s+)*(fn|struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]*)\b/,
-    );
-    if (!m) continue;
-    const itemKind = m[1];
-    const name = m[2];
+    const lineSan = sanLines[idx] ?? "";
+    const offset = starts[idx] ?? 0;
+    if (inSpanRanges(testSpans, offset)) continue;
+    const state = lineState[idx];
+    if (!state || !state.allowed) continue;
+    let itemKind = null;
+    let name = null;
+    let hasVisibility = false;
+    let m;
+    if ((m = lineSan.match(/^\s*(pub(?:\s*\([^)]*\))?\s+)?(?:(?:const|async|unsafe|extern)\s+)*fn\s+([A-Za-z_][A-Za-z0-9_]*)\b/))) {
+      itemKind = "fn";
+      name = m[2];
+      hasVisibility = Boolean(m[1]);
+    } else if ((m = lineSan.match(/^\s*(pub(?:\s*\([^)]*\))?\s+)?(struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]*)\b/))) {
+      itemKind = m[2];
+      name = m[3];
+      hasVisibility = Boolean(m[1]);
+    } else if ((m = lineSan.match(/^\s*(pub(?:\s*\([^)]*\))?\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*:/))) {
+      itemKind = "const";
+      name = m[2];
+      hasVisibility = Boolean(m[1]);
+    }
+    if (!itemKind) continue;
+    const inImpl = state.top === "impl";
+    if (itemKind === "fn") {
+      if (!hasVisibility && !inImpl) continue;
+    } else if (!hasVisibility) {
+      continue;
+    }
     if (line.trim().startsWith("//")) continue;
     let buffer = line;
     let j = idx;
-    while (!/[;{]\s*$/.test(buffer.trim()) && j + 1 < limit && j - idx < 20) {
+    while (!/[;{]\s*$/.test(buffer.trim()) && j + 1 < lines.length && j - idx < 20) {
       j += 1;
       buffer += ` ${lines[j]}`;
     }
     const doc = extractDocRust(lines, idx);
-    const kind = itemKind === "fn" ? "rust-fn" : itemKind === "struct" ? "rust-struct" : itemKind === "enum" ? "rust-enum" : "rust-trait";
+    const kind =
+      itemKind === "fn" ? "rust-fn"
+      : itemKind === "struct" ? "rust-struct"
+      : itemKind === "enum" ? "rust-enum"
+      : itemKind === "trait" ? "rust-trait"
+      : "rust-const";
     decls.push({
       kind,
       name,

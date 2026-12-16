@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
   STOP_WORDS,
   extractBody,
@@ -10,6 +11,7 @@ import {
   extractDocTs,
   isTestLikePath,
   pathTokens,
+  rustTestSpans,
   splitWords,
   tokenizeText,
 } from "./reuse-catalog.mjs";
@@ -17,8 +19,27 @@ import {
 const ROOT = process.cwd();
 const CATALOG_REL = "tools/guards/reuse-catalog.json";
 const CATALOG_ABS = path.join(ROOT, CATALOG_REL);
-const THRESHOLD = Number(process.env.REUSE_DUP_THRESHOLD ?? 8);
 const TOP_N = 10;
+
+export const REUSE_DUP_THRESHOLD = 8;
+
+export function validateThreshold(value, label = "REUSE_DUP_THRESHOLD") {
+  const threshold = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(threshold) || threshold <= 0) {
+    throw new Error(`${label} must be a finite positive number, got ${JSON.stringify(value)}`);
+  }
+  return threshold;
+}
+
+export function resolveThreshold({ gated = true, env = process.env } = {}) {
+  const base = validateThreshold(REUSE_DUP_THRESHOLD);
+  const raw = env.REUSE_DUP_THRESHOLD;
+  if (raw === undefined) return base;
+  const override = validateThreshold(raw, "REUSE_DUP_THRESHOLD");
+  // Threshold env overrides are calibration-only; gated checks always use the constant.
+  if (gated) return base;
+  return override;
+}
 
 const USAGE = [
   "usage:",
@@ -46,7 +67,7 @@ function loadCatalog() {
   return entries;
 }
 
-class BM25 {
+export class BM25 {
   constructor(docs) {
     this.N = docs.length;
     this.df = new Map();
@@ -212,15 +233,20 @@ function parseUnifiedDiff(diffText) {
 
 function addUntracked(added) {
   const res = git(["ls-files", "--others", "--exclude-standard"]);
-  if (res.status !== 0) return;
+  if (res.error || res.status !== 0) {
+    const detail = (res.stderr || res.error?.message || "git ls-files failed").trim().split(/\r?\n/)[0];
+    console.error(`dup-check: cannot list untracked files: ${detail}`);
+    process.exit(2);
+  }
   const files = res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).sort();
   for (const rel of files) {
     if (!isRelevantPath(rel)) continue;
     let content;
     try {
       content = fs.readFileSync(path.join(ROOT, rel), "utf8");
-    } catch {
-      continue;
+    } catch (error) {
+      console.error(`dup-check: cannot read untracked file ${rel}: ${error.message}`);
+      process.exit(2);
     }
     const lines = content.split(/\r?\n/);
     const list = lines.map((text, i) => ({ line: i + 1, text }));
@@ -233,14 +259,19 @@ function detectNewSymbols(relPath, content, addedLines) {
   if (!isRelevantPath(relPath)) return [];
   const lang = relPath.endsWith(".rs") ? "rs" : "ts";
   const lines = content.split(/\r?\n/);
-  const cfgTestAt = lang === "rs" ? lines.findIndex((l) => /^\s*#\[cfg\(test\)\]/.test(l)) : -1;
+  const lineStarts = [0];
+  for (let k = 0; k < content.length; k += 1) {
+    if (content[k] === "\n") lineStarts.push(k + 1);
+  }
+  const testSpans = lang === "rs" ? rustTestSpans(content) : [];
   const symbols = [];
   const seen = new Set();
   const sortedLines = [...addedLines].sort((a, b) => a.line - b.line);
   for (const item of sortedLines) {
     const idx = item.line - 1;
     if (idx < 0 || idx >= lines.length) continue;
-    if (cfgTestAt >= 0 && idx >= cfgTestAt) continue;
+    const lineOffset = lineStarts[idx] ?? 0;
+    if (testSpans.some(([spanStart, spanEnd]) => lineOffset >= spanStart && lineOffset < spanEnd)) continue;
     const text = item.text ?? lines[idx];
     if (idx !== item.line - 1) continue;
     let name = null;
@@ -313,6 +344,13 @@ function cmdDupCheck(args) {
     console.error(`dup-check: use either --staged or --base <ref>\n${USAGE}`);
     process.exit(2);
   }
+  let threshold;
+  try {
+    threshold = resolveThreshold({ gated: true });
+  } catch (error) {
+    console.error(`dup-check: ${error.message}`);
+    process.exit(2);
+  }
   const entries = loadCatalog();
   const added = new Map();
   let diffArgs;
@@ -338,11 +376,18 @@ function cmdDupCheck(args) {
     let content;
     if (staged) {
       const show = git(["show", `:${rel}`]);
-      if (show.status !== 0) continue;
+      if (show.error || show.status !== 0) {
+        const detail = (show.stderr || show.error?.message || "git show failed").trim().split(/\r?\n/)[0];
+        console.error(`dup-check: cannot read staged file ${rel}: ${detail}`);
+        process.exit(2);
+      }
       content = show.stdout;
     } else {
       content = cache.read(rel);
-      if (!content) continue;
+      if (content === null) {
+        console.error(`dup-check: cannot read changed file ${rel}`);
+        process.exit(2);
+      }
     }
     symbols.push(...detectNewSymbols(rel, content, added.get(rel)));
   }
@@ -374,7 +419,7 @@ function cmdDupCheck(args) {
       console.log(`REUSE IGNORED new ${symbol.name} (${symbol.path}:${symbol.line}): ${symbol.reason}`);
       continue;
     }
-    if (top && top.score >= THRESHOLD) {
+    if (top && top.score >= threshold) {
       failures.push({ symbol, top });
       console.log(
         `REUSE FAIL new ${symbol.name} (${symbol.path}:${symbol.line}) overlaps ${top.entry.name} (${top.entry.path}:${top.entry.line}) score ${top.score.toFixed(2)} — reuse it, or put // reuse-ignore: <reason> on the line above`,
@@ -382,7 +427,7 @@ function cmdDupCheck(args) {
     }
   }
   console.log(
-    `dup-check: ${symbols.length} new symbol(s), ${failures.length} overlap(s), ${ignored.length} ignored (threshold ${THRESHOLD}, catalog ${entries.length} entries)`,
+    `dup-check: ${symbols.length} new symbol(s), ${failures.length} overlap(s), ${ignored.length} ignored (threshold ${threshold}, catalog ${entries.length} entries)`,
   );
   if (failures.length > 0) process.exit(1);
 }
@@ -405,4 +450,7 @@ function main() {
   process.exit(2);
 }
 
-main();
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (invokedPath && path.resolve(fileURLToPath(import.meta.url)) === invokedPath) {
+  main();
+}

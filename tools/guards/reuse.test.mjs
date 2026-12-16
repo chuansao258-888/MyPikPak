@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { REUSE_DUP_THRESHOLD, resolveThreshold, validateThreshold } from "./reuse.mjs";
 
 const GUARDS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CATALOG_SCRIPT = path.join(GUARDS_DIR, "reuse-catalog.mjs");
@@ -239,6 +240,213 @@ test("dup_check_respects_reuse_ignore", () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /REUSE IGNORED new humanFileSize \(ui\/src\/domain\/bytes\.ts:\d+\)/);
     assert.doesNotMatch(res.stdout, /REUSE FAIL/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("dup_check_staged_git_show_failure_fails_closed", () => {
+  const repo = makeRepo(BASE_FILES);
+  try {
+    generateCatalog(repo.root);
+    repo.git(["config", "core.quotePath", "true"]);
+    writeFiles(repo.root, {
+      "ui/src/domain/café.ts": "/** Distinct helper. */\nexport function reverseWordList(input: string): string {\n  return input.split(\" \").reverse().join(\" \");\n}\n",
+    });
+    repo.git(["add", "ui/src/domain/café.ts"]);
+    const res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
+    assert.notEqual(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stderr, /cannot read staged file|git show|does not exist/i);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+const DESTRUCTURED_PANEL_TSX = `export interface AlphaPanelProps { heading: string; rows: { label: string }[]; compact: boolean }
+
+export function AlphaPanel({ heading, rows, compact }: AlphaPanelProps) {
+  const normalized = heading.trim().toUpperCase();
+  const visibleRows = compact ? rows.slice(0, 3) : rows;
+  const summary = visibleRows.map((row) => row.label).join(" | ");
+  return \`<section data-heading="\${normalized}"><output>\${summary}</output></section>\`;
+}
+`;
+
+const RENAMED_DESTRUCTURED_BOX_TS = `export function BetaBox({ title, entries, dense }: BetaBoxProps) {
+  const normalized = title.trim().toUpperCase();
+  const visibleRows = dense ? entries.slice(0, 3) : entries;
+  const summary = visibleRows.map((row) => row.label).join(" | ");
+  return \`<section data-heading="\${normalized}"><output>\${summary}</output></section>\`;
+}
+`;
+
+test("dup_check_flags_renamed_destructured_component", () => {
+  const repo = makeRepo({
+    ...BASE_FILES,
+    "ui/src/components/index.ts":
+      'export { Button, type ButtonProps } from "./Button";\nexport { AlphaPanel, type AlphaPanelProps } from "./AlphaPanel";\n',
+    "ui/src/components/AlphaPanel.tsx": DESTRUCTURED_PANEL_TSX,
+  });
+  try {
+    generateCatalog(repo.root);
+    writeFiles(repo.root, { "ui/src/domain/box.ts": RENAMED_DESTRUCTURED_BOX_TS });
+    repo.git(["add", "ui/src/domain/box.ts"]);
+    const res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /REUSE FAIL new BetaBox \(ui\/src\/domain\/box\.ts:\d+\) overlaps AlphaPanel \(ui\/src\/components\/AlphaPanel\.tsx:\d+\) score \d+(?:\.\d+)?/,
+    );
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("invalid_threshold_fails_closed", () => {
+  for (const bad of [NaN, Infinity, -Infinity, 0, -1, "abc", ""]) {
+    assert.throws(() => validateThreshold(bad), /finite positive number/);
+  }
+  assert.equal(validateThreshold("8"), 8);
+  assert.throws(() => resolveThreshold({ gated: true, env: { REUSE_DUP_THRESHOLD: "NaN" } }), /finite positive number/);
+  assert.equal(resolveThreshold({ gated: true, env: { REUSE_DUP_THRESHOLD: "1000000" } }), REUSE_DUP_THRESHOLD);
+  assert.equal(resolveThreshold({ gated: false, env: { REUSE_DUP_THRESHOLD: "12.5" } }), 12.5);
+  const repo = makeRepo(BASE_FILES);
+  try {
+    generateCatalog(repo.root);
+    writeFiles(repo.root, { "ui/src/domain/bytes.ts": RENAMED_COPY_TS });
+    repo.git(["add", "ui/src/domain/bytes.ts"]);
+    let res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root, { REUSE_DUP_THRESHOLD: "NaN" });
+    assert.equal(res.status, 2, res.stdout + res.stderr);
+    assert.match(res.stderr, /finite positive number/);
+    res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root, { REUSE_DUP_THRESHOLD: "1000000" });
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /REUSE FAIL new humanFileSize/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+const THRESHOLD_CALIBRATION_CORPUS = [
+  {
+    name: "renamed_duplicate",
+    files: { "ui/src/domain/bytes.ts": RENAMED_COPY_TS },
+    recordedScore: 10.52,
+    expectFlag: true,
+  },
+  {
+    name: "partial_overlap",
+    files: {
+      "ui/src/domain/kelvin.ts":
+        "/** Format bytes for display. */\nexport function formatKelvin(bytes: number): string {\n  const value = bytes * 2;\n  return `${value.toFixed(1)} ${1} B`;\n}\n",
+    },
+    recordedScore: 5.39,
+    expectFlag: false,
+  },
+  {
+    name: "small_overlap",
+    files: {
+      "ui/src/domain/one.ts":
+        "/** Format a byte size for display. */\nexport function oneByte(bytes: number): string {\n  return `${bytes} B`;\n}\n",
+    },
+    recordedScore: 3.86,
+    expectFlag: false,
+  },
+  {
+    name: "unrelated",
+    files: {
+      "ui/src/domain/slug.ts":
+        "/** Turn a title into a URL slug. */\nexport function slugifyTitle(title: string): string {\n  return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, \"-\").replace(/^-+|-+$/g, \"\");\n}\n",
+    },
+    recordedScore: 0,
+    expectFlag: false,
+  },
+  {
+    name: "self_clone_same_file_excluded",
+    files: {
+      "ui/src/domain/format.ts": `${FORMAT_BYTES_TS}\n${RENAMED_COPY_TS.replace("humanFileSize", "copyFormatBytes")}`,
+    },
+    recordedScore: 0,
+    expectFlag: false,
+  },
+];
+
+test("threshold_boundary_corpus", () => {
+  const below = [];
+  const above = [];
+  for (const item of THRESHOLD_CALIBRATION_CORPUS) {
+    const repo = makeRepo(BASE_FILES);
+    try {
+      generateCatalog(repo.root);
+      writeFiles(repo.root, item.files);
+      for (const rel of Object.keys(item.files)) repo.git(["add", rel]);
+      const res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root, { REUSE_DEBUG_SCORES: "1" });
+      const debugLine = res.stderr.split(/\r?\n/).find((line) => line.startsWith("DEBUG new "));
+      assert.ok(debugLine, `${item.name}: missing DEBUG score\n${res.stderr}${res.stdout}`);
+      const scoreMatch = debugLine.match(/ top .+ score (\d+(?:\.\d+)?)$/);
+      const score = scoreMatch ? Number(scoreMatch[1]) : 0;
+      assert.ok(
+        Math.abs(score - item.recordedScore) <= 0.01,
+        `${item.name}: expected recorded score ${item.recordedScore}, got ${score} (${debugLine})`,
+      );
+      assert.equal(res.status, item.expectFlag ? 1 : 0, `${item.name}: ${res.stdout}${res.stderr}`);
+      if (item.expectFlag) above.push(score);
+      else below.push(score);
+    } finally {
+      repo.cleanup();
+    }
+  }
+  assert.ok(Math.max(...below) < REUSE_DUP_THRESHOLD, `calibration below-threshold max ${Math.max(...below)} must stay < ${REUSE_DUP_THRESHOLD}`);
+  assert.ok(Math.min(...above) >= REUSE_DUP_THRESHOLD, `calibration above-threshold min ${Math.min(...above)} must stay >= ${REUSE_DUP_THRESHOLD}`);
+});
+
+test("catalog_includes_pub_crate_and_impl_methods", () => {
+  const rustSource = `pub(crate) fn shared_helper(value: u32) -> u32 {
+    value + 1
+}
+
+pub struct Widget;
+
+impl Widget {
+    pub(crate) fn build(&self) -> u32 {
+        1
+    }
+
+    fn private_step(&self) -> u32 {
+        2
+    }
+}
+
+pub(super) fn super_helper() {}
+
+pub const LIMIT: usize = 4;
+
+#[cfg(test)]
+fn test_only_helper() {
+    assert_eq!(1, 1);
+}
+
+#[cfg(test)]
+mod test_support {
+    fn nested_test_only() {}
+}
+
+pub(in crate::domain) fn restricted_helper() {}
+`;
+  const repo = makeRepo({
+    ...BASE_FILES,
+    "crates/domain/src/items.rs": rustSource,
+  });
+  try {
+    generateCatalog(repo.root);
+    const catalog = JSON.parse(fs.readFileSync(path.join(repo.root, "tools/guards/reuse-catalog.json"), "utf8"));
+    const names = new Set(catalog.entries.map((entry) => entry.name));
+    for (const expected of ["shared_helper", "build", "private_step", "super_helper", "LIMIT", "restricted_helper", "Widget"]) {
+      assert.ok(names.has(expected), `catalog missing ${expected}`);
+    }
+    assert.ok(!names.has("test_only_helper"), "catalog must exclude #[cfg(test)] item");
+    assert.ok(!names.has("nested_test_only"), "catalog must exclude nested #[cfg(test)] module item");
+    const limit = catalog.entries.find((entry) => entry.name === "LIMIT");
+    assert.equal(limit.kind, "rust-const");
   } finally {
     repo.cleanup();
   }
