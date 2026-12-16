@@ -17,6 +17,38 @@ export interface ToastProps {
   renewal?: number;
 }
 
+export interface FeedbackToastHostItem {
+  key: number;
+  message: string;
+  icon?: IconName;
+  action?: ToastAction;
+  renewal?: number;
+}
+
+export interface FeedbackToastHostProps {
+  item: FeedbackToastHostItem | null;
+  onDone: () => void;
+}
+
+/**
+ * R17 / UIF-04: the single transient host consumed by `FeedbackProvider`.
+ * Keeping the `<Toast>` element in this module preserves the guard's rule that
+ * only the toast host renders a toast.
+ */
+export function FeedbackToastHost({ item, onDone }: FeedbackToastHostProps) {
+  if (!item) return null;
+  return (
+    <Toast
+      key={item.key}
+      message={item.message}
+      icon={item.icon ?? "check"}
+      action={item.action}
+      renewal={item.renewal}
+      onDone={onDone}
+    />
+  );
+}
+
 /** OQ-01 (user 2026-11-24): transient success stays 4 s and pauses while hovered or focused. */
 export const TOAST_VISIBLE_MS = 4000;
 const EXIT_MS = 154;

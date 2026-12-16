@@ -48,20 +48,25 @@ export default [
             'Raw <textarea> is restricted in ui/src/features/** (G7). fix: planned entry ui/src/components/Textarea.tsx (exported from ui/src/components/index.ts; useAutoGrowTextarea at ui/src/components/useAutoGrowTextarea.ts already exists) — do not write a parallel helper; ask the orchestrator.',
         },
         {
+          selector: 'JSXOpeningElement[name.name="img"]',
+          message:
+            'Raw <img> is restricted in ui/src/features/** (G7/UI-R30). fix: use Thumb from ui/src/components/Thumb.tsx (exported from ui/src/components/index.ts) or CoverImage from ui/src/components/works/CoverImage.tsx; decorative images (login wallpaper/logo, clipboard ambient) are frozen in ui/tests/unit/guards/r30-thumb-allowlist.json — do not add a new raw <img> site.',
+        },
+        {
           selector: 'JSXOpeningElement[name.name="dialog"]',
           message:
-            'Raw <dialog> is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from "../../components" (props open, title, onClose, footer, children; includes focus trap and Escape).',
+            'Raw <dialog> is restricted in ui/src/features/** (G7/UI-R25). fix: use Dialog from ui/src/components/Dialog.tsx (exported from ui/src/components/index.ts; only Dialog.tsx may render <dialog>; props open, title, onClose, footer, children, focus trap and Escape) or ConfirmDialog from ui/src/components/ConfirmDialog.tsx for destructive confirmations.',
         },
         {
           selector: 'CallExpression[callee.name="confirm"]',
           message:
-            'confirm() is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from "../../components" with cancel/confirm Buttons in footer (or BatchConfirmDialog from the same entry for batch confirmations).',
+            'confirm() is restricted in ui/src/features/** (G7/UI-R25). fix: use ConfirmDialog from ui/src/components/ConfirmDialog.tsx (tiered light/destructive/irreversible confirmation over the shared Dialog from ui/src/components/Dialog.tsx) — never a native confirm().',
         },
         {
           selector:
             'CallExpression[callee.object.name="window"][callee.property.name="confirm"]',
           message:
-            'window.confirm() is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from "../../components" with cancel/confirm Buttons in footer (or BatchConfirmDialog from the same entry for batch confirmations).',
+            'window.confirm() is restricted in ui/src/features/** (G7/UI-R25). fix: use ConfirmDialog from ui/src/components/ConfirmDialog.tsx (tiered light/destructive/irreversible confirmation over the shared Dialog from ui/src/components/Dialog.tsx) — never a native confirm().',
         },
         {
           selector: 'CallExpression[callee.name="fetch"]',

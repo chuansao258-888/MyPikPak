@@ -12,7 +12,7 @@ mod store_impl;
 
 use mypikpak_domain::error::DomainError;
 
-use crate::store::SqliteTransferStore;
+use crate::store::{SqliteTransferStore, StoreLane};
 
 impl SqliteTransferStore {
     /// Single-writer dispatch shared by the search write concerns below.
@@ -25,7 +25,7 @@ impl SqliteTransferStore {
     {
         // Reuse the transfer store's single writer; index batches never
         // contend with a second writer connection (M7-D01, PERF-F02).
-        self.call(move |conn| Ok(job(conn)))
+        self.dispatch(StoreLane::WriteForeground, move |conn| Ok(job(conn)))
             .map_err(|_| rows::storage_error())?
     }
 
@@ -38,7 +38,7 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
-        self.call_background(move |conn| Ok(job(conn)))
+        self.dispatch(StoreLane::WriteBackground, move |conn| Ok(job(conn)))
             .map_err(|_| rows::storage_error())?
     }
 
@@ -51,7 +51,7 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
-        self.call_read(move |conn| Ok(job(conn)))
+        self.dispatch(StoreLane::Read, move |conn| Ok(job(conn)))
             .map_err(|_| rows::storage_error())?
     }
 }

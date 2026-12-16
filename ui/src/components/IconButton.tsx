@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
+import { Spinner } from "./Spinner";
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Required accessible name, also used as the tooltip. */
@@ -7,19 +8,43 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   size?: "sm" | "md";
   appearance?: "default" | "overlay" | "glass";
   tone?: "default" | "danger" | "accent";
+  /** R28: shows the shared spinner, marks `aria-busy`, and blocks duplicate submits. */
+  pending?: boolean;
   /** Forwarded to the button (React 19 ref-as-prop), as in `Button`. */
   ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 
 /** Shared 28/32px icon control with an accessible name, tooltip, and visible keyboard focus. */
-export function IconButton({ label, shortcut, size = "md", appearance = "default", tone = "default", className = "", children, ...props }: IconButtonProps) {
+export function IconButton({
+  label,
+  shortcut,
+  size = "md",
+  appearance = "default",
+  tone = "default",
+  pending = false,
+  disabled,
+  className = "",
+  onClick,
+  children,
+  ...props
+}: IconButtonProps) {
   const title = shortcut ? `${label} (${shortcut})` : label;
   const toneClass = tone === "default" ? "" : ` mp-icon-button--tone-${tone}`;
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (pending) {
+      event.preventDefault();
+      return;
+    }
+    onClick?.(event);
+  };
   return (
     <button {...props} type={props.type ?? "button"} aria-label={label} title={title}
-      className={`mp-icon-button mp-icon-button--${size} mp-icon-button--${appearance}${toneClass} ${className}`.trim()}>
-      {children}
+      disabled={disabled || pending}
+      aria-busy={pending ? true : undefined}
+      onClick={handleClick}
+      className={`mp-icon-button mp-icon-button--${size} mp-icon-button--${appearance}${toneClass}${pending ? " mp-icon-button--pending" : ""} ${className}`.trim()}>
+      {pending ? <Spinner size="sm" aria-hidden="true" /> : children}
     </button>
   );
 }

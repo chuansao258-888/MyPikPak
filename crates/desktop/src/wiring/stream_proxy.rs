@@ -24,7 +24,8 @@ use tokio::{
     task::AbortHandle,
 };
 
-use crate::platform::diag::{self, LogLevel};
+use crate::platform::diag::{DiagEvent, LogLevel, log_event};
+use mypikpak_domain::limits::{HTTP_REQUEST_TIMEOUT_MS, SLOW_OPERATION_TIMEOUT_MS};
 
 const CHUNK_SIZE: u64 = 2 * 1024 * 1024;
 const PREFETCH_AHEAD: u64 = 5;
@@ -34,8 +35,8 @@ const MAX_CACHED_CHUNKS: usize = 20;
 const MAX_STREAMS: usize = 6;
 const MAX_CONCURRENT_CONNECTIONS: usize = 32;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(15);
-const SOCKET_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+const HEADER_READ_TIMEOUT: Duration = Duration::from_millis(HTTP_REQUEST_TIMEOUT_MS);
+const SOCKET_WRITE_TIMEOUT: Duration = Duration::from_millis(SLOW_OPERATION_TIMEOUT_MS);
 
 type StreamTable = Arc<Mutex<VecDeque<(String, Arc<StreamEntry>)>>>;
 
@@ -74,12 +75,22 @@ impl StreamProxy {
             alive: Arc::clone(&alive),
             shutdown: Arc::clone(&shutdown),
         });
-        diag::log_line(
+        let port_text = port.to_string();
+        log_event(
             LogLevel::Info,
             "stream_proxy",
-            &format!("listening on 127.0.0.1:{port}"),
+            &DiagEvent {
+                op: "stream_proxy.start",
+                code: "ok",
+                elapsed_ms: None,
+                fields: &[("port", &port_text)],
+            },
         );
-        handle.spawn(accept_loop(listener, streams, alive, shutdown));
+        crate::platform::tasks::spawn_on(
+            &handle,
+            crate::platform::tasks::stream_proxy_accept_site(),
+            accept_loop(listener, streams, alive, shutdown),
+        );
         Some(proxy)
     }
 
@@ -267,23 +278,37 @@ impl StreamEntry {
             .await
             .map_err(|_| ())?;
         if response.status != 206 {
-            diag::log_line(
+            let status = response.status.to_string();
+            log_event(
                 LogLevel::Warn,
                 "stream_proxy",
-                &format!("probe_rejected status={}", response.status),
+                &DiagEvent {
+                    op: "stream_proxy.probe",
+                    code: "rejected",
+                    elapsed_ms: None,
+                    fields: &[("status", &status)],
+                },
             );
             return Err(());
         }
         let total = parse_content_range_total(response.content_range.as_deref()).ok_or(())?;
         *self.total_size.lock().unwrap() = Some(total);
-        diag::log_line(
+        let host = redacted_host(self.upstream.expose());
+        let total_text = total.to_string();
+        let chunks = total.div_ceil(self.chunk_size).to_string();
+        log_event(
             LogLevel::Info,
             "stream_proxy",
-            &format!(
-                "stream_ready host={} total_bytes={total} chunks={}",
-                redacted_host(self.upstream.expose()),
-                total.div_ceil(self.chunk_size)
-            ),
+            &DiagEvent {
+                op: "stream_proxy.probe",
+                code: "ready",
+                elapsed_ms: None,
+                fields: &[
+                    ("host", &host),
+                    ("total_bytes", &total_text),
+                    ("chunks", &chunks),
+                ],
+            },
         );
         Ok(total)
     }
@@ -354,30 +379,33 @@ impl StreamEntry {
 
         let entry = Arc::clone(self);
         let flight_task = Arc::clone(&flight);
-        let join = tokio::spawn(async move {
-            let mut guard = FlightGuard {
-                entry: Arc::clone(&entry),
-                idx,
-                flight: Arc::clone(&flight_task),
-                finished: false,
-            };
-            let outcome = entry.fetch_chunk_with_retry(offset, len, is_prefetch).await;
-            {
-                let mut cache = entry.cache.lock().unwrap();
-                if cache
-                    .in_flight
-                    .get(&idx)
-                    .is_some_and(|cur| Arc::ptr_eq(cur, &flight_task))
+        let join = crate::platform::tasks::spawn_tokio(
+            crate::platform::tasks::stream_proxy_chunk_site(),
+            async move {
+                let mut guard = FlightGuard {
+                    entry: Arc::clone(&entry),
+                    idx,
+                    flight: Arc::clone(&flight_task),
+                    finished: false,
+                };
+                let outcome = entry.fetch_chunk_with_retry(offset, len, is_prefetch).await;
                 {
-                    cache.in_flight.remove(&idx);
+                    let mut cache = entry.cache.lock().unwrap();
+                    if cache
+                        .in_flight
+                        .get(&idx)
+                        .is_some_and(|cur| Arc::ptr_eq(cur, &flight_task))
+                    {
+                        cache.in_flight.remove(&idx);
+                    }
+                    if let Ok(ref bytes) = outcome {
+                        entry.insert_ready_locked(&mut cache, idx, Arc::clone(bytes));
+                    }
                 }
-                if let Ok(ref bytes) = outcome {
-                    entry.insert_ready_locked(&mut cache, idx, Arc::clone(bytes));
-                }
-            }
-            flight_task.finish(outcome);
-            guard.finished = true;
-        });
+                flight_task.finish(outcome);
+                guard.finished = true;
+            },
+        );
         flight.set_abort(join.abort_handle());
         Some(flight)
     }
@@ -398,12 +426,23 @@ impl StreamEntry {
             match self.fetch_chunk_once(offset, len).await {
                 Ok(bytes) => return Ok(Arc::from(bytes)),
                 Err(reason) => {
-                    diag::log_line(
+                    let offset_text = offset.to_string();
+                    let len_text = len.to_string();
+                    let attempt_text = attempt.to_string();
+                    log_event(
                         LogLevel::Warn,
                         "stream_proxy",
-                        &format!(
-                            "chunk_err offset={offset} len={len} attempt={attempt} reason={reason}"
-                        ),
+                        &DiagEvent {
+                            op: "stream_proxy.chunk",
+                            code: "error",
+                            elapsed_ms: None,
+                            fields: &[
+                                ("offset", &offset_text),
+                                ("len", &len_text),
+                                ("attempt", &attempt_text),
+                                ("reason", reason),
+                            ],
+                        },
                     );
                 }
             }
@@ -466,7 +505,17 @@ async fn accept_loop(
         let (socket, _) = match accepted {
             Ok(pair) => pair,
             Err(err) => {
-                diag::log_line(LogLevel::Warn, "stream_proxy", &format!("accept_err={err}"));
+                let err = err.to_string();
+                log_event(
+                    LogLevel::Warn,
+                    "stream_proxy",
+                    &DiagEvent {
+                        op: "stream_proxy.accept",
+                        code: "error",
+                        elapsed_ms: None,
+                        fields: &[("err", &err)],
+                    },
+                );
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 continue;
             }
@@ -477,10 +526,13 @@ async fn accept_loop(
             continue;
         };
         let streams = Arc::clone(&streams);
-        tokio::spawn(async move {
-            let _permit = permit;
-            let _ = handle_connection(socket, streams).await;
-        });
+        crate::platform::tasks::spawn_tokio(
+            crate::platform::tasks::stream_proxy_connection_site(),
+            async move {
+                let _permit = permit;
+                let _ = handle_connection(socket, streams).await;
+            },
+        );
     }
     alive.store(false, Ordering::SeqCst);
 }
@@ -610,23 +662,45 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
             }
         }
         let Ok(chunk) = entry.get_chunk(chunk_idx, total_size).await else {
-            diag::log_line(
+            let chunk_idx_text = chunk_idx.to_string();
+            let pos_text = pos.to_string();
+            let end_text = end.to_string();
+            log_event(
                 LogLevel::Warn,
                 "stream_proxy",
-                &format!(
-                    "serve_abort reason=chunk_failed chunk_idx={chunk_idx} pos={pos} end={end}"
-                ),
+                &DiagEvent {
+                    op: "stream_proxy.serve",
+                    code: "aborted",
+                    elapsed_ms: None,
+                    fields: &[
+                        ("reason", "chunk_failed"),
+                        ("chunk_idx", &chunk_idx_text),
+                        ("pos", &pos_text),
+                        ("end", &end_text),
+                    ],
+                },
             );
             break;
         };
         let chunk_offset = (pos % entry.chunk_size) as usize;
         if chunk_offset >= chunk.len() {
-            diag::log_line(
+            let chunk_idx_text = chunk_idx.to_string();
+            let pos_text = pos.to_string();
+            let end_text = end.to_string();
+            log_event(
                 LogLevel::Warn,
                 "stream_proxy",
-                &format!(
-                    "serve_abort reason=short_chunk chunk_idx={chunk_idx} pos={pos} end={end}"
-                ),
+                &DiagEvent {
+                    op: "stream_proxy.serve",
+                    code: "aborted",
+                    elapsed_ms: None,
+                    fields: &[
+                        ("reason", "short_chunk"),
+                        ("chunk_idx", &chunk_idx_text),
+                        ("pos", &pos_text),
+                        ("end", &end_text),
+                    ],
+                },
             );
             break;
         }

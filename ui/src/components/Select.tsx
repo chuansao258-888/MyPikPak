@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
+import { useFloatingPlacement } from "./floating";
 
 interface OptionData {
   value: string;
@@ -39,9 +40,16 @@ export function Select({ id, value, onChange, size = "md", children }: {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [active, setActive] = useState(-1);
-  const [rect, setRect] = useState<{
-    left: number; width: number; placement: "below" | "above"; top?: number; bottom?: number; maxHeight: number;
-  } | null>(null);
+  const placement = useFloatingPlacement({
+    anchor: trigger.current,
+    floatingRef: list,
+    placement: "bottom-start",
+    offset: 6,
+    margin: 8,
+    matchWidth: true,
+    minSpace: 160,
+    open: open && mounted,
+  });
   const typeahead = useRef({ value: "", timer: 0 });
   const motion = useRef<Animation | null>(null);
   const refocusOnClose = useRef(false);
@@ -69,35 +77,15 @@ export function Select({ id, value, onChange, size = "md", children }: {
   };
 
   useLayoutEffect(() => {
-    if (!open || !trigger.current) return;
-    const box = trigger.current.getBoundingClientRect();
-    const viewport = window.innerHeight || document.documentElement.clientHeight;
-    const left = Math.max(8, Math.min(box.left, window.innerWidth - box.width - 8));
-    const spaceBelow = viewport - box.bottom - 6 - 8;
-    const spaceAbove = box.top - 6 - 8;
-    if (spaceBelow < 160 && spaceAbove > spaceBelow) {
-      setRect({
-        left, width: box.width, placement: "above",
-        bottom: Math.max(8, viewport - box.top + 6), maxHeight: Math.max(120, spaceAbove),
-      });
-      return;
-    }
-    const top = Math.max(8, box.bottom + 6);
-    setRect({
-      left, width: box.width, placement: "below",
-      top, maxHeight: Math.max(120, viewport - top - 8),
-    });
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open || !rect) return;
+    if (!open) return;
     list.current?.focus();
-  }, [open, rect]);
+  }, [open]);
 
   useEffect(() => {
     const panel = list.current;
     if (!panel || !mounted) return;
     if (open) {
+      if (!placement.measured) return;
       runInterruptibleAnimation(panel, motion,
         [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
         [{ opacity: 0 }, { opacity: 1 }],
@@ -120,7 +108,7 @@ export function Select({ id, value, onChange, size = "md", children }: {
       if (refocusOnClose.current) trigger.current?.focus();
     }).catch(() => undefined);
     return () => exit.cancel();
-  }, [mounted, open, rect]);
+  }, [mounted, open, placement.measured]);
 
   useDismissOnOutsideClick({
     open,
@@ -160,10 +148,10 @@ export function Select({ id, value, onChange, size = "md", children }: {
       <span className="mp-select-value">{current?.label ?? ""}</span>
       <Icon name="chevron-down" size={16} />
     </button>
-    {mounted && rect ? createPortal(
+    {mounted ? createPortal(
       <ul ref={list} id={listId} role="listbox" tabIndex={-1} className="mp-select-list"
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-        style={{ left: rect.left, top: rect.top, bottom: rect.bottom, minWidth: rect.width, maxHeight: rect.maxHeight, overflowY: "auto", transformOrigin: rect.placement === "above" ? "bottom left" : "top left" }}
+        style={{ ...placement.style, maxHeight: Math.max(120, placement.availableSpace), overflowY: "auto" }}
         onKeyDown={(event) => {
           // Owned by the dialog logically: stop keys here so Escape does not also close the dialog.
           event.stopPropagation();

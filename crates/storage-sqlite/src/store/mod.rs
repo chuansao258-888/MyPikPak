@@ -51,6 +51,18 @@ enum WriterPriority {
     Background,
 }
 
+/// BE-R5: public lane selector for all database work.
+///
+/// `Read` uses the read-only WAL pool (STU-B03); `WriteForeground` and
+/// `WriteBackground` share the single writer, with foreground jobs drained first
+/// (STU-B05).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreLane {
+    Read,
+    WriteForeground,
+    WriteBackground,
+}
+
 #[derive(Default)]
 struct WriterQueueState {
     foreground: VecDeque<Job>,
@@ -507,29 +519,39 @@ impl SqliteTransferStore {
         }
     }
 
-    fn call<T>(
+    /// BE-R5 single lane entry point for every database job.
+    pub fn dispatch<T>(
+        &self,
+        lane: StoreLane,
+        job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
+    ) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+    {
+        match lane {
+            StoreLane::Read => self.dispatch_read(job),
+            StoreLane::WriteForeground => self.dispatch_write(WriterPriority::Foreground, job),
+            StoreLane::WriteBackground => self.dispatch_write(WriterPriority::Background, job),
+        }
+    }
+
+    fn dispatch_read<T>(
         &self,
         job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
     ) -> Result<T, StorageError>
     where
         T: Send + 'static,
     {
-        self.dispatch(WriterPriority::Foreground, job)
+        if let Some(mut guard) = self.read_pool.acquire()
+            && let Some(conn) = guard.as_mut()
+        {
+            return job(conn);
+        }
+        // `:memory:` databases have no separate read connection.
+        self.dispatch_write(WriterPriority::Foreground, job)
     }
 
-    /// STU-B05: background index batches yield the writer to every queued
-    /// foreground (user-initiated) job.
-    pub(in crate::store) fn call_background<T>(
-        &self,
-        job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
-    ) -> Result<T, StorageError>
-    where
-        T: Send + 'static,
-    {
-        self.dispatch(WriterPriority::Background, job)
-    }
-
-    fn dispatch<T>(
+    fn dispatch_write<T>(
         &self,
         priority: WriterPriority,
         job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
@@ -547,6 +569,28 @@ impl SqliteTransferStore {
         reply_rx.recv().map_err(|_| StorageError::Failed)?
     }
 
+    fn call<T>(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
+    ) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+    {
+        self.dispatch(StoreLane::WriteForeground, job)
+    }
+
+    /// STU-B05: background index batches yield the writer to every queued
+    /// foreground (user-initiated) job.
+    pub(in crate::store) fn call_background<T>(
+        &self,
+        job: impl FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
+    ) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+    {
+        self.dispatch(StoreLane::WriteBackground, job)
+    }
+
     pub(in crate::store) fn call_read<T>(
         &self,
         job: impl FnOnce(&Connection) -> Result<T, StorageError> + Send + 'static,
@@ -554,12 +598,7 @@ impl SqliteTransferStore {
     where
         T: Send + 'static,
     {
-        if let Some(guard) = self.read_pool.acquire()
-            && let Some(conn) = guard.as_ref()
-        {
-            return job(conn);
-        }
-        self.call(move |conn| job(conn))
+        self.dispatch(StoreLane::Read, move |conn| job(conn))
     }
 
     #[doc(hidden)]

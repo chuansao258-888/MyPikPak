@@ -118,7 +118,16 @@ impl AppState {
                 .with_foreground_gate(foreground_gate.clone())
                 // BRW-B19b: reconcile / L3 debug lines go to the rolling log.
                 .with_diag(Arc::new(|line| {
-                    crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "search", &line)
+                    crate::platform::diag::log_event(
+                        crate::platform::diag::LogLevel::Debug,
+                        "search",
+                        &crate::platform::diag::DiagEvent {
+                            op: "search.diag",
+                            code: "ok",
+                            elapsed_ms: None,
+                            fields: &[("line", line.as_str())],
+                        },
+                    )
                 })),
         );
         let (drive, trash, observed_drive) =
@@ -157,7 +166,16 @@ impl AppState {
             // TRF-D06: a supervised worker panic is recorded as one fixed-shape
             // warn line (no path, entry or link).
             Some(Arc::new(|line| {
-                crate::wiring::diag_log(crate::wiring::DiagLogLevel::Warn, "transfer", &line)
+                crate::platform::diag::log_event(
+                    crate::platform::diag::LogLevel::Warn,
+                    "transfer",
+                    &crate::platform::diag::DiagEvent {
+                        op: "transfer.diag",
+                        code: "warn",
+                        elapsed_ms: None,
+                        fields: &[("line", line.as_str())],
+                    },
+                )
             })),
         );
         let cloud = CloudService::new(
@@ -230,7 +248,16 @@ impl AppState {
             .with_original_fallback(original_fallback)
             // DIAG-2: prepare/fetch phase timings go to the rolling log at Debug.
             .with_diag(Arc::new(|line| {
-                crate::wiring::diag_log(crate::wiring::DiagLogLevel::Debug, "thumb", &line)
+                crate::platform::diag::log_event(
+                    crate::platform::diag::LogLevel::Debug,
+                    "thumb",
+                    &crate::platform::diag::DiagEvent {
+                        op: "thumb.diag",
+                        code: "ok",
+                        elapsed_ms: None,
+                        fields: &[("line", line.as_str())],
+                    },
+                )
             })),
         );
         let settings_clock: Arc<dyn SettingsClock> = Arc::new(DesktopSettingsClock);

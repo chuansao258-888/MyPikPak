@@ -41,9 +41,19 @@ pub use crate::platform::diag::{
 };
 
 /// Layer bridge (code-layout): `ipc`/`commands`/`lib` reach the rolling file
-/// logger through `wiring` only.
+/// logger through `wiring` only. Legacy free-text callers are routed through
+/// the BE-R6 `log_event` entry point as a single `msg` field.
 pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
-    crate::platform::diag::log_line(level, target, message);
+    crate::platform::diag::log_event(
+        level,
+        target,
+        &crate::platform::diag::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[("msg", message)],
+        },
+    );
 }
 
 /// diag/thumb-fetch: drains the redacted content-plane reasons (host + range +
@@ -53,11 +63,21 @@ pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
 pub(crate) fn drain_thumb_diag() {
     for line in mypikpak_provider_pikpak::thumb_diag::drain() {
         // THL-A: link-lifetime stats are debug-level and carry seconds only.
-        if line.starts_with("link_ttl_s") {
-            diag_log(DiagLogLevel::Debug, "thumb", &line);
+        let level = if line.starts_with("link_ttl_s") {
+            DiagLogLevel::Debug
         } else {
-            diag_log(DiagLogLevel::Warn, "thumb", &line);
-        }
+            DiagLogLevel::Warn
+        };
+        crate::platform::diag::log_event(
+            level,
+            "thumb",
+            &crate::platform::diag::DiagEvent {
+                op: "thumb.ring",
+                code: "line",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
+        );
     }
 }
 
@@ -69,7 +89,16 @@ pub(crate) fn diag_is_debug_enabled() -> bool {
 /// single-flight waits) into the rolling log under the `api` target.
 pub(crate) fn drain_api_diag() {
     for line in mypikpak_provider_pikpak::api_diag::drain() {
-        diag_log(DiagLogLevel::Debug, "api", &line);
+        crate::platform::diag::log_event(
+            DiagLogLevel::Debug,
+            "api",
+            &crate::platform::diag::DiagEvent {
+                op: "api.ring",
+                code: "line",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
+        );
     }
 }
 
@@ -77,17 +106,20 @@ pub(crate) fn drain_api_diag() {
 /// logging is enabled, so a slow API leg is visible without a failed request.
 /// Runs on the app's own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    tauri::async_runtime::spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
-        loop {
-            tick.tick().await;
-            if !diag_is_debug_enabled() {
-                continue;
+    crate::platform::tasks::spawn_tauri(
+        crate::platform::tasks::diag_pump_site(),
+        async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+            loop {
+                tick.tick().await;
+                if !diag_is_debug_enabled() {
+                    continue;
+                }
+                drain_thumb_diag();
+                drain_api_diag();
             }
-            drain_thumb_diag();
-            drain_api_diag();
-        }
-    });
+        },
+    );
 }
 
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {

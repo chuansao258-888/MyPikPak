@@ -165,9 +165,115 @@ export function jsxAttrValue(attrs: string, name: string): string | undefined {
   return attrs.slice(valueStart);
 }
 
+/**
+ * Value of an attribute on this element only, ignoring attributes nested inside
+ * other prop expressions (e.g. `footer={<Button onClick={...} />}`).
+ */
+export function directJsxAttrValue(attrs: string, name: string): string | undefined {
+  let i = 0;
+  while (i < attrs.length) {
+    while (i < attrs.length && /\s/.test(attrs[i] as string)) i++;
+    if (i >= attrs.length) break;
+    if (attrs[i] === "{") {
+      let depth = 0;
+      let quote: string | null = null;
+      for (; i < attrs.length; i++) {
+        const ch = attrs[i];
+        if (quote) {
+          if (ch === "\\") i++;
+          else if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+        else if (ch === "{") depth++;
+        else if (ch === "}") {
+          depth--;
+          if (depth === 0) {
+            i++;
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    const start = i;
+    while (i < attrs.length && /[\w$:.-]/.test(attrs[i] as string)) i++;
+    const attrName = attrs.slice(start, i);
+    if (!attrName) {
+      i++;
+      continue;
+    }
+    while (i < attrs.length && /\s/.test(attrs[i] as string)) i++;
+    if (attrs[i] !== "=") continue;
+    i++;
+    while (i < attrs.length && /\s/.test(attrs[i] as string)) i++;
+    const first = attrs[i];
+    let value: string;
+    if (first === '"' || first === "'") {
+      const quote = first;
+      i++;
+      const valueStart = i;
+      while (i < attrs.length && attrs[i] !== quote) {
+        if (attrs[i] === "\\") i++;
+        i++;
+      }
+      value = attrs.slice(valueStart, i);
+      i++;
+    } else if (first === "{") {
+      i++;
+      const valueStart = i;
+      let depth = 1;
+      let quote: string | null = null;
+      for (; i < attrs.length; i++) {
+        const ch = attrs[i];
+        if (quote) {
+          if (ch === "\\") i++;
+          else if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+        else if (ch === "{") depth++;
+        else if (ch === "}") {
+          depth--;
+          if (depth === 0) break;
+        }
+      }
+      value = attrs.slice(valueStart, i);
+      i++;
+    } else {
+      const valueStart = i;
+      while (i < attrs.length && !/\s/.test(attrs[i] as string)) i++;
+      value = attrs.slice(valueStart, i);
+    }
+    if (attrName === name) return value;
+  }
+  return undefined;
+}
+
+/** Split a call's argument text at top-level commas (string/bracket aware). */
+export function splitTopLevelArgs(args: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let start = 0;
+  for (let i = 0; i < args.length; i++) {
+    const c = args[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (c === "," && depth === 0) {
+      out.push(args.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(args.slice(start));
+  return out;
+}
+
 /** mp-* class tokens from a className attribute (string, ternary, or template literal). */
 export function classNameTokens(attrs: string): string[] {
-  const value = jsxAttrValue(attrs, "className") ?? "";
+  const value = directJsxAttrValue(attrs, "className") ?? "";
   // Drop ${...} holes but keep the literal prefix (e.g. "mp-confirm-dialog--").
   const stripped = value.replace(/\$\{[^}]*/g, " ");
   return [...new Set([...stripped.matchAll(/mp-[A-Za-z][\w-]*/g)].map((m) => m[0]))];
@@ -293,6 +399,254 @@ export function collectPanelClasses(sources: SourceMap): Set<string> {
     }
   }
   return classes;
+}
+
+// ---------------------------------------------------------------------------
+// UIF (0.12.0) site-identity allowlist helpers. Every R17..R30 guard freezes
+// today's tree in `<rule>-allowlist.json`; entries are shrink-only. A new site
+// fails and a stale entry (no longer present in the tree) also fails.
+// ---------------------------------------------------------------------------
+
+export interface SiteAllowlistEntry {
+  file: string;
+  snippet: string;
+  reason: string;
+}
+
+export interface SiteViolation {
+  file: string;
+  snippet: string;
+  line?: number;
+}
+
+export const STOCK_FREEZE_REASON = "stock-freeze 2026-12-16";
+
+export function normalizeSnippet(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+export function lineNumberAt(source: string, offset: number): number {
+  return source.slice(0, offset).split("\n").length;
+}
+
+export function lineSnippetAt(source: string, offset: number): string {
+  return normalizeSnippet(source.split("\n")[lineNumberAt(source, offset) - 1] ?? "");
+}
+
+function blankCommentsRange(chars: string[], start: number, end: number): void {
+  for (let i = start; i < end; i++) {
+    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+  }
+}
+
+/**
+ * Replace `//` and `/* *\/` comments in TS/TSX with spaces while preserving every
+ * offset and newline, so tag/line scanners never see commented-out code or CJK
+ * comments. String and template literals are copied verbatim.
+ */
+export function stripTsComments(source: string): string {
+  const chars = source.split("");
+  let i = 0;
+  while (i < chars.length) {
+    const c = chars[i];
+    const next = chars[i + 1];
+    if (c === '"' || c === "'" || c === "`") {
+      const quote = c;
+      i++;
+      while (i < chars.length) {
+        if (chars[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (chars[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (c === "/" && next === "/") {
+      const start = i;
+      i += 2;
+      while (i < chars.length && chars[i] !== "\n") i++;
+      blankCommentsRange(chars, start, i);
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const start = i;
+      i += 2;
+      while (i < chars.length && !(chars[i] === "*" && chars[i + 1] === "/")) i++;
+      i = Math.min(chars.length, i + 2);
+      blankCommentsRange(chars, start, i);
+      continue;
+    }
+    i++;
+  }
+  return chars.join("");
+}
+
+export interface JsxOpeningTag {
+  name: string;
+  attrs: string;
+  line: number;
+  start: number;
+  end: number;
+}
+
+/** Locate every JSX opening tag (`<Name ...>`) in comment-stripped TSX. */
+export function parseAllOpeningTags(source: string): JsxOpeningTag[] {
+  const tags: JsxOpeningTag[] = [];
+  const re = /<([A-Za-z][\w$.-]*)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source))) {
+    const name = m[1] as string;
+    const nameStart = m.index + 1;
+    let i = re.lastIndex;
+    let depth = 0;
+    let quote: string | null = null;
+    let end = -1;
+    while (i < source.length) {
+      const c = source[i];
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = null;
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === ">" && depth === 0) {
+        end = i;
+        break;
+      }
+      i++;
+    }
+    if (end === -1) break;
+    tags.push({
+      name,
+      attrs: source.slice(nameStart + name.length, end),
+      line: lineNumberAt(source, m.index),
+      start: m.index,
+      end,
+    });
+  }
+  return tags;
+}
+
+export interface CallExpressionSite {
+  callee: string;
+  text: string;
+  args: string;
+  line: number;
+}
+
+/** Locate `name(...)` calls (balanced parens, string-aware) in comment-stripped source. */
+export function findCallExpressions(source: string, name: string): CallExpressionSite[] {
+  const calls: CallExpressionSite[] = [];
+  const re = new RegExp(`\\b(?:[\\w$]+\\s*\\.\\s*)*${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\(`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source))) {
+    const before = source.slice(Math.max(0, m.index - 20), m.index);
+    if (/\bfunction\s+$/.test(before)) continue;
+    const callee = normalizeSnippet(m[0].replace(/\s*\($/, ""));
+    const open = m.index + m[0].length - 1;
+    let depth = 0;
+    let quote: string | null = null;
+    let i = open;
+    let close = -1;
+    for (; i < source.length; i++) {
+      const c = source[i];
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = null;
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "(") depth++;
+      else if (c === ")") {
+        depth--;
+        if (depth === 0) {
+          close = i;
+          break;
+        }
+      }
+    }
+    if (close === -1) break;
+    calls.push({
+      callee,
+      args: source.slice(open + 1, close),
+      text: source.slice(m.index, close + 1),
+      line: lineNumberAt(source, m.index),
+    });
+  }
+  return calls;
+}
+
+/** Children text between an opening tag and its matching closing tag (empty for self-closing). */
+export function jsxChildren(source: string, tag: JsxOpeningTag): string {
+  if (/\/\s*$/.test(tag.attrs)) return "";
+  const close = source.indexOf(`</${tag.name}>`, tag.end + 1);
+  if (close === -1) return "";
+  return source.slice(tag.end + 1, close);
+}
+
+export function loadSiteAllowlist(filePath: string): SiteAllowlistEntry[] {
+  const raw: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  if (!Array.isArray(raw)) throw new Error(`${filePath} must be a JSON array of site entries`);
+  const errors: string[] = [];
+  for (const item of raw) {
+    const entry = item as Partial<SiteAllowlistEntry>;
+    if (typeof entry.file !== "string" || typeof entry.snippet !== "string" || typeof entry.reason !== "string" || !entry.reason.trim()) {
+      errors.push(`invalid allowlist entry ${JSON.stringify(item)}`);
+    }
+  }
+  if (errors.length > 0) throw new Error(errors.join("\n"));
+  return raw as SiteAllowlistEntry[];
+}
+
+export function evaluateSiteAllowlist(
+  violations: readonly SiteViolation[],
+  allowlist: readonly SiteAllowlistEntry[],
+): string[] {
+  const keyOf = (file: string, snippet: string) => `${file}|${normalizeSnippet(snippet)}`;
+  const actual = new Map<string, number>();
+  for (const violation of violations) {
+    const key = keyOf(violation.file, violation.snippet);
+    actual.set(key, (actual.get(key) ?? 0) + 1);
+  }
+  const allowed = new Map<string, number>();
+  for (const entry of allowlist) {
+    const key = keyOf(entry.file, entry.snippet);
+    allowed.set(key, (allowed.get(key) ?? 0) + 1);
+  }
+  const errors: string[] = [];
+  for (const [key, count] of actual) {
+    const extra = count - (allowed.get(key) ?? 0);
+    if (extra > 0) {
+      const [file, snippet] = key.split("|") as [string, string];
+      for (let i = 0; i < extra; i++) errors.push(`new site ${file}: ${snippet}`);
+    }
+  }
+  for (const [key, count] of allowed) {
+    if ((actual.get(key) ?? 0) < count) {
+      const [file, snippet] = key.split("|") as [string, string];
+      errors.push(`stale allowlist entry ${file}: ${snippet}`);
+    }
+  }
+  return errors.sort();
+}
+
+export function parseCssTrees(sources: SourceMap): { file: string; root: Root }[] {
+  const trees: { file: string; root: Root }[] = [];
+  for (const [file, css] of sources) {
+    trees.push({ file, root: postcss.parse(css, { from: file }) });
+  }
+  return trees;
+}
+
+export function cssDeclarationSite(selector: string, decl: Declaration): string {
+  return normalizeSnippet(`${selector} { ${decl.prop}: ${decl.value}; }`);
+}
+
+export function lineOfDecl(decl: Declaration): number {
+  return decl.source?.start?.line ?? 0;
 }
 
 export interface CloseInstance {
