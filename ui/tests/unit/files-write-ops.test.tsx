@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
 
@@ -28,6 +28,49 @@ it("validates names, then fills a suggested name without submitting", async () =
     fireEvent.click(await dialog.findByRole("button", { name: "改用建议名称" }));
     expect(input).toHaveValue("旅行(1)");
     expect(create).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  } finally {
+    toolbar.remove();
+  }
+});
+
+it("BRW-B24 create folder stays in current directory", async () => {
+  const created: DriveEntry = { ...folder, id: "new-dir", name: "新目录" };
+  let resolveCreate!: (outcome: { status: "created"; entry: DriveEntry }) => void;
+  const create = vi.fn<NonNullable<DrivePort["createFolder"]>>()
+    .mockReturnValue(new Promise((resolve) => { resolveCreate = resolve; }));
+  const listDirectory = vi.fn<DrivePort["listDirectory"]>(async ({ parentId }) =>
+    ({ items: parentId === "new-dir" ? [] : [folder], nextCursor: null }));
+  const toolbar = document.createElement("div");
+  document.body.append(toolbar);
+  try {
+    render(<FilesPage sessionId="s" drivePort={{ listDirectory, createFolder: create }}
+      rootResetSignal={0} onSessionChanged={vi.fn()} toolbarActionsHost={toolbar} />);
+    await screen.findByRole("option", { name: /旅行/ });
+    fireEvent.click(within(toolbar).getByRole("button", { name: "新建文件夹" }));
+    const dialog = within(screen.getByRole("dialog", { name: "新建文件夹" }));
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "新目录" } });
+    fireEvent.click(dialog.getByRole("button", { name: "创建" }));
+
+    const pendingRow = await screen.findByRole("option", { name: /新目录/ });
+    expect(pendingRow.dataset.entryId).toMatch(/^pending:/);
+    expect(screen.getByRole("heading", { name: "全部文件" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "目录路径" })).not.toBeInTheDocument();
+
+    await act(async () => { resolveCreate({ status: "created", entry: created }); });
+    const settledRow = await screen.findByRole("option", { name: /新目录/ });
+    expect(settledRow).toHaveAttribute("data-entry-id", "new-dir");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "全部文件" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "目录路径" })).not.toBeInTheDocument();
+    expect(listDirectory).not.toHaveBeenCalledWith(expect.objectContaining({ parentId: "new-dir" }));
+
+    fireEvent.doubleClick(settledRow);
+    expect(await screen.findByRole("heading", { name: "新目录" })).toBeInTheDocument();
+    const crumbs = screen.getByRole("navigation", { name: "目录路径" });
+    expect(within(crumbs).getByRole("button", { name: "全部文件" })).toBeInTheDocument();
+    expect(within(crumbs).getByText("新目录")).toHaveAttribute("aria-current", "location");
+    expect(listDirectory).toHaveBeenCalledWith(expect.objectContaining({ parentId: "new-dir" }));
   } finally {
     toolbar.remove();
   }
