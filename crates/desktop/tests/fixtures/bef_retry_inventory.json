@@ -1,0 +1,132 @@
+[
+  {
+    "site": "crates/provider-pikpak/src/ops/client.rs::read_detailed",
+    "class": "run_retry",
+    "test": "crates/provider-pikpak/tests/drive_read.rs::retries_only_retryable_reads_with_injected_delays"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/drive_thumbs.rs::thumbnail_bytes_sized",
+    "class": "run_retry",
+    "test": "retry_policy_drive_thumbs_thumbnail_bytes_sized"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/archive/service.rs::list",
+    "class": "run_retry",
+    "test": "retry_policy_archive_list_token_renew"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/archive/service.rs::extract",
+    "class": "run_retry",
+    "test": "retry_policy_archive_extract_token_renew"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/upload/session.rs::wait_upload_task",
+    "class": "named_poller",
+    "test": "crates/provider-pikpak/tests/upload_reconcile.rs::poll_timeout_is_outcome_unknown_after_10_minutes"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/upload/session.rs::read_receipt",
+    "class": "run_retry",
+    "test": "retry_policy_upload_read_receipt"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/upload/service.rs::send_create_body",
+    "class": "run_retry",
+    "test": "retry_policy_upload_send_create_body"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/upload/multipart.rs::complete_multipart_op",
+    "class": "run_retry",
+    "test": "retry_policy_upload_complete_resend"
+  },
+  {
+    "site": "crates/provider-pikpak/src/ops/task_wait.rs::wait_for_task",
+    "class": "named_poller",
+    "test": "crates/provider-pikpak/tests/task_wait.rs::task_phase_unknown_keeps_polling_until_the_limit"
+  },
+  {
+    "site": "crates/provider-pikpak/src/auth/password.rs::post_signin_with_captcha",
+    "class": "run_retry",
+    "test": "retry_policy_auth_password_captcha_resend"
+  },
+  {
+    "site": "crates/provider-pikpak/src/auth/verification.rs::send_phone_code",
+    "class": "run_retry",
+    "test": "retry_policy_auth_verification_captcha_resend"
+  },
+  {
+    "site": "crates/provider-pikpak/src/transport/http.rs::send_inner",
+    "class": "protocol",
+    "test": "crates/provider-pikpak/tests/http_transport.rs::captcha_required_refetches_the_token_and_retries_once"
+  },
+  {
+    "site": "crates/core/src/library/scrape/throttle.rs::send",
+    "class": "named_poller",
+    "test": "crates/core/src/library/scrape/throttle.rs::lib_b13_backoff_then_fail"
+  },
+  {
+    "site": "crates/core/src/session/service.rs::run_restore_refresh",
+    "class": "named_poller",
+    "test": "crates/desktop/tests/optimistic_startup/retry_and_pollers.rs::network_failure_stays_restoring_with_retry_indicator_and_recovers_after_backoff"
+  },
+  {
+    "site": "crates/core/src/session/login_methods.rs::run_device_login",
+    "class": "named_poller",
+    "test": "crates/provider-pikpak/tests/auth_methods.rs::device_poll_uses_official_grant_and_error_mapping"
+  },
+  {
+    "site": "crates/core/src/transfers/upload/runner.rs::run_whole",
+    "class": "run_retry",
+    "test": "retry_policy_transfer_upload_whole_put"
+  },
+  {
+    "site": "crates/core/src/transfers/upload/multipart.rs::upload_one_part",
+    "class": "run_retry",
+    "test": "retry_policy_transfer_upload_part"
+  },
+  {
+    "site": "crates/core/src/transfers/upload/requeue.rs::schedule_upload_auto_retry",
+    "class": "named_poller",
+    "test": "retry_policy_transfer_requeue_auto_retry"
+  },
+  {
+    "site": "crates/core/src/search/incremental/changes_since.rs::run_l3_with_retries",
+    "class": "run_retry",
+    "test": "retry_policy_search_l3_sync"
+  },
+  {
+    "site": "crates/core/src/search/incremental/folder_reconcile.rs::crawl_and_reconcile",
+    "class": "run_retry",
+    "test": "retry_policy_search_folder_parent_reconcile"
+  },
+  {
+    "site": "crates/core/src/search/cache_bytes.rs::recompute_cache_bytes",
+    "class": "named_poller",
+    "test": "retry_policy_search_cache_bytes_debounce"
+  },
+  {
+    "site": "crates/desktop/src/wiring/stream_proxy.rs::fetch_chunk_with_retry",
+    "class": "run_retry",
+    "test": "retry_policy_desktop_stream_chunk"
+  },
+  {
+    "site": "crates/desktop/src/wiring/stream_proxy.rs::accept_loop",
+    "class": "named_poller",
+    "test": "poller_desktop_stream_accept"
+  },
+  {
+    "site": "crates/desktop/src/windows/viewer/reveal/logic.rs::run_fallback",
+    "class": "named_poller",
+    "test": "timer_reveal_fallback"
+  },
+  {
+    "site": "crates/desktop/src/windows/workspace.rs::evaluate_close_request",
+    "class": "named_poller",
+    "test": "timer_close_ui_unavailable"
+  },
+  {
+    "site": "crates/desktop/src/commands/library/entities.rs::schedule_nfo_writes",
+    "class": "run_retry",
+    "test": "retry_policy_desktop_nfo_rewrite"
+  }
+]
