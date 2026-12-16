@@ -374,3 +374,93 @@ test('threshold_boundary_corpus', () => {
     }
   }
 });
+
+test('cpd_pure_move_is_not_new', () => {
+  const dir = makeFixture();
+  try {
+    assert.equal(runGit(dir, '-c', 'core.autocrlf=false', 'init', '-q').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.name', 'test').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.email', 'dev@local').status, 0);
+    writeFixtureFile(dir, 'ui/src/features/old/a.ts', DUPLICATE_TS);
+    writeFixtureFile(dir, 'ui/src/features/old/b.ts', DUPLICATE_TS);
+    const write = runCpd(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
+    assert.equal(runGit(dir, 'add', '.').status, 0);
+    assert.equal(runGit(dir, 'commit', '-q', '-m', 'init').status, 0);
+
+    mkdirSync(path.join(dir, 'ui/src/features/moved'), { recursive: true });
+    assert.equal(
+      runGit(
+        dir,
+        'mv',
+        'ui/src/features/old/b.ts',
+        'ui/src/features/moved/b.ts'
+      ).status,
+      0
+    );
+    const res = runCpd(dir, '--check', '--staged');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE OK/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('cpd_real_new_clone_fails', () => {
+  const dir = makeFixture();
+  try {
+    assert.equal(runGit(dir, '-c', 'core.autocrlf=false', 'init', '-q').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.name', 'test').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.email', 'dev@local').status, 0);
+    writeFixtureFile(dir, 'ui/src/features/base.ts', 'export const value = 1;\n');
+    const write = runCpd(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
+    assert.equal(runGit(dir, 'add', '.').status, 0);
+    assert.equal(runGit(dir, 'commit', '-q', '-m', 'init').status, 0);
+
+    writeFixtureFile(dir, 'ui/src/features/c.ts', DUPLICATE_TS);
+    writeFixtureFile(dir, 'ui/src/features/d.ts', DUPLICATE_TS);
+    assert.equal(
+      runGit(dir, 'add', 'ui/src/features/c.ts', 'ui/src/features/d.ts').status,
+      0
+    );
+    const res = runCpd(dir, '--check', '--staged');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE FAIL CPD /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('cpd_baseline_conversion_does_not_grow', () => {
+  const dir = makeFixture();
+  try {
+    writeFixtureFile(dir, 'ui/src/features/a.ts', DUPLICATE_TS);
+    writeFixtureFile(dir, 'ui/src/features/b.ts', DUPLICATE_TS);
+    const write = runCpd(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
+    const produced = JSON.parse(readFileSync(path.join(dir, BASELINE_REL), 'utf8'));
+    assert.ok(produced.clones.length >= 1);
+    const legacyClones = produced.clones.map(({ key, ...rest }) => rest);
+    assert.ok(legacyClones.every((clone) => clone.key === undefined));
+    writeFixtureFile(
+      dir,
+      BASELINE_REL,
+      `${JSON.stringify({ clones: legacyClones }, null, 2)}\n`
+    );
+
+    const shrink = runCpd(dir, '--shrink');
+    assert.equal(shrink.status, 0, shrink.stdout + shrink.stderr);
+    const converted = JSON.parse(readFileSync(path.join(dir, BASELINE_REL), 'utf8'));
+    assert.ok(converted.clones.length <= legacyClones.length);
+    assert.ok(converted.clones.length >= 1);
+    for (const clone of converted.clones) {
+      assert.match(clone.key, /^[0-9a-f]{16}\|[0-9a-f]{16}$/);
+    }
+    const check = runCpd(dir, '--check');
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+    assert.match(check.stdout, /GATE OK/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

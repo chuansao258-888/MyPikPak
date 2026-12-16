@@ -265,6 +265,82 @@ function addUntracked(added) {
   }
 }
 
+function skipQuotedTs(content, start) {
+  const quote = content[start];
+  let i = start + 1;
+  while (i < content.length) {
+    if (content[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (content[i] === quote) return i + 1;
+    i += 1;
+  }
+  return content.length;
+}
+
+function skipTsArrowNoise(content, start) {
+  let i = start;
+  for (;;) {
+    while (i < content.length && /\s/.test(content[i])) i += 1;
+    if (
+      content.startsWith("async", i) &&
+      !/[A-Za-z0-9_$]/.test(content[i + 5] ?? "")
+    ) {
+      i += 5;
+      continue;
+    }
+    return i;
+  }
+}
+
+function isTopLevelTsArrow(content, eqOffset) {
+  let i = skipTsArrowNoise(content, eqOffset);
+  if (content[i] !== "(") return false;
+  let depth = 0;
+  let close = -1;
+  while (i < content.length) {
+    const ch = content[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipQuotedTs(content, i);
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        close = i;
+        break;
+      }
+    }
+    i += 1;
+  }
+  if (close === -1) return false;
+  const rest = content.slice(close + 1);
+  return /^\s*(?::[^;{}]*)?=>/.test(rest);
+}
+
+function topLevelTsSymbolName(content, lineStarts, idx, text) {
+  // Only top-level declarations (column 0) are symbols; local `const x = (<JSX/>)`
+  // or `const x = <JSX/>` inside a function body is a value, not a function.
+  if (!text || /^\s/.test(text)) return null;
+  let m = text.match(
+    /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\b/,
+  );
+  if (m) return m[1];
+  m = text.match(/^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\b/);
+  if (!m) return null;
+  const name = m[1];
+  const eqIdx = text.indexOf("=", m[0].length);
+  if (eqIdx === -1) return null;
+  const rhsOffset = (lineStarts[idx] ?? 0) + eqIdx + 1;
+  const rhs = content.slice(rhsOffset);
+  if (/^\s*(?:async\s+)?function\b/.test(rhs)) return name;
+  if (/^\s*(?:React\.)?(?:memo|forwardRef)\s*(?:<[^>]*>)?\s*\(/.test(rhs)) return name;
+  if (isTopLevelTsArrow(content, rhsOffset)) return name;
+  return null;
+}
+
 function detectNewSymbols(relPath, content, addedLines) {
   if (!isRelevantPath(relPath)) return [];
   const lang = relPath.endsWith(".rs") ? "rs" : "ts";
@@ -291,9 +367,7 @@ function detectNewSymbols(relPath, content, addedLines) {
       );
       if (m) name = m[1];
     } else {
-      let m = text.match(/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\b/);
-      if (!m) m = text.match(/^\s*(?:export\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]*)?=\s*(?:async\s*)?\(/);
-      if (m) name = m[1];
+      name = topLevelTsSymbolName(content, lineStarts, idx, text);
     }
     if (!name) continue;
     const key = `${item.line}:${name}`;
