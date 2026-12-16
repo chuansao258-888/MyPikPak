@@ -53,8 +53,9 @@ for (const width of [1440, 980]) {
     await panel.getByRole("button", { name: "取消" }).click();
     await expect(panel).toBeHidden();
 
-    const shelf = page.getByRole("region", { name: "最近加入" });
-    await shelf.locator(".mp-work-poster-title").first().dblclick();
+    await page.locator(".mp-work-poster-wall").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(350);
+    await page.locator(".mp-work-poster-wall .mp-work-poster-card .mp-work-poster-title").first().dblclick();
     // H0-L33: 重新刮削 / 手动填番号 moved into the work page's ⋯ menu.
     await button("更多").click();
     await expect(page.getByRole("menuitem", { name: "重新刮削" })).toBeVisible();

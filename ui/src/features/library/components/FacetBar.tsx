@@ -128,7 +128,11 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
     const frame = window.requestAnimationFrame(place);
     return () => window.cancelAnimationFrame(frame);
   }, [picker]);
-  const close = () => { setPicker(null); setQuery(""); };
+  const close = (restoreFocus = false) => {
+    if (restoreFocus) picker?.anchor.focus({ preventScroll: true });
+    setPicker(null);
+    setQuery("");
+  };
   const pickerLabel = (kind: LibraryEntityKind, label: string) => {
     const ids = selectedIds(filter, kind);
     if (ids.length === 0) return <span>{label}</span>;
@@ -170,11 +174,11 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         <div className="mp-library-facet-search">
           <Input autoFocus value={query} placeholder={facetSearchLabel(picker.kind)} aria-label={facetSearchLabel(picker.kind)}
             onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Escape") close(); }} />
+            onKeyDown={(event) => { if (event.key === "Escape") close(true); }} />
         </div>
         {visible.map((value) => <button key={value.entityId} type="button" role="menuitemcheckbox"
           aria-checked={active.includes(value.entityId)}
-          onClick={() => onChange(toggleFacet(filter, picker.kind, value.entityId))}>
+          onClick={() => { close(true); onChange(toggleFacet(filter, picker.kind, value.entityId)); }}>
           <span className="mp-library-facet-check" aria-hidden="true">{active.includes(value.entityId) ? "✓" : ""}</span>
           <span>{value.name}</span>
           <em>{value.count}</em>
