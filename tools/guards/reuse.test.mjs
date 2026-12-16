@@ -229,6 +229,56 @@ test("dup_check_passes_unrelated_fn", () => {
   }
 });
 
+const RUST_TS_LOOKALIKE_RS = `/// Format bytes for display.
+pub fn format_bytes(bytes: usize) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let kb = bytes / 1024;
+    if kb < 1024 {
+        return format!("{:.1} KB", kb as f64);
+    }
+    let mb = kb / 1024;
+    if mb < 1024 {
+        return format!("{:.1} MB", mb as f64);
+    }
+    let gb = mb / 1024;
+    format!("{:.2} GB", gb as f64)
+}
+`;
+
+const RENAMED_RUST_COPY_RS = `/// Retry with exponential backoff.
+pub fn delayed_retry_window(attempts: u32) -> u64 {
+    (1u64 << attempts) * 100
+}
+`;
+
+test("dup_check_never_crosses_languages", () => {
+  const lookalikeRepo = makeRepo(BASE_FILES);
+  const copyRepo = makeRepo(BASE_FILES);
+  try {
+    generateCatalog(lookalikeRepo.root);
+    writeFiles(lookalikeRepo.root, { "crates/domain/src/bytes.rs": RUST_TS_LOOKALIKE_RS });
+    lookalikeRepo.git(["add", "crates/domain/src/bytes.rs"]);
+    const lookalike = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], lookalikeRepo.root);
+    assert.equal(lookalike.status, 0, lookalike.stdout + lookalike.stderr);
+    assert.doesNotMatch(lookalike.stdout, /REUSE FAIL/);
+
+    generateCatalog(copyRepo.root);
+    writeFiles(copyRepo.root, { "crates/domain/src/retry_copy.rs": RENAMED_RUST_COPY_RS });
+    copyRepo.git(["add", "crates/domain/src/retry_copy.rs"]);
+    const copy = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], copyRepo.root);
+    assert.equal(copy.status, 1, copy.stdout + copy.stderr);
+    assert.match(
+      copy.stdout,
+      /REUSE FAIL new delayed_retry_window \(crates\/domain\/src\/retry_copy\.rs:\d+\) overlaps retry_backoff \(crates\/domain\/src\/lib\.rs:\d+\) score \d+(?:\.\d+)?/,
+    );
+  } finally {
+    lookalikeRepo.cleanup();
+    copyRepo.cleanup();
+  }
+});
+
 test("dup_check_respects_reuse_ignore", () => {
   const repo = makeRepo(BASE_FILES);
   try {

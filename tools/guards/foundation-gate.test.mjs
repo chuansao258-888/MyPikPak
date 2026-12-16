@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BACKEND_RULES } from './foundation-gate.mjs';
+import { BACKEND_ENTRY_PATHS, BACKEND_RULES } from './foundation-gate.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(here, 'foundation-gate.mjs');
@@ -870,6 +870,99 @@ test('commit_msg_blocks_unwaived_cpd_and_eslint_baseline_increases', () => {
   }
 });
 
+test('commit_msg_guards_backend_allowlist_and_inventory', () => {
+  const backendEntry = {
+    category: 'stock-freeze',
+    consent: '2026-12-16',
+    path: 'crates/core/src/a.rs',
+    reason: 'stock HTTP status classification',
+    rule: 'BE-R1',
+    snippet: 'status match: response.status != 429',
+    snippet_hash: 'aaaaaaaaaaaaaaaa',
+  };
+  const inventoryEntry = {
+    site: 'crates/provider-pikpak/src/ops/a.rs::read',
+    class: 'run_retry',
+    test: 'retry_policy_a_read',
+    planned: true,
+  };
+  const uiEntry = {
+    file: 'components/styles/components/chips.css',
+    pattern: '#000',
+    reason: 'pre-UI-R67 literal; to tokenise',
+    ruling: 'baseline 2026-12-10',
+    count: 1,
+  };
+  const backendRel = 'crates/desktop/tests/backend_foundation_allowlist.json';
+  const inventoryRel = 'crates/desktop/tests/fixtures/bef_retry_inventory.json';
+  const uiRel = 'ui/tests/unit/guards/ui-r67-allowlist.json';
+  const dir = initHookRepo({
+    [backendRel]: `${JSON.stringify([backendEntry], null, 2)}\n`,
+    [inventoryRel]: `${JSON.stringify([inventoryEntry], null, 2)}\n`,
+    [uiRel]: `${JSON.stringify([uiEntry], null, 2)}\n`,
+  });
+  const stage = (files) => {
+    for (const [rel, content] of Object.entries(files)) {
+      writeFixtureFile(dir, rel, content);
+      assert.equal(runGit(dir, 'add', rel).status, 0);
+    }
+  };
+  try {
+    stage({
+      [backendRel]: `${JSON.stringify(
+        [
+          backendEntry,
+          { ...backendEntry, snippet: 'new site', snippet_hash: 'bbbbbbbbbbbbbbbb' },
+        ],
+        null,
+        2
+      )}\n`,
+      [inventoryRel]: `${JSON.stringify(
+        [inventoryEntry, { ...inventoryEntry, site: 'crates/provider-pikpak/src/ops/b.rs::read' }],
+        null,
+        2
+      )}\n`,
+      [uiRel]: `${JSON.stringify([{ ...uiEntry, count: 2 }], null, 2)}\n`,
+    });
+    const refused = gitCommit(dir, 'chore: grow allowlists');
+    assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
+    assert.match(refused.stdout + refused.stderr, /WAIVER/);
+    assert.match(refused.stdout + refused.stderr, /backend_foundation_allowlist\.json/);
+    assert.match(refused.stdout + refused.stderr, /bef_retry_inventory\.json/);
+    assert.match(refused.stdout + refused.stderr, /ui-r67-allowlist\.json/);
+    assert.equal(commitCount(dir), 1);
+
+    stage({
+      [backendRel]: `${JSON.stringify([{ ...backendEntry, consent: '2026-12-17' }], null, 2)}\n`,
+      [inventoryRel]: `${JSON.stringify([inventoryEntry], null, 2)}\n`,
+      [uiRel]: `${JSON.stringify([uiEntry], null, 2)}\n`,
+    });
+    const changed = gitCommit(dir, 'chore: rewrite allowlist string');
+    assert.notEqual(changed.status, 0, changed.stdout + changed.stderr);
+    assert.match(changed.stdout + changed.stderr, /WAIVER/);
+    assert.match(changed.stdout + changed.stderr, /backend_foundation_allowlist\.json/);
+    assert.equal(commitCount(dir), 1);
+
+    const accepted = gitCommit(
+      dir,
+      'chore: allowlist update\n\nGATE-WAIVER: user 2026-12-16 "approved"'
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    assert.equal(commitCount(dir), 2);
+
+    stage({
+      [backendRel]: '[]\n',
+      [inventoryRel]: '[]\n',
+      [uiRel]: '[]\n',
+    });
+    const shrunk = gitCommit(dir, 'chore: shrink allowlists');
+    assert.equal(shrunk.status, 0, shrunk.stdout + shrunk.stderr);
+    assert.equal(commitCount(dir), 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('commit_msg_git_failure_fails_closed', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-nogit-'));
   try {
@@ -980,6 +1073,62 @@ test('run_all_missing_or_crashing_sub_gate_fails', () => {
   }
 });
 
+test('run_all_merge_runs_migrations_append_only', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-merge-'));
+  const logPath = path.join(dir, 'heavy-test.log');
+  try {
+    writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
+    writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+    writeStubGates(dir);
+    writeFixtureFile(dir, 'tools/guards/foundation-gate.mjs', stubGateContent('foundation-gate.mjs'));
+    const heavyStub = [
+      '$log = $env:GATE_TEST_LOG',
+      'if ($log) { Add-Content -Path $log -Value (@("heavy") + $args -join " ") }',
+      'exit 0',
+      '',
+    ].join('\r\n');
+    writeFixtureFile(dir, 'heavy-stub.ps1', heavyStub);
+    const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
+    const runnerSrc = readFileSync(runner, 'utf8');
+    const patched = runnerSrc.replace(
+      /const HEAVY_PS1 = '[^']*';/,
+      `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`
+    );
+    assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+    writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
+    const migrationsRel = 'crates/storage-sqlite/tests/migrations_append_only.rs';
+    writeFixtureFile(dir, migrationsRel, 'fn placeholder() {}\n');
+    const env = { ...process.env, GATE_TEST_LOG: logPath };
+    const runnerPath = path.join(dir, 'tools/guards/run-all.mjs');
+    const res = spawnSync(process.execPath, [runnerPath, '--merge'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const log = readFileSync(logPath, 'utf8');
+    assert.match(log, /cargo test -p mypikpak-desktop --test backend_foundation/);
+    assert.match(log, /cargo test -p mypikpak-storage-sqlite --test migrations_append_only/);
+
+    rmSync(path.join(dir, migrationsRel));
+    writeFileSync(logPath, '', 'utf8');
+    const missing = spawnSync(process.execPath, [runnerPath, '--merge'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.notEqual(missing.status, 0, missing.stdout + missing.stderr);
+    assert.match(missing.stdout + missing.stderr, /migrations_append_only test missing/);
+    assert.doesNotMatch(
+      readFileSync(logPath, 'utf8'),
+      /migrations_append_only/
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('be_r5_detects_multiline_lowercase_and_ddl_sql', () => {
   const dir = makeUiFixture({
     'crates/core/src/multi.rs':
@@ -1054,6 +1203,35 @@ function runInstaller(script, cwd) {
   }
   return res;
 }
+
+test('entry_tables_in_sync', () => {
+  const repoRoot = path.join(here, '..', '..');
+  const rustRel = 'crates/desktop/tests/backend_foundation.rs';
+  const rustText = readFileSync(path.join(repoRoot, rustRel), 'utf8');
+  const consts = new Map();
+  for (const match of rustText.matchAll(
+    /const\s+([A-Za-z0-9_]+)\s*:\s*&str\s*=\s*"([^"]+)"\s*;/g
+  )) {
+    consts.set(match[1], match[2]);
+  }
+  const block = rustText.match(
+    /const\s+ENTRY_PATHS\s*:\s*&\[\(&str,\s*&str\)\]\s*=\s*&\[([\s\S]*?)\];/
+  );
+  assert.ok(block, `ENTRY_PATHS table not found in ${rustRel}`);
+  const rustEntries = {};
+  for (const match of block[1].matchAll(/\(\s*([A-Za-z0-9_]+)\s*,\s*"([^"]+)"\s*\)/g)) {
+    const rule = consts.get(match[1]) ?? match[1];
+    if (!rustEntries[rule]) rustEntries[rule] = [];
+    rustEntries[rule].push(match[2]);
+  }
+  for (const paths of Object.values(rustEntries)) paths.sort();
+  const gateEntries = {};
+  for (const rule of Object.keys(BACKEND_ENTRY_PATHS)) {
+    gateEntries[rule] = [...BACKEND_ENTRY_PATHS[rule]].sort();
+  }
+  assert.ok(Object.keys(rustEntries).length > 0, 'ENTRY_PATHS parsed no entries');
+  assert.deepEqual(gateEntries, rustEntries);
+});
 
 test('install_hooks_worktree_subdir_preserves_hooks_and_runs_on_windows', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-install-'));

@@ -1705,7 +1705,7 @@ function stableStringify(value) {
   return JSON.stringify(value);
 }
 
-function summarizeArray(items) {
+function summarizeEntryList(items) {
   const map = new Map();
   for (const item of items) {
     let keyValue = item;
@@ -1725,9 +1725,14 @@ function summarizeArray(items) {
   return map;
 }
 
-function arrayHasIncrease(oldJson, newJson) {
-  const oldMap = summarizeArray(Array.isArray(oldJson) ? oldJson : []);
-  const newMap = summarizeArray(newJson);
+// Structured entry comparison for baseline/allowlist arrays, including the
+// Rust allowlist shape (rule/path/snippet/snippet_hash/category/reason/consent
+// strings): an added entry, a duplicate or a changed string field is an
+// unseen key and needs GATE-WAIVER; removals are shrinks.
+function entryListHasIncrease(oldList, newList) {
+  if (!Array.isArray(newList)) return false;
+  const oldMap = summarizeEntryList(Array.isArray(oldList) ? oldList : []);
+  const newMap = summarizeEntryList(newList);
   for (const [key, now] of newMap) {
     const before = oldMap.get(key) || { entries: 0, total: 0 };
     if (now.entries > before.entries || now.total > before.total) return true;
@@ -1745,7 +1750,7 @@ function isEmptyStructured(value) {
 
 function structuredHasIncrease(oldVal, newVal) {
   if (Array.isArray(newVal)) {
-    return arrayHasIncrease(Array.isArray(oldVal) ? oldVal : [], newVal);
+    return entryListHasIncrease(Array.isArray(oldVal) ? oldVal : [], newVal);
   }
   if (newVal && typeof newVal === 'object') {
     if (!oldVal || typeof oldVal !== 'object' || Array.isArray(oldVal)) {
@@ -1788,7 +1793,7 @@ function hasIncrease(oldText, newText) {
     }
   }
   const newJson = JSON.parse(newText);
-  if (Array.isArray(newJson)) return arrayHasIncrease(oldJson, newJson);
+  if (Array.isArray(newJson)) return entryListHasIncrease(oldJson, newJson);
   if (newJson && typeof newJson === 'object') return structuredHasIncrease(oldJson, newJson);
   if (typeof newJson === 'number') {
     return oldJson === null ? newJson > 0 : newJson > oldJson;
@@ -1799,9 +1804,11 @@ function hasIncrease(oldText, newText) {
 
 function isGuardedBaselinePath(rel) {
   if (rel === BACKEND_BASELINE_REL || rel === UI_BASELINE_REL) return true;
-  const base = rel.slice(rel.lastIndexOf('/') + 1);
-  if (rel.startsWith('ui/tests/unit/guards/') && rel.endsWith('.json')) return true;
+  if (rel === 'crates/desktop/tests/fixtures/bef_retry_inventory.json') return true;
+  if (/^crates\/desktop\/tests\/[^/]*allowlist[^/]*\.json$/.test(rel)) return true;
+  if (/^ui\/tests\/unit\/guards\/.*\.json$/.test(rel)) return true;
   if (rel === 'tools/guards/reuse-catalog.json') return false;
+  const base = rel.slice(rel.lastIndexOf('/') + 1);
   if (/\.json$/i.test(base) && /(?:baseline|allowlist|inventory|waiver)/i.test(base)) return true;
   return false;
 }
