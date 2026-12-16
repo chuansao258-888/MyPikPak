@@ -219,12 +219,25 @@ pub fn log_line(level: LogLevel, target: &str, message: &str) {
     if level == LogLevel::Debug && !is_debug_enabled() {
         return;
     }
+    let clean_message = sanitize_log_text(message);
+    write_line(level, target, &clean_message);
+}
+
+/// BE-R6: writes a line that [`log_event`](super::log_event) already redacted
+/// through [`sanitize_log_text`]; never sanitizes a second time.
+pub(crate) fn write_event_line(level: LogLevel, target: &str, clean_message: &str) {
+    if level == LogLevel::Debug && !is_debug_enabled() {
+        return;
+    }
+    write_line(level, target, clean_message);
+}
+
+fn write_line(level: LogLevel, target: &str, clean_message: &str) {
     let Some(logger) = LOGGER.get() else {
         return;
     };
     let timestamp = utc_timestamp_now();
     let clean_target = sanitize_target(target);
-    let clean_message = sanitize_log_text(message);
     let line = format!(
         "{timestamp} [{}] [{clean_target}] {clean_message}\n",
         level.tag()
@@ -299,10 +312,27 @@ fn sanitize_target(target: &str) -> String {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static SANITIZE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn sanitize_calls() -> usize {
+    SANITIZE_CALLS.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_sanitize_calls() {
+    SANITIZE_CALLS.with(|count| count.set(0));
+}
+
 /// Redacts user-profile paths, query strings, emails, bearer tokens, colon
 /// secret headers, and common secret key/value pairs, collapses control
 /// characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
 pub fn sanitize_log_text(raw: &str) -> String {
+    #[cfg(test)]
+    SANITIZE_CALLS.with(|count| count.set(count.get() + 1));
     let collapsed: String = raw
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })

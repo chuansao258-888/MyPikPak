@@ -44,10 +44,17 @@ const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
 struct ScrapeDiagnostics;
 impl Diagnostics for ScrapeDiagnostics {
     fn record(&self, site: Site, status: u16, elapsed: Duration) {
-        super::diag_log(
-            super::DiagLogLevel::Debug,
+        let site = format!("{site:?}");
+        let status = status.to_string();
+        crate::platform::diag::log_event(
+            crate::platform::diag::LogLevel::Debug,
             "library",
-            &format!("site={site:?} status={status} ms={}", elapsed.as_millis()),
+            &crate::platform::diag::DiagEvent {
+                op: "library.scrape",
+                code: "ok",
+                elapsed_ms: Some(elapsed.as_millis() as u64),
+                fields: &[("site", &site), ("status", &status)],
+            },
         );
     }
 }
@@ -204,11 +211,23 @@ impl AppState {
         if let (Some(service), Some(reader)) = (self.library.clone(), self.nfo_reader.clone()) {
             // Called from the LibrarySyncQueue worker thread, which has no tokio
             // reactor: tauri's runtime handle spawns from any thread.
-            tauri::async_runtime::spawn(async move {
-                if service.nfo_import(&session, reader.as_ref()).await.is_err() {
-                    super::diag_log(super::DiagLogLevel::Warn, "library", "nfo_import_failed");
-                }
-            });
+            crate::platform::tasks::spawn_tauri(
+                crate::platform::tasks::library_import_nfos_site(),
+                async move {
+                    if service.nfo_import(&session, reader.as_ref()).await.is_err() {
+                        crate::platform::diag::log_event(
+                            crate::platform::diag::LogLevel::Warn,
+                            "library",
+                            &crate::platform::diag::DiagEvent {
+                                op: "library.nfo_import",
+                                code: "failed",
+                                elapsed_ms: None,
+                                fields: &[],
+                            },
+                        );
+                    }
+                },
+            );
         }
     }
 
