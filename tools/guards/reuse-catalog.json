@@ -19124,15 +19124,15 @@
       "kind": "rust-fn",
       "name": "drain_provider_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 107,
+      "line": 108,
       "signature": "pub(crate) fn drain_provider_diag()",
-      "doc": "F3 / T02: always-on drain of the provider row-skip ring at warn level,"
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "start_diag_pump",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 127,
+      "line": 128,
       "signature": "pub(crate) fn start_diag_pump()",
       "doc": "DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider"
     },
@@ -19140,7 +19140,7 @@
       "kind": "rust-fn",
       "name": "diag_set_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 144,
+      "line": 145,
       "signature": "pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -19148,7 +19148,7 @@
       "kind": "rust-fn",
       "name": "diag_logs_dir_label",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 148,
+      "line": 149,
       "signature": "pub(crate) fn diag_logs_dir_label() -> String",
       "doc": ""
     },
@@ -19156,7 +19156,7 @@
       "kind": "rust-fn",
       "name": "diag_open_logs_dir",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 154,
+      "line": 155,
       "signature": "pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -19164,7 +19164,7 @@
       "kind": "rust-fn",
       "name": "diag_export_bundle",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 158,
+      "line": 159,
       "signature": "pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -19172,7 +19172,7 @@
       "kind": "rust-fn",
       "name": "qr_svg",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 164,
+      "line": 165,
       "signature": "pub(crate) fn qr_svg(value: &str) -> Result<String, ()>",
       "doc": "Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so"
     },

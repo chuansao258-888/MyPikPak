@@ -104,6 +104,7 @@ pub(crate) fn drain_api_diag() {
 
 /// F3 / T02: always-on drain of the provider row-skip ring at warn level,
 /// keeping the legacy `mypikpak-diag ` prefix on each line (not debug-gated).
+// reuse-ignore: platform/diag/timeline.rs emit is debug-build-only playback timeline parsing at Debug level; this is the always-on warn-level provider ring drain (T02)
 pub(crate) fn drain_provider_diag() {
     for line in mypikpak_provider_pikpak::diag::drain() {
         let line = format!("mypikpak-diag {line}");
