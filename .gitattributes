@@ -1,2 +1,4 @@
 # SQLite migration checksums cover the exact SQL bytes; keep LF in every checkout.
 /crates/storage-sqlite/migrations/*.sql text eol=lf
+tools/guards/** text eol=lf
+tools/install-hooks.ps1 text eol=lf
