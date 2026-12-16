@@ -23948,7 +23948,7 @@
       "kind": "ts-component",
       "name": "BatchConfirmDialog",
       "path": "ui/src/components/BatchConfirmDialog.tsx",
-      "line": 35,
+      "line": 33,
       "signature": "export function BatchConfirmDialog({ open, title, cancelLabel, confirmLabel, removeLabel, countText, sizeUnknownText, items, danger = false, originElement, onClose, onConfirm, }: BatchConfirmDialogProps)",
       "doc": "Batch confirm (Figma 1136:111614): per-item × removal with live recompute of count and"
     },
@@ -24020,8 +24020,8 @@
       "kind": "ts-component",
       "name": "Dialog",
       "path": "ui/src/components/Dialog.tsx",
-      "line": 78,
-      "signature": "export function Dialog({ open, closeDisabled = false, labelledBy, className = \"\", pending = false, dirty = false, title, description, footer, headerClassName = \"\", footerClassName = \"\", dismissOnMask = true, originElement, onClose, children, }: DialogProps)",
+      "line": 85,
+      "signature": "export function Dialog({ open, closeDisabled = false, labelledBy, className = \"\", pending = false, dirty = false, title, description, body, bodyClassName = \"\", surfaceClassName, panelData, footer, headerClassName = \"\", footerClassName = \"\", dismissOnMask = true, originElement, onClose, children, }:…",
       "doc": "Shared modal shell (M-02): 220 ms mask fade, panel scale 0.94→1 + translateY 10→0"
     },
     {
