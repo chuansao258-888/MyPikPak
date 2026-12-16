@@ -25,7 +25,6 @@ export interface SortMenuProps<T extends string = string> {
  *  role=menuitemradio options; focus returns to the trigger when the menu closes. */
 export function SortMenu<T extends string = string>({ label, value, options, compact, onChange, menuExtra }: SortMenuProps<T>) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const anchorBox = anchor?.getBoundingClientRect();
   const title = options.find((option) => option.value === value)?.label;
   const close = (restoreFocus: boolean) => {
     if (restoreFocus) anchor?.focus({ preventScroll: true });
@@ -42,16 +41,14 @@ export function SortMenu<T extends string = string>({ label, value, options, com
       : <MenuTrigger label={label} expanded={Boolean(anchor)} className="mp-sort-trigger mp-press" onClick={toggle}>
         {title}
       </MenuTrigger>}
-    {anchor && anchorBox ? (
+    {anchor ? (
       <DriveMenu className="mp-sort-popover"
         anchor={anchor}
         label={label}
-        position={{
-          left: compact
-            ? Math.max(8, anchorBox.right - 248)
-            : Math.max(8, Math.min(anchorBox.left, ((typeof window !== "undefined" ? window.innerWidth : 0) || anchorBox.left + 248) - 256)),
-          top: anchorBox.bottom + 7,
-        }} transformOrigin={compact ? "top right" : "top left"} onClose={close}>
+        placement={compact ? "bottom-end" : "bottom-start"}
+        offset={7}
+        margin={8}
+        onClose={close}>
         <div className="mp-sort-heading">{label}</div>
         {options.map((option) => (
           <button key={option.value} type="button" role="menuitemradio" aria-checked={value === option.value}

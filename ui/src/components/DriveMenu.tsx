@@ -2,12 +2,22 @@ import { Children, isValidElement, useEffect, useRef, type ReactElement, type Re
 import { createPortal } from "react-dom";
 import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
+import { useFloatingPlacement, type FloatingPlacement, type FloatingPoint } from "./floating";
 
 interface DriveMenuProps {
   className: string;
   label: string;
-  anchor: HTMLElement;
-  position: { left: number; top: number };
+  anchor?: HTMLElement;
+  /** Legacy caller-computed coordinates; kept until Phase 2 migrates call sites. */
+  position?: { left: number; top: number };
+  placement?: FloatingPlacement;
+  point?: FloatingPoint | null;
+  offset?: number;
+  margin?: number;
+  matchWidth?: boolean;
+  strategy?: "fixed" | "absolute";
+  container?: HTMLElement | null;
+  minSpace?: number;
   transformOrigin?: string;
   /** Changes whenever the owner opens a new menu, so a reopen during the exit
    * animation cancels that exit instead of being torn down by it. */
@@ -32,10 +42,43 @@ function visibleMenuChildren(children: ReactNode) {
   });
 }
 
-export function DriveMenu({ className, label, anchor, position, transformOrigin = "top left", reopenToken, dismissOnAnchorClick = false, onClose, children }: DriveMenuProps) {
+export function DriveMenu({
+  className,
+  label,
+  anchor,
+  position,
+  placement = "bottom-start",
+  point = null,
+  offset,
+  margin,
+  matchWidth,
+  strategy,
+  container,
+  minSpace,
+  transformOrigin,
+  reopenToken,
+  dismissOnAnchorClick = false,
+  onClose,
+  children,
+}: DriveMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
   const exitMotion = useRef<Animation | null>(null);
+  const floating = useFloatingPlacement({
+    anchor: position ? null : anchor ?? null,
+    point: position ? null : point,
+    floatingRef: menu,
+    placement,
+    offset,
+    margin,
+    matchWidth,
+    strategy,
+    container,
+    minSpace,
+  });
+  const style = position
+    ? { ...position, transformOrigin: transformOrigin ?? "top left" }
+    : { ...floating.style, ...(transformOrigin ? { transformOrigin } : {}) };
   const close = useRef(onClose);
   close.current = onClose;
   // Updated during render (like the close ref) so a pending exit can tell synchronously
@@ -86,14 +129,14 @@ export function DriveMenu({ className, label, anchor, position, transformOrigin 
 
   useDismissOnOutsideClick({
     open: true,
-    refs: dismissOnAnchorClick ? [menu] : [menu, { current: anchor }],
+    refs: dismissOnAnchorClick ? [menu] : [menu, { current: anchor ?? null }],
     onDismiss: () => dismiss.current(),
     closeOnEscape: false,
   });
 
   return createPortal(<>
     <div ref={menu} role="menu" aria-label={label} className={`mp-drive-menu mp-glass mp-glass-menu ${className}`}
-      style={{ ...position, transformOrigin }}
+      style={style}
       onKeyDown={(event) => {
         if (event.key === "Escape" || event.key === "Tab") {
           if (event.key === "Escape") event.preventDefault();

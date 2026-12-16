@@ -380,7 +380,7 @@ function cmdDupCheck(args) {
   if (!staged) addUntracked(added);
 
   const cache = fileCache();
-  const symbols = [];
+  let symbols = [];
   for (const rel of [...added.keys()].sort()) {
     if (!isRelevantPath(rel)) continue;
     let content;
@@ -406,6 +406,10 @@ function cmdDupCheck(args) {
     return a.line - b.line;
   });
 
+  // G11-MOD: a symbol the HEAD version of the SAME file already defines is an
+  // edit, not a new symbol. Compare with HEAD source, never the working tree
+  // (which already contains the change's own new symbols).
+  symbols = symbols.filter((symbol) => !headDefines(symbol.path, symbol.name));
   const dupIndex = new BM25(entries.map((entry) => dupTokens(entry, cache)));
   const failures = [];
   const ignored = [];
@@ -465,4 +469,20 @@ function main() {
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
 if (invokedPath && path.resolve(fileURLToPath(import.meta.url)) === invokedPath) {
   main();
+}
+
+function headDefines(relPath, name) {
+  // function property, not a module-level const: main() runs before the end of the module
+  const headSourceCache = (headDefines.cache ??= new Map());
+  if (!headSourceCache.has(relPath)) {
+    const res = spawnSync('git', ['show', `HEAD:${relPath}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    headSourceCache.set(relPath, res.status === 0 ? res.stdout : null);
+  }
+  const source = headSourceCache.get(relPath);
+  if (!source) return false;
+  const escaped = name.replace(/[$]/g, '\\$');
+  const definition = new RegExp(
+    `(^|\\n)\\s*(?:export\\s+)?(?:default\\s+)?(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe)\\s+)*(?:function|fn|const|let|struct|enum|trait|type|interface|class)\\s+${escaped}\\b`,
+  );
+  return definition.test(source);
 }
