@@ -1393,7 +1393,12 @@ function findG14(root, entries) {
     const file = entry.oldPath || entry.path;
     let contractChange = false;
     if (entry.status !== 'M') {
-      contractChange = true;
+      // Added / deleted / renamed: scan the whole new and old text with the same surface rules.
+      const newText = entry.status === 'D' ? null : indexContent(root, entry.path);
+      const oldText = entry.status === 'A' ? null : headContent(root, entry.oldPath || entry.path);
+      contractChange =
+        (newText !== null && linesHaveContractSurface(newText.split(/\r?\n/), newText, entry.path)) ||
+        (oldText !== null && linesHaveContractSurface(oldText.split(/\r?\n/), oldText, entry.oldPath || entry.path));
     } else {
       const { added, removed } = stagedDiffLines(root, entry.path);
       contractChange =

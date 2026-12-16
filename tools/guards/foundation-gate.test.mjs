@@ -530,7 +530,7 @@ test('g13_assertion_drop_needs_waiver', () => {
 test('g14_ipc_change_without_bindings_fails', () => {
   const dir = initHookRepo();
   try {
-    writeFixtureFile(dir, 'crates/desktop/src/commands/demo.rs', 'pub fn demo() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/src/commands/demo.rs', '#[tauri::command]\npub fn demo() {}\n');
     assert.equal(runGit(dir, 'add', 'crates/desktop/src/commands/demo.rs').status, 0);
     const refused = gitCommit(dir, 'feat: command edit');
     assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
@@ -601,6 +601,31 @@ test('g14_internal_pub_helper_is_not_contract_surface', () => {
     const res = gitCommit(dir, 'refactor: internal helper');
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.doesNotMatch(res.stdout + res.stderr, /GATE FAIL G14/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('g14_added_files_scan_their_content', () => {
+  const dir = initHookRepo({ 'README.md': 'x\n' });
+  try {
+    writeFixtureFile(
+      dir,
+      'crates/desktop/src/ipc/command.rs',
+      '/// every #[tauri::command] goes through here\n#[track_caller]\npub fn require_scope(value: u32) -> u32 {\n    value\n}\n'
+    );
+    assert.equal(runGit(dir, 'add', 'crates/desktop/src/ipc/command.rs').status, 0);
+    const helper = gitCommit(dir, 'refactor: add command shell helper file');
+    assert.equal(helper.status, 0, helper.stdout + helper.stderr);
+    assert.doesNotMatch(helper.stdout + helper.stderr, /GATE FAIL G14/);
+
+    writeFixtureFile(dir, 'crates/desktop/src/commands/new_cmd.rs', DEMO_COMMAND_RS);
+    assert.equal(runGit(dir, 'add', 'crates/desktop/src/commands/new_cmd.rs').status, 0);
+    const before = commitCount(dir);
+    const command = gitCommit(dir, 'feat: add command file');
+    assert.notEqual(command.status, 0, command.stdout + command.stderr);
+    assert.match(command.stdout + command.stderr, /G14/);
+    assert.equal(commitCount(dir), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
