@@ -1,0 +1,1757 @@
+{
+  "ui": {
+    "UI-R17": {
+      "ui/src/features/archive/hooks/useExtractJob.ts": [
+        "showToast(labels.watchingStoppedNotice, \"pause\");"
+      ],
+      "ui/src/features/cloud-downloads/CloudTasksPage.tsx": [
+        "showToast(labels.reconcileConfirmedToast);",
+        "showToast(labels.reconcileFailedToast, \"alert\");",
+        "showToast(labels.removedToast);",
+        "showToast(labels.watchResumed);"
+      ],
+      "ui/src/features/files/hooks/useBatchOperations.ts": [
+        "showToast(kind === \"move\" ? zhCN.files.movedToast(succeededCount) : zhCN.files.copiedToast(succeededCount),",
+        "showToast(resolveMessage(parsed.messageKey), \"alert\");"
+      ],
+      "ui/src/features/trash/hooks/useTrashMutations.ts": [
+        "showToast(",
+        "showToast(resolveMessage(\"trash.confirmation_invalidated\"), \"alert\");",
+        "showToast(resolveMessage(parsed.messageKey), \"alert\");",
+        "showToast(resolveMessage(parsed.messageKey), \"alert\");",
+        "showToast(resolveMessage(parsed.messageKey), \"alert\");",
+        "showToast(resolveMessage(parsed.messageKey), \"alert\");",
+        "showToast(resolveMessage(parsed.messageKey), \"alert\");",
+        "showToast(zhCN.trash.emptyTitle);",
+        "showToast(zhCN.trash.restoredToast(succeeded.length));"
+      ]
+    },
+    "UI-R18": {
+      "ui/src/features/search/components/SearchOverlay.tsx": [
+        "const rect = anchor.getBoundingClientRect();",
+        "top: (anchor.closest(\".mp-toolbar\") ?? anchor).getBoundingClientRect().bottom + 8,"
+      ]
+    },
+    "UI-R19": {
+      "ui/src/components/import/collection-import.css": [
+        ".mp-collection-import-header h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-import-name small { display: block; overflow: hidden; color: var(--color-ink-subtle); font-size: 12px; line-height: 16px; text-overflow: ellipsis; }",
+        ".mp-import-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-import-size, .mp-import-member { min-width: 0; overflow: hidden; color: var(--color-ink-secondary); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }"
+      ],
+      "ui/src/components/styles/components/content.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/components/details-dialog.css": [
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/components/dialog.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/components/file-grid.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/components/file-list.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/components/sidebar.css": [
+        ".mp-sidebar-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }"
+      ],
+      "ui/src/components/styles/components/toolbar.css": [
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/components/wallpaper-tile.css": [
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/account.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/batch-rename.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/clipboard.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/collections-works.css": [
+        ".mp-cinema-title h1, .mp-cinema-title h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-work-heading.mp-work-heading h1 { font-size: 22px; line-height: 1.3; margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }",
+        ".mp-work-poster-code { overflow: hidden; min-height: 1.2em; line-height: 1.2; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-work-poster-title { display: -webkit-box; width: 100%; height: 2.7em; margin-top: 9px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: 14px; font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }",
+        ".mp-work-reel-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }",
+        ".mp-work-route-bar nav button { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+      ],
+      "ui/src/components/styles/features/files.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/history.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/player.css": [
+        ".mp-player-server-subtitle-name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }"
+      ],
+      "ui/src/components/styles/features/settings.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/transfers.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/styles/features/viewer.css": [
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/components/works/truncate.css": [
+        "-webkit-line-clamp: 2;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/features/archive/archive.css": [
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/features/cloud-downloads/cloud.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/features/collections/collections.css": [
+        ".mp-collection-breadcrumb [aria-current=\"page\"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-collection-overview-count, .mp-child-collection-summary { overflow: hidden; color: var(--color-ink-subtle); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-collection-overview-name, .mp-collection-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }",
+        ".mp-collection-recent-submenu button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-collection-tree-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+      ],
+      "ui/src/features/duplicates/duplicates.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/features/floating-bubble/floating-bubble.css": [
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/features/library/library-entities.css": [
+        ".mp-lib-actor-name { max-width: 100%; min-height: 1.3em; overflow: hidden; color: var(--color-ink-primary); font-size: var(--font-size-title); font-weight: 500; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-lib-batch-tags li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-lib-entity-card-name { max-width: 100%; min-height: 1.3em; overflow: hidden; font-size: var(--font-size-title); color: var(--color-ink-strong); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-lib-subtitle-files > span { overflow: hidden; max-width: 22ch; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-lib-tag-row-name { min-width: 0; overflow: hidden; color: var(--color-ink-primary); text-overflow: ellipsis; white-space: nowrap; }"
+      ],
+      "ui/src/features/library/library.css": [
+        ".mp-lib-header-slot--progress .mp-scrape-progress-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-lib-trail-current { min-width: 0; max-width: 320px; overflow: hidden; color: var(--color-ink-strong); font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-lib-trail-plain { min-width: 0; max-width: 320px; overflow: hidden; color: var(--color-ink-location); line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-scrape-progress-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-primary); font-size: 13px; }",
+        ".mp-scrape-row .mp-checkbox-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+        "overflow: hidden; color: inherit; background: transparent; font: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;"
+      ],
+      "ui/src/features/search/search.css": [
+        ".mp-search-history-keyword span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+      ],
+      "ui/src/features/shares/shares.css": [
+        ".mp-share-field-value { min-width: 0; font-size: 13px; color: var(--color-ink-primary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
+        ".mp-share-hero-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--color-ink-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
+        ".mp-share-link { text-overflow: ellipsis; }",
+        "white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+      ]
+    },
+    "UI-R20": {
+      "ui/src/components/styles/components/details-dialog.css": [
+        "animation: mp-detail-skeleton-pulse 1.35s linear infinite;"
+      ],
+      "ui/src/components/styles/components/file-grid.css": [
+        "animation: mp-file-card-restore-tint var(--mp-restore-tint-duration, 0ms) var(--motion-ease-standard) both;"
+      ],
+      "ui/src/components/styles/components/file-list.css": [
+        "animation: mp-file-restore-tint var(--mp-restore-tint-duration, 0ms) var(--motion-ease-standard) both;"
+      ],
+      "ui/src/components/styles/components/progress.css": [
+        ".mp-spinner { display: inline-block; width: 24px; height: 24px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: mp-spinner-cycle 1.2s linear infinite; }",
+        "animation: mp-transfer-sweep 1.2s linear infinite;"
+      ],
+      "ui/src/components/styles/components/selection-bar.css": [
+        ".mp-selection-bar[data-open=\"true\"] > button { opacity: 1; transition-delay: 40ms; }"
+      ],
+      "ui/src/components/styles/features/player.css": [
+        ".mp-player-loading-cover { transition-duration: 0ms; }",
+        ".mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }",
+        ".mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid rgb(255 255 255 / 28%); border-top-color: var(--color-primary-fg); border-radius: 50%; animation: mp-player-loading-spin 900ms linear infinite; }",
+        ":root[data-reduced-motion=\"true\"] .mp-player-loading-cover { transition-duration: 0ms; }",
+        ":root[data-reduced-motion=\"true\"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }"
+      ],
+      "ui/src/components/styles/features/settings.css": [
+        "animation: mp-settings-skeleton-pulse 1.35s linear infinite;"
+      ],
+      "ui/src/components/styles/features/viewer.css": [
+        "animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;",
+        "transition: opacity 120ms var(--motion-ease-standard);"
+      ],
+      "ui/src/features/collections/collections.css": [
+        "@keyframes mp-collection-count-pulse { 0%, 100% { background-color: transparent; } 35% { background-color: var(--color-accent-tint-row); } }",
+        "@keyframes mp-collection-tree-expand { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0); } }"
+      ],
+      "ui/src/features/floating-bubble/floating-bubble.css": [
+        "@keyframes mp-bubble-panel-in {"
+      ],
+      "ui/src/features/library/library.css": [
+        "@keyframes mp-incomplete-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }",
+        "@keyframes mp-lib-notice-in { from { opacity: 0; } to { opacity: 1; } }",
+        "@keyframes mp-lib-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }"
+      ],
+      "ui/src/features/login/motion/login-motion.css": [
+        "@keyframes login-fade-in { from { opacity: 0; } to { opacity: 1; } }",
+        "@keyframes login-notice-in { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 200px; } }",
+        "@keyframes login-qr-fade { from { opacity: 0; } to { opacity: 1; } }"
+      ]
+    },
+    "UI-R21": {
+      "ui/src/components/styles/components/chips.css": [
+        ".mp-filter-chip { position: relative; z-index: 1; transition: color var(--motion-duration-fast) var(--motion-ease-standard); }"
+      ],
+      "ui/src/components/styles/components/content.css": [
+        "z-index: 20;",
+        "z-index: 3;"
+      ],
+      "ui/src/components/styles/components/file-grid.css": [
+        "z-index: -1;",
+        "z-index: 2;",
+        "z-index: 2;"
+      ],
+      "ui/src/components/styles/components/file-list.css": [
+        "z-index: -1;",
+        "z-index: 2;"
+      ],
+      "ui/src/components/styles/components/select.css": [
+        "z-index: 60;"
+      ],
+      "ui/src/components/styles/components/selection-circle.css": [
+        "z-index: 2;",
+        "z-index: 3;"
+      ],
+      "ui/src/components/styles/components/shell.css": [
+        "z-index: 0;",
+        "z-index: 1;",
+        "z-index: 1;"
+      ],
+      "ui/src/components/styles/components/toolbar.css": [
+        "z-index: 4;"
+      ],
+      "ui/src/components/styles/features/batch-rename.css": [
+        "z-index: 1;",
+        "z-index: 60;"
+      ],
+      "ui/src/components/styles/features/clipboard.css": [
+        "z-index: 1;",
+        "z-index: 1;",
+        "z-index: 2;",
+        "z-index: 3;"
+      ],
+      "ui/src/components/styles/features/collections-works.css": [
+        ".mp-cinema-fan > span:nth-child(2) { left: 34px; z-index: 2; }",
+        ".mp-cinema-header { position: relative; z-index: 1; }",
+        ".mp-cover-backdrop { z-index: 0; object-fit: cover; transform: scale(1.25); filter: blur(18px) saturate(1.25); }",
+        ".mp-cover-foreground { z-index: 1; object-fit: contain; }",
+        ".mp-cover-placeholder { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; color: inherit; }",
+        ".mp-work-cover .mp-work-cover-sharp { opacity: 0; transition: opacity var(--motion-duration-cover-crossfade) var(--motion-ease-standard); pointer-events: none; z-index: 1; }",
+        ".mp-work-poster-card:focus-visible::before { content: \"\"; position: absolute; z-index: 4; inset: -3px; border: 2px solid var(--color-accent); border-radius: 9px; box-shadow: 0 0 0 3px var(--color-accent-tint); pointer-events: none; }",
+        ".mp-work-poster-card[aria-selected=\"true\"] .mp-work-poster-frame::after { content: \"\"; position: absolute; z-index: 3; inset: 0; border: 2px solid var(--color-accent); border-radius: 6px; pointer-events: none; }",
+        ".mp-work-selected-badge { position: absolute; z-index: 3; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); box-shadow: var(--surface-panel-shadow); pointer-events: none; }",
+        "z-index: -1;"
+      ],
+      "ui/src/components/styles/features/files.css": [
+        "z-index: 25;"
+      ],
+      "ui/src/components/styles/features/history.css": [
+        "z-index: 1;",
+        "z-index: 2;"
+      ],
+      "ui/src/components/styles/features/library-overlays.css": [
+        "z-index: -1;"
+      ],
+      "ui/src/components/styles/features/player.css": [
+        ".mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }",
+        ".mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--color-primary-fg); font-size: 14px; }",
+        "z-index: 12;",
+        "z-index: 12;",
+        "z-index: 14;",
+        "z-index: 20;",
+        "z-index: 30;"
+      ],
+      "ui/src/components/styles/features/transfers.css": [
+        ".mp-task-actions { position: relative; z-index: 1; justify-content: flex-end; }"
+      ],
+      "ui/src/components/styles/features/upload-drop.css": [
+        "z-index: 6;"
+      ],
+      "ui/src/components/styles/features/viewer-filmstrip.css": [
+        "z-index: 12;"
+      ],
+      "ui/src/components/styles/features/viewer.css": [
+        "z-index: 10;",
+        "z-index: 11;",
+        "z-index: 11;",
+        "z-index: 12;",
+        "z-index: 12;",
+        "z-index: 12;",
+        "z-index: 12;",
+        "z-index: 30;",
+        "z-index: 40;"
+      ],
+      "ui/src/features/collections/collections.css": [
+        ".mp-collection-resize-hit { position: absolute; z-index: 2; top: 0; bottom: 0; width: 8px; margin-left: -4px; cursor: col-resize; touch-action: none; }"
+      ],
+      "ui/src/features/floating-bubble/floating-bubble.css": [
+        "z-index: 25;",
+        "z-index: 2;"
+      ],
+      "ui/src/features/library/library-entities.css": [
+        ".mp-lib-fan-slot--2 { left: 14%; top: 6%; z-index: 2; }",
+        ".mp-lib-tag-suggest { position: absolute; left: 0; top: 32px; z-index: 20; min-width: 200px; max-height: 230px; overflow: auto; padding: 4px; border-radius: var(--radius-panel); background: var(--surface-menu-bg); box-shadow: var(--surface-elevated-shadow); backdrop-filter: var(--surface-backdrop-filter); list-style: none; margin: 0; }"
+      ],
+      "ui/src/features/library/library.css": [
+        ".mp-library-sticky { position: sticky; top: -16px; z-index: 5; margin: 0 -26px; padding: 16px 26px 8px; border-radius: 18px 18px 0 0; background: var(--surface-card-bg); backdrop-filter: var(--surface-backdrop-filter); -webkit-backdrop-filter: var(--surface-backdrop-filter); }",
+        "z-index: 8;"
+      ],
+      "ui/src/features/login/LoginPage.css": [
+        "z-index: 2;",
+        "z-index: 2;"
+      ],
+      "ui/src/features/search/search.css": [
+        "z-index: 40;"
+      ],
+      "ui/src/features/shares/shares.css": [
+        "position: absolute; z-index: 1; top: min(50px, calc(50vh - 400px)); right: -40px;"
+      ]
+    },
+    "UI-R22/R23": {
+      "ui/src/components/import/collection-import.css": [
+        ".mp-import-check { display: grid; place-items: center; width: 18px; height: 18px; justify-self: center; padding: 0; border: 1.5px solid var(--surface-row-separator); border-radius: 5px; background: var(--surface-card-bg); color: transparent; cursor: pointer; }",
+        ".mp-import-columns { flex: 0 0 auto; padding: 0 18px 6px; color: var(--color-ink-subtle); font-size: 12px; }",
+        ".mp-import-crumbs { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 36px; padding: 0 24px; color: var(--color-ink-secondary); font-size: 13px; }",
+        ".mp-import-name small { display: block; overflow: hidden; color: var(--color-ink-subtle); font-size: 12px; line-height: 16px; text-overflow: ellipsis; }",
+        ".mp-import-size, .mp-import-member { min-width: 0; overflow: hidden; color: var(--color-ink-secondary); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-import-stack > span { display: grid; place-items: center; width: 27px; height: 34px; margin-left: -5px; border: 2px solid var(--surface-elevated-bg); border-radius: 5px; background: var(--color-accent-tint); color: var(--color-accent-link); box-shadow: var(--surface-panel-shadow); }",
+        ".mp-import-status, .mp-import-notice, .mp-import-error { margin: 12px; color: var(--color-ink-secondary); font-size: 13px; text-align: center; }",
+        ".mp-import-tray { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--color-ink-secondary); font-size: 13px; }",
+        "font-size: 13px;"
+      ],
+      "ui/src/components/styles/components/chips.css": [
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);",
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;"
+      ],
+      "ui/src/components/styles/components/content.css": [
+        "border-radius: 10px;",
+        "border-radius: 14px;",
+        "border-radius: 16px;",
+        "border-radius: 20px;",
+        "border-radius: 3px 7px 7px 3px / 5px 5px 5px 5px;",
+        "border-radius: 6px;",
+        "border-radius: 7px;",
+        "border-radius: 999px;",
+        "border-radius: 9px;",
+        "box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 17px;"
+      ],
+      "ui/src/components/styles/components/details-dialog.css": [
+        "border-radius: 16px;",
+        "border-radius: 6px;",
+        "border-radius: 8px;",
+        "border-radius: 8px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 16px;"
+      ],
+      "ui/src/components/styles/components/dialog.css": [
+        "border-radius: 4px;",
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 17px;",
+        "font-size: 20px;"
+      ],
+      "ui/src/components/styles/components/file-grid.css": [
+        "border-radius: 12px;",
+        "box-shadow: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);",
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);",
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 6px 18px rgba(15, 23, 42, 0.08);",
+        "box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);",
+        "font-size: 12px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/components/file-list.css": [
+        "box-shadow: none;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/components/menu.css": [
+        "border-radius: 2px;",
+        "font-size: 13px;"
+      ],
+      "ui/src/components/styles/components/progress.css": [
+        "border-radius: 2px;"
+      ],
+      "ui/src/components/styles/components/radio.css": [
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "font-size: 12px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/components/segmented.css": [
+        "border-radius: 9px;",
+        "border-radius: 9px;",
+        "box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);"
+      ],
+      "ui/src/components/styles/components/select.css": [
+        ".mp-checkbox-hint { color: var(--color-ink-muted); font-size: 12px; }",
+        ".mp-checkbox-text { display: grid; gap: 4px; font-size: 14px; }",
+        "border-radius: 12px;",
+        "border-radius: 12px;",
+        "border-radius: 14px;",
+        "border-radius: 5px;",
+        "border-radius: 9px;",
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);",
+        "font-size: 14px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/components/selection-bar.css": [
+        "border-radius: 20px;",
+        "border-radius: 28px;",
+        "box-shadow: none;"
+      ],
+      "ui/src/components/styles/components/selection-circle.css": [
+        ".mp-select-circle-dash { width: 10px; height: 2px; border-radius: 1px; background: currentColor; }"
+      ],
+      "ui/src/components/styles/components/shell.css": [
+        "border-radius: 5px;",
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);",
+        "box-shadow: 0 1px 2px rgba(15, 23, 43, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);",
+        "box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 15px;"
+      ],
+      "ui/src/components/styles/components/sidebar.css": [
+        ".mp-avatar--28 { width: 28px; height: 28px; font-size: 12px; }",
+        ".mp-avatar--44 { width: 44px; height: 44px; font-size: 17px; }",
+        ".mp-nav-list .mp-nav-item[aria-current=\"page\"] { background: transparent; box-shadow: none; }",
+        ".mp-sidebar-account .mp-sidebar-quota-value { display: block; margin-top: 10px; color: var(--color-ink-secondary); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }",
+        ".mp-sidebar-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }",
+        ".mp-sidebar-account-restoring { display: block; margin-top: 6px; color: var(--color-ink-muted); font-size: 11px; line-height: 16px; }",
+        "box-shadow: inset 0 0 0 1px rgb(255 255 255 / 70%);",
+        "box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1);",
+        "box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.1);",
+        "font-size: 11px;",
+        "font-size: 15px;",
+        "font-size: 21px;"
+      ],
+      "ui/src/components/styles/components/slider.css": [
+        "border-radius: 6px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);",
+        "box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);",
+        "box-shadow: none;"
+      ],
+      "ui/src/components/styles/components/toast.css": [
+        "border-radius: 14px;",
+        "border-radius: 8px;",
+        "border-radius: 9px;",
+        "font-size: 14px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/components/toggle.css": [
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);",
+        "box-shadow: none;"
+      ],
+      "ui/src/components/styles/components/toolbar.css": [
+        "box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);",
+        "box-shadow: none;",
+        "box-shadow: none;",
+        "font-size: 14px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/components/wallpaper-tile.css": [
+        "border-radius: 10px;",
+        "border-radius: 14px;",
+        "border-radius: 999px;",
+        "font-size: 13px;"
+      ],
+      "ui/src/components/styles/features/account.css": [
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 15px;",
+        "font-size: 18px;"
+      ],
+      "ui/src/components/styles/features/batch-rename.css": [
+        "border-radius: 4px;",
+        "border-radius: 4px;",
+        "border-radius: 6px;",
+        "border-radius: 999px;",
+        "font-size: 11px;",
+        "font-size: 12px;"
+      ],
+      "ui/src/components/styles/features/clipboard.css": [
+        "border-radius: 12px;",
+        "border-radius: 16px;",
+        "border-radius: 18px;",
+        "border-radius: 22px;",
+        "border-radius: 22px;",
+        "border-radius: 2px;",
+        "border-radius: 5px;",
+        "border-radius: 8px;",
+        "border-radius: 8px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);",
+        "font-size: 11px;",
+        "font-size: 11px;",
+        "font-size: 11px;",
+        "font-size: 11px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 15px;"
+      ],
+      "ui/src/components/styles/features/collections-works.css": [
+        ".mp-cinema-fan > span { position: absolute; bottom: 4px; width: 112px; height: 63px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--surface-card-bg); color: var(--hue-video); box-shadow: 0 6px 14px rgba(15, 23, 42, .28); }",
+        ".mp-cinema-fan > span { position: absolute; bottom: 4px; width: 112px; height: 63px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--surface-card-bg); color: var(--hue-video); box-shadow: 0 6px 14px rgba(15, 23, 42, .28); }",
+        ".mp-cinema-meta { flex: none; color: var(--color-ink-secondary); font-size: 13px; }",
+        ".mp-cinema-shelf .mp-collection-overview-count { color: var(--color-ink-secondary); font-size: 13px; }",
+        ".mp-work-actions .mp-work-primary { height: 40px; padding: 0 20px 0 16px; border-radius: 20px; background: var(--color-primary-bg); color: var(--color-primary-fg); font-size: 14px; }",
+        ".mp-work-actions .mp-work-primary { height: 40px; padding: 0 20px 0 16px; border-radius: 20px; background: var(--color-primary-bg); color: var(--color-primary-fg); font-size: 14px; }",
+        ".mp-work-actions .mp-work-secondary { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface-secondary-btn-bg); color: var(--color-ink-primary); font-size: 13px; }",
+        ".mp-work-actions .mp-work-secondary { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surface-secondary-btn-bg); color: var(--color-ink-primary); font-size: 13px; }",
+        ".mp-work-actions.mp-work-actions .mp-work-primary { height: 34px; padding: 0 16px 0 12px; font-size: 13px; }",
+        ".mp-work-also button { padding: 4px 11px; border: 0; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 0 0 1px var(--surface-border-color); color: var(--color-accent-text); font-size: 13px; cursor: pointer; }",
+        ".mp-work-also button { padding: 4px 11px; border: 0; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 0 0 1px var(--surface-border-color); color: var(--color-accent-text); font-size: 13px; cursor: pointer; }",
+        ".mp-work-anchor-missing { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-control); color: var(--color-ink-secondary); background: var(--surface-secondary-btn-bg); font-size: 13px; }",
+        ".mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: var(--cover-ratio, 1.5); max-height: 480px; margin-inline: auto; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--surface-border-color); transition: aspect-ratio var(--motion-duration-normal) var(--motion-ease-standard); }",
+        ".mp-work-frame-label { position: absolute; top: 8px; left: 8px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .35); color: #e6e9ee; font-size: 11px; }",
+        ".mp-work-frame-label { position: absolute; top: 8px; left: 8px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, .35); color: #e6e9ee; font-size: 11px; }",
+        ".mp-work-heading h1 { font-size: 28px; }",
+        ".mp-work-heading h1 { font-size: 38px; margin: 4px 0 8px; }",
+        ".mp-work-heading.mp-work-heading h1 { font-size: 22px; line-height: 1.3; margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }",
+        ".mp-work-others-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; color: var(--color-ink-secondary); background: var(--surface-card-bg); border: 1px solid var(--surface-border-color); border-radius: 10px; font-weight: 600; cursor: pointer; }",
+        ".mp-work-play { position: absolute; right: 10px; bottom: 12px; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); opacity: 0; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 40, 90, .35); }",
+        ".mp-work-poster-card:focus-visible::before { content: \"\"; position: absolute; z-index: 4; inset: -3px; border: 2px solid var(--color-accent); border-radius: 9px; box-shadow: 0 0 0 3px var(--color-accent-tint); pointer-events: none; }",
+        ".mp-work-poster-card[aria-selected=\"true\"] .mp-work-poster-frame::after { content: \"\"; position: absolute; z-index: 3; inset: 0; border: 2px solid var(--color-accent); border-radius: 6px; pointer-events: none; }",
+        ".mp-work-poster-code { overflow: hidden; min-height: 1.2em; line-height: 1.2; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-work-poster-meta { display: flex; align-items: center; height: 20px; margin-top: 2px; overflow: hidden; color: var(--color-ink-secondary); font-size: 12px; }",
+        ".mp-work-poster-title { display: -webkit-box; width: 100%; height: 2.7em; margin-top: 9px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: 14px; font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }",
+        ".mp-work-reel-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }",
+        ".mp-work-reel-play { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 16px; background: var(--surface-secondary-btn-bg); color: var(--color-ink-primary); cursor: pointer; }",
+        ".mp-work-reel-sub { display: flex; gap: 10px; align-items: center; margin-top: 3px; color: var(--color-ink-secondary); font-size: 12px; min-height: 18px; }",
+        ".mp-work-reel-thumb { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 5px; background: var(--tint-video); color: var(--hue-video); }",
+        ".mp-work-reels { overflow: hidden; border-radius: 14px; background: var(--surface-card-bg); box-shadow: 0 0 0 1px var(--surface-border-color); }",
+        ".mp-work-resume { margin: 12px 0 0; font-size: 13px; color: var(--color-ink-secondary); }",
+        ".mp-work-resume.mp-work-resume { margin-top: 8px; font-size: 12px; }",
+        ".mp-work-route-bar nav button { padding: 2px 4px; border-radius: 6px; }",
+        ".mp-work-route-bar nav button, .mp-cinema-back { background: transparent; border: 0; color: inherit; cursor: pointer; font-size: 13px; }",
+        ".mp-work-route-bar { display: flex; align-items: center; min-height: 32px; gap: 8px; color: var(--color-ink-primary); font-size: 13px; }",
+        ".mp-work-section h2 small { color: var(--color-ink-secondary); font-size: 12px; font-weight: 400; }",
+        ".mp-work-section h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--color-ink-primary); }",
+        ".mp-work-stills button { flex: 0 0 156px; height: 104px; aspect-ratio: 3 / 2; display: grid; place-items: center; padding: 0; overflow: hidden; border: 0; border-radius: 6px; background: var(--tint-image); color: var(--hue-image); box-shadow: 0 6px 16px rgba(15, 23, 42, .18); cursor: pointer; }",
+        ".mp-work-stills button { flex: 0 0 156px; height: 104px; aspect-ratio: 3 / 2; display: grid; place-items: center; padding: 0; overflow: hidden; border: 0; border-radius: 6px; background: var(--tint-image); color: var(--hue-image); box-shadow: 0 6px 16px rgba(15, 23, 42, .18); cursor: pointer; }",
+        ".mp-work-subtitle { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--color-accent-tint-row); color: var(--color-accent-text); font-size: 11px; font-weight: 600; }",
+        ".mp-work-subtitle { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--color-accent-tint-row); color: var(--color-accent-text); font-size: 11px; font-weight: 600; }",
+        "border-radius: 16px;",
+        "border-radius: 18px;",
+        "border-radius: 6px;",
+        "border-radius: 9px;"
+      ],
+      "ui/src/components/styles/features/files.css": [
+        "border-radius: 10px;",
+        "border-radius: 16px;",
+        "border-radius: 18px;",
+        "border-radius: 8px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/features/history.css": [
+        "border-radius: 14px;",
+        "border-radius: 16px;",
+        "border-radius: 4px;",
+        "border-radius: 5px;",
+        "border-radius: 8px;",
+        "border-radius: 8px;",
+        "box-shadow: none;",
+        "font-size: 11px;",
+        "font-size: 11px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/features/library-overlays.css": [
+        "border-radius: 2px;"
+      ],
+      "ui/src/components/styles/features/login.css": [
+        "border-radius: 12px;",
+        "border-radius: 24px;",
+        "box-shadow: none;"
+      ],
+      "ui/src/components/styles/features/player.css": [
+        ".mp-player-field-value { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }",
+        ".mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--color-primary-fg); font-size: 14px; }",
+        ".mp-player-section-label, .mp-player-field-label { font-size: 12px; font-weight: 600; color: var(--color-ink-secondary); }",
+        ".mp-player-server-subtitle-ext { font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-player-server-subtitle-note { margin: 0; font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-player-subtitle-notice { margin: 0 0 4px 28px; font-size: 12px; line-height: 1.4; color: var(--color-ink-secondary); }",
+        ".mp-player-tab { flex: 1 1 0; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; }",
+        ".mp-player-tab { flex: 1 1 0; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; }",
+        ".mp-player-tab--active { background: var(--color-primary-fg)fff; color: var(--color-ink-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); }",
+        ".mp-player-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(15, 23, 42, 0.06); }",
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 18px;",
+        "border-radius: 6px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "border-radius: 9px;",
+        "box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);",
+        "box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);",
+        "box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 16px;"
+      ],
+      "ui/src/components/styles/features/settings.css": [
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 6px;",
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 16px;",
+        "font-size: 18px;"
+      ],
+      "ui/src/components/styles/features/shares.css": [
+        "border-radius: 18px;",
+        "border-radius: 24px;",
+        "border-radius: 8px;",
+        "box-shadow: none;"
+      ],
+      "ui/src/components/styles/features/transfers.css": [
+        ".mp-delete-desc { margin: 0; font-size: 14px; }",
+        ".mp-download-caption, .mp-download-change { font-size: 14px; }",
+        ".mp-download-name { font-size: 15px; font-weight: 500; }",
+        ".mp-task-list { overflow: hidden; border-radius: 14px; }",
+        ".mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }",
+        ".mp-task-name, .mp-delete-item-name { font-size: 14px; font-weight: 500; }",
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 14px;",
+        "border-radius: 16px;",
+        "border-radius: 16px;",
+        "border-radius: 20px;",
+        "border-radius: 8px;",
+        "border-radius: 8px;",
+        "border-radius: 8px;",
+        "box-shadow: none;",
+        "box-shadow: none;",
+        "box-shadow: none;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 15px;"
+      ],
+      "ui/src/components/styles/features/trash.css": [
+        "border-radius: 999px;",
+        "border-radius: 999px;",
+        "box-shadow: none;",
+        "font-size: 12px;",
+        "font-size: 13px;"
+      ],
+      "ui/src/components/styles/features/upload-drop.css": [
+        "border-radius: 14px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/components/styles/features/viewer-filmstrip.css": [
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 8px;",
+        "font-size: 12px;"
+      ],
+      "ui/src/components/styles/features/viewer.css": [
+        ".mp-text-reader-encoding { margin-left: auto; color: var(--v-glass-fg-muted); font-size: 12px; }",
+        ".mp-text-reader-truncated { color: var(--color-warning); font-size: 12px; }",
+        ".mp-viewer-overlay-desc { margin: 0; font-size: 13px; line-height: 19px; color: rgba(255, 255, 255, 0.85); }",
+        ".mp-viewer-overlay-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 22px; }",
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 12px;",
+        "border-radius: 12px;",
+        "border-radius: 14px;",
+        "border-radius: 18px;",
+        "border-radius: 18px;",
+        "border-radius: 9px;",
+        "border-radius: 9px;",
+        "box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;"
+      ],
+      "ui/src/features/archive/archive.css": [
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 20px;",
+        "border-radius: 8px;",
+        "border-radius: 8px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 15px;"
+      ],
+      "ui/src/features/cloud-downloads/cloud.css": [
+        "border-radius: 10px;",
+        "border-radius: 10px;",
+        "border-radius: 12px;",
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 20px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 15px;",
+        "font-size: 15px;"
+      ],
+      "ui/src/features/collections/collections.css": [
+        ".mp-child-collection-strip h2 { margin: 0 0 8px; font-size: 13px; color: var(--color-ink-subtle); }",
+        ".mp-collection-card-mosaic img { width: 18px; height: 24px; object-fit: cover; border-radius: 4px; border: 1px solid var(--color-primary-fg); }",
+        ".mp-collection-count, .mp-collection-picker-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-ink-subtle); padding: 0 4px; }",
+        ".mp-collection-count-slot { position: relative; min-width: 18px; padding: 0 4px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-ink-subtle); }",
+        ".mp-collection-edit-error { flex-basis: 100%; color: var(--color-danger); font-size: 12px; }",
+        ".mp-collection-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; padding: 0; border-radius: 6px; }",
+        ".mp-collection-inline-form input, .mp-collection-picker-create input { min-width: 0; flex: 1; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--surface-border-color); background: white; color: var(--color-ink-primary); }",
+        ".mp-collection-local-controls > input, .mp-collection-local-controls select, .mp-collection-move-form select { min-height: 34px; padding: 0 10px; border: 1px solid var(--surface-border-color); border-radius: 10px; background: var(--surface-card-bg); color: var(--color-ink-primary); }",
+        ".mp-collection-membership { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding: 1px 4px; border-radius: 999px; color: var(--color-ink-subtle); background: var(--color-accent-tint-row); font-size: 11px; line-height: 1.3; vertical-align: middle; }",
+        ".mp-collection-membership { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding: 1px 4px; border-radius: 999px; color: var(--color-ink-subtle); background: var(--color-accent-tint-row); font-size: 11px; line-height: 1.3; vertical-align: middle; }",
+        ".mp-collection-menu-trigger { display: none; position: absolute; right: -4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 6px; font-size: 18px; line-height: 1; }",
+        ".mp-collection-menu-trigger { display: none; position: absolute; right: -4px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 6px; font-size: 18px; line-height: 1; }",
+        ".mp-collection-overview-count, .mp-child-collection-summary { overflow: hidden; color: var(--color-ink-subtle); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }",
+        ".mp-collection-picker-row { display: flex; align-items: center; min-height: 36px; gap: 8px; border-radius: 10px; padding: 0 10px; cursor: pointer; }",
+        ".mp-collection-picker-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 36px; border: 1px solid var(--surface-border-color); border-radius: 10px; background: white; color: var(--color-ink-subtle); }",
+        ".mp-collection-tree-name { position: relative; display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 30px; padding: 0; text-align: left; border-radius: 6px; }",
+        ".mp-collections-sidebar { position: fixed; z-index: var(--z-menu); inset: var(--topbar-height, 0) auto 0 var(--sidebar-width); width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; border-radius: 0 var(--radius-shell) var(--radius-shell) 0; box-shadow: 12px 0 24px rgba(0, 0, 0, .18); }",
+        ".mp-collections-sidebar-head .mp-collection-collapse-button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 8px; color: var(--color-ink-subtle); opacity: .55; transition: color var(--motion-duration-fast) var(--motion-ease-standard), opacity var(--motion-duration-fast) var(--motion-ease-standard), background-color var(--motion-duration-fast) var(--motion-ease-standard); }",
+        ".mp-collections-sidebar-head .mp-collection-new { height: 26px; min-height: 26px; padding: 0 8px; border-radius: var(--radius-inner); font-size: 12px; font-weight: 600; color: var(--color-ink-primary); background: var(--surface-secondary-btn-bg); box-shadow: none; }",
+        ".mp-collections-sidebar-head .mp-collection-new { height: 26px; min-height: 26px; padding: 0 8px; border-radius: var(--radius-inner); font-size: 12px; font-weight: 600; color: var(--color-ink-primary); background: var(--surface-secondary-btn-bg); box-shadow: none; }",
+        ".mp-collections-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; color: var(--color-ink-subtle); font-size: 12px; font-weight: 600; }"
+      ],
+      "ui/src/features/duplicates/duplicates.css": [
+        "box-shadow: none;",
+        "font-size: 10px;",
+        "font-size: 11px;"
+      ],
+      "ui/src/features/floating-bubble/floating-bubble.css": [
+        "border-radius: 3px;",
+        "box-shadow: none;",
+        "font-size: 10px;",
+        "font-size: 10px;",
+        "font-size: 11px;"
+      ],
+      "ui/src/features/library/library-entities.css": [
+        ".mp-lib-actor .mp-lib-avatar { width: 84px; height: 84px; font-size: 30px; }",
+        ".mp-lib-avatar { display: inline-grid; flex: none; place-items: center; width: 104px; height: 104px; overflow: hidden; border-radius: 50%; color: var(--color-accent-text); background: var(--color-accent-tint); box-shadow: var(--surface-highlight-shadow); font-size: 38px; }",
+        ".mp-lib-avatar--sm { width: 24px; height: 24px; font-size: 12px; box-shadow: none; }",
+        ".mp-lib-avatar--sm { width: 24px; height: 24px; font-size: 12px; box-shadow: none; }",
+        ".mp-lib-avatar--xl { width: 132px; height: 132px; font-size: 46px; }",
+        ".mp-lib-entity-header h1 { font-size: 26px; }",
+        ".mp-lib-entity-selection-action { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: var(--color-accent-text); background: var(--color-accent-tint); font-size: 13px; cursor: pointer; }",
+        ".mp-lib-fan-fallback { display: grid; place-items: center; width: 100%; height: 100%; color: var(--color-accent-text); background: var(--color-accent-tint); font-size: 28px; }",
+        ".mp-lib-fan-slot { position: absolute; display: grid; place-items: center; width: 72%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: var(--surface-card-bg); box-shadow: var(--surface-panel-shadow); }",
+        ".mp-lib-tag-x { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; color: var(--color-ink-subtle); background: transparent; font-size: 12px; line-height: 1; cursor: pointer; }",
+        ".mp-library-entity-pickers button { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: var(--color-ink-primary); background: var(--surface-toolbar-bg); box-shadow: 0 0 0 1px var(--surface-toolbar-action-border); font-size: 13px; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard), color var(--motion-duration-fast) var(--motion-ease-standard); }",
+        ".mp-library-entity-pickers button.is-on { color: var(--color-accent-text); background: var(--color-accent-tint); box-shadow: none; }",
+        ".mp-library-facet-caret, .mp-library-facet-x { margin-left: 6px; color: var(--color-ink-muted); font-size: 11px; }"
+      ],
+      "ui/src/features/library/library.css": [
+        ".mp-lib-selection-badge { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border-radius: var(--radius-pill); color: var(--color-ink-strong); background: var(--surface-notice-base-bg); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }",
+        ".mp-lib-trail { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; min-width: 0; max-width: 100%; height: 32px; color: var(--color-ink-location); font-size: 13px; }",
+        ".mp-library-code { flex-wrap: wrap; margin-top: 10px; font-size: 13px; }",
+        ".mp-library-shelf > header h2 { margin: 0 0 8px; font-size: 16px; color: var(--color-ink-primary); }",
+        ".mp-library-state-chips .mp-filter-chip.mp-filter-chip { height: 30px; min-height: 30px; width: auto; min-width: 52px; padding: 0 12px; font-size: 13px; white-space: nowrap; }",
+        ".mp-library-sticky { position: sticky; top: -16px; z-index: 5; margin: 0 -26px; padding: 16px 26px 8px; border-radius: 18px 18px 0 0; background: var(--surface-card-bg); backdrop-filter: var(--surface-backdrop-filter); -webkit-backdrop-filter: var(--surface-backdrop-filter); }",
+        ".mp-scrape-badge { flex: none; margin-left: auto; padding: 3px 8px; border-radius: 12px; font-size: 12px; background: var(--surface-secondary-btn-bg); }.mp-scrape-badge[data-status=\"matched\"], .mp-scrape-badge[data-status=\"done\"] { color: var(--color-success); background: var(--color-success-tint); }",
+        ".mp-scrape-badge { flex: none; margin-left: auto; padding: 3px 8px; border-radius: 12px; font-size: 12px; background: var(--surface-secondary-btn-bg); }.mp-scrape-badge[data-status=\"matched\"], .mp-scrape-badge[data-status=\"done\"] { color: var(--color-success); background: var(--color-success-tint); }",
+        ".mp-scrape-incomplete > div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--color-ink-secondary); font-size: 13px; }",
+        ".mp-scrape-incomplete > strong { display: block; color: var(--color-ink-strong); font-size: 14px; font-weight: 600; line-height: 20px; }",
+        ".mp-scrape-incomplete::before { content: \"!\"; position: absolute; left: 14px; top: 13px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-pill); color: var(--color-danger-text); background: var(--color-danger-tint); font-weight: 700; font-size: 12px; line-height: 1; }",
+        ".mp-scrape-panel h2 { margin: 0; font-size: 17px; color: var(--color-ink-strong); }",
+        ".mp-scrape-progress-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-primary); font-size: 13px; }",
+        ".mp-scrape-progress-state { flex: none; font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-scrape-progress-title { color: var(--color-ink-strong); font-size: 13px; }",
+        ".mp-scrape-row small { display: block; margin: 5px 0 0 24px; font-size: 12px; color: var(--color-ink-secondary); }",
+        "border-radius: 18px;",
+        "font-size: 13px;"
+      ],
+      "ui/src/features/login/LoginPage.css": [
+        "border-radius: 10px;",
+        "border-radius: 14px;",
+        "border-radius: 14px;",
+        "border-radius: 20px;",
+        "border-radius: 7px;",
+        "border-radius: 9px;",
+        "box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 12px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 13px;",
+        "font-size: 14px;",
+        "font-size: 14px;",
+        "font-size: 15px;",
+        "font-size: 17px;",
+        "font-size: 22px;"
+      ],
+      "ui/src/features/search/search.css": [
+        ".mp-search-clear-confirm { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-ink-secondary); }",
+        ".mp-search-history-empty { margin: 0; font-size: 13px; color: var(--color-ink-muted); }",
+        ".mp-search-index-building { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-search-section-title { font-size: 13px; font-weight: 500; color: var(--color-ink-muted); }",
+        ".mp-search-share-subtitle { font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-search-share-title { font-size: 14px; font-weight: 500; color: var(--color-accent-link); }",
+        "border-radius: 10px;",
+        "border-radius: 24px;",
+        "border-radius: 3px;",
+        "border-radius: 999px;",
+        "border-radius: 999px; font-size: 12px;",
+        "border-radius: 999px; font-size: 12px;",
+        "border: 0; border-radius: 6px; background: none; cursor: pointer; padding: 0;",
+        "box-shadow: 0 0 0 2px Highlight;",
+        "box-shadow: none;",
+        "font-size: 15px;",
+        "font: inherit; font-size: 13px; color: var(--color-ink-muted);",
+        "font: inherit; font-size: 14px; color: var(--color-ink-primary); text-align: start;"
+      ],
+      "ui/src/features/shares/shares.css": [
+        ".mp-share-calendar p { margin: 6px 0; font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-share-days button { border: 0; background: transparent; color: inherit; border-radius: 8px; cursor: pointer; }",
+        ".mp-share-days { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; gap: 2px; }",
+        ".mp-share-field > :first-child { padding-top: 10px; color: var(--color-ink-secondary); font-size: 14px; }",
+        ".mp-share-field-label { font-size: 13px; color: var(--color-ink-secondary); }",
+        ".mp-share-field-value { min-width: 0; font-size: 13px; color: var(--color-ink-primary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
+        ".mp-share-hero-link { border: 0; background: transparent; padding: 0; font-size: 13px; color: var(--color-accent-link); cursor: pointer; text-decoration: none; }",
+        ".mp-share-hero-meta { font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-share-hero-status { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }",
+        ".mp-share-hero-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--color-ink-primary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
+        ".mp-share-notice { margin: 0; font-size: 13px; color: var(--color-ink-secondary); }",
+        ".mp-share-stat-label { font-size: 12px; color: var(--color-ink-secondary); }",
+        ".mp-share-stat-value { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }",
+        ".mp-share-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-ink-secondary); }",
+        ".mp-share-summary p { margin: 4px 0 0; color: var(--color-ink-secondary); font-size: 13px; }",
+        ".mp-share-summary-thumb { width: 128px; height: 88px; flex: none; display: grid; place-items: center; border-radius: 16px; color: white; }",
+        ".mp-share-table th { font-size: 13px; font-weight: 400; height: 36px; color: var(--color-ink-subtle); }",
+        ".mp-share-table { width: 100%; min-width: 932px; table-layout: fixed; border-collapse: separate; border-spacing: 0; white-space: nowrap; font-size: 14px; }",
+        "border: 0; border-radius: 14px; background-color: var(--surface-menu-bg);",
+        "border: 1px solid rgb(127 127 127 / 25%); border-radius: 10px; min-width: 0;",
+        "font-size: 14px; color: var(--color-ink-subtle);",
+        "width: 40px; height: 24px; border-radius: 999px; border: 0;"
+      ]
+    },
+    "UI-R25": {
+      "ui/src/app/hooks/useCloseGuard.ts": [
+        "void windowClosePort.confirm(generation).then(() => {"
+      ],
+      "ui/src/components/import/CollectionImportHost.tsx": [
+        "return <CollectionImportDialog open={open} collectionName={collection.name} browser={browser} originElement={originElement} pending={pending} error={error} onClose={onClose} onConfirm={() => void confirm()} />;"
+      ],
+      "ui/src/domain/windowClose.ts": [
+        "confirm(generation: number): Promise<void>;"
+      ],
+      "ui/src/features/library/components/LibraryRootsDialog.tsx": [
+        "confirm();"
+      ]
+    },
+    "UI-R26": {
+      "ui/src/components/DatePickerPopover.tsx": [
+        "return new Intl.DateTimeFormat(\"zh-CN\", { dateStyle: \"medium\", timeZone: \"UTC\" }).format(day * DAY_MS);"
+      ],
+      "ui/src/components/motion.ts": [
+        "points.push(value.toFixed(4));"
+      ],
+      "ui/src/components/works/WorkPage.tsx": [
+        "\"--cover-max\": `${(HERO_COVER_MAX_HEIGHT * ratio).toFixed(2)}px`,"
+      ],
+      "ui/src/features/library/components/MetadataSection.tsx": [
+        "{detail.rating !== null && <><dt>{text.facts.rating}</dt><dd><span className=\"mp-lib-meta-plain\">{detail.rating.toFixed(1)}</span></dd></>}"
+      ],
+      "ui/src/features/settings/hooks/useSettings.ts": [
+        "const mb = (result.cacheBytes / (1024 * 1024)).toFixed(1);"
+      ],
+      "ui/src/features/settings/sections/NotificationsSection.tsx": [
+        "? `${(cacheBytes / (1024 * 1024)).toFixed(1)} MB`"
+      ],
+      "ui/src/features/settings/state/helpers.ts": [
+        "return Number((1.0 - ((clamped - 50) / 50) * 0.65).toFixed(4));",
+        "return Number((1.6 - (clamped / 50) * 0.6).toFixed(4));"
+      ],
+      "ui/src/locales/zh-CN/library.ts": [
+        "actors: (count: number) => `${count.toLocaleString()} 位演员`,",
+        "series: (count: number) => `${count.toLocaleString()} 个系列`,",
+        "studios: (count: number) => `${count.toLocaleString()} 个厂商`,",
+        "tags: (count: number) => `${count.toLocaleString()} 个标签`,",
+        "worksCount: (count: number) => `${count.toLocaleString()} 部作品`,"
+      ]
+    },
+    "UI-R27": {
+      "ui/src/app/App.tsx": [
+        "feedback.publishFeedback(\"无法打开所在文件夹，请重试。\", \"alert\");"
+      ],
+      "ui/src/app/WorkspacePages/content.tsx": [
+        "{libraryMounted && libraryPort ? <div className=\"mp-library-keepalive\" style={{ display: activePage === \"library\" ? \"flex\" : \"none\", flex: \"1 1 auto\", minHeight: 0 }} aria-hidden={activePage !== \"library\" || undefined} inert={activePage !== \"library\"}><ContentErrorBoundary key={`${sessionId}:library`}><Suspense fallback={<PageShell title=\"影库\" />}><LibraryPage libraryPort={libraryPort} worksPort={collectionWorksPort} drivePort={drivePort} sessionId={sessionId} accountKey={accountLabel ?? sessionId} onOpenMedia={onOpenMedia} resolveFolder={drivePort.getEntry ? async (id) => { const entry = await drivePort.getEntry!({ entryId: id, expectedSessionId: sessionId, localOnly: true }); return { name: entry.name, path: entry.locationPath.map((part) => part.name).concat(entry.name).join(\" / \") }; } : undefined} onPublishFeedback={onPublishFeedback} importFolders={importFoldersToLibrary} importStatus={libraryImportSnapshot} onImportStateChange={(state) => setLibraryImportState(sessionId, state)}"
+      ],
+      "ui/src/app/WorkspacePages/pageShells.tsx": [
+        "<EmptyState icon=\"clock\" title=\"正在加载…\" description=\"\" />"
+      ],
+      "ui/src/components/BatchResultNotice.tsx": [
+        "groupSkippedLabel = (count) => `跳过 ${count} 项`,"
+      ],
+      "ui/src/components/CollectionRecentSubmenu.tsx": [
+        "<button type=\"button\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded={open} onClick={() => setOpen(true)} onKeyDown={(event) => { if (event.key === \"ArrowRight\") setOpen(true); }}><Icon name=\"collection\" size={16} />{\"加入合集\"}<Icon className=\"mp-collection-recent-chevron\" name=\"chevron-right\" size={14} /></button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={onChoosePicker}><Icon name=\"plus\" size={16} />选择合集…</button>",
+        "{open && <div ref={submenuRef} role=\"menu\" aria-label=\"最近使用的合集\" className=\"mp-drive-menu mp-glass mp-glass-menu mp-context-menu mp-collection-recent-submenu\" style={position ?? undefined} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>"
+      ],
+      "ui/src/components/DatePickerPopover.tsx": [
+        "<Button variant=\"ghost\" aria-label=\"上个月\" disabled={firstInMonth <= firstDay}",
+        "<Button variant=\"ghost\" aria-label=\"下个月\" disabled={nextMonth / DAY_MS > lastDay}",
+        "<div className=\"mp-share-calendar\" role=\"group\" aria-label=\"自定义有效期\">",
+        "<div className=\"mp-share-calendar-presets\" role=\"group\" aria-label=\"预设有效期\"",
+        "<span aria-live=\"polite\">{date.getUTCFullYear()}年{date.getUTCMonth() + 1}月</span>",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}",
+        "{[\"日\", \"一\", \"二\", \"三\", \"四\", \"五\", \"六\"].map((day) => <span key={day}>{day}</span>)}"
+      ],
+      "ui/src/components/Dialog.tsx": [
+        "<button type=\"button\" className=\"mp-detail-close\" aria-label=\"关闭\" disabled={closeDisabled}"
+      ],
+      "ui/src/components/FileCard.tsx": [
+        "aria-label={entry.pinned && entry.starred ? \"已固定，已加星标\" : entry.pinned ? \"已固定\" : starredLabel}",
+        "aria-label={entry.pinned && entry.starred ? \"已固定，已加星标\" : entry.pinned ? \"已固定\" : starredLabel}"
+      ],
+      "ui/src/components/FileRow.tsx": [
+        "{entry.pinned ? <span className=\"mp-pin-mark mp-pin-mark--inline\" role=\"img\" aria-label=\"已固定\"><Icon name=\"pin\" size={14} /></span> : null}"
+      ],
+      "ui/src/components/SelectAllButton.tsx": [
+        "export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label = (allSelected) => (allSelected ? \"取消全选\" : \"全选\") }: SelectAllButtonProps) {",
+        "export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label = (allSelected) => (allSelected ? \"取消全选\" : \"全选\") }: SelectAllButtonProps) {"
+      ],
+      "ui/src/components/SelectionCircle.tsx": [
+        "/** Overrides the default `选择 ${name}` accessible name (e.g. the header's 全选). */",
+        "/** Overrides the default `选择 ${name}` accessible name (e.g. the header's 全选). */",
+        "aria-label={label ?? `选择 ${name}`}"
+      ],
+      "ui/src/components/ShareTable.tsx": [
+        "<table className=\"mp-share-table\" aria-label=\"分享列表\">",
+        "{column.heading || <span className=\"mp-sr-only\">操作</span>}"
+      ],
+      "ui/src/components/SortMenu.tsx": [
+        "/** Extra menu content (DriveSort's 文件夹优先 toggle); receives the close helper. */"
+      ],
+      "ui/src/components/import/CollectionImportDialog.tsx": [
+        "<button type=\"button\" aria-current={index === browser.path.length - 1 ? \"page\" : undefined} onClick={() => index < browser.path.length - 1 && browser.back(index)}>{index === 0 ? \"全部文件\" : crumb.name}</button>",
+        "<button type=\"button\" className=\"mp-dialog-back mp-press\" aria-label=\"返回\" disabled={(browser.path.length <= 1 && !browser.isSearching) || pending} onClick={() => browser.isSearching ? browser.setSearchQuery(\"\") : browser.back()}><Icon name=\"chevron-left\" size={18} /></button>",
+        "<button type=\"button\" className=\"mp-dialog-location\" onClick={() => browser.setSearchQuery(\"\")}>返回文件夹</button>",
+        "<button type=\"button\" className=\"mp-import-check\" aria-label={entry.member ? `${entry.name} ${foldersOnly ? \"已在影库中\" : \"已在合集中\"}` : `${checked ? \"取消选择\" : \"选择\"} ${entry.name}`} aria-pressed={entry.member ? undefined : checked} disabled={entry.member || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name=\"check\" size={13} /></button>",
+        "<button type=\"button\" className=\"mp-import-check\" aria-label={entry.member ? `${entry.name} ${foldersOnly ? \"已在影库中\" : \"已在合集中\"}` : `${checked ? \"取消选择\" : \"选择\"} ${entry.name}`} aria-pressed={entry.member ? undefined : checked} disabled={entry.member || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name=\"check\" size={13} /></button>",
+        "<button type=\"button\" className=\"mp-import-check\" aria-label={entry.member ? `${entry.name} ${foldersOnly ? \"已在影库中\" : \"已在合集中\"}` : `${checked ? \"取消选择\" : \"选择\"} ${entry.name}`} aria-pressed={entry.member ? undefined : checked} disabled={entry.member || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name=\"check\" size={13} /></button>",
+        "<button type=\"button\" className=\"mp-import-check\" aria-label={entry.member ? `${entry.name} ${foldersOnly ? \"已在影库中\" : \"已在合集中\"}` : `${checked ? \"取消选择\" : \"选择\"} ${entry.name}`} aria-pressed={entry.member ? undefined : checked} disabled={entry.member || pending} onClick={(event) => { event.stopPropagation(); select(entry); }}><Icon name=\"check\" size={13} /></button>",
+        "<button type=\"button\" className=\"mp-import-search-clear\" aria-label=\"清空搜索\" onClick={() => { browser.setSearchQuery(\"\"); searchInputRef.current?.focus(); }}>",
+        "<div className=\"mp-import-actions\"><Button variant=\"secondary\" data-dialog-cancel disabled={pending}>取消</Button><Button variant=\"primary\" disabled={selected.length === 0 || pending} onClick={onConfirm}>导入 {selected.length} 项</Button></div>",
+        "<div className=\"mp-import-actions\"><Button variant=\"secondary\" data-dialog-cancel disabled={pending}>取消</Button><Button variant=\"primary\" disabled={selected.length === 0 || pending} onClick={onConfirm}>导入 {selected.length} 项</Button></div>",
+        "<div className=\"mp-import-tray\" aria-live=\"polite\" aria-atomic=\"true\" aria-label={`已选 ${selected.length} 项，来自 ${folderCount} 个文件夹`}>",
+        "<div ref={listRef} className=\"mp-import-list\" role=\"listbox\" aria-label=\"云盘项目\" aria-multiselectable=\"true\" tabIndex={-1} onKeyDown={handleListKeyDown}>",
+        "<h2 id=\"collection-import-title\">{title ?? `导入到「${collectionName}」`}</h2>",
+        "<nav className=\"mp-import-crumbs\" aria-label=\"云盘位置\">",
+        "<span className=\"mp-import-chevron\">{entry.kind === \"folder\" ? <button type=\"button\" aria-label={`进入 ${entry.name}`} disabled={pending} onClick={(event) => { event.stopPropagation(); browser.enter(entry); }}><Icon name=\"chevron-right\" size={16} /></button> : null}</span>",
+        "<span className=\"mp-import-search-label\">搜索「{browser.searchQuery.trim()}」的结果</span>",
+        "? (entry.previewChildren ? `文件夹，${entry.previewChildren.length} 项` : \"文件夹\")",
+        "? (entry.previewChildren ? `文件夹，${entry.previewChildren.length} 项` : \"文件夹\")",
+        "aria-label=\"搜索云盘文件或文件夹\"",
+        "placeholder=\"搜索云盘文件或文件夹…\"",
+        "{browser.appendStatus === \"error\" ? <p className=\"mp-import-status\"><Button size=\"sm\" onClick={browser.loadMore}>重试</Button></p> : null}",
+        "{browser.appendStatus === \"stopped\" ? <p className=\"mp-import-status\">分页已停止，请返回后重试。</p> : null}",
+        "{browser.loadStatus === \"error\" && browser.rows.length === 0 ? <p className=\"mp-import-status\"><Button size=\"sm\" onClick={() => browser.retry()}>重试</Button></p> : null}",
+        "{browser.loadStatus === \"loading\" && browser.rows.length === 0 ? <p className=\"mp-import-status\">{browser.isSearching ? \"正在搜索…\" : \"正在读取文件夹…\"}</p> : null}",
+        "{browser.loadStatus === \"loading\" && browser.rows.length === 0 ? <p className=\"mp-import-status\">{browser.isSearching ? \"正在搜索…\" : \"正在读取文件夹…\"}</p> : null}",
+        "{browser.loadStatus === \"ready\" && browser.rows.length === 0 ? <p className=\"mp-import-status\">{browser.isSearching ? `未找到与「${browser.searchQuery.trim()}」匹配的项目` : \"此文件夹为空\"}</p> : null}",
+        "{browser.loadStatus === \"ready\" && browser.rows.length === 0 ? <p className=\"mp-import-status\">{browser.isSearching ? `未找到与「${browser.searchQuery.trim()}」匹配的项目` : \"此文件夹为空\"}</p> : null}",
+        "{entry.member ? <span className=\"mp-import-member\">{foldersOnly ? \"已在影库中\" : \"已在合集中\"}</span> : <span className=\"mp-import-size\">{entry.kind === \"folder\" ? \"\" : formatByteSize(entry.sizeBytes, entry.kind, \"未知\")}</span>}",
+        "{entry.member ? <span className=\"mp-import-member\">{foldersOnly ? \"已在影库中\" : \"已在合集中\"}</span> : <span className=\"mp-import-size\">{entry.kind === \"folder\" ? \"\" : formatByteSize(entry.sizeBytes, entry.kind, \"未知\")}</span>}",
+        "{entry.member ? <span className=\"mp-import-member\">{foldersOnly ? \"已在影库中\" : \"已在合集中\"}</span> : <span className=\"mp-import-size\">{entry.kind === \"folder\" ? \"\" : formatByteSize(entry.sizeBytes, entry.kind, \"未知\")}</span>}"
+      ],
+      "ui/src/components/import/CollectionImportHost.tsx": [
+        ".catch(() => publishFeedback(\"撤销失败，请重试\", \"alert\"));",
+        "else setError(\"导入失败，请重试\");",
+        "if (isDeletedCollection(caught)) { publishFeedback(\"合集已不存在\", \"alert\"); onClose(); }",
+        "publishFeedback(`已导入 ${ids.length} 项`, \"check\", { label: \"撤销\", onClick: () => {",
+        "publishFeedback(`已导入 ${ids.length} 项`, \"check\", { label: \"撤销\", onClick: () => {"
+      ],
+      "ui/src/components/works/FolderBrowse.tsx": [
+        "return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=\".mp-cinema-stage\" restoringIds={restoringIds} labels={{ collectionAriaLabel: \"文件与文件夹列表\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;",
+        "return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=\".mp-cinema-stage\" restoringIds={restoringIds} labels={{ collectionAriaLabel: \"文件与文件夹列表\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;",
+        "return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=\".mp-cinema-stage\" restoringIds={restoringIds} labels={{ collectionAriaLabel: \"文件与文件夹列表\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;",
+        "return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=\".mp-cinema-stage\" restoringIds={restoringIds} labels={{ collectionAriaLabel: \"文件与文件夹列表\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;",
+        "return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=\".mp-cinema-stage\" restoringIds={restoringIds} labels={{ collectionAriaLabel: \"文件与文件夹列表\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;",
+        "return <FileList items={entries.map(driveEntryToListItem)} selectedIds={selected} viewMode={view} scopeKey={scopeKey} scrollSelector=\".mp-cinema-stage\" restoringIds={restoringIds} labels={{ collectionAriaLabel: \"文件与文件夹列表\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onOpen={(item) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onOpen(entry); }} onSelect={onSelect} onSelectAllKey={onSelectAllKey} onDeleteKey={onDeleteKey} onRenameKey={onRenameKey} onClearSelection={onClearSelection} thumbnailUrls={thumbnails} onVisibleEntriesChange={onVisible} onContext={(item, anchor, x, y) => { const entry = entries.find((candidate) => candidate.id === item.id); if (entry) onContext(entry, anchor, x, y); }} />;"
+      ],
+      "ui/src/components/works/PosterCard.tsx": [
+        ": looseVideo ? \"视频\" : entry.category === \"image\" ? \"图片\" : isFolder ? \"文件夹\" : \"\";",
+        ": looseVideo ? \"视频\" : entry.category === \"image\" ? \"图片\" : isFolder ? \"文件夹\" : \"\";",
+        ": looseVideo ? \"视频\" : entry.category === \"image\" ? \"图片\" : isFolder ? \"文件夹\" : \"\";",
+        "<button type=\"button\" tabIndex={-1} className={`mp-work-poster${darkFrame ? \" mp-work-poster--frame\" : \"\"}${folderTint ? \" mp-work-poster--folder\" : \"\"}${categoryTint ? \" mp-work-poster--tint\" : \"\"}`} style={tintStyle} aria-label={`打开${entry.name}`}",
+        "? `${summary.countsTruncated ? \"200+\" : summary.videoCount} 个视频`",
+        "{canPlay && <button type=\"button\" tabIndex={-1} className=\"mp-work-play\" aria-label={`播放${entry.name}`} onClick={onPlay}><Icon name=\"play\" size={20} /></button>}",
+        "{videoFrame && <small className=\"mp-work-frame-label\">视频画面</small>}"
+      ],
+      "ui/src/components/works/PosterWall.tsx": [
+        "<div className=\"mp-work-poster-wall\" role=\"listbox\" aria-label=\"文件与文件夹列表\" ref={listRef} style={spacerStyle} onKeyDown={handleWallKeyDown}>",
+        "{anchorMissing && <p className=\"mp-work-anchor-missing\" role=\"status\">原位置的作品已不在当前列表</p>}"
+      ],
+      "ui/src/components/works/WorkPage.tsx": [
+        "<button type=\"button\" className=\"mp-work-more\" aria-label=\"更多\" aria-haspopup=\"menu\" aria-expanded={Boolean(menu)} onClick={(event) => setMenu(menu ? null : event.currentTarget)}><Icon name=\"ellipsis\" size={18} /></button>",
+        "<button type=\"button\" className=\"mp-work-others-toggle\" aria-expanded={othersOpen} onClick={() => setOthersOpen(!othersOpen)}><Icon name={othersOpen ? \"chevron-down\" : \"chevron-right\"} size={16} />其他 {detail.others.length} 个文件</button>",
+        "<button type=\"button\" className=\"mp-work-primary\" onClick={() => onPlay(resumeVideo?.entry.id ?? detail.videos[0]?.entry.id ?? null, Boolean(resumeVideo))}><Icon name=\"play\" size={18} />{resumeVideo ? \"继续播放\" : \"播放\"}</button>",
+        "<button type=\"button\" className=\"mp-work-primary\" onClick={() => onPlay(resumeVideo?.entry.id ?? detail.videos[0]?.entry.id ?? null, Boolean(resumeVideo))}><Icon name=\"play\" size={18} />{resumeVideo ? \"继续播放\" : \"播放\"}</button>",
+        "<button type=\"button\" className=\"mp-work-secondary\" onClick={onAdd}><Icon name=\"collection\" size={16} />加入合集</button>",
+        "<button type=\"button\" className=\"mp-work-secondary\" onClick={onDownload}><Icon name=\"download\" size={16} />下载</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => choose(() => onSetCover(null))}>恢复自动封面</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => choose(onReveal)}>打开所在文件夹</button>",
+        "? <button type=\"button\" className=\"mp-work-cover mp-work-cover--button\" data-work-thumbnail={detail?.cover?.entryId} aria-label=\"查看封面\" style={heroStyle} onClick={() => onOpenStill(coverEntry)}>{cover ? <CoverImage src={cover} mode=\"hero\" onNaturalSize={setThumbSize} placeholder={<Icon name=\"video\" size={44} />} /> : <Icon name=\"video\" size={44} />}{coverUrl && <CoverImage key={coverUrl} className={`mp-work-cover-sharp${readyCoverUrl === coverUrl ? \" is-ready\" : \"\"}`} mode=\"hero\" src={coverUrl} onNaturalSize={setSharpSize} onLoad={() => setReadyCoverUrl(coverUrl)} onError={() => onCoverError?.()} />}</button>",
+        "{!detail ? <p role=\"status\">正在读取作品…</p> : <>",
+        "{memberships.length > 0 && <div className=\"mp-work-also\">也在",
+        "{menu && menuRect && <DriveMenu className=\"mp-context-menu\" label=\"作品操作\" anchor={menu} position={{ left: Math.max(0, Math.min(menuRect.right - 223, window.innerWidth - 223)), top: Math.max(0, Math.min(menuRect.bottom, window.innerHeight - 260)) }} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>",
+        "{onRemove && <button type=\"button\" role=\"menuitem\" onClick={() => choose(onRemove)}>移出合集</button>}",
+        "{othersOpen && <FileList items={detail.others.map(driveEntryToListItem)} selectedIds={[]} viewMode=\"list\" scrollSelector=\".mp-cinema-stage\" labels={{ collectionAriaLabel: \"其他文件\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}",
+        "{othersOpen && <FileList items={detail.others.map(driveEntryToListItem)} selectedIds={[]} viewMode=\"list\" scrollSelector=\".mp-cinema-stage\" labels={{ collectionAriaLabel: \"其他文件\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}",
+        "{othersOpen && <FileList items={detail.others.map(driveEntryToListItem)} selectedIds={[]} viewMode=\"list\" scrollSelector=\".mp-cinema-stage\" labels={{ collectionAriaLabel: \"其他文件\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}",
+        "{othersOpen && <FileList items={detail.others.map(driveEntryToListItem)} selectedIds={[]} viewMode=\"list\" scrollSelector=\".mp-cinema-stage\" labels={{ collectionAriaLabel: \"其他文件\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}",
+        "{othersOpen && <FileList items={detail.others.map(driveEntryToListItem)} selectedIds={[]} viewMode=\"list\" scrollSelector=\".mp-cinema-stage\" labels={{ collectionAriaLabel: \"其他文件\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}",
+        "{othersOpen && <FileList items={detail.others.map(driveEntryToListItem)} selectedIds={[]} viewMode=\"list\" scrollSelector=\".mp-cinema-stage\" labels={{ collectionAriaLabel: \"其他文件\", colName: \"名称\", colSize: \"大小\", colModified: \"修改时间\", folderKindLabel: \"文件夹\", starredLabel: \"已加星标\" }} onSelect={() => {}} onOpen={(entry) => { const original = detail.others.find((candidate) => candidate.id === entry.id); if (original) onOpenOther?.(original); }} />}",
+        "{resumeVideo && resumePosition !== undefined && <p className=\"mp-work-resume\">{resumeVideo.entry.name}，看到 {formatWorkTime(resumePosition)}</p>}",
+        "{stills[0] && <button type=\"button\" role=\"menuitem\" onClick={() => choose(() => onSetCover(stills[0]!.id))}>设为封面</button>}"
+      ],
+      "ui/src/components/works/WorkReels.tsx": [
+        "<button type=\"button\" className=\"mp-work-reel-play\" aria-label={`播放${entry.name}`} onClick={() => onPlay(entry.id)}><Icon name=\"play\" size={16} /></button>",
+        "{subtitleEntryIds.length > 0 && <span className=\"mp-work-subtitle\">字幕</span>}"
+      ],
+      "ui/src/components/works/WorkStills.tsx": [
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { const entry = menu.entry; setMenu(null); open(entry); }}>打开</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { onReveal(menu.entry); setMenu(null); }}>打开所在文件夹</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { onSetCover(menu.entry); setMenu(null); }}>设为封面</button>",
+        "<div className=\"mp-work-stills\" role=\"listbox\" aria-label=\"剧照\"",
+        "aria-label={`剧照 ${entry.name}`} data-work-thumbnail={entry.id}",
+        "return <section className=\"mp-work-section\"><h2>剧照 <small>{visible.length}</small></h2>",
+        "{menu && <DriveMenu className=\"mp-context-menu\" label=\"剧照操作\" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }} onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>"
+      ],
+      "ui/src/features/archive/components/ArchiveEntriesList.tsx": [
+        "// CON-R-4 (CONS-R4): row menu mirrors the archive's existing buttons (打开 / 解压)."
+      ],
+      "ui/src/features/cloud-downloads/CloudTasksPage.tsx": [
+        "<DriveMenu className=\"mp-context-menu\" label=\"云任务空白处操作\" anchor={blankContext.anchor} dismissOnAnchorClick",
+        "<IconButton size=\"sm\" label={`更多操作 ${task.fileName}`} onClick={(event) => {",
+        "{removeMenu ? <DriveMenu className=\"mp-context-menu\" label=\"云下载记录操作\" anchor={removeMenu.anchor}"
+      ],
+      "ui/src/features/collections/CollectionsPage.tsx": [
+        "<DriveMenu className=\"mp-context-menu\" label=\"合集空白处操作\" anchor={blankContext.anchor} dismissOnAnchorClick",
+        "<Icon name=\"refresh\" size={16} />刷新",
+        "<Icon name={view === \"grid\" ? \"list\" : \"grid\"} size={16} />{view === \"grid\" ? \"切换为列表视图\" : \"切换为海报视图\"}",
+        "<Icon name={view === \"grid\" ? \"list\" : \"grid\"} size={16} />{view === \"grid\" ? \"切换为列表视图\" : \"切换为海报视图\"}",
+        "<SelectionSummary count={selectedCollections.length} text={`已选 ${selectedCollections.length} 个合集`}",
+        "{collectionContext && <DriveMenu className=\"mp-context-menu\" label={`${collectionContext.name} 合集操作`} anchor={collectionContext.anchor}",
+        "{selectedCollections.length === 1 && <button type=\"button\" className=\"mp-lib-entity-selection-action\" onClick={() => openCollectionCard(selectedCollections[0]!)}>打开</button>}"
+      ],
+      "ui/src/features/collections/components/ChildCollectionStrip.tsx": [
+        "<Icon name=\"collection\" size={16} /><span className=\"mp-collection-card-copy\"><span className=\"mp-collection-card-name\" title={node.name}>{node.name}</span><span className=\"mp-child-collection-summary\" title={`${node.directItemCount} 个直接项目`}>{allNodes.filter((item) => item.parentId === node.collectionId).length} 个子合集 · {node.itemCount} 个项目</span></span>",
+        "<Icon name=\"collection\" size={16} /><span className=\"mp-collection-card-copy\"><span className=\"mp-collection-card-name\" title={node.name}>{node.name}</span><span className=\"mp-child-collection-summary\" title={`${node.directItemCount} 个直接项目`}>{allNodes.filter((item) => item.parentId === node.collectionId).length} 个子合集 · {node.itemCount} 个项目</span></span>",
+        "return <section className=\"mp-child-collection-strip\" aria-label=\"子合集\">"
+      ],
+      "ui/src/features/collections/components/CollectionBreadcrumb.tsx": [
+        "return <nav className=\"mp-collection-breadcrumb\" aria-label=\"合集路径\">"
+      ],
+      "ui/src/features/collections/components/CollectionDeleteDialog.tsx": [
+        "<footer className=\"mp-dialog-footer\"><Button variant=\"secondary\" onClick={onCancel}>取消</Button><Button variant=\"secondary\" className=\"mp-btn--danger-tint\" onClick={onConfirm}>删除合集</Button></footer>",
+        "<footer className=\"mp-dialog-footer\"><Button variant=\"secondary\" onClick={onCancel}>取消</Button><Button variant=\"secondary\" className=\"mp-btn--danger-tint\" onClick={onConfirm}>删除合集</Button></footer>",
+        "<header className=\"mp-dialog-header\"><h2 id=\"collection-delete-title\">删除合集“{name}”？</h2></header>",
+        "const body = `${preview.descendants > 0 ? `包含 ${preview.descendants} 个子合集、` : \"包含 \"}${preview.distinctItems} 个项目，云盘文件不受影响`;",
+        "const body = `${preview.descendants > 0 ? `包含 ${preview.descendants} 个子合集、` : \"包含 \"}${preview.distinctItems} 个项目，云盘文件不受影响`;",
+        "const body = `${preview.descendants > 0 ? `包含 ${preview.descendants} 个子合集、` : \"包含 \"}${preview.distinctItems} 个项目，云盘文件不受影响`;"
+      ],
+      "ui/src/features/collections/components/CollectionEntryMenu.tsx": [
+        "return <DriveMenu className=\"mp-context-menu\" label=\"条目操作\" anchor={menu.anchor}",
+        "{chosen.length === 1 && onOpen && <button type=\"button\" role=\"menuitem\" onClick={() => { close(); onOpen(chosen[0]!); }}><Icon name=\"folder-open\" size={16} />打开</button>}",
+        "{chosen.length === 1 && onReveal && <button type=\"button\" role=\"menuitem\" onClick={() => { close(); onReveal(chosen[0]!); }}><Icon name=\"folder\" size={16} />打开所在文件夹</button>}"
+      ],
+      "ui/src/features/collections/components/CollectionMoveDialog.tsx": [
+        "<footer className=\"mp-dialog-footer\"><Button variant=\"secondary\" onClick={onClose}>取消</Button><Button variant=\"primary\" disabled={busy} onClick={() => void submit()}>移动</Button></footer>",
+        "<footer className=\"mp-dialog-footer\"><Button variant=\"secondary\" onClick={onClose}>取消</Button><Button variant=\"primary\" disabled={busy} onClick={() => void submit()}>移动</Button></footer>",
+        "<header className=\"mp-dialog-header\"><h2 id=\"collection-move-title\">移动到…</h2></header>",
+        "<option value=\"\">末尾</option>{eligible.filter((node) => node.parentId === parentId).map((node) => <option key={node.collectionId} value={node.collectionId}>放在「{node.name}」之前</option>)}",
+        "<option value=\"\">根目录</option>{eligible.map((node) => <option key={node.collectionId} value={node.collectionId}>{node.name}</option>)}"
+      ],
+      "ui/src/features/collections/components/CollectionOverview.tsx": [
+        "if (childCount > 0) parts.push(`${childCount} 个子合集`);",
+        "if (workCount > 0) parts.push(`${workCount} 部作品`);",
+        "return <button key={node.collectionId} type=\"button\" className=\"mp-collection-overview-card mp-cinema-shelf\" aria-label={`${node.name} 合集${counts ? ` ${counts}` : \"\"}`}",
+        "return <div className=\"mp-collection-overview\" aria-label=\"合集总览\""
+      ],
+      "ui/src/features/collections/components/CollectionPickerDialog.tsx": [
+        "<Button variant=\"primary\" disabled={pending} onClick={() => void save()}>完成</Button></footer>",
+        "<Button variant=\"secondary\" size=\"sm\" disabled={pending || !name.trim()} onClick={() => void create()}>新建合集</Button></div>",
+        "<Icon name=\"collection\" size={15} /><span>{node.name}</span>{included > 0 && <span className=\"mp-collection-picker-count\" aria-label={`已含 ${included}/${entryIds.length}`}>已含 {included}/{entryIds.length}</span>}",
+        "<Icon name=\"collection\" size={15} /><span>{node.name}</span>{included > 0 && <span className=\"mp-collection-picker-count\" aria-label={`已含 ${included}/${entryIds.length}`}>已含 {included}/{entryIds.length}</span>}",
+        "<div className=\"mp-collection-picker-create\"><input placeholder=\"输入新合集名称…\" aria-label=\"新合集名称\" value={name} onChange={(event) => setName(event.target.value)} />",
+        "<div className=\"mp-collection-picker-create\"><input placeholder=\"输入新合集名称…\" aria-label=\"新合集名称\" value={name} onChange={(event) => setName(event.target.value)} />",
+        "<div className=\"mp-collection-picker-search\"><Icon name=\"search\" size={15} /><input aria-label=\"搜索合集\" placeholder=\"搜索合集…\" value={query} onChange={(event) => setQuery(event.target.value)} /></div>",
+        "<div className=\"mp-collection-picker-search\"><Icon name=\"search\" size={15} /><input aria-label=\"搜索合集\" placeholder=\"搜索合集…\" value={query} onChange={(event) => setQuery(event.target.value)} /></div>",
+        "<footer className=\"mp-dialog-footer\"><Button variant=\"secondary\" onClick={onClose}>取消</Button>",
+        "<header className=\"mp-dialog-header\"><h2 id=\"collection-picker-title\">加入合集</h2></header>",
+        "} catch { setError(\"保存失败，请重试\"); setPending(false); }",
+        "} catch { setError(\"新建失败，请重试\"); } finally { setPending(false); }",
+        "}).catch(() => { if (live) { setError(\"无法加载合集，请重试\"); setPending(false); } });"
+      ],
+      "ui/src/features/collections/components/CollectionTree.tsx": [
+        "<button type=\"button\" role=\"menuitem\" className=\"mp-menu-danger\" onClick={() => void deleteAndFocus(menu.node)}>删除合集</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { const node = menu.node; beginEdit({ id: node.collectionId, parentId: node.parentId, name: node.name, initialName: node.name }); }}>重命名</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { const node = menu.node; if (!expanded.includes(node.collectionId)) onExpanded([...expanded, node.collectionId]); beginEdit({ id: null, parentId: node.collectionId, name: \"\", initialName: \"\" }); }}><Icon name=\"plus\" size={16} />新建子合集</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>移动到…</button>",
+        "<div className=\"mp-collections-sidebar-head\"><span>{treeTitle}</span><span className=\"mp-collections-sidebar-head-actions\"><HeaderActionButton className=\"mp-collection-new\" onClick={() => beginEdit({ id: null, parentId: null, name: \"\", initialName: \"\" })}><Icon name=\"plus\" size={14} />{hostedInLibrary ? \"新建片单\" : \"新建合集\"}</HeaderActionButton>{onCollapse && <IconButton size=\"sm\" label={hostedInLibrary ? \"收起片单树\" : \"收起合集树\"} shortcut=\"Ctrl+Shift+B\" className=\"mp-collection-collapse-button\" aria-expanded=\"true\" aria-controls=\"mp-collection-tree-panel\" onClick={onCollapse}><Icon name=\"sidebar\" size={16} /></IconButton>}</span></div>",
+        "<div className=\"mp-collections-sidebar-head\"><span>{treeTitle}</span><span className=\"mp-collections-sidebar-head-actions\"><HeaderActionButton className=\"mp-collection-new\" onClick={() => beginEdit({ id: null, parentId: null, name: \"\", initialName: \"\" })}><Icon name=\"plus\" size={14} />{hostedInLibrary ? \"新建片单\" : \"新建合集\"}</HeaderActionButton>{onCollapse && <IconButton size=\"sm\" label={hostedInLibrary ? \"收起片单树\" : \"收起合集树\"} shortcut=\"Ctrl+Shift+B\" className=\"mp-collection-collapse-button\" aria-expanded=\"true\" aria-controls=\"mp-collection-tree-panel\" onClick={onCollapse}><Icon name=\"sidebar\" size={16} /></IconButton>}</span></div>",
+        "<div className=\"mp-collections-sidebar-head\"><span>{treeTitle}</span><span className=\"mp-collections-sidebar-head-actions\"><HeaderActionButton className=\"mp-collection-new\" onClick={() => beginEdit({ id: null, parentId: null, name: \"\", initialName: \"\" })}><Icon name=\"plus\" size={14} />{hostedInLibrary ? \"新建片单\" : \"新建合集\"}</HeaderActionButton>{onCollapse && <IconButton size=\"sm\" label={hostedInLibrary ? \"收起片单树\" : \"收起合集树\"} shortcut=\"Ctrl+Shift+B\" className=\"mp-collection-collapse-button\" aria-expanded=\"true\" aria-controls=\"mp-collection-tree-panel\" onClick={onCollapse}><Icon name=\"sidebar\" size={16} /></IconButton>}</span></div>",
+        "<div className=\"mp-collections-sidebar-head\"><span>{treeTitle}</span><span className=\"mp-collections-sidebar-head-actions\"><HeaderActionButton className=\"mp-collection-new\" onClick={() => beginEdit({ id: null, parentId: null, name: \"\", initialName: \"\" })}><Icon name=\"plus\" size={14} />{hostedInLibrary ? \"新建片单\" : \"新建合集\"}</HeaderActionButton>{onCollapse && <IconButton size=\"sm\" label={hostedInLibrary ? \"收起片单树\" : \"收起合集树\"} shortcut=\"Ctrl+Shift+B\" className=\"mp-collection-collapse-button\" aria-expanded=\"true\" aria-controls=\"mp-collection-tree-panel\" onClick={onCollapse}><Icon name=\"sidebar\" size={16} /></IconButton>}</span></div>",
+        "<div role=\"tree\" aria-label={hostedInLibrary ? \"片单树\" : \"合集树\"} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>",
+        "<div role=\"tree\" aria-label={hostedInLibrary ? \"片单树\" : \"合集树\"} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>",
+        "<input autoFocus aria-label={editing?.id ? \"合集新名称\" : \"合集名称\"} value={editing?.name ?? \"\"} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(\"\"); }}",
+        "<input autoFocus aria-label={editing?.id ? \"合集新名称\" : \"合集名称\"} value={editing?.name ?? \"\"} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(\"\"); }}",
+        "catch { setEditError(\"无法保存合集，请重试\"); requestAnimationFrame(() => document.querySelector<HTMLInputElement>(\".mp-collection-inline-form input\")?.focus()); }",
+        "const treeTitle = hostedInLibrary ? \"我的片单\" : \"我的合集\";",
+        "const treeTitle = hostedInLibrary ? \"我的片单\" : \"我的合集\";",
+        "return <section id=\"mp-collection-tree-panel\" aria-label={hostedInLibrary ? \"片单树\" : \"合集树\"} className=\"mp-collections-sidebar mp-glass-panel\" style={{ width }}>",
+        "return <section id=\"mp-collection-tree-panel\" aria-label={hostedInLibrary ? \"片单树\" : \"合集树\"} className=\"mp-collections-sidebar mp-glass-panel\" style={{ width }}>",
+        "{menu && <DriveMenu className=\"mp-context-menu\" label=\"合集操作\" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 210)) }} onClose={() => { setMenu(null); menu.anchor.focus({ preventScroll: true }); }}>"
+      ],
+      "ui/src/features/collections/components/CollectionTreeRow.tsx": [
+        "{!editing && <div className=\"mp-collection-count-slot\">{node.itemCount > 0 && <span className=\"mp-collection-count\" data-pulse={countPulse || undefined} title={`${node.directItemCount} 个直接项目`}>{node.itemCount}</span>}<IconButton size=\"sm\" tabIndex={-1} className=\"mp-collection-menu-trigger\" label={`${node.name} 操作`} aria-haspopup=\"menu\" aria-expanded={menuOpen} onClick={(event) => onMenu?.(event.currentTarget)}>…</IconButton></div>}",
+        "{!editing && <div className=\"mp-collection-count-slot\">{node.itemCount > 0 && <span className=\"mp-collection-count\" data-pulse={countPulse || undefined} title={`${node.directItemCount} 个直接项目`}>{node.itemCount}</span>}<IconButton size=\"sm\" tabIndex={-1} className=\"mp-collection-menu-trigger\" label={`${node.name} 操作`} aria-haspopup=\"menu\" aria-expanded={menuOpen} onClick={(event) => onMenu?.(event.currentTarget)}>…</IconButton></div>}",
+        "{hasChildren ? <IconButton size=\"sm\" tabIndex={-1} className=\"mp-collection-icon-btn mp-collection-disclosure\" label={`${expanded ? \"折叠\" : \"展开\"}${node.name}`} onClick={onToggle}><Icon name={expanded ? \"chevron-down\" : \"chevron-right\"} size={14} /></IconButton> : <span className=\"mp-collection-disclosure-spacer\" />}",
+        "{hasChildren ? <IconButton size=\"sm\" tabIndex={-1} className=\"mp-collection-icon-btn mp-collection-disclosure\" label={`${expanded ? \"折叠\" : \"展开\"}${node.name}`} onClick={onToggle}><Icon name={expanded ? \"chevron-down\" : \"chevron-right\"} size={14} /></IconButton> : <span className=\"mp-collection-disclosure-spacer\" />}"
+      ],
+      "ui/src/features/duplicates/components/GroupCard.tsx": [
+        "{expanded ? \"收起\" : `显示其余 ${group.entries.length - DEFAULT_VISIBLE_ROWS} 份`}",
+        "{expanded ? \"收起\" : `显示其余 ${group.entries.length - DEFAULT_VISIBLE_ROWS} 份`}"
+      ],
+      "ui/src/features/files/DriveDetails.tsx": [
+        "<IconButton label=\"关闭\" className=\"mp-detail-close\" onClick={requestClose}>×</IconButton>",
+        "<dd>{displayEntry.kind === \"folder\" ? \"文件夹\" : \"文件\"}</dd>",
+        "<dd>{displayEntry.kind === \"folder\" ? \"文件夹\" : \"文件\"}</dd>",
+        "? \"统计中…\"",
+        "? <Button variant=\"secondary\" size=\"sm\" onClick={retry}>重试</Button>",
+        "? `${folderStats.partial ? \"约 \" : \"\"}${formatByteSize(folderStats.totalSizeBytes, \"file\", zhCN.unknownMeta)}`",
+        "aria-label=\"复制链接\"",
+        "if (loading || !detail) return \"统计中…\";",
+        "label: parent.name || \"根目录\",",
+        "notify(\"复制失败\", \"alert\");",
+        "notify(\"已复制链接\", \"check\");",
+        "return `${partial ? \"约 \" : \"\"}${count}${partial ? \"+\" : \"\"} 个项目`;",
+        "return `${partial ? \"约 \" : \"\"}${count}${partial ? \"+\" : \"\"} 个项目`;",
+        "return { label: \"根目录\", path: locationPath.slice(0, 1) };",
+        "{!displayEntry && loading ? <p role=\"status\">正在读取详细信息…</p> : null}"
+      ],
+      "ui/src/features/files/DriveSort.tsx": [
+        "{ value: \"modifiedAt-asc\", label: \"修改时间（最早优先）\" },",
+        "{ value: \"modifiedAt-desc\", label: \"修改时间（最新优先）\" },",
+        "{ value: \"name-asc\", label: \"名称（升序）\" },",
+        "{ value: \"name-desc\", label: \"名称（降序）\" },",
+        "{ value: \"sizeBytes-asc\", label: \"大小（从小到大）\" },",
+        "{ value: \"sizeBytes-desc\", label: \"大小（从大到小）\" },"
+      ],
+      "ui/src/features/files/FilesPage.tsx": [
+        "<DriveMenu className=\"mp-context-menu\" label=\"条目操作\" anchor={openContext.anchor} dismissOnAnchorClick",
+        "<DriveMenu className=\"mp-context-menu\" label=\"空白处操作\" anchor={openBlankContext.anchor} dismissOnAnchorClick",
+        "{canList ? <FilterChips ariaLabel=\"筛选类别\">",
+        "{state.viewMode === \"grid\" ? \"切换为列表视图\" : \"切换为网格视图\"}",
+        "{state.viewMode === \"grid\" ? \"切换为列表视图\" : \"切换为网格视图\"}",
+        "}}><Icon name=\"folder-open\" size={16} />打开</button>",
+        "}}><Icon name=\"pin\" size={16} />{contextAllSelectedPinned ? \"取消固定\" : \"固定\"}</button> : null}",
+        "}}><Icon name=\"pin\" size={16} />{contextAllSelectedPinned ? \"取消固定\" : \"固定\"}</button> : null}",
+        "}}><Icon name=\"search\" size={16} />在此文件夹中查重</button> : null}"
+      ],
+      "ui/src/features/files/components/BackUpButton.tsx": [
+        "/** R59-C \"返回上一级\": a 32x32 round glass button at the start of the Files title row, left of the folder title. */"
+      ],
+      "ui/src/features/files/components/FilesBreadcrumbs.tsx": [
+        "<IconButton label=\"展开上级目录\" className=\"mp-crumb-btn\" aria-haspopup=\"menu\"",
+        "{open ? <div ref={menu} id={menuId} role=\"menu\" aria-label=\"上级目录列表\" className=\"mp-crumb-popover mp-glass mp-glass-menu\""
+      ],
+      "ui/src/features/files/components/PinnedEntriesPage.tsx": [
+        "// CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 取消固定, the same function as",
+        "<Button variant=\"secondary\" size=\"sm\" aria-label={`取消固定 ${entry.name}`} onClick={() => onUnpin([entry.id])}>",
+        "<EmptyState icon=\"folder\" title=\"尚无固定的项目\" description=\"在文件或文件夹上选择「固定」，它就会出现在这里。\" />",
+        "<EmptyState icon=\"folder\" title=\"尚无固定的项目\" description=\"在文件或文件夹上选择「固定」，它就会出现在这里。\" />",
+        "<section className=\"mp-page\" aria-label=\"已固定\">",
+        "collectionAriaLabel: \"已固定的项目列表\",",
+        "const groups: SelectionAction[][] = [canUnpin ? [{ id: \"unpin\", icon: <Icon name=\"pin\" />, label: \"取消固定\",",
+        "title=\"已固定\"",
+        "{context ? <DriveMenu className=\"mp-context-menu\" label=\"固定条目操作\" anchor={context.anchor}"
+      ],
+      "ui/src/features/files/components/SelectionBar.tsx": [
+        "if (onAddToCollections) group1.push({ id: \"collections\", icon: <Icon name=\"collection\" />, label: \"加入合集\", onSelect: onAddToCollections });",
+        "if (onFindDuplicates) group2.push({ id: \"duplicates\", icon: <Icon name=\"search\" />, label: \"查找重复\", onSelect: () => onFindDuplicates(selectedIds) });",
+        "if (onTogglePin) group1.push({ id: \"pin\", icon: <Icon name=\"pin\" />, label: allSelectedPinned ? \"取消固定\" : \"固定\", onSelect: onTogglePin });",
+        "if (onTogglePin) group1.push({ id: \"pin\", icon: <Icon name=\"pin\" />, label: allSelectedPinned ? \"取消固定\" : \"固定\", onSelect: onTogglePin });"
+      ],
+      "ui/src/features/files/dialogs/NameDialog.tsx": [
+        "* \"改用建议名称\" fill-only suggestion."
+      ],
+      "ui/src/features/history/HistoryPage.tsx": [
+        "// id set (CONS-R1); Delete opens the same confirm as the bar's 删除记录 (CONS-R6)."
+      ],
+      "ui/src/features/library/components/ActorGrid.tsx": [
+        "aria-label={`${actor.name}，${zhCN.library.entities.works(actor.count)}作品`}"
+      ],
+      "ui/src/features/library/components/EntitySegment.tsx": [
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { const entity = menu.entity; setMenu(null); clear(); props.onOpen(entity); }}>打开</button>",
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { copyNames(selection.selectedIds.length ? selection.selectedIds : [String(menu.entity.entityId)]); setMenu(null); }}>复制名称</button>",
+        "{selectedCount === 1 && <button type=\"button\" className=\"mp-lib-entity-selection-action\" onClick={openSelected}>打开</button>}",
+        "{selectedCount > 0 && <SelectionSummary count={selectedCount} text={`已选 ${selectedCount} 项`} clearLabel={zhCN.bubble.clearSelection} onClear={clear} />}",
+        "{selectedCount > 0 && <button type=\"button\" className=\"mp-lib-entity-selection-action\" onClick={() => copyNames(selection.selectedIds)}>复制名称</button>}"
+      ],
+      "ui/src/features/library/components/LibrarySegments.tsx": [
+        "return <SegmentedControl ariaLabel=\"影库分段\" value={value} onChange={onChange} options={[",
+        "{ value: \"actors\", label: \"演员\" },",
+        "{ value: \"collections\", label: \"片单\" },",
+        "{ value: \"series\", label: \"系列\" },",
+        "{ value: \"studios\", label: \"厂商\" },",
+        "{ value: \"tags\", label: \"标签\" },",
+        "{ value: \"works\", label: \"作品\" },"
+      ],
+      "ui/src/features/library/components/LibraryTrail.tsx": [
+        "* plain text with aria-current=\"page\". A crumb without a target (导演) is text. */"
+      ],
+      "ui/src/features/library/components/ScrapePanel.tsx": [
+        "// L17: keep \"还有 N 项\" truthful while the list scrolls or the panel resizes."
+      ],
+      "ui/src/features/library/components/ScrapeProgress.tsx": [
+        "/** H0-L14: the ⋯ menu's 「查看未完成的写入」 opens the popover from outside. */"
+      ],
+      "ui/src/features/library/components/SubtitleBadge.tsx": [
+        "return <span className=\"mp-subtitle-badge\" aria-label=\"有字幕\">字幕</span>;",
+        "return <span className=\"mp-subtitle-badge\" aria-label=\"有字幕\">字幕</span>;"
+      ],
+      "ui/src/features/library/components/TagList.tsx": [
+        "<button type=\"button\" role=\"menuitem\" onClick={() => { const entity = menu.entity; setMenu(null); open(entity); }}>打开</button>",
+        "aria-label={`${tag.name}，${zhCN.library.entities.works(tag.count)}作品`}"
+      ],
+      "ui/src/features/player/components/PlayerPopovers.tsx": [
+        "<option value=\"bottom\">底部</option>",
+        "<option value=\"large\">大</option>",
+        "<option value=\"medium\">中</option>",
+        "<option value=\"small\">小</option>",
+        "<option value=\"top\">顶部</option>"
+      ],
+      "ui/src/features/player/components/SubtitleCandidateGroups.tsx": [
+        "<Button variant=\"secondary\" size=\"sm\" onClick={onRetryServerSubtitles}>刷新字幕库</Button>",
+        "<Radio name=\"player-subtitle-track\" label=\"关闭字幕\" checked={off} onChange={() => onSelect(null)} />",
+        "const labels = { embedded: \"内嵌\", cloud: \"同目录\", server: \"字幕库\", local: \"本地文件\" };",
+        "const labels = { embedded: \"内嵌\", cloud: \"同目录\", server: \"字幕库\", local: \"本地文件\" };",
+        "const labels = { embedded: \"内嵌\", cloud: \"同目录\", server: \"字幕库\", local: \"本地文件\" };",
+        "const labels = { embedded: \"内嵌\", cloud: \"同目录\", server: \"字幕库\", local: \"本地文件\" };"
+      ],
+      "ui/src/features/search/components/SearchContextMenu.tsx": [
+        "<DriveMenu className=\"mp-context-menu\" label=\"条目操作\" anchor={anchor}",
+        "<Icon name=\"folder-open\" size={16} />打开所在文件夹",
+        "}}><Icon name=\"folder-open\" size={16} />打开</button>"
+      ],
+      "ui/src/features/search/components/SearchResultsPage/header.tsx": [
+        "{showSortFallbackNotice ? <p className=\"mp-search-history-empty\">结果较多，已按修改时间排列</p> : null}"
+      ],
+      "ui/src/features/search/components/SearchShell.tsx": [
+        "// SHR-UI-R2: the share detail's 查看分享文件 link enters the existing ExternalSharePage resolve flow."
+      ],
+      "ui/src/features/shares/ExternalSharePage.tsx": [
+        "<Button type=\"submit\" variant=\"primary\" disabled={!passcode || pending}>查看文件</Button>",
+        "<Button variant=\"ghost\" className=\"mp-share-back\" onClick={onBack}><Icon name=\"chevron-left\" size={16} />返回文件列表</Button>",
+        "<FormField label=\"提取码\" type=\"password\" value={passcode} onChange={setPasscode} error={passcodeError} />",
+        "<strong>{item.name}</strong><small className=\"mp-external-item-status\">可预览</small>",
+        "confirmLabel: \"保存到此处\", cancelLabel: \"取消\",",
+        "confirmLabel: \"保存到此处\", cancelLabel: \"取消\",",
+        "const unavailable = { expired: \"分享已过期\", revoked: \"分享已撤销\", not_found: \"分享不存在\" };",
+        "const unavailable = { expired: \"分享已过期\", revoked: \"分享已撤销\", not_found: \"分享不存在\" };",
+        "const unavailable = { expired: \"分享已过期\", revoked: \"分享已撤销\", not_found: \"分享不存在\" };",
+        "currentLocationLabel: (name: string) => `当前位置：${name}`, loadingLabel: \"正在读取文件夹…\",",
+        "currentLocationLabel: (name: string) => `当前位置：${name}`, loadingLabel: \"正在读取文件夹…\",",
+        "emptyLabel: \"没有子文件夹\", retryLabel: \"重试\", reloadLabel: \"重新读取\",",
+        "emptyLabel: \"没有子文件夹\", retryLabel: \"重试\", reloadLabel: \"重新读取\",",
+        "emptyLabel: \"没有子文件夹\", retryLabel: \"重试\", reloadLabel: \"重新读取\",",
+        "if (value.status === \"passcode_required\") setPasscodeError(\"请输入提取码。\");",
+        "meta=\"分享链接 · 预览，不会自动转存\"",
+        "onPublishFeedback?.(\"已保存到网盘\", { label: zhCN.files.viewAction, onClick: onBack });",
+        "onPublishFeedback?.(\"已核对转存结果\", { label: zhCN.files.viewAction, onClick: onBack });",
+        "reconcileLabel={zhCN.files.reconcileLabel} closeLabel=\"关闭\"",
+        "title: \"保存到网盘\", rootLabel: \"我的云盘\", backLabel: \"返回上一级\",",
+        "title: \"保存到网盘\", rootLabel: \"我的云盘\", backLabel: \"返回上一级\",",
+        "title: \"保存到网盘\", rootLabel: \"我的云盘\", backLabel: \"返回上一级\",",
+        "title=\"来自分享的文件\"",
+        "{!resolved && !error ? <p role=\"status\">正在读取分享…</p> : null}",
+        "{!resolved && error?.retry === \"manual\" ? <Button variant=\"secondary\" onClick={() => setResolveVersion((n) => n + 1)}>重试读取</Button> : null}",
+        "{resolved?.status === \"ok\" ? <ul className=\"mp-external-items\" aria-label={resolved.snapshot.titleLabel ?? \"分享文件\"}>",
+        "{resolved?.status === \"unavailable\" ? <EmptyState icon=\"alert\" title={unavailable[resolved.reason]} description=\"无法读取此分享的文件。\" /> : null}"
+      ],
+      "ui/src/features/shares/SharesPage.tsx": [
+        "<DriveMenu className=\"mp-context-menu\" label=\"分享操作\" anchor={rowMenu.anchor} dismissOnAnchorClick",
+        "<DriveMenu className=\"mp-context-menu\" label=\"分享空白处操作\" anchor={blankContext.anchor} dismissOnAnchorClick",
+        "<FilterChips ariaLabel=\"分享状态筛选\">",
+        "<Icon name=\"refresh\" size={16} />刷新",
+        "<PageHeader className=\"mp-share-page-header\" title=\"我的分享\"",
+        "<table className=\"mp-share-table\" aria-label=\"分享列表\">",
+        "[{ id: \"copy-links\", icon: <Icon name=\"copy\" />, label: \"复制链接\", onSelect: () => void batchCopy(), disabled: pending || !port.get }],",
+        "const filters = { all: \"全部\", active: \"有效\", expired: \"已过期\" } satisfies Record<ShareFilter, string>;",
+        "const filters = { all: \"全部\", active: \"有效\", expired: \"已过期\" } satisfies Record<ShareFilter, string>;",
+        "const filters = { all: \"全部\", active: \"有效\", expired: \"已过期\" } satisfies Record<ShareFilter, string>;",
+        "const text = details.map((item) => (item.passcode ? `${item.shareUrl} 密码:${item.passcode}` : item.shareUrl)).join(\"\\n\");",
+        "controls={<IconButton size=\"sm\" className=\"mp-glass mp-lit mp-press\" label=\"刷新\" disabled={refreshing} onClick={() => void refresh()}>",
+        "else setNotice(\"未能写入剪贴板，请重试。\");",
+        "else setNotice(copied ? \"已复制到剪贴板\" : \"未能写入剪贴板，请重试。\");",
+        "else setNotice(copied ? \"已复制到剪贴板\" : \"未能写入剪贴板，请重试。\");",
+        "if (onPublishFeedback) onPublishFeedback(\"未能写入剪贴板，请重试。\", \"alert\");",
+        "if (onPublishFeedback) onPublishFeedback(copied ? \"已复制到剪贴板\" : \"未能写入剪贴板，请重试。\", copied ? \"check\" : \"alert\");",
+        "if (onPublishFeedback) onPublishFeedback(copied ? \"已复制到剪贴板\" : \"未能写入剪贴板，请重试。\", copied ? \"check\" : \"alert\");",
+        "reconcileLabel={zhCN.files.reconcileLabel} closeLabel=\"关闭\" onClose={() => { setBatch([]); setBatchError(null); }}",
+        "{ heading: \"关注人数\", align: \"end\", width: 84, numeric: true, compactHidden: true },",
+        "{ heading: \"分享时间\", align: \"start\", width: 108, numeric: true },",
+        "{ heading: \"分享状态\", align: \"end\", width: isCompactTable ? 96 : 108 },",
+        "{ heading: \"名称\", align: \"start\" },",
+        "{ heading: \"大小\", align: \"end\", width: isCompactTable ? 88 : 96, numeric: true },",
+        "{ heading: \"浏览\", align: \"end\", width: 64, numeric: true },",
+        "{ heading: \"转存\", align: \"end\", width: 64, numeric: true },",
+        "{column.heading || <span className=\"mp-sr-only\">操作</span>}",
+        "{load.status === \"appending\" && load.page?.nextCursor ? <p role=\"status\">正在加载更多…</p> : null}",
+        "{load.status === \"duplicate\" ? <InlineNotice tone=\"warning\" message=\"已停止加载重复的分享分页。\" /> : null}",
+        "{load.status === \"loading\" ? <p role=\"status\">正在读取分享…</p> : null}",
+        "{load.status === \"ready\" && !load.error && !rows.length ? <EmptyState icon=\"share\" title=\"暂无分享\" description=\"当前筛选下没有分享链接。\" /> : null}",
+        "{load.status === \"ready\" && !load.error && !rows.length ? <EmptyState icon=\"share\" title=\"暂无分享\" description=\"当前筛选下没有分享链接。\" /> : null}",
+        "{record.fileCount !== null ? <span className=\"mp-file-row-secondary\">{record.fileCount} 个文件</span> : null}"
+      ],
+      "ui/src/features/shares/components/ExpirationField.tsx": [
+        "<label htmlFor={id} className={hideLabel ? \"mp-sr-only\" : undefined}>有效期</label>",
+        "<option value=\"custom\">自定义日期</option>",
+        "{ value: \"14\", label: \"14天\" }, { value: \"30\", label: \"30天\" },",
+        "{ value: \"14\", label: \"14天\" }, { value: \"30\", label: \"30天\" },",
+        "{ value: \"forever\", label: \"永久有效\" }, { value: \"7\", label: \"7天\" },",
+        "{ value: \"forever\", label: \"永久有效\" }, { value: \"7\", label: \"7天\" },",
+        "{draft.day === null ? \"选择日期\" : dateLabel(draft.day)}"
+      ],
+      "ui/src/features/shares/components/ShareFeedback.tsx": [
+        ": error.code === \"operation_not_found\" && onReload ? <Button variant=\"secondary\" size=\"sm\" onClick={onReload}>重新读取</Button> : undefined} />;",
+        "action={receipt && onReconcile ? <Button variant=\"secondary\" size=\"sm\" onClick={() => onReconcile(receipt)}>重新核对</Button>"
+      ],
+      "ui/src/features/shares/components/ShareLinkFields.tsx": [
+        "<IconButton size=\"md\" label=\"复制密码\" onClick={() => copy(\"password\")}><Icon name=\"copy\" /></IconButton>",
+        "<IconButton size=\"md\" label=\"复制链接\" onClick={() => copy(\"link\")}><Icon name=\"copy\" /></IconButton>",
+        "<input aria-label=\"分享密码\" readOnly value={detail.passcode} />",
+        "<input className=\"mp-share-link\" aria-label=\"分享链接\" title={detail.shareUrl} readOnly"
+      ],
+      "ui/src/features/shares/dialogs/ShareCreateDialog.tsx": [
+        ": <Button variant=\"primary\" disabled={pending || !expiration || Boolean(receipt.current)} onClick={() => void submit()}>创建分享</Button>}",
+        ": entries.length > 1 ? `${entries.length} 个项目` : formatByteSize(entries[0]?.sizeBytes ?? null, \"file\", \"—\")}</p></div>",
+        "<Button data-dialog-cancel variant=\"secondary\" disabled={pending}>取消</Button>",
+        "<div className=\"mp-share-field\"><span>有效期</span><span>{draft.day !== null ? dateLabel(draft.day) : created.record.expirationDisplayLabel ?? \"—\"}</span></div>",
+        "<p className=\"mp-dialog-desc\">{password ? \"访问此分享需要密码\" : \"当前链接任何人都可以访问\"}</p>",
+        "<p className=\"mp-dialog-desc\">{password ? \"访问此分享需要密码\" : \"当前链接任何人都可以访问\"}</p>",
+        "<span id=\"mp-share-password-label\">密码</span>",
+        "both: \"分享链接和密码已复制到剪贴板\", link: \"分享链接已复制到剪贴板\",",
+        "both: \"分享链接和密码已复制到剪贴板\", link: \"分享链接已复制到剪贴板\",",
+        "const copyLabel = copied !== \"failed\" && created?.passcode ? \"复制链接和密码\" : \"复制链接\";",
+        "const copyLabel = copied !== \"failed\" && created?.passcode ? \"复制链接和密码\" : \"复制链接\";",
+        "const title = created ? \"分享链接创建成功\" : \"分享详情\";",
+        "const title = created ? \"分享链接创建成功\" : \"分享详情\";",
+        "password: \"分享密码已复制到剪贴板\", failed: \"未能写入剪贴板，请点击“复制链接”重试\",",
+        "password: \"分享密码已复制到剪贴板\", failed: \"未能写入剪贴板，请点击“复制链接”重试\",",
+        "setReconciled(\"已核对分享创建成功，请在「我的分享」查看。\");",
+        "setReconciled(\"未发现该分享，请核对后重新创建。\");"
+      ],
+      "ui/src/features/shares/dialogs/ShareDetailDialog.tsx": [
+        "<Button data-dialog-cancel variant=\"secondary\" disabled={pending}>关闭</Button>",
+        "<IconButton size=\"sm\" label=\"复制密码\" onClick={() => void copy(\"password\")}><Icon name=\"copy\" size={15} /></IconButton>",
+        "<IconButton size=\"sm\" label=\"复制链接\" onClick={() => void copy(\"link\")}><Icon name=\"copy\" size={15} /></IconButton>",
+        "<div><span className=\"mp-share-stat-value\">{statistic(record.followerCount)}</span><span className=\"mp-share-stat-label\">关注</span></div>",
+        "<div><span className=\"mp-share-stat-value\">{statistic(record.saveCount)}</span><span className=\"mp-share-stat-label\">转存</span></div>",
+        "<div><span className=\"mp-share-stat-value\">{statistic(record.viewCount)}</span><span className=\"mp-share-stat-label\">浏览</span></div>",
+        "<header className=\"mp-dialog-header\"><h2 id=\"mp-share-details-title\">分享详情</h2></header>",
+        "<section className=\"mp-share-fields\" aria-label=\"分享链接\">",
+        "<section className=\"mp-share-hero\" aria-label=\"分享摘要\">",
+        "<section className=\"mp-share-stats\" aria-label=\"分享数据\">",
+        "<span className=\"mp-share-field-label\">密码</span>",
+        "<span className=\"mp-share-field-label\">有效期</span>",
+        "<span className=\"mp-share-field-label\">链接</span>",
+        "onClick={() => void copy(hasPasscode ? \"both\" : \"link\")}>{hasPasscode ? \"复制链接和密码\" : \"复制链接\"}</Button> : null}",
+        "onClick={() => void copy(hasPasscode ? \"both\" : \"link\")}>{hasPasscode ? \"复制链接和密码\" : \"复制链接\"}</Button> : null}",
+        "setNotice(\"已更新有效期\");",
+        "setNotice(\"未发现有效期变更，请重新核对分享详情。\");",
+        "setNotice(copied ? \"已复制到剪贴板\" : \"未能写入剪贴板，请重试。\");",
+        "setNotice(copied ? \"已复制到剪贴板\" : \"未能写入剪贴板，请重试。\");",
+        "{!detail && !error ? <p role=\"status\">正在读取分享详情…</p> : null}",
+        "{!detail && error?.retry === \"manual\" ? <Button variant=\"secondary\" onClick={reload}>重试</Button> : null}",
+        "{record.fileCount !== null ? ` · ${record.fileCount} 个文件` : \"\"}"
+      ],
+      "ui/src/features/transfers/TransfersPage.tsx": [
+        "<SegmentedControl className=\"mp-transfer-scope mp-lit\" ariaLabel=\"传输队列\"",
+        "{contextMenu ? <DriveMenu className=\"mp-context-menu\" label=\"传输操作\" anchor={contextMenu.anchor}",
+        "{rowMenu ? <DriveMenu className=\"mp-context-menu\" label=\"传输操作\" anchor={rowMenu.anchor}",
+        "{state.loadStatus === \"ready\" ? upload ? `${activeCount} 项未完成上传，${completedCount} 项已完成`"
+      ],
+      "ui/src/features/transfers/dialogs/DownloadConfirmDialog.tsx": [
+        "<button ref={closeButton} type=\"button\" aria-label=\"关闭\" className=\"mp-detail-close\" onClick={requestClose}>×</button>"
+      ],
+      "ui/src/features/transfers/dialogs/TransferDeleteDialog.tsx": [
+        "<button ref={closeButton} type=\"button\" aria-label=\"关闭\" className=\"mp-detail-close\" onClick={requestNativeClose}>×</button>"
+      ],
+      "ui/src/features/trash/TrashPage.tsx": [
+        "// CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 永久删除, the same",
+        "<DriveMenu className=\"mp-context-menu\" label=\"回收站空白处操作\" anchor={blankContext.anchor} dismissOnAnchorClick",
+        "<Icon name={state.viewMode === \"grid\" ? \"list\" : \"grid\"} size={16} />{state.viewMode === \"grid\" ? \"切换为列表视图\" : \"切换为网格视图\"}",
+        "<Icon name={state.viewMode === \"grid\" ? \"list\" : \"grid\"} size={16} />{state.viewMode === \"grid\" ? \"切换为列表视图\" : \"切换为网格视图\"}",
+        "{canDelete ? <IconButton size=\"sm\" label={`更多操作 ${item.name}`} onClick={(event) => {",
+        "{context ? <DriveMenu className=\"mp-context-menu\" label=\"回收站条目操作\" anchor={context.anchor}",
+        "{menu ? <DriveMenu className=\"mp-context-menu\" label=\"回收站条目操作\" anchor={menu.anchor}"
+      ],
+      "ui/src/features/viewer/TextReaderPage.tsx": [
+        "{content?.truncated ? <span className=\"mp-text-reader-truncated\" role=\"status\">仅显示前 2 MB</span> : null}"
+      ],
+      "ui/src/main.tsx": [
+        "root.render(<p role=\"alert\">无法加载应用能力。</p>);"
+      ]
+    },
+    "UI-G6": {
+      "ui/src/ViewerBootstrapShell.tsx": [
+        "const isSessionClosed = state.code === \"session_changed\" || state.code === \"stale_session\";",
+        "const isSessionClosed = state.code === \"session_changed\" || state.code === \"stale_session\";"
+      ],
+      "ui/src/app/WorkspacePages/content.tsx": [
+        "if (error.code === \"session_changed\") onSessionChanged(error, sessionId);"
+      ],
+      "ui/src/app/WorkspacePages/libraryImport.ts": [
+        "((error as { code?: unknown }).code === \"DriveNotFound\" || (error as { code?: unknown }).code === \"drive_not_found\");",
+        "((error as { code?: unknown }).code === \"DriveNotFound\" || (error as { code?: unknown }).code === \"drive_not_found\");"
+      ],
+      "ui/src/app/hooks/useBatchRename.ts": [
+        "code: typeof value.code === \"string\" ? value.code : null,",
+        "const unknown = retry === \"reconcile\" || code === \"mutation_unknown\";"
+      ],
+      "ui/src/app/hooks/useFilesNavigationRequest.ts": [
+        "if (parsed.code === \"session_changed\") {",
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/app/hooks/useTransferHub.ts": [
+        "if (error.code === \"session_changed\") {"
+      ],
+      "ui/src/app/hooks/useUploadFlow.ts": [
+        "if (error.code === \"session_changed\") handleSessionChanged(error, expected);"
+      ],
+      "ui/src/app/hooks/useWorkspaceEntryActions.ts": [
+        "if (code === \"drive_not_found\" || code === \"not_found\") {",
+        "if (code === \"drive_not_found\" || code === \"not_found\") {",
+        "publishFeedback(code === \"drive_not_found\" || code === \"not_found\" ? \"该项目在云盘中已不存在。\" : \"无法打开，请重试。\", \"alert\");",
+        "publishFeedback(code === \"drive_not_found\" || code === \"not_found\" ? \"该项目在云盘中已不存在。\" : \"无法打开，请重试。\", \"alert\");"
+      ],
+      "ui/src/app/hooks/useWorkspaceFeedback.ts": [
+        "if (code === \"media_unavailable\") {",
+        "if (code === \"playback_open_timeout\") {",
+        "if (code === \"session_changed\") {",
+        "if (code === \"session_changed\") {",
+        "if (code === \"session_changed\") {",
+        "if (code === \"session_changed\") {",
+        "if (code === \"session_changed\") {",
+        "if (code === \"too_many_viewers\") {",
+        "if (code === \"window_failed\") {"
+      ],
+      "ui/src/domain/portError.ts": [
+        "const code = typeof raw.code === \"string\" && raw.code.length > 0 ? raw.code : fallback.code;"
+      ],
+      "ui/src/features/archive/ArchivePreviewPage.tsx": [
+        "{error?.code === \"archive_password_required\" || error?.code === \"archive_password_incorrect\" ? (",
+        "{error?.code === \"archive_password_required\" || error?.code === \"archive_password_incorrect\" ? ("
+      ],
+      "ui/src/features/archive/hooks/useArchiveBrowser.ts": [
+        "if (failure.code === \"archive_password_incorrect\") {",
+        "if (failure.code === \"archive_password_required\") {"
+      ],
+      "ui/src/features/archive/hooks/useArchiveFeedback.ts": [
+        "if (failure.code === \"session_changed\") onSessionChangedRef.current(failure, sessionId);"
+      ],
+      "ui/src/features/archive/hooks/useExtractJob.ts": [
+        "if (failure.code === \"outcome_unknown\" || failure.retry === \"reconcile\") {"
+      ],
+      "ui/src/features/clipboard/components/ClipPopupView.tsx": [
+        "return typeof code === \"string\" ? code : null;"
+      ],
+      "ui/src/features/cloud-downloads/CloudTasksPage.tsx": [
+        "tone: snapshotError.code === \"session_changed\" ? \"error\" : \"warning\","
+      ],
+      "ui/src/features/cloud-downloads/dialogs/CloudCreateDialog.tsx": [
+        "if (failure.code === \"session_changed\") onSessionChanged(failure, sessionId);",
+        "if (failure.code === \"session_changed\") onSessionChanged(failure, sessionId);",
+        "if (failure.code === \"session_changed\") onSessionChanged(failure, sessionId);",
+        "if (failure.code === \"session_changed\") onSessionChanged(failure, sessionId);",
+        "if (failure.code === \"session_changed\") {"
+      ],
+      "ui/src/features/cloud-downloads/hooks/useCloudTasks.ts": [
+        "if (failure.code === \"session_changed\") onSessionChangedRef.current(failure, sessionId);"
+      ],
+      "ui/src/features/collections/CollectionsPage.tsx": [
+        "return code === \"drive_not_found\" || code === \"not_found\"",
+        "return code === \"drive_not_found\" || code === \"not_found\""
+      ],
+      "ui/src/features/collections/hooks/useCollectionTrail.ts": [
+        "return code === \"drive_not_found\" || code === \"not_found\" ? null : undefined;",
+        "return code === \"drive_not_found\" || code === \"not_found\" ? null : undefined;"
+      ],
+      "ui/src/features/files/DriveDetails.tsx": [
+        "throw new Error(\"clipboard unavailable\");"
+      ],
+      "ui/src/features/files/components/FilesBody.tsx": [
+        "<span>{state.error.code === \"session_changed\" ? zhCN.files.reloadInitial : zhCN.files.retryLoad}</span>",
+        "{state.error?.retry === \"manual\" || state.error?.code === \"session_changed\" ? ("
+      ],
+      "ui/src/features/files/dialogs/BatchDialogs.tsx": [
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/features/files/hooks/useBatchOperations.ts": [
+        "if (parseDrivePortError(error).code === \"operation_not_found\") {",
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/features/files/hooks/useFilesNavigation.ts": [
+        "if (parsed.code === \"session_changed\") onSessionChangedRef.current(parsed, sessionId);"
+      ],
+      "ui/src/features/files/state/reducer/requests.ts": [
+        "notifySessionChanged: parsedError.code === \"session_changed\",",
+        "notifySessionChanged: parsedError.code === \"session_changed\",",
+        "notifySessionChanged: parsedError.code === \"session_changed\","
+      ],
+      "ui/src/features/history/hooks/useHistory.ts": [
+        "if (parsed.code === \"confirmation_invalidated\") {",
+        "if (parsed.code === \"invalid_input\") return;",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {",
+        "if (parsed.code === \"session_changed\" || parsed.code === \"stale_session\") {"
+      ],
+      "ui/src/features/login/pages/QrLogin.tsx": [
+        "deadlinePassed || (failed && state.error?.code === \"auth_expired\")",
+        "message={state.qr === null && state.error.code === \"launch_failed\" ? zhCN.login.qrLoadFailed : resolveMessage(state.error.messageKey)}"
+      ],
+      "ui/src/features/login/state/reducer.ts": [
+        "const nextPhase: LoginPhase = outcome.error.code === \"cancelled\" ? \"cancelled\" : \"failed\";",
+        "outcome.error.code === \"phone_not_registered\""
+      ],
+      "ui/src/features/player/hooks/usePlayerSession.ts": [
+        "if (code === \"session_changed\") {",
+        "if (code === \"stale_session\") {"
+      ],
+      "ui/src/features/player/hooks/usePlayerSubscriptions.ts": [
+        "if ((err as { code?: string })?.code !== \"stale_session\") return false;"
+      ],
+      "ui/src/features/player/hooks/useServerSubtitles.ts": [
+        "if ((err as { code?: string })?.code === \"unsupported_capability\") {"
+      ],
+      "ui/src/features/search/components/SearchResultsPage/page.tsx": [
+        "if (error.code === \"session_changed\") onSessionChanged(error, sessionId);"
+      ],
+      "ui/src/features/search/dialogs/ShareCodeDialog.tsx": [
+        "if (error.code === \"passcode_invalid\") {",
+        "if (error.code === \"session_changed\") {"
+      ],
+      "ui/src/features/search/state/reducer.ts": [
+        "notifySessionChanged: parsedError.code === \"session_changed\",",
+        "notifySessionChanged: parsedError.code === \"session_changed\","
+      ],
+      "ui/src/features/shares/SharesPage.tsx": [
+        "const invalidated = parsed.code === \"confirmation_invalidated\";"
+      ],
+      "ui/src/features/shares/components/ShareFeedback.tsx": [
+        ": error.code === \"operation_not_found\" && onReload ? <Button variant=\"secondary\" size=\"sm\" onClick={onReload}>重新读取</Button> : undefined} />;",
+        "if (parsed.code === \"session_changed\") onSessionChanged?.(parsed, sessionId);"
+      ],
+      "ui/src/features/transfers/TransfersPage.tsx": [
+        "{task.state === \"paused\" && canRun && !(upload && task.error?.code === \"source_unreadable\") ? (",
+        "{upload && onReconcileUpload && task.error?.code === \"outcome_unknown\" ? (",
+        "{upload && onReselectUpload && (task.error?.code === \"source_changed\"",
+        "|| (task.state === \"paused\" && task.error?.code === \"source_unreadable\")) ? ("
+      ],
+      "ui/src/features/transfers/dialogs/DownloadConfirmDialog.tsx": [
+        "if (parsed.code === \"session_changed\") {",
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/features/transfers/hooks/useTransferControls.ts": [
+        "if (parsed.code === \"session_changed\") onSessionChangedRef.current(parsed, sessionId);",
+        "if (parsed.code === \"session_changed\") {",
+        "if (parsed.code === \"session_changed\") {",
+        "if (parsed.code === \"session_changed\") {",
+        "if (parsed.code === \"transfer_not_found\") {",
+        "messages.push(failure.code === \"ownership_unconfirmed\""
+      ],
+      "ui/src/features/transfers/hooks/useTransfersSubscription.ts": [
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/features/transfers/hooks/useVisibleTransfers.ts": [
+        "&& !(upload && task.error?.code === \"source_unreadable\"));"
+      ],
+      "ui/src/features/trash/TrashPage.tsx": [
+        "state.error?.retry === \"manual\" || state.error?.code === \"session_changed\" ? ("
+      ],
+      "ui/src/features/trash/dialogs/TrashRepickDialog.tsx": [
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/features/trash/hooks/useTrashMutations.ts": [
+        "if (parsed.code === \"confirmation_invalidated\") {",
+        "if (parsed.code === \"confirmation_invalidated\") {",
+        "if (parsed.code === \"confirmation_invalidated\") {",
+        "if (parsed.code === \"operation_not_found\") {",
+        "if (parsed.code === \"session_changed\") return;",
+        "if (parsed.code === \"session_changed\") return;",
+        "if (parsed.code === \"session_changed\") return;",
+        "if (parsed.code === \"session_changed\") return;",
+        "if (parsed.code === \"session_changed\") return;",
+        "if (parsed.code === \"session_changed\") {"
+      ],
+      "ui/src/features/trash/state/reducer.ts": [
+        "notifySessionChanged: parsedError.code === \"session_changed\",",
+        "notifySessionChanged: parsedError.code === \"session_changed\",",
+        "notifySessionChanged: parsedError.code === \"session_changed\","
+      ],
+      "ui/src/features/viewer/TextReaderPage.tsx": [
+        "if (code === \"session_changed\" || code === \"stale_session\") {",
+        "if (code === \"session_changed\" || code === \"stale_session\") {"
+      ],
+      "ui/src/features/viewer/hooks/useViewerBootstrapSync.ts": [
+        "if (code === \"session_changed\" || code === \"stale_session\") {",
+        "if (code === \"session_changed\" || code === \"stale_session\") {",
+        "if (code === \"session_changed\") {"
+      ],
+      "ui/src/features/viewer/hooks/useViewerNavigation.ts": [
+        "if (code === \"session_changed\") {",
+        "if (code === \"stale_session\") {"
+      ],
+      "ui/src/features/viewer/hooks/useViewerSession.ts": [
+        "if (attempt >= 2 || code !== \"rate_limited\") throw error;",
+        "if (code === \"preview_unsupported\") {",
+        "if (code === \"session_changed\") throw error;",
+        "if (code === \"session_changed\") {"
+      ],
+      "ui/src/features/viewer/hooks/useViewerSessionLifecycle.ts": [
+        "if (code === \"session_changed\") {",
+        "if (code === \"stale_session\") {"
+      ]
+    }
+  }
+}
