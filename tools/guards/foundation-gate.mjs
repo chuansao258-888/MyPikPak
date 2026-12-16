@@ -1354,10 +1354,11 @@ function linesHaveContractSurface(lines, fileText = null, rel = '') {
     if (/^\s*pub(?:\s*\([^)]*\))?\s+(?:async\s+)?fn\b/.test(line) && isCommandFnLine(fileText, line)) return true;
     if (/^\s*pub\s+[A-Za-z_][A-Za-z0-9_]*\s*:/.test(line) && /^crates\/desktop\/src\/ipc\/dto(?:\.rs$|\/)/.test(rel)) return true;
   }
-  const text = lines.join('\n');
-  if (/#\[tauri::command/.test(text)) return true;
-  if (/#\[specta/.test(text)) return true;
-  if (/derive\s*\([^)]*\bType\b/.test(text)) return true;
+  // Attribute lines only: doc comments that mention `#[tauri::command]` are not surface.
+  const attributes = lines.filter((line) => /^\s*#\[/.test(line)).join('\n');
+  if (/#\[tauri::command/.test(attributes)) return true;
+  if (/#\[specta/.test(attributes)) return true;
+  if (/derive\s*\([^)]*\bType\b/.test(attributes)) return true;
   return false;
 }
 

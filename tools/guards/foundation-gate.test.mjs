@@ -595,7 +595,7 @@ test('g14_internal_pub_helper_is_not_contract_surface', () => {
     writeFixtureFile(
       dir,
       'crates/desktop/src/commands/demo.rs',
-      `${DEMO_COMMAND_RS}\n/// shared preamble\npub(super) fn clock_now_ms(value: u64) -> i64 {\n    value as i64\n}\n\npub struct Helper {\n    pub value: u64,\n}\n`
+      `${DEMO_COMMAND_RS}\n/// shared preamble; every #[tauri::command] calls it\npub(super) fn clock_now_ms(value: u64) -> i64 {\n    value as i64\n}\n\npub struct Helper {\n    pub value: u64,\n}\n`
     );
     assert.equal(runGit(dir, 'add', 'crates/desktop/src/commands/demo.rs').status, 0);
     const res = gitCommit(dir, 'refactor: internal helper');
