@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+node tools/guards/foundation-gate.mjs --staged || exit 1
+
+if git diff --cached --name-only --diff-filter=ACMR | grep -qE '^ui/(src|tests/unit/guards)/'; then
+  npx --prefix ui vitest run tests/unit/guards || exit 1
+fi
+
+exit 0
