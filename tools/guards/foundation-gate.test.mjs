@@ -1329,3 +1329,22 @@ test('run_all_cargo_line_goes_through_cmd_c', () => {
   assert.match(source, /HEAVY_PS1, 'cmd', '\/c', cargoLine\]/);
   assert.doesNotMatch(source, /HEAVY_PS1, \.\.\.cargoArgs/);
 });
+
+test('ui_entry_paths_exempt_only_their_files', () => {
+  // UIF Phase 1: tokens.css / motion-reduced.css own literal motion and z-index;
+  // the same declarations anywhere else still fail.
+  const dir = makeUiFixture({
+    'ui/src/components/styles/tokens.css': ':root { --z-x: 3; } .t { z-index: 3; transition: opacity 120ms; }\n',
+    'ui/src/components/styles/motion-reduced.css': '.m { transition: opacity 120ms; }\n',
+    'ui/src/features/a/a.css': '.a { transition: opacity 120ms; }\n',
+  });
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE FAIL UI-R20 ui\/src\/features\/a\/a\.css/);
+    assert.doesNotMatch(res.stdout, /GATE FAIL UI-R2\d[^\n]*tokens\.css/);
+    assert.doesNotMatch(res.stdout, /GATE FAIL UI-R20[^\n]*motion-reduced\.css/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

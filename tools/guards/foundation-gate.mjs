@@ -19,6 +19,20 @@ export const BACKEND_ENTRY_PATHS = {
   'BE-R10': ['crates/domain/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
 
+// UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
+// guards in ui/tests/unit/guards/). Only these files may hold their pattern.
+export const UI_ENTRY_PATHS = {
+  'UI-R18': ['ui/src/components/floating/'],
+  'UI-R20': ['ui/src/components/styles/tokens.css', 'ui/src/components/styles/motion-reduced.css', 'ui/src/components/motion.ts'],
+  'UI-R21': ['ui/src/components/styles/tokens.css'],
+  'UI-R22/R23': ['ui/src/components/styles/tokens.css'],
+  'UI-R25': ['ui/src/components/ConfirmDialog.tsx', 'ui/src/components/Dialog.tsx'],
+};
+
+function isUiEntryPath(ruleId, rel) {
+  return (UI_ENTRY_PATHS[ruleId] ?? []).some((entry) => (entry.endsWith('/') ? rel.startsWith(entry) : rel === entry));
+}
+
 function isBackendEntryPath(ruleId, rel) {
   return (BACKEND_ENTRY_PATHS[ruleId] ?? []).includes(rel);
 }
@@ -721,6 +735,7 @@ function scanUiG6(rel, content) {
 function scanUiContent(rel, content, acc) {
   for (const rule of UI_COMPILED) {
     if (rule.scope && !rule.scope(rel)) continue;
+    if (isUiEntryPath(rule.id, rel)) continue;
     let result;
     if (rule.id === 'UI-R18') result = scanUiR18(rel, content);
     else if (rule.id === 'UI-R20') result = scanUiR20(rel, content);
