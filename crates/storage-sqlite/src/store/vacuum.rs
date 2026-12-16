@@ -4,7 +4,7 @@ use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_domain::error::DomainError;
 use rusqlite::Connection;
 
-use super::SqliteTransferStore;
+use super::{SqliteTransferStore, StoreLane};
 
 const IDLE_VACUUM_FREELIST_THRESHOLD: i64 = 4096;
 const IDLE_VACUUM_PAGES: i64 = 2048;
@@ -89,7 +89,7 @@ impl SqliteTransferStore {
 
     #[doc(hidden)]
     pub fn page_count_for_test(&self) -> Result<i64, StorageError> {
-        self.call(|conn| {
+        self.dispatch(StoreLane::Read, |conn| {
             conn.pragma_query_value(None, "page_count", |row| row.get::<_, i64>(0))
                 .map_err(|_| StorageError::Failed)
         })
@@ -97,7 +97,7 @@ impl SqliteTransferStore {
 
     #[doc(hidden)]
     pub fn freelist_count_for_test(&self) -> Result<i64, StorageError> {
-        self.call(|conn| {
+        self.dispatch(StoreLane::Read, |conn| {
             conn.pragma_query_value(None, "freelist_count", |row| row.get::<_, i64>(0))
                 .map_err(|_| StorageError::Failed)
         })

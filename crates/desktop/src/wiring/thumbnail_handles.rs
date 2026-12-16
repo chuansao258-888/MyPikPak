@@ -7,7 +7,8 @@ use std::{
 
 use mypikpak_core::thumbnails::{ThumbnailCancelToken, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::{
-    drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText,
+    drive::EntryId, error::DomainError, http::{ErrorSignal, HttpClass, classify_http},
+    limits::THUMBNAIL_MAX_BYTES, session::AccountScope, settings::SecretText,
 };
 use mypikpak_provider_pikpak::ContentTransport;
 
@@ -16,7 +17,7 @@ use super::media_handles::is_valid_media_handle;
 pub const THUMB_HANDLE_MAX_ITEMS: usize = 4_096;
 /// CLIP-3b: a preview card image is small by contract, and the budget is what
 /// keeps a hostile or oversized link from buffering into memory.
-pub const PREVIEW_IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const PREVIEW_IMAGE_MAX_BYTES: usize = THUMBNAIL_MAX_BYTES as usize;
 
 /// One preview fetch: bytes out, or a domain error. The link never returns.
 pub type PreviewFuture<'a> =
@@ -43,7 +44,14 @@ impl PreviewImageSource for ContentPreviewImages {
                 .get_range(&link, 0, window)
                 .await
                 .map_err(|_| DomainError::NetworkFailed)?;
-            if !(200..300).contains(&response.status) {
+            let signal = ErrorSignal {
+                status: response.status,
+                ..ErrorSignal::default()
+            };
+            if !matches!(
+                classify_http(&signal, false),
+                HttpClass::Success | HttpClass::PartialContent
+            ) {
                 return Err(DomainError::SourceUnreadable);
             }
             let mut bytes = Vec::new();

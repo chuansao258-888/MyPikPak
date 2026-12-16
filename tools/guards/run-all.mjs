@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -60,13 +60,23 @@ function stagedNames(root) {
     .filter(Boolean);
 }
 
-function runSubGate(root, name, script, args) {
+function wipDowngradeWarning(name) {
+  console.log(
+    `GATE WARN: wip( snapshot on lane branch; ${name} failed (downgraded)`
+  );
+}
+
+function runSubGate(root, name, script, args, { downgrade = false } = {}) {
   const full = path.join(root, script);
   if (!existsSync(full)) {
     console.error(
       `GATE FAIL: sub-gate ${name} missing (${script}); fix: restore ${script} (the gate is incomplete without it)`
     );
-    return false;
+    if (downgrade) {
+      wipDowngradeWarning(name);
+      return 'downgraded';
+    }
+    return 'failed';
   }
   const res = spawnSync(process.execPath, [full, ...args], {
     cwd: root,
@@ -77,14 +87,19 @@ function runSubGate(root, name, script, args) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error || res.status !== 0) {
+    if (downgrade) {
+      wipDowngradeWarning(name);
+      return 'downgraded';
+    }
     const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
     console.error(`GATE FAIL: sub-gate ${name} ${why}; fix: run node ${script} from the repository root`);
-    return false;
+    return 'failed';
   }
-  return true;
+  return 'ok';
 }
 
-function runUiGuards(root, includeArch) {
+function runUiGuards(root, includeArch, { downgrade = false } = {}) {
+  const name = 'ui-guards';
   const targets = ['tests/unit/guards'];
   if (includeArch) targets.push('tests/unit/architecture-boundaries.test.ts');
   const vitestEntry = path.join(root, 'ui', 'node_modules', 'vitest', 'vitest.mjs');
@@ -92,7 +107,11 @@ function runUiGuards(root, includeArch) {
     console.error(
       'GATE FAIL: UI guard runner missing (ui/node_modules/vitest/vitest.mjs); fix: run npm --prefix ui ci'
     );
-    return false;
+    if (downgrade) {
+      wipDowngradeWarning(name);
+      return 'downgraded';
+    }
+    return 'failed';
   }
   const res = spawnSync(
     process.execPath,
@@ -107,26 +126,37 @@ function runUiGuards(root, includeArch) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error || res.status !== 0) {
+    if (downgrade) {
+      wipDowngradeWarning(name);
+      return 'downgraded';
+    }
     const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
     console.error(
       `GATE FAIL: UI guards ${why}; fix: run node ui/node_modules/vitest/vitest.mjs run --root ui tests/unit/guards from the repository root`
     );
-    return false;
+    return 'failed';
   }
-  return true;
+  return 'ok';
 }
 
-function runBackendFoundation(root) {
-  const testFile = path.join(root, 'crates', 'desktop', 'tests', 'backend_foundation.rs');
-  if (!existsSync(testFile)) return true;
-  if (!existsSync(HEAVY_PS1)) {
+function runCargoTest(root, { name, packageName, test, testRel, filter = null }) {
+  const testFile = path.join(root, testRel);
+  if (!existsSync(testFile)) {
     console.error(
-      `GATE FAIL: backend_foundation test exists but heavy.ps1 is missing at ${HEAVY_PS1}; fix: restore the heavy lock helper`
+      `GATE FAIL: ${name} test missing at ${testRel}; fix: restore ${testRel} (the merge gate is incomplete without it)`
     );
     return false;
   }
-  const cargoArgs = ['cargo', 'test', '-p', 'mypikpak-desktop', '--test', 'backend_foundation'];
-  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, ...cargoArgs];
+  if (!existsSync(HEAVY_PS1)) {
+    console.error(
+      `GATE FAIL: ${name} test exists but heavy.ps1 is missing at ${HEAVY_PS1}; fix: restore the heavy lock helper`
+    );
+    return false;
+  }
+  // heavy.ps1 is a PowerShell script: bare `-p` would be parsed as one of its
+  // own parameters, so the cargo line goes through `cmd /c "..."` (PK-008).
+  const cargoLine = `cargo test -p ${packageName} --test ${test}${filter ? ` ${filter}` : ''}`;
+  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, 'cmd', '/c', cargoLine];
   let res = spawnSync('pwsh', powershellArgs, {
     cwd: root,
     encoding: 'utf8',
@@ -145,16 +175,51 @@ function runBackendFoundation(root) {
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error || res.status !== 0) {
     const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
-    console.error(`GATE FAIL: backend_foundation test ${why}`);
+    console.error(`GATE FAIL: ${name} test ${why}`);
     return false;
   }
   return true;
 }
 
-function main() {
+function currentBranch(root) {
+  const res = git(['symbolic-ref', '--short', 'HEAD'], root);
+  return res.status === 0 ? res.stdout.trim() : '';
+}
+
+function commitMessageSubject(msgFile) {
+  let message;
+  try {
+    message = readFileSync(msgFile, 'utf8');
+  } catch {
+    return '';
+  }
+  const line = message.split(/\r?\n/).find((raw) => !raw.startsWith('#')) || '';
+  return line.trim();
+}
+
+async function isWipDowngradeMode(root, flags) {
+  if (!flags.staged) return false;
+  let isProtectedBranch;
+  try {
+    const mod = await import('./foundation-gate.mjs');
+    isProtectedBranch = mod.isProtectedBranch;
+  } catch {
+    return false;
+  }
+  if (typeof isProtectedBranch !== 'function') return false;
+  const branch = currentBranch(root);
+  if (isProtectedBranch(branch)) return false;
+  if (flags.commitMsg) {
+    return /^wip\(/.test(commitMessageSubject(flags.commitMsg));
+  }
+  return process.env.MYPIKPAK_WIP_SNAPSHOT === '1';
+}
+
+async function main() {
   const flags = parseArgs(process.argv.slice(2));
   const root = findRepoRoot(process.cwd());
   const mode = flags.staged ? 'staged' : flags.merge ? 'merge' : 'check';
+  const wipMode = await isWipDowngradeMode(root, flags);
   const checks = [];
   if (mode === 'staged') {
     const foundationArgs = flags.commitMsg
@@ -173,8 +238,12 @@ function main() {
     checks.push(['reuse-catalog', 'tools/guards/reuse-catalog.mjs', ['--check']]);
   }
   let ok = true;
+  let downgraded = 0;
   for (const [name, script, args] of checks) {
-    if (!runSubGate(root, name, script, args)) ok = false;
+    const downgrade = wipMode && name !== 'foundation-gate';
+    const result = runSubGate(root, name, script, args, { downgrade });
+    if (result === 'failed') ok = false;
+    else if (result === 'downgraded') downgraded += 1;
   }
   let uiRun = mode !== 'staged';
   let includeArch = mode !== 'staged';
@@ -183,19 +252,51 @@ function main() {
     uiRun = staged.some((p) => /^ui\/(?:src\/|tests\/unit\/guards\/)/.test(p));
     includeArch = staged.some((p) => /^ui\/src\//.test(p));
   }
-  if (uiRun && !runUiGuards(root, includeArch)) ok = false;
-  if (mode === 'merge' && !runBackendFoundation(root)) ok = false;
+  if (uiRun) {
+    const result = runUiGuards(root, includeArch, { downgrade: wipMode });
+    if (result === 'failed') ok = false;
+    else if (result === 'downgraded') downgraded += 1;
+  }
+  if (mode === 'merge') {
+    const cargoGates = [
+      {
+        name: 'backend_foundation',
+        packageName: 'mypikpak-desktop',
+        test: 'backend_foundation',
+        testRel: 'crates/desktop/tests/backend_foundation.rs',
+      },
+      {
+        name: 'migrations_append_only',
+        packageName: 'mypikpak-storage-sqlite',
+        test: 'migrations_append_only',
+        testRel: 'crates/storage-sqlite/tests/migrations_append_only.rs',
+      },
+      {
+        name: 'bindings_are_current',
+        packageName: 'mypikpak-desktop',
+        test: 'ipc_permissions',
+        testRel: 'crates/desktop/tests/ipc_permissions.rs',
+        filter: 'bindings_are_current',
+      },
+    ];
+    for (const gate of cargoGates) {
+      if (!runCargoTest(root, gate)) ok = false;
+    }
+  }
   if (!ok) {
     console.error('GATE FAIL: run-all failed');
     process.exitCode = 1;
     return;
   }
+  if (downgraded > 0) {
+    console.log(
+      `GATE WARN: wip( snapshot on lane branch; ${downgraded} check(s) downgraded`
+    );
+  }
   console.log('GATE OK');
 }
 
-try {
-  main();
-} catch (err) {
+main().catch((err) => {
   console.error(`GATE FAIL: ${err.message}`);
   process.exitCode = 1;
-}
+});

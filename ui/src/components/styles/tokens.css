@@ -12,10 +12,41 @@
   --font-size-body: 14px;
   --font-size-control: 13px;
   --font-size-meta: 12px;
+  /* Type scale steps (UIF-07 / R22): numeric suffix is the px value. */
+  --font-size-10: 10px;
+  --font-size-11: 11px;
+  --font-size-12: 12px;
+  --font-size-12-5: 12.5px;
+  --font-size-13: 13px;
+  --font-size-13-5: 13.5px;
+  --font-size-14: 14px;
+  --font-size-15: 15px;
+  --font-size-16: 16px;
+  --font-size-17: 17px;
+  --font-size-18: 18px;
+  --font-size-20: 20px;
+  --font-size-21: 21px;
+  --font-size-22: 22px;
+  --font-size-24: 24px;
+  --font-size-26: 26px;
+  --font-size-28: 28px;
+  --font-size-30: 30px;
+  --font-size-32: 32px;
+  --font-size-38: 38px;
+  --font-size-40: 40px;
+  --font-size-46: 46px;
+
+  /* Layer map (R21): selection bar < popover < dialog < toast < dialog popover < critical. */
+  --z-base: 0;
+  --z-sticky: 5;
+  --z-raised: 10;
   --z-selection-bar: 20;
-  --z-menu: 30;
+  --z-popover: 30;
+  --z-menu: 30; /* alias of --z-popover until Phase 3 */
   --z-dialog: 40;
   --z-toast: 50;
+  --z-dialog-popover: 60;
+  --z-critical: 70;
 
   /* Colors — verified >= 4.5:1 for normal text on light glass and solid surfaces */
   --color-wall-solid: #e7ecf1;
@@ -38,6 +69,8 @@
   --color-accent-tint-strong: rgba(0, 122, 255, 0.2);
   --color-accent-tint-row: rgba(0, 122, 255, 0.1);
   --color-accent-ring: rgba(0, 122, 255, 0.72);
+  /* Shared focus ring (R29); theme-aware through --color-accent-ring. */
+  --focus-ring: 2px solid var(--color-accent-ring);
 
   --color-danger: #cc3330;
   --color-danger-text: #b02b28;
@@ -102,6 +135,13 @@
   --motion-duration-slow: 300ms;
   --motion-duration-exit: 154ms;
   --motion-duration-cover-crossfade: 160ms;
+  /* Extra durations for existing literal animations (Phase 2 migration). */
+  --motion-duration-fade-in: 120ms;
+  --motion-duration-spinner: 1.2s;
+  --motion-duration-skeleton: 1.35s;
+  --motion-duration-player-spin: 900ms;
+  --motion-duration-player-pulse: 1.4s;
+  --motion-delay-selection-bar: 40ms;
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
   --motion-press-scale: 0.97;
@@ -113,6 +153,104 @@
   --radius-inner: 8px;
   --radius-panel: 14px;
   --radius-pill: 999px;
+  /* Radius scale steps (UIF-07 / R23): numeric suffix is the px value. */
+  --radius-1: 1px;
+  --radius-2: 2px;
+  --radius-3: 3px;
+  --radius-4: 4px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-8: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-18: 18px;
+  --radius-20: 20px;
+  --radius-22: 22px;
+  --radius-24: 24px;
+  --radius-28: 28px;
+  --radius-999: 999px;
+
+  /* Spacing scale steps (UIF-07 / R23): numeric suffix is the px value,
+     `-7-2` is 7.2px, `neg-*` covers negative margins. */
+  --space-1: 1px;
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-7-2: 7.2px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-15: 15px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-19: 19px;
+  --space-20: 20px;
+  --space-21: 21px;
+  --space-22: 22px;
+  --space-24: 24px;
+  --space-26: 26px;
+  --space-28: 28px;
+  --space-29: 29px;
+  --space-31: 31px;
+  --space-32: 32px;
+  --space-33: 33px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-46: 46px;
+  --space-48: 48px;
+  --space-53: 53px;
+  --space-60: 60px;
+  --space-62: 62px;
+  --space-84: 84px;
+  --space-92: 92px;
+  --space-100: 100px;
+  --space-120: 120px;
+  --space-neg-1: -1px;
+  --space-neg-4: -4px;
+  --space-neg-5: -5px;
+  --space-neg-6: -6px;
+  --space-neg-7: -7px;
+  --space-neg-8: -8px;
+  --space-neg-12: -12px;
+  --space-neg-20: -20px;
+  --space-neg-26: -26px;
+
+  /* Shadow scale (UIF-07 / R23): one token per existing literal box-shadow. */
+  --shadow-card-selected: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);
+  --shadow-card: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+  --shadow-ring-soft: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  --shadow-card-hover: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 6px 18px rgba(15, 23, 42, 0.08);
+  --shadow-ring: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  --shadow-ring-strong: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  --shadow-focus-forced: 0 0 0 2px Highlight;
+  --shadow-menu: 0 12px 32px rgba(15, 23, 42, 0.16);
+  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.2);
+  --shadow-raised: 0 1px 2px rgba(15, 23, 42, 0.12);
+  --shadow-btn-secondary: 0 1px 2px rgba(15, 23, 43, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.22);
+  --shadow-btn-glass: 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-tab: 0 1px 3px rgba(15, 23, 42, 0.1);
+  --shadow-badge: 0 1px 3px rgba(15, 23, 42, 0.12);
+  --shadow-slider-thumb: 0 1px 4px rgba(0, 0, 0, 0.22);
+  --shadow-slider-thumb-strong: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --shadow-play: 0 4px 14px rgba(0, 40, 90, .35);
+  --shadow-fan: 0 6px 14px rgba(15, 23, 42, .28);
+  --shadow-still: 0 6px 16px rgba(15, 23, 42, .18);
+  --shadow-pill: 0 8px 24px rgba(15, 23, 42, 0.2);
+  --shadow-sidebar: 12px 0 24px rgba(0, 0, 0, .18);
+  --shadow-inset-glow: inset 0 0 0 1px rgb(255 255 255 / 70%);
+  --shadow-inset-accent: inset 0 0 0 1px rgba(0, 122, 255, 0.1);
+  --shadow-inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 
   /* Geometry (1440x900 Figma baseline) */
   --shell-pad: 20px;

@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icon";
+import { spanAnchor, useFloatingPlacement } from "./floating";
 
 export interface RecentCollection { id: string; name: string }
 
@@ -9,10 +10,29 @@ export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker }: {
   onChoosePicker: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submenuAnchor = useMemo(() => {
+    if (!open) return null;
+    return spanAnchor(
+      () => wrapperRef.current?.parentElement?.closest<HTMLElement>("[role=menu]") ?? null,
+      () => wrapperRef.current?.querySelector<HTMLElement>("button[role=menuitem]") ?? null,
+    );
+  }, [open, recent]);
+  const placement = useFloatingPlacement({
+    anchor: submenuAnchor,
+    floatingRef: submenuRef,
+    placement: "right-start",
+    offset: 4,
+    margin: 8,
+    strategy: "absolute",
+    container: wrapperRef.current,
+    open,
+  });
+  const position = open && placement.measured
+    ? { left: Number(placement.style.left ?? 0), top: Number(placement.style.top ?? 0) }
+    : null;
 
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -27,36 +47,6 @@ export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker }: {
       setOpen(false);
     }, 150);
   }, [cancelClose]);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPosition(null);
-      return;
-    }
-    const wrapper = wrapperRef.current;
-    const submenu = submenuRef.current;
-    const trigger = wrapper?.querySelector<HTMLElement>("button[role=menuitem]");
-    const parentMenu = wrapper?.parentElement?.closest<HTMLElement>("[role=menu]");
-    if (!wrapper || !submenu || !trigger || !parentMenu) return;
-
-    const placeSubmenu = () => {
-      const parentRect = parentMenu.getBoundingClientRect();
-      const wrapperRect = wrapper.getBoundingClientRect();
-      const triggerRect = trigger.getBoundingClientRect();
-      const submenuRect = submenu.getBoundingClientRect();
-      const right = parentRect.right + 4;
-      const left = right + submenuRect.width > window.innerWidth - 8
-        ? parentRect.left - 4 - submenuRect.width
-        : right;
-      const top = Math.max(8, Math.min(triggerRect.top, window.innerHeight - 8 - submenuRect.height));
-      // The submenu remains inside the menu DOM; convert viewport coordinates to
-      // the positioned wrapper's coordinate space.
-      setPosition({ left: left - wrapperRect.left, top: top - wrapperRect.top });
-    };
-    placeSubmenu();
-    window.addEventListener("resize", placeSubmenu);
-    return () => window.removeEventListener("resize", placeSubmenu);
-  }, [open, recent]);
 
   useLayoutEffect(() => () => cancelClose(), [cancelClose]);
 

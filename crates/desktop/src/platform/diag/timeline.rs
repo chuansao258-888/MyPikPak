@@ -18,6 +18,7 @@ mod playback_timeline {
     };
 
     use super::PlaybackTimelineOnce;
+    use super::super::{DiagEvent, LogLevel, log_event};
 
     const UI_MARK_EVENT: &str = "diag:playback-mark";
     const CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);
@@ -141,7 +142,29 @@ mod playback_timeline {
 
     pub(super) fn emit(lines: impl IntoIterator<Item = String>) {
         for line in lines {
-            eprintln!("{line}");
+            let stripped = line.strip_prefix("mypikpak-diag ").unwrap_or(&line);
+            let mut op = "playback_timeline";
+            let mut fields: Vec<(&str, &str)> = Vec::new();
+            for token in stripped.split_whitespace() {
+                let Some((key, value)) = token.split_once('=') else {
+                    continue;
+                };
+                if key == "op" {
+                    op = value;
+                } else {
+                    fields.push((key, value));
+                }
+            }
+            log_event(
+                LogLevel::Debug,
+                "timeline",
+                &DiagEvent {
+                    op,
+                    code: "-",
+                    elapsed_ms: None,
+                    fields: &fields,
+                },
+            );
             let mut ring = LINES
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());

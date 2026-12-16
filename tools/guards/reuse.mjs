@@ -148,6 +148,16 @@ function truncate(text, max) {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
+function languageFamily(entry) {
+  const kind = typeof entry.kind === "string" ? entry.kind : "";
+  if (kind.startsWith("rust-")) return "rust";
+  if (kind.startsWith("ts-")) return "ts";
+  const rel = typeof entry.path === "string" ? entry.path : "";
+  if (rel.endsWith(".rs")) return "rust";
+  if (/\.(?:ts|tsx|js|jsx)$/.test(rel)) return "ts";
+  return "unknown";
+}
+
 function cmdSearch(args) {
   const query = args.join(" ").trim();
   if (!query) {
@@ -255,6 +265,82 @@ function addUntracked(added) {
   }
 }
 
+function skipQuotedTs(content, start) {
+  const quote = content[start];
+  let i = start + 1;
+  while (i < content.length) {
+    if (content[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (content[i] === quote) return i + 1;
+    i += 1;
+  }
+  return content.length;
+}
+
+function skipTsArrowNoise(content, start) {
+  let i = start;
+  for (;;) {
+    while (i < content.length && /\s/.test(content[i])) i += 1;
+    if (
+      content.startsWith("async", i) &&
+      !/[A-Za-z0-9_$]/.test(content[i + 5] ?? "")
+    ) {
+      i += 5;
+      continue;
+    }
+    return i;
+  }
+}
+
+function isTopLevelTsArrow(content, eqOffset) {
+  let i = skipTsArrowNoise(content, eqOffset);
+  if (content[i] !== "(") return false;
+  let depth = 0;
+  let close = -1;
+  while (i < content.length) {
+    const ch = content[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipQuotedTs(content, i);
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        close = i;
+        break;
+      }
+    }
+    i += 1;
+  }
+  if (close === -1) return false;
+  const rest = content.slice(close + 1);
+  return /^\s*(?::[^;{}]*)?=>/.test(rest);
+}
+
+function topLevelTsSymbolName(content, lineStarts, idx, text) {
+  // Only top-level declarations (column 0) are symbols; local `const x = (<JSX/>)`
+  // or `const x = <JSX/>` inside a function body is a value, not a function.
+  if (!text || /^\s/.test(text)) return null;
+  let m = text.match(
+    /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\b/,
+  );
+  if (m) return m[1];
+  m = text.match(/^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\b/);
+  if (!m) return null;
+  const name = m[1];
+  const eqIdx = text.indexOf("=", m[0].length);
+  if (eqIdx === -1) return null;
+  const rhsOffset = (lineStarts[idx] ?? 0) + eqIdx + 1;
+  const rhs = content.slice(rhsOffset);
+  if (/^\s*(?:async\s+)?function\b/.test(rhs)) return name;
+  if (/^\s*(?:React\.)?(?:memo|forwardRef)\s*(?:<[^>]*>)?\s*\(/.test(rhs)) return name;
+  if (isTopLevelTsArrow(content, rhsOffset)) return name;
+  return null;
+}
+
 function detectNewSymbols(relPath, content, addedLines) {
   if (!isRelevantPath(relPath)) return [];
   const lang = relPath.endsWith(".rs") ? "rs" : "ts";
@@ -281,9 +367,7 @@ function detectNewSymbols(relPath, content, addedLines) {
       );
       if (m) name = m[1];
     } else {
-      let m = text.match(/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\b/);
-      if (!m) m = text.match(/^\s*(?:export\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]*)?=\s*(?:async\s*)?\(/);
-      if (m) name = m[1];
+      name = topLevelTsSymbolName(content, lineStarts, idx, text);
     }
     if (!name) continue;
     const key = `${item.line}:${name}`;
@@ -370,7 +454,7 @@ function cmdDupCheck(args) {
   if (!staged) addUntracked(added);
 
   const cache = fileCache();
-  const symbols = [];
+  let symbols = [];
   for (const rel of [...added.keys()].sort()) {
     if (!isRelevantPath(rel)) continue;
     let content;
@@ -396,15 +480,21 @@ function cmdDupCheck(args) {
     return a.line - b.line;
   });
 
+  // G11-MOD: a symbol the HEAD version of the SAME file already defines is an
+  // edit, not a new symbol. Compare with HEAD source, never the working tree
+  // (which already contains the change's own new symbols).
+  symbols = symbols.filter((symbol) => !headDefines(symbol.path, symbol.name));
   const dupIndex = new BM25(entries.map((entry) => dupTokens(entry, cache)));
   const failures = [];
   const ignored = [];
   const debug = Boolean(process.env.REUSE_DEBUG_SCORES);
   for (const symbol of symbols) {
+    const symbolFamily = languageFamily({ path: symbol.path });
     let top = null;
     for (let i = 0; i < entries.length; i += 1) {
       const entry = entries[i];
       if (entry.path === symbol.path) continue;
+      if (languageFamily(entry) !== symbolFamily) continue;
       if (!hasInformativeName(entry)) continue;
       const score = dupIndex.scoreDoc(symbol.tokens, i);
       if (score <= 0) continue;
@@ -453,4 +543,20 @@ function main() {
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
 if (invokedPath && path.resolve(fileURLToPath(import.meta.url)) === invokedPath) {
   main();
+}
+
+function headDefines(relPath, name) {
+  // function property, not a module-level const: main() runs before the end of the module
+  const headSourceCache = (headDefines.cache ??= new Map());
+  if (!headSourceCache.has(relPath)) {
+    const res = spawnSync('git', ['show', `HEAD:${relPath}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    headSourceCache.set(relPath, res.status === 0 ? res.stdout : null);
+  }
+  const source = headSourceCache.get(relPath);
+  if (!source) return false;
+  const escaped = name.replace(/[$]/g, '\\$');
+  const definition = new RegExp(
+    `(^|\\n)\\s*(?:export\\s+)?(?:default\\s+)?(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe)\\s+)*(?:function|fn|const|let|struct|enum|trait|type|interface|class)\\s+${escaped}\\b`,
+  );
+  return definition.test(source);
 }

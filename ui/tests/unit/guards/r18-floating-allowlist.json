@@ -1,0 +1,172 @@
+[
+  {
+    "file": "components/works/WorkPage.tsx",
+    "snippet": "{menu && menuRect && <DriveMenu className=\"mp-context-menu\" label=\"作品操作\" anchor={menu} position={{ left: Math.max(0, Math.min(menuRect.right - 223, window.innerWidth - 223)), top: Math.max(0, Math.min(menuRect.bottom, window.innerHeight - 260)) }} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/works/WorkStills.tsx",
+    "snippet": "{menu && <DriveMenu className=\"mp-context-menu\" label=\"剧照操作\" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }} onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/components/ArchiveEntriesList.tsx",
+    "snippet": "position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/CollectionsPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/CollectionsPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(collectionContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(collectionContext.y, window.innerHeight - 120)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/components/CollectionEntryMenu.tsx",
+    "snippet": "position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 258)) }} onClose={onClose}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/components/CollectionTree.tsx",
+    "snippet": "{menu && <DriveMenu className=\"mp-context-menu\" label=\"合集操作\" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 210)) }} onClose={() => { setMenu(null); menu.anchor.focus({ preventScroll: true }); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/components/PinnedEntriesPage.tsx",
+    "snippet": "position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 80)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/FilesPage.tsx",
+    "snippet": "left: Math.min(openContext.x, window.innerWidth - 223),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/FilesPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(openBlankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(openBlankContext.y, window.innerHeight - 134)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/FilesPage.tsx",
+    "snippet": "top: Math.min(openContext.y, window.innerHeight - (contextItemCount * 34 + 20)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/HistoryPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/HistoryPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(rowContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(rowContext.y, window.innerHeight - 110)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/EntitySegment.tsx",
+    "snippet": "setMenu({ entity, anchor, left: Math.min(x, window.innerWidth - 240), top: Math.min(y, window.innerHeight - 140) });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/FacetBar.tsx",
+    "snippet": "const height = menu?.offsetHeight ?? Math.min(window.innerHeight * 0.6, 420);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/FacetBar.tsx",
+    "snippet": "return clampFacetMenuPosition(rect, { width: 250, height: Math.min(window.innerHeight * 0.6, 420) },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapeProgress.tsx",
+    "snippet": "left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/TagList.tsx",
+    "snippet": "setMenu({ entity, anchor, left: Math.min(left, window.innerWidth - 240), top: Math.min(top, window.innerHeight - 140) });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/LibraryPage.tsx",
+    "snippet": "setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchContextMenu.tsx",
+    "snippet": "left: Math.min(target.x, window.innerWidth - 223),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchContextMenu.tsx",
+    "snippet": "top: Math.max(0, Math.min(target.y, window.innerHeight - (itemCount * 34 + 40))),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchOverlay.tsx",
+    "snippet": "const rect = anchor.getBoundingClientRect();",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchOverlay.tsx",
+    "snippet": "left: Math.min(rect.left, Math.max(16, window.innerWidth - 520 - 16)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchOverlay.tsx",
+    "snippet": "top: (anchor.closest(\".mp-toolbar\") ?? anchor).getBoundingClientRect().bottom + 8,",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "left: Math.max(8, Math.min(x, window.innerWidth - width)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "top: Math.max(8, Math.min(y, window.innerHeight - height)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/TransfersPage.tsx",
+    "snippet": "setContextMenu({ task, anchor, position: { left: Math.max(8, Math.min(x, window.innerWidth - 223)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) } });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/TransfersPage.tsx",
+    "snippet": "setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/TransfersPage.tsx",
+    "snippet": "setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 120)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "setMenu({ anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

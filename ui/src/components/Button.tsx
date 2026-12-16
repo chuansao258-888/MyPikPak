@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
+import { Spinner } from "./Spinner";
 import { usePointerSpecular } from "./usePointerSpecular";
 
 export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost";
@@ -9,6 +10,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   tone?: ButtonTone;
+  /** R28: shows the shared spinner, marks `aria-busy`, and blocks duplicate submits. */
+  pending?: boolean;
   ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
@@ -22,8 +25,11 @@ export function Button({
   variant = "secondary",
   size = "regular",
   tone = "default",
+  pending = false,
+  disabled,
   className = "",
   type = "button",
+  onClick,
   onPointerMove,
   children,
   ...rest
@@ -31,6 +37,13 @@ export function Button({
   const usesSpecular = variant === "glass" || variant === "secondary";
   const usesPressScale = variant !== "primary";
   const specularHandlers = usePointerSpecular<HTMLButtonElement>();
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (pending) {
+      event.preventDefault();
+      return;
+    }
+    onClick?.(event);
+  };
 
   const sizeClass = size === "regular" ? "" : `mp-btn--${size}`;
   const classes = [
@@ -38,6 +51,7 @@ export function Button({
     `mp-btn--${variant}`,
     tone === "danger" ? "mp-btn--danger-tone" : "",
     sizeClass,
+    pending ? "mp-btn--pending" : "",
     usesSpecular ? "mp-lit" : "",
     usesPressScale ? "mp-press" : "",
     className,
@@ -49,12 +63,16 @@ export function Button({
     <button
       type={type}
       className={classes}
+      disabled={disabled || pending}
+      aria-busy={pending ? true : undefined}
       onPointerEnter={usesSpecular ? specularHandlers.onPointerEnter : undefined}
       onPointerMove={usesSpecular && specularHandlers.onPointerMove
         ? (event) => { specularHandlers.onPointerMove?.(event); onPointerMove?.(event); }
         : onPointerMove}
+      onClick={handleClick}
       {...rest}
     >
+      {pending ? <Spinner size="sm" aria-hidden="true" className="mp-btn-pending-icon" /> : null}
       {children}
     </button>
   );

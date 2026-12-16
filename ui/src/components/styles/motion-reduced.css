@@ -1,0 +1,44 @@
+/* UIF-09 / R20: the only reduced-motion exception blocks in the app.
+   Player and login rules moved here from player.css and login-motion.css;
+   the progress.css copy stays until Phase 2. */
+
+/* Player loading pulse stays visible under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root .mp-player-loading-cover { transition-duration: 0ms; }
+  :root .mp-player-loading-ring { animation: mp-player-loading-pulse var(--motion-duration-player-pulse) linear infinite; }
+  :root .mp-player-chrome,
+  :root .mp-player-bottom-bar {
+    transition-duration: var(--motion-duration-normal);
+  }
+  :root .mp-player-volume-slider-wrap { transition: none; }
+}
+:root[data-reduced-motion="true"] .mp-player-chrome,
+:root[data-reduced-motion="true"] .mp-player-bottom-bar { transition-duration: var(--motion-duration-normal); }
+:root[data-reduced-motion="true"] .mp-player-volume-slider-wrap { transition: none; }
+:root[data-reduced-motion="true"] .mp-player-loading-cover { transition-duration: 0ms; }
+:root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse var(--motion-duration-player-pulse) linear infinite; }
+
+/* Login QR fade stays visible under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root .mp-login-qr-expired, :root .mp-login-notice, :root .mp-login-status-box { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
+  :root .mp-login-qr-svg { animation: login-qr-fade var(--motion-duration-fast) var(--motion-ease-standard); transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
+}
+:root[data-reduced-motion="true"] .mp-login-qr-expired,
+:root[data-reduced-motion="true"] .mp-login-status-box,
+:root[data-reduced-motion="true"] .mp-login-notice { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
+:root[data-reduced-motion="true"] .mp-login-qr-svg { animation: login-qr-fade var(--motion-duration-fast) var(--motion-ease-standard); transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
+
+/* Progress spinners and sweep animations are disabled under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root .mp-progress-fill, :root .mp-progress--indeterminate .mp-progress-fill, :root .mp-progress--exit, :root .mp-task-check,
+  :root .mp-spinner, :root .mp-row-exit, :root .mp-thumb-fade-in, :root .mp-change-highlight {
+    animation: none;
+    transition: none;
+  }
+}
+:root[data-reduced-motion="true"] .mp-spinner,
+:root[data-reduced-motion="true"] .mp-progress-fill,
+:root[data-reduced-motion="true"] .mp-progress--exit,
+:root[data-reduced-motion="true"] .mp-row-exit,
+:root[data-reduced-motion="true"] .mp-thumb-fade-in,
+:root[data-reduced-motion="true"] .mp-change-highlight { animation: none; }

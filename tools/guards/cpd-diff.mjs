@@ -30,6 +30,7 @@ const USAGE =
 const MIN_TOKENS = 50;
 const MIN_TOKENS_ENV = 'CPD_MIN_TOKENS';
 const TOKEN_HASH_RE = /^[0-9a-f]{16}$/;
+const PAIR_KEY_RE = /^[0-9a-f]{16}\|[0-9a-f]{16}$/;
 const IGNORE_GLOBS = [
   '**/tests/**',
   'tests/**',
@@ -155,6 +156,8 @@ function normalizeLoc(rawLoc, root) {
     file: toPosix(path.relative(root, abs)),
     start: Number(rawLoc?.start ?? 0),
     end: Number(rawLoc?.end ?? 0),
+    startColumn: Number(rawLoc?.startLoc?.column ?? 1),
+    endColumn: Number(rawLoc?.endLoc?.column ?? 1),
   };
 }
 
@@ -168,6 +171,10 @@ function normalizedFragment(fragment) {
   return String(fragment ?? '').replace(/\s+/g, ' ').trim();
 }
 
+function hashNormalized(text) {
+  return createHash('sha256').update(normalizedFragment(text)).digest('hex').slice(0, 16);
+}
+
 function tokenHash(fragment) {
   const normalized = normalizedFragment(fragment);
   if (!normalized) {
@@ -175,10 +182,50 @@ function tokenHash(fragment) {
       `jscpd report entry has an empty fragment; fix: re-run node tools/guards/cpd-diff.mjs --check with the pinned jscpd@4 install`
     );
   }
-  return createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+  return hashNormalized(normalized);
+}
+
+function fileInfo(root, rel, cache) {
+  if (cache.has(rel)) return cache.get(rel);
+  let info = null;
+  try {
+    const text = readFileSync(path.join(root, rel), 'utf8');
+    const lineStarts = [0];
+    for (let i = 0; i < text.length; i += 1) {
+      if (text[i] === '\n') lineStarts.push(i + 1);
+    }
+    info = { text, lineStarts, lineCount: text.split(/\r?\n/).length };
+  } catch {
+    info = null;
+  }
+  cache.set(rel, info);
+  return info;
+}
+
+function sliceFragment(info, loc) {
+  if (!info) return null;
+  if (!Number.isInteger(loc.start) || !Number.isInteger(loc.end)) return null;
+  if (loc.start < 1 || loc.end < loc.start || loc.end > info.lineCount) return null;
+  const startLine = info.lineStarts[loc.start - 1];
+  const endLine = info.lineStarts[loc.end - 1];
+  if (startLine === undefined || endLine === undefined) return null;
+  const startIdx = startLine + Math.max(0, (loc.startColumn || 1) - 1);
+  const endIdx = endLine + Math.max(0, (loc.endColumn || 1) - 1);
+  if (endIdx <= startIdx || endIdx > info.text.length) return null;
+  return info.text.substring(startIdx, endIdx);
+}
+
+function fragmentContentHash(root, loc, cache) {
+  const fragment = sliceFragment(fileInfo(root, loc.file, cache), loc);
+  if (fragment === null || !normalizedFragment(fragment)) return null;
+  return hashNormalized(fragment);
 }
 
 function cloneKey(clone) {
+  return clone.key;
+}
+
+function legacyCloneKey(clone) {
   return `${clone.first.file}#${clone.hash}|${clone.second.file}#${clone.hash}`;
 }
 
@@ -186,20 +233,40 @@ function locText(loc) {
   return `${loc.file}:${loc.start}-${loc.end}`;
 }
 
-function normalizeClone(duplicate, root) {
+function normalizeClone(duplicate, root, cache) {
   const a = normalizeLoc(duplicate.firstFile, root);
   const b = normalizeLoc(duplicate.secondFile, root);
   const [first, second] = compareLoc(a, b) <= 0 ? [a, b] : [b, a];
+  const fragmentHash = tokenHash(duplicate.fragment);
+  const hashFirst = fragmentContentHash(root, first, cache) ?? fragmentHash;
+  const hashSecond = fragmentContentHash(root, second, cache) ?? fragmentHash;
+  const key = [hashFirst, hashSecond].sort().join('|');
   return {
     first,
     second,
     tokens: Number(duplicate.tokens ?? 0),
-    hash: tokenHash(duplicate.fragment),
+    hash: fragmentHash,
+    key,
   };
 }
 
 function sortClones(clones) {
-  return [...clones].sort((a, b) => cloneKey(a).localeCompare(cloneKey(b)));
+  const keyOf = (clone) => clone.key ?? legacyCloneKey(clone);
+  return [...clones].sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
+}
+
+function baselineClone(clone) {
+  return {
+    first: { file: clone.first.file, start: clone.first.start, end: clone.first.end },
+    second: { file: clone.second.file, start: clone.second.start, end: clone.second.end },
+    tokens: clone.tokens,
+    hash: clone.hash,
+    key: clone.key,
+  };
+}
+
+function buildBaseline(clones) {
+  return { clones: sortClones(clones.map(baselineClone)) };
 }
 
 function runJscpd(root, minTokens) {
@@ -250,8 +317,9 @@ function runJscpd(root, minTokens) {
       ? report.duplicates
       : [];
     const byKey = new Map();
+    const cache = new Map();
     for (const duplicate of duplicates) {
-      const clone = normalizeClone(duplicate, root);
+      const clone = normalizeClone(duplicate, root, cache);
       if (clone.first.file === clone.second.file) continue;
       const key = cloneKey(clone);
       const previous = byKey.get(key);
@@ -267,7 +335,7 @@ function baselinePath(root) {
   return path.join(root, BASELINE_REL);
 }
 
-function parseBaselineText(text, label) {
+function parseBaselineText(text, label, { allowLegacy = false } = {}) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -299,6 +367,19 @@ function parseBaselineText(text, label) {
         `${label} clone entry ${clone.first.file}:${clone.first.start}-${clone.first.end} missing normalized token hash; fix: regenerate it with node tools/guards/cpd-diff.mjs --write-baseline`
       );
     }
+    let key = null;
+    if (clone.key !== undefined) {
+      if (typeof clone.key !== 'string' || !PAIR_KEY_RE.test(clone.key)) {
+        throw new Error(
+          `${label} clone entry ${clone.first.file}:${clone.first.start}-${clone.first.end} has an invalid pair content key; fix: regenerate it with node tools/guards/cpd-diff.mjs --shrink`
+        );
+      }
+      key = clone.key;
+    } else if (!allowLegacy) {
+      throw new Error(
+        `${label} clone entry ${clone.first.file}:${clone.first.start}-${clone.first.end} missing pair content key (legacy path-keyed baseline); fix: run node tools/guards/cpd-diff.mjs --shrink to convert the baseline`
+      );
+    }
     if (clone.first.file === clone.second.file) continue;
     normalized.push({
       first: {
@@ -313,15 +394,16 @@ function parseBaselineText(text, label) {
       },
       tokens: Number(clone.tokens ?? 0),
       hash,
+      key,
     });
   }
   return { clones: sortClones(normalized) };
 }
 
-function loadBaseline(root) {
+function loadBaseline(root, opts = {}) {
   const p = baselinePath(root);
   if (!existsSync(p)) return null;
-  return parseBaselineText(readFileSync(p, 'utf8'), BASELINE_REL);
+  return parseBaselineText(readFileSync(p, 'utf8'), BASELINE_REL, opts);
 }
 
 function loadBaselineFromIndex(root) {
@@ -395,7 +477,7 @@ function runCheck(root, flags) {
   }
   const current = runJscpd(root, minTokens);
   const changed = changedFiles(root, flags);
-  const baselineKeys = new Set(baseline.clones.map((clone) => cloneKey(clone)));
+  const baselineKeys = new Set(baseline.clones.map((clone) => clone.key));
   const fails = [];
   for (const clone of current) {
     if (
@@ -421,7 +503,7 @@ function runCheck(root, flags) {
 
 function runWriteBaseline(root, flags) {
   const minTokens = resolveMinTokens();
-  const existing = loadBaseline(root);
+  const existing = loadBaseline(root, { allowLegacy: true });
   if (existing !== null && !flags.shrink) {
     console.error(
       `GATE REFUSE: ${BASELINE_REL} already exists; use --shrink to lower it\nfix: node tools/guards/cpd-diff.mjs --shrink`
@@ -435,7 +517,7 @@ function runWriteBaseline(root, flags) {
       );
       return 1;
     }
-    const fresh = { clones: runJscpd(root, minTokens) };
+    const fresh = buildBaseline(runJscpd(root, minTokens));
     writeBaselineFile(root, fresh);
     console.log(
       `Baseline written: ${BASELINE_REL} (${fresh.clones.length} clone pairs)`
@@ -443,17 +525,30 @@ function runWriteBaseline(root, flags) {
     return 0;
   }
 
+  const currentClones = runJscpd(root, minTokens);
   const currentByKey = new Map(
-    runJscpd(root, minTokens).map((clone) => [cloneKey(clone), clone])
+    currentClones.map((clone) => [cloneKey(clone), clone])
   );
-  const kept = [];
+  const currentByLegacyKey = new Map();
+  for (const clone of currentClones) {
+    const legacyKey = legacyCloneKey(clone);
+    if (!currentByLegacyKey.has(legacyKey)) currentByLegacyKey.set(legacyKey, clone);
+  }
+  const keptByKey = new Map();
   let removed = 0;
   let refreshed = 0;
+  let converted = 0;
   for (const clone of existing.clones) {
-    const currentClone = currentByKey.get(cloneKey(clone));
+    let currentClone = null;
+    if (clone.key) {
+      currentClone = currentByKey.get(clone.key) ?? null;
+    } else {
+      currentClone = currentByLegacyKey.get(legacyCloneKey(clone)) ?? null;
+      if (currentClone) converted += 1;
+    }
     if (currentClone) {
       refreshed += 1;
-      kept.push(currentClone);
+      keptByKey.set(cloneKey(currentClone), currentClone);
     } else {
       removed += 1;
       console.log(
@@ -461,9 +556,11 @@ function runWriteBaseline(root, flags) {
       );
     }
   }
-  writeBaselineFile(root, { clones: sortClones(kept) });
+  const shrunk = buildBaseline([...keptByKey.values()]);
+  writeBaselineFile(root, shrunk);
+  const convertedNote = converted > 0 ? `, ${converted} converted` : '';
   console.log(
-    `Baseline shrunk: ${BASELINE_REL} (${removed} removed, ${refreshed} refreshed)`
+    `Baseline shrunk: ${BASELINE_REL} (${removed} removed, ${refreshed} refreshed${convertedNote}; ${shrunk.clones.length} clone pairs)`
   );
   return 0;
 }

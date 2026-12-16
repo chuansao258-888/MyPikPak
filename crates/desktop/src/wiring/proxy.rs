@@ -117,7 +117,6 @@ mod tests {
     };
     use mypikpak_provider_pikpak::transport::{planes::Planes, proxy::ProxyRule};
     use mypikpak_storage_sqlite::SqliteTransferStore;
-    use rusqlite::Connection;
     use std::time::Duration;
 
     fn config(port: u16) -> ProxyConfig {
@@ -197,15 +196,26 @@ mod tests {
     fn px_05_invalid_saved_config_boots_as_system() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("invalid-proxy.sqlite3");
-        drop(SqliteTransferStore::open(&path).unwrap());
-        let conn = Connection::open(&path).unwrap();
-        conn.execute(
-            "INSERT INTO user_preferences (scope_key, preference_key, value_json, value_version, updated_at)
-             VALUES ('device', 'network.proxy', ?1, 1, 1)",
-            [r#"{"kind":"proxy","value":{"mode":"custom","custom":{"protocol":"https","host":"proxy.invalid","port":8443,"username":null}}}"#],
-        )
-        .unwrap();
-        drop(conn);
+        let store = SqliteTransferStore::open(&path).unwrap();
+        let invalid = ProxyConfig {
+            mode: ProxyMode::Custom,
+            custom: Some(CustomProxyEndpoint {
+                protocol: ProxyProtocol::Https,
+                host: "proxy.invalid".into(),
+                port: 8443,
+                username: None,
+            }),
+        };
+        store
+            .put(
+                &PreferenceScope::Device,
+                PreferenceKey::NetworkProxy,
+                &StoredPreferenceValue::Proxy(invalid.clone()),
+                1,
+                1,
+            )
+            .unwrap();
+        drop(store);
 
         let boot = read_boot_preferences(Some(&path));
         let config = boot.proxy;
@@ -216,15 +226,6 @@ mod tests {
             build_webview2_arguments_with_proxy(None, true, false, &config),
             None
         );
-        let invalid = ProxyConfig {
-            mode: ProxyMode::Custom,
-            custom: Some(CustomProxyEndpoint {
-                protocol: ProxyProtocol::Https,
-                host: "proxy.invalid".into(),
-                port: 8443,
-                username: None,
-            }),
-        };
         assert_eq!(boot_proxy_config(Some(invalid)), ProxyConfig::system());
     }
 

@@ -213,6 +213,8 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R2, "crates/domain/src/retry.rs"),
     (R2, "crates/core/src/shared/retry.rs"),
     (R4, "crates/core/src/shared/tasks.rs"),
+    // Transitional desktop boundary until Phase 2 points it at TaskRegistry.
+    (R4, "crates/desktop/src/platform/tasks.rs"),
     (R7, "crates/desktop/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/random.rs"),
@@ -1787,6 +1789,9 @@ fn receiver_last_ident(expr: &Expr) -> String {
         Expr::Paren(paren) => receiver_last_ident(&paren.expr),
         Expr::Group(group) => receiver_last_ident(&group.expr),
         Expr::Reference(reference) => receiver_last_ident(&reference.expr),
+        // `Handle::current()` / `handle()` / `rt.handle()`: name the call.
+        Expr::Call(call) => receiver_last_ident(&call.func),
+        Expr::MethodCall(method) => method.method.to_string(),
         _ => String::new(),
     }
 }
@@ -2040,6 +2045,10 @@ impl<'ast> Visit<'ast> for Mega<'_> {
                 || last.ends_with("_handle")
                 || last == "rt"
                 || last == "runtime"
+                // Handle::current().spawn(..) / executor.spawn(..) (bef-diag review)
+                || last == "current"
+                || last == "executor"
+                || last.ends_with("_executor")
             {
                 self.push_scope(R4, format!("spawn method: {}.spawn", expr_key(receiver)));
             }
@@ -4033,6 +4042,14 @@ fn seeded_violation_fails_be_r4() {
             .iter()
             .any(|finding| finding.snippet.contains("spawn: tokio::time::interval"))
     );
+}
+
+#[test]
+fn seeded_violation_fails_be_r4_current_handle_and_executor() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let source = "fn f(executor: &tauri::async_runtime::RuntimeHandle) { tokio::runtime::Handle::current().spawn(async {}); executor.spawn(async {}); }\n";
+    let findings = assert_seeded_fails(R4, path, source);
+    assert!(findings.len() >= 2, "both spawn forms must be found: {findings:?}");
 }
 
 #[test]

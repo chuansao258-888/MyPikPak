@@ -1,6 +1,64 @@
 /**
  * Checks whether reduced motion is active via standard media query or root attribute.
  */
+/** Shared JS motion timings (ms), mirroring the `--motion-duration-*` tokens (R20). */
+export const DURATION = {
+  fast: 140,
+  normal: 220,
+  slow: 300,
+  exit: 154,
+  coverCrossfade: 160,
+  reduced: 120,
+  popoverExit: 100,
+  viewSwitch: 200,
+} as const;
+
+export type MotionDuration = keyof typeof DURATION;
+
+/** Shared easing curves; `standard` and `exit` mirror `--motion-ease-*`. */
+export const EASE = {
+  standard: "cubic-bezier(0.2, 0, 0, 1)",
+  exit: "cubic-bezier(0.3, 0, 1, 1)",
+  reduced: "ease-out",
+} as const;
+
+export type AnimateOptions = Omit<KeyframeAnimationOptions, "duration" | "easing"> & {
+  duration?: MotionDuration | number;
+  easing?: string;
+  /** Override reduced-motion detection (defaults to `isReducedMotionActive()`). */
+  reduced?: boolean;
+};
+
+export function resolveDuration(
+  duration: MotionDuration | number | undefined,
+  reduced = false,
+): number {
+  if (reduced) return DURATION.reduced;
+  if (duration === undefined) return DURATION.normal;
+  return typeof duration === "number" ? duration : DURATION[duration];
+}
+
+/**
+ * Runs one Web Animation with shared tokens: named durations and easings resolve
+ * here, and reduced motion collapses to `DURATION.reduced` with `EASE.reduced`.
+ * Returns null when the element (or test environment) cannot animate.
+ */
+export function animate(
+  element: Element | null | undefined,
+  keyframes: Keyframe[] | PropertyIndexedKeyframes,
+  options: AnimateOptions = {},
+): Animation | null {
+  if (!element || typeof element.animate !== "function") return null;
+  const { duration, easing, reduced: reducedOption, ...rest } = options;
+  const reduced = reducedOption ?? isReducedMotionActive();
+  return element.animate(keyframes, {
+    ...rest,
+    duration: resolveDuration(duration, reduced),
+    easing: reduced ? EASE.reduced : (easing ?? EASE.standard),
+    fill: rest.fill ?? "both",
+  });
+}
+
 export function isReducedMotionActive(): boolean {
   if (typeof document !== "undefined" && document.documentElement.dataset.reducedMotion === "true") {
     return true;

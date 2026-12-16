@@ -38,24 +38,6 @@
   {
     "category": "stock-freeze",
     "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/subtitle_link.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
-    "snippet": "read: status match: match response.status { .. }",
-    "snippet_hash": "ee501eab5c0e5fee"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/thumbnail_handles.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
-    "snippet": "fetch: status range: 200..300.contains(&response.status)",
-    "snippet_hash": "be0e531386cc27fc"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
     "path": "crates/provider-pikpak/src/auth/captcha.rs",
     "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
     "rule": "BE-R1",
@@ -2539,15 +2521,6 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "const HEADER_READ_TIMEOUT: literal duration: std::time::Duration::from_secs(15)",
-    "snippet_hash": "213cbfa691968e09"
-  },
-  {
-    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
@@ -2563,15 +2536,6 @@
     "rule": "BE-R10",
     "snippet": "<module>: const CHUNK_SIZE literal limit",
     "snippet_hash": "802c6be101e96ee7"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "const SOCKET_WRITE_TIMEOUT: literal duration: std::time::Duration::from_secs(30)",
-    "snippet_hash": "a0bd4226c4bdc815"
   },
   {
     "category": "stock-freeze",
@@ -2626,15 +2590,6 @@
     "rule": "BE-R10",
     "snippet": "<module>: const MAX_HEADER_BYTES literal limit",
     "snippet_hash": "fd698454d62d8d5a"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/thumbnail_handles.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "<module>: const PREVIEW_IMAGE_MAX_BYTES literal limit",
-    "snippet_hash": "5e1a1fa7ac2f8ef7"
   },
   {
     "category": "stock-freeze",
@@ -7112,24 +7067,6 @@
   {
     "category": "owner",
     "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/platform/mpv/controller.rs",
-    "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "sync_pause_slot: spawn method: rt.spawn",
-    "snippet_hash": "53d6f28a71ccfcc3"
-  },
-  {
-    "category": "owner",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/platform/mpv/controller.rs",
-    "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "prewarm: spawn: tokio::spawn",
-    "snippet_hash": "8572151b63303137"
-  },
-  {
-    "category": "owner",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/player.rs",
     "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
     "rule": "BE-R4",
@@ -7202,173 +7139,11 @@
   {
     "category": "stock-freeze",
     "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "install: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "e19b1825e77c88d8"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/library.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "import_nfos: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "bbe101cfa1ea947f"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/mod.rs",
     "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
     "rule": "BE-R4",
     "snippet": "start_diag_pump: spawn: tokio::time::interval",
     "snippet_hash": "afa90916fdc87775"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "start_diag_pump: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "fd244ffe1c563ae6"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/notifications.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "spawn_stream: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "82cce9e02030d94d"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/notifications.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "start_observers: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "fb78fe6951b6579f"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/playback.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "build_playback_services: spawn method: handle.spawn",
-    "snippet_hash": "92536f5c1028b235"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/playback.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "run_event_pump: spawn: tokio::spawn",
-    "snippet_hash": "a270d61ce05d5b9a"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/power.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "wire_power: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "82dac66c12b083ea"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "setup: spawn: tauri::async_runtime::spawn #5",
-    "snippet_hash": "58daef68a086ebe6"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "setup: spawn: tauri::async_runtime::spawn #4",
-    "snippet_hash": "58daf068a086ed99"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "setup: spawn: tauri::async_runtime::spawn #3",
-    "snippet_hash": "58daf168a086ef4c"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "setup: spawn: tauri::async_runtime::spawn #2",
-    "snippet_hash": "58daf268a086f0ff"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "setup: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "b32d60bb7da933da"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "start: spawn method: handle.spawn",
-    "snippet_hash": "012a98cc4630727c"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "ensure_chunk_started: spawn: tokio::spawn",
-    "snippet_hash": "11d352a42e151c53"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "accept_loop: spawn: tokio::spawn",
-    "snippet_hash": "1c5a662ecd681532"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/streams.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "replace: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "0bd46967ac6cb827"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/streams.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "replace_ready: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "9b75f4ac264444a7"
   },
   {
     "category": "stock-freeze",
@@ -7396,15 +7171,6 @@
     "rule": "BE-R4",
     "snippet": "open: spawn method: Builder::spawn",
     "snippet_hash": "fb328896cab42663"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/storage-sqlite/src/store/vacuum.rs",
-    "reason": "Stock SQL/read-lane/connection site; route through SqliteTransferStore::dispatch(StoreLane, job) (BE-R5, BEF-storage)",
-    "rule": "BE-R5",
-    "snippet": "page_count_for_test: read-named fn uses writer lane",
-    "snippet_hash": "40ab5d8a20bcff1e"
   },
   {
     "category": "stock-freeze",
@@ -7580,272 +7346,11 @@
   {
     "category": "stock-freeze",
     "consent": "2026-12-16",
-    "path": "crates/desktop/src/platform/diag/report.rs",
-    "reason": "Stock direct print macro; route through desktop::platform::diag::log_event / provider_pikpak::diag (BE-R6, F3)",
-    "rule": "BE-R6",
-    "snippet": "record: print macro: eprintln!",
-    "snippet_hash": "f871866d26b9e9b2"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/platform/diag/report.rs",
-    "reason": "Stock direct print macro; route through desktop::platform::diag::log_event / provider_pikpak::diag (BE-R6, F3)",
-    "rule": "BE-R6",
-    "snippet": "record_detail: print macro: eprintln!",
-    "snippet_hash": "fdc1a9520185a066"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/platform/diag/timeline.rs",
-    "reason": "Stock direct print macro; route through desktop::platform::diag::log_event / provider_pikpak::diag (BE-R6, F3)",
-    "rule": "BE-R6",
-    "snippet": "playback_timeline::emit: print macro: eprintln!",
-    "snippet_hash": "b6cb0d19625d20cb"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/platform/mpv/events.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "event_loop: diag call: crate::platform::diag::log_line #4",
-    "snippet_hash": "8d4e382b105f2fbe"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/platform/mpv/events.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "event_loop: diag call: crate::platform::diag::log_line #2",
-    "snippet_hash": "8d4e3a2b105f3324"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/platform/mpv/events.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "event_loop: diag call: crate::platform::diag::log_line #3",
-    "snippet_hash": "8d4e3b2b105f34d7"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/platform/mpv/events.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "event_loop: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "dcbadc2ec32bea13"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/platform/mpv/swap.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "apply_start_properties: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "35640cef7f79b189"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/platform/pickers.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "resolve: diag call: crate::wiring::diag_log",
-    "snippet_hash": "ee54b293e9be474f"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/assembly/services.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "with_all_services_with_catalog: diag call: crate::wiring::diag_log #2",
-    "snippet_hash": "59e6564cb403d288"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/assembly/services.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "with_all_services_with_catalog: diag call: crate::wiring::diag_log #3",
-    "snippet_hash": "59e6574cb403d43b"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/assembly/services.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "with_all_services_with_catalog: diag call: crate::wiring::diag_log",
-    "snippet_hash": "c6872467fd7ff65f"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "open_popup: diag call: crate::wiring::diag_log",
-    "snippet_hash": "0595f7f3b8dd6764"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/library.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "import_nfos: diag call: super::diag_log",
-    "snippet_hash": "5dd3d4aaa1dc6139"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/library.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "record: diag call: super::diag_log",
-    "snippet_hash": "c43f8910c0961f66"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/library_sync.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "finished: diag call: crate::wiring::diag_log",
-    "snippet_hash": "8b6bdc1d04a1beef"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "drain_thumb_diag: diag call: diag_log #2",
-    "snippet_hash": "5c444731c5ad9ae0"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "diag_log: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "6f76ff0eb98843ca"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "drain_api_diag: diag call: diag_log",
-    "snippet_hash": "9fa0f9a33105cff3"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "drain_thumb_diag: diag call: diag_log",
-    "snippet_hash": "dbe1142515144c47"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "setup: diag call: crate::platform::diag::log_line #2",
-    "snippet_hash": "6972f442766ae89c"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/setup.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "setup: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "ad734256ef43e25b"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/state.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
     "snippet": "resolve_cloud_link_grant: diag call: crate::wiring::diag_log",
     "snippet_hash": "7f30d044115e3f27"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "handle_connection: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "6735a5b34b34dcd9"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "ensure_total_size: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "6edef6c6926e1113"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "handle_connection: diag call: crate::platform::diag::log_line #2",
-    "snippet_hash": "8c226688f8914c2e"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "accept_loop: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "ad819bfb97261b15"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "start: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "d86622f42af126f6"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "ensure_total_size: diag call: crate::platform::diag::log_line #2",
-    "snippet_hash": "e3c4aa8355414024"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-    "rule": "BE-R6",
-    "snippet": "fetch_chunk_with_retry: diag call: crate::platform::diag::log_line",
-    "snippet_hash": "f8e1a1d3ab6bc3a2"
   },
   {
     "category": "stock-freeze",

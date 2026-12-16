@@ -360,15 +360,26 @@ pub fn setup<R: Runtime>(
         .filter(|path| path.is_absolute())
         .unwrap_or(data_dir);
     diag::init_file_logger(&data_dir);
-    diag::log_line(
+    diag::log_event(
         diag::LogLevel::Info,
         "app",
-        &format!(
-            "startup version={} identifier={} debug_logging={}",
-            env!("CARGO_PKG_VERSION"),
-            APP_IDENTIFIER,
-            diag::is_debug_enabled()
-        ),
+        &diag::DiagEvent {
+            op: "app.startup",
+            code: "ok",
+            elapsed_ms: None,
+            fields: &[
+                ("version", env!("CARGO_PKG_VERSION")),
+                ("identifier", APP_IDENTIFIER),
+                (
+                    "debug_logging",
+                    if diag::is_debug_enabled() {
+                        "true"
+                    } else {
+                        "false"
+                    },
+                ),
+            ],
+        },
     );
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let instance = format!("{:x}-{timestamp:x}", std::process::id());
@@ -402,16 +413,22 @@ pub fn setup<R: Runtime>(
         .start_observers(state.transfer.clone(), state.cloud.clone());
     let settings_service = state.settings.clone();
     let wallpaper_prune = state.wallpaper_store.clone();
-    tauri::async_runtime::spawn(async move {
-        let _ = settings_service.apply_persisted().await;
-        if let Some(wallpaper) = wallpaper_prune {
-            prune_wallpapers(&settings_service, &wallpaper).await;
-        }
-    });
+    crate::platform::tasks::spawn_tauri(
+        crate::platform::tasks::setup_settings_site(),
+        async move {
+            let _ = settings_service.apply_persisted().await;
+            if let Some(wallpaper) = wallpaper_prune {
+                prune_wallpapers(&settings_service, &wallpaper).await;
+            }
+        },
+    );
     let session_init = state.session.clone();
-    tauri::async_runtime::spawn(async move {
-        let _ = session_init.restore_or_get_session().await;
-    });
+    crate::platform::tasks::spawn_tauri(
+        crate::platform::tasks::setup_session_restore_site(),
+        async move {
+            let _ = session_init.restore_or_get_session().await;
+        },
+    );
     let share = state.share.clone();
     let upload_sources = state.upload_sources.clone();
     // MAG-1b: a cold start through the `magnet:` protocol handler carries the
@@ -474,7 +491,9 @@ pub fn setup<R: Runtime>(
     // while debug logging is on; nothing is written otherwise.
     super::start_diag_pump();
     let handle = app.handle().clone();
-    tauri::async_runtime::spawn(async move {
+    crate::platform::tasks::spawn_tauri(
+        crate::platform::tasks::setup_commit_watcher_site(),
+        async move {
         let mut prewarm_scheduled = false;
         let mut active_session: Option<String> = None;
         let mut active_account: Option<String> = None;
@@ -488,14 +507,17 @@ pub fn setup<R: Runtime>(
             // switch must drop them so a stale URL can never answer a lookup
             // for the next account.
             if active != active_session.as_deref() || account != active_account.as_deref() {
-                diag::log_line(
+                let phase = format!("{:?}", event.projection.phase);
+                let has_session = if active.is_some() { "true" } else { "false" };
+                diag::log_event(
                     diag::LogLevel::Info,
                     "session",
-                    &format!(
-                        "transition phase={:?} has_session={}",
-                        event.projection.phase,
-                        active.is_some()
-                    ),
+                    &diag::DiagEvent {
+                        op: "session.transition",
+                        code: "ok",
+                        elapsed_ms: None,
+                        fields: &[("phase", &phase), ("has_session", has_session)],
+                    },
                 );
                 active_session = active.map(str::to_owned);
                 active_account = account.map(str::to_owned);
@@ -542,10 +564,13 @@ pub fn setup<R: Runtime>(
                     .try_state::<AppState>()
                     .and_then(|state| state.mpv_controller.clone())
                 {
-                    tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                        mpv.prewarm();
-                    });
+                    crate::platform::tasks::spawn_tauri(
+                        crate::platform::tasks::setup_prewarm_site(),
+                        async move {
+                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                            mpv.prewarm();
+                        },
+                    );
                 }
             }
             match handle.state::<AppState>().startup_select(label) {
@@ -555,19 +580,23 @@ pub fn setup<R: Runtime>(
                 }
                 super::startup::SelectOutcome::Wait { selection } => {
                     let timer_handle = handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
-                        if let Some(label) = timer_handle
-                            .state::<AppState>()
-                            .startup_fallback_due(selection)
-                        {
-                            super::startup::present_main_window(&timer_handle, label);
-                        }
-                    });
+                    crate::platform::tasks::spawn_tauri(
+                        crate::platform::tasks::setup_present_fallback_site(),
+                        async move {
+                            tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
+                            if let Some(label) = timer_handle
+                                .state::<AppState>()
+                                .startup_fallback_due(selection)
+                            {
+                                super::startup::present_main_window(&timer_handle, label);
+                            }
+                        },
+                    );
                 }
             }
         }
-    });
+        },
+    );
     Ok(())
 }
 

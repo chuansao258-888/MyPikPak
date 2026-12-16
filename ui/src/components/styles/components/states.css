@@ -1,0 +1,70 @@
+.mp-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem 1rem;
+  color: var(--color-ink-secondary);
+}
+
+.mp-loading-state--skeleton {
+  align-items: stretch;
+  width: 100%;
+}
+
+.mp-loading-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 40rem;
+  padding: 1rem;
+  border-radius: var(--radius-card);
+  background: var(--surface-content-bg);
+  box-shadow: var(--surface-content-ring);
+}
+
+.mp-loading-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.mp-loading-skeleton-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-inner);
+  background: var(--glass-surface-subtle);
+}
+
+.mp-loading-skeleton-lines {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.mp-loading-skeleton-line {
+  display: block;
+  height: 0.75rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--glass-surface-subtle) 25%, var(--surface-card-hover-bg) 50%, var(--glass-surface-subtle) 75%);
+  background-size: 200% 100%;
+  animation: mp-loading-skeleton-shimmer calc(var(--motion-duration-slow) * 5) linear infinite;
+}
+
+.mp-loading-skeleton-line--short {
+  width: 60%;
+}
+
+@keyframes mp-loading-skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
