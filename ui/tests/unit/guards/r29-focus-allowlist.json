@@ -1,0 +1,137 @@
+[
+  {
+    "file": "app/ClipPopupApp.tsx",
+    "snippet": "window.addEventListener(\"keydown\", onKey);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-poster:focus-visible { outline: none; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "snippet": ".mp-history-row:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-progress-slider:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-viewer-root.mp-player-root:focus { outline: none; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-settings-nav-item--active { outline: 2px solid Highlight; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/useDismissOnOutsideClick.ts",
+    "snippet": "document.addEventListener(\"keydown\", handleKeyDown, capture);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-breadcrumb:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipPopupView.tsx",
+    "snippet": "window.addEventListener(\"keydown\", onKey);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-inline-form input:focus-visible, .mp-collection-picker-create input:focus-visible, .mp-collection-picker-search:focus-within { outline: 2px solid var(--color-primary-bg); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-picker-search input { outline: 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-tree-name:focus-visible { outline: 2px solid var(--color-primary-bg); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-tree-name[data-drop-mode=\"child\"] { outline: 2px solid var(--color-accent); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-nav-item[data-collections-drop=\"true\"] { outline: 2px dashed var(--color-primary-bg); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-ball:focus-visible { outline: 3px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/hooks/useWorkRoute/useWorkRoute.ts",
+    "snippet": "window.addEventListener(\"keydown\", onKeyDown);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-tag-input input { outline: none; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-card { outline: var(--surface-border-width) solid var(--surface-border-color); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-tab:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/hooks/usePlayerKeyboard.ts",
+    "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/hooks/usePointerFocusReturn.ts",
+    "snippet": "window.addEventListener(\"keydown\", handleKeyDown, true);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/hooks/useSearchWorkspace.ts",
+    "snippet": "window.addEventListener(\"keydown\", onKeyDown);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field-input:focus { outline: none; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field:focus-within, .mp-search-field[data-active=\"true\"] { outline: none; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table tbody tr:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/ViewerPage.tsx",
+    "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "ViewerBootstrapShell.tsx",
+    "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]
