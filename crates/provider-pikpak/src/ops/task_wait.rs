@@ -4,9 +4,9 @@ use crate::ops::client::Client;
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{TaskPhase, decode_task};
 
-const POLL_INITIAL_DELAY_MS: u64 = 300;
-const POLL_MAX_DELAY_MS: u64 = 5_000;
-const POLL_TOTAL_BUDGET_MS: u64 = 60_000;
+const POLL_INITIAL_DELAY_MS: u64 = crate::transport::tuning::POLL_INITIAL_DELAY_MS;
+const POLL_MAX_DELAY_MS: u64 = crate::transport::tuning::POLL_MAX_DELAY_MS;
+const POLL_TOTAL_BUDGET_MS: u64 = crate::transport::tuning::POLL_TOTAL_BUDGET_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskOutcome {

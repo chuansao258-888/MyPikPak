@@ -13,11 +13,25 @@ const UI_BASELINE_REL = 'tools/guards/ui-baseline.json';
 export const BACKEND_ENTRY_PATHS = {
   'BE-R1': ['crates/domain/src/http.rs', 'crates/provider-pikpak/src/transport/classify.rs', 'crates/scrape/src/http.rs'],
   'BE-R2': ['crates/domain/src/retry.rs', 'crates/core/src/shared/retry.rs'],
-  'BE-R4': ['crates/core/src/shared/tasks.rs'],
+  'BE-R4': ['crates/core/src/shared/tasks.rs', 'crates/desktop/src/platform/tasks.rs'],
   'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs'],
   'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
   'BE-R10': ['crates/domain/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
+
+// UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
+// guards in ui/tests/unit/guards/). Only these files may hold their pattern.
+export const UI_ENTRY_PATHS = {
+  'UI-R18': ['ui/src/components/floating/'],
+  'UI-R20': ['ui/src/components/styles/tokens.css', 'ui/src/components/styles/motion-reduced.css', 'ui/src/components/motion.ts'],
+  'UI-R21': ['ui/src/components/styles/tokens.css'],
+  'UI-R22/R23': ['ui/src/components/styles/tokens.css'],
+  'UI-R25': ['ui/src/components/ConfirmDialog.tsx', 'ui/src/components/Dialog.tsx'],
+};
+
+function isUiEntryPath(ruleId, rel) {
+  return (UI_ENTRY_PATHS[ruleId] ?? []).some((entry) => (entry.endsWith('/') ? rel.startsWith(entry) : rel === entry));
+}
 
 function isBackendEntryPath(ruleId, rel) {
   return (BACKEND_ENTRY_PATHS[ruleId] ?? []).includes(rel);
@@ -721,6 +735,7 @@ function scanUiG6(rel, content) {
 function scanUiContent(rel, content, acc) {
   for (const rule of UI_COMPILED) {
     if (rule.scope && !rule.scope(rel)) continue;
+    if (isUiEntryPath(rule.id, rel)) continue;
     let result;
     if (rule.id === 'UI-R18') result = scanUiR18(rel, content);
     else if (rule.id === 'UI-R20') result = scanUiR20(rel, content);
@@ -1317,6 +1332,33 @@ function scanTestWeakening(root, entries) {
   return findings;
 }
 
+function linesHaveContractSurface(lines) {
+  for (const line of lines) {
+    if (/^\s*pub(?:\s*\([^)]*\))?\s+(?:async\s+)?fn\b/.test(line)) return true;
+    if (/^\s*pub\s+[A-Za-z_][A-Za-z0-9_]*\s*:/.test(line)) return true;
+  }
+  const text = lines.join('\n');
+  if (/#\[tauri::command/.test(text)) return true;
+  if (/#\[specta/.test(text)) return true;
+  if (/derive\s*\([^)]*\bType\b/.test(text)) return true;
+  return false;
+}
+
+function stagedDiffLines(root, rel) {
+  const res = git(['diff', '--cached', '--unified=0', '--no-color', '--', rel], root);
+  if (res.status !== 0 || res.error) {
+    throw gitFailure(`git diff --cached -- ${rel} failed`, res);
+  }
+  const added = [];
+  const removed = [];
+  for (const raw of res.stdout.split(/\r?\n/)) {
+    if (raw.startsWith('+++') || raw.startsWith('---')) continue;
+    if (raw.startsWith('+')) added.push(raw.slice(1));
+    else if (raw.startsWith('-')) removed.push(raw.slice(1));
+  }
+  return { added, removed };
+}
+
 function findG14(root, entries) {
   const changed = entries.filter((entry) =>
     [entry.path, entry.oldPath].some(
@@ -1328,13 +1370,27 @@ function findG14(root, entries) {
     (entry) => entry.path === 'ui/src/ipc/generated/bindings.ts' && entry.status !== 'D'
   );
   if (bindingsStaged) return [];
-  return changed.map((entry) => ({
-    rule: 'G14',
-    file: entry.oldPath || entry.path,
-    message:
-      'desktop IPC/commands changed without a staged ui/src/ipc/generated/bindings.ts',
-    fix: FIX_G14,
-  }));
+  const findings = [];
+  for (const entry of changed) {
+    const file = entry.oldPath || entry.path;
+    let contractChange = false;
+    if (entry.status !== 'M') {
+      contractChange = true;
+    } else {
+      const { added, removed } = stagedDiffLines(root, entry.path);
+      contractChange =
+        linesHaveContractSurface(added) || linesHaveContractSurface(removed);
+    }
+    if (!contractChange) continue;
+    findings.push({
+      rule: 'G14',
+      file,
+      message:
+        'desktop IPC/commands contract surface changed without a staged ui/src/ipc/generated/bindings.ts',
+      fix: FIX_G14,
+    });
+  }
+  return findings;
 }
 
 function findG15(root, entries) {
@@ -1620,6 +1676,7 @@ function scanSecretsForLines(addedLines) {
         file: item.file,
         message: `staged text contains ${category} at added line L${item.line}; sanitize fixtures (SEC-01)`,
         fix: FIX_G17,
+        always: true,
       });
     }
   }
@@ -1705,7 +1762,7 @@ function stableStringify(value) {
   return JSON.stringify(value);
 }
 
-function summarizeArray(items) {
+function summarizeEntryList(items) {
   const map = new Map();
   for (const item of items) {
     let keyValue = item;
@@ -1725,9 +1782,14 @@ function summarizeArray(items) {
   return map;
 }
 
-function arrayHasIncrease(oldJson, newJson) {
-  const oldMap = summarizeArray(Array.isArray(oldJson) ? oldJson : []);
-  const newMap = summarizeArray(newJson);
+// Structured entry comparison for baseline/allowlist arrays, including the
+// Rust allowlist shape (rule/path/snippet/snippet_hash/category/reason/consent
+// strings): an added entry, a duplicate or a changed string field is an
+// unseen key and needs GATE-WAIVER; removals are shrinks.
+function entryListHasIncrease(oldList, newList) {
+  if (!Array.isArray(newList)) return false;
+  const oldMap = summarizeEntryList(Array.isArray(oldList) ? oldList : []);
+  const newMap = summarizeEntryList(newList);
   for (const [key, now] of newMap) {
     const before = oldMap.get(key) || { entries: 0, total: 0 };
     if (now.entries > before.entries || now.total > before.total) return true;
@@ -1745,7 +1807,7 @@ function isEmptyStructured(value) {
 
 function structuredHasIncrease(oldVal, newVal) {
   if (Array.isArray(newVal)) {
-    return arrayHasIncrease(Array.isArray(oldVal) ? oldVal : [], newVal);
+    return entryListHasIncrease(Array.isArray(oldVal) ? oldVal : [], newVal);
   }
   if (newVal && typeof newVal === 'object') {
     if (!oldVal || typeof oldVal !== 'object' || Array.isArray(oldVal)) {
@@ -1788,7 +1850,7 @@ function hasIncrease(oldText, newText) {
     }
   }
   const newJson = JSON.parse(newText);
-  if (Array.isArray(newJson)) return arrayHasIncrease(oldJson, newJson);
+  if (Array.isArray(newJson)) return entryListHasIncrease(oldJson, newJson);
   if (newJson && typeof newJson === 'object') return structuredHasIncrease(oldJson, newJson);
   if (typeof newJson === 'number') {
     return oldJson === null ? newJson > 0 : newJson > oldJson;
@@ -1799,9 +1861,11 @@ function hasIncrease(oldText, newText) {
 
 function isGuardedBaselinePath(rel) {
   if (rel === BACKEND_BASELINE_REL || rel === UI_BASELINE_REL) return true;
-  const base = rel.slice(rel.lastIndexOf('/') + 1);
-  if (rel.startsWith('ui/tests/unit/guards/') && rel.endsWith('.json')) return true;
+  if (rel === 'crates/desktop/tests/fixtures/bef_retry_inventory.json') return true;
+  if (/^crates\/desktop\/tests\/[^/]*allowlist[^/]*\.json$/.test(rel)) return true;
+  if (/^ui\/tests\/unit\/guards\/.*\.json$/.test(rel)) return true;
   if (rel === 'tools/guards/reuse-catalog.json') return false;
+  const base = rel.slice(rel.lastIndexOf('/') + 1);
   if (/\.json$/i.test(base) && /(?:baseline|allowlist|inventory|waiver)/i.test(base)) return true;
   return false;
 }
@@ -1814,6 +1878,12 @@ function findBaselineIncreases(root, entries) {
     if (entry.status === 'D') continue;
     const oldText = headContent(root, entry.oldPath || rel);
     const newText = indexContent(root, rel);
+    if (rel === 'tools/guards/cpd-baseline.json') {
+      // CPD-MOVE: clone keys/line ranges are refreshed on moves and edits; only the pair count is guarded.
+      const pairs = (text) => (text ? JSON.parse(text).clones?.length ?? 0 : 0);
+      if (pairs(newText) > pairs(oldText)) increases.push(rel);
+      continue;
+    }
     if (hasIncrease(oldText, newText)) increases.push(rel);
   }
   return increases;
@@ -2013,6 +2083,7 @@ export {
   scanWorkspace,
   loadBackendBaseline,
   loadUiBaseline,
+  isProtectedBranch,
 };
 
 

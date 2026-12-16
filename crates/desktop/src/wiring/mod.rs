@@ -65,27 +65,54 @@ pub(crate) fn diag_is_debug_enabled() -> bool {
     crate::platform::diag::is_debug_enabled()
 }
 
-/// DIAG-2: drains the provider's API-leg ring (per-read timings, captcha
-/// single-flight waits) into the rolling log under the `api` target.
+/// DIAG-2 / F3: drains the provider diagnostic rings into the rolling log.
+/// The API-leg ring (per-read timings, captcha single-flight waits) is
+/// debug-level; the row-skip ring is warn-level and always drained (not
+/// debug-gated), keeping the `mypikpak-diag ` prefix on each line.
 pub(crate) fn drain_api_diag() {
-    for line in mypikpak_provider_pikpak::api_diag::drain() {
-        diag_log(DiagLogLevel::Debug, "api", &line);
+    let mut lines: Vec<(DiagLogLevel, &'static str, String)> = Vec::new();
+    if diag_is_debug_enabled() {
+        lines.extend(
+            mypikpak_provider_pikpak::api_diag::drain()
+                .into_iter()
+                .map(|line| (DiagLogLevel::Debug, "api", line)),
+        );
+    }
+    lines.extend(
+        mypikpak_provider_pikpak::diag::drain()
+            .into_iter()
+            .map(|line| {
+                (
+                    DiagLogLevel::Warn,
+                    "provider",
+                    format!("mypikpak-diag {line}"),
+                )
+            }),
+    );
+    for (level, target, line) in lines {
+        diag_log(level, target, &line);
     }
 }
 
-/// DIAG-2: pumps both diagnostic rings into the log every 2 s while debug
-/// logging is enabled, so a slow API leg is visible without a failed request.
-/// Runs on the app's own async runtime; one task, started from `wiring::setup`.
+/// F3: always-on drain of the provider row-skip ring at warn level.
+pub(crate) fn drain_provider_diag() {
+    drain_api_diag();
+}
+
+/// DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider
+/// row-skip ring always, the thumb and API rings while debug logging is on,
+/// so a slow API leg is visible without a failed request. Runs on the app's
+/// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
     tauri::async_runtime::spawn(async move {
         let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
         loop {
             tick.tick().await;
-            if !diag_is_debug_enabled() {
-                continue;
+            if diag_is_debug_enabled() {
+                drain_thumb_diag();
+                drain_api_diag();
             }
-            drain_thumb_diag();
-            drain_api_diag();
+            drain_provider_diag();
         }
     });
 }
@@ -138,3 +165,33 @@ pub use thumbnail_handles::{
     ContentPreviewImages, PreviewFuture, PreviewImageSource, ThumbnailHandleRegistry,
     extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
 };
+
+#[cfg(test)]
+mod diag_tests {
+    use super::*;
+
+    #[test]
+    fn provider_row_skip_diag_drained_by_wiring() {
+        let data_dir = tempfile::tempdir().unwrap();
+        crate::platform::diag::init_file_logger(data_dir.path());
+        crate::platform::diag::set_debug_enabled(false);
+        assert!(!diag_is_debug_enabled(), "test needs debug logging off");
+
+        let expected = "op=drive.list.children code=rows_skipped count=1 reason=id";
+        mypikpak_provider_pikpak::diag::record(expected.to_owned());
+        drain_provider_diag();
+        assert!(
+            mypikpak_provider_pikpak::diag::drain().is_empty(),
+            "wiring must drain the provider diag ring"
+        );
+
+        let log = std::fs::read_to_string(data_dir.path().join("logs").join("mypikpak.log"))
+            .expect("log file written");
+        assert!(
+            log.lines().any(|line| {
+                line.contains("[WARN] [provider] mypikpak-diag ") && line.ends_with(expected)
+            }),
+            "provider diag line missing from the log: {log}"
+        );
+    }
+}

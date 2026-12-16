@@ -229,6 +229,56 @@ test("dup_check_passes_unrelated_fn", () => {
   }
 });
 
+const RUST_TS_LOOKALIKE_RS = `/// Format bytes for display.
+pub fn format_bytes(bytes: usize) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let kb = bytes / 1024;
+    if kb < 1024 {
+        return format!("{:.1} KB", kb as f64);
+    }
+    let mb = kb / 1024;
+    if mb < 1024 {
+        return format!("{:.1} MB", mb as f64);
+    }
+    let gb = mb / 1024;
+    format!("{:.2} GB", gb as f64)
+}
+`;
+
+const RENAMED_RUST_COPY_RS = `/// Retry with exponential backoff.
+pub fn delayed_retry_window(attempts: u32) -> u64 {
+    (1u64 << attempts) * 100
+}
+`;
+
+test("dup_check_never_crosses_languages", () => {
+  const lookalikeRepo = makeRepo(BASE_FILES);
+  const copyRepo = makeRepo(BASE_FILES);
+  try {
+    generateCatalog(lookalikeRepo.root);
+    writeFiles(lookalikeRepo.root, { "crates/domain/src/bytes.rs": RUST_TS_LOOKALIKE_RS });
+    lookalikeRepo.git(["add", "crates/domain/src/bytes.rs"]);
+    const lookalike = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], lookalikeRepo.root);
+    assert.equal(lookalike.status, 0, lookalike.stdout + lookalike.stderr);
+    assert.doesNotMatch(lookalike.stdout, /REUSE FAIL/);
+
+    generateCatalog(copyRepo.root);
+    writeFiles(copyRepo.root, { "crates/domain/src/retry_copy.rs": RENAMED_RUST_COPY_RS });
+    copyRepo.git(["add", "crates/domain/src/retry_copy.rs"]);
+    const copy = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], copyRepo.root);
+    assert.equal(copy.status, 1, copy.stdout + copy.stderr);
+    assert.match(
+      copy.stdout,
+      /REUSE FAIL new delayed_retry_window \(crates\/domain\/src\/retry_copy\.rs:\d+\) overlaps retry_backoff \(crates\/domain\/src\/lib\.rs:\d+\) score \d+(?:\.\d+)?/,
+    );
+  } finally {
+    lookalikeRepo.cleanup();
+    copyRepo.cleanup();
+  }
+});
+
 test("dup_check_respects_reuse_ignore", () => {
   const repo = makeRepo(BASE_FILES);
   try {
@@ -447,6 +497,96 @@ pub(in crate::domain) fn restricted_helper() {}
     assert.ok(!names.has("nested_test_only"), "catalog must exclude nested #[cfg(test)] module item");
     const limit = catalog.entries.find((entry) => entry.name === "LIMIT");
     assert.equal(limit.kind, "rust-const");
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("dup_check_skips_edits_of_committed_symbols", () => {
+  // G11-MOD: a near-duplicate that is ALREADY committed (in the HEAD catalog)
+  // and only edited is not a new symbol; the same code added fresh is flagged.
+  const repo = makeRepo(BASE_FILES);
+  try {
+    writeFiles(repo.root, { "ui/src/domain/bytes.ts": RENAMED_COPY_TS });
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "stock near-duplicate + catalog"]);
+    const bytesPath = path.join(repo.root, "ui/src/domain/bytes.ts");
+    const original = fs.readFileSync(bytesPath, "utf8");
+    // rewrite every line of the existing function (rename the parameter) so the
+    // whole body is "added" in the diff, as a real refactor of a component is.
+    const edited = original.replace(/\bbytes\b/g, "sizeInBytes");
+    assert.notEqual(edited, original, "fixture must change the definition line");
+    fs.writeFileSync(bytesPath, edited);
+    repo.git(["add", "ui/src/domain/bytes.ts"]);
+    let res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    writeFiles(repo.root, { "ui/src/domain/bytes2.ts": RENAMED_COPY_TS.replace("humanFileSize", "readableFileSize") });
+    repo.git(["add", "ui/src/domain/bytes2.ts"]);
+    res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /REUSE FAIL new readableFileSize/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("reuse_local_jsx_const_is_not_a_symbol", () => {
+  const repo = makeRepo({
+    ...BASE_FILES,
+    "ui/src/domain/Widget.tsx": "export function Widget() {\n  return <section />;\n}\n",
+  });
+  try {
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "catalog"]);
+    writeFiles(repo.root, {
+      "ui/src/domain/Widget.tsx": [
+        "export function Widget() {",
+        "  const icon = (<svg viewBox=\"0 0 24 24\"><path d=\"M0 0h24v24H0z\" /></svg>);",
+        "  const label = <span>hi</span>;",
+        "  return <section>{icon}{label}</section>;",
+        "}",
+        "",
+      ].join("\n"),
+    });
+    repo.git(["add", "ui/src/domain/Widget.tsx"]);
+    const res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /dup-check: 0 new symbol/);
+    assert.doesNotMatch(res.stdout, /REUSE FAIL new icon/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("reuse_top_level_arrow_still_detected", () => {
+  const repo = makeRepo({
+    ...BASE_FILES,
+    "ui/src/domain/Placeholder.tsx": "export function Placeholder() {\n  return <div />;\n}\n",
+  });
+  try {
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "catalog"]);
+    writeFiles(repo.root, {
+      "ui/src/domain/ArrowPanel.tsx": [
+        "export const ArrowPanel = ({ title }: { title: string }) => {",
+        "  return <section>{title}</section>;",
+        "};",
+        "",
+      ].join("\n"),
+    });
+    repo.git(["add", "ui/src/domain/ArrowPanel.tsx"]);
+    const res = runScript(
+      REUSE_SCRIPT,
+      ["dup-check", "--staged"],
+      repo.root,
+      { REUSE_DEBUG_SCORES: "1" },
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stderr, /DEBUG new ArrowPanel \(ui\/src\/domain\/ArrowPanel\.tsx:1\)/);
+    assert.match(res.stdout, /dup-check: 1 new symbol/);
   } finally {
     repo.cleanup();
   }

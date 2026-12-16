@@ -19,9 +19,9 @@ use crate::transport::{ApiRequest, SecretText};
 use crate::wire::error::token_invalid;
 
 /// Named cap of cached archive chains; the oldest entry is evicted first.
-pub(crate) const CHAIN_CACHE_CAP: usize = 16;
+pub(crate) const CHAIN_CACHE_CAP: usize = crate::transport::tuning::CHAIN_CACHE_CAP;
 /// Named cap of walked folder ids inside one chain.
-pub(crate) const CHAIN_FOLDER_CAP: usize = 128;
+pub(crate) const CHAIN_FOLDER_CAP: usize = crate::transport::tuning::CHAIN_FOLDER_CAP;
 pub(crate) const TOKEN_HEADER: &str = "x-global-file-token";
 pub(crate) const PASSWORD_QUERY: &str = "unzip_password";
 

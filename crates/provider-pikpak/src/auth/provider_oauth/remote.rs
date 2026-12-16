@@ -8,6 +8,7 @@ use super::{
     service::{Attempt, PikPakAuth},
 };
 use crate::auth::tokens::account_label;
+use crate::transport::classify;
 use mypikpak_core::session::{
     AuthLaunchTicket, AuthRemote, DeviceLoginPoll, DeviceLoginTicket, PortFuture, PortResult,
 };
@@ -56,9 +57,11 @@ impl AuthRemote for PikPakAuth {
                 .map(|(_, path_query)| format!("/{path_query}"))
                 .ok_or(DomainError::LaunchFailed)?;
             let response = inner.get_json(&path).await?;
-            if !(200..=299).contains(&response.status) {
-                return Err(DomainError::LaunchFailed);
-            }
+            classify::require_success(
+                response.status,
+                &response.body,
+                classify::ErrorPolicy::LaunchFailed,
+            )?;
             let authorization_url = authorization_target(&response.body)
                 .ok_or(DomainError::LaunchFailed)?
                 .to_string();

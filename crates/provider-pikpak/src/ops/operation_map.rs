@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 /// Named cap (LOGIC-02/SIMP-02): the newest entries survive; oldest are
 /// evicted first when the map is full.
-pub(crate) const OPERATION_TASK_CAP: usize = 1024;
+pub(crate) const OPERATION_TASK_CAP: usize = crate::transport::tuning::OPERATION_TASK_CAP;
 
 #[derive(Default)]
 pub(crate) struct OperationTaskMap {

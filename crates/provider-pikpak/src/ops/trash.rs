@@ -17,7 +17,7 @@ use crate::wire::{FileWire, WireDecodeError, decode_entry};
 
 use super::drive_read::PikPakDrive;
 
-const TRASH_PAGE_SIZE: u32 = 100;
+const TRASH_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS;
 
 fn trash_entry(file: &FileWire) -> Result<TrashEntry, WireDecodeError> {
     let entry = decode_entry(file)?;

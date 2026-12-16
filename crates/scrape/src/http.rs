@@ -1,18 +1,101 @@
 use mypikpak_core::library::ports::*;
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{
+    error::DomainError,
+    http::{ClientPolicy, ErrorSignal, HttpClass, RedirectMode, classify_http},
+    limits,
+};
 use reqwest::{Client, ClientBuilder, Url};
-use std::{sync::RwLock, time::Duration};
+use std::sync::RwLock;
+
+/// Outcome of one scrape HTTP status (BE-R1 single mapper): 4xx (except 429)
+/// means "this source has no result", 5xx/429/redirects stay errors, only
+/// 200 carries a usable body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrapeStatus {
+    Ok,
+    NoResult,
+    Error,
+}
+
+/// Maps one scrape HTTP status to its outcome through `domain::http::classify_http`.
+// reuse-ignore: BE-R1 scrape HttpClass -> ScrapeStatus mapper (plan R1); built on domain::http::classify_http
+pub fn status_outcome(status: u16) -> ScrapeStatus {
+    let signal = ErrorSignal {
+        status,
+        ..ErrorSignal::default()
+    };
+    match classify_http(&signal, false) {
+        HttpClass::Success if status == 200 => ScrapeStatus::Ok,
+        HttpClass::AuthExpired
+        | HttpClass::Captcha
+        | HttpClass::PermissionDenied
+        | HttpClass::ProxyAuthRequired
+        | HttpClass::NotFound
+        | HttpClass::InvalidInput => ScrapeStatus::NoResult,
+        HttpClass::Retryable { .. } if status == 408 => ScrapeStatus::NoResult,
+        _ => ScrapeStatus::Error,
+    }
+}
+
+/// Whether a status carries a usable body: `Ok(true)` for 200, `Ok(false)`
+/// for "this source has no result", `Err` for transient/other errors.
+pub fn usable(status: u16) -> Result<bool, DomainError> {
+    match status_outcome(status) {
+        ScrapeStatus::Ok => Ok(true),
+        ScrapeStatus::NoResult => Ok(false),
+        ScrapeStatus::Error => Err(DomainError::NetworkFailed),
+    }
+}
+
+/// Sends one scrape GET and returns the response only for an `Ok` outcome;
+/// any other status is `NetworkFailed` (BE-R1).
+pub async fn get_checked(
+    http: &dyn ScrapeHttp,
+    site: Site,
+    url: String,
+    no_redirect: bool,
+) -> Result<HttpResponse, DomainError> {
+    let response = http
+        .send(HttpRequest {
+            site,
+            url,
+            json: None,
+            no_redirect,
+        })
+        .await?;
+    if status_outcome(response.status) != ScrapeStatus::Ok {
+        return Err(DomainError::NetworkFailed);
+    }
+    Ok(response)
+}
+
+/// The scrape client policy (BE-R9): one timeout layer, no redirects.
+// reuse-ignore: BE-R9 scrape policy values over domain::http::ClientPolicy
+pub fn scrape_client_policy() -> ClientPolicy {
+    ClientPolicy {
+        connect_timeout_ms: limits::HTTP_REQUEST_TIMEOUT_MS,
+        request_timeout_ms: Some(limits::HTTP_REQUEST_TIMEOUT_MS),
+        read_timeout_ms: None,
+        redirect: RedirectMode::None,
+        user_agent: None,
+    }
+}
+
+/// The single scrape HTTP client factory (BE-R9): applies the domain policy to
+/// the caller's proxied builder and builds one client with one timeout layer.
+pub fn client_from_policy(
+    builder: ClientBuilder,
+    policy: &ClientPolicy,
+) -> Result<Client, DomainError> {
+    let builder = mypikpak_domain::apply_client_policy!(builder.referer(false), policy);
+    builder.build().map_err(|_| DomainError::NetworkFailed)
+}
 
 pub struct ReqwestScrapeHttp(RwLock<Client>);
 impl ReqwestScrapeHttp {
     /// Slice 2 supplies its proxied builder. Redirect policy is client-wide in reqwest.
     pub fn build(builder: ClientBuilder) -> Result<Client, DomainError> {
-        builder
-            .redirect(reqwest::redirect::Policy::none())
-            .referer(false)
-            .timeout(Duration::from_secs(15))
-            .build()
-            .map_err(|_| DomainError::NetworkFailed)
+        client_from_policy(builder, &scrape_client_policy())
     }
     pub fn new(builder: ClientBuilder) -> Result<Self, DomainError> {
         Ok(Self(RwLock::new(Self::build(builder)?)))
@@ -136,7 +219,7 @@ impl ScrapeHttp for ReqwestScrapeHttp {
             }
             let status = response.status().as_u16();
             let mut body = Vec::new();
-            if status == 200 {
+            if status_outcome(status) == ScrapeStatus::Ok {
                 while let Some(chunk) = response
                     .chunk()
                     .await
