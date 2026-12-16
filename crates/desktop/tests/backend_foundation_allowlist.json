@@ -7399,15 +7399,6 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/storage-sqlite/src/store/vacuum.rs",
-    "reason": "Stock SQL/read-lane/connection site; route through SqliteTransferStore::dispatch(StoreLane, job) (BE-R5, BEF-storage)",
-    "rule": "BE-R5",
-    "snippet": "page_count_for_test: read-named fn uses writer lane",
-    "snippet_hash": "40ab5d8a20bcff1e"
-  },
-  {
-    "category": "stock-freeze",
     "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/commands/cloud/preview.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
