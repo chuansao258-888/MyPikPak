@@ -30,6 +30,34 @@
     },
     {
       "first": {
+        "file": "crates/core/src/cloud/links/ed2k.rs",
+        "start": 39,
+        "end": 45
+      },
+      "second": {
+        "file": "crates/scrape/src/subtitle/subtitlecat.rs",
+        "start": 25,
+        "end": 31
+      },
+      "tokens": 98,
+      "hash": "7a6af6703cc3e92d"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/cloud/links/ed2k.rs",
+        "start": 58,
+        "end": 67
+      },
+      "second": {
+        "file": "crates/scrape/src/subtitle/subtitlecat.rs",
+        "start": 43,
+        "end": 52
+      },
+      "tokens": 110,
+      "hash": "a988366d1e020257"
+    },
+    {
+      "first": {
         "file": "crates/core/src/cloud/polling/collect.rs",
         "start": 268,
         "end": 276
@@ -436,9 +464,23 @@
     },
     {
       "first": {
+        "file": "crates/core/src/duplicates/service.rs",
+        "start": 223,
+        "end": 231
+      },
+      "second": {
+        "file": "crates/core/src/session/tests.rs",
+        "start": 35,
+        "end": 44
+      },
+      "tokens": 110,
+      "hash": "edf213b24de85618"
+    },
+    {
+      "first": {
         "file": "crates/core/src/library/service.rs",
-        "start": 61,
-        "end": 68
+        "start": 64,
+        "end": 71
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/roots.rs",
@@ -1976,6 +2018,20 @@
     },
     {
       "first": {
+        "file": "crates/desktop/src/platform/diag/export.rs",
+        "start": 271,
+        "end": 281
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/pickers.rs",
+        "start": 271,
+        "end": 281
+      },
+      "tokens": 121,
+      "hash": "4cb15d15e831d10b"
+    },
+    {
+      "first": {
         "file": "crates/desktop/src/platform/login_item.rs",
         "start": 125,
         "end": 139
@@ -2411,8 +2467,8 @@
     {
       "first": {
         "file": "crates/desktop/src/wiring/pikpak.rs",
-        "start": 149,
-        "end": 158
+        "start": 154,
+        "end": 163
       },
       "second": {
         "file": "crates/desktop/src/wiring/setup.rs",
@@ -3124,9 +3180,79 @@
     },
     {
       "first": {
+        "file": "crates/scrape/src/dmm_cover.rs",
+        "start": 11,
+        "end": 18
+      },
+      "second": {
+        "file": "crates/scrape/src/official_cover.rs",
+        "start": 34,
+        "end": 41
+      },
+      "tokens": 122,
+      "hash": "f05522b463b8d99f"
+    },
+    {
+      "first": {
+        "file": "crates/scrape/src/javdb/mod.rs",
+        "start": 6,
+        "end": 13
+      },
+      "second": {
+        "file": "crates/scrape/src/uncensored/tokyohot.rs",
+        "start": 8,
+        "end": 18
+      },
+      "tokens": 87,
+      "hash": "49f1604873133529"
+    },
+    {
+      "first": {
+        "file": "crates/scrape/src/subtitle/subtitlecat.rs",
+        "start": 104,
+        "end": 118
+      },
+      "second": {
+        "file": "crates/scrape/src/subtitle/xunlei.rs",
+        "start": 76,
+        "end": 90
+      },
+      "tokens": 149,
+      "hash": "9d9320cb67e6e884"
+    },
+    {
+      "first": {
+        "file": "crates/scrape/src/subtitle/subtitlecat.rs",
+        "start": 164,
+        "end": 176
+      },
+      "second": {
+        "file": "crates/scrape/src/subtitle/xunlei.rs",
+        "start": 143,
+        "end": 155
+      },
+      "tokens": 121,
+      "hash": "beb73058f78c5a6c"
+    },
+    {
+      "first": {
+        "file": "crates/scrape/src/uncensored/carib.rs",
+        "start": 9,
+        "end": 19
+      },
+      "second": {
+        "file": "crates/scrape/src/uncensored/tokyohot.rs",
+        "start": 8,
+        "end": 18
+      },
+      "tokens": 93,
+      "hash": "4dcb164028b3995f"
+    },
+    {
+      "first": {
         "file": "crates/storage-sqlite/src/migrations.rs",
-        "start": 124,
-        "end": 133
+        "start": 132,
+        "end": 141
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/facet_snapshots.rs",
@@ -3172,8 +3298,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 107,
-        "end": 112
+        "start": 111,
+        "end": 116
       },
       "tokens": 84,
       "hash": "155e85d6b75e8dd6"
@@ -3195,8 +3321,8 @@
     {
       "first": {
         "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 862,
-        "end": 867
+        "start": 869,
+        "end": 874
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/h0_perf.rs",
@@ -3209,12 +3335,12 @@
     {
       "first": {
         "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 761,
-        "end": 778
+        "start": 768,
+        "end": 785
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 499,
+        "start": 542,
         "end": 41
       },
       "tokens": 186,
@@ -3223,12 +3349,12 @@
     {
       "first": {
         "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 629,
-        "end": 638
+        "start": 636,
+        "end": 645
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 285,
+        "start": 292,
         "end": 305
       },
       "tokens": 173,
@@ -3265,8 +3391,8 @@
     {
       "first": {
         "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 597,
-        "end": 602
+        "start": 604,
+        "end": 609
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
@@ -3284,7 +3410,7 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 500,
+        "start": 543,
         "end": 135
       },
       "tokens": 140,
@@ -3298,8 +3424,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 300,
-        "end": 312
+        "start": 307,
+        "end": 319
       },
       "tokens": 136,
       "hash": "312d308b4c90f45e"
@@ -3312,8 +3438,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 105,
-        "end": 111
+        "start": 109,
+        "end": 115
       },
       "tokens": 96,
       "hash": "48ad058928826a1a"
@@ -3326,7 +3452,7 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 284,
+        "start": 291,
         "end": 115
       },
       "tokens": 134,
@@ -3340,8 +3466,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 285,
-        "end": 110
+        "start": 292,
+        "end": 114
       },
       "tokens": 94,
       "hash": "d528e53ac2a1ad13"
@@ -3354,8 +3480,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 500,
-        "end": 507
+        "start": 543,
+        "end": 550
       },
       "tokens": 118,
       "hash": "95502a90ddd3cee6"
@@ -3368,8 +3494,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 723,
-        "end": 744
+        "start": 766,
+        "end": 787
       },
       "tokens": 132,
       "hash": "4ca0a4f4623d6dc7"
@@ -3382,8 +3508,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 502,
-        "end": 512
+        "start": 545,
+        "end": 555
       },
       "tokens": 118,
       "hash": "87ba132890e44880"
@@ -3396,8 +3522,8 @@
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 122,
-        "end": 129
+        "start": 127,
+        "end": 134
       },
       "tokens": 69,
       "hash": "8d1c974eca8ca78b"
@@ -3811,8 +3937,8 @@
     {
       "first": {
         "file": "ui/src/components/styles/components/select.css",
-        "start": 86,
-        "end": 93
+        "start": 95,
+        "end": 102
       },
       "second": {
         "file": "ui/src/components/styles/components/toast.css",
@@ -3839,13 +3965,13 @@
     {
       "first": {
         "file": "ui/src/components/styles/features/player.css",
-        "start": 262,
-        "end": 268
+        "start": 252,
+        "end": 258
       },
       "second": {
         "file": "ui/src/components/styles/features/viewer.css",
-        "start": 501,
-        "end": 507
+        "start": 478,
+        "end": 484
       },
       "tokens": 94,
       "hash": "ceed0248a10e42d4"

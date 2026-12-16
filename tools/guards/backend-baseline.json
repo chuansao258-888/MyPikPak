@@ -72,9 +72,38 @@
     ],
     "crates/scrape/src/javdb/mod.rs": [
       "if r.status != 200 {"
+    ],
+    "crates/scrape/src/official_cover.rs": [
+      "Ok((response.status == 200).then_some(response.body))"
+    ],
+    "crates/scrape/src/subtitle/mod.rs": [
+      "(400..500).contains(&status) && status != 429",
+      "(400..500).contains(&status) && status != 429"
+    ],
+    "crates/scrape/src/subtitle/subtitlecat.rs": [
+      "if detail.status != 200 {",
+      "if download.status != 200 {",
+      "if response.status != 200 {"
+    ],
+    "crates/scrape/src/subtitle/xunlei.rs": [
+      "if download.status != 200 {",
+      "if response.status != 200 {"
+    ],
+    "crates/scrape/src/uncensored/carib.rs": [
+      "if response.status != 200 {"
+    ],
+    "crates/scrape/src/uncensored/d2pass.rs": [
+      "if response.status != 200 {"
+    ],
+    "crates/scrape/src/uncensored/tokyohot.rs": [
+      "if response.status != 200 {"
     ]
   },
   "BE-R2": {
+    "crates/core/src/library/subtitle/worker.rs": [
+      "if attempts >= MAX_ATTEMPTS {",
+      "tokio::time::sleep(backoff(attempts)).await;"
+    ],
     "crates/core/src/playback/control.rs": [
       "let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);"
     ],
@@ -189,8 +218,10 @@
     ],
     "crates/desktop/src/commands/diagnostics.rs": [
       ".map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?",
+      ".map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?",
       ".map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?;",
       "let enabled = tokio::task::spawn_blocking(move || diag_set_debug_enabled(input.enabled))",
+      "let folder_label = tokio::task::spawn_blocking(diag_export_bundle)",
       "tokio::task::spawn_blocking(diag_open_logs_dir)"
     ],
     "crates/desktop/src/commands/drive/preview.rs": [
@@ -237,6 +268,8 @@
       "tokio::task::spawn_blocking(move || {"
     ],
     "crates/desktop/src/commands/library/scrape.rs": [
+      "let jobs = tokio::task::spawn_blocking(move || svc.subtitle_status(&session, &folders))",
+      "tokio::task::spawn_blocking(move || svc.subtitle_enqueue(&session, &folders))",
       "tokio::task::spawn_blocking(move || {"
     ],
     "crates/desktop/src/commands/library/works.rs": [
@@ -271,6 +304,9 @@
     "crates/core/src/library/jobs.rs": [
       "tokio::spawn(async move {",
       "tokio::spawn(async move {"
+    ],
+    "crates/core/src/library/subtitle/service.rs": [
+      "tokio::spawn(worker.run(receiver, wake.clone()));"
     ],
     "crates/core/src/library/sync_queue.rs": [
       "thread::Builder::new()"
@@ -470,6 +506,7 @@
       "let timestamp = SystemTime::now()"
     ],
     "crates/desktop/src/platform/diag/file_log.rs": [
+      "let dur = SystemTime::now()",
       "let dur = SystemTime::now()"
     ],
     "crates/desktop/src/platform/mpv/subtitle_fs.rs": [
@@ -1095,9 +1132,6 @@
       "self.0.lock().unwrap().calls.clone()",
       "self.0.lock().unwrap().failures.insert(step);"
     ],
-    "crates/desktop/src/platform/diag/file_log.rs": [
-      "let ch = input[i..].chars().next().unwrap();"
-    ],
     "crates/desktop/src/platform/mpv/controller.rs": [
       "*self.reveal_hook.lock().unwrap() = Some(notify);",
       ".unwrap()",
@@ -1282,7 +1316,8 @@
       "FakeSearchSource::for_drive_tree(&tree.lock().unwrap(), search_clock.clone())"
     ],
     "crates/desktop/src/wiring/library.rs": [
-      "let mut slot = self.preview_job.lock().unwrap();"
+      "let mut slot = self.preview_job.lock().unwrap();",
+      "let mut slot = self.subtitle_worker.lock().unwrap();"
     ],
     "crates/desktop/src/wiring/media_handles.rs": [
       "let inner = self.inner.lock().unwrap();",
@@ -1748,6 +1783,12 @@
     "crates/scrape/src/javdb/mod.rs": [
       "Selector::parse(css).expect(\"static selector\")"
     ],
+    "crates/scrape/src/uncensored/carib.rs": [
+      "Selector::parse(css).expect(\"static selector\")"
+    ],
+    "crates/scrape/src/uncensored/tokyohot.rs": [
+      "Selector::parse(css).expect(\"static selector\")"
+    ],
     "crates/scrape/src/whatslink.rs": [
       "let mut url = Url::parse(WHATSLINK_API).expect(\"static whatslink api url\");"
     ],
@@ -1776,6 +1817,9 @@
       "*next = start + Duration::from_millis(1500);",
       "*next = tokio::time::Instant::now() + Duration::from_secs(3 << retry);",
       "let result = timeout(Duration::from_secs(15), self.inner.send(request.clone()))"
+    ],
+    "crates/core/src/library/subtitle/worker.rs": [
+      "Duration::from_millis(500 * (1 << attempts.saturating_sub(1)))"
     ],
     "crates/core/src/library/sync_queue.rs": [
       "const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);"
