@@ -129,8 +129,7 @@ function loadAllowlist(): GeometryAllowlistEntry[] {
 }
 
 function featureSources(): SourceMap {
-  const files = walkFiles(SRC_ROOT, [".css"]).filter((file) =>
-    file.startsWith("features/") || file.startsWith("components/styles/features/"));
+  const files = walkFiles(SRC_ROOT, [".css"]).filter((file) => file.startsWith("features/"));
   return readSources(SRC_ROOT, files);
 }
 

@@ -652,25 +652,41 @@ export function allowlistDir(rule: string): string {
 
 export function listAllowlistFiles(dirPath: string): string[] {
   if (!fs.existsSync(dirPath)) throw new Error(`missing allowlist directory ${dirPath}`);
-  return fs
-    .readdirSync(dirPath, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    .map((entry) => path.join(dirPath, entry.name))
-    .sort();
+  const expected = FEATURE_FOLDERS.map((folder) => `${folder}.json`);
+  const actual = fs.readdirSync(dirPath, { withFileTypes: true }).map((entry) => entry.name);
+  const missing = expected.filter((name) => !actual.includes(name));
+  const unexpected = actual.filter((name) => !expected.includes(name));
+  if (missing.length > 0) throw new Error(`missing allowlist file(s) in ${dirPath}: ${missing.join(", ")}`);
+  if (unexpected.length > 0) throw new Error(`unexpected allowlist file(s) in ${dirPath}: ${unexpected.join(", ")}`);
+  return expected.map((name) => path.join(dirPath, name)).sort();
+}
+
+function assertEntriesInFolder(folder: FeatureFolder, file: string, entries: readonly unknown[]): void {
+  for (const entry of entries) {
+    const entryFile = (entry as { file?: unknown }).file;
+    if (typeof entryFile !== "string") throw new Error(`${file} entry missing file: ${JSON.stringify(entry)}`);
+    const actual = allowlistFolderFor(entryFile);
+    if (actual !== folder) {
+      throw new Error(`${file} contains entry for ${entryFile} (folder ${actual}), expected folder ${folder}`);
+    }
+  }
 }
 
 export function loadSiteAllowlistDir(dirPath: string): SiteAllowlistEntry[] {
-  const files = listAllowlistFiles(dirPath);
-  if (files.length === 0) throw new Error(`no allowlist JSON files in ${dirPath}`);
-  return files.flatMap((file) => loadSiteAllowlist(file));
+  return listAllowlistFiles(dirPath).flatMap((file) => {
+    const folder = path.basename(file, ".json") as FeatureFolder;
+    const entries = loadSiteAllowlist(file);
+    assertEntriesInFolder(folder, file, entries);
+    return entries;
+  });
 }
 
 export function loadJsonArrayDir<T>(dirPath: string): T[] {
-  const files = listAllowlistFiles(dirPath);
-  if (files.length === 0) throw new Error(`no allowlist JSON files in ${dirPath}`);
-  return files.flatMap((file) => {
+  return listAllowlistFiles(dirPath).flatMap((file) => {
+    const folder = path.basename(file, ".json") as FeatureFolder;
     const raw: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!Array.isArray(raw)) throw new Error(`${file} must be a JSON array`);
+    assertEntriesInFolder(folder, file, raw);
     return raw as T[];
   });
 }

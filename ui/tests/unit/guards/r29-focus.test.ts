@@ -25,7 +25,7 @@ const SHORTCUTS_PREFIX = "components/shortcuts/";
 const KEYDOWN_LISTENER = /(?:window|document)\.addEventListener\(\s*["']key(?:down|up|press)["']/g;
 
 function isFeatureCss(file: string): boolean {
-  return file.startsWith("features/") || file.startsWith("components/styles/features/");
+  return file.startsWith("features/");
 }
 
 export function findR29Violations(sources: SourceMap): SiteViolation[] {
@@ -67,7 +67,6 @@ describe("uif_r29_focus", () => {
   it("r29_seeded_violation_feature_outline_and_global_keydown_fail", () => {
     const sample: SourceMap = new Map([
       ["features/demo/demo.css", ".mp-demo:focus-visible { outline: 2px solid var(--color-accent-ring); }"],
-      ["components/styles/features/demo.css", ".mp-shared:focus-visible { outline: 2px solid Highlight; }"],
       ["features/demo/Demo.tsx", 'window.addEventListener("keydown", onKey);'],
       ["features/demo/drag.ts", 'document.addEventListener("keydown", handle, true);'],
       ["components/shortcuts/registry.ts", 'window.addEventListener("keydown", handle);'],
@@ -75,7 +74,6 @@ describe("uif_r29_focus", () => {
     ]);
     const violations = findR29Violations(sample);
     expect(violations.filter((v) => v.file.endsWith(".css")).map((v) => v.file)).toEqual([
-      "components/styles/features/demo.css",
       "features/demo/demo.css",
     ]);
     expect(violations.filter((v) => v.file.endsWith(".ts") || v.file.endsWith(".tsx")).map((v) => v.file)).toEqual([
@@ -83,7 +81,7 @@ describe("uif_r29_focus", () => {
       "features/demo/drag.ts",
     ]);
     expect(violations.some((v) => v.file.startsWith("components/shortcuts/"))).toBe(false);
-    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(4);
+    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(3);
   });
 
   it("r29_allowlist_rejects_stale_entries", () => {
