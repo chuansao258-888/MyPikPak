@@ -15,7 +15,7 @@ impl SearchService {
     /// non-epoch `< 10^12` when the clock is epoch) or older than
     /// `FULL_REBUILD_AFTER_MS` (3 days).
     pub(super) fn should_full_rebuild(&self, last_full_build_at_ms: Option<i64>) -> bool {
-        let now = self.now_ms();
+        let now = self.clock.now_ms();
         match last_full_build_at_ms {
             None => is_known_epoch_ms(now),
             Some(built_at) => {

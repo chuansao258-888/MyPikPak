@@ -66,7 +66,14 @@ impl LibraryService {
         ));
         let (cancel, receiver) = watch::channel(());
         let wake = self.subtitle_wake.clone();
-        tokio::spawn(worker.run(receiver, wake.clone()));
+        let tick_wake = wake.clone();
+        self.tasks.spawn(
+            "library.subtitle-worker",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                worker.run(receiver, tick_wake).await;
+            },
+        );
         Ok(SubtitleHandle {
             _cancel: cancel,
             wake,

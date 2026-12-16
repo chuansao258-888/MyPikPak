@@ -42,7 +42,7 @@ impl Drop for OpenGateWaiter<'_> {
 impl PlaybackService {
     pub(super) async fn enter_open_gate(&self, window: &str) -> OpenGateGuard<'_> {
         let (lock, window) = {
-            let mut gates = self.open_gates.lock().unwrap();
+            let mut gates = crate::shared::sync::lock(&self.open_gates);
             let gate = gates.entry(window.to_owned()).or_insert_with(|| OpenGate {
                 lock: Arc::new(tokio::sync::Semaphore::new(1)),
                 waiters: 0,
@@ -66,32 +66,32 @@ impl PlaybackService {
     }
 
     fn leave_open_gate(&self, window: &str) {
-        let mut gates = self.open_gates.lock().unwrap();
+        let mut gates = crate::shared::sync::lock(&self.open_gates);
         let prune = if let Some(gate) = gates.get_mut(window) {
             gate.waiters -= 1;
             gate.waiters == 0
         } else {
             false
         };
-        if prune && !self.windows.lock().unwrap().contains_key(window) {
+        if prune && !crate::shared::sync::lock(&self.windows).contains_key(window) {
             gates.remove(window);
         }
     }
 
     pub fn open_gate_count(&self) -> usize {
-        self.open_gates.lock().unwrap().len()
+        crate::shared::sync::lock(&self.open_gates).len()
     }
 
     pub(super) fn prune_open_gate(&self, window: &str) {
-        let mut gates = self.open_gates.lock().unwrap();
+        let mut gates = crate::shared::sync::lock(&self.open_gates);
         if gates.get(window).is_some_and(|gate| gate.waiters == 0) {
             gates.remove(window);
         }
     }
 
     pub(super) fn prune_open_gates(&self) {
-        let mut gates = self.open_gates.lock().unwrap();
-        let windows = self.windows.lock().unwrap();
+        let mut gates = crate::shared::sync::lock(&self.open_gates);
+        let windows = crate::shared::sync::lock(&self.windows);
         gates.retain(|window, gate| gate.waiters > 0 || windows.contains_key(window));
     }
 }

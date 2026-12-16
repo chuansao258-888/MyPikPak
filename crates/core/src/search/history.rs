@@ -14,10 +14,7 @@ impl SearchService {
         };
         let folded = fold_name(keyword.as_str());
         let submitted = keyword.as_str().to_owned();
-        let epoch = self
-            .state
-            .lock()
-            .unwrap()
+        let epoch = crate::shared::sync::lock(&self.state)
             .history_epochs
             .get(account)
             .copied()
@@ -25,41 +22,41 @@ impl SearchService {
         let state = Arc::clone(&self.state);
         let account = account.to_owned();
         let clock = Arc::clone(&self.clock);
-        tokio::spawn(async move {
-            // The shared state lock is never held across store I/O (STU: reads
-            // must not convoy on a jammed writer queue). M7-D01 is instead
-            // fenced by checking the epoch before and after the write: a clear
-            // that pre-dates this record skips it, and a clear that races the
-            // write has its resurrected row erased by the post-write check.
-            // A failed history write never changes results.
-            let used_at_ms = clock.now_ms();
-            let live = state
-                .lock()
-                .unwrap()
-                .history_epochs
-                .get(&account)
-                .copied()
-                .unwrap_or(0);
-            if live != epoch {
-                return;
-            }
-            if store
-                .history_record(&account, &folded, &submitted, used_at_ms)
-                .is_err()
-            {
-                return;
-            }
-            let live = state
-                .lock()
-                .unwrap()
-                .history_epochs
-                .get(&account)
-                .copied()
-                .unwrap_or(0);
-            if live != epoch {
-                let _ = store.history_remove_if_used(&account, &folded, used_at_ms);
-            }
-        });
+        self.tasks.spawn(
+            "search.history-record",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                // The shared state lock is never held across store I/O (STU: reads
+                // must not convoy on a jammed writer queue). M7-D01 is instead
+                // fenced by checking the epoch before and after the write: a clear
+                // that pre-dates this record skips it, and a clear that races the
+                // write has its resurrected row erased by the post-write check.
+                // A failed history write never changes results.
+                let used_at_ms = clock.now_ms();
+                let live = crate::shared::sync::lock(&state)
+                    .history_epochs
+                    .get(&account)
+                    .copied()
+                    .unwrap_or(0);
+                if live != epoch {
+                    return;
+                }
+                if store
+                    .history_record(&account, &folded, &submitted, used_at_ms)
+                    .is_err()
+                {
+                    return;
+                }
+                let live = crate::shared::sync::lock(&state)
+                    .history_epochs
+                    .get(&account)
+                    .copied()
+                    .unwrap_or(0);
+                if live != epoch {
+                    let _ = store.history_remove_if_used(&account, &folded, used_at_ms);
+                }
+            },
+        );
     }
 
     pub fn history_list(
@@ -97,7 +94,7 @@ impl SearchService {
     pub fn history_clear(&self, expected_session_id: &str) -> Result<(), DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         self.store_ref()?.history_clear(&account)?;
-        let mut state = self.state.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.state);
         *state.history_epochs.entry(account).or_insert(0) += 1;
         Ok(())
     }

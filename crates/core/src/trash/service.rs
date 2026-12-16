@@ -169,22 +169,10 @@ impl TrashService {
     }
 
     pub(in crate::trash) fn select_registries(&self, expected_session_id: &str) {
-        self.cursors
-            .lock()
-            .unwrap()
-            .select_session(expected_session_id);
-        self.ledger
-            .lock()
-            .unwrap()
-            .select_session(expected_session_id);
-        self.tokens
-            .lock()
-            .unwrap()
-            .select_session(expected_session_id);
-        self.scope
-            .lock()
-            .unwrap()
-            .select_session(expected_session_id);
+        crate::shared::sync::lock(&self.cursors).select_session(expected_session_id);
+        crate::shared::sync::lock(&self.ledger).select_session(expected_session_id);
+        crate::shared::sync::lock(&self.tokens).select_session(expected_session_id);
+        crate::shared::sync::lock(&self.scope).select_session(expected_session_id);
     }
 
     pub(in crate::trash) fn ledger_replay(
@@ -193,19 +181,13 @@ impl TrashService {
         request_id: &str,
         digest: &str,
     ) -> Result<(u64, AccountScope, Option<TrashOutcome>), DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, None, |epoch, account| {
-                let mut ledger = self.ledger.lock().unwrap();
-                ledger.select_session(expected_session_id);
-                let replay = match ledger.lookup(request_id) {
-                    Some(entry) if entry.digest != digest => {
-                        return Err(DomainError::RequestConflict);
-                    }
-                    Some(entry) => Some(entry.outcome.clone()),
-                    None => None,
-                };
-                Ok((epoch, account.clone(), replay))
-            })
+        crate::shared::write_ledger::replay(
+            &self.session,
+            expected_session_id,
+            &self.ledger,
+            request_id,
+            digest,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -219,11 +201,12 @@ impl TrashService {
         captures: HashMap<EntryId, Capture>,
         scope_update: impl FnOnce(&mut ScopeState),
     ) -> Result<TrashOutcome, DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-                let mut ledger = self.ledger.lock().unwrap();
-                ledger.select_session(expected_session_id);
-                let receipt = ledger.fresh_receipt();
+        crate::shared::write_ledger::settle_in_session(
+            &self.session,
+            expected_session_id,
+            epoch,
+            &self.ledger,
+            |ledger, receipt| {
                 match &mut outcome {
                     TrashOutcome::Remove { results, .. }
                     | TrashOutcome::Purge { results }
@@ -255,11 +238,12 @@ impl TrashService {
                         captures,
                     },
                 );
-                let mut scope = self.scope.lock().unwrap();
+                let mut scope = crate::shared::sync::lock(&self.scope);
                 scope.select_session(expected_session_id);
                 scope_update(&mut scope);
                 Ok(outcome)
-            })
+            },
+        )
     }
 }
 

@@ -40,7 +40,8 @@ pub(crate) async fn upload_one(
     bytes: Vec<u8>,
 ) -> Result<String, DomainError> {
     let sha1 = staging.stage(name, bytes).await?.to_ascii_lowercase();
-    let request = format!("lib:sub:{}", super::new_id());
+    // Fresh id per attempt (the legacy tag was random per call).
+    let request = format!("lib:sub:{}", crate::shared::ids::new_id(&[]));
     if request.len() > 64 || !request.is_ascii() {
         let _ = staging.discard(&sha1).await;
         return Err(DomainError::InvalidInput);

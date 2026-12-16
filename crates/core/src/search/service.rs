@@ -115,6 +115,7 @@ pub struct SearchService {
     /// DIAG-2 sink). Core has no logger; the host wires this to its log.
     pub(super) diag: Option<Arc<dyn Fn(String) + Send + Sync>>,
     pub(super) index_change_observer: Option<Arc<dyn IndexChangeObserver>>,
+    pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl SearchService {
@@ -143,6 +144,7 @@ impl SearchService {
             cache_bytes_wake: tokio::sync::Notify::new(),
             diag: None,
             index_change_observer: None,
+            tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }
 
@@ -178,7 +180,7 @@ impl SearchService {
     }
 
     pub(super) fn invalidate_mutation(&self, account: &AccountScope) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.state);
         state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
         // BRW-B19d: a parent-less mutation fences every in-flight reconcile.
         state.bump_reconcile_fence(account);
@@ -188,21 +190,17 @@ impl SearchService {
             .retain(|(scope, _), _| scope != account);
     }
 
-    pub(super) fn now_ms(&self) -> i64 {
-        self.clock.now_ms()
-    }
-
     pub(super) fn monotonic_ms(&self) -> i64 {
         self.clock.monotonic_ms()
     }
 
     pub(super) fn entry_limit(&self) -> u64 {
-        self.state.lock().unwrap().entry_limit
+        crate::shared::sync::lock(&self.state).entry_limit
     }
 
     /// Overrides the entry limit for fast deterministic boundary tests.
     pub fn set_entry_limit_for_test(&self, limit: u64) {
-        self.state.lock().unwrap().entry_limit = limit;
+        crate::shared::sync::lock(&self.state).entry_limit = limit;
     }
 
     /// TRF-U06 test seam: the recorded reconcile-cooldown stamp for a folder
@@ -212,18 +210,14 @@ impl SearchService {
         account: &AccountScope,
         parent_id: Option<&str>,
     ) -> Option<i64> {
-        self.state
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.state)
             .reconcile_cooldowns
             .get(&(account.clone(), parent_id.map(str::to_owned)))
             .copied()
     }
 
     pub fn skipped_entries_for_account(&self, account: &str) -> u64 {
-        self.state
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.state)
             .skipped_entries
             .get(account)
             .copied()
@@ -298,9 +292,7 @@ impl SearchService {
                     .active_generation_predates_0008(&account)
                     .unwrap_or(false);
             if partial_under_limit || missing_created_at {
-                self.state
-                    .lock()
-                    .unwrap()
+                crate::shared::sync::lock(&self.state)
                     .sign_in_retried
                     .insert(expected_session_id.to_owned())
             } else {
@@ -314,10 +306,7 @@ impl SearchService {
             {
                 None | Some((GenerationState::Building, _)) => true,
                 Some((GenerationState::Failed, Some("cancelled"))) => false,
-                Some((GenerationState::Failed, _)) => self
-                    .state
-                    .lock()
-                    .unwrap()
+                Some((GenerationState::Failed, _)) => crate::shared::sync::lock(&self.state)
                     .sign_in_retried
                     .insert(expected_session_id.to_owned()),
                 Some((GenerationState::Active, _)) => false,
@@ -336,10 +325,7 @@ impl SearchService {
         let snapshot = self.status_snapshot(expected_session_id)?;
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         let record = self.store_ref()?.status(&account)?;
-        let build_live = self
-            .state
-            .lock()
-            .unwrap()
+        let build_live = crate::shared::sync::lock(&self.state)
             .building
             .as_ref()
             .is_some_and(|build| build.account == account);
@@ -365,10 +351,7 @@ impl SearchService {
             // per sign-in, so a failing rebuild never re-triggers on every
             // status poll (legacy "unknown" build times make this branch hot).
             if self.should_full_rebuild(active.last_full_build_at_ms)
-                && self
-                    .state
-                    .lock()
-                    .unwrap()
+                && crate::shared::sync::lock(&self.state)
                     .full_rebuild_attempted
                     .insert(expected_session_id.to_owned())
             {
@@ -391,10 +374,10 @@ impl SearchService {
     pub fn clear_account(&self, expected_session_id: &str) -> Result<u64, DomainError> {
         // STU-B03: serialize with a build start without holding the state lock
         // across storage I/O.
-        let _start = self.build_start.lock().unwrap();
+        let _start = crate::shared::sync::lock(&self.build_start);
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             *state.clear_epochs.entry(account.clone()).or_insert(0) += 1;
             state.suppressed_auto_builds.insert(account.clone());
             state.l3.remove(&account);
@@ -404,7 +387,7 @@ impl SearchService {
                 state.building = None;
             }
         }
-        let _gate = self.mutation_gate.lock().unwrap();
+        let _gate = crate::shared::sync::lock(&self.mutation_gate);
         self.invalidate_mutation(&account);
         let cleared = self.store_ref()?.clear_account(&account);
         self.invalidate_mutation(&account);
@@ -417,9 +400,7 @@ impl SearchService {
     }
 
     pub(super) fn is_auto_build_suppressed(&self, account: &str) -> bool {
-        self.state
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.state)
             .suppressed_auto_builds
             .contains(account)
     }
@@ -430,10 +411,7 @@ impl SearchService {
     ) -> Result<SearchIndexState, DomainError> {
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         let record = self.store_ref()?.status(&account)?;
-        let building = self
-            .state
-            .lock()
-            .unwrap()
+        let building = crate::shared::sync::lock(&self.state)
             .building
             .as_ref()
             .is_some_and(|build| build.account == account);

@@ -66,9 +66,7 @@ impl SearchService {
             .filter(|g| g.state == GenerationState::Building)
             .map(|g| g.generation);
         let l2_snapshot: Vec<IndexedEntry> = if active_gen.is_none() {
-            self.state
-                .lock()
-                .unwrap()
+            crate::shared::sync::lock(&self.state)
                 .l2_entries
                 .get(account)
                 .map(|map| map.values().cloned().collect())

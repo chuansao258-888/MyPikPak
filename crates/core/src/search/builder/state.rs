@@ -44,9 +44,7 @@ impl SearchService {
             return Err(DomainError::UnsupportedCapability);
         }
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
-        self.state
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.state)
             .suppressed_auto_builds
             .remove(&account);
         self.start_build(expected_session_id)?;
@@ -59,14 +57,11 @@ impl SearchService {
     ) -> Result<SearchIndexState, DomainError> {
         // Serialize with a build start so a cancel racing start_build still
         // sees the new `building` entry (the state lock no longer covers I/O).
-        let _start = self.build_start.lock().unwrap();
+        let _start = crate::shared::sync::lock(&self.build_start);
         let account = self.with_account(expected_session_id, |_, account| Ok(account.clone()))?;
         // Idempotent: cancel only fences the in-flight generation; the
         // previous active generation keeps serving (M7-D01).
-        let pending = self
-            .state
-            .lock()
-            .unwrap()
+        let pending = crate::shared::sync::lock(&self.state)
             .building
             .as_ref()
             .filter(|build| build.account == account)
@@ -77,7 +72,7 @@ impl SearchService {
             // activation attempt are fenced by the same flag.
             if self
                 .store_ref()?
-                .fail_generation(&account, generation, "cancelled", self.now_ms())
+                .fail_generation(&account, generation, "cancelled", self.clock.now_ms())
                 .is_ok()
             {
                 self.invalidate_cache_bytes(&account);
@@ -101,9 +96,9 @@ impl SearchService {
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     Ok((expected_session_id.to_owned(), account.clone(), epoch))
                 })?;
-        let _start = self.build_start.lock().unwrap();
+        let _start = crate::shared::sync::lock(&self.build_start);
         let clear_epoch = {
-            let state = self.state.lock().unwrap();
+            let state = crate::shared::sync::lock(&self.state);
             if state.building.is_some() {
                 // Single flight: an ongoing build (any account) keeps its status.
                 return Ok(());
@@ -133,12 +128,12 @@ impl SearchService {
                 false,
             )
         } else {
-            let gen_id = store.begin_generation(&account, self.now_ms())?;
+            let gen_id = store.begin_generation(&account, self.clock.now_ms())?;
             (gen_id, None, 0, 0, None, true)
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let patch_log = Arc::new(Mutex::new(Vec::new()));
-        let mut state = self.state.lock().unwrap();
+        let mut state = crate::shared::sync::lock(&self.state);
         // Re-check after the unlocked I/O: a clear moved the account on, or a
         // concurrent start won while this one was reading the store.
         if state.building.is_some()
@@ -146,7 +141,8 @@ impl SearchService {
         {
             drop(state);
             if invalidated {
-                let _ = store.fail_generation(&account, generation, "cancelled", self.now_ms());
+                let _ =
+                    store.fail_generation(&account, generation, "cancelled", self.clock.now_ms());
             }
             return Ok(());
         }
@@ -179,67 +175,68 @@ impl SearchService {
             patch_log: patch_log.clone(),
         };
         let service = Arc::clone(self);
-        tokio::spawn(async move {
-            let activated = service.run_build(build).await;
-            let _gate = service.mutation_gate.lock().unwrap();
-            let mut invalidated = false;
-            let late_outcome = if activated {
-                // M7A-IR-18 holds on the mutation gate: every direct-patch
-                // site takes this gate around its own apply, so replaying the
-                // logged patches here can never be overwritten by an older
-                // direct patch. The state lock stays out of the store call so
-                // directory reads never convoy on the writer queue.
-                let late_patches = std::mem::take(&mut *patch_log.lock().unwrap());
-                if late_patches.is_empty() {
-                    None
+        self.tasks.spawn(
+            "search.build",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                let activated = service.run_build(build).await;
+                let _gate = crate::shared::sync::lock(&service.mutation_gate);
+                let mut invalidated = false;
+                let late_outcome = if activated {
+                    // M7A-IR-18 holds on the mutation gate: every direct-patch
+                    // site takes this gate around its own apply, so replaying the
+                    // logged patches here can never be overwritten by an older
+                    // direct patch. The state lock stays out of the store call so
+                    // directory reads never convoy on the writer queue.
+                    let late_patches = std::mem::take(&mut *crate::shared::sync::lock(&patch_log));
+                    if late_patches.is_empty() {
+                        None
+                    } else {
+                        Some(store.apply_active_patches(&account, &late_patches, None))
+                    }
                 } else {
-                    Some(store.apply_active_patches(&account, &late_patches, None))
+                    // Failed/cancelled build: discard the log because those patches
+                    // were already applied to the active generation.
+                    crate::shared::sync::lock(&patch_log).clear();
+                    None
+                };
+                let mut state = crate::shared::sync::lock(&service.state);
+                if let Some(outcome) = late_outcome {
+                    state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+                    // BRW-B19d: late build patches are a parent-less mutation; the
+                    // write-then-bump order above is kept.
+                    state.bump_reconcile_fence(&account);
+                    state.stats_cache.clear();
+                    state
+                        .reconcile_cooldowns
+                        .retain(|(scope, _), _| scope != &account);
+                    if outcome.is_ok_and(|outcome| outcome.applied) {
+                        Self::invalidate_cache_bytes_locked(&mut state, &account);
+                        invalidated = true;
+                    }
                 }
-            } else {
-                // Failed/cancelled build: discard the log because those patches
-                // were already applied to the active generation.
-                patch_log.lock().unwrap().clear();
-                None
-            };
-            let mut state = service.state.lock().unwrap();
-            if let Some(outcome) = late_outcome {
-                state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
-                // BRW-B19d: late build patches are a parent-less mutation; the
-                // write-then-bump order above is kept.
-                state.bump_reconcile_fence(&account);
-                state.stats_cache.clear();
-                state
-                    .reconcile_cooldowns
-                    .retain(|(scope, _), _| scope != &account);
-                if outcome.is_ok_and(|outcome| outcome.applied) {
-                    Self::invalidate_cache_bytes_locked(&mut state, &account);
-                    invalidated = true;
+                if activated {
+                    state.l2_entries.remove(&account);
                 }
-            }
-            if activated {
-                state.l2_entries.remove(&account);
-            }
-            if state
-                .building
-                .as_ref()
-                .is_some_and(|build| build.generation == generation)
-            {
-                state.building = None;
-            }
-            drop(state);
-            if invalidated {
-                service.schedule_cache_bytes(&account);
-            }
-        });
+                if state
+                    .building
+                    .as_ref()
+                    .is_some_and(|build| build.generation == generation)
+                {
+                    state.building = None;
+                }
+                drop(state);
+                if invalidated {
+                    service.schedule_cache_bytes(&account);
+                }
+            },
+        );
         Ok(())
     }
 
     pub(super) fn is_fenced(&self, build: &BuildRun) -> bool {
         build.cancel.load(Relaxed)
-            || self
-                .state
-                .lock()
-                .unwrap()
+            || crate::shared::sync::lock(&self.state)
                 .clear_epochs
                 .get(&build.account)
                 .copied()

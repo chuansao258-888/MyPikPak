@@ -8,8 +8,10 @@ use std::{
 };
 
 use bytes::Bytes;
-use mypikpak_domain::{error::DomainError, transfers::UploadReceipt};
-use tokio::sync::oneshot;
+use mypikpak_domain::{
+    error::DomainError, http::HttpClass, retry::RetryPolicy, transfers::UploadReceipt,
+};
+use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
 use super::{
     ports::{MultipartDonePart, UploadAssembly, UploadWrite},
@@ -70,9 +72,12 @@ impl UploadWorker {
         while remaining > 0 {
             self.check_stop()?;
             let want = remaining.min(MAX_CHUNK_BYTES);
+            let stop = Arc::clone(&self.stop);
             let grant = tokio::select! {
                 grant = self.rate.acquire(want) => grant,
-                _ = self.stop.recv() => return Err(DomainError::Cancelled),
+                _ = async move { stop.lock().await.recv().await } => {
+                    return Err(DomainError::Cancelled);
+                }
             };
             remaining = remaining.saturating_sub(grant);
         }
@@ -155,9 +160,10 @@ impl UploadWorker {
                             len,
                         )));
                     }
+                    let stop = Arc::clone(&self.stop);
                     let outcome = tokio::select! {
                         next = next_any(&mut in_flight) => next,
-                        _ = self.stop.recv() => {
+                        _ = async move { stop.lock().await.recv().await } => {
                             drop(in_flight);
                             return Err(DomainError::Cancelled);
                         }
@@ -306,16 +312,18 @@ async fn upload_one_part(
     let connections = Arc::clone(ctx.upload_connections);
     let byte_budget = Arc::clone(ctx.upload_byte_budget);
     let budget_bytes = len.min(MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES) as u32;
-    let mut conn_permit = connections
+    let conn_permit = connections
         .clone()
         .acquire_owned()
         .await
         .map_err(|_| DomainError::Cancelled)?;
-    let mut byte_permit = byte_budget
+    let byte_permit = byte_budget
         .clone()
         .acquire_many_owned(budget_bytes)
         .await
         .map_err(|_| DomainError::Cancelled)?;
+    let permits: Arc<std::sync::Mutex<Option<(OwnedSemaphorePermit, OwnedSemaphorePermit)>>> =
+        Arc::new(std::sync::Mutex::new(Some((conn_permit, byte_permit))));
 
     let mut remaining = len as u64;
     while remaining > 0 {
@@ -337,45 +345,112 @@ async fn upload_one_part(
     }
     let bytes = Bytes::from(raw);
 
-    let mut retries = 0_u32;
-    loop {
-        match ctx
-            .fence
-            .call(
-                "transfer.upload.put",
-                ctx.assembly.remote.put_multipart_part(
-                    account,
-                    write,
-                    session_handle,
-                    part_number,
-                    bytes.clone(),
-                ),
-            )
-            .await
-        {
-            Ok(done) => return Ok(done),
-            // TRF-U05 (b): upload-only ceiling (UPL-PR-3); the connection and
-            // byte permits are released for the sleep, then re-acquired.
-            Err(error) if retries < UPLOAD_PART_MAX_RETRIES && transient_upload_error(&error) => {
-                retries += 1;
-                let backoff_ms = (PART_RETRY_BASE_MS.saturating_mul(1_u64 << (retries - 1)))
-                    .min(PART_RETRY_CAP_MS);
-                drop(conn_permit);
-                drop(byte_permit);
+    struct ReleasingSleeper {
+        permits: Arc<std::sync::Mutex<Option<(OwnedSemaphorePermit, OwnedSemaphorePermit)>>>,
+    }
+
+    impl crate::shared::retry::Sleeper for ReleasingSleeper {
+        // reuse-ignore: Sleeper::sleep trait impl for ReleasingSleeper (trait method names necessarily collide)
+        fn sleep<'a>(&'a self, backoff_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+            Box::pin(async move {
+                // TRF-U05 (b): release the connection and byte permits for the
+                // sleep, then the next attempt re-acquires them after its fence.
+                drop(crate::shared::sync::lock(&self.permits).take());
                 tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-                ctx.fence.check()?;
-                conn_permit = connections
-                    .clone()
-                    .acquire_owned()
-                    .await
-                    .map_err(|_| DomainError::Cancelled)?;
-                byte_permit = byte_budget
-                    .clone()
-                    .acquire_many_owned(budget_bytes)
-                    .await
-                    .map_err(|_| DomainError::Cancelled)?;
-            }
-            Err(error) => return Err(error),
+            })
         }
     }
+
+    let retry_policy = RetryPolicy {
+        max_attempts: UPLOAD_PART_MAX_RETRIES + 1,
+        initial_delay_ms: PART_RETRY_BASE_MS,
+        max_delay_ms: PART_RETRY_CAP_MS,
+        multiplier_x10: 20,
+        jitter: false,
+        honor_retry_after: false,
+    };
+    struct PartRetry<'a> {
+        ctx: PartContext<'a>,
+        account: &'a mypikpak_domain::session::AccountScope,
+        write: &'a UploadWrite<'a>,
+        session_handle: &'a str,
+        part_number: u32,
+        bytes: Bytes,
+        connections: Arc<tokio::sync::Semaphore>,
+        byte_budget: Arc<tokio::sync::Semaphore>,
+        budget_bytes: u32,
+        permits: Arc<std::sync::Mutex<Option<(OwnedSemaphorePermit, OwnedSemaphorePermit)>>>,
+    }
+
+    let sleeper = ReleasingSleeper {
+        permits: Arc::clone(&permits),
+    };
+    let mut retry = PartRetry {
+        ctx,
+        account,
+        write,
+        session_handle,
+        part_number,
+        bytes,
+        connections,
+        byte_budget,
+        budget_bytes,
+        permits,
+    };
+    crate::shared::retry::run_retry(
+        &retry_policy,
+        false,
+        &sleeper,
+        &mut retry,
+        |state: &mut PartRetry<'_>| {
+            let ctx = state.ctx;
+            let account = state.account;
+            let write = state.write;
+            let session_handle = state.session_handle;
+            let part_number = state.part_number;
+            let bytes = state.bytes.clone();
+            let connections = Arc::clone(&state.connections);
+            let byte_budget = Arc::clone(&state.byte_budget);
+            let budget_bytes = state.budget_bytes;
+            let permits = Arc::clone(&state.permits);
+            Box::pin(async move {
+                ctx.fence.check()?;
+                if crate::shared::sync::lock(&permits).is_none() {
+                    let conn = connections
+                        .clone()
+                        .acquire_owned()
+                        .await
+                        .map_err(|_| DomainError::Cancelled)?;
+                    let byte = byte_budget
+                        .clone()
+                        .acquire_many_owned(budget_bytes)
+                        .await
+                        .map_err(|_| DomainError::Cancelled)?;
+                    *crate::shared::sync::lock(&permits) = Some((conn, byte));
+                }
+                ctx.fence
+                    .call(
+                        "transfer.upload.put",
+                        ctx.assembly.remote.put_multipart_part(
+                            account,
+                            write,
+                            session_handle,
+                            part_number,
+                            bytes,
+                        ),
+                    )
+                    .await
+            })
+        },
+        |error| {
+            if transient_upload_error(error) {
+                HttpClass::Retryable {
+                    retry_after_ms: None,
+                }
+            } else {
+                HttpClass::InvalidInput
+            }
+        },
+    )
+    .await
 }

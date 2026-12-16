@@ -27,7 +27,7 @@ impl PlaybackService {
         {
             return false;
         }
-        let mut core = record.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&record.core);
         core.subtitle_origin = SubtitleOrigin::Remembered;
         core.subtitle_auto_rank = Some(0);
         core.state.subtitle_track = None;
@@ -87,7 +87,7 @@ impl PlaybackService {
         {
             return false;
         }
-        let mut core = record.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&record.core);
         core.state.subtitle_track = Some(candidate.key.clone());
         core.subtitle_origin = origin;
         core.subtitle_auto_rank = Some(rank);
@@ -144,7 +144,7 @@ impl PlaybackService {
         }
         record.register_subtitle_grant(source);
         record.set_subtitle_track(Some(grant_id));
-        let mut core = record.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&record.core);
         core.subtitle_origin = origin;
         core.subtitle_auto_rank = Some(rank);
         core.subtitle_selected_candidate = Some(selected_key);
@@ -163,7 +163,7 @@ impl PlaybackService {
         if !record.holds(key) || self.still_owned(record).is_err() {
             return false;
         }
-        let core = record.core.lock().unwrap();
+        let core = crate::shared::sync::lock(&record.core);
         core.subtitle_selection_gen == generation_snapshot
             && core.subtitle_origin != SubtitleOrigin::User
             && core.subtitle_origin != SubtitleOrigin::Remembered

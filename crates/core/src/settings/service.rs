@@ -138,7 +138,7 @@ impl SettingsService {
 
     fn key_lock(&self, key: PreferenceKey) -> Arc<AsyncMutex<()>> {
         let group = LockGroup::for_key(key);
-        let mut locks = self.key_locks.lock().unwrap();
+        let mut locks = crate::shared::sync::lock(&self.key_locks);
         locks
             .entry(group)
             .or_insert_with(|| Arc::new(AsyncMutex::new(())))

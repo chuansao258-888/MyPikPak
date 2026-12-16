@@ -42,7 +42,7 @@ impl UploadCompletionObserver for ObservedDriveRemote {
     /// spawned task (session checks and the crawl are awaited there).
     fn upload_completed(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
         let key: RefreshKey = (account.clone(), target_folder.map(|id| id.0.clone()));
-        let mut registry = self.upload_refresh.lock().unwrap();
+        let mut registry = crate::shared::sync::lock(&self.upload_refresh);
         if let Some(entry) = registry.entries.get_mut(&key) {
             // A window is already armed (or a run owns the key): a completion
             // during a run marks it dirty for exactly one more run.
@@ -78,33 +78,38 @@ impl UploadCompletionObserver for ObservedDriveRemote {
         let search = Arc::clone(&self.search);
         let scope_epochs = Arc::clone(&self.scope_epochs);
         let registry = Arc::clone(&self.upload_refresh);
-        tokio::spawn(async move {
-            search.sleep_ms(UPLOAD_REFRESH_COALESCE_MS).await;
-            loop {
-                {
-                    let mut registry = registry.lock().unwrap();
+        self.search.tasks.spawn(
+            "search.upload-refresh",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                search.sleep_ms(UPLOAD_REFRESH_COALESCE_MS).await;
+                loop {
+                    {
+                        let mut registry = crate::shared::sync::lock(&registry);
+                        match registry.entries.get_mut(&key) {
+                            Some(entry) if entry.seq == seq => entry.running = true,
+                            // Evicted while the window was open: superseded.
+                            _ => return,
+                        }
+                    }
+                    let dead_session =
+                        refresh_folder(&inner, &search, &scope_epochs, &key.0, key.1.as_deref())
+                            .await;
+                    let mut registry = crate::shared::sync::lock(&registry);
                     match registry.entries.get_mut(&key) {
-                        Some(entry) if entry.seq == seq => entry.running = true,
-                        // Evicted while the window was open: superseded.
+                        Some(entry) if entry.seq == seq => {
+                            entry.running = false;
+                            if dead_session || !entry.dirty {
+                                registry.entries.remove(&key);
+                                return;
+                            }
+                            entry.dirty = false;
+                        }
                         _ => return,
                     }
                 }
-                let dead_session =
-                    refresh_folder(&inner, &search, &scope_epochs, &key.0, key.1.as_deref()).await;
-                let mut registry = registry.lock().unwrap();
-                match registry.entries.get_mut(&key) {
-                    Some(entry) if entry.seq == seq => {
-                        entry.running = false;
-                        if dead_session || !entry.dirty {
-                            registry.entries.remove(&key);
-                            return;
-                        }
-                        entry.dirty = false;
-                    }
-                    _ => return,
-                }
-            }
-        });
+            },
+        );
     }
 }
 
@@ -121,10 +126,7 @@ async fn refresh_folder(
         search.diag_line("upload_refresh outcome=dead_session");
         return true;
     }
-    search
-        .state
-        .lock()
-        .unwrap()
+    crate::shared::sync::lock(&search.state)
         .reconcile_cooldowns
         .remove(&(account.clone(), parent.map(str::to_owned)));
     let Some(epoch) = scope_epochs.current(account, parent) else {

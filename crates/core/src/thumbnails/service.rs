@@ -377,6 +377,7 @@ pub struct ThumbnailService {
     /// THC-B19: narrow original-image read for a rendition that came back
     /// `SourceUnreadable`; `None` (the fake/dev assembly) keeps today's error.
     original_fallback: Option<Arc<dyn ThumbnailOriginalFallback>>,
+    tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl ThumbnailService {
@@ -421,6 +422,7 @@ impl ThumbnailService {
             diag: None,
             direct_breakers: Mutex::new(HashMap::new()),
             original_fallback: None,
+            tasks: crate::shared::tasks::TaskRegistry::default(),
         }
     }
 
@@ -504,7 +506,7 @@ impl ThumbnailService {
         let (tx, rx) = watch::channel::<Option<PrepareMisses>>(None);
         let mut own: Vec<(String, Option<String>)> = Vec::with_capacity(candidates.len());
         {
-            let mut prepares = self.link_prepares.lock().unwrap();
+            let mut prepares = crate::shared::sync::lock(&self.link_prepares);
             for (entry_id, modified_at) in candidates {
                 let key = (account.clone(), entry_id.clone(), size);
                 // R2: an overlapping prepare already owns this id; the fetch
@@ -526,7 +528,10 @@ impl ThumbnailService {
         let ids: Vec<String> = own.iter().map(|(id, _)| id.clone()).collect();
         let registry = Arc::clone(&self.link_prepares);
         let diag = self.diag.clone();
-        tokio::spawn(async move {
+        self.tasks.spawn(
+            "thumbnails.prepare",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
             let _guard = PrepareGuard {
                 registry,
                 account_id: account_id.clone(),
@@ -565,7 +570,7 @@ impl ThumbnailService {
                 let tx = Arc::clone(&_guard.tx);
                 Arc::new(move |chunk: &[EntryId]| {
                     {
-                        let mut misses = set.lock().unwrap();
+                        let mut misses = crate::shared::sync::lock(&set);
                         for id in chunk {
                             misses.remove(&id.0);
                         }
@@ -612,7 +617,8 @@ impl ThumbnailService {
                     refreshed.elapsed().as_millis(),
                 ));
             }
-        });
+            },
+        );
         Ok(account)
     }
 
@@ -626,7 +632,7 @@ impl ThumbnailService {
         candidates: &[(String, Option<String>)],
         size: ThumbnailSize,
     ) -> Vec<(String, Option<String>)> {
-        let mut mem_cache = mem_cache.lock().unwrap();
+        let mut mem_cache = crate::shared::sync::lock(&mem_cache);
         candidates
             .iter()
             .filter(|(entry_id, modified_at)| {
@@ -801,7 +807,7 @@ impl ThumbnailService {
         let mut paused = false;
         let mut fired: Option<usize> = None;
         {
-            let mut breakers = self.direct_breakers.lock().unwrap();
+            let mut breakers = crate::shared::sync::lock(&self.direct_breakers);
             let breaker = breakers.entry(account.clone()).or_default();
             if let Some(until) = breaker.paused_until {
                 if now < until {
@@ -858,7 +864,7 @@ impl ThumbnailService {
         entry_id: &str,
         size: ThumbnailSize,
     ) -> bool {
-        self.link_prepares.lock().unwrap().contains_key(&(
+        crate::shared::sync::lock(&self.link_prepares).contains_key(&(
             account.clone(),
             entry_id.to_owned(),
             size,
@@ -925,7 +931,7 @@ impl ThumbnailService {
             modified_at: modified_key.clone(),
             size,
         };
-        if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {
+        if let Some(hit) = crate::shared::sync::lock(&self.mem_cache).get(&key) {
             return Ok(hit.as_ref().to_vec());
         }
         // THC-B09a: reading the disk cache is blocking file I/O, so it runs on a
@@ -947,10 +953,7 @@ impl ThumbnailService {
                 return Err(DomainError::Cancelled);
             }
             if let Some(bytes) = stored {
-                self.mem_cache
-                    .lock()
-                    .unwrap()
-                    .insert(key, Arc::from(bytes.as_slice()));
+                crate::shared::sync::lock(&self.mem_cache).insert(key, Arc::from(bytes.as_slice()));
                 return Ok(bytes);
             }
         }
@@ -973,10 +976,7 @@ impl ThumbnailService {
         // without a concurrency permit. Ids outside the published misses go
         // at once (they self-refresh in the provider if evicted meanwhile);
         // a settled, dropped or 10 s-timed-out prepare also continues.
-        let ticket = self
-            .link_prepares
-            .lock()
-            .unwrap()
+        let ticket = crate::shared::sync::lock(&self.link_prepares)
             .get(&(account.clone(), entry_id.0.clone(), size))
             .map(|(_, rx)| rx.clone());
         let prepared = tokio::time::Instant::now();
@@ -1005,7 +1005,7 @@ impl ThumbnailService {
         };
         let permit_wait_ms = permitted.elapsed().as_millis();
 
-        if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {
+        if let Some(hit) = crate::shared::sync::lock(&self.mem_cache).get(&key) {
             return Ok(hit.as_ref().to_vec());
         }
 
@@ -1026,7 +1026,10 @@ impl ThumbnailService {
         let fallback = self.original_fallback.clone();
         let diag = self.diag.clone();
         let (tx, rx) = oneshot::channel();
-        tokio::spawn(async move {
+        self.tasks.spawn(
+            "thumbnails.fetch",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
             // DIAG-2: the waits are the caller's, the remote leg and its
             // outcome are measured here, so the line appears even when the
             // caller scrolled away and cancelled while the fetch ran.
@@ -1053,9 +1056,7 @@ impl ThumbnailService {
                 && !bytes.is_empty()
             {
                 let shared: Arc<[u8]> = Arc::from(bytes.as_slice());
-                mem_cache
-                    .lock()
-                    .unwrap()
+                crate::shared::sync::lock(&mem_cache)
                     .insert(worker_key, Arc::clone(&shared));
                 if let Some(disk) = disk {
                     // THC-B09: disk write is blocking I/O on a worker; the
@@ -1086,7 +1087,8 @@ impl ThumbnailService {
             }
             drop(permit);
             let _ = tx.send(result);
-        });
+            },
+        );
 
         tokio::select! {
             biased;
@@ -1105,7 +1107,7 @@ impl ThumbnailService {
                 .with_committed_account(expected_session_id, None, |_, account| {
                     Ok(account.to_owned())
                 })?;
-        let mut active = self.active_tokens.lock().unwrap();
+        let mut active = crate::shared::sync::lock(&self.active_tokens);
         for entry_id in entry_ids {
             if let Some(tokens) = active.remove(&(account_id.clone(), entry_id.0.clone())) {
                 for (_registration, token) in tokens {
@@ -1119,9 +1121,9 @@ impl ThumbnailService {
     /// In-memory half of a cache clear: drop the LRU rows and retire the
     /// account's in-flight requests and background prepares.
     fn clear_account_memory(&self, account_id: &str) {
-        self.mem_cache.lock().unwrap().clear_account(account_id);
+        crate::shared::sync::lock(&self.mem_cache).clear_account(account_id);
         {
-            let mut active = self.active_tokens.lock().unwrap();
+            let mut active = crate::shared::sync::lock(&self.active_tokens);
             let keys: Vec<(String, String)> = active
                 .keys()
                 .filter(|(acct, _)| acct == account_id)
@@ -1137,20 +1139,14 @@ impl ThumbnailService {
         }
         // THC-B13: forget the account's tickets; their tasks finish on their
         // own, bounded by the fetch-side wait.
-        self.link_prepares
-            .lock()
-            .unwrap()
-            .retain(|(acct, _, _), _| acct != account_id);
+        crate::shared::sync::lock(&self.link_prepares).retain(|(acct, _, _), _| acct != account_id);
     }
 
     /// THC-B12 (TL-PR-10): logout half of the clear — drop the account's
     /// prepare tickets, the provider's harvested links and the persisted
     /// rows. The store delete runs on the foreground writer (user action).
     pub fn clear_links(&self, account_id: &str) {
-        self.link_prepares
-            .lock()
-            .unwrap()
-            .retain(|(acct, _, _), _| acct != account_id);
+        crate::shared::sync::lock(&self.link_prepares).retain(|(acct, _, _), _| acct != account_id);
         if let Some(remote) = &self.remote {
             remote.clear_links(&account_id.to_owned());
         }
@@ -1163,10 +1159,7 @@ impl ThumbnailService {
     /// (logout, cache clear): the provider and store deletes are SQLite
     /// writes, so they run on a blocking worker.
     pub async fn clear_links_async(&self, account_id: &str) {
-        self.link_prepares
-            .lock()
-            .unwrap()
-            .retain(|(acct, _, _), _| acct != account_id);
+        crate::shared::sync::lock(&self.link_prepares).retain(|(acct, _, _), _| acct != account_id);
         let remote = self.remote.clone();
         let store = self.link_store.clone();
         let account = account_id.to_owned();
@@ -1259,13 +1252,11 @@ impl ThumbnailService {
     pub async fn wait_prepares_idle_for_test(&self) {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         loop {
-            let pending: Vec<watch::Receiver<Option<PrepareMisses>>> = self
-                .link_prepares
-                .lock()
-                .unwrap()
-                .values()
-                .map(|(_, rx)| rx.clone())
-                .collect();
+            let pending: Vec<watch::Receiver<Option<PrepareMisses>>> =
+                crate::shared::sync::lock(&self.link_prepares)
+                    .values()
+                    .map(|(_, rx)| rx.clone())
+                    .collect();
             if pending.is_empty() {
                 return;
             }
@@ -1285,9 +1276,7 @@ impl ThumbnailService {
     /// registration id, so a finished request removes exactly itself.
     fn register_token(&self, account_id: &str, entry_id: &str, token: ThumbnailCancelToken) -> u64 {
         let registration = self.next_token_registration.fetch_add(1, Ordering::SeqCst);
-        self.active_tokens
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.active_tokens)
             .entry((account_id.to_owned(), entry_id.to_owned()))
             .or_default()
             .push((registration, token));
@@ -1297,9 +1286,7 @@ impl ThumbnailService {
     /// Number of still-registered (in-flight) requests for one cache key.
     #[doc(hidden)]
     pub fn active_token_registrations(&self, account_id: &str, entry_id: &str) -> usize {
-        self.active_tokens
-            .lock()
-            .unwrap()
+        crate::shared::sync::lock(&self.active_tokens)
             .get(&(account_id.to_owned(), entry_id.to_owned()))
             .map_or(0, Vec::len)
     }
@@ -1348,31 +1335,66 @@ impl Drop for PrepareGuard {
 /// THC-B17: the set is shrinkable, so "outside the misses" is re-checked every
 /// time a chunk lands; a tile leaves as soon as its OWN id is resolved.
 async fn wait_for_prepare(
-    mut rx: watch::Receiver<Option<PrepareMisses>>,
+    rx: watch::Receiver<Option<PrepareMisses>>,
     entry: String,
     cancel: &ThumbnailCancelToken,
 ) -> bool {
-    let deadline = tokio::time::Instant::now() + PREPARE_WAIT_MAX;
-    loop {
-        let mut released = false;
-        match &*rx.borrow_and_update() {
-            None => {}
-            Some(misses) => released = !misses.lock().unwrap().contains(&entry),
-        }
-        if released {
-            return false;
-        }
-        tokio::select! {
-            biased;
-            _ = cancel.cancelled() => return true,
-            changed = rx.changed() => {
-                if changed.is_err() {
-                    return false;
-                }
-            }
-            _ = tokio::time::sleep_until(deadline) => return false,
-        }
+    struct PrepareWait<'a> {
+        rx: watch::Receiver<Option<PrepareMisses>>,
+        entry: String,
+        cancel: &'a ThumbnailCancelToken,
+        deadline: tokio::time::Instant,
+        outcome: bool,
     }
+
+    let mut wait = PrepareWait {
+        rx,
+        entry,
+        cancel,
+        deadline: tokio::time::Instant::now() + PREPARE_WAIT_MAX,
+        outcome: false,
+    };
+    crate::shared::tasks::run_poller_with_state(
+        &mut wait,
+        crate::shared::tasks::PollSpec::new(0),
+        |state, _poll| {
+            Box::pin(async move {
+                let mut released = false;
+                match &*state.rx.borrow_and_update() {
+                    None => {}
+                    Some(misses) => {
+                        released = !crate::shared::sync::lock(&misses).contains(&state.entry)
+                    }
+                }
+                if released {
+                    state.outcome = false;
+                    return crate::shared::tasks::PollTick::Stop;
+                }
+                let cancel = state.cancel;
+                let deadline = state.deadline;
+                tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => {
+                        state.outcome = true;
+                        return crate::shared::tasks::PollTick::Stop;
+                    }
+                    changed = state.rx.changed() => {
+                        if changed.is_err() {
+                            state.outcome = false;
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
+                    }
+                    _ = tokio::time::sleep_until(deadline) => {
+                        state.outcome = false;
+                        return crate::shared::tasks::PollTick::Stop;
+                    }
+                }
+                crate::shared::tasks::PollTick::Idle
+            })
+        },
+    )
+    .await;
+    wait.outcome
 }
 
 struct TokenCleanup<'a> {
@@ -1386,7 +1408,7 @@ impl Drop for TokenCleanup<'_> {
     fn drop(&mut self) {
         // THC-B10: success, failure or cancel, the guard retires only its own
         // registration, never another request's cancel ability.
-        let mut active = self.service.active_tokens.lock().unwrap();
+        let mut active = crate::shared::sync::lock(&self.service.active_tokens);
         let key = (self.account_id.clone(), self.entry_id.clone());
         if let Some(tokens) = active.get_mut(&key) {
             tokens.retain(|(registration, _)| *registration != self.registration);

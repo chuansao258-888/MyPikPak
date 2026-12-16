@@ -1,7 +1,7 @@
 //! ShareService composition root: session fences, replay ledger and shared validators.
 
 use std::{
-    collections::{HashSet, hash_map::RandomState},
+    collections::HashSet,
     sync::{Arc, Mutex},
 };
 
@@ -32,7 +32,6 @@ pub struct ShareService {
     pub(in crate::share) state: Mutex<ShareState>,
     pub(in crate::share) token_source: TokenSource,
     pub(in crate::share) write_gate: tokio::sync::Mutex<()>,
-    pub(in crate::share) digest_key: RandomState,
 }
 
 impl ShareService {
@@ -53,7 +52,6 @@ impl ShareService {
             state: Mutex::default(),
             token_source,
             write_gate: tokio::sync::Mutex::default(),
-            digest_key: RandomState::new(),
         }
     }
 
@@ -75,20 +73,20 @@ impl ShareService {
     ) -> Result<T, DomainError> {
         self.session
             .with_committed_account(session, epoch, |epoch, account| {
-                let mut state = self.state.lock().unwrap();
+                let mut state = crate::shared::sync::lock(&self.state);
                 state.select(session);
                 action(epoch, account, &mut state)
             })
     }
 
     pub fn clear_ended_session(&self) {
-        let session = self.state.lock().unwrap().session.clone();
+        let session = crate::shared::sync::lock(&self.state).session.clone();
         if self
             .session
             .with_committed_account(&session, None, |_, _| Ok(()))
             .is_err()
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::shared::sync::lock(&self.state);
             if state.session == session {
                 state.select("");
             }

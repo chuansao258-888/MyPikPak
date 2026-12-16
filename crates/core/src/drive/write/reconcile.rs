@@ -44,15 +44,8 @@ pub(in crate::drive) async fn reconcile(
         service
             .session
             .with_committed_account(expected_session_id, None, |epoch, account| {
-                service
-                    .ledger
-                    .lock()
-                    .unwrap()
-                    .select_session(expected_session_id);
-                let (outcome, captures) = service
-                    .ledger
-                    .lock()
-                    .unwrap()
+                crate::shared::sync::lock(&service.ledger).select_session(expected_session_id);
+                let (outcome, captures) = crate::shared::sync::lock(&service.ledger)
                     .reconcile_entry(receipt)
                     .ok_or(DomainError::OperationNotFound)?;
                 Ok((epoch, account.clone(), outcome, captures))
@@ -64,7 +57,7 @@ pub(in crate::drive) async fn reconcile(
         .session
         .with_committed_account(expected_session_id, Some(epoch), |_, _| {
             let reobserved = reobserved?;
-            let mut ledger = service.ledger.lock().unwrap();
+            let mut ledger = crate::shared::sync::lock(&service.ledger);
             ledger.select_session(expected_session_id);
             if let Some(entry) = ledger.reconcile_entry_mut(receipt)
                 && let LedgerOutcome::Batch { results, .. } = &mut entry.outcome
@@ -245,7 +238,7 @@ pub(in crate::drive) async fn pending_receipt(
     service
         .session
         .with_committed_account(expected_session_id, None, |_, _| {
-            let mut ledger = service.ledger.lock().unwrap();
+            let mut ledger = crate::shared::sync::lock(&service.ledger);
             ledger.select_session(expected_session_id);
             ledger
                 .receipt_for(request_id)

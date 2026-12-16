@@ -10,7 +10,7 @@ use mypikpak_domain::{error::DomainError, time::format_rfc3339_utc_ms};
 impl SearchService {
     pub(super) async fn run_build(&self, build: BuildRun) -> bool {
         let outcome = self.build_pass(&build).await;
-        let now = self.now_ms();
+        let now = self.clock.now_ms();
         match outcome {
             Ok((scanned, indexed, coverage, mut sync_time)) => {
                 // On a resumed build, catch up via L3 from the persisted
@@ -56,9 +56,11 @@ impl SearchService {
                     false
                 } else {
                     let mut patches = catchup_patches;
-                    patches.extend(std::mem::take(&mut *build.patch_log.lock().unwrap()));
+                    patches.extend(std::mem::take(&mut *crate::shared::sync::lock(
+                        &build.patch_log,
+                    )));
                     {
-                        let mut state = self.state.lock().unwrap();
+                        let mut state = crate::shared::sync::lock(&self.state);
                         state.activations_in_flight += 1;
                         state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
                         // BRW-B19d: activation is a parent-less mutation.
@@ -87,7 +89,7 @@ impl SearchService {
                     })
                     .await;
                     {
-                        let mut state = self.state.lock().unwrap();
+                        let mut state = crate::shared::sync::lock(&self.state);
                         state.activations_in_flight -= 1;
                         state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
                         // BRW-B19d: activation is a parent-less mutation.

@@ -34,7 +34,7 @@ impl HistoryService {
     }
 
     fn mark_sessions_stale(&self, account: &str, matches_entry: impl Fn(&str) -> bool) {
-        for state in self.sessions.lock().unwrap().values_mut() {
+        for state in crate::shared::sync::lock(&self.sessions).values_mut() {
             if state.account == account && matches_entry(&state.entry_id) {
                 state.stale = true;
             }
@@ -147,7 +147,7 @@ impl HistoryService {
         let raw = (self.token_source)().ok_or(DomainError::StorageFailed)?;
         self.refence(expected_session_id, epoch)?;
         let token = HistoryClearToken::new(raw);
-        let mut tokens = self.tokens.lock().unwrap();
+        let mut tokens = crate::shared::sync::lock(&self.tokens);
         if tokens.len() >= super::clear::CLEAR_TOKEN_LIMIT {
             tokens.pop_front();
         }
@@ -168,7 +168,7 @@ impl HistoryService {
     ) -> Result<(u64, u64), DomainError> {
         let (account, epoch) = self.fence(expected_session_id)?;
         let matched = {
-            let mut tokens = self.tokens.lock().unwrap();
+            let mut tokens = crate::shared::sync::lock(&self.tokens);
             let index = tokens
                 .iter()
                 .position(|record| record.token == *token)
@@ -209,7 +209,7 @@ impl HistoryService {
         // the play_cache lock, so a page read that captured the old epoch can never land
         // its commit after this point.
         let new_epoch = {
-            let mut cache = self.play_cache.lock().unwrap();
+            let mut cache = crate::shared::sync::lock(&self.play_cache);
             let new_epoch = self
                 .clear_epoch
                 .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
@@ -267,7 +267,7 @@ impl HistoryService {
         // the snapshot barrier move on before any error is returned. AUD-R02: the barrier
         // bump and the cache drop are one locked step, never split by an await.
         let new_epoch = {
-            let mut cache = self.play_cache.lock().unwrap();
+            let mut cache = crate::shared::sync::lock(&self.play_cache);
             let new_epoch = self
                 .clear_epoch
                 .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
@@ -295,7 +295,7 @@ impl HistoryService {
         // AUD-R02: same locked bump-and-drop as the other mutations, so an in-flight page
         // read cannot commit over the just-deleted events.
         {
-            let mut cache = self.play_cache.lock().unwrap();
+            let mut cache = crate::shared::sync::lock(&self.play_cache);
             self.clear_epoch
                 .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             cache.remove(&account);
@@ -310,7 +310,7 @@ impl HistoryService {
     ) -> Option<u64> {
         let (account, epoch) = self.fence(expected_session_id).ok()?;
         let (cached, first_page_loaded) = {
-            let cache = self.play_cache.lock().unwrap();
+            let cache = crate::shared::sync::lock(&self.play_cache);
             let account_cache = cache.get(&account);
             (
                 account_cache.and_then(|events| events.get(entry_id).copied()),
@@ -332,9 +332,7 @@ impl HistoryService {
             // AUD-R02: the resume-miss read is fenced like every other read, so a page
             // that resolves after a clear/delete cannot restore a stale resume point.
             self.remember_page(&account, &page.events, clear_epoch);
-            self.play_cache
-                .lock()
-                .unwrap()
+            crate::shared::sync::lock(&self.play_cache)
                 .get(&account)
                 .and_then(|events| events.get(entry_id).copied())
         }?;
@@ -360,7 +358,7 @@ impl HistoryService {
             return;
         }
         let (pending, schedule_delay_ms) = {
-            let mut sessions = self.sessions.lock().unwrap();
+            let mut sessions = crate::shared::sync::lock(&self.sessions);
             let Some(state) = sessions.get_mut(key) else {
                 return;
             };
@@ -392,10 +390,14 @@ impl HistoryService {
         if let Some(delay_ms) = schedule_delay_ms {
             let history = std::sync::Arc::clone(self);
             let key = key.clone();
-            tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(delay_ms)).await;
-                history.flush_pending_server_progress(&key).await;
-            });
+            self.tasks.spawn(
+                "playback.history-trailing",
+                crate::shared::tasks::TaskScope::Global,
+                async move {
+                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    history.flush_pending_server_progress(&key).await;
+                },
+            );
         }
         let Some((account, file_id, report)) = pending else {
             return;
@@ -408,10 +410,8 @@ impl HistoryService {
             .await
             .is_ok()
         {
-            let updated_at = self.now_ms();
-            self.play_cache
-                .lock()
-                .unwrap()
+            let updated_at = self.clock.now_ms();
+            crate::shared::sync::lock(&self.play_cache)
                 .entry(account)
                 .or_default()
                 .insert(
@@ -423,7 +423,7 @@ impl HistoryService {
 
     async fn flush_pending_server_progress(&self, key: &SessionKey) {
         let pending = {
-            let mut sessions = self.sessions.lock().unwrap();
+            let mut sessions = crate::shared::sync::lock(&self.sessions);
             let Some(state) = sessions.get_mut(key) else {
                 return;
             };
@@ -448,10 +448,8 @@ impl HistoryService {
             .await
             .is_ok()
         {
-            let updated_at = self.now_ms();
-            self.play_cache
-                .lock()
-                .unwrap()
+            let updated_at = self.clock.now_ms();
+            crate::shared::sync::lock(&self.play_cache)
                 .entry(account)
                 .or_default()
                 .insert(file_id, (report.position_s, report.duration_s, updated_at));
@@ -483,7 +481,7 @@ impl HistoryService {
                     .or_insert((event.play_seconds, event.play_duration, updated_at));
             }
         }
-        let mut cache = self.play_cache.lock().unwrap();
+        let mut cache = crate::shared::sync::lock(&self.play_cache);
         if self.clear_epoch.load(std::sync::atomic::Ordering::Acquire) != expected_epoch {
             return;
         }

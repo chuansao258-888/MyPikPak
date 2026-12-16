@@ -62,12 +62,7 @@ impl Drop for TransferService {
         self.power.set_active(false);
         self.engine.abort();
         self.observer.abort();
-        for handle in self
-            .workers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-        {
+        for handle in crate::shared::sync::lock(&self.workers).values() {
             handle.abort();
         }
     }
@@ -158,6 +153,7 @@ impl TransferService {
         let queued_count = Arc::new(AtomicUsize::new(0));
         let active_count = Arc::new(AtomicUsize::new(0));
         let (power, _) = PowerSignal::new();
+        let spawns = crate::shared::tasks::TaskRegistry::default();
         let engine = Engine {
             upload: upload.clone(),
             capability: capability.clone(),
@@ -191,16 +187,21 @@ impl TransferService {
             power: power.clone(),
             commands: command_tx.clone(),
             diag,
+            spawns: spawns.clone(),
         };
         let mut session_events = session.observe_commits();
         let observer_tx = command_tx.clone();
-        let observer = tokio::spawn(async move {
-            while session_events.recv().await.is_some() {
-                if observer_tx.send(EngineCommand::SessionObserved).is_err() {
-                    break;
+        let observer = spawns.spawn(
+            "transfer.observer",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                while session_events.recv().await.is_some() {
+                    if observer_tx.send(EngineCommand::SessionObserved).is_err() {
+                        break;
+                    }
                 }
-            }
-        });
+            },
+        );
         let engine_handle = spawn_command_loop(engine, command_rx, report_rx);
         Arc::new(Self {
             upload,

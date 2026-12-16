@@ -163,6 +163,8 @@ pub struct RecoveryRemote {
     pub whole_errors: Mutex<std::collections::VecDeque<DomainError>>,
     /// Counts whole-PUT submissions (TRF-U05 a: exactly how many went out).
     pub whole_puts: AtomicUsize,
+    /// Virtual-clock timestamp of every whole-PUT submission (retry parity).
+    pub whole_attempt_at: Mutex<Vec<tokio::time::Instant>>,
     /// `complete_multipart` pops these errors before succeeding (TRF-U05 f).
     pub complete_errors: Mutex<std::collections::VecDeque<DomainError>>,
     /// The next `complete_multipart` parks until released (observable stop).
@@ -173,6 +175,8 @@ pub struct RecoveryRemote {
     pub fail_part_times: Mutex<std::collections::HashMap<u32, u32>>,
     /// Every part send attempt, including the failing ones.
     pub part_attempts: Mutex<Vec<u32>>,
+    /// Virtual-clock timestamp of every part send attempt (retry parity).
+    pub part_attempt_at: Mutex<Vec<(u32, tokio::time::Instant)>>,
     /// Counts `get_upload_result` reads (TRF-U05 f reconcile budget).
     pub result_reads: AtomicUsize,
     gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
@@ -209,11 +213,13 @@ impl RecoveryRemote {
             probe_writes: AtomicUsize::new(0),
             whole_errors: Mutex::default(),
             whole_puts: AtomicUsize::new(0),
+            whole_attempt_at: Mutex::default(),
             complete_errors: Mutex::default(),
             complete_gate: Mutex::default(),
             whole_gate: Mutex::default(),
             fail_part_times: Mutex::default(),
             part_attempts: Mutex::default(),
+            part_attempt_at: Mutex::default(),
             result_reads: AtomicUsize::new(0),
             gate: Mutex::default(),
             holds: Mutex::default(),
@@ -374,6 +380,10 @@ impl UploadRemote for RecoveryRemote {
     ) -> TransferFuture<'a, UploadReceipt> {
         Box::pin(async move {
             self.whole_puts.fetch_add(1, Relaxed);
+            self.whole_attempt_at
+                .lock()
+                .unwrap()
+                .push(tokio::time::Instant::now());
             let gate = self.whole_gate.lock().unwrap().take();
             if let Some((enter, wait)) = gate {
                 let _ = enter.send(());
@@ -487,6 +497,10 @@ impl UploadRemote for RecoveryRemote {
             }
             self.clock.advance(PROGRESS_TICK_MS);
             self.part_attempts.lock().unwrap().push(part_number);
+            self.part_attempt_at
+                .lock()
+                .unwrap()
+                .push((part_number, tokio::time::Instant::now()));
             if self.reject_parts.load(Relaxed) {
                 return Err(DomainError::CheckpointRejected);
             }

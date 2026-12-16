@@ -20,8 +20,8 @@ impl PlaybackService {
         let Some(record) = self.slot(&key.window_label.0) else {
             return;
         };
-        let mut task = record.subtitle_auto_task.lock().unwrap();
-        let core = record.core.lock().unwrap();
+        let mut task = crate::shared::sync::lock(&record.subtitle_auto_task);
+        let core = crate::shared::sync::lock(&record.core);
         let pending = core.pending_key.as_ref() == Some(&key);
         if record.is_released()
             || task
@@ -43,11 +43,15 @@ impl PlaybackService {
         let service = Arc::clone(self);
         let task_record = Arc::clone(&record);
         let generation = key.generation;
-        let handle = tokio::spawn(async move {
-            service
-                .run_subtitle_auto(task_record, key, generation_snapshot)
-                .await;
-        });
+        let handle = self.tasks.spawn(
+            "playback.subtitle-auto",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                service
+                    .run_subtitle_auto(task_record, key, generation_snapshot)
+                    .await;
+            },
+        );
         *task = Some((generation, handle.abort_handle()));
     }
 

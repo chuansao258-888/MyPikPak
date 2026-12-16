@@ -28,6 +28,7 @@ pub struct CloudService {
     pub(in crate::cloud) refresh_lock: AsyncMutex<()>,
     pub(in crate::cloud) tar_commit_lock: AsyncMutex<()>,
     pub(in crate::cloud) extract_lock: AsyncMutex<()>,
+    pub(in crate::cloud) tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl CloudService {
@@ -50,6 +51,7 @@ impl CloudService {
             refresh_lock: AsyncMutex::new(()),
             tar_commit_lock: AsyncMutex::new(()),
             extract_lock: AsyncMutex::new(()),
+            tasks: crate::shared::tasks::TaskRegistry::default(),
         })
     }
 
@@ -147,7 +149,7 @@ impl CloudService {
         Vec<mypikpak_domain::settings::TerminalEvent>,
         tokio::sync::mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>,
     ) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = crate::shared::sync::lock(&self.inner);
         let baseline: Vec<_> = inner.terminal_baseline.iter().cloned().collect();
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         inner.terminal_subscribers.push(tx);

@@ -58,7 +58,7 @@ impl TrashService {
         };
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-                let mut scope = self.scope.lock().unwrap();
+                let mut scope = crate::shared::sync::lock(&self.scope);
                 let binding = if let Some(discovered) = discovered {
                     let ids = discovered?;
                     let count = ids.len() as u64;
@@ -79,7 +79,7 @@ impl TrashService {
                     binding
                 };
                 let token = (self.token_source)().ok_or(DomainError::StorageFailed)?;
-                self.tokens.lock().unwrap().issue(
+                crate::shared::sync::lock(&self.tokens).issue(
                     token.clone(),
                     IssuedToken {
                         scope: binding.clone(),
@@ -110,11 +110,8 @@ impl TrashService {
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     self.select_registries(expected_session_id);
-                    let scope_epoch = self.scope.lock().unwrap().epoch;
-                    let issued = self
-                        .tokens
-                        .lock()
-                        .unwrap()
+                    let scope_epoch = crate::shared::sync::lock(&self.scope).epoch;
+                    let issued = crate::shared::sync::lock(&self.tokens)
                         .take(confirmation_token)
                         .ok_or(DomainError::ConfirmationInvalidated)?;
                     if issued.epoch != scope_epoch {
@@ -159,7 +156,7 @@ impl TrashService {
                 let TrashOutcome::Purge { results } = settled else {
                     unreachable!("purge settlement returns its own outcome");
                 };
-                let snapshot = self.scope.lock().unwrap().snapshot();
+                let snapshot = crate::shared::sync::lock(&self.scope).snapshot();
                 Ok(DeleteOutcome {
                     results,
                     new_scope_epoch: snapshot.scope_epoch,
@@ -204,11 +201,8 @@ impl TrashService {
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
                     self.select_registries(expected_session_id);
-                    let scope_epoch = self.scope.lock().unwrap().epoch;
-                    let issued = self
-                        .tokens
-                        .lock()
-                        .unwrap()
+                    let scope_epoch = crate::shared::sync::lock(&self.scope).epoch;
+                    let issued = crate::shared::sync::lock(&self.tokens)
                         .take(confirmation_token)
                         .ok_or(DomainError::ConfirmationInvalidated)?;
                     let ConfirmationScope::EmptyAll {
@@ -234,7 +228,7 @@ impl TrashService {
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {
                 let discovered = discovered?;
                 if &discovered != bound_ids.as_ref() {
-                    let mut scope = self.scope.lock().unwrap();
+                    let mut scope = crate::shared::sync::lock(&self.scope);
                     scope.bump();
                     scope.note_discovered(discovered.len() as u64);
                     return Err(DomainError::ConfirmationInvalidated);
@@ -264,7 +258,7 @@ impl TrashService {
                         scope.note_discovered(0);
                     },
                 )?;
-                let snapshot = self.scope.lock().unwrap().snapshot();
+                let snapshot = crate::shared::sync::lock(&self.scope).snapshot();
                 Ok(EmptyResult {
                     deleted_total_count: count,
                     new_scope_epoch: snapshot.scope_epoch,
@@ -286,7 +280,7 @@ impl TrashService {
                 self.session
                     .with_committed_account(expected_session_id, Some(epoch), |_, _| {
                         if other == DomainError::ConfirmationInvalidated {
-                            self.scope.lock().unwrap().bump();
+                            crate::shared::sync::lock(&self.scope).bump();
                         }
                         Ok(())
                     })?;

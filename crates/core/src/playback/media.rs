@@ -48,13 +48,8 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<(), DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        self.require_owner(&record, key, &account)?;
         Ok(())
     }
 
@@ -270,12 +265,12 @@ impl PlaybackService {
     }
 
     fn cached_image(&self, key: &ImageCacheKey) -> Option<MediaBytes> {
-        let cached = self.image_cache.lock().unwrap().get(key)?;
+        let cached = crate::shared::sync::lock(&self.image_cache).get(key)?;
         Some(cached.as_ref().clone())
     }
 
     fn store_cached_image(&self, key: ImageCacheKey, media: MediaBytes) {
-        self.image_cache.lock().unwrap().insert(key, media);
+        crate::shared::sync::lock(&self.image_cache).insert(key, media);
     }
 
     /// Reads a thumbnail for an entry inside the current session's film queue,
@@ -355,13 +350,8 @@ impl PlaybackService {
         thumb_entry: Option<&EntryId>,
     ) -> Result<(String, u64, Arc<SessionRecord>, EntryId), DomainError> {
         self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
-        let (account, epoch) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, epoch) = self.command_target(key, expected_session_id)?;
+        self.require_owner(&record, key, &account)?;
         if let Some(entry_id) = thumb_entry {
             let in_queue = record
                 .current_film()

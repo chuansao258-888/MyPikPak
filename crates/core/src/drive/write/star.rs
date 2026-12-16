@@ -3,13 +3,11 @@ use mypikpak_domain::{
     error::DomainError,
 };
 
-use crate::drive::{
-    DriveService, STAR_OPERATION,
-    ledger::{BatchKind, LedgerEntry, LedgerOutcome},
-};
+use crate::drive::{DriveService, STAR_OPERATION, ledger::BatchKind};
 
 use super::common::{
-    batch_digest, capture_entries, normalize_ids, settle_batch, unknown_items, validate_request_id,
+    batch_digest, begin_batch, capture_entries, fence_epoch, fenced_response, normalize_ids,
+    settle_batch, unknown_items, validate_request_id,
 };
 
 pub(in crate::drive) async fn set_starred(
@@ -24,50 +22,18 @@ pub(in crate::drive) async fn set_starred(
     let ids = normalize_ids(entry_ids)?;
     let _write = service.write_gate.lock().await;
     let digest = batch_digest("star", &ids, None, Some(starred));
-    let (epoch, account, replay) =
-        service
-            .session
-            .with_committed_account(expected_session_id, None, |epoch, account| {
-                let mut ledger = service.ledger.lock().unwrap();
-                ledger.select_session(expected_session_id);
-                let replay = match ledger.lookup(request_id) {
-                    Some(entry) if entry.digest != digest => {
-                        return Err(DomainError::RequestConflict);
-                    }
-                    Some(LedgerEntry {
-                        outcome:
-                            LedgerOutcome::Batch {
-                                results, timed_out, ..
-                            },
-                        ..
-                    }) => Some((results.clone(), *timed_out)),
-                    Some(_) => return Err(DomainError::RequestConflict),
-                    None => None,
-                };
-                Ok((epoch, account.clone(), replay))
-            })?;
-    if let Some((results, timed_out)) = replay {
-        return if timed_out {
-            Err(DomainError::MutationUnknown)
-        } else {
-            Ok(results)
-        };
-    }
-    let captures = capture_entries(remote, &account, &ids).await;
-    service
-        .session
-        .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
-    let result = remote.set_starred(&account, &ids, starred).await;
-    let (results, timed_out) = match result {
-        Ok(results) => (results, false),
-        Err(DomainError::MutationUnknown) => (unknown_items(&ids, &captures), true),
-        Err(other) => {
-            service
-                .session
-                .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))?;
-            return Err(other);
-        }
+    let (epoch, account, replay) = begin_batch(service, expected_session_id, request_id, &digest)?;
+    let captures = match replay {
+        Some(results) => return Ok(results),
+        None => capture_entries(remote, &account, &ids).await,
     };
+    fence_epoch(service, expected_session_id, epoch)?;
+    let result = remote.set_starred(&account, &ids, starred).await;
+    let (results, timed_out) =
+        match fenced_response(service, expected_session_id, epoch, result)? {
+            Some(results) => (results, false),
+            None => (unknown_items(&ids, &captures), true),
+        };
     settle_batch(
         service,
         expected_session_id,

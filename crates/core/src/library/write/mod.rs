@@ -3,15 +3,8 @@ mod steps;
 pub(crate) mod upload_one;
 use super::{LibraryService, PreviewQueue, ports::*};
 use mypikpak_domain::{error::DomainError, library::*};
-use std::{
-    hash::{BuildHasher, RandomState},
-    sync::Arc,
-};
+use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
-
-pub(super) fn new_id() -> String {
-    format!("{:016x}", RandomState::new().hash_one(()))
-}
 
 pub struct WritePorts {
     pub staging: Arc<dyn StagingPort>,
@@ -192,8 +185,9 @@ impl LibraryService {
                 url.starts_with("https://awsimgsrc.dmm.co.jp/") && !url.contains(['?', '#'])
             });
             candidate.metadata = current;
+            let id_seed = format!("{job}:{epoch}:{folder}:{}", self.store.now_ms());
             let op = WriteOp {
-                op_id: new_id(),
+                op_id: crate::shared::ids::new_id(id_seed.as_bytes()),
                 folder_id: folder.clone(),
                 attempt: 0,
                 step: WriteOpStep::Organize,

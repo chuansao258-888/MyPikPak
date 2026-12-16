@@ -318,25 +318,28 @@ impl Run {
             } else {
                 None
             };
-            join_set.spawn(run_segment(SegmentTaskParams {
-                id: self.id.clone(),
-                attempt: self.attempt,
-                account: self.account.clone(),
-                entry_id: self.context.task.source_entry_id.clone(),
-                identity: self.identity.clone(),
-                total: self.total,
-                token: self.token.clone(),
-                remote: Arc::clone(&self.remote),
-                writer: Arc::clone(writer),
-                rate: Arc::clone(&self.context.rate),
-                clock: Arc::clone(&self.context.clock),
-                connections: Arc::clone(&self.context.connections),
-                reports: self.context.reports.clone(),
-                total_transferred: Arc::clone(total_transferred),
-                stop: stop_rx.clone(),
-                segment: seg,
-                preopened: segment_preopened,
-            }));
+            crate::shared::tasks::join_spawn(
+                &mut join_set,
+                run_segment(SegmentTaskParams {
+                    id: self.id.clone(),
+                    attempt: self.attempt,
+                    account: self.account.clone(),
+                    entry_id: self.context.task.source_entry_id.clone(),
+                    identity: self.identity.clone(),
+                    total: self.total,
+                    token: self.token.clone(),
+                    remote: Arc::clone(&self.remote),
+                    writer: Arc::clone(writer),
+                    rate: Arc::clone(&self.context.rate),
+                    clock: Arc::clone(&self.context.clock),
+                    connections: Arc::clone(&self.context.connections),
+                    reports: self.context.reports.clone(),
+                    total_transferred: Arc::clone(total_transferred),
+                    stop: stop_rx.clone(),
+                    segment: seg,
+                    preopened: segment_preopened,
+                }),
+            );
         }
         join_set
     }

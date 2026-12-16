@@ -74,7 +74,7 @@ impl SessionService {
     }
 
     pub async fn run_device_login(&self, id: &AttemptId) {
-        let Some((epoch, mut cancelled)) = self.attempt_cancel(id) else {
+        let Some((epoch, cancelled)) = self.attempt_cancel(id) else {
             return;
         };
         let remote = match self.auth_remote() {
@@ -108,68 +108,117 @@ impl SessionService {
         ) {
             return;
         }
+        struct DeviceLoginPoller<'a> {
+            service: &'a SessionService,
+            id: &'a AttemptId,
+            epoch: u64,
+            cancelled: watch::Receiver<bool>,
+            base_interval: u64,
+            interval_secs: u64,
+            scanned: bool,
+            slept_secs: u64,
+            expires_in_secs: u64,
+        }
+
         let base_interval = ticket.interval_secs.max(1);
-        let mut interval_secs = base_interval;
-        let mut scanned = false;
-        // The core clock seam forbids Instant in core; the poll budget is the
-        // sum of the intervals actually slept (LGN-05 expiry).
-        let mut slept_secs: u64 = 0;
-        loop {
-            if !self.advance(id, epoch, SessionPhase::WaitingScan, LoginStep::WaitingScan) {
-                return;
-            }
-            // LGN-05: the interval sleep must end at once when the attempt is
-            // cancelled or the login window closes, not up to interval later.
-            tokio::select! {
-                woke = cancelled.changed() => {
-                    if woke.is_err() || *cancelled.borrow_and_update() {
-                        return;
+        let mut poller = DeviceLoginPoller {
+            service: self,
+            id,
+            epoch,
+            cancelled,
+            base_interval,
+            interval_secs: base_interval,
+            scanned: false,
+            // The core clock seam forbids Instant in core; the poll budget is the
+            // sum of the intervals actually slept (LGN-05 expiry).
+            slept_secs: 0,
+            expires_in_secs: ticket.expires_in_secs,
+        };
+        crate::shared::tasks::run_poller_with_state(
+            &mut poller,
+            crate::shared::tasks::PollSpec::new(0),
+            |state, _poll| {
+                Box::pin(async move {
+                    if !state.service.advance(
+                        state.id,
+                        state.epoch,
+                        SessionPhase::WaitingScan,
+                        LoginStep::WaitingScan,
+                    ) {
+                        return crate::shared::tasks::PollTick::Stop;
                     }
-                }
-                _ = tokio::time::sleep(Duration::from_secs(interval_secs)) => {
-                    slept_secs = slept_secs.saturating_add(interval_secs);
-                }
-            }
-            if self.attempt_epoch(id) != Some(epoch) {
-                return;
-            }
-            let outcome = match self.auth_remote() {
-                Ok(remote) => remote.poll_device_login(id).await,
-                Err(error) => Err(error),
-            };
-            match outcome {
-                Ok(DeviceLoginPoll::Pending) => interval_secs = base_interval,
-                Ok(DeviceLoginPoll::Scanned) => {
-                    interval_secs = base_interval;
-                    if !scanned {
-                        scanned = true;
-                        if !self.advance(id, epoch, SessionPhase::WaitingScan, LoginStep::QrScanned)
-                        {
-                            return;
+                    // LGN-05: the interval sleep must end at once when the attempt is
+                    // cancelled or the login window closes, not up to interval later.
+                    let interval_secs = state.interval_secs;
+                    tokio::select! {
+                        woke = state.cancelled.changed() => {
+                            if woke.is_err() || *state.cancelled.borrow_and_update() {
+                                return crate::shared::tasks::PollTick::Stop;
+                            }
+                        }
+                        _ = tokio::time::sleep(Duration::from_secs(interval_secs)) => {
+                            state.slept_secs =
+                                state.slept_secs.saturating_add(interval_secs);
                         }
                     }
-                }
-                Ok(DeviceLoginPoll::SlowDown) => interval_secs = base_interval.saturating_mul(2),
-                Ok(DeviceLoginPoll::Authenticated(tokens)) => {
-                    self.complete_login_attempt(id, epoch, Ok(tokens)).await;
-                    return;
-                }
-                Err(error) => {
-                    let mut state = self.state();
-                    if state.is_attempt(id, epoch) {
-                        Self::fail_attempt(&mut state, error);
+                    if state.service.attempt_epoch(state.id) != Some(state.epoch) {
+                        return crate::shared::tasks::PollTick::Stop;
                     }
-                    return;
-                }
-            }
-            if slept_secs >= ticket.expires_in_secs {
-                let mut state = self.state();
-                if state.is_attempt(id, epoch) {
-                    Self::fail_attempt(&mut state, DomainError::AuthExpired);
-                }
-                return;
-            }
-        }
+                    let service = state.service;
+                    let id = state.id;
+                    let epoch = state.epoch;
+                    let outcome = match service.auth_remote() {
+                        Ok(remote) => remote.poll_device_login(id).await,
+                        Err(error) => Err(error),
+                    };
+                    match outcome {
+                        Ok(DeviceLoginPoll::Pending) => {
+                            state.interval_secs = state.base_interval;
+                        }
+                        Ok(DeviceLoginPoll::Scanned) => {
+                            state.interval_secs = state.base_interval;
+                            if !state.scanned {
+                                state.scanned = true;
+                                if !service.advance(
+                                    id,
+                                    epoch,
+                                    SessionPhase::WaitingScan,
+                                    LoginStep::QrScanned,
+                                ) {
+                                    return crate::shared::tasks::PollTick::Stop;
+                                }
+                            }
+                        }
+                        Ok(DeviceLoginPoll::SlowDown) => {
+                            state.interval_secs = state.base_interval.saturating_mul(2);
+                        }
+                        Ok(DeviceLoginPoll::Authenticated(tokens)) => {
+                            service.complete_login_attempt(id, epoch, Ok(tokens)).await;
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
+                        Err(error) => {
+                            let mut state = service.state();
+                            if state.is_attempt(id, epoch) {
+                                SessionService::fail_attempt(&mut state, error);
+                            }
+                            return crate::shared::tasks::PollTick::Stop;
+                        }
+                    }
+                    if state.slept_secs >= state.expires_in_secs {
+                        let mut session_state = service.state();
+                        if session_state.is_attempt(id, epoch) {
+                            SessionService::fail_attempt(
+                                &mut session_state,
+                                DomainError::AuthExpired,
+                            );
+                        }
+                        return crate::shared::tasks::PollTick::Stop;
+                    }
+                    crate::shared::tasks::PollTick::Idle
+                })
+            },
+        )
+        .await;
     }
 
     fn attempt_epoch(&self, id: &AttemptId) -> Option<u64> {

@@ -14,6 +14,7 @@ pub struct LibraryService {
     pub(super) store: Arc<dyn LibraryStore>,
     /// SCRX R2: wakes the background subtitle worker on new work.
     pub(super) subtitle_wake: Arc<tokio::sync::Notify>,
+    pub(super) tasks: crate::shared::tasks::TaskRegistry,
     sync: OnceLock<Arc<super::LibrarySyncQueue>>,
 }
 
@@ -26,6 +27,7 @@ impl LibraryService {
             writes: Default::default(),
             import_lock: Default::default(),
             subtitle_wake: Default::default(),
+            tasks: crate::shared::tasks::TaskRegistry::default(),
             sync: OnceLock::new(),
         }
     }

@@ -20,7 +20,7 @@ struct Job {
 pub(super) struct Jobs(Mutex<Option<Job>>);
 impl Jobs {
     fn start(&self, s: &str, epoch: u64, id: &str) -> Result<watch::Receiver<()>, DomainError> {
-        let mut slot = self.0.lock().unwrap();
+        let mut slot = crate::shared::sync::lock(&self.0);
         if slot
             .as_ref()
             .is_some_and(|j| j.session == s && j.epoch == epoch)
@@ -43,7 +43,7 @@ impl Jobs {
         id: &str,
         f: impl FnOnce(&mut Job) -> Result<T, DomainError>,
     ) -> Result<T, DomainError> {
-        let mut slot = self.0.lock().unwrap();
+        let mut slot = crate::shared::sync::lock(&self.0);
         f(slot
             .as_mut()
             .filter(|j| j.session == s && j.id == id)
@@ -70,7 +70,7 @@ impl Jobs {
         })
     }
     fn drop_job(&self, s: &str, id: &str) {
-        let mut slot = self.0.lock().unwrap();
+        let mut slot = crate::shared::sync::lock(&self.0);
         if slot.as_ref().is_some_and(|j| j.session == s && j.id == id) {
             *slot = None;
         }
@@ -92,32 +92,40 @@ impl LibraryService {
             return Err(DomainError::InvalidInput);
         }
         let (epoch, account) = self.account_epoch(expected)?;
-        let id = super::write::new_id();
+        let id_seed = format!("preview:{expected}:{epoch}:{}", self.store.now_ms());
+        let id = crate::shared::ids::new_id(id_seed.as_bytes());
         let mut stop = self.jobs.start(expected, epoch, &id)?;
         let mut changes = self.session.observe_commits();
         let s = expected.to_owned();
         let job = id.clone();
         let service = Arc::downgrade(self);
         let mut cancelled = stop.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    _ = cancelled.changed() => return,
-                    event = changes.recv() => {
-                        let Some(service) = service.upgrade() else { return };
-                        if event.is_none() || !matches!(service.account_epoch(&s), Ok((e, _)) if e == epoch) {
-                            service.jobs.drop_job(&s, &job);
-                            return;
+        self.tasks.spawn(
+            "library.preview-watch",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                loop {
+                    tokio::select! {
+                        _ = cancelled.changed() => return,
+                        event = changes.recv() => {
+                            let Some(service) = service.upgrade() else { return };
+                            if event.is_none() || !matches!(service.account_epoch(&s), Ok((e, _)) if e == epoch) {
+                                service.jobs.drop_job(&s, &job);
+                                return;
+                            }
                         }
                     }
                 }
-            }
-        });
+            },
+        );
         let service = Arc::downgrade(self);
         let job = id.clone();
         let s = expected.to_owned();
         let store = self.store.clone();
-        tokio::spawn(async move {
+        self.tasks.spawn(
+            "library.preview-folders",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
             for folder in folders {
                 let outcome = tokio::select! {
                     biased;
@@ -155,7 +163,8 @@ impl LibraryService {
                     return;
                 }
             }
-        });
+            },
+        );
         Ok(id)
     }
     pub fn choose(

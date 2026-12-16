@@ -15,12 +15,8 @@ impl PlaybackService {
         expected_session_id: &str,
         target_ms: u64,
     ) -> Result<OpenedPlayback, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        self.authorize_media_command(&record, key, &account)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_command(&record, key, &account).await?;
         if is_blocked_phase(record.current_phase()) {
             return Err(DomainError::InvalidInput);
         }
@@ -46,12 +42,8 @@ impl PlaybackService {
         expected_session_id: &str,
         rate: PlaybackRate,
     ) -> Result<OpenedPlayback, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        self.authorize_media_command(&record, key, &account)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_command(&record, key, &account).await?;
         self.controller.set_rate(key, rate).await?;
         self.still_owned(&record)
             .map_err(DomainErrorKind::into_error)?;
@@ -69,12 +61,8 @@ impl PlaybackService {
         if volume > 100 {
             return Err(DomainError::InvalidInput);
         }
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        self.authorize_media_command(&record, key, &account)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_command(&record, key, &account).await?;
         self.controller.set_volume(key, volume, muted).await?;
         self.still_owned(&record)
             .map_err(DomainErrorKind::into_error)?;

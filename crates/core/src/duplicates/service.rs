@@ -113,7 +113,7 @@ impl DuplicatesService {
                 let remote = self.remote.clone();
                 let account = account.clone();
                 let id = id.clone();
-                join_set.spawn(async move {
+                crate::shared::tasks::join_spawn(&mut join_set, async move {
                     let lookup = match remote.get_entry(&account, &id).await {
                         Ok(detail) => {
                             Ok(Some((detail.entry.content_hash, detail.entry.size_bytes)))
@@ -155,89 +155,18 @@ impl DuplicatesService {
 mod tests {
     use std::{collections::HashMap, sync::Arc, time::Duration};
 
-    use mypikpak_domain::{
-        drive::{DriveEntry, DriveEntryDetail, EntryCategory, EntryKind},
-        session::AttemptId,
-    };
+    use mypikpak_domain::drive::{DriveEntry, DriveEntryDetail, EntryCategory, EntryKind};
 
     use crate::{
         capability::{AdapterKind, CapabilityService},
         drive::DriveFuture,
         session::{
-            AuthLaunchTicket, AuthRemote, CredentialStore, LOGIN_OPERATION, PortResult,
-            SessionService, StoredCredential,
+            AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService,
+            test_support::StubAuth as TestIdentity,
         },
     };
 
     use super::*;
-
-    #[derive(Default)]
-    struct TestIdentity;
-
-    fn test_credential() -> StoredCredential {
-        StoredCredential {
-            account_scope: "synthetic-account".into(),
-            account_label: "Synthetic".into(),
-            access_token: "synthetic-access".into(),
-            refresh_token: "synthetic-refresh".into(),
-        }
-    }
-
-    impl AuthRemote for TestIdentity {
-        fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
-            Box::pin(async {
-                Ok(AuthLaunchTicket {
-                    browser_return: Box::pin(async {}),
-                })
-            })
-        }
-
-        fn verify_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, StoredCredential> {
-            Box::pin(async { Ok(test_credential()) })
-        }
-
-        fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn refresh_tokens<'a>(
-            &'a self,
-            _: &'a AccountScope,
-            _: &'a str,
-        ) -> PortResult<'a, StoredCredential> {
-            Box::pin(async { Ok(test_credential()) })
-        }
-
-        fn revoke_tokens<'a>(&'a self, _: &'a AccountScope, _: &'a str) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-    }
-
-    impl CredentialStore for TestIdentity {
-        fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
-            Box::pin(async { Ok(None) })
-        }
-
-        fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn clear(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn read_revocation(&self) -> PortResult<'_, Option<AccountScope>> {
-            Box::pin(async { Ok(None) })
-        }
-
-        fn write_revocation<'a>(&'a self, _: &'a AccountScope) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn remove_revocation(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-    }
 
     struct EmptyDuplicatesStore;
 
@@ -333,7 +262,7 @@ mod tests {
 
     #[tokio::test]
     async fn dup_verify_service_provider_error_does_not_abort_batch() {
-        let identity = Arc::new(TestIdentity);
+        let identity = Arc::new(TestIdentity::synthetic());
         let capability = Arc::new(
             CapabilityService::new(
                 include_str!("../../../../specs/providers/pikpak/catalog.json"),

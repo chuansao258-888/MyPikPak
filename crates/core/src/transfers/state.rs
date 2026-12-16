@@ -1,8 +1,3 @@
-use std::{
-    collections::hash_map::RandomState,
-    hash::{BuildHasher, Hasher},
-};
-
 use mypikpak_domain::{error::DomainError, transfers::TransferState};
 
 use crate::transfers::ports::StorageError;
@@ -179,13 +174,4 @@ pub(in crate::transfers) fn storage_error(error: StorageError) -> DomainError {
 
 pub(in crate::transfers) fn valid_key(value: &str) -> bool {
     !value.trim().is_empty() && !value.chars().any(char::is_control)
-}
-
-pub(in crate::transfers) fn random_tag(parts: &[&str]) -> String {
-    let mut hasher = RandomState::new().build_hasher();
-    for part in parts {
-        hasher.write(part.as_bytes());
-        hasher.write_u8(0x1f);
-    }
-    format!("{:016x}", hasher.finish())
 }

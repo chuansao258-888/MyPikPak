@@ -274,6 +274,8 @@ pub(in crate::transfers) struct Engine {
     pub(in crate::transfers) commands: mpsc::UnboundedSender<EngineCommand>,
     /// TRF-D06: where a supervised worker panic is recorded; owned by the shell.
     pub(in crate::transfers) diag: Option<DiagSink>,
+    /// BE-R4: task registry for the engine actor, observer, workers and timers.
+    pub(in crate::transfers) spawns: crate::shared::tasks::TaskRegistry,
 }
 
 impl Engine {
@@ -296,7 +298,7 @@ impl Engine {
     }
 
     pub(in crate::transfers) async fn teardown(&mut self) {
-        let workers = std::mem::take(&mut *self.workers.lock().unwrap());
+        let workers = std::mem::take(&mut *crate::shared::sync::lock(&self.workers));
         for handle in workers.values() {
             handle.abort();
         }
