@@ -138,6 +138,19 @@ fn scrx_code_kind_table() {
         ("caribpr 123120-999", Some(("123120-999", CodeKind::Carib))),
         // CR-1: a carib prefix word wins even when the folder used `_`.
         ("carib-010121_001", Some(("010121_001", CodeKind::Carib))),
+        // CRX-12: host.tld@ site-prefixed folder names still resolve the factory.
+        (
+            "1pondo.tv@010121_001",
+            Some(("010121_001", CodeKind::D2Pass(D2PassVariant::OnePondo))),
+        ),
+        (
+            "caribbeancom.com@010121_001",
+            Some(("010121_001", CodeKind::Carib)),
+        ),
+        // CRX-11: impossible month/day dates are not D2Pass/Carib codes.
+        ("023121_001", None),
+        ("043121_001", None),
+        ("043121-001", None),
         // False positives never become codes.
         ("1080p", None),
         ("720P", None),
@@ -194,4 +207,25 @@ fn scrx_code_kind_table() {
     assert_eq!(classify("N1500"), CodeKind::TokyoHot);
     assert_eq!(classify("ABP-123"), CodeKind::Censored);
     assert_eq!(classify("junk"), CodeKind::Unknown);
+}
+
+#[test]
+fn scrx_code_kind_roundtrip() {
+    let kinds = [
+        CodeKind::Censored,
+        CodeKind::Heyzo,
+        CodeKind::Fc2,
+        CodeKind::TokyoHot,
+        CodeKind::D2Pass(D2PassVariant::OnePondo),
+        CodeKind::D2Pass(D2PassVariant::TenMusume),
+        CodeKind::D2Pass(D2PassVariant::Pacopacomama),
+        CodeKind::D2Pass(D2PassVariant::Ambiguous),
+        CodeKind::Carib,
+        CodeKind::Unknown,
+    ];
+    for kind in kinds {
+        assert_eq!(CodeKind::decode(kind.as_str()), Some(kind), "{kind:?}");
+    }
+    assert_eq!(CodeKind::decode("bogus"), None);
+    assert_eq!(CodeKind::decode(""), None);
 }

@@ -79,10 +79,11 @@ async fn resolve_official(
 ) -> Result<(), DomainError> {
     let url = std::mem::take(&mut c.metadata.fanart);
     let mut accepted = false;
-    if let Some(site) = official_site(&url)
-        && let Some(bytes) = fetch(http, site, &url).await?
-    {
-        accepted = acceptable(&bytes);
+    if let Some(site) = official_site(&url) {
+        // CRX-5: a failed cover fetch rejects the cover only, never the
+        // candidate's preview.
+        let bytes = fetch(http, site, &url).await.unwrap_or(None);
+        accepted = bytes.is_some_and(|bytes| acceptable(&bytes));
     }
     if accepted {
         c.cover = CoverSource::OfficialSite;
@@ -440,5 +441,72 @@ mod tests {
             .unwrap();
         assert_eq!(c.cover, CoverSource::OfficialSite);
         assert!(c.metadata.fanart.contains("1pondo.tv/moviepages"));
+    }
+
+    #[tokio::test]
+    async fn official_site_cover_fetch_failure_drops_cover() {
+        let url = "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg";
+        let mut c = candidate(url);
+        resolve_official(&NoHttp, &mut c).await.unwrap();
+        assert_eq!(c.cover, CoverSource::NoOfficialCover);
+        assert!(c.metadata.fanart.is_empty());
+    }
+
+    #[tokio::test]
+    async fn official_site_cover_image_validates_jpeg_and_size() {
+        let url = "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg";
+        let resolver = OfficialSiteCover::default();
+        let bytes = jpeg(400, 225);
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: bytes.clone(),
+        };
+        assert_eq!(resolver.image(&http, url).await.unwrap(), bytes);
+
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: b"not a jpeg".to_vec(),
+        };
+        assert_eq!(
+            resolver.image(&http, url).await.unwrap_err(),
+            DomainError::SourceUnreadable
+        );
+
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: jpeg(399, 225),
+        };
+        assert_eq!(
+            resolver.image(&http, url).await.unwrap_err(),
+            DomainError::SourceUnreadable
+        );
+
+        let http = Jpeg {
+            site: Site::OnePondo,
+            bytes: jpeg(400, 225),
+        };
+        assert_eq!(
+            resolver
+                .image(
+                    &http,
+                    "https://www.1pondo.tv/moviepages/010121_001/images/str.png"
+                )
+                .await
+                .unwrap_err(),
+            DomainError::InvalidInput
+        );
+    }
+
+    #[tokio::test]
+    async fn official_site_cover_image_rejects_non_official_host() {
+        let resolver = OfficialSiteCover::default();
+        let err = resolver
+            .image(
+                &NoHttp,
+                "https://evil.example/moviepages/010121_001/images/str.jpg",
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err, DomainError::InvalidInput);
     }
 }

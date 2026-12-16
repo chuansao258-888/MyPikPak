@@ -2,15 +2,30 @@
 #[path = "common/search.rs"]
 mod search;
 use mypikpak_core::{
-    library::LibraryStore,
+    library::{
+        LibraryStore,
+        ports::{
+            CoverResolver, HttpRequest, HttpResponse, LibraryFuture, NfoItem, ScrapeHttp,
+            ScrapeSource,
+        },
+        scrape::queue::{ScrapeRouter, Sources},
+    },
     search::ports::{IndexPatch, IndexedEntry, SearchIndexStore},
 };
 use mypikpak_domain::{
     drive::{EntryCategory, EntryKind},
-    library::{FacetFilter, WorkSort, WorkState},
+    error::DomainError,
+    library::{
+        CoverSource, FacetFilter, NfoMetadata, ScrapeCandidate, ScrapeDiff, ScrapeOutcome,
+        ScrapeSourceKind, WorkSort, WorkState,
+    },
 };
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use rusqlite::{Connection, params};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 fn row(
     id: &str,
@@ -550,6 +565,50 @@ fn lib_b02_root_itself_with_videos_is_a_work() {
     assert_eq!(p.0[0].folder_id, "root");
 }
 
+fn pacopacomama_fixture() -> (tempfile::TempDir, SqliteTransferStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).unwrap();
+    let g = store.begin_generation(search::A, 1).unwrap();
+    let entries = [
+        row(
+            "root",
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "Root",
+        ),
+        row(
+            "work",
+            Some("root"),
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "pacopacomama 010121_001",
+        ),
+        row(
+            "video",
+            Some("work"),
+            EntryKind::File,
+            EntryCategory::Video,
+            "movie.mp4",
+        ),
+    ];
+    store.insert_batch(search::A, g, &entries).unwrap();
+    store
+        .activate_generation(
+            search::A,
+            g,
+            search::coverage(true),
+            1,
+            entries.len() as u64,
+            2,
+        )
+        .unwrap();
+    set_coverage(&dir, g, "root", true);
+    set_coverage(&dir, g, "work", true);
+    import(&store, &["root"]);
+    (dir, store)
+}
+
 #[test]
 fn migration_0027_code_kind_backfill() {
     // R6: 0027 adds a nullable `code_kind`; the next discover recomputes it
@@ -605,7 +664,7 @@ fn migration_0027_code_kind_backfill() {
         )
         .unwrap();
     LibraryStore::sync_now(&store, search::A).unwrap();
-    let row: (String, String) = Connection::open(&db)
+    let stored: (String, String) = Connection::open(&db)
         .unwrap()
         .query_row(
             "SELECT code,code_kind FROM library_works WHERE folder_id='work'",
@@ -613,8 +672,140 @@ fn migration_0027_code_kind_backfill() {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
-    assert_eq!(row.0, "010121_001");
-    assert_eq!(row.1, "d2pass_one_pondo");
+    assert_eq!(stored.0, "010121_001");
+    assert_eq!(stored.1, "d2pass_one_pondo");
+
+    // CRX-1: a manual code is the effective code, so its kind wins even when
+    // the discovered folder extracts a different family.
+    Connection::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE library_works SET manual_code='010121-001',code_kind=NULL WHERE folder_id='work'",
+            [],
+        )
+        .unwrap();
+    LibraryStore::sync_now(&store, search::A).unwrap();
+    let stored: (String, Option<String>) = Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT code,code_kind FROM library_works WHERE folder_id='work'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(stored.0, "010121_001");
+    assert_eq!(stored.1.as_deref(), Some("carib"));
+
+    // CRX-1 rename case: the folder now extracts a censored code, but the
+    // retained effective code still decides the kind (and repairs a stale one).
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteTransferStore::open(&dir.path().join("mypikpak.sqlite3")).unwrap();
+    let g = store.begin_generation(search::A, 1).unwrap();
+    let entries = [
+        row(
+            "root",
+            None,
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "Root",
+        ),
+        row(
+            "work",
+            Some("root"),
+            EntryKind::Folder,
+            EntryCategory::Folder,
+            "carib-010121-001",
+        ),
+        row(
+            "video",
+            Some("work"),
+            EntryKind::File,
+            EntryCategory::Video,
+            "movie.mp4",
+        ),
+    ];
+    store.insert_batch(search::A, g, &entries).unwrap();
+    store
+        .activate_generation(
+            search::A,
+            g,
+            search::coverage(true),
+            1,
+            entries.len() as u64,
+            2,
+        )
+        .unwrap();
+    set_coverage(&dir, g, "root", true);
+    set_coverage(&dir, g, "work", true);
+    import(&store, &["root"]);
+    let db = dir.path().join("mypikpak.sqlite3");
+    Connection::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE library_works SET code_kind='censored' WHERE folder_id='work'",
+            [],
+        )
+        .unwrap();
+    store
+        .apply_active_patches(
+            search::A,
+            &[IndexPatch::Rename {
+                entry_id: "work".into(),
+                display_name: "ABP-123".into(),
+                folded_name: "abp-123".into(),
+                modified_at_ms: None,
+            }],
+            None,
+        )
+        .unwrap();
+    LibraryStore::sync_now(&store, search::A).unwrap();
+    let stored: (String, Option<String>) = Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT code,code_kind FROM library_works WHERE folder_id='work'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(stored.0, "010121-001");
+    assert_eq!(stored.1.as_deref(), Some("carib"));
+}
+
+#[test]
+fn nfo_import_recomputes_code_kind() {
+    let (_dir, store, _) = fixture(false);
+    import(&store, &["root-a"]);
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("censored".to_owned())
+    );
+    let item = NfoItem {
+        folder_id: "work-a".into(),
+        entry_id: "video-a".into(),
+        modified_at: None,
+        size: None,
+    };
+    let metadata = NfoMetadata {
+        code: "010121-001".into(),
+        title: "NFO Title".into(),
+        ..Default::default()
+    };
+    LibraryStore::update_nfo_import(&store, search::A, &item, Some(&metadata)).unwrap();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("carib".to_owned())
+    );
+    assert_eq!(
+        LibraryStore::work_metadata(&store, search::A, "work-a")
+            .unwrap()
+            .code,
+        "010121-001"
+    );
+    LibraryStore::sync_now(&store, search::A).unwrap();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("carib".to_owned())
+    );
 }
 
 #[test]
@@ -647,8 +838,132 @@ fn manual_code_updates_code_kind() {
         LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
         Some("carib".to_owned())
     );
-    // Clearing the manual code clears the kind so the next discover refills it
-    // from the folder name.
+    // CRX-7: clearing the manual code restores the discovered kind immediately.
     LibraryStore::set_manual_code(&store, search::A, "work-a", None, 21).unwrap();
-    assert_eq!(stored(&db), (None, None));
+    assert_eq!(stored(&db), (None, Some("censored".to_owned())));
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work-a").unwrap(),
+        Some("censored".to_owned())
+    );
+
+    let (_dir, store) = pacopacomama_fixture();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work").unwrap(),
+        Some("d2pass_pacopacomama".to_owned())
+    );
+    LibraryStore::set_manual_code(&store, search::A, "work", Some("010121-001"), 20).unwrap();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work").unwrap(),
+        Some("carib".to_owned())
+    );
+    LibraryStore::set_manual_code(&store, search::A, "work", None, 21).unwrap();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work").unwrap(),
+        Some("d2pass_pacopacomama".to_owned())
+    );
+}
+
+struct CountingSource {
+    id: &'static str,
+    hit: bool,
+    calls: AtomicUsize,
+}
+impl CountingSource {
+    fn new(id: &'static str, hit: bool) -> Self {
+        Self {
+            id,
+            hit,
+            calls: AtomicUsize::new(0),
+        }
+    }
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+impl ScrapeSource for CountingSource {
+    fn lookup<'a>(
+        &'a self,
+        _: &'a dyn ScrapeHttp,
+        code: &'a str,
+    ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
+        Box::pin(async move {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if !self.hit {
+                return Ok(vec![]);
+            }
+            Ok(vec![ScrapeCandidate {
+                candidate_id: self.id.into(),
+                source: ScrapeSourceKind::Pacopacomama,
+                metadata: NfoMetadata {
+                    code: code.into(),
+                    ..Default::default()
+                },
+                cover: CoverSource::NoOfficialCover,
+                diff: ScrapeDiff::default(),
+            }])
+        })
+    }
+}
+struct NoHttp;
+impl ScrapeHttp for NoHttp {
+    fn send(&self, _: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+        Box::pin(async { Err(DomainError::NetworkFailed) })
+    }
+}
+struct NoCover;
+impl CoverResolver for NoCover {
+    fn resolve<'a>(
+        &'a self,
+        _: &'a dyn ScrapeHttp,
+        _: &'a dyn LibraryStore,
+        _: &'a mut ScrapeCandidate,
+    ) -> LibraryFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn image<'a>(&'a self, _: &'a dyn ScrapeHttp, _: &'a str) -> LibraryFuture<'a, Vec<u8>> {
+        Box::pin(async { Err(DomainError::SourceUnreadable) })
+    }
+}
+
+#[tokio::test]
+async fn manual_code_clear_routes_preview_by_discovered_kind() {
+    let (_dir, store) = pacopacomama_fixture();
+    LibraryStore::set_manual_code(&store, search::A, "work", Some("010121-001"), 20).unwrap();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work").unwrap(),
+        Some("carib".to_owned())
+    );
+    LibraryStore::set_manual_code(&store, search::A, "work", None, 21).unwrap();
+    assert_eq!(
+        LibraryStore::work_code_kind(&store, search::A, "work").unwrap(),
+        Some("d2pass_pacopacomama".to_owned())
+    );
+    let dmm = Arc::new(CountingSource::new("dmm", false));
+    let javdb = Arc::new(CountingSource::new("javdb", false));
+    let one = Arc::new(CountingSource::new("1pondo", false));
+    let ten = Arc::new(CountingSource::new("10musume", false));
+    let paco = Arc::new(CountingSource::new("paco", true));
+    let carib = Arc::new(CountingSource::new("carib", false));
+    let tokyo = Arc::new(CountingSource::new("tokyohot", false));
+    let sources = Sources {
+        primary: Arc::new(ScrapeRouter {
+            dmm: dmm.clone(),
+            javdb: javdb.clone(),
+            one_pondo: one.clone(),
+            ten_musume: ten.clone(),
+            pacopacomama: paco.clone(),
+            carib: carib.clone(),
+            tokyo_hot: tokyo.clone(),
+        }),
+        fallback: None,
+        covers: Arc::new(NoCover),
+    };
+    let outcome = sources
+        .preview(&NoHttp, &store, search::A, "work")
+        .await
+        .unwrap();
+    assert!(matches!(outcome, ScrapeOutcome::Matched(_)));
+    assert_eq!(one.calls(), 0);
+    assert_eq!(ten.calls(), 0);
+    assert_eq!(paco.calls(), 1);
 }

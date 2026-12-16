@@ -1,11 +1,12 @@
 use mypikpak_core::library::ports::*;
+use mypikpak_domain::error::DomainError;
 use mypikpak_domain::library::{CoverSource, ScrapeSourceKind};
 use mypikpak_scrape::{
     dmm::{Dmm, graphql},
     javdb,
     uncensored::{carib, d2pass, tokyohot},
 };
-use std::sync::Mutex;
+use std::{collections::VecDeque, sync::Mutex};
 const DETAIL: &str = include_str!("fixtures/dmm_ppv_ssis00001.json");
 const SEARCH: &str = include_str!("fixtures/dmm_search_start00100.json");
 
@@ -68,6 +69,39 @@ impl ScrapeHttp for Capture {
         Box::pin(async move { Ok(HttpResponse { status: 200, body }) })
     }
 }
+struct Responder {
+    requests: Mutex<Vec<HttpRequest>>,
+    responses: Mutex<VecDeque<(u16, Vec<u8>)>>,
+}
+impl Responder {
+    fn new(responses: Vec<(u16, Vec<u8>)>) -> Self {
+        Self {
+            requests: Mutex::new(Vec::new()),
+            responses: Mutex::new(responses.into()),
+        }
+    }
+    fn urls(&self) -> Vec<String> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.url.clone())
+            .collect()
+    }
+}
+impl ScrapeHttp for Responder {
+    fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
+        self.requests.lock().unwrap().push(r);
+        let (status, body) = self
+            .responses
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or((404, Vec::new()));
+        Box::pin(async move { Ok(HttpResponse { status, body }) })
+    }
+}
+
 #[tokio::test]
 async fn lib_b13_outbound_contains_only_code() {
     let http = Capture::default();
@@ -162,6 +196,83 @@ fn tokyohot_search_and_detail_fixture() {
         hit.metadata.fanart,
         "https://my.cdn.tokyo-hot.com/media/n1500/vcap/20200923104836/640x480_default.jpg"
     );
+}
+
+#[tokio::test]
+async fn carib_lookup_builds_hyphen_url() {
+    let http = Responder::new(vec![(
+        200,
+        include_bytes!("fixtures/carib_moviepage.euc-jp.html").to_vec(),
+    )]);
+    let hits = carib::Carib.lookup(&http, "010121_001").await.unwrap();
+    assert_eq!(
+        http.urls(),
+        ["https://www.caribbeancom.com/moviepages/010121-001/index.html"]
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].metadata.code, "010121-001");
+}
+
+#[tokio::test]
+async fn d2pass_lookup_maps_not_found() {
+    let one = d2pass::OnePondo;
+    let ten = d2pass::TenMusume;
+    let paco = d2pass::Pacopacomama;
+    for (source, host) in [
+        (&one as &dyn ScrapeSource, "www.1pondo.tv"),
+        (&ten as &dyn ScrapeSource, "www.10musume.com"),
+        (&paco as &dyn ScrapeSource, "www.pacopacomama.com"),
+    ] {
+        let http = Responder::new(vec![(404, Vec::new())]);
+        let err = source.lookup(&http, "010121_001").await.err().unwrap();
+        assert_eq!(err, DomainError::NetworkFailed);
+        assert_eq!(
+            http.urls(),
+            [format!(
+                "https://{host}/dyn/phpauto/movie_details/movie_id/010121_001.json"
+            )]
+        );
+    }
+}
+
+#[tokio::test]
+async fn tokyohot_lookup_uses_search_and_detail() {
+    let http = Responder::new(vec![
+        (
+            200,
+            include_bytes!("fixtures/tokyohot_search.html").to_vec(),
+        ),
+        (
+            200,
+            include_bytes!("fixtures/tokyohot_detail.html").to_vec(),
+        ),
+    ]);
+    let hits = tokyohot::TokyoHot.lookup(&http, "N1500").await.unwrap();
+    assert_eq!(
+        http.urls(),
+        [
+            "https://www.tokyo-hot.com/product/?q=n1500",
+            "https://www.tokyo-hot.com/product/n1500/",
+        ]
+    );
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].metadata.code, "N1500");
+}
+
+#[test]
+fn d2pass_rejects_mismatched_movie_id() {
+    let mut value: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/d2pass_movie_details.json")).unwrap();
+    value["MovieID"] = serde_json::Value::String("010121_002".into());
+    let body = serde_json::to_vec(&value).unwrap();
+    let hit = d2pass::parse(&body, "010121_001", ScrapeSourceKind::OnePondo).unwrap();
+    assert!(hit.is_none());
+}
+
+#[test]
+fn tokyohot_search_red_hyphen() {
+    let html = r#"<a href="/product/red-123/">RED-123</a>"#;
+    assert_eq!(tokyohot::search(html, "RED-123").as_deref(), Some("red-123"));
 }
 
 #[test]

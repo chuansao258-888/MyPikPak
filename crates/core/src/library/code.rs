@@ -78,6 +78,14 @@ pub fn classify(code: &str) -> CodeKind {
         .unwrap_or(CodeKind::Unknown)
 }
 
+/// The one factory-family derivation for an effective stored code (CRX-1/2):
+/// extraction first so explicit factory prefixes decide, then `classify`.
+pub fn code_kind_for(code: &str) -> CodeKind {
+    extract_code(code, &[])
+        .map(|extracted| extracted.kind)
+        .unwrap_or_else(|| classify(code))
+}
+
 fn extract_from(input: &str) -> Option<ExtractedCode> {
     let upper = input.to_ascii_uppercase();
     if let Some((_, _, found)) = best_uncensored(&upper) {
@@ -155,7 +163,7 @@ fn match_at(upper: &str, start: usize) -> Option<(usize, ExtractedCode)> {
     if let Some((end, found)) = match_tokyo_hot(s) {
         return Some((start + end, found));
     }
-    if let Some((end, found)) = match_date_code(s, prefix_before(upper, start)) {
+    if let Some((end, found)) = match_date_code(s, prefix_kind(upper, start)) {
         return Some((start + end, found));
     }
     None
@@ -255,7 +263,7 @@ fn match_tokyo_hot(s: &str) -> Option<(usize, ExtractedCode)> {
     })
 }
 
-fn match_date_code(s: &str, prefix: &str) -> Option<(usize, ExtractedCode)> {
+fn match_date_code(s: &str, prefix: CodeKind) -> Option<(usize, ExtractedCode)> {
     let b = s.as_bytes();
     if digits(s) != 6 || !valid_month_day(&s[..6]) {
         return None;
@@ -277,7 +285,7 @@ fn match_date_code(s: &str, prefix: &str) -> Option<(usize, ExtractedCode)> {
             let count = digits(&s[7..]);
             let (end, kind) = match count {
                 2 => (9, CodeKind::D2Pass(D2PassVariant::TenMusume)),
-                3 => (10, underscore_kind(prefix)),
+                3 => (10, prefix),
                 _ => return None,
             };
             if !next_boundary(s, end) {
@@ -297,34 +305,48 @@ fn match_date_code(s: &str, prefix: &str) -> Option<(usize, ExtractedCode)> {
 
 /// Prefix words decide a `MMDDYY_NNN` factory (SCRX-U1); `carib` prefixes are
 /// the Caribbean page even when the folder used `_`.
-fn underscore_kind(prefix: &str) -> CodeKind {
+fn known_prefix_kind(prefix: &str) -> Option<CodeKind> {
     match prefix {
-        "1PON" | "1PONDO" => CodeKind::D2Pass(D2PassVariant::OnePondo),
-        "PACO" | "PACOPACOMAMA" => CodeKind::D2Pass(D2PassVariant::Pacopacomama),
-        "10MU" | "10MUSUME" => CodeKind::D2Pass(D2PassVariant::TenMusume),
-        "CARIB" | "CARIBPR" => CodeKind::Carib,
-        _ => CodeKind::D2Pass(D2PassVariant::Ambiguous),
+        "1PON" | "1PONDO" => Some(CodeKind::D2Pass(D2PassVariant::OnePondo)),
+        "PACO" | "PACOPACOMAMA" => Some(CodeKind::D2Pass(D2PassVariant::Pacopacomama)),
+        "10MU" | "10MUSUME" => Some(CodeKind::D2Pass(D2PassVariant::TenMusume)),
+        "CARIB" | "CARIBPR" | "CARIBBEANCOM" => Some(CodeKind::Carib),
+        _ => None,
     }
 }
 
-/// The prefix word directly before `start`, skipping any separators/space.
-fn prefix_before(upper: &str, start: usize) -> &str {
+/// The factory prefix before `start`, skipping separators/space and scanning
+/// back across a whole `host.tld@` prefix (CRX-12), then any known token.
+fn prefix_kind(upper: &str, start: usize) -> CodeKind {
     let b = upper.as_bytes();
     let mut end = start;
     while end > 0 && !b[end - 1].is_ascii_alphanumeric() {
         end -= 1;
     }
     let mut begin = end;
-    while begin > 0 && b[begin - 1].is_ascii_alphanumeric() {
+    while begin > 0 && (b[begin - 1].is_ascii_alphanumeric() || b[begin - 1] == b'.') {
         begin -= 1;
     }
-    &upper[begin..end]
+    for token in upper[begin..end].split('.').filter(|t| !t.is_empty()).rev() {
+        if let Some(kind) = known_prefix_kind(token) {
+            return kind;
+        }
+    }
+    CodeKind::D2Pass(D2PassVariant::Ambiguous)
 }
 
 fn valid_month_day(six: &str) -> bool {
     let month: u32 = six[..2].parse().unwrap_or(0);
     let day: u32 = six[2..4].parse().unwrap_or(0);
-    (1..=12).contains(&month) && (1..=31).contains(&day)
+    let year: u32 = six[4..6].parse().unwrap_or(0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 4 == 0 => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&day)
 }
 
 /// LIB-B03 censored extraction; unchanged shape, now only reached when no
@@ -371,6 +393,14 @@ fn extract_censored(upper: &str) -> Option<ExtractedCode> {
             let terminal = core.rsplit(['-', '_']).next().unwrap_or_default();
             let has_terminal_number =
                 terminal.len() >= 3 && terminal.chars().all(|c| c.is_ascii_digit());
+            // CRX-11: an impossible date-shaped token is never a censored code;
+            // valid dates were already claimed by `best_uncensored`.
+            let date_shaped = compact.len() == 9
+                && compact.bytes().all(|c| c.is_ascii_digit())
+                && matches!(core.as_bytes().get(6), Some(b'-' | b'_'));
+            if date_shaped {
+                continue;
+            }
             if (((5..=16).contains(&compact.len())
                 && compact.chars().any(|c| c.is_ascii_alphabetic())
                 && compact.chars().any(|c| c.is_ascii_digit()))

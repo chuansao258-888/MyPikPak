@@ -2,6 +2,7 @@ const CURRENT_SQL: &str = "SELECT EXISTS(SELECT 1 FROM search_index_entries e JO
  WHERE account_scope=?1 AND parent_id=?2 AND entry_id=?3 AND modified_at IS ?4 AND g.state='active')
  AND NOT EXISTS(SELECT 1 FROM library_write_ops WHERE account_scope=?1 AND folder_id=?2 AND step<>'done')";
 use super::{NfoItem, SqliteTransferStore, db, entities, write_ops};
+use mypikpak_core::library::{CodeKind, code_kind_for};
 use mypikpak_domain::{
     error::DomainError,
     library::{NfoMetadata, ScrapeSourceKind, WriteOp, WriteOpStep},
@@ -10,7 +11,52 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 const GET_SQL: &str = "SELECT coalesce(manual_code,code,''),coalesce(title,''),coalesce(original_title,''),coalesce(release_date,''),runtime_min,rating,coalesce(plot,''),coalesce(source_url,'') FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
 const NEW_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,discovered_at,updated_at,last_parent_id) VALUES(?1,?2,?3,'unscraped',1,?4,?4,?3) ON CONFLICT(account_scope,folder_id) DO NOTHING";
-const UPDATE_SQL: &str = "UPDATE library_works SET code=coalesce(manual_code,nullif(?3,''),code),title=nullif(?4,''),original_title=nullif(?5,''),release_date=nullif(?6,''),runtime_min=?7,rating=?8,plot=nullif(?9,''),source_url=nullif(?10,''),source=?11,state=CASE WHEN ?11='nfo' THEN 'nfo' ELSE 'scraped' END,updated_at=?12,scraped_at=CASE WHEN ?11='nfo' THEN scraped_at ELSE ?12 END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const UPDATE_SQL: &str = "UPDATE library_works SET code=?3,code_kind=?13,title=nullif(?4,''),original_title=nullif(?5,''),release_date=nullif(?6,''),runtime_min=?7,rating=?8,plot=nullif(?9,''),source_url=nullif(?10,''),source=?11,state=CASE WHEN ?11='nfo' THEN 'nfo' ELSE 'scraped' END,updated_at=?12,scraped_at=CASE WHEN ?11='nfo' THEN scraped_at ELSE ?12 END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const PAIR_SQL: &str =
+    "SELECT manual_code,code,code_kind FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+
+pub(super) fn stored_pair(
+    c: &Connection,
+    account: &str,
+    folder: &str,
+) -> Result<Option<(Option<String>, Option<String>, Option<String>)>, DomainError> {
+    c.query_row(PAIR_SQL, [account, folder], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })
+    .optional()
+    .map_err(db)
+}
+
+/// CRX-2: code and its kind move as a pair. A manual code keeps its effective
+/// code and kind; otherwise a non-empty incoming code becomes effective and
+/// recomputes the kind; otherwise the stored pair is kept.
+pub(super) fn code_kind_pair(
+    manual_code: Option<&str>,
+    incoming_code: Option<&str>,
+    incoming_kind: Option<CodeKind>,
+    stored_code: Option<&str>,
+    stored_kind: Option<&str>,
+) -> (Option<String>, Option<String>) {
+    if let Some(manual) = manual_code.filter(|code| !code.is_empty()) {
+        return (
+            Some(manual.to_owned()),
+            Some(code_kind_for(manual).as_str().to_owned()),
+        );
+    }
+    if let Some(code) = incoming_code.filter(|code| !code.is_empty()) {
+        let kind = Some(
+            incoming_kind
+                .unwrap_or_else(|| code_kind_for(code))
+                .as_str()
+                .to_owned(),
+        );
+        return (Some(code.to_owned()), kind);
+    }
+    (
+        stored_code.map(str::to_owned),
+        stored_kind.map(str::to_owned),
+    )
+}
 const STAMP_SQL: &str = "UPDATE library_works SET nfo_entry_id=?3,nfo_modified_at=?4,state=CASE WHEN ?5 THEN 'nfo_invalid' ELSE state END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
 const PENDING_SQL:&str="SELECT w.folder_id,e.entry_id,e.modified_at,e.size_bytes,w.nfo_entry_id,w.nfo_modified_at,e.display_name
 FROM library_works w JOIN search_index_generations g ON g.account_scope=w.account_scope AND g.state='active'
@@ -79,12 +125,22 @@ fn update(
     source: &str,
     now: i64,
 ) -> Result<(), DomainError> {
+    let Some((manual, stored_code, stored_kind)) = stored_pair(c, a, f)? else {
+        return Err(DomainError::DriveNotFound);
+    };
+    let (code, kind) = code_kind_pair(
+        manual.as_deref(),
+        Some(m.code.as_str()),
+        None,
+        stored_code.as_deref(),
+        stored_kind.as_deref(),
+    );
     if c.execute(
         UPDATE_SQL,
         params![
             a,
             f,
-            m.code,
+            code,
             m.title,
             m.original_title,
             m.release_date,
@@ -93,7 +149,8 @@ fn update(
             m.plot,
             m.website,
             source,
-            now
+            now,
+            kind
         ],
     )
     .map_err(db)?

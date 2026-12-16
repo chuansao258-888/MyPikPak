@@ -44,6 +44,10 @@ fn strings(value: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
+fn normalize_id(id: &str) -> String {
+    id.trim().to_ascii_lowercase().replace('-', "_")
+}
+
 /// Parse the shared `movie_details` JSON into a candidate (R8: the factory's
 /// own `ThumbUltra` is the cover, validated later by `OfficialSiteCover`).
 pub fn parse(
@@ -56,6 +60,9 @@ pub fn parse(
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or(DomainError::DriveInvalidResponse)?;
+    if normalize_id(movie_id) != normalize_id(code) {
+        return Ok(None);
+    }
     let fanart = v["ThumbUltra"].as_str().unwrap_or_default().to_owned();
     let runtime_min = v["Duration"].as_u64().map(|seconds| (seconds / 60) as u32);
     let metadata = NfoMetadata {

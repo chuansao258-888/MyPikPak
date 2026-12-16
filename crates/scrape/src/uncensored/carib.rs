@@ -1,4 +1,5 @@
 //! Caribbean official movie page (EUC-JP). SCRX-U2, R10.
+use mypikpak_core::library::{CodeKind, extract_code};
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::*};
 use scraper::{ElementRef, Html, Selector};
@@ -141,8 +142,18 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
     })
 }
 
+/// CRX-3: Caribbean page ids are `MMDDYY-NNN`; stored `010121_001` values are
+/// normalized to the hyphenated route and validated before any request.
+fn normalize_id(code: &str) -> Option<String> {
+    let normalized = code.trim().replace('_', "-");
+    let extracted = extract_code(&normalized, &[])?;
+    (extracted.kind == CodeKind::Carib && extracted.value.eq_ignore_ascii_case(&normalized))
+        .then_some(extracted.value)
+}
+
 async fn lookup(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<ScrapeCandidate>, DomainError> {
-    let url = format!("https://{HOST}/moviepages/{code}/index.html");
+    let id = normalize_id(code).ok_or(DomainError::InvalidInput)?;
+    let url = format!("https://{HOST}/moviepages/{id}/index.html");
     let response = http
         .send(HttpRequest {
             site: Site::Carib,
@@ -154,7 +165,7 @@ async fn lookup(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<ScrapeCandidate
     if response.status != 200 {
         return Err(DomainError::NetworkFailed);
     }
-    Ok(vec![parse(&response.body, code)?])
+    Ok(vec![parse(&response.body, &id)?])
 }
 
 impl ScrapeSource for Carib {
