@@ -1053,7 +1053,12 @@ export type ControlResultDto_Serialize = {
 	skippedCount: number,
 };
 
-export type CoverSource = "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "no_official_cover";
+export type CoverSource = "dmm_official_hd" | "dmm_probed" | "mgstage_official" | 
+/**
+ *  SCRX R8: the uncensored factory's own image, validated by
+ *  `OfficialSiteCover` (https host allow-list, decodable JPEG, ≥400×225).
+ */
+"official_site" | "no_official_cover";
 
 export type CoverageCompleteness = "none" | "complete" | "partial";
 

@@ -9,6 +9,7 @@ fn work(id: &str, root: &str, state: WorkState, visible: bool, title: Option<&st
         state,
         visible,
         code: Some("ABP-123".into()),
+        code_kind: Some("censored".into()),
         manual_code: Some("MANUAL-1".into()),
         title: title.map(str::to_owned),
         release_date: None,

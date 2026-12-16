@@ -46,16 +46,71 @@ pub(crate) fn allowed(site: Site, url: &str) -> bool {
         return false;
     }
     let host = u.host_str().unwrap_or_default();
+    let path = u.path();
+    let none_query = u.query().is_none();
+    // Single textual query parameter (R10: "only q"/"only name"/"only search").
+    let only = |key: &str| {
+        u.query()
+            .is_some_and(|q| q.starts_with(key) && !q.contains('&'))
+    };
     match site {
         Site::Dmm => {
             url == "https://api.video.dmm.co.jp/graphql"
-                || matches!(host, "pics.dmm.co.jp" | "awsimgsrc.dmm.co.jp") && u.query().is_none()
+                || matches!(host, "pics.dmm.co.jp" | "awsimgsrc.dmm.co.jp") && none_query
         }
-        Site::JavDb => {
-            host == "javdb.com" || host.ends_with(".jdbstatic.com") && u.query().is_none()
+        Site::JavDb => host == "javdb.com" || host.ends_with(".jdbstatic.com") && none_query,
+        Site::Mgstage => host == "image.mgstage.com" && none_query,
+        Site::OnePondo => official_json("www.1pondo.tv", host, path, none_query),
+        Site::TenMusume => official_json("www.10musume.com", host, path, none_query),
+        Site::Pacopacomama => official_json("www.pacopacomama.com", host, path, none_query),
+        Site::Carib => {
+            host == "www.caribbeancom.com"
+                && path.starts_with("/moviepages/")
+                && ((path.ends_with("/index.html") && none_query)
+                    || (path.contains("/images/") && path.ends_with(".jpg") && none_query))
         }
-        Site::Mgstage => host == "image.mgstage.com" && u.query().is_none(),
+        Site::TokyoHot => match host {
+            "www.tokyo-hot.com" => {
+                (path == "/product/" && only("q="))
+                    || (path.starts_with("/product/") && path.ends_with('/') && none_query)
+            }
+            "my.cdn.tokyo-hot.com" => {
+                path.starts_with("/media/") && path.ends_with(".jpg") && none_query
+            }
+            _ => false,
+        },
+        Site::Xunlei => match host {
+            "api-shoulei-ssl.xunlei.com" => path == "/oracle/subtitle" && only("name="),
+            "subtitle.v.geilijiasu.com" => {
+                path.starts_with("/00/00/")
+                    && [".srt", ".ass", ".ssa", ".vtt"]
+                        .iter()
+                        .any(|ext| path.ends_with(ext))
+                    && none_query
+            }
+            _ => false,
+        },
+        Site::SubtitleCat => {
+            host == "www.subtitlecat.com"
+                && ((path == "/index.php" && only("search="))
+                    || (path.starts_with("/subs/")
+                        && (path.ends_with(".html") || path.ends_with(".srt"))
+                        && none_query))
+        }
     }
+}
+
+/// D2Pass JSON detail + its own cover images (R10): same shape for 1pondo,
+/// 10musume and Pacopacomama.
+fn official_json(want: &str, host: &str, path: &str, none_query: bool) -> bool {
+    host == want
+        && ((path.starts_with("/dyn/phpauto/movie_details/movie_id/")
+            && path.ends_with(".json")
+            && none_query)
+            || (path.starts_with("/moviepages/")
+                && path.contains("/images/")
+                && path.ends_with(".jpg")
+                && none_query))
 }
 impl ScrapeHttp for ReqwestScrapeHttp {
     fn send(&self, r: HttpRequest) -> LibraryFuture<'_, HttpResponse> {
@@ -95,5 +150,148 @@ impl ScrapeHttp for ReqwestScrapeHttp {
             }
             Ok(HttpResponse { status, body })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed;
+    use mypikpak_core::library::ports::Site;
+
+    #[test]
+    fn scrx_allowlist_per_site() {
+        let cases = [
+            // Accepts.
+            (
+                Site::OnePondo,
+                "https://www.1pondo.tv/dyn/phpauto/movie_details/movie_id/010121_001.json",
+                true,
+            ),
+            (
+                Site::OnePondo,
+                "https://www.1pondo.tv/moviepages/010121_001/images/str.jpg",
+                true,
+            ),
+            (
+                Site::TenMusume,
+                "https://www.10musume.com/dyn/phpauto/movie_details/movie_id/010121_01.json",
+                true,
+            ),
+            (
+                Site::Pacopacomama,
+                "https://www.pacopacomama.com/dyn/phpauto/movie_details/movie_id/010121_001.json",
+                true,
+            ),
+            (
+                Site::Carib,
+                "https://www.caribbeancom.com/moviepages/010121-001/index.html",
+                true,
+            ),
+            (
+                Site::Carib,
+                "https://www.caribbeancom.com/moviepages/010121-001/images/l_l.jpg",
+                true,
+            ),
+            (
+                Site::TokyoHot,
+                "https://www.tokyo-hot.com/product/?q=n1500",
+                true,
+            ),
+            (
+                Site::TokyoHot,
+                "https://www.tokyo-hot.com/product/n1500/",
+                true,
+            ),
+            (
+                Site::TokyoHot,
+                "https://my.cdn.tokyo-hot.com/media/n1500/list_image/x.jpg",
+                true,
+            ),
+            (
+                Site::Xunlei,
+                "https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=SSIS-001",
+                true,
+            ),
+            (
+                Site::Xunlei,
+                "https://subtitle.v.geilijiasu.com/00/00/abc.srt",
+                true,
+            ),
+            (
+                Site::SubtitleCat,
+                "https://www.subtitlecat.com/index.php?search=SSIS-001",
+                true,
+            ),
+            (
+                Site::SubtitleCat,
+                "https://www.subtitlecat.com/subs/252/SSIS-001.html",
+                true,
+            ),
+            (
+                Site::SubtitleCat,
+                "https://www.subtitlecat.com/subs/252/SSIS-001-zh-CN.srt",
+                true,
+            ),
+            // Rejects: wrong host, http, query where none is allowed, extra params, wrong path.
+            (
+                Site::OnePondo,
+                "https://evil.example/dyn/phpauto/movie_details/movie_id/010121_001.json",
+                false,
+            ),
+            (
+                Site::OnePondo,
+                "http://www.1pondo.tv/dyn/phpauto/movie_details/movie_id/010121_001.json",
+                false,
+            ),
+            (
+                Site::TenMusume,
+                "https://www.1pondo.tv/dyn/phpauto/movie_details/movie_id/010121_01.json",
+                false,
+            ),
+            (
+                Site::Carib,
+                "https://www.caribbeancom.com/moviepages/010121-001/index.html?x=1",
+                false,
+            ),
+            (
+                Site::Carib,
+                "https://evil.example/moviepages/010121-001/images/l_l.jpg",
+                false,
+            ),
+            (
+                Site::TokyoHot,
+                "https://www.tokyo-hot.com/product/?q=n1500&x=1",
+                false,
+            ),
+            (
+                Site::TokyoHot,
+                "https://www.tokyo-hot.com/product/?filter=n1500",
+                false,
+            ),
+            (Site::TokyoHot, "https://evil.example/product/n1500/", false),
+            (
+                Site::Xunlei,
+                "https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=SSIS-001&x=1",
+                false,
+            ),
+            (
+                Site::Xunlei,
+                "http://subtitle.v.geilijiasu.com/00/00/abc.srt",
+                false,
+            ),
+            (
+                Site::SubtitleCat,
+                "https://www.subtitlecat.com/index.php?search=x&page=2",
+                false,
+            ),
+            (
+                Site::SubtitleCat,
+                "https://evil.example/subs/252/SSIS-001.html",
+                false,
+            ),
+        ];
+        for (site, url, want) in cases {
+            assert_eq!(allowed(site, url), want, "{site:?} {url}");
+        }
     }
 }

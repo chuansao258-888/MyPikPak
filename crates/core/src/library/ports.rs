@@ -1,3 +1,4 @@
+use super::CodeKind;
 use mypikpak_domain::{
     error::DomainError,
     library::{
@@ -139,6 +140,10 @@ pub trait LibraryStore: Send + Sync {
         folder: &str,
     ) -> Result<(String, Option<String>), DomainError>;
     fn work_metadata(&self, account: &str, folder: &str) -> Result<NfoMetadata, DomainError>;
+    /// Stored factory family of the effective code (CR-1). `None` when the row
+    /// predates 0027 or the code has no kind; the router then classifies the
+    /// code itself.
+    fn work_code_kind(&self, account: &str, folder: &str) -> Result<Option<String>, DomainError>;
     fn commit_work_metadata(&self, account: &str, op: &WriteOp) -> Result<(), DomainError>;
     fn update_nfo_import(
         &self,
@@ -169,6 +174,28 @@ pub enum Site {
     Dmm,
     JavDb,
     Mgstage,
+    OnePondo,
+    TenMusume,
+    Pacopacomama,
+    Carib,
+    TokyoHot,
+    Xunlei,
+    SubtitleCat,
+}
+impl Site {
+    pub const COUNT: usize = 10;
+    pub const ALL: [Site; Self::COUNT] = [
+        Site::Dmm,
+        Site::JavDb,
+        Site::Mgstage,
+        Site::OnePondo,
+        Site::TenMusume,
+        Site::Pacopacomama,
+        Site::Carib,
+        Site::TokyoHot,
+        Site::Xunlei,
+        Site::SubtitleCat,
+    ];
 }
 #[derive(Clone)]
 pub struct HttpRequest {
@@ -190,6 +217,16 @@ pub trait ScrapeSource: Send + Sync {
         http: &'a dyn ScrapeHttp,
         code: &'a str,
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>>;
+    /// Dispatch on the stored factory kind when the row has one (CR-1). Sources
+    /// that do not branch by kind simply search the code.
+    fn lookup_kind<'a>(
+        &'a self,
+        http: &'a dyn ScrapeHttp,
+        code: &'a str,
+        _kind: Option<CodeKind>,
+    ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
+        self.lookup(http, code)
+    }
 }
 pub trait CoverResolver: Send + Sync {
     fn resolve<'a>(

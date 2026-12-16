@@ -29,6 +29,9 @@ pub struct LibraryWork {
     pub state: WorkState,
     pub visible: bool,
     pub code: Option<String>,
+    /// Encoded `CodeKind` for `code` (SCRX R6); recomputed by discovery for
+    /// rows that predate the column. `None` on display projections.
+    pub code_kind: Option<String>,
     pub manual_code: Option<String>,
     pub title: Option<String>,
     pub release_date: Option<String>,

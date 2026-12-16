@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use mypikpak_domain::library::{LibraryWork, WorkState};
 
+use super::code_kind_for;
+
 /// Result of the pure LIB-B02 diff between the stored works and the rows
 /// discovered from the active generation.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -68,6 +70,21 @@ pub fn discovery_diff(
         value.title = previous.title.clone().or(value.title);
         value.release_date = previous.release_date.clone().or(value.release_date);
         value.code = previous.code.clone().or(value.code);
+        // CRX-1: the kind follows the effective code (`manual_code` first,
+        // else the retained code); the discovered kind is used only while the
+        // effective code is still the discovered code.
+        let effective_code = previous
+            .manual_code
+            .clone()
+            .filter(|code| !code.is_empty())
+            .or_else(|| value.code.clone());
+        value.code_kind = effective_code.as_deref().map(|code| {
+            let discovered_matches = new.code.as_deref() == Some(code);
+            match new.code_kind.clone() {
+                Some(kind) if discovered_matches => kind,
+                _ => code_kind_for(code).as_str().to_owned(),
+            }
+        });
         value.discovered_at_ms = previous.discovered_at_ms;
         value.has_nfo = previous.has_nfo;
         value.has_scraped_metadata = previous.has_scraped_metadata;
@@ -98,14 +115,15 @@ pub fn discovery_diff(
 }
 
 /// True when a discovered snapshot forces a stored column to change. Sync
-/// writes only `root_id`, `state`, `visible`, `code` (fill-only),
-/// `last_parent_id` and `updated_at`.
+/// writes only `root_id`, `state`, `visible`, `code` (fill-only), `code_kind`
+/// (follows the effective code, CRX-1), `last_parent_id` and `updated_at`.
 fn is_changed(previous: &LibraryWork, next: &LibraryWork) -> bool {
     previous.root_id != next.root_id
         || previous.state != next.state
         || previous.visible != next.visible
         || previous.last_parent_id != next.last_parent_id
         || (previous.code.is_none() && next.code.is_some())
+        || previous.code_kind != next.code_kind
 }
 
 /// Works that were seen in the index this sync but whose state must only

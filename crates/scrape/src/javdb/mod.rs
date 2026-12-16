@@ -1,6 +1,6 @@
 pub mod detail;
 pub mod search;
-use mypikpak_core::library::{cover::cid::parts, ports::*};
+use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
 use scraper::{ElementRef, Selector};
 pub struct JavDb;
@@ -31,7 +31,17 @@ impl ScrapeSource for JavDb {
         code: &'a str,
     ) -> LibraryFuture<'a, Vec<ScrapeCandidate>> {
         Box::pin(async move {
-            parts(code).ok_or(DomainError::InvalidInput)?;
+            // R6: JavDB is the fallback for HEYZO / FC2 / Tokyo-Hot / D2Pass /
+            // Carib, so it accepts those codes as plain search words. The
+            // exact title match below still rejects fuzzy hits.
+            if code.len() < 4
+                || code.len() > 40
+                || !code
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return Err(DomainError::InvalidInput);
+            }
             let html = get(http, &format!("/search?q={code}&f=all")).await?;
             let mut hits = vec![];
             for id in search::parse(&html, code) {

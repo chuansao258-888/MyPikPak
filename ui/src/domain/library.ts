@@ -48,7 +48,7 @@ export interface LibraryTagDeleteResult { affectedWorks: number; opIds: string[]
 export interface ScrapeCandidate {
   candidateId: string;
   title: string;
-  cover: "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "no_official_cover";
+  cover: "dmm_official_hd" | "dmm_probed" | "mgstage_official" | "official_site" | "no_official_cover";
   tags: number;
   actors: number;
   directors: number;

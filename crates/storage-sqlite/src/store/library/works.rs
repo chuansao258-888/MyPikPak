@@ -1,11 +1,14 @@
 use super::discover::{self, SyncPlan};
+use super::metadata;
 use crate::store::SqliteTransferStore;
-use mypikpak_core::library::WorksPage;
+use mypikpak_core::library::{ExtractedCode, WorksPage, extract_code};
 use mypikpak_domain::{
     error::DomainError,
     library::{FacetFilter, LibraryWork, WorkSort, WorkState},
 };
-use rusqlite::{Connection, Transaction, params, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OptionalExtension, Transaction, params, params_from_iter, types::Value,
+};
 
 /// One write of the LIB-B02 sync pass; applied inside ≤ 500-row transactions.
 #[derive(Clone)]
@@ -25,13 +28,14 @@ enum SyncWrite {
     },
 }
 
-const INSERT_WORK_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,last_parent_id,discovered_at,updated_at) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7,?7) ON CONFLICT(account_scope,folder_id) DO NOTHING";
-const UPDATE_WORK_SQL: &str = "UPDATE library_works SET root_id=?3,visible=1,state=?4,code=COALESCE(code,?5),last_parent_id=?6,updated_at=?7 WHERE account_scope=?1 AND folder_id=?2";
+const INSERT_WORK_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,code,manual_code,last_parent_id,discovered_at,updated_at,code_kind) VALUES(?1,?2,?3,?4,1,?5,NULL,?6,?7,?7,?8) ON CONFLICT(account_scope,folder_id) DO NOTHING";
+const UPDATE_WORK_SQL: &str = "UPDATE library_works SET root_id=?3,visible=1,state=?4,code=COALESCE(code,?5),last_parent_id=?6,updated_at=?7,code_kind=?8 WHERE account_scope=?1 AND folder_id=?2";
+const DISCOVERED_SOURCE_SQL: &str = "SELECT e.display_name,(SELECT v.display_name FROM search_index_entries v WHERE v.account_scope=e.account_scope AND v.generation=e.generation AND v.parent_id=e.entry_id AND v.category='video' ORDER BY COALESCE(v.size_bytes,0) DESC,v.entry_id LIMIT 1) FROM search_index_entries e JOIN search_index_generations g ON g.account_scope=e.account_scope AND g.generation=e.generation WHERE e.account_scope=?1 AND g.state='active' AND e.entry_id=?2 AND e.entry_kind='folder'";
 const HIDE_OUTSIDE_SQL: &str = "UPDATE library_works SET state='outside',visible=0,last_parent_id=COALESCE(?3,last_parent_id),updated_at=?4 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'outside' OR visible<>0)";
 const HIDE_MISSING_SQL: &str = "UPDATE library_works SET state='missing',visible=0,updated_at=?3 WHERE account_scope=?1 AND folder_id=?2 AND (state<>'missing' OR visible<>0)";
 const REFRESH_PARENT_SQL: &str = "UPDATE library_works SET last_parent_id=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2";
 
-const EXISTING_WORKS_COLUMNS: &str = "folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL) FROM library_works WHERE account_scope=?";
+const EXISTING_WORKS_COLUMNS: &str = "folder_id,root_id,state,visible,code,manual_code,title,release_date,discovered_at,last_parent_id,(nfo_entry_id IS NOT NULL),(scraped_at IS NOT NULL OR source IS NOT NULL),code_kind FROM library_works WHERE account_scope=?";
 
 /// LIB2-5: a subtitle is a file ending .srt/.ass/.ssa/.vtt (case-insensitive)
 /// in the work folder. Works are folders holding their direct videos
@@ -118,6 +122,7 @@ fn query_existing_works(
                 row.get::<_, Option<String>>(9)?,
                 row.get::<_, bool>(10)?,
                 row.get::<_, bool>(11)?,
+                row.get::<_, Option<String>>(12)?,
             ))
         })
         .map_err(|_| DomainError::StorageFailed)?;
@@ -138,6 +143,7 @@ fn query_existing_works(
                 last_parent_id,
                 has_nfo,
                 has_scraped_metadata,
+                code_kind,
             )| {
                 Ok(LibraryWork {
                     folder_id,
@@ -145,6 +151,7 @@ fn query_existing_works(
                     state: parse_state(&state)?,
                     visible,
                     code,
+                    code_kind,
                     manual_code,
                     title,
                     release_date,
@@ -325,6 +332,7 @@ pub(super) fn works_page(
                         state: parse_state(&state)?,
                         visible,
                         code,
+                        code_kind: None,
                         manual_code,
                         title,
                         release_date,
@@ -354,6 +362,22 @@ pub(super) fn works_page(
     })
 }
 
+fn discovered_code(
+    conn: &Connection,
+    account: &str,
+    folder: &str,
+) -> Result<Option<ExtractedCode>, DomainError> {
+    let row = conn
+        .query_row(DISCOVERED_SOURCE_SQL, [account, folder], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+        })
+        .optional()
+        .map_err(|_| DomainError::StorageFailed)?;
+    Ok(row.and_then(|(folder_name, video)| {
+        extract_code(&folder_name, &video.into_iter().collect::<Vec<_>>())
+    }))
+}
+
 pub(super) fn set_manual_code(
     store: &SqliteTransferStore,
     account: &str,
@@ -368,10 +392,27 @@ pub(super) fn set_manual_code(
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
     store.call_search(move |conn| {
+        let Some((_, stored_code, stored_kind)) = metadata::stored_pair(conn, &account, &folder)?
+        else {
+            return Err(DomainError::DriveNotFound);
+        };
+        // CR-7/CRX-7: clearing the manual code restores the discovered code and
+        // its kind immediately from the active index folder/video.
+        let discovered = match code {
+            Some(_) => None,
+            None => discovered_code(conn, &account, &folder)?,
+        };
+        let (new_code, kind) = metadata::code_kind_pair(
+            code.as_deref(),
+            discovered.as_ref().map(|found| found.value.as_str()),
+            discovered.as_ref().map(|found| found.kind),
+            stored_code.as_deref(),
+            stored_kind.as_deref(),
+        );
         let changed = conn
             .execute(
-                "UPDATE library_works SET manual_code=?3,updated_at=?4 WHERE account_scope=?1 AND folder_id=?2",
-                params![account, folder, code, now],
+                "UPDATE library_works SET manual_code=?3,code=?4,code_kind=?5,updated_at=?6 WHERE account_scope=?1 AND folder_id=?2",
+                params![account, folder, code, new_code, kind, now],
             )
             .map_err(|_| DomainError::StorageFailed)?;
         if changed == 0 {
@@ -401,6 +442,7 @@ fn apply_writes(
                         work.code,
                         work.last_parent_id,
                         now,
+                        work.code_kind,
                     ],
                 )
                 .map_err(|_| DomainError::StorageFailed)?,
@@ -415,6 +457,7 @@ fn apply_writes(
                         work.code,
                         work.last_parent_id,
                         now,
+                        work.code_kind,
                     ],
                 )
                 .map_err(|_| DomainError::StorageFailed)?,

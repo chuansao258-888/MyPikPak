@@ -106,6 +106,8 @@ fn cargo_workspace_members_and_dependency_edges() {
                 "serde",
                 "serde_json",
                 "tokio",
+                // SCRX R10: Caribbean pages are EUC-JP; decodes at the parse boundary.
+                "encoding_rs",
             ],
             "mypikpak-domain" => &["serde", "specta", "serde_json"],
             "mypikpak-core" => &[

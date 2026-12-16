@@ -375,7 +375,13 @@ fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> Librar
         .clone()
         .into_iter()
         .collect::<Vec<_>>();
-    let code = extract_code(&folder.display_name, &videos);
+    let (code, code_kind) = match extract_code(&folder.display_name, &videos) {
+        Some(extracted) => (
+            Some(extracted.value),
+            Some(extracted.kind.as_str().to_owned()),
+        ),
+        None => (None, None),
+    };
     LibraryWork {
         folder_id: folder_id.to_owned(),
         root_id: folder.root_id.clone().unwrap_or_default(),
@@ -386,6 +392,7 @@ fn discovered_work(folder_id: &str, folder: &ObservedFolder, now: i64) -> Librar
         },
         visible: true,
         code,
+        code_kind,
         manual_code: None,
         title: None,
         release_date: None,
