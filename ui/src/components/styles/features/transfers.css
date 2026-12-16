@@ -52,7 +52,6 @@
 }
 .mp-transfer-total-speed-icon { color: var(--color-accent-text); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
-.mp-transfers-page .mp-filter-chip { width: 65px; padding-inline: 9px; white-space: nowrap; }
 .mp-task-list { overflow: hidden; border-radius: 14px; }
 .mp-task-row {
   box-sizing: border-box;
@@ -247,7 +246,6 @@
   padding: 8px 10px 8px 14px;
   border-radius: 0;
 }
-.mp-upload-draft-list .mp-batch-item-remove.mp-icon-button { width: 28px; height: 28px; }
 
 .mp-upload-draft-list .mp-batch-item + .mp-batch-item {
   border-top: 1px solid rgba(15, 23, 42, 0.07);
@@ -261,56 +259,6 @@
 .mp-upload-source-name {
   justify-self: start;
   text-align: left;
-}
-
-.mp-task-actions .mp-btn {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-accent-text);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.mp-task-actions .mp-btn:hover {
-  background: rgba(0, 122, 255, 0.08);
-}
-
-.mp-task-actions .mp-btn--danger-tint {
-  color: var(--color-danger);
-}
-
-.mp-task-actions .mp-btn--danger-tint:hover {
-  background: rgba(204, 51, 48, 0.08);
-}
-
-/* Transfer row actions are quiet text buttons. */
-.mp-task-actions .mp-btn.mp-btn--secondary {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-accent-text);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.mp-task-actions .mp-btn.mp-btn--danger-tint {
-  color: var(--color-danger);
-  background: transparent;
-}
-
-.mp-task-actions .mp-btn.mp-btn--danger-tint:hover {
-  background: rgba(204, 51, 48, 0.08);
-}
-
-.mp-task-actions .mp-btn.mp-btn--secondary:hover {
-  background: rgba(0, 122, 255, 0.08);
 }
 
 .mp-task-row .mp-task-btn {

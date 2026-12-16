@@ -118,45 +118,14 @@
   gap: 2px;
 }
 
-.mp-bubble-title-actions .mp-btn {
-  height: 26px;
-  padding: 0 8px;
-  font-size: var(--font-size-meta);
-}
-
-/* BUB-3-01: shared SegmentedControl surface, four compact tabs. */
-.mp-bubble-tabs.mp-segmented {
+/* BUB-3-01/CONS-R16: the compact tab scale comes from SegmentedControl size="sm";
+   this rule keeps the four equal tracks only. */
+.mp-bubble-tabs {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   width: 100%;
-  height: 30px;
   margin-top: 4px;
-  border-radius: var(--radius-control);
-  background: var(--glass-surface-subtle);
-  box-shadow: none;
-}
-
-.mp-bubble-tabs .mp-segmented-item {
-  min-width: 0;
-  height: 100%;
-  padding: 0 4px;
-  gap: 4px;
-  border-radius: var(--radius-inner);
-  color: var(--color-ink-secondary);
-  font-size: var(--font-size-meta);
-  font-weight: 500;
-}
-
-.mp-bubble-tabs .mp-segmented-item[aria-selected="true"] {
-  background: var(--surface-secondary-btn-bg);
-  color: var(--color-ink-strong);
-  box-shadow: 0 1px 2px var(--surface-hair-color);
-}
-
-.mp-bubble-tab:focus-visible {
-  outline: 2px solid var(--color-accent-ring);
-  outline-offset: -2px;
 }
 
 .mp-bubble-tab-badge {
@@ -362,9 +331,6 @@
 
 /* BUB-3-02: a single-item remove button revealed on hover/focus. */
 .mp-bubble-row-remove {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
   color: var(--color-ink-secondary);
   opacity: 0;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
@@ -377,7 +343,7 @@
 }
 
 .mp-bubble-row-spacer {
-  width: 26px;
+  width: 28px;
 }
 
 .mp-bubble-empty {
@@ -432,12 +398,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mp-bubble-actions .mp-btn {
-  height: 24px;
-  padding: 0 6px;
-  font-size: var(--font-size-meta);
-}
-
 /* BUB-3-03: the inline confirmation sits over the list, inside the panel. */
 .mp-bubble-confirm {
   position: absolute;
@@ -484,12 +444,6 @@
   display: flex;
   justify-content: flex-end;
   gap: 6px;
-}
-
-.mp-bubble-confirm-actions .mp-btn {
-  height: 28px;
-  padding: 0 12px;
-  font-size: var(--font-size-meta);
 }
 
 @media (prefers-reduced-motion: reduce) {

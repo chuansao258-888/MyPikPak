@@ -1,21 +1,16 @@
-/* Filter chips and sort trigger (REF-1c). */
+/* Filter chips and shared toolbar menu trigger (REF-1c, CONS-R16). */
 
 .mp-filter-chips {
   position: relative;
   display: flex;
+  align-items: center;
   gap: 8px;
-  height: 30px;
+  min-height: 30px;
   margin: 12px 0;
 }
 
-.mp-filter-chips--sm .mp-filter-chip {
-  min-height: 26px;
-  padding: 0 9px;
-  font-size: 12px;
-}
-
 .mp-filter-chip,
-.mp-sort-trigger,
+.mp-menu-trigger,
 .mp-toolbar-more {
   display: inline-flex;
   align-items: center;
@@ -27,13 +22,16 @@
   cursor: pointer;
 }
 
+/* CONS-R16: chips are 30 px tall, 13 px type and size to their content. */
 .mp-filter-chip {
-  width: 52px;
+  flex: none;
+  width: auto;
+  height: 30px;
+  padding: 0 12px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: var(--font-size-control);
+  white-space: nowrap;
 }
-
-.mp-filter-chip:nth-of-type(2) { width: 65px; }
 
 .mp-filter-chip[aria-pressed="true"] {
   color: var(--color-accent-text);
@@ -53,18 +51,37 @@
 
 .mp-filter-chip { position: relative; z-index: 1; transition: color var(--motion-duration-fast) var(--motion-ease-standard); }
 
-.mp-sort-trigger {
+/* CONS-R16: SortMenu and the library entity pickers share one 36 px / 13 px trigger. */
+.mp-menu-trigger {
+  flex: none;
   justify-content: space-between;
-  width: 174px;
+  gap: 8px;
   height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-control);
-  font-size: 13px;
-  flex: none;
+  font-size: var(--font-size-control);
+  text-align: left;
+  max-width: 100%;
 }
 
-.mp-sort-trigger svg { transform: rotate(90deg); transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
-.mp-sort-trigger[aria-expanded="true"] svg { transform: rotate(270deg); }
+.mp-menu-trigger-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-menu-trigger[data-active="true"] {
+  color: var(--color-accent-text);
+  background: var(--color-accent-tint);
+  box-shadow: none;
+}
+
+.mp-menu-trigger svg { flex: none; transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-menu-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* The sort trigger keeps its fixed 174 px track; the shared trigger owns the rest. */
+.mp-sort-trigger { width: 174px; }
 .mp-compact-more-host { display: none; }
 
 @media (max-width: 1120px) {
@@ -75,10 +92,9 @@
 /* TD-UI-01: AD-03 pressed-chip color merged into the base [aria-pressed] rule; the pill restyle below stays an override (the group base uses var(--surface-toolbar-bg), whose alpha is opacity-responsive, while the restyle pins a literal alpha). */
 /* Filter chips / sort / view toggles: quiet white pills instead of grey outlines */
 .mp-filter-chip,
-.mp-sort-trigger,
+.mp-menu-trigger,
 .mp-toolbar-more {
   border: 0;
   background: rgba(255, 255, 255, 0.75);
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
 }
-

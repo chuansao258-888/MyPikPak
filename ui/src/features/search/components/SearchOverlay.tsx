@@ -116,7 +116,7 @@ export function SearchOverlay({
         )}
         <hr className="mp-search-divider" />
         <p className="mp-search-section-title">{zhCN.search.filterTitle}</p>
-        <FilterChips size="sm" ariaLabel={zhCN.search.filterAriaLabel} className="mp-search-chips">
+        <FilterChips ariaLabel={zhCN.search.filterAriaLabel} className="mp-search-chips">
           {chips.map((chip) => (
             <button
               type="button"

@@ -158,6 +158,7 @@ pub struct DuplicateVerificationDto {
     pub entry_id: String,
     pub exists: bool,
     pub trashed: bool,
+    pub unverified: bool,
     pub content_hash: Option<String>,
     #[specta(type = Option<Number>)]
     pub size_bytes: Option<u64>,
@@ -173,8 +174,32 @@ impl TryFrom<mypikpak_core::duplicates::DuplicateVerification> for DuplicateVeri
             entry_id: value.entry_id.0,
             exists: value.exists,
             trashed: value.trashed,
+            unverified: value.unverified,
             content_hash: value.content_hash,
             size_bytes: value.size_bytes.map(safe_integer).transpose()?,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_verification_dto_carries_unverified() {
+        let row = mypikpak_core::duplicates::DuplicateVerification {
+            entry_id: mypikpak_domain::drive::EntryId("flaky".into()),
+            exists: false,
+            trashed: false,
+            unverified: true,
+            content_hash: None,
+            size_bytes: None,
+        };
+        let dto = DuplicateVerificationDto::try_from(row).unwrap();
+        assert_eq!(dto.entry_id, "flaky");
+        assert!(dto.unverified);
+        assert!(!dto.exists && !dto.trashed);
+        assert_eq!(dto.content_hash, None);
+        assert_eq!(dto.size_bytes, None);
     }
 }

@@ -69,6 +69,11 @@
   --surface-row-separator: rgba(64, 84, 98, 0.11);
   --glass-surface-subtle: rgba(15, 23, 42, 0.05);
   --glass-border-subtle: rgba(15, 23, 42, 0.08);
+  --media-overlay-hover: rgba(255, 255, 255, 0.14);
+  --media-overlay-hover-strong: rgba(255, 255, 255, 0.16);
+  --media-overlay-hover-stronger: rgba(255, 255, 255, 0.22);
+  --control-clear-bg: rgb(89 89 89 / 35%);
+  --control-clear-bg-hover: rgb(89 89 89 / 50%);
 
   --surface-backdrop-filter: blur(22px) saturate(1.35);
   /* Modal content scrim behind the scrape drawer (L16): dim + blur the column

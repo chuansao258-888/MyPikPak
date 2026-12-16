@@ -10,19 +10,53 @@ export interface DuplicateCleanupProgress {
   total: number;
 }
 
+/** CTL-7: files the provider could not confirm. They are never trashed. */
+export interface DuplicateSkippedFile {
+  /** Stable pair key: the same entry can appear in more than one duplicate pair. */
+  key: string;
+  id: string;
+  name: string;
+  /** True only when a provider lookup failed; changed/missing files are confirmed skips. */
+  unverified: boolean;
+}
+
+const pairKey = (
+  group: DuplicateGroup,
+  keep: { id: string },
+  entry: { id: string },
+) => `${group.contentHash}:${group.sizeBytes}:${keep.id}:${entry.id}`;
+
 export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onFinished: () => void) {
   const [pending, setPending] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
   const [progress, setProgress] = useState<DuplicateCleanupProgress | null>(null);
-  const [notice, setNotice] = useState<{ succeeded: string[]; failed: number; unknown: number; retryIds: string[] } | null>(null);
+  const [notice, setNotice] = useState<{
+    succeeded: string[];
+    failed: number;
+    unknown: number;
+    skipped: DuplicateSkippedFile[];
+    retryIds: string[];
+  } | null>(null);
   const cleanup = async (groups: readonly DuplicateGroup[], keepIds: ReadonlySet<string>, markedIds: readonly string[]) => {
     if (!markedIds.length || pending) return;
     setPending(true);
     setConfirmation(false);
+    const markedLookup = new Map<string, { id: string; name: string }>();
+    for (const group of groups) {
+      for (const entry of group.entries) {
+        if (markedIds.includes(entry.id)) markedLookup.set(entry.id, { id: entry.id, name: entry.name });
+      }
+    }
     const pairs = groups.flatMap((group) => {
       const keep = group.entries.find((entry) => keepIds.has(entry.id));
       return keep ? group.entries.filter((entry) => markedIds.includes(entry.id)).map((entry) => ({ group, keep, entry })) : [];
     });
+    const previousSucceeded = notice?.succeeded ?? [];
+    const succeeded: string[] = [];
+    let skipped: DuplicateSkippedFile[] = [];
+    let retryIds: string[] = [];
+    let failed = 0;
+    let unknown = 0;
     try {
       const verifications = new Map<string, DuplicateVerification>();
       const ids = [...new Set(pairs.flatMap(({ keep, entry }) => [keep.id, entry.id]))];
@@ -37,10 +71,22 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
       const valid = pairs.filter(({ group, keep, entry }) => {
         const keeper = verifications.get(keep.id);
         const duplicate = verifications.get(entry.id);
-        return keeper?.exists && !keeper.trashed && keeper.contentHash === group.contentHash && keeper.sizeBytes === group.sizeBytes
-          && duplicate?.exists && !duplicate.trashed && duplicate.contentHash === group.contentHash && duplicate.sizeBytes === group.sizeBytes;
+        return keeper?.exists && !keeper.trashed && !keeper.unverified && keeper.contentHash === group.contentHash && keeper.sizeBytes === group.sizeBytes
+          && duplicate?.exists && !duplicate.trashed && !duplicate.unverified && duplicate.contentHash === group.contentHash && duplicate.sizeBytes === group.sizeBytes;
       });
-      const retryIds = pairs.filter((pair) => !valid.includes(pair)).map(({ entry }) => entry.id);
+      const skippedPairs = pairs.filter((pair) => !valid.includes(pair));
+      skipped = skippedPairs.map(({ group, keep, entry }) => {
+        const keeper = verifications.get(keep.id);
+        const duplicate = verifications.get(entry.id);
+        return {
+          key: pairKey(group, keep, entry),
+          id: entry.id,
+          name: entry.name,
+          unverified: Boolean(keeper?.unverified || duplicate?.unverified),
+        };
+      });
+      retryIds = skippedPairs.map(({ entry }) => entry.id);
+      failed = skipped.length;
       if (valid.length) {
         const memberships = await port.entryMemberships({ expectedSessionId: sessionId, entryIds: valid.map(({ entry }) => entry.id) });
         const membershipByEntry = new Map(memberships.map((item) => [item.entryId, item.collectionIds]));
@@ -55,9 +101,6 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
           if (collectionIds.size) await port.setMemberships({ expectedSessionId: sessionId, entryIds: [entryId], addCollectionIds: [...collectionIds], removeCollectionIds: [] });
         }
       }
-      const succeeded: string[] = [];
-      let failed = pairs.length - valid.length;
-      let unknown = 0;
       let trashedCount = 0;
       if (valid.length) setProgress({ phase: "trashing", done: 0, total: valid.length });
       for (const batch of chunks(valid.map(({ entry }) => entry.id), 128)) {
@@ -78,11 +121,32 @@ export function useDuplicateCleanup(port: DuplicatesPort, sessionId: string, onF
         trashedCount += batch.length;
         setProgress({ phase: "trashing", done: trashedCount, total: valid.length });
       }
-      const previousSucceeded = notice?.succeeded ?? [];
-      setNotice({ succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, retryIds: [...new Set(retryIds)] });
+      setNotice({ succeeded: [...new Set([...previousSucceeded, ...succeeded])], failed, unknown, skipped, retryIds: [...new Set(retryIds)] });
       if (succeeded.length) onFinished();
     } catch {
-      setNotice({ succeeded: notice?.succeeded ?? [], failed: markedIds.length, unknown: 0, retryIds: [...markedIds] });
+      const succeededSet = new Set(succeeded);
+      const pairByEntry = new Map(pairs.map((pair) => [pair.entry.id, pair]));
+      const previousSkipped = new Map(skipped.map((file) => [file.id, file]));
+      const remainingIds = [...new Set([...markedLookup.keys(), ...retryIds])].filter((id) => !succeededSet.has(id));
+      const skippedOnFailure: DuplicateSkippedFile[] = remainingIds.map((id) => {
+        const existing = previousSkipped.get(id);
+        if (existing) return existing;
+        const pair = pairByEntry.get(id);
+        return {
+          key: pair ? pairKey(pair.group, pair.keep, pair.entry) : id,
+          id,
+          name: pair?.entry.name ?? markedLookup.get(id)?.name ?? id,
+          unverified: true,
+        };
+      });
+      setNotice({
+        succeeded: [...new Set([...previousSucceeded, ...succeeded])],
+        failed: skippedOnFailure.length,
+        unknown,
+        skipped: skippedOnFailure,
+        retryIds: skippedOnFailure.map((file) => file.id),
+      });
+      onFinished();
     } finally {
       setProgress(null);
       setPending(false);

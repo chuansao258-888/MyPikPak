@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { DriveMenu } from "../../../components/DriveMenu";
-import { Input, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
+import { Button, Input, SelectionSummary, SortMenu, useCompactViewport } from "../../../components";
 import type { LibraryEntity, LibraryEntitySort } from "../../../domain/library";
 import { selectInList, type ListSelection } from "../../../components/selection/listSelection";
 import { zhCN } from "../../../locales/zh-CN";
@@ -92,8 +92,8 @@ export function EntitySegment(props: Props) {
       <Input className="mp-library-entity-search" value={props.query} aria-label={search} placeholder={search} onChange={(event) => props.onQuery(event.target.value)} />
       <span className="mp-library-entity-total">{zhCN.library.entities.resultTotal(props.total)}</span>
       {selectedCount > 0 && <SelectionSummary count={selectedCount} text={`已选 ${selectedCount} 项`} clearLabel={zhCN.bubble.clearSelection} onClear={clear} />}
-      {selectedCount === 1 && <button type="button" className="mp-lib-entity-selection-action" onClick={openSelected}>打开</button>}
-      {selectedCount > 0 && <button type="button" className="mp-lib-entity-selection-action" onClick={() => copyNames(selection.selectedIds)}>复制名称</button>}
+      {selectedCount === 1 && <Button variant="ghost" size="sm" className="mp-lib-entity-selection-action" onClick={openSelected}>打开</Button>}
+      {selectedCount > 0 && <Button variant="ghost" size="sm" className="mp-lib-entity-selection-action" onClick={() => copyNames(selection.selectedIds)}>复制名称</Button>}
       <SortMenu label={zhCN.library.entities.sort} value={props.sort} options={SORTS} compact={compact} onChange={props.onSort} />
     </div>
     {props.error && <p className="mp-library-error" role="alert">{props.error}</p>}

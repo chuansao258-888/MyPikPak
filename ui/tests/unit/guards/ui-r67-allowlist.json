@@ -1268,13 +1268,6 @@
   },
   {
     "file": "components/styles/features/history.css",
-    "pattern": "rgb(15 23 42 / 8%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "components/styles/features/history.css",
     "pattern": "rgb(250 250 250 / 96%)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
@@ -1432,7 +1425,7 @@
     "pattern": "rgba(0, 122, 255, 0.08)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
-    "count": 3
+    "count": 1
   },
   {
     "file": "components/styles/features/transfers.css",
@@ -1446,7 +1439,7 @@
     "pattern": "rgba(204, 51, 48, 0.08)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
-    "count": 3
+    "count": 1
   },
   {
     "file": "components/styles/features/transfers.css",
@@ -1486,13 +1479,6 @@
   {
     "file": "components/styles/features/viewer-filmstrip.css",
     "pattern": "rgba(255, 255, 255, 0.12)",
-    "reason": "image viewer always-dark surface (MU-24)",
-    "ruling": "UI-R67a exception",
-    "count": 1
-  },
-  {
-    "file": "components/styles/features/viewer-filmstrip.css",
-    "pattern": "rgba(255, 255, 255, 0.14)",
     "reason": "image viewer always-dark surface (MU-24)",
     "ruling": "UI-R67a exception",
     "count": 1
@@ -1586,7 +1572,7 @@
     "pattern": "rgba(255, 255, 255, 0.14)",
     "reason": "image viewer always-dark surface (MU-24)",
     "ruling": "UI-R67a exception",
-    "count": 3
+    "count": 1
   },
   {
     "file": "components/styles/features/viewer.css",
@@ -1667,24 +1653,10 @@
   },
   {
     "file": "features/collections/collections.css",
-    "pattern": "rgba(15, 23, 42, 0.05)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections.css",
     "pattern": "rgba(15, 23, 42, 0.055)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
     "count": 2
-  },
-  {
-    "file": "features/collections/collections.css",
-    "pattern": "rgba(15, 23, 42, 0.08)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
   },
   {
     "file": "features/login/LoginPage.css",
@@ -1731,20 +1703,6 @@
   {
     "file": "features/search/search.css",
     "pattern": "rgb(244 246 248 / 90%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgb(89 89 89 / 35%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgb(89 89 89 / 50%)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
     "count": 1

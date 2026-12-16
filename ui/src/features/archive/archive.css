@@ -223,27 +223,9 @@
   color: var(--color-ink-secondary);
 }
 
-.mp-archive-open {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-ink-secondary);
-  cursor: pointer;
-}
-
-.mp-archive-open:hover {
-  background: var(--color-accent-tint);
-  color: var(--color-accent-link);
-}
-
 .mp-archive-open-spacer {
   display: block;
-  width: 26px;
+  width: 28px;
 }
 
 .mp-archive-load-more {

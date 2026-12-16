@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, FolderPickerDialog, Icon, InlineNotice } from "../../../components";
+import { Button, Dialog, FolderPickerDialog, Icon, IconButton, InlineNotice } from "../../../components";
 import { useAutoGrowTextarea } from "../../../components/useAutoGrowTextarea";
 import type { PickerFolder } from "../../../components";
 import { newRequestId } from "../../../domain/id";
@@ -401,10 +401,10 @@ export function CloudCreateDialog({
                   <small>{[labels.status[row.status], row.hint].filter(Boolean).join(" · ")}</small>
                 </span>
                 {row.onRemove ? (
-                  <button type="button" className="mp-batch-item-remove mp-press"
-                    aria-label={labels.removeRow(row.title)} onClick={row.onRemove}>
+                  <IconButton size="sm" tone="danger" className="mp-press"
+                    label={labels.removeRow(row.title)} onClick={row.onRemove}>
                     <Icon name="x" size={16} />
-                  </button>
+                  </IconButton>
                 ) : null}
               </li>
             ))}

@@ -56,7 +56,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
               <small>{[item.relativeDir, item.kind === "directory" ? labels.fileCount(item.fileCount) : null,
                 formatBytes(item.totalBytes)].filter(Boolean).join(" · ")}</small>
             </span>
-            <IconButton size="sm" className="mp-batch-item-remove mp-press" disabled={busy}
+            <IconButton size="sm" tone="danger" className="mp-press" disabled={busy}
               label={labels.removeItem(item.displayName)} onClick={() => onRemove(item.sourceGrantId)}>
               <Icon name="x" size={16} />
             </IconButton>

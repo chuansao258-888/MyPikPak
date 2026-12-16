@@ -157,13 +157,15 @@ test("Wide sorting and detail overlays and trimmed actions follow the adopted bo
   // R59-D adds the 文件夹置顶 toggle row to the sort menu: 266 -> 304 px; the menu now
   // carries multiple toggles, so the size contract is checked on the first one.
   // DSP-B05 removes the 应用到所有文件夹 row (moved to 设置): 304 -> 266 px.
-  await expect(sortMenu).toHaveCSS("height", "266px");
+  // LUR2-13 gives the sort heading its approved padding: 266 -> 276 px.
+  await expect(sortMenu).toHaveCSS("height", "276px");
   await expect(sortMenu.locator(".mp-toggle").first()).toHaveCSS("width", "40px");
   await expect(sortMenu.locator(".mp-toggle").first()).toHaveCSS("height", "24px");
   // U5: menus are local surfaces and must not dim or blur the workspace.
   await expect(page.locator(".mp-backdrop-cutout")).toHaveCount(0);
   // UXC-B: without the root location row the filter chips and grid start 20 px higher.
-  await box(page.locator(".mp-filter-chip").first(), [278, 133, 52, 30]);
+  // CONS-R16 (2026-12-15): content-width chip, 12 px inline padding.
+  await box(page.locator(".mp-filter-chip").first(), [278, 133, 50, 30]);
   await box(page.getByRole("option").first(), [278, 175, 264, 192]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "排序", exact: true })).toBeFocused();
@@ -223,10 +225,11 @@ test("Compact exposes sort on the title row and uses the shared detail and selec
   // UXC-A: sort is one click away on the title row, immediately before the view toggle.
   const sort = page.getByRole("button", { name: "排序", exact: true });
   await sort.click();
-  // R59-D folders-first toggle row: 266 -> 304 px (DSP-B05: 304 -> 266 px).
+  // R59-D folders-first toggle row: 266 -> 304 px (DSP-B05: 304 -> 266 px); LUR2-13 heading padding: 266 -> 276 px.
   // SEL-R2 (2026-12-13): the 56 px 全选 button + 12 px gap moved the sort trigger, and its popover, 68 px left.
-  await box(page.locator(".mp-sort-popover"), [520, 125, 248, 266]);
-  await box(page.locator(".mp-filter-chip").first(), [76, 140, 52, 30]);
+  await box(page.locator(".mp-sort-popover"), [520, 125, 248, 276]);
+  // CONS-R16 (2026-12-15): content-width chip, 12 px inline padding.
+  await box(page.locator(".mp-filter-chip").first(), [76, 140, 50, 30]);
   await page.keyboard.press("Escape");
   await expect(sort).toBeFocused();
   const file = page.getByRole("option").first();

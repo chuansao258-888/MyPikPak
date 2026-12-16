@@ -1579,6 +1579,7 @@ export type DuplicateVerificationDto_Deserialize = {
 	entryId: string,
 	exists: boolean,
 	trashed: boolean,
+	unverified: boolean,
 	contentHash?: string | null,
 	sizeBytes?: number | null,
 };
@@ -1587,6 +1588,7 @@ export type DuplicateVerificationDto_Serialize = {
 	entryId: string,
 	exists: boolean,
 	trashed: boolean,
+	unverified: boolean,
 	contentHash: string | null,
 	sizeBytes: number | null,
 };

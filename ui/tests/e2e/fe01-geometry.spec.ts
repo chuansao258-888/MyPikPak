@@ -94,9 +94,11 @@ async function shellBoxes(page: Page, compact: boolean, subdir = false) {
   const chipY = (compact ? 160 : 153) - rootOffset;
   const chips = page.locator(".mp-filter-chip");
   boxes.push(
-    measure(chips.nth(0), "全部芯片", [chipX, chipY, 52, 30]),
-    measure(chips.nth(1), "文件夹芯片", [chipX + 60, chipY, 65, 30]),
-    measure(chips.nth(2), "视频或文件芯片", [chipX + 133, chipY, 52, 30]),
+    // CONS-R16 (2026-12-15): chips size to their content (12 px inline padding), so
+    // 全部 = 50, 文件夹 = 63 and the next chip starts after each one + 8 px gap.
+    measure(chips.nth(0), "全部芯片", [chipX, chipY, 50, 30]),
+    measure(chips.nth(1), "文件夹芯片", [chipX + 58, chipY, 63, 30]),
+    measure(chips.nth(2), "视频或文件芯片", [chipX + 129, chipY, 50, 30]),
   );
   return Promise.all(boxes);
 }

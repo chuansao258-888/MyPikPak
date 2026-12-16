@@ -54,19 +54,12 @@
   display: inline-grid;
   place-items: center;
   width: 46px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
-.mp-viewer-window-btn:hover,
-.mp-viewer-window-btn:focus-visible { background: rgba(255, 255, 255, 0.14); }
 .mp-viewer-window-btn--close:hover,
-.mp-viewer-window-btn--close:focus-visible { background: var(--color-danger); color: var(--color-primary-fg); }
+.mp-viewer-window-btn--close:focus-visible { color: var(--color-primary-fg); }
 
 .mp-viewer-top-reveal {
   position: fixed;
@@ -121,17 +114,9 @@
   align-items: center;
   justify-content: center;
   width: 42px;
-  height: 42px;
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
   color: inherit;
   cursor: pointer;
 }
-
-.mp-viewer-icon-btn:hover,
-.mp-viewer-icon-btn:focus-visible { background: rgba(255, 255, 255, 0.14); }
 
 .mp-viewer-stage {
   position: relative;
@@ -352,7 +337,6 @@
 .mp-viewer-bottom-band .mp-viewer-icon-btn,
 .mp-viewer-bottom-band .mp-viewer-rotate-btn {
   width: 36px;
-  height: 36px;
 }
 
 .mp-viewer-bottom-band .mp-viewer-zoom-label,
@@ -462,18 +446,11 @@
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
   color: inherit;
   cursor: pointer;
 }
 
-.mp-viewer-zoom-label:hover:not(:disabled),
-.mp-viewer-rotate-btn:hover:not(:disabled),
-.mp-viewer-fit-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
+.mp-viewer-zoom-label:hover:not(:disabled), .mp-viewer-fit-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
 
 .mp-viewer-zoom-label:disabled,
 .mp-viewer-rotate-btn:disabled,

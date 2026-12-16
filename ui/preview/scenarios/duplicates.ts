@@ -25,7 +25,7 @@ export function createSyntheticDuplicatesPort(records: readonly Record[]): Dupli
     async verify(input) { return input.entryIds.map((entryId) => {
       const record = byId.get(entryId);
       const entry = record?.entry as Record["entry"] & { contentHash?: string } | undefined;
-      return { entryId, exists: Boolean(entry && !trashed.has(entryId)), trashed: trashed.has(entryId), contentHash: entry?.contentHash ?? null, sizeBytes: entry?.sizeBytes ?? null };
+      return { entryId, exists: Boolean(entry && !trashed.has(entryId)), trashed: trashed.has(entryId), unverified: false, contentHash: entry?.contentHash ?? null, sizeBytes: entry?.sizeBytes ?? null };
     }); },
     async entryMemberships(input) { return input.entryIds.map((entryId) => ({ entryId, collectionIds: memberships.get(entryId) ?? [] })); },
     async listCollectionIds() { return ["preview-collection"]; },

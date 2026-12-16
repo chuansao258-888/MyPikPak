@@ -156,10 +156,8 @@
 
 .mp-login-provider {
   width: 100%;
-  min-height: 44px;
   justify-content: center;
   gap: 8px;
-  font-weight: 500;
 }
 
 .mp-login-divider {
@@ -192,8 +190,6 @@
   flex-direction: column;
   gap: 6px;
   width: 84px;
-  min-height: 62px;
-  font-size: 12px;
   line-height: 16px;
 }
 
@@ -207,10 +203,6 @@
 
 .mp-login-subhead .mp-login-title {
   width: auto;
-}
-
-.mp-login-back {
-  padding: 4px 6px;
 }
 
 .mp-login-tabs {
@@ -272,9 +264,6 @@
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
-  padding: 0;
   color: var(--color-ink-secondary);
 }
 

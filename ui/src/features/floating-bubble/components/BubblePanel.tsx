@@ -1,5 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
-import { Button, Icon, IconButton, ProgressBar, type IconName } from "../../../components";
+import { Button, Icon, IconButton, ProgressBar, SegmentedControl, type IconName } from "../../../components";
 import { formatByteSize } from "../../../domain/format";
 import type { QueueKind, QueueSectionSummary, QueueSummaryItem } from "../../../domain/queues";
 import { zhCN } from "../../../locales/zh-CN";
@@ -167,29 +167,33 @@ export function BubblePanel({
           <Button variant="ghost" size="sm" onClick={onClose}>{labels.collapse}</Button>
         </div>
       </header>
-      <div className="mp-bubble-tabs mp-segmented" role="tablist" aria-label={labels.tabsAria}
-        onKeyDown={onTabKeyDown}>
-        {TAB_ORDER.map((item, index) => (
-          <button
-            key={item}
-            ref={(element) => { tabRefs.current[index] = element; }}
-            type="button"
-            role="tab"
-            id={`mp-bubble-tab-${item}`}
-            aria-selected={tab === item}
-            aria-controls={`mp-bubble-panel-${item}`}
-            tabIndex={tab === item ? 0 : -1}
-            className="mp-bubble-tab mp-segmented-item mp-lit mp-press"
-            onClick={() => onTabChange(item)}>
-            <span>{labels.tabs[item]}</span>
-            {activeCounts[item] > 0 ? (
-              <span className="mp-bubble-tab-badge" aria-hidden="true">
-                {activeCounts[item] > 99 ? "99+" : activeCounts[item]}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        className="mp-bubble-tabs"
+        ariaLabel={labels.tabsAria}
+        size="sm"
+        value={tab}
+        onChange={onTabChange}
+        tabs={{
+          tabId: (item) => `mp-bubble-tab-${item}`,
+          panelId: (item) => `mp-bubble-panel-${item}`,
+          onKeyDown: onTabKeyDown,
+          itemRef: (_item, index) => (element) => { tabRefs.current[index] = element; },
+        }}
+        options={TAB_ORDER.map((item) => ({
+          value: item,
+          className: "mp-bubble-tab mp-lit mp-press",
+          label: (
+            <>
+              <span>{labels.tabs[item]}</span>
+              {activeCounts[item] > 0 ? (
+                <span className="mp-bubble-tab-badge" aria-hidden="true">
+                  {activeCounts[item] > 99 ? "99+" : activeCounts[item]}
+                </span>
+              ) : null}
+            </>
+          ),
+        }))}
+      />
       <div className="mp-bubble-body" role="tabpanel" id={`mp-bubble-panel-${tab}`}
         aria-labelledby={`mp-bubble-tab-${tab}`}>
         {tab === "cloud" ? (

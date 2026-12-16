@@ -31,6 +31,8 @@ export interface DuplicateVerification {
   entryId: string;
   exists: boolean;
   trashed: boolean;
+  /** CTL-7: the provider could not confirm this entry; cleanup must skip it. */
+  unverified: boolean;
   contentHash: string | null;
   sizeBytes: number | null;
 }

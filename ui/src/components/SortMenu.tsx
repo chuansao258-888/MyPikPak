@@ -2,6 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { DriveMenu } from "./DriveMenu";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import { MenuTrigger } from "./MenuTrigger";
 
 export interface SortMenuOption<T extends string = string> {
   value: T;
@@ -38,10 +39,9 @@ export function SortMenu<T extends string = string>({ label, value, options, com
     {compact
       ? <IconButton size="md" label={label} className="mp-sort-icon mp-press"
         aria-haspopup="menu" aria-expanded={Boolean(anchor)} onClick={toggle}><Icon name="sort" size={18} /></IconButton>
-      : <button type="button" className="mp-sort-trigger mp-press"
-        aria-label={label} aria-haspopup="menu" aria-expanded={Boolean(anchor)} onClick={toggle}>
-        <span>{title}</span><Icon name="chevron-right" size={14} />
-      </button>}
+      : <MenuTrigger label={label} expanded={Boolean(anchor)} className="mp-sort-trigger mp-press" onClick={toggle}>
+        {title}
+      </MenuTrigger>}
     {anchor && anchorBox ? (
       <DriveMenu className="mp-sort-popover"
         anchor={anchor}

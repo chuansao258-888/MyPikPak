@@ -6,7 +6,8 @@ const source = (path: string) => readFileSync(resolve(process.cwd(), path), "utf
 
 it("ru_06_search_overlay_uses_filter_chips", () => {
   const overlay = source("src/features/search/components/SearchOverlay.tsx");
-  expect(overlay).toMatch(/<FilterChips\s+size="sm"\s+ariaLabel=/);
+  // CONS-R16: chips have one component-defined size, so the overlay no longer passes size="sm".
+  expect(overlay).toMatch(/<FilterChips\s+ariaLabel=/);
   expect(overlay).not.toMatch(/className="mp-search-chips"\s+role="group"/);
 });
 

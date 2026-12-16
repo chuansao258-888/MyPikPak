@@ -23,21 +23,15 @@
 .mp-library-shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); column-gap: 22px; overflow: hidden; }
 .mp-library-facets { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 6px 0 10px; }
 .mp-library-entity-pickers, .mp-library-state-chips { display: flex; flex: none; align-items: center; gap: 8px; white-space: nowrap; }
-.mp-library-entity-pickers button:disabled { opacity: .7; }
 .mp-library-state-chips { overflow-x: auto; scrollbar-width: none; }
 .mp-library-state-chips.mp-filter-chips { margin: 0; }
 .mp-library-facet-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
-/* LUR2-15: the status chips use the same 30 px / 13 px scale as the other
-   pages and size to their content. */
-.mp-library-state-chips .mp-filter-chip.mp-filter-chip { height: 30px; min-height: 30px; width: auto; min-width: 52px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 .mp-library-root-menu { min-width: 220px; padding: 6px; }
 .mp-library-root-menu button { width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-control); color: var(--color-ink-primary); background: transparent; text-align: start; cursor: pointer; }
 .mp-library-root-menu button:hover { background: var(--surface-secondary-btn-bg); }
 .mp-library-root-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 12px 18px; border-top: 1px solid var(--surface-border-color); }
 .mp-library-root-row span { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--color-ink-primary); }
 .mp-library-root-row small { color: var(--color-ink-secondary); }
-.mp-library-root-row .mp-btn.mp-btn--danger-tint { color: var(--color-danger-text); background: var(--color-danger-tint); border-color: var(--color-danger-border); }
-.mp-library-root-row .mp-btn.mp-btn--danger-tint:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 16%, var(--surface-secondary-btn-bg)); }
 .mp-library-roots-empty { display: grid; justify-items: center; gap: 12px; padding: 28px; color: var(--color-ink-secondary); }
 .mp-library-error { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-control); color: var(--color-danger-text); background: var(--color-danger-tint); }
 .mp-library-loading { align-self: center; padding: 8px; color: var(--color-ink-secondary); }

@@ -1,5 +1,4 @@
 /* LIB-1c entity segments, entity page, metadata and tag editing */
-.mp-library-entity-pickers button.is-on { color: var(--color-accent-text); background: var(--color-accent-tint); border-color: var(--surface-border-color); }
 .mp-library-facet-caret, .mp-library-facet-x { margin-left: 6px; color: var(--color-ink-muted); font-size: 11px; }
 .mp-library-facet-x { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
 .mp-library-facet-x:hover { background: var(--surface-card-hover-bg); color: var(--color-ink-primary); }
@@ -117,11 +116,6 @@
 .mp-lib-subtitle-files { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .mp-lib-subtitle-files > span { overflow: hidden; max-width: 22ch; text-overflow: ellipsis; white-space: nowrap; }
 
-/* LUR2-14: the 演员/系列/厂商/标签 pickers wear the site toolbar-button look
-   (30 px pill, toolbar tint, hairline ring) instead of the old outlined square. */
-.mp-library-entity-pickers button { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: var(--color-ink-primary); background: var(--surface-toolbar-bg); box-shadow: 0 0 0 1px var(--surface-toolbar-action-border); font-size: 13px; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard), color var(--motion-duration-fast) var(--motion-ease-standard); }
-.mp-library-entity-pickers button:hover { background: var(--surface-card-hover-bg); }
-.mp-library-entity-pickers button.is-on { color: var(--color-accent-text); background: var(--color-accent-tint); box-shadow: none; }
 
 /* LUR2-2/R9: the work page's right column is compact at ≥ 761 px — smaller
    facts and a 12.5 px / 21 px meta block with 52 px labels (片单 work pages
@@ -137,5 +131,3 @@
 .mp-lib-actor[aria-selected="true"] { background: var(--color-accent-tint); }
 .mp-lib-entity-card[aria-selected="true"] .mp-lib-fan { box-shadow: 0 0 0 2px var(--color-accent), var(--surface-panel-shadow); }
 .mp-lib-tag-row[aria-selected="true"] { background: var(--color-accent-tint); }
-.mp-lib-entity-selection-action { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: var(--color-accent-text); background: var(--color-accent-tint); font-size: 13px; cursor: pointer; }
-.mp-lib-entity-selection-action:hover { background: var(--surface-card-hover-bg); }
