@@ -350,6 +350,7 @@ async fn upload_one_part(
     }
 
     impl crate::shared::retry::Sleeper for ReleasingSleeper {
+        // reuse-ignore: Sleeper::sleep trait impl for ReleasingSleeper (trait method names necessarily collide)
         fn sleep<'a>(&'a self, backoff_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
             Box::pin(async move {
                 // TRF-U05 (b): release the connection and byte permits for the

@@ -437,6 +437,7 @@ struct StopSleeper {
 }
 
 impl crate::shared::retry::Sleeper for StopSleeper {
+    // reuse-ignore: Sleeper::sleep trait impl for StopSleeper (fence + stop check before backoff, R5 F5)
     fn sleep<'a>(&'a self, wait: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
             // Legacy arm ordering: fence and stop are checked before the

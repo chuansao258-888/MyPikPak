@@ -229,6 +229,7 @@ pub(super) fn settle_batch(
 
 pub(super) type BatchReplay = (u64, AccountScope, Option<(Vec<BatchItemResult>, bool)>);
 
+// reuse-ignore: drive-side adapter over shared::write_ledger::replay (binds DriveService ledger + batch receipt type)
 pub(super) fn replay_entry(
     service: &DriveService,
     expected_session_id: &str,

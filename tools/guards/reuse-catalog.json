@@ -2596,7 +2596,7 @@
       "kind": "rust-fn",
       "name": "replay_entry",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 232,
+      "line": 233,
       "signature": "pub(super) fn replay_entry( service: &DriveService, expected_session_id: &str, request_id: &str, digest: &str, ) -> Result<(u64, AccountScope, Option<LedgerOutcome>), DomainError>",
       "doc": ""
     },
@@ -2604,7 +2604,7 @@
       "kind": "rust-fn",
       "name": "batch_replay",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 247,
+      "line": 248,
       "signature": "pub(super) fn batch_replay( service: &DriveService, expected_session_id: &str, request_id: &str, digest: &str, ) -> Result<BatchReplay, DomainError>",
       "doc": ""
     },
@@ -2612,7 +2612,7 @@
       "kind": "rust-fn",
       "name": "begin_batch",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 264,
+      "line": 265,
       "signature": "pub(super) fn begin_batch( service: &DriveService, expected_session_id: &str, request_id: &str, digest: &str, ) -> Result<(u64, AccountScope, Option<Vec<BatchItemResult>>), DomainError>",
       "doc": ""
     },
@@ -2620,7 +2620,7 @@
       "kind": "rust-fn",
       "name": "fence_epoch",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 279,
+      "line": 280,
       "signature": "pub(super) fn fence_epoch( service: &DriveService, expected_session_id: &str, epoch: u64, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -2628,7 +2628,7 @@
       "kind": "rust-fn",
       "name": "fenced_response",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 289,
+      "line": 290,
       "signature": "pub(super) fn fenced_response<T>( service: &DriveService, expected_session_id: &str, epoch: u64, result: Result<T, DomainError>, ) -> Result<Option<T>, DomainError>",
       "doc": ""
     },
@@ -2636,7 +2636,7 @@
       "kind": "rust-fn",
       "name": "settle_entry",
       "path": "crates/core/src/drive/write/common.rs",
-      "line": 307,
+      "line": 308,
       "signature": "pub(super) fn settle_entry<T>( service: &DriveService, expected_session_id: &str, epoch: u64, request_id: &str, digest: String, outcome: LedgerOutcome, response: Option<T>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -13612,7 +13612,7 @@
       "kind": "rust-fn",
       "name": "sleep",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 440,
+      "line": 441,
       "signature": "fn sleep<'a>(&'a self, wait: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>",
       "doc": ""
     },
@@ -13620,7 +13620,7 @@
       "kind": "rust-fn",
       "name": "validate_receipt",
       "path": "crates/core/src/transfers/upload/runner.rs",
-      "line": 463,
+      "line": 464,
       "signature": "pub(super) fn validate_receipt(receipt: UploadReceipt) -> Result<UploadReceipt, DomainError>",
       "doc": ""
     },
