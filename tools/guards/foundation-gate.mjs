@@ -7,6 +7,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const BACKEND_BASELINE_REL = 'tools/guards/backend-baseline.json';
 const UI_BASELINE_REL = 'tools/guards/ui-baseline.json';
 
+// Plan-named entry points (docs/plans/backend-foundation.md section R; same
+// table as ENTRY_PATHS in crates/desktop/tests/backend_foundation.rs, kept in
+// sync by a test). Only these exact files may hold their rule's pattern.
+export const BACKEND_ENTRY_PATHS = {
+  'BE-R1': ['crates/domain/src/http.rs', 'crates/provider-pikpak/src/transport/classify.rs', 'crates/scrape/src/http.rs'],
+  'BE-R2': ['crates/domain/src/retry.rs', 'crates/core/src/shared/retry.rs'],
+  'BE-R4': ['crates/core/src/shared/tasks.rs'],
+  'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs'],
+  'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
+  'BE-R10': ['crates/domain/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
+};
+
+function isBackendEntryPath(ruleId, rel) {
+  return (BACKEND_ENTRY_PATHS[ruleId] ?? []).includes(rel);
+}
+
 const BACKEND_RULES = [
   {
     id: 'BE-R1',
@@ -96,7 +112,7 @@ const BACKEND_RULES = [
       String.raw`Duration::from_[A-Za-z0-9_]+\(\s*\d`,
       String.raw`\b(?:timeout|sleep)\(\s*\d`,
     ],
-    scope: (rel) => !isLimitsModulePath(rel),
+    // R10 exemption = exact BACKEND_ENTRY_PATHS files only (N03).
     fix: 'entry point: one limits module per crate (crates/<crate>/src/limits.rs): define the named limit/timeout constant there and import it; do not write literal duration/timeout numbers outside limits modules (BE-R10)',
   },
   {
@@ -247,12 +263,6 @@ function findRepoRoot(startDir) {
     return res.stdout.trim();
   }
   return startDir;
-}
-
-function isLimitsModulePath(rel) {
-  const base = rel.slice(rel.lastIndexOf('/') + 1).replace(/\.rs$/, '');
-  if (base === 'limits' || base.startsWith('limits_') || base.endsWith('_limits')) return true;
-  return rel.split('/').includes('limits');
 }
 
 function isTestOnlyRustBasename(rel) {
@@ -619,6 +629,7 @@ function scanBackendContent(rel, content, acc) {
   const production = stripCfgTestSpans(content);
   for (const rule of BACKEND_COMPILED) {
     if (rule.scope && !rule.scope(rel)) continue;
+    if (isBackendEntryPath(rule.id, rel)) continue;
     let result;
     if (rule.id === 'BE-R5') {
       result = scanSql(production);
