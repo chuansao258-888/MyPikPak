@@ -7,9 +7,10 @@ use std::{
 };
 use syn::visit::Visit;
 
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+#[path = "support/mod.rs"]
+mod support;
+
+use support::{root, rust_files};
 
 fn binding() -> PathBuf {
     root().join("ui/src/ipc/generated/bindings.ts")
@@ -329,20 +330,6 @@ fn violations(
         })
         .map(|path| path.join("::"))
         .collect()
-}
-
-fn rust_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    for entry in fs::read_dir(dir).unwrap() {
-        let entry = entry.unwrap();
-        let path = entry.path();
-        if entry.file_type().unwrap().is_dir() {
-            files.extend(rust_files(&path));
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            files.push(path);
-        }
-    }
-    files
 }
 
 #[test]
