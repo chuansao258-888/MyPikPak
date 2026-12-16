@@ -3,6 +3,7 @@ export { useSettings, type KeyFeedback, type LiveAppearance } from "./hooks/useS
 export { transparencyToGlassAlphaScale } from "./state/helpers";
 export type {
   ClearCacheResult,
+  DiagnosticsExportResult,
   DirectoryPreference,
   PickDirectoryResult,
   PickWallpaperResult,

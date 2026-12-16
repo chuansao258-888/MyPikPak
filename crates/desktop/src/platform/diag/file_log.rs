@@ -13,6 +13,7 @@ use mypikpak_domain::error::DomainError;
 
 const LOG_FILE_NAME: &str = "mypikpak.log";
 const DEBUG_MARKER_FILE: &str = ".debug_enabled";
+const DEBUG_CHOICE_MARKER_FILE: &str = ".debug_choice";
 const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 const MAX_BACKUP_FILES: usize = 4;
 const MAX_MESSAGE_BYTES: usize = 512;
@@ -125,7 +126,7 @@ static PANIC_HOOK_ONCE: Once = Once::new();
 pub fn init_file_logger(data_dir: &Path) {
     let dir = data_dir.join("logs");
     let _ = fs::create_dir_all(&dir);
-    let debug_on = dir.join(DEBUG_MARKER_FILE).exists();
+    let debug_on = resolve_debug_enabled(&dir, env!("CARGO_PKG_VERSION"));
     DEBUG_ENABLED.store(debug_on, Ordering::Relaxed);
     let _ = LOGS_DIR.set(dir.clone());
     let _ = LOGGER.set(Mutex::new(RollingFile::open(
@@ -161,6 +162,31 @@ fn install_panic_hook() {
     });
 }
 
+/// DIAG-X3: a beta build defaults detailed debug logging on until the user
+/// makes an explicit choice (`.debug_choice`); the choice itself lives in
+/// `.debug_enabled`. Stable builds keep the off-by-default marker rule.
+pub fn resolve_debug_enabled(log_dir: &Path, version: &str) -> bool {
+    let marker_on = log_dir.join(DEBUG_MARKER_FILE).exists();
+    if log_dir.join(DEBUG_CHOICE_MARKER_FILE).exists() {
+        marker_on
+    } else if is_beta_prerelease(version) {
+        true
+    } else {
+        marker_on
+    }
+}
+
+fn is_beta_prerelease(version: &str) -> bool {
+    let Some((_, prerelease)) = version.split_once('-') else {
+        return false;
+    };
+    let mut parts = prerelease.split('.');
+    parts.next() == Some("beta")
+        && parts
+            .next()
+            .is_some_and(|number| !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit()))
+}
+
 pub fn is_debug_enabled() -> bool {
     DEBUG_ENABLED.load(Ordering::Relaxed)
 }
@@ -169,8 +195,9 @@ pub fn set_debug_enabled(enabled: bool) -> bool {
     DEBUG_ENABLED.store(enabled, Ordering::Relaxed);
     if let Some(dir) = LOGS_DIR.get() {
         let marker = dir.join(DEBUG_MARKER_FILE);
+        let _ = fs::create_dir_all(dir);
+        let _ = fs::write(dir.join(DEBUG_CHOICE_MARKER_FILE), b"1\n");
         if enabled {
-            let _ = fs::create_dir_all(dir);
             let _ = fs::write(&marker, b"1\n");
         } else {
             let _ = fs::remove_file(&marker);
@@ -214,7 +241,7 @@ pub fn open_logs_dir() -> Result<(), DomainError> {
 }
 
 #[cfg(windows)]
-fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
+pub(super) fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::{
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
@@ -249,7 +276,7 @@ fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
 }
 
 #[cfg(not(windows))]
-fn open_folder_in_os(_dir: &Path) -> Result<(), DomainError> {
+pub(super) fn open_folder_in_os(_dir: &Path) -> Result<(), DomainError> {
     Err(DomainError::UnsupportedCapability)
 }
 
@@ -272,16 +299,123 @@ fn sanitize_target(target: &str) -> String {
     }
 }
 
-/// Redacts query strings, bearer tokens, and common secret key/value pairs,
-/// collapses control characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
+/// Redacts user-profile paths, query strings, emails, bearer tokens, colon
+/// secret headers, and common secret key/value pairs, collapses control
+/// characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
 pub fn sanitize_log_text(raw: &str) -> String {
     let collapsed: String = raw
         .chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
-    let mut redacted = redact_query_strings(&collapsed);
+    let mut redacted = redact_user_profile_paths(&collapsed);
+    redacted = redact_query_strings(&redacted);
+    redacted = redact_emails(&redacted);
     redacted = redact_sensitive_tokens(&redacted);
     truncate_utf8(&redacted, MAX_MESSAGE_BYTES)
+}
+
+fn redact_user_profile_paths(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let lower = input.to_ascii_lowercase().into_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some((end, had_separator)) = match_user_profile_path(&lower, i) {
+            out.push_str("%USERPROFILE%");
+            if had_separator {
+                out.push('\\');
+            }
+            i = end;
+        } else {
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// Matches `X:\Users\<name>` (either separator, case-insensitive) and returns
+/// the index after the span plus whether a trailing separator was consumed.
+fn match_user_profile_path(bytes: &[u8], start: usize) -> Option<(usize, bool)> {
+    if start + 9 > bytes.len() {
+        return None;
+    }
+    if !bytes[start].is_ascii_alphabetic()
+        || bytes[start + 1] != b':'
+        || !matches!(bytes[start + 2], b'\\' | b'/')
+        || &bytes[start + 3..start + 8] != b"users"
+        || !matches!(bytes[start + 8], b'\\' | b'/')
+    {
+        return None;
+    }
+    let mut end = start + 9;
+    while end < bytes.len()
+        && !matches!(
+            bytes[end],
+            b'\\' | b'/'
+                | b' '
+                | b'\t'
+                | b'"'
+                | b'\''
+                | b')'
+                | b']'
+                | b'<'
+                | b'>'
+                | b','
+                | b';'
+        )
+    {
+        end += 1;
+    }
+    if end == start + 9 {
+        return None;
+    }
+    let had_separator = end < bytes.len() && matches!(bytes[end], b'\\' | b'/');
+    Some((if had_separator { end + 1 } else { end }, had_separator))
+}
+
+fn redact_emails(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'@' {
+            let mut start = i;
+            while start > 0 && is_email_local_byte(bytes[start - 1]) {
+                start -= 1;
+            }
+            let mut end = i + 1;
+            while end < bytes.len() && is_email_domain_byte(bytes[end]) {
+                end += 1;
+            }
+            if start < i && input[i + 1..end].contains('.') {
+                let local_len = i - start;
+                if out.len() >= local_len {
+                    out.truncate(out.len() - local_len);
+                }
+                out.push_str("[REDACTED]");
+                i = end;
+                continue;
+            }
+        }
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn is_email_local_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'%' | b'+' | b'-')
+}
+
+fn is_email_domain_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-')
 }
 
 fn redact_query_strings(input: &str) -> String {
@@ -321,7 +455,7 @@ fn redact_sensitive_tokens(input: &str) -> String {
     let bytes = input.as_bytes();
     let lower = input.to_ascii_lowercase();
     let mut i = 0;
-    const PREFIXES: [&str; 9] = [
+    const PREFIXES: [&str; 15] = [
         "bearer ",
         "access_token=",
         "refresh_token=",
@@ -331,8 +465,32 @@ fn redact_sensitive_tokens(input: &str) -> String {
         "passwd=",
         "cookie=",
         "authorization=",
+        "account=",
+        "account_id=",
+        "user_id=",
+        "email=",
+        "phone=",
+        "user=",
+    ];
+    const COLON_HEADERS: [&str; 4] = [
+        "set-cookie:",
+        "authorization:",
+        "cookie:",
+        "token:",
     ];
     while i < bytes.len() {
+        if let Some(matched) = COLON_HEADERS
+            .iter()
+            .find(|prefix| lower[i..].starts_with(*prefix))
+        {
+            out.push_str(&input[i..i + matched.len()]);
+            i += matched.len();
+            if i < bytes.len() && bytes[i] == b' ' {
+                out.push(' ');
+            }
+            out.push_str("[REDACTED]");
+            break;
+        }
         if let Some(matched) = PREFIXES
             .iter()
             .find(|prefix| lower[i..].starts_with(*prefix))
@@ -349,7 +507,9 @@ fn redact_sensitive_tokens(input: &str) -> String {
                 i += 1;
             }
         } else {
-            let ch = input[i..].chars().next().unwrap();
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
         }
@@ -373,6 +533,24 @@ fn utc_timestamp_now() -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     format_utc_millis(dur.as_secs(), dur.subsec_millis())
+}
+
+pub(super) fn utc_now_stamp_and_iso() -> (String, String) {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = dur.as_secs();
+    let millis = dur.subsec_millis();
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    let stamp = format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
+        rem / 3_600,
+        (rem % 3_600) / 60,
+        rem % 60
+    );
+    (stamp, format_utc_millis(secs, millis))
 }
 
 fn format_utc_millis(total_secs: u64, millis: u32) -> String {

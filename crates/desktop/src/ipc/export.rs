@@ -150,6 +150,7 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::diagnostics::diagnostics_get_status::<tauri::Wry>,
             crate::commands::diagnostics::diagnostics_set_debug_logging::<tauri::Wry>,
             crate::commands::diagnostics::diagnostics_open_logs_dir::<tauri::Wry>,
+            crate::commands::diagnostics::diagnostics_export_bundle::<tauri::Wry>,
             crate::commands::account::account_get_security_summary::<tauri::Wry>,
             crate::commands::window::window_main_ready::<tauri::Wry>,
             crate::commands::window::window_ack_close_request::<tauri::Wry>,

@@ -1,13 +1,17 @@
 //! Diagnostics: stable operation counters/reports, rolling file logs, plus
 //! the debug-only playback timelines (M8-R98 cold open, VWR-B13 switch).
 
+mod export;
 mod file_log;
 mod report;
 mod timeline;
 
+pub use export::{
+    ExportMeta, export_bundle, export_bundle_to, write_export_bundle, write_export_bundle_with,
+};
 pub use file_log::{
     LogLevel, init_file_logger, is_debug_enabled, log_line, logs_dir, open_logs_dir,
-    sanitize_log_text, set_debug_enabled,
+    resolve_debug_enabled, sanitize_log_text, set_debug_enabled,
 };
 pub use report::{count, record, record_detail, report};
 pub use timeline::{

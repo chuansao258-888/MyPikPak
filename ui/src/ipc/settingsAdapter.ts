@@ -372,6 +372,10 @@ export function createSettingsAdapter(
     async openLogsDir() {
       await callIpc(() => commands.diagnosticsOpenLogsDir());
     },
+
+    async exportDiagnosticsBundle() {
+      return callIpc(() => commands.diagnosticsExportBundle());
+    },
   };
 
   if (allowProxy) {

@@ -142,6 +142,7 @@
     "allow-diagnostics-get-status",
     "allow-diagnostics-set-debug-logging",
     "allow-diagnostics-open-logs-dir",
+    "allow-diagnostics-export-bundle",
     "allow-window-main-ready",
     "allow-window-ack-close-request",
     "allow-window-confirm-close",

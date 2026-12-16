@@ -30,3 +30,9 @@ pub struct DiagnosticsStatusDto {
     pub debug_enabled: bool,
     pub log_dir_label: String,
 }
+
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticsExportResultDto {
+    pub folder_label: String,
+}

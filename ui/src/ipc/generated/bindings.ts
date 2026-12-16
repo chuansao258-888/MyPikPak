@@ -196,6 +196,7 @@ export const commands = {
 	diagnosticsGetStatus: (options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsStatusDto>("diagnostics_get_status", undefined, options),
 	diagnosticsSetDebugLogging: (input: DiagnosticsSetDebugInputDto, options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsStatusDto>("diagnostics_set_debug_logging", { input }, options),
 	diagnosticsOpenLogsDir: (options?: InvokeOptions) => __TAURI_INVOKE<null>("diagnostics_open_logs_dir", undefined, options),
+	diagnosticsExportBundle: (options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsExportResultDto>("diagnostics_export_bundle", undefined, options),
 	accountGetSecuritySummary: (input: AccountSummaryInputDto, options?: InvokeOptions) => __TAURI_INVOKE<AccountSecuritySummaryDto_Serialize>("account_get_security_summary", { input }, options),
 	/**
 	 *  DSK-START-01 (PV2-P06): the login/workspace page reports its first paint.
@@ -1125,6 +1126,10 @@ export type DeletedCollectionSnapshotDto_Serialize = {
 export type DestinationDescriptorDto = {
 	destinationGrant: string,
 	destinationLabel: string,
+};
+
+export type DiagnosticsExportResultDto = {
+	folderLabel: string,
 };
 
 export type DiagnosticsLogLevelDto = "debug" | "info" | "warn" | "error";

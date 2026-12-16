@@ -47,8 +47,8 @@ pub use common::{
     BatchItemResultDto, BatchResultsDto, ReconcileInputDto, ReconcileResultDto, batch_results,
 };
 pub use diagnostics::{
-    DiagnosticsLogLevelDto, DiagnosticsLogUiInputDto, DiagnosticsSetDebugInputDto,
-    DiagnosticsStatusDto,
+    DiagnosticsExportResultDto, DiagnosticsLogLevelDto, DiagnosticsLogUiInputDto,
+    DiagnosticsSetDebugInputDto, DiagnosticsStatusDto,
 };
 pub use drive::{
     CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto, DriveCancelThumbnailsInputDto,

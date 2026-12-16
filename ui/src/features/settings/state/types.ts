@@ -136,6 +136,10 @@ export interface DiagnosticsStatus {
   logDirLabel: string;
 }
 
+export interface DiagnosticsExportResult {
+  folderLabel: string;
+}
+
 export interface SettingsPort {
   get(input: { expectedSessionId: string }): Promise<SettingsSnapshot>;
   update(input: {
@@ -151,4 +155,5 @@ export interface SettingsPort {
   getDiagnosticsStatus?(): Promise<DiagnosticsStatus>;
   setDebugLogging?(enabled: boolean): Promise<DiagnosticsStatus>;
   openLogsDir?(): Promise<void>;
+  exportDiagnosticsBundle?(): Promise<DiagnosticsExportResult>;
 }
