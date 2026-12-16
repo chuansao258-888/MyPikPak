@@ -1,0 +1,497 @@
+[
+  {
+    "file": "components/AppShell.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/BatchResultNotice.tsx",
+    "snippet": "{ duration: 220, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/BatchResultNotice.tsx",
+    "snippet": "{ duration: isReducedMotionActive() ? 120 : 154, easing: \"cubic-bezier(0.3, 0, 1, 1)\", fill: \"both\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/DatePickerPopover.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/DatePickerPopover.tsx",
+    "snippet": "{ duration: isReducedMotionActive() ? 120 : 100, easing: \"cubic-bezier(0.2, 0, 0, 1)\", fill: \"both\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Dialog.tsx",
+    "snippet": "{ duration: 120, easing: MASK_EASING },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Dialog.tsx",
+    "snippet": "{ duration: 220, easing: MASK_EASING },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Dialog.tsx",
+    "snippet": "{ duration: reduced ? 120 : 220, easing: SPRING_GLASS_EASING },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Dialog.tsx",
+    "snippet": "const duration = reduced ? 120 : 160;",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/DriveMenu.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/DriveMenu.tsx",
+    "snippet": "duration: isReducedMotionActive() ? 120 : 100, easing: \"cubic-bezier(0.2, 0, 0, 1)\", fill: \"forwards\",",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/FileList.tsx",
+    "snippet": "duration: 120, easing: \"ease-out\",",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/FileList.tsx",
+    "snippet": "duration: 140, easing: \"ease-out\",",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/motion.ts",
+    "snippet": "{ duration: reduced ? 120 : 160, easing: \"cubic-bezier(0.3, 0, 1, 1)\", fill: \"both\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/motion.ts",
+    "snippet": "duration: 200,",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/motion.ts",
+    "snippet": "duration: reduced ? 120 : options.duration,",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Select.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Select.tsx",
+    "snippet": "duration: isReducedMotionActive() ? 120 : 100,",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-detail-skeleton",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ".mp-detail-skeleton { animation: mp-detail-skeleton-pulse 1.35s linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-file-card-thumb-img, :root[data-reduced-motion=\"true\"] .mp-folder-preview-tile",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-file-row-thumb-img",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-spinner, :root[data-reduced-motion=\"true\"] .mp-progress-fill, :root[data-reduced-motion=\"true\"] .mp-progress--exit, :root[data-reduced-motion=\"true\"] .mp-row-exit, :root[data-reduced-motion=\"true\"] .mp-thumb-fade-in, :root[data-reduced-motion=\"true\"] .mp-change-highlight",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "snippet": ".mp-progress--indeterminate .mp-progress-fill { animation: mp-transfer-sweep 1.2s linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "snippet": ".mp-spinner { animation: mp-spinner-cycle 1.2s linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/progress.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/radio.css",
+    "snippet": "[data-reduced-motion=\"true\"] .mp-radio-input, [data-reduced-motion=\"true\"] .mp-radio-input::after",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/radio.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/segmented.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-segmented-item",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/segmented.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-selection-bar",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-selection-count",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "snippet": ".mp-selection-bar[data-open=\"true\"] > button { transition-delay: 40ms; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-bar.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-icon-button",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shared-controls.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-sidebar-account .mp-sidebar-quota-fill",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "snippet": "[data-reduced-motion=\"true\"] .mp-slider::-webkit-slider-thumb",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/slider.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toggle.css",
+    "snippet": "[data-reduced-motion=\"true\"] .mp-switch, [data-reduced-motion=\"true\"] .mp-switch-thumb",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toggle.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/wallpaper-tile.css",
+    "snippet": "[data-reduced-motion=\"true\"] .mp-wallpaper-tile",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/wallpaper-tile.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-clipboard-preview-glyph, :root[data-reduced-motion=\"true\"] .mp-clipboard-preview[data-phase=\"result\"] .mp-clipboard-preview-glyph",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-files-loading-placeholder .mp-empty-region",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-player-chrome, :root[data-reduced-motion=\"true\"] .mp-player-bottom-bar",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-player-loading-cover",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-player-loading-ring",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-player-volume-slider-wrap",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-loading-ring { animation: mp-player-loading-spin 900ms linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-settings-category-heading--enter, :root[data-reduced-motion=\"true\"] .mp-settings-skeleton-group, :root[data-reduced-motion=\"true\"] .mp-settings-skeleton-bar, :root[data-reduced-motion=\"true\"] .mp-settings-skeleton-pill",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-settings-skeleton-group, .mp-settings-skeleton-bar, .mp-settings-skeleton-pill { animation: mp-settings-skeleton-pulse 1.35s linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-task-check",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/upload-drop.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-drop-ring, :root[data-reduced-motion=\"true\"] .mp-drop-pill",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/upload-drop.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-viewer-image--entering",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-viewer-image--preview",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-viewer-topbar",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-image--entering { animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-image--preview { transition: opacity 120ms var(--motion-ease-standard); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Toast.tsx",
+    "snippet": "{ duration: 220, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/Toast.tsx",
+    "snippet": "{ duration: reduced ? 120 : EXIT_MS, easing: \"cubic-bezier(0.3, 0, 1, 1)\", fill: \"both\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-collection-count[data-pulse=\"true\"], :root[data-reduced-motion=\"true\"] .mp-collection-tree-group, :root[data-reduced-motion=\"true\"] .mp-collection-row-remove",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-collection-tree-row, :root[data-reduced-motion=\"true\"] .mp-collections-sidebar, :root[data-reduced-motion=\"true\"] .mp-collection-collapse-button, :root[data-reduced-motion=\"true\"] .mp-collection-resize-hit::after",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/CollectionsPage.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/FilesPage.tsx",
+    "snippet": "{ duration: 220, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-bubble-ball, :root[data-reduced-motion=\"true\"] .mp-bubble-row-remove",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-bubble-ball:hover",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-bubble-panel",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/login-motion.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-login-qr-expired, :root[data-reduced-motion=\"true\"] .mp-login-status-box, :root[data-reduced-motion=\"true\"] .mp-login-notice",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/login-motion.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-login-qr-svg",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/login-motion.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "[{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: standard });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "], { duration: reduced ? 120 : INDICATOR_DURATION_MS, easing: reduced ? \"ease-out\" : SPRING_INDICATOR_EASING });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "const animation = card.animate([{ height: `${oldHeight}px` }, { height: `${endHeight}px` }], { duration: 220, easing: standard });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "const top = topbarRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 120 : 140, delay: reduced ? 0 : 60, fill: \"backwards\" });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "else cardRef.current?.animate?.([0, -6, 6, -6, 6, -6, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300 });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "exitAnimation.current = cardRef.current?.animate?.(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: \"scale(1)\" }, { opacity: 0, transform: \"scale(.98)\" }], { duration: reduced ? 120 : 154, fill: \"forwards\" }) ?? null;",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/motion/useLoginMotion.ts",
+    "snippet": "if (isReducedMotionActive()) cardRef.current?.animate?.([{ opacity: .8 }, { opacity: 1 }], { duration: 120 });",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/hooks/usePlayerActions.ts",
+    "snippet": "Math.min(Math.round(rawTargetMs), duration > 0 ? duration : Math.max(0, Math.round(rawTargetMs))),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchResultsPage/page.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]
