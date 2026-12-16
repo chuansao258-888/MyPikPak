@@ -63,21 +63,6 @@
     "planned": true
   },
   {
-    "site": "crates/core/src/library/scrape/throttle.rs::send",
-    "class": "named_poller",
-    "test": "crates/core/src/library/scrape/throttle.rs::lib_b13_backoff_then_fail"
-  },
-  {
-    "site": "crates/core/src/session/service.rs::run_restore_refresh",
-    "class": "named_poller",
-    "test": "crates/desktop/tests/optimistic_startup/retry_and_pollers.rs::network_failure_stays_restoring_with_retry_indicator_and_recovers_after_backoff"
-  },
-  {
-    "site": "crates/core/src/session/login_methods.rs::run_device_login",
-    "class": "named_poller",
-    "test": "crates/provider-pikpak/tests/auth_methods.rs::device_poll_uses_official_grant_and_error_mapping"
-  },
-  {
     "site": "crates/core/src/transfers/upload/runner.rs::run_whole",
     "class": "run_retry",
     "test": "retry_policy_transfer_upload_whole_put",
@@ -90,21 +75,9 @@
     "planned": true
   },
   {
-    "site": "crates/core/src/search/incremental/changes_since.rs::run_l3_with_retries",
-    "class": "run_retry",
-    "test": "retry_policy_search_l3_sync",
-    "planned": true
-  },
-  {
     "site": "crates/core/src/search/incremental/folder_reconcile.rs::crawl_and_reconcile",
     "class": "run_retry",
     "test": "retry_policy_search_folder_parent_reconcile",
-    "planned": true
-  },
-  {
-    "site": "crates/core/src/search/cache_bytes.rs::recompute_cache_bytes",
-    "class": "named_poller",
-    "test": "retry_policy_search_cache_bytes_debounce",
     "planned": true
   },
   {
@@ -123,24 +96,6 @@
     "site": "crates/desktop/src/commands/library/entities.rs::schedule_nfo_writes",
     "class": "run_retry",
     "test": "retry_policy_desktop_nfo_rewrite",
-    "planned": true
-  },
-  {
-    "site": "crates/core/src/cloud/polling/collect.rs::spawn_loop",
-    "class": "named_poller",
-    "test": "retry_policy_cloud_polling_spawn_loop",
-    "planned": true
-  },
-  {
-    "site": "crates/core/src/playback/volume_preference.rs::write_after_idle",
-    "class": "named_poller",
-    "test": "retry_policy_playback_volume_write_after_idle",
-    "planned": true
-  },
-  {
-    "site": "crates/core/src/thumbnails/service.rs::wait_for_prepare",
-    "class": "named_poller",
-    "test": "retry_policy_thumbnails_wait_for_prepare",
     "planned": true
   },
   {

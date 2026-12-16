@@ -3369,9 +3369,12 @@ fn be_r2_loops_classified_in_inventory() {
         .unwrap_or_else(|error| panic!("read {INVENTORY_REL}: {error}"));
     let value: Value = serde_json::from_str(&text).expect("retry inventory is JSON");
     let array = value.as_array().expect("retry inventory is a JSON array");
+    // Coverage is proven below (every R2 loop is classified) and by
+    // retry_inventory_entries_exist (every entry is a live loop); a fixed floor
+    // would block migrating loops onto run_retry / pollers (BEF R9, 2026-12-17).
     assert!(
-        array.len() >= 26,
-        "retry inventory must cover the audit loops (got {})",
+        !array.is_empty(),
+        "retry inventory must not be empty (got {})",
         array.len()
     );
     let mut entries = HashMap::new();
