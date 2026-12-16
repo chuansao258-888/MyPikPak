@@ -30,9 +30,7 @@ pub fn search(html: &str, code: &str) -> Option<String> {
             continue;
         };
         if id.is_empty()
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
             || !id.eq_ignore_ascii_case(code)
         {
             continue;

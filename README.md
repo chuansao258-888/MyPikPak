@@ -23,7 +23,7 @@
 Cloud folders follow how files were uploaded. The **Library** lets you browse by works, actors, series, studios, tags and custom lists — without duplicating a single video in the cloud.
 
 - **Works discovered from your local index.** Pick one or more cloud folders as library roots; MyPikPak discovers every work inside from SQLite immediately (no network scan) and keeps metadata when folders move or rename.
-- **Metadata scraping & Kodi NFO write-back.** Scrape official metadata, actor avatars and unwatermarked landscape covers, preview additive-only changes before writing, and save `movie.nfo` and `fanart.jpg` right back to each work's cloud folder (moving replaced files to Trash, never permanently deleting). Existing `movie.nfo` files import automatically.
+- **Metadata scraping & Kodi NFO write-back.** Scrape official metadata, actor avatars and unwatermarked landscape covers, preview additive-only changes before writing, and save `movie.nfo` and `fanart.jpg` right back to each work's cloud folder (moving replaced files to Trash, never permanently deleting). Existing `movie.nfo` files import automatically. Uncensored works (1pondo, 10musume, Pacopacomama, Caribbeancom, Tokyo-Hot from their official sites; HEYZO and FC2 through JavDB) are recognised too, and scraping can also fetch a Chinese subtitle that matches the code exactly.
 - **Browse by every dimension.** Switch between **Works**, **Actors**, **Series**, **Studios**, **Tags** and **Lists** (manual collections). Filter by multiple actors and tags (AND) with live counts, or jump from any metadata chip on a work page. Edit tags on one work, in batch, or globally (rename, merge, delete).
 - **Folders become works.** A folder of videos shows up as one *work* with a two-column hero page: cover on the left, metadata and actions on the right, episodes with paired subtitles and resume positions right below.
 - **Custom lists (collections) & pins.** Keep multi-level manual lists with drag-and-drop organisation, multi-folder import, and local pins at the top of folders and in the sidebar.
@@ -58,9 +58,9 @@ How it stays fast:
 - **Files:** grid and list views, selection with mouse or keyboard, right-click menus, details with folder sizes, batch rename, duplicate finder.
 - **Media:** a hardware-decoded `libmpv` player with multi-connection streaming, an image viewer, and play history with resume.
 - **Transfers:** segmented downloads with resume, uploads by drag and drop, a floating progress bubble, cloud (offline) downloads, archive preview and extraction.
-- **Sharing:** create and manage shares. Copy a PikPak share link, and MyPikPak offers it when you switch back; copy a magnet, ed2k, `thunder://` or FTP download link and it pops up at once, even while MyPikPak is minimized; cloud download also accepts HTTP(S) links and `.torrent` files. Optionally handles `magnet:` links from the browser.
+- **Sharing:** create and manage shares. Copy a PikPak share link, and MyPikPak offers it when you switch back; copy a magnet, ed2k, `thunder://` or FTP download link and it pops up at once, even while MyPikPak is minimized, with the name, size and cover previewed (optional); cloud download also accepts HTTP(S) links and `.torrent` files. Optionally handles `magnet:` links from the browser.
 - **Sign-in and network:** several sign-in methods, credentials in the Windows Credential Manager, and system, HTTP or SOCKS5 proxy.
-- **Private:** no telemetry, no crash reporting. The client only talks to PikPak.
+- **Private:** no telemetry, no crash reporting. Besides PikPak, the client only contacts the metadata, subtitle and link-preview sites of features you use (link preview can be turned off). For bug reports, 设置 › 关于 › 导出诊断包 puts redacted logs in a desktop folder.
 
 <sub>Screenshots use a demo account with fictional titles. The photos are from [Unsplash](https://unsplash.com) (via Picsum) and are used under the Unsplash licence.</sub>
 

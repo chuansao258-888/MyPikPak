@@ -12,14 +12,16 @@ use rusqlite::{Connection, OptionalExtension, params};
 const GET_SQL: &str = "SELECT coalesce(manual_code,code,''),coalesce(title,''),coalesce(original_title,''),coalesce(release_date,''),runtime_min,rating,coalesce(plot,''),coalesce(source_url,'') FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
 const NEW_SQL: &str = "INSERT INTO library_works(account_scope,folder_id,root_id,state,visible,discovered_at,updated_at,last_parent_id) VALUES(?1,?2,?3,'unscraped',1,?4,?4,?3) ON CONFLICT(account_scope,folder_id) DO NOTHING";
 const UPDATE_SQL: &str = "UPDATE library_works SET code=?3,code_kind=?13,title=nullif(?4,''),original_title=nullif(?5,''),release_date=nullif(?6,''),runtime_min=?7,rating=?8,plot=nullif(?9,''),source_url=nullif(?10,''),source=?11,state=CASE WHEN ?11='nfo' THEN 'nfo' ELSE 'scraped' END,updated_at=?12,scraped_at=CASE WHEN ?11='nfo' THEN scraped_at ELSE ?12 END WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
-const PAIR_SQL: &str =
-    "SELECT manual_code,code,code_kind FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+const PAIR_SQL: &str = "SELECT manual_code,code,code_kind FROM library_works WHERE account_scope=?1 AND folder_id=?2 AND visible=1";
+
+/// `(manual_code, code, code_kind)` as stored for one work.
+pub(super) type StoredPair = (Option<String>, Option<String>, Option<String>);
 
 pub(super) fn stored_pair(
     c: &Connection,
     account: &str,
     folder: &str,
-) -> Result<Option<(Option<String>, Option<String>, Option<String>)>, DomainError> {
+) -> Result<Option<StoredPair>, DomainError> {
     c.query_row(PAIR_SQL, [account, folder], |r| {
         Ok((r.get(0)?, r.get(1)?, r.get(2)?))
     })

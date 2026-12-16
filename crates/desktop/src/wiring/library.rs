@@ -28,12 +28,12 @@ use mypikpak_scrape::{
     dmm::Dmm,
     javdb::JavDb,
     official_cover::OfficialSiteCover,
+    subtitle::{subtitlecat, xunlei},
     uncensored::{
         carib::Carib,
         d2pass::{OnePondo, Pacopacomama, TenMusume},
         tokyohot::TokyoHot,
     },
-    subtitle::{subtitlecat, xunlei},
 };
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;

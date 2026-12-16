@@ -6,6 +6,30 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.11.0-beta.4] - 2026-12-16
+
+Pre-release: subtitle download, uncensored scraping, the clipboard link preview and the random open failures fix need live checks on a real account (see Live checks in the release notes). Includes everything in 0.11.0-beta.1 to beta.3.
+
+### Added
+
+- **Subtitles while scraping.** The scrape panel has 同时下载字幕: after a work is written back, MyPikPak looks for a Chinese subtitle (the PikPak server first, then Xunlei, then SubtitleCat) and saves it next to the main video with the video's name. Only an exact code match is accepted (a longer code or a code glued to other letters is rejected), and a folder that already has a subtitle is left alone. Works show 字幕 once it lands; a failed search shows the reason with 重试.
+- **Uncensored works can be scraped.** Folder names from 1pondo, 10musume, Pacopacomama, Caribbeancom, Tokyo-Hot, HEYZO and FC2 are recognised; the first five are scraped from the official sites (official cover only), HEYZO and FC2 through JavDB. A code you type by hand also decides which site is asked.
+- **Link preview in the clipboard popup.** Copying a magnet or ed2k link shows the name, size and cover before you add it (whatslink.info, on by default; 设置 › 常规 › 保存前预览链接内容 turns it off). The popup opens centred, as in the official client.
+- **一键导出诊断包.** 设置 › 关于 › 诊断与日志 › 导出诊断包 copies the logs and a version file into a folder on the desktop. Logs are redacted again on export (tokens, emails, account ids, user-profile paths). Beta versions turn detailed logging on by default; switching it off sticks.
+
+### Changed
+
+- **Library navigation keeps your place.** Going back (breadcrumb, Alt+←, mouse back button) returns to the same scroll position and selection; breadcrumbs show the real path; the work page puts a natural-ratio cover first, lists plain facts with a copy button for the code, and shows the last watched position.
+- **One click model everywhere:** single click selects and shows the actions, double click or Enter opens, right click selects and opens the menu, clicking empty space clears the selection.
+- **Controls have one size everywhere.** Filter chips, segmented controls, sort and select menus, and icon buttons now use the same heights, fonts and radii on every page.
+- **Duplicate cleanup never deletes a file it could not verify.** Files the server could not confirm are skipped and listed (无法确认已跳过 vs 已跳过); a cleanup that fails half way keeps what was already moved to the trash, with 撤销 and 重试 working on the right files.
+- Library write-back failures now say why, and diagnostics record the server's error code.
+
+### Fixed
+
+- **Videos, images and documents no longer fail to open at random.** When the server asked for a fresh captcha with a plain-text description, MyPikPak did not recognise it and gave up; it now refreshes the captcha and retries once.
+- Scrolling the Library wall no longer jumps rows; clicking a cover opens it in the viewer.
+
 ## [0.11.0-beta.3] - 2026-12-15
 
 Pre-release: adding an ed2k link to cloud download still needs a live check on a real account; everything else is verified. Includes everything in 0.11.0-beta.1 and 0.11.0-beta.2.

@@ -1,6 +1,6 @@
 //! Caribbean official movie page (EUC-JP). SCRX-U2, R10.
-use mypikpak_core::library::{CodeKind, extract_code};
 use mypikpak_core::library::ports::*;
+use mypikpak_core::library::{CodeKind, extract_code};
 use mypikpak_domain::{error::DomainError, library::*};
 use scraper::{ElementRef, Html, Selector};
 

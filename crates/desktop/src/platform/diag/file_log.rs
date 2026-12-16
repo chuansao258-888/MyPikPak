@@ -182,9 +182,9 @@ fn is_beta_prerelease(version: &str) -> bool {
     };
     let mut parts = prerelease.split('.');
     parts.next() == Some("beta")
-        && parts
-            .next()
-            .is_some_and(|number| !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit()))
+        && parts.next().is_some_and(|number| {
+            !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit())
+        })
 }
 
 pub fn is_debug_enabled() -> bool {
@@ -355,17 +355,7 @@ fn match_user_profile_path(bytes: &[u8], start: usize) -> Option<(usize, bool)> 
     while end < bytes.len()
         && !matches!(
             bytes[end],
-            b'\\' | b'/'
-                | b' '
-                | b'\t'
-                | b'"'
-                | b'\''
-                | b')'
-                | b']'
-                | b'<'
-                | b'>'
-                | b','
-                | b';'
+            b'\\' | b'/' | b' ' | b'\t' | b'"' | b'\'' | b')' | b']' | b'<' | b'>' | b',' | b';'
         )
     {
         end += 1;
@@ -472,12 +462,7 @@ fn redact_sensitive_tokens(input: &str) -> String {
         "phone=",
         "user=",
     ];
-    const COLON_HEADERS: [&str; 4] = [
-        "set-cookie:",
-        "authorization:",
-        "cookie:",
-        "token:",
-    ];
+    const COLON_HEADERS: [&str; 4] = ["set-cookie:", "authorization:", "cookie:", "token:"];
     while i < bytes.len() {
         if let Some(matched) = COLON_HEADERS
             .iter()

@@ -192,7 +192,10 @@ fn diag_export_about_has_no_account_data() {
         "captcha_token",
         "@",
     ] {
-        assert!(!about.contains(forbidden), "about leaked {forbidden}: {about}");
+        assert!(
+            !about.contains(forbidden),
+            "about leaked {forbidden}: {about}"
+        );
     }
 }
 
@@ -235,13 +238,9 @@ fn export_bundle_reports_success_when_reveal_fails() {
     fs::create_dir_all(&logs).unwrap();
     fs::write(logs.join("mypikpak.log"), "line\n").unwrap();
 
-    let label = export_bundle_to(
-        &logs,
-        &destination,
-        "20261216-120021",
-        &meta(),
-        |_| Err(DomainError::FileFailed),
-    )
+    let label = export_bundle_to(&logs, &destination, "20261216-120021", &meta(), |_| {
+        Err(DomainError::FileFailed)
+    })
     .unwrap();
     assert_eq!(label, "MyPikPak-诊断-20261216-120021");
     let folder = destination.join(&label);

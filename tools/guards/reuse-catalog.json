@@ -2636,7 +2636,7 @@
       "kind": "rust-struct",
       "name": "DuplicatesService",
       "path": "crates/core/src/duplicates/service.rs",
-      "line": 63,
+      "line": 64,
       "signature": "pub struct DuplicatesService",
       "doc": "Session-fenced duplicate reads. Storage is synchronous over SQLite's WAL read pool;"
     },
@@ -2644,7 +2644,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/duplicates/service.rs",
-      "line": 70,
+      "line": 71,
       "signature": "pub fn new( session: Arc<SessionService>, store: Arc<dyn DuplicatesStore>, remote: Arc<dyn DriveRemote>, ) -> Self",
       "doc": ""
     },
@@ -2652,7 +2652,7 @@
       "kind": "rust-fn",
       "name": "find",
       "path": "crates/core/src/duplicates/service.rs",
-      "line": 82,
+      "line": 83,
       "signature": "pub fn find( &self, expected_session_id: &str, query: &DuplicateQuery, ) -> Result<DuplicateResult, DomainError>",
       "doc": ""
     },
@@ -2660,7 +2660,7 @@
       "kind": "rust-fn",
       "name": "verify",
       "path": "crates/core/src/duplicates/service.rs",
-      "line": 97,
+      "line": 98,
       "signature": "pub async fn verify( &self, expected_session_id: &str, entry_ids: Vec<EntryId>, ) -> Result<Vec<DuplicateVerification>, DomainError>",
       "doc": ""
     },
@@ -2668,7 +2668,7 @@
       "kind": "rust-fn",
       "name": "ensure_live",
       "path": "crates/core/src/duplicates/service.rs",
-      "line": 136,
+      "line": 139,
       "signature": "fn ensure_live( &self, expected_session_id: &str, epoch: u64, account: &AccountScope, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -14244,7 +14244,7 @@
       "kind": "rust-fn",
       "name": "utc_now_stamp_and_iso",
       "path": "crates/desktop/src/platform/diag/file_log.rs",
-      "line": 538,
+      "line": 523,
       "signature": "pub(super) fn utc_now_stamp_and_iso() -> (String, String)",
       "doc": ""
     },

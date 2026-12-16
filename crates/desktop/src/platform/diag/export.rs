@@ -261,9 +261,7 @@ fn export_parent(logs: &Path) -> Result<PathBuf, DomainError> {
 #[cfg(windows)]
 fn shell_folder(guid: &windows_sys::core::GUID) -> Option<PathBuf> {
     use windows_sys::Win32::{
-        Foundation::S_OK,
-        System::Com::CoTaskMemFree,
-        UI::Shell::SHGetKnownFolderPath,
+        Foundation::S_OK, System::Com::CoTaskMemFree, UI::Shell::SHGetKnownFolderPath,
     };
     let mut raw = std::ptr::null_mut::<u16>();
     let status = unsafe { SHGetKnownFolderPath(guid, 0, std::ptr::null_mut(), &mut raw) };
@@ -297,12 +295,9 @@ fn os_version_string() -> String {
 /// without an application manifest).
 #[cfg(windows)]
 fn windows_os_version() -> Option<(u32, u32, u32)> {
-    use windows_sys::Win32::{
-        Foundation::FARPROC,
-        System::{
-            LibraryLoader::{GetModuleHandleW, GetProcAddress},
-            SystemInformation::OSVERSIONINFOW,
-        },
+    use windows_sys::Win32::System::{
+        LibraryLoader::{GetModuleHandleW, GetProcAddress},
+        SystemInformation::OSVERSIONINFOW,
     };
     type RtlGetVersionFn = unsafe extern "system" fn(*mut OSVERSIONINFOW) -> i32;
 
@@ -311,12 +306,11 @@ fn windows_os_version() -> Option<(u32, u32, u32)> {
     if module.is_null() {
         return None;
     }
-    let proc = unsafe { GetProcAddress(module, b"RtlGetVersion\0".as_ptr()) };
-    if proc.is_none() {
-        return None;
-    }
-    let rtl_get_version =
-        unsafe { std::mem::transmute::<FARPROC, RtlGetVersionFn>(proc) };
+    let proc = unsafe { GetProcAddress(module, c"RtlGetVersion".as_ptr().cast()) }?;
+    // SAFETY: ntdll exports RtlGetVersion with exactly this signature.
+    let rtl_get_version = unsafe {
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, RtlGetVersionFn>(proc)
+    };
     let mut info: OSVERSIONINFOW = unsafe { std::mem::zeroed() };
     info.dwOSVersionInfoSize = std::mem::size_of::<OSVERSIONINFOW>() as u32;
     let status = unsafe { rtl_get_version(&mut info) };

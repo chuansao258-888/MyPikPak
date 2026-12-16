@@ -23,13 +23,14 @@ pub struct DuplicateVerification {
     pub size_bytes: Option<u64>,
 }
 
+/// Provider lookup: `Some((content_hash, size_bytes))` or `None` when missing.
+type EntryLookup = Result<Option<(Option<String>, Option<u64>)>, DomainError>;
+
 /// CTL-7: one entry's lookup result, never an abort signal. `None` is the
 /// provider's "not found" answer; an error marks the entry unverified while the
 /// rest of the batch keeps verifying.
-fn verification_from_lookup(
-    id: EntryId,
-    lookup: Result<Option<(Option<String>, Option<u64>)>, DomainError>,
-) -> DuplicateVerification {
+// reuse-ignore: Rust provider-lookup mapper; the flagged overlap is the UI TypeScript DTO type (cross-language false positive, gate follow-up G11-XL)
+fn verification_from_lookup(id: EntryId, lookup: EntryLookup) -> DuplicateVerification {
     match lookup {
         Ok(Some((content_hash, size_bytes))) => DuplicateVerification {
             entry_id: id,
@@ -114,7 +115,9 @@ impl DuplicatesService {
                 let id = id.clone();
                 join_set.spawn(async move {
                     let lookup = match remote.get_entry(&account, &id).await {
-                        Ok(detail) => Ok(Some((detail.entry.content_hash, detail.entry.size_bytes))),
+                        Ok(detail) => {
+                            Ok(Some((detail.entry.content_hash, detail.entry.size_bytes)))
+                        }
                         Err(DomainError::DriveNotFound) => Ok(None),
                         Err(error) => Err(error),
                     };
@@ -239,11 +242,7 @@ mod tests {
     struct EmptyDuplicatesStore;
 
     impl DuplicatesStore for EmptyDuplicatesStore {
-        fn duplicates(
-            &self,
-            _: &str,
-            _: &DuplicateQuery,
-        ) -> Result<DuplicateResult, DomainError> {
+        fn duplicates(&self, _: &str, _: &DuplicateQuery) -> Result<DuplicateResult, DomainError> {
             Ok(DuplicateResult {
                 generation: None,
                 coverage: Default::default(),
@@ -278,8 +277,7 @@ mod tests {
                 if entry_id == failing {
                     return Err(DomainError::NetworkFailed);
                 }
-                let (content_hash, size_bytes) =
-                    known.ok_or(DomainError::DriveNotFound)?;
+                let (content_hash, size_bytes) = known.ok_or(DomainError::DriveNotFound)?;
                 Ok(DriveEntryDetail {
                     entry: DriveEntry {
                         width: None,
@@ -306,7 +304,7 @@ mod tests {
 
     #[test]
     fn dup_verify_single_failure_marks_unverified_not_abort() {
-        let results = vec![
+        let results = [
             verification_from_lookup(
                 EntryId("ok".into()),
                 Ok(Some((Some("hash".into()), Some(42)))),
@@ -353,15 +351,21 @@ mod tests {
             .await
             .expect("start_login did not time out")
             .expect("login starts");
-        tokio::time::timeout(Duration::from_secs(5), session.run_login(&started.attempt_id))
-            .await
-            .expect("run_login did not time out");
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            session.run_login(&started.attempt_id),
+        )
+        .await
+        .expect("run_login did not time out");
         let projection =
             tokio::time::timeout(Duration::from_secs(5), session.restore_or_get_session())
                 .await
                 .expect("restore_or_get_session did not time out")
                 .expect("session projection");
-        let session_id = projection.session.expect("authenticated session").session_id;
+        let session_id = projection
+            .session
+            .expect("authenticated session")
+            .session_id;
 
         let ids = vec![
             EntryId("ok-0".into()),
@@ -401,7 +405,10 @@ mod tests {
         for (result, id) in results.iter().zip(ids.iter()) {
             assert_eq!(result.entry_id, *id);
             if id.0 == "flaky" {
-                assert!(result.unverified, "provider error marks only that entry unverified");
+                assert!(
+                    result.unverified,
+                    "provider error marks only that entry unverified"
+                );
                 assert!(!result.exists);
                 assert_eq!(result.content_hash, None);
                 assert_eq!(result.size_bytes, None);

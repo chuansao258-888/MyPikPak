@@ -272,7 +272,10 @@ fn d2pass_rejects_mismatched_movie_id() {
 #[test]
 fn tokyohot_search_red_hyphen() {
     let html = r#"<a href="/product/red-123/">RED-123</a>"#;
-    assert_eq!(tokyohot::search(html, "RED-123").as_deref(), Some("red-123"));
+    assert_eq!(
+        tokyohot::search(html, "RED-123").as_deref(),
+        Some("red-123")
+    );
 }
 
 #[test]
