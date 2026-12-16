@@ -130,8 +130,10 @@ function runCargoTest(root, { name, packageName, test, testRel }) {
     );
     return false;
   }
-  const cargoArgs = ['cargo', 'test', '-p', packageName, '--test', test];
-  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, ...cargoArgs];
+  // heavy.ps1 is a PowerShell script: bare `-p` would be parsed as one of its
+  // own parameters, so the cargo line goes through `cmd /c "..."` (PK-008).
+  const cargoLine = `cargo test -p ${packageName} --test ${test}`;
+  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, 'cmd', '/c', cargoLine];
   let res = spawnSync('pwsh', powershellArgs, {
     cwd: root,
     encoding: 'utf8',

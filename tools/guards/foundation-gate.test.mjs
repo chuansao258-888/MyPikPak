@@ -1321,3 +1321,11 @@ test('install_hooks_worktree_subdir_preserves_hooks_and_runs_on_windows', () => 
     rmSync(wtBase, { recursive: true, force: true });
   }
 });
+
+test('run_all_cargo_line_goes_through_cmd_c', () => {
+  // heavy.ps1 is PowerShell: a bare `-p` argument is parsed as its own
+  // (ambiguous) parameter, so the cargo line must be wrapped in cmd /c "...".
+  const source = readFileSync(new URL('./run-all.mjs', import.meta.url), 'utf8');
+  assert.match(source, /HEAVY_PS1, 'cmd', '\/c', cargoLine\]/);
+  assert.doesNotMatch(source, /HEAVY_PS1, \.\.\.cargoArgs/);
+});
