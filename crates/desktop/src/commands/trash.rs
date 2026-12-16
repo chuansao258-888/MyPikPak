@@ -139,11 +139,7 @@ pub async fn trash_list<R: Runtime>(
     input: TrashListInputDto,
 ) -> Result<TrashPageDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let context = if input.cursor.is_some() {
-        DriveContext::Append
-    } else {
-        DriveContext::Initial
-    };
+    let context = DriveContext::from_cursor(input.cursor.is_some());
     let expected = input.expected_session_id.clone();
     let first_page = input.cursor.is_none();
     let filter = input.filter_category.unwrap_or_default();

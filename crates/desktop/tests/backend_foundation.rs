@@ -2380,7 +2380,7 @@ impl<'ast> Visit<'ast> for CommandProbe<'_> {
                 self.summary.legacy_scope = true;
             } else if name == "timed_command" {
                 self.summary.timed_shell = true;
-            } else if name == "run_blocking" {
+            } else if name == "run_blocking" || name == "run_blocking_or" {
                 self.summary.blocking_shell = true;
             } else if name == "spawn_blocking" {
                 self.summary.raw_spawn_blocking += 1;
@@ -3561,6 +3561,11 @@ pub async fn blocking_cmd(window: Window, state: State<AppState>) -> Result<(), 
     run_blocking(|| Ok(())).await
 }
 #[tauri::command]
+pub async fn blocking_or_cmd(window: Window) -> Result<(), IpcError> {
+    access::require_scope(&window, Scope::Workspace, None)?;
+    run_blocking_or(|| Ok(()), DomainError::FileFailed).await
+}
+#[tauri::command]
 pub async fn timed_cmd(window: Window, state: State<AppState>) -> Result<(), IpcError> {
     access::require_scope(&window, Scope::Workspace, None)?;
     timed_command(&state, "fixture.op", IpcError::from, async { Ok(()) }).await
@@ -3595,6 +3600,7 @@ impl Fixture {
     assert_eq!(shape_of("sync_cmd"), Some(Shape::S1));
     assert_eq!(shape_of("helper_cmd"), Some(Shape::S2));
     assert_eq!(shape_of("blocking_cmd"), Some(Shape::S3));
+    assert_eq!(shape_of("blocking_or_cmd"), Some(Shape::S3));
     assert_eq!(shape_of("timed_cmd"), Some(Shape::S4));
     assert_eq!(shape_of("legacy_cmd"), Some(Shape::Legacy));
     assert_eq!(shape_of("impl_cmd"), Some(Shape::Legacy));
@@ -3671,12 +3677,15 @@ impl Fixture {
         ("diagnostics_log_ui", Shape::S2),
         ("capability_get", Shape::S2),
         ("library_sync_now", Shape::S2),
-        ("library_works_page", Shape::Legacy),
-        ("collection_list_tree", Shape::Legacy),
-        ("drive_list_pins", Shape::Legacy),
-        ("session_get", Shape::Legacy),
-        ("window_main_ready", Shape::Legacy),
-        ("diagnostics_get_status", Shape::Legacy),
+        ("library_works_page", Shape::S3),
+        ("collection_list_tree", Shape::S3),
+        ("drive_list_pins", Shape::S3),
+        ("session_get", Shape::S1),
+        ("window_main_ready", Shape::S1),
+        ("diagnostics_get_status", Shape::S1),
+        ("diagnostics_set_debug_logging", Shape::S3),
+        ("diagnostics_open_logs_dir", Shape::S3),
+        ("diagnostics_export_bundle", Shape::S3),
     ];
     assert!(
         expected_real.len() >= 10,
@@ -3984,6 +3993,33 @@ impl Fixture {
             .find(|(name, _)| name == "impl_bad")
             .map(|(_, shape)| *shape),
         Some(Shape::Legacy)
+    );
+}
+
+#[test]
+fn seeded_be_r3_run_blocking_or_is_blocking_shell() {
+    let path = "crates/desktop/src/commands/fixture.rs";
+    let source = r#"
+#[tauri::command]
+pub async fn blocking_or_cmd(window: Window) -> Result<(), IpcError> {
+    access::require_scope(&window, Scope::Workspace, None)?;
+    run_blocking_or(|| Ok(()), DomainError::FileFailed).await
+}
+"#;
+    let ast = syn::parse_file(source).unwrap();
+    let analysis = analyze_r3_file(path, &ast);
+    assert_eq!(
+        analysis
+            .commands
+            .iter()
+            .find(|(name, _)| name == "blocking_or_cmd")
+            .map(|(_, shape)| *shape),
+        Some(Shape::S3)
+    );
+    assert!(
+        analysis.findings.is_empty(),
+        "run_blocking_or shell must not be flagged: {:?}",
+        analysis.findings
     );
 }
 

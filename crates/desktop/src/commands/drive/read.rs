@@ -22,11 +22,7 @@ async fn drive_list_inner<R: Runtime>(
     input: DriveListInputDto,
 ) -> Result<DrivePageDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let context = if input.cursor.is_some() {
-        DriveContext::Append
-    } else {
-        DriveContext::Initial
-    };
+    let context = DriveContext::from_cursor(input.cursor.is_some());
     let expected = input.expected_session_id.clone();
     let local_only = input.local_only;
     let query: mypikpak_domain::drive::DriveListQuery = input.into();
@@ -73,11 +69,7 @@ async fn drive_list_facet_inner<R: Runtime>(
     input: DriveListFacetInputDto,
 ) -> Result<DrivePageDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let context = if input.cursor.is_some() {
-        DriveContext::Append
-    } else {
-        DriveContext::Initial
-    };
+    let context = DriveContext::from_cursor(input.cursor.is_some());
     let expected = input.expected_session_id.clone();
     let local_only = input.local_only;
     let query = input.into();

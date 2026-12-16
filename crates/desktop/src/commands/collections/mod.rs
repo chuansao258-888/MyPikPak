@@ -17,12 +17,13 @@ pub use works::{
 
 use crate::{
     ipc::{
-        command::{WindowScope, require_scope},
+        command::{WindowScope, require_scope, run_blocking},
+        dto::collections::*,
         error::{DriveContext, IpcError},
     },
     wiring::AppState,
 };
-use mypikpak_core::collections::CollectionService;
+use mypikpak_core::{collections::CollectionService, transfers::ports::Clock};
 use mypikpak_domain::error::DomainError;
 use std::sync::Arc;
 use tauri::{Runtime, State, WebviewWindow};
@@ -41,6 +42,11 @@ pub(super) fn service<R: Runtime>(
         .collections
         .clone()
         .ok_or_else(|| error(DomainError::StorageFailed))
+}
+pub(super) fn clock_now_ms(clock: &Arc<dyn Clock>) -> Result<i64, DomainError> {
+    i64::try_from(clock.unix_ms())
+        .ok()
+        .ok_or(DomainError::StorageFailed)
 }
 pub(super) fn work_error(e: DomainError) -> IpcError {
     let e = match e {

@@ -1,10 +1,4 @@
-use super::{error, service};
-use crate::{
-    ipc::{command::run_blocking, dto::collections::*, error::IpcError},
-    wiring::AppState,
-};
-use mypikpak_domain::error::DomainError;
-use tauri::{Runtime, State, WebviewWindow};
+use super::*;
 
 #[tauri::command]
 #[specta::specta]
@@ -38,15 +32,12 @@ pub async fn collection_set_memberships<R: Runtime>(
     let svc = service(&window, &state, &input.expected_session_id)?;
     let clock = state.clock.clone();
     run_blocking(move || {
-        let now_ms = i64::try_from(clock.unix_ms())
-            .ok()
-            .ok_or(DomainError::StorageFailed)?;
         svc.set_memberships(
             &input.expected_session_id,
             &input.entry_ids,
             &input.add_collection_ids,
             &input.remove_collection_ids,
-            now_ms,
+            clock_now_ms(&clock)?,
         )
     })
     .await

@@ -1,10 +1,4 @@
-use super::{error, service};
-use crate::{
-    ipc::{command::run_blocking, dto::collections::*, error::IpcError},
-    wiring::AppState,
-};
-use mypikpak_domain::error::DomainError;
-use tauri::{Runtime, State, WebviewWindow};
+use super::*;
 
 #[tauri::command]
 #[specta::specta]
@@ -34,14 +28,11 @@ pub async fn collection_create<R: Runtime>(
     let svc = service(&window, &state, &input.expected_session_id)?;
     let clock = state.clock.clone();
     run_blocking(move || {
-        let now_ms = i64::try_from(clock.unix_ms())
-            .ok()
-            .ok_or(DomainError::StorageFailed)?;
         svc.create(
             &input.expected_session_id,
             input.parent_id.as_deref(),
             &input.name,
-            now_ms,
+            clock_now_ms(&clock)?,
         )?
         .try_into()
     })
@@ -59,14 +50,11 @@ pub async fn collection_rename<R: Runtime>(
     let svc = service(&window, &state, &input.expected_session_id)?;
     let clock = state.clock.clone();
     run_blocking(move || {
-        let now_ms = i64::try_from(clock.unix_ms())
-            .ok()
-            .ok_or(DomainError::StorageFailed)?;
         svc.rename(
             &input.expected_session_id,
             &input.collection_id,
             &input.name,
-            now_ms,
+            clock_now_ms(&clock)?,
         )?
         .try_into()
     })
