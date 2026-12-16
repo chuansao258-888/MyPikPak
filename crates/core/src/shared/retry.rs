@@ -32,6 +32,7 @@ pub async fn sleep_ms(delay_ms: u64) {
     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
 }
 
+// reuse-ignore: async bounded retry executor; it already delegates delay math to domain::retry::next_delay_ms rather than duplicating it
 /// Runs `op` until it succeeds, a non-retryable class is returned, or the
 /// policy budget is exhausted. `HttpClass::AmbiguousWrite` never retries
 /// automatically (ERR-03); `write` makes plain `Retryable` non-retryable too.

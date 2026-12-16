@@ -204,6 +204,7 @@ impl SessionService {
         Ok(())
     }
 
+    // reuse-ignore: credential-restore backoff poller vs device-login QR poller; both drive shared::tasks::spawn_poller with different state machines and stop rules
     pub(in crate::session) fn run_restore_refresh(
         self: &Arc<Self>,
         epoch: u64,

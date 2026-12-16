@@ -492,11 +492,7 @@ impl CloudService {
 
     fn stop_poll_loop(&self, expected: &str) {
         let mut inner = crate::shared::sync::lock(&self.inner);
-        if let Some(runtime) = inner
-            .runtime
-            .as_mut()
-            .filter(|runtime| runtime.session_id == expected)
-        {
+        if let Some(runtime) = crate::cloud::runtime::session_runtime(&mut inner, expected) {
             runtime.loop_running = false;
         }
     }

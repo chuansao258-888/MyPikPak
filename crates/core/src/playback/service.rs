@@ -31,6 +31,13 @@ pub(super) fn uses_controller(category: MediaCategory) -> bool {
     matches!(category, MediaCategory::Video | MediaCategory::Audio)
 }
 
+pub(super) fn require_non_empty(value: &str) -> Result<(), DomainError> {
+    if value.trim().is_empty() {
+        return Err(DomainError::InvalidInput);
+    }
+    Ok(())
+}
+
 pub(super) fn is_blocked_phase(phase: PlaybackPhase) -> bool {
     matches!(
         phase,
@@ -268,13 +275,20 @@ impl PlaybackService {
 
     /// Committed account of the login session; empty ids are rejected at ingress.
     pub(super) fn fence(&self, expected_session_id: &str) -> Result<(String, u64), DomainError> {
-        if expected_session_id.trim().is_empty() {
-            return Err(DomainError::InvalidInput);
-        }
-        self.session
-            .with_committed_account(expected_session_id, None, |epoch, account| {
-                Ok((account.clone(), epoch))
-            })
+        super::session::committed_account(&self.session, expected_session_id)
+    }
+
+    /// Resolves the live record, committed account and epoch for a media command.
+    pub(super) fn command_target(
+        &self,
+        key: &SessionKey,
+        expected_session_id: &str,
+    ) -> Result<(Arc<SessionRecord>, String, u64), DomainError> {
+        let (account, epoch) = self.fence(expected_session_id)?;
+        let Some(record) = self.slot(&key.window_label.0) else {
+            return Err(DomainError::StaleSession);
+        };
+        Ok((record, account, epoch))
     }
 
     /// Verifies ownership triple, account match, and that the session holds a
@@ -293,6 +307,74 @@ impl PlaybackService {
             return Err(DomainError::InvalidInput);
         }
         Ok(entry)
+    }
+
+    pub(super) fn require_owner(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        account: &str,
+    ) -> Result<(), DomainError> {
+        if !record.holds(key) || !Self::owns(record, account) {
+            return Err(DomainError::StaleSession);
+        }
+        Ok(())
+    }
+
+    pub(super) fn authorize_owned_command(
+        &self,
+        record: &SessionRecord,
+        key: &SessionKey,
+        account: &str,
+    ) -> Result<(), DomainError> {
+        self.authorize_media_command(record, key, account)?;
+        self.still_owned(record)
+            .map_err(super::session::DomainErrorKind::into_error)?;
+        Ok(())
+    }
+
+    pub(super) async fn lock_command<'a>(
+        &self,
+        record: &'a SessionRecord,
+        key: &SessionKey,
+        account: &str,
+    ) -> Result<tokio::sync::MutexGuard<'a, ()>, DomainError> {
+        let guard = record.command_lock.lock().await;
+        self.authorize_media_command(record, key, account)?;
+        Ok(guard)
+    }
+
+    pub(super) async fn lock_entry_command<'a>(
+        &self,
+        record: &'a SessionRecord,
+        key: &SessionKey,
+        account: &str,
+    ) -> Result<(tokio::sync::MutexGuard<'a, ()>, MediaEntryRef), DomainError> {
+        let guard = record.command_lock.lock().await;
+        let entry = self.authorize_media_command(record, key, account)?;
+        Ok((guard, entry))
+    }
+
+    pub(super) async fn lock_owned_command<'a>(
+        &self,
+        record: &'a SessionRecord,
+        key: &SessionKey,
+        account: &str,
+    ) -> Result<tokio::sync::MutexGuard<'a, ()>, DomainError> {
+        let guard = record.command_lock.lock().await;
+        self.authorize_owned_command(record, key, account)?;
+        Ok(guard)
+    }
+
+    pub(super) async fn lock_owner_command<'a>(
+        &self,
+        record: &'a SessionRecord,
+        key: &SessionKey,
+        account: &str,
+    ) -> Result<tokio::sync::MutexGuard<'a, ()>, DomainError> {
+        let guard = record.command_lock.lock().await;
+        self.require_owner(record, key, account)?;
+        Ok(guard)
     }
 
     pub(super) fn flush_progress(

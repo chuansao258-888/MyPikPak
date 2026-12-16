@@ -437,7 +437,7 @@ struct StopSleeper {
 }
 
 impl crate::shared::retry::Sleeper for StopSleeper {
-    fn sleep<'a>(&'a self, delay_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+    fn sleep<'a>(&'a self, wait: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
             // Legacy arm ordering: fence and stop are checked before the
             // backoff sleep. A failed fence lets the next attempt surface
@@ -451,7 +451,7 @@ impl crate::shared::retry::Sleeper for StopSleeper {
                 return;
             }
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_millis(delay_ms)) => {}
+                _ = tokio::time::sleep(Duration::from_millis(wait)) => {}
                 _ = stop.recv() => {
                     self.interrupted.store(true, Ordering::SeqCst);
                 }
@@ -475,73 +475,8 @@ mod tests {
     use crate::capability::{AdapterKind, CapabilityService};
     use crate::shared::retry::Sleeper;
     use crate::session::{
-        AuthLaunchTicket, AuthRemote, CredentialStore, LOGIN_OPERATION, LogoutInput, PortResult,
-        SessionService, StoredCredential,
+        LOGIN_OPERATION, LogoutInput, SessionService, test_support::StubAuth as TestAuth,
     };
-    use mypikpak_domain::session::AttemptId;
-
-    #[derive(Default)]
-    struct TestAuth;
-
-    fn credential(account: &str) -> StoredCredential {
-        StoredCredential {
-            account_scope: account.into(),
-            account_label: account.into(),
-            access_token: "access".into(),
-            refresh_token: "refresh".into(),
-        }
-    }
-
-    impl AuthRemote for TestAuth {
-        fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
-            Box::pin(async {
-                Ok(AuthLaunchTicket {
-                    browser_return: Box::pin(async {}),
-                })
-            })
-        }
-        fn verify_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, StoredCredential> {
-            Box::pin(async { Ok(credential("synthetic-a")) })
-        }
-        fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn refresh_tokens<'a>(
-            &'a self,
-            scope: &'a AccountScope,
-            _: &'a str,
-        ) -> PortResult<'a, StoredCredential> {
-            Box::pin(async move { Ok(credential(scope)) })
-        }
-        fn revoke_tokens<'a>(
-            &'a self,
-            _: &'a AccountScope,
-            _: &'a str,
-        ) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-    }
-
-    impl CredentialStore for TestAuth {
-        fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
-            Box::pin(async { Ok(None) })
-        }
-        fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn clear(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn read_revocation(&self) -> PortResult<'_, Option<AccountScope>> {
-            Box::pin(async { Ok(None) })
-        }
-        fn write_revocation<'a>(&'a self, _: &'a AccountScope) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn remove_revocation(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-    }
 
     fn capability() -> Arc<CapabilityService> {
         Arc::new(
@@ -556,7 +491,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn upload_whole_fence_change_before_backoff_returns_immediately() {
         let capability = capability();
-        let auth = Arc::new(TestAuth);
+        let auth = Arc::new(TestAuth::runner());
         let session = Arc::new(SessionService::new(
             "runner-test".into(),
             capability.clone(),

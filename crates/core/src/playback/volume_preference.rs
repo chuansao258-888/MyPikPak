@@ -73,6 +73,7 @@ impl VolumePreference {
         );
     }
 
+    // reuse-ignore: debounced volume-preference store writer vs cloud poll-loop launcher; both drive shared::tasks pollers but own unrelated state machines
     async fn write_after_idle_tick(self: Arc<Self>) -> crate::shared::tasks::PollTick {
         let Some(store) = self.store.as_ref().map(Arc::clone) else {
             crate::shared::sync::lock(&self.state).writer_running = false;

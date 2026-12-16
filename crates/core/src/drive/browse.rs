@@ -33,19 +33,19 @@ impl DriveService {
         }
 
         let cursor = query.cursor.take();
-        let (epoch, account, continuation) =
-            self.session
-                .with_committed_account(expected_session_id, None, |epoch, account| {
-                    let mut chains = crate::shared::sync::lock(&self.cursors);
-                    chains.select_session(expected_session_id);
-                    crate::shared::sync::lock(&self.facet_cursors)
-                        .select_session(expected_session_id);
-                    let continuation = cursor
-                        .as_deref()
-                        .map(|cursor| chains.resolve(&query, cursor))
-                        .transpose()?;
-                    Ok((epoch, account.clone(), continuation))
-                })?;
+        let (epoch, account, continuation) = crate::shared::cursor_chain::with_session_cursor(
+            &self.session,
+            expected_session_id,
+            &self.cursors,
+            |chains| {
+                crate::shared::sync::lock(&self.facet_cursors)
+                    .select_session(expected_session_id);
+                cursor
+                    .as_deref()
+                    .map(|cursor| chains.resolve(&query, cursor))
+                    .transpose()
+            },
+        )?;
         let scope = query.clone();
         query.cursor = continuation.as_ref().map(|(_, upstream)| upstream.clone());
         let result = remote.list_directory(&account, &query).await;

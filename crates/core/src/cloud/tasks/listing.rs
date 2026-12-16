@@ -92,11 +92,7 @@ impl CloudService {
             .await?;
         self.fence(expected, epoch)?;
         let mut inner = crate::shared::sync::lock(&self.inner);
-        if let Some(runtime) = inner
-            .runtime
-            .as_mut()
-            .filter(|runtime| runtime.session_id == expected)
-        {
+        if let Some(runtime) = crate::cloud::runtime::session_runtime(&mut inner, expected) {
             runtime.active.retain(|task| &task.task_id != task_id);
             runtime.unresolved.retain(|task| &task.task_id != task_id);
             emit_snapshot(runtime);
@@ -126,11 +122,7 @@ impl CloudService {
             .await?;
         self.fence(expected, epoch)?;
         let mut inner = crate::shared::sync::lock(&self.inner);
-        if let Some(runtime) = inner
-            .runtime
-            .as_mut()
-            .filter(|runtime| runtime.session_id == expected)
-        {
+        if let Some(runtime) = crate::cloud::runtime::session_runtime(&mut inner, expected) {
             match scope {
                 // The active phase list carries PHASE_TYPE_ERROR, so the
                 // failed tally is the active scope's to reset (CLD-07).

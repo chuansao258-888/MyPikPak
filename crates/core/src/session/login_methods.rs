@@ -149,15 +149,16 @@ impl SessionService {
                     }
                     // LGN-05: the interval sleep must end at once when the attempt is
                     // cancelled or the login window closes, not up to interval later.
+                    let interval_secs = state.interval_secs;
                     tokio::select! {
                         woke = state.cancelled.changed() => {
                             if woke.is_err() || *state.cancelled.borrow_and_update() {
                                 return crate::shared::tasks::PollTick::Stop;
                             }
                         }
-                        _ = tokio::time::sleep(Duration::from_secs(state.interval_secs)) => {
+                        _ = tokio::time::sleep(Duration::from_secs(interval_secs)) => {
                             state.slept_secs =
-                                state.slept_secs.saturating_add(state.interval_secs);
+                                state.slept_secs.saturating_add(interval_secs);
                         }
                     }
                     if state.service.attempt_epoch(state.id) != Some(state.epoch) {

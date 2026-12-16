@@ -181,19 +181,13 @@ impl TrashService {
         request_id: &str,
         digest: &str,
     ) -> Result<(u64, AccountScope, Option<TrashOutcome>), DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, None, |epoch, account| {
-                let mut ledger = crate::shared::sync::lock(&self.ledger);
-                ledger.select_session(expected_session_id);
-                let replay = match ledger.lookup(request_id) {
-                    Some(entry) if entry.digest != digest => {
-                        return Err(DomainError::RequestConflict);
-                    }
-                    Some(entry) => Some(entry.outcome.clone()),
-                    None => None,
-                };
-                Ok((epoch, account.clone(), replay))
-            })
+        crate::shared::write_ledger::replay(
+            &self.session,
+            expected_session_id,
+            &self.ledger,
+            request_id,
+            digest,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -207,11 +201,12 @@ impl TrashService {
         captures: HashMap<EntryId, Capture>,
         scope_update: impl FnOnce(&mut ScopeState),
     ) -> Result<TrashOutcome, DomainError> {
-        self.session
-            .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-                let mut ledger = crate::shared::sync::lock(&self.ledger);
-                ledger.select_session(expected_session_id);
-                let receipt = ledger.fresh_receipt();
+        crate::shared::write_ledger::settle_in_session(
+            &self.session,
+            expected_session_id,
+            epoch,
+            &self.ledger,
+            |ledger, receipt| {
                 match &mut outcome {
                     TrashOutcome::Remove { results, .. }
                     | TrashOutcome::Purge { results }
@@ -247,7 +242,8 @@ impl TrashService {
                 scope.select_session(expected_session_id);
                 scope_update(&mut scope);
                 Ok(outcome)
-            })
+            },
+        )
     }
 }
 

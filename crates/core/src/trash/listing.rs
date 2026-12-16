@@ -23,11 +23,12 @@ impl TrashService {
         }
         let cursor = query.cursor.take();
         let rediscover = std::mem::take(&mut query.rediscover);
-        let (epoch, account, continuation, needs_discovery) =
-            self.session
-                .with_committed_account(expected_session_id, None, |epoch, account| {
-                    let mut chains = crate::shared::sync::lock(&self.cursors);
-                    chains.select_session(expected_session_id);
+        let (epoch, account, (continuation, needs_discovery)) =
+            crate::shared::cursor_chain::with_session_cursor(
+                &self.session,
+                expected_session_id,
+                &self.cursors,
+                |chains| {
                     crate::shared::sync::lock(&self.ledger).select_session(expected_session_id);
                     crate::shared::sync::lock(&self.tokens).select_session(expected_session_id);
                     let mut scope = crate::shared::sync::lock(&self.scope);
@@ -37,8 +38,9 @@ impl TrashService {
                         .as_deref()
                         .map(|cursor| chains.resolve(&query, cursor))
                         .transpose()?;
-                    Ok((epoch, account.clone(), continuation, needs_discovery))
-                })?;
+                    Ok((continuation, needs_discovery))
+                },
+            )?;
         let chain_query = query.clone();
         query.cursor = continuation.as_ref().map(|(_, upstream)| upstream.clone());
         let (page, discovered) = if needs_discovery {

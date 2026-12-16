@@ -24,12 +24,8 @@ impl PlaybackService {
         expected_session_id: &str,
     ) -> Result<OpenedPlayback, DomainError> {
         self.capability.require_enabled(STREAM_REFRESH_OPERATION)?;
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        self.authorize_media_command(&record, key, &account)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_command(&record, key, &account).await?;
         if record.current_phase() != PlaybackPhase::Failed(PlaybackFailure::LinkExpired) {
             return Err(DomainError::InvalidInput);
         }
@@ -143,13 +139,8 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<Vec<ExternalPlayer>, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        self.require_owner(&record, key, &account)?;
         match &self.external_launcher {
             Some(launcher) => launcher.list().await,
             None => Ok(Vec::new()),
@@ -163,15 +154,9 @@ impl PlaybackService {
         expected_session_id: &str,
         app_id: &str,
     ) -> Result<(), DomainError> {
-        if app_id.trim().is_empty() {
-            return Err(DomainError::InvalidInput);
-        }
-        let (account, epoch) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        let entry = self.authorize_media_command(&record, key, &account)?;
+        super::service::require_non_empty(app_id)?;
+        let (record, account, epoch) = self.command_target(key, expected_session_id)?;
+        let (_command, entry) = self.lock_entry_command(&record, key, &account).await?;
         let launcher = self
             .external_launcher
             .as_ref()

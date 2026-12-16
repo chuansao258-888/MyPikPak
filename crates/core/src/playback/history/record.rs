@@ -111,13 +111,7 @@ impl HistoryService {
     /// Resolves the login session to its committed account and epoch so server
     /// requests can reject stale results after an await.
     pub(super) fn fence(&self, expected_session_id: &str) -> Result<(String, u64), DomainError> {
-        if expected_session_id.trim().is_empty() {
-            return Err(DomainError::InvalidInput);
-        }
-        self.session
-            .with_committed_account(expected_session_id, None, |epoch, account| {
-                Ok((account.clone(), epoch))
-            })
+        crate::playback::session::committed_account(&self.session, expected_session_id)
     }
 
     pub(super) fn refence(&self, expected_session_id: &str, epoch: u64) -> Result<(), DomainError> {

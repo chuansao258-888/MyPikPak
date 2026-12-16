@@ -18,15 +18,9 @@ impl PlaybackService {
         expected_session_id: &str,
         variant_id: &str,
     ) -> Result<SwitchVariantResult, DomainError> {
-        if variant_id.trim().is_empty() {
-            return Err(DomainError::InvalidInput);
-        }
-        let (account, epoch) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        let entry = self.authorize_media_command(&record, key, &account)?;
+        super::service::require_non_empty(variant_id)?;
+        let (record, account, epoch) = self.command_target(key, expected_session_id)?;
+        let (_command, entry) = self.lock_entry_command(&record, key, &account).await?;
         let prev_state = record.current_state();
         if is_blocked_phase(prev_state.phase) {
             return Err(DomainError::InvalidInput);

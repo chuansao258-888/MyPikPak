@@ -16,13 +16,8 @@ impl PlaybackService {
         expected_session_id: &str,
         candidate_id: Option<String>,
     ) -> Result<(), DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        self.authorize_media_command(&record, key, &account)?;
-        self.still_owned(&record)
-            .map_err(crate::playback::session::DomainErrorKind::into_error)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        self.authorize_owned_command(&record, key, &account)?;
         let Some(candidate_id) = candidate_id else {
             return self
                 .select_track(key, expected_session_id, TrackKind::Subtitle, None)
@@ -47,8 +42,7 @@ impl PlaybackService {
                 .await?;
             }
             "local" if id.starts_with("local-sub-") => {
-                let _command = record.command_lock.lock().await;
-                self.authorize_media_command(&record, key, &account)?;
+                let _command = self.lock_command(&record, key, &account).await?;
                 let grant = crate::shared::sync::lock(&record.core)
                     .subtitle_grants
                     .iter()
@@ -67,8 +61,7 @@ impl PlaybackService {
             }
             "cloud" => {
                 let (candidate, generation) = {
-                    let _command = record.command_lock.lock().await;
-                    self.authorize_media_command(&record, key, &account)?;
+                    let _command = self.lock_command(&record, key, &account).await?;
                     let candidate = record
                         .subtitle_candidates()
                         .into_iter()

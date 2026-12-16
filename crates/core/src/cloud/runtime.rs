@@ -198,6 +198,16 @@ pub(in crate::cloud) fn runtime_locked<'a>(
     inner.runtime.as_mut().unwrap()
 }
 
+pub(in crate::cloud) fn session_runtime<'a>(
+    inner: &'a mut Inner,
+    expected: &str,
+) -> Option<&'a mut Runtime> {
+    inner
+        .runtime
+        .as_mut()
+        .filter(|runtime| runtime.session_id == expected)
+}
+
 pub(in crate::cloud) fn send_snapshot(runtime: &mut Runtime, snapshot: CloudSnapshot) {
     runtime.subscribers.retain(|sender| {
         match sender.try_send(CloudEvent::Snapshot(snapshot.clone())) {

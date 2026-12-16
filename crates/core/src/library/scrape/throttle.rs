@@ -38,15 +38,15 @@ impl ScrapeHttp for ThrottledHttp {
             crate::shared::tasks::run_poller_with_state(
                 &mut *next,
                 spec,
-                move |next_deadline: &mut tokio::time::Instant, state| {
+                move |next: &mut tokio::time::Instant, state| {
                     let inner = Arc::clone(&inner);
                     let diag = Arc::clone(&diag);
                     let slot = Arc::clone(&slot);
                     let req = request.clone();
                     Box::pin(async move {
-                        sleep_until(*next_deadline).await;
+                        sleep_until(*next).await;
                         let start = tokio::time::Instant::now();
-                        *next_deadline = start + Duration::from_millis(1500);
+                        *next = start + Duration::from_millis(1500);
                         let result = timeout(
                             Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS),
                             inner.send(req),
@@ -71,8 +71,7 @@ impl ScrapeHttp for ThrottledHttp {
                             return crate::shared::tasks::PollTick::Stop;
                         }
                         let retry = state.tick.min(4);
-                        *next_deadline =
-                            tokio::time::Instant::now() + Duration::from_secs(3 << retry);
+                        *next = tokio::time::Instant::now() + Duration::from_secs(3 << retry);
                         if state.tick >= 4 {
                             crate::shared::tasks::PollTick::Stop
                         } else {

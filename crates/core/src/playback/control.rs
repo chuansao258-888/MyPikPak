@@ -30,16 +30,11 @@ impl PlaybackService {
         expected_session_id: &str,
         action: PlaybackAction,
     ) -> Result<OpenedPlayback, DomainError> {
-        let (account, epoch) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        if !record.holds(key)
-            || !Self::owns(&record, &account)
-            || self
-                .slot(&key.window_label.0)
-                .is_none_or(|current| !Arc::ptr_eq(&current, &record))
+        let (record, account, epoch) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owner_command(&record, key, &account).await?;
+        if self
+            .slot(&key.window_label.0)
+            .is_none_or(|current| !Arc::ptr_eq(&current, &record))
         {
             return Err(DomainError::StaleSession);
         }
@@ -328,14 +323,8 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<(), DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owner_command(&record, key, &account).await?;
         if !record.claim_release() {
             return Err(DomainError::StaleSession);
         }

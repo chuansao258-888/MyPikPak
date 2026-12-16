@@ -6,10 +6,15 @@ use std::{
     },
 };
 
-use mypikpak_domain::playback::{
-    FilmQueue, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackId, PlaybackPhase, PlaybackRate,
-    PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant, WindowLabel,
+use mypikpak_domain::{
+    error::DomainError,
+    playback::{
+        FilmQueue, MediaEntryRef, MediaVariant, PlaybackEvent, PlaybackId, PlaybackPhase,
+        PlaybackRate, PlaybackState, ServerSubtitleMatch, SessionKey, StreamGrant, WindowLabel,
+    },
 };
+
+use crate::session::SessionService;
 use tokio::{
     sync::Mutex as AsyncMutex,
     sync::{Notify, mpsc},
@@ -22,6 +27,18 @@ use super::{
     retire::RetireSlot,
     subtitle_auto::{SubtitleCandidate, SubtitleTextCache},
 };
+
+pub(super) fn committed_account(
+    session: &SessionService,
+    expected_session_id: &str,
+) -> Result<(String, u64), DomainError> {
+    if expected_session_id.trim().is_empty() {
+        return Err(DomainError::InvalidInput);
+    }
+    session.with_committed_account(expected_session_id, None, |epoch, account| {
+        Ok((account.clone(), epoch))
+    })
+}
 
 pub(super) struct SessionCore {
     pub(super) generation: u64,

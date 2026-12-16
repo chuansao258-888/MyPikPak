@@ -350,12 +350,12 @@ async fn upload_one_part(
     }
 
     impl crate::shared::retry::Sleeper for ReleasingSleeper {
-        fn sleep<'a>(&'a self, delay_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        fn sleep<'a>(&'a self, backoff_ms: u64) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
             Box::pin(async move {
                 // TRF-U05 (b): release the connection and byte permits for the
                 // sleep, then the next attempt re-acquires them after its fence.
                 drop(crate::shared::sync::lock(&self.permits).take());
-                tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
             })
         }
     }

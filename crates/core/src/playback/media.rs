@@ -48,13 +48,8 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<(), DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        self.require_owner(&record, key, &account)?;
         Ok(())
     }
 
@@ -355,13 +350,8 @@ impl PlaybackService {
         thumb_entry: Option<&EntryId>,
     ) -> Result<(String, u64, Arc<SessionRecord>, EntryId), DomainError> {
         self.capability.require_enabled(STREAM_RESOLVE_OPERATION)?;
-        let (account, epoch) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, epoch) = self.command_target(key, expected_session_id)?;
+        self.require_owner(&record, key, &account)?;
         if let Some(entry_id) = thumb_entry {
             let in_queue = record
                 .current_film()

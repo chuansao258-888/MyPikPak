@@ -4,6 +4,8 @@ use mypikpak_domain::drive::{
     BatchItemResult, EntryId, FolderCreateOutcome, MutationReceiptId, RenameOutcome,
 };
 
+use crate::shared::write_ledger::{ReplayEntry, SessionLedger};
+
 use super::write::Capture;
 
 const LEDGER_CAPACITY: usize = 512;
@@ -111,5 +113,33 @@ impl WriteLedger {
             .checked_add(1)
             .expect("write receipt sequence exhausted");
         receipt
+    }
+}
+
+impl ReplayEntry for LedgerEntry {
+    type Outcome = LedgerOutcome;
+
+    fn digest(&self) -> &str {
+        &self.digest
+    }
+
+    fn outcome(&self) -> &LedgerOutcome {
+        &self.outcome
+    }
+}
+
+impl SessionLedger for WriteLedger {
+    type Entry = LedgerEntry;
+
+    fn select_session(&mut self, session_id: &str) {
+        WriteLedger::select_session(self, session_id);
+    }
+
+    fn fresh_receipt(&mut self) -> MutationReceiptId {
+        WriteLedger::fresh_receipt(self)
+    }
+
+    fn lookup(&self, request_id: &str) -> Option<&LedgerEntry> {
+        WriteLedger::lookup(self, request_id)
     }
 }

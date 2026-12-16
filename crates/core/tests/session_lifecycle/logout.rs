@@ -84,3 +84,16 @@ async fn five_refreshes_single_flight_and_stale_failure_cannot_revoke_new_identi
     assert_ne!(a1, a2);
     assert_ne!(a2, b);
 }
+
+#[tokio::test]
+async fn logout_propagates_cleanup_result() {
+    let fixture = Fixture::default();
+    let service = fixture.build("logout-cleanup-failure");
+    let id = login(&fixture, &service, "A").await;
+    fixture.fail(Step::Clear, StorageFailed);
+    fixture.fail(Step::WriteMarker, StorageFailed);
+    assert_eq!(
+        service.logout(logout_session(&id)).await,
+        Err(StorageFailed)
+    );
+}

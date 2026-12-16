@@ -61,7 +61,7 @@ impl SessionService {
                 let _ = done.send(outcome);
             },
         );
-        result.await.expect("logout cleanup task failed")
+        result.await.map_err(|_| DomainError::StorageFailed)?
     }
 
     pub(in crate::session) fn logout_scope(
