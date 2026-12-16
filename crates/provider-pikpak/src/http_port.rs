@@ -10,7 +10,7 @@ pub const RETRY_AFTER_MS_FIELD: &str = "_mypikpak_retry_after_ms";
 
 /// Upper bound for a server-requested delay: a misbehaving `Retry-After` must
 /// never park a request for minutes.
-pub const RETRY_AFTER_MAX_MS: u64 = 60_000;
+pub use crate::transport::tuning::RETRY_AFTER_MAX_MS;
 
 /// `Retry-After` in delta-seconds form (the form PikPak and its CDN send).
 /// The HTTP-date form is ignored (the caller's own backoff applies) so the
@@ -75,44 +75,48 @@ impl<T: HttpPort + ?Sized> HttpPort for std::sync::Arc<T> {
 
 pub struct ReqwestHttpPort {
     planes: std::sync::Arc<crate::transport::planes::Planes>,
-    timeout: std::time::Duration,
 }
 
 impl ReqwestHttpPort {
     pub fn new() -> Result<Self, TransportError> {
-        Self::with_timeout(std::time::Duration::from_secs(20))
-    }
-
-    /// Same port with an explicit per-request timeout, so the P01 probe can
-    /// honor its manifest `request_timeout_seconds` without a second client.
-    pub fn with_timeout(timeout: std::time::Duration) -> Result<Self, TransportError> {
         Ok(Self {
             planes: crate::transport::planes::Planes::system(),
-            timeout,
         })
     }
-    pub fn with_planes(
-        planes: std::sync::Arc<crate::transport::planes::Planes>,
-        timeout: std::time::Duration,
-    ) -> Self {
-        Self { planes, timeout }
+
+    /// Same port with a JSON-plane policy carrying the explicit request timeout,
+    /// so the P01 probe can honor its manifest `request_timeout_seconds` without
+    /// a second client and without a second timeout layer (BE-R9).
+    pub fn with_timeout(timeout: std::time::Duration) -> Result<Self, TransportError> {
+        let mut policies = crate::transport::tuning::plane_policies();
+        policies.json.request_timeout_ms = Some(
+            u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
+        );
+        let planes = crate::transport::planes::Planes::from_policies(
+            &crate::transport::proxy::ProxyRule::System,
+            &policies,
+        )
+        .map_err(|_| TransportError)?;
+        Ok(Self { planes })
+    }
+
+    /// The JSON plane's policy owns the request timeout (BE-R9); there is no
+    /// second per-request timeout layer.
+    pub fn with_planes(planes: std::sync::Arc<crate::transport::planes::Planes>) -> Self {
+        Self { planes }
     }
 }
 
 impl HttpPort for ReqwestHttpPort {
     fn request<'a>(&'a self, request: HttpRequest) -> HttpFuture<'a> {
         Box::pin(async move {
-            let method = reqwest::Method::from_bytes(request.method.as_bytes())
-                .map_err(|_| TransportError)?;
-            let client = self.planes.client(crate::transport::planes::Plane::Json);
-            let mut builder = client.request(method, &request.url).timeout(self.timeout);
-            for (name, value) in &request.headers {
-                let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
-                    .map_err(|_| TransportError)?;
-                let value = reqwest::header::HeaderValue::from_str(value.expose())
-                    .map_err(|_| TransportError)?;
-                builder = builder.header(name, value);
-            }
+            let mut builder = crate::transport::request_builder(
+                &self.planes,
+                crate::transport::planes::Plane::Json,
+                &request.method,
+                &request.url,
+                &request.headers,
+            )?;
             if let Some(body) = request.body {
                 builder = builder.json(&body);
             }
@@ -134,7 +138,7 @@ impl HttpPort for ReqwestHttpPort {
                 .headers()
                 .get(reqwest::header::RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
-                .and_then(|value| retry_after_ms(value, SystemTime::now()));
+                .and_then(|value| retry_after_ms(value, crate::platform::clock::now()));
             let bytes = response.bytes().await.map_err(|error| {
                 record_neterr(&request.url, &error);
                 TransportError

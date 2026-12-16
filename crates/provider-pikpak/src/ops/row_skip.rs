@@ -12,18 +12,18 @@ pub(crate) struct RowSkips {
 }
 
 impl RowSkips {
-    /// Records one page's worth of rejected rows for `operation` and prints the
-    /// redacted diag line: stable operation, code, counter and field names —
-    /// never entry ids, names or values.
+    /// Records one page's worth of rejected rows for `operation` and records
+    /// the redacted diag line: stable operation, code, counter and field names
+    /// — never entry ids, names or values.
     pub(crate) fn record(&self, operation: &str, reasons: &[&'static str]) {
         if reasons.is_empty() {
             return;
         }
-        eprintln!(
-            "mypikpak-diag op={operation} code=rows_skipped count={} reason={}",
+        crate::diag::record(format!(
+            "op={operation} code=rows_skipped count={} reason={}",
             reasons.len(),
             Self::summary(reasons)
-        );
+        ));
         let mut seen = self.inner.lock().unwrap();
         let entry = seen.entry(operation.to_owned()).or_default();
         entry.0 += reasons.len() as u64;

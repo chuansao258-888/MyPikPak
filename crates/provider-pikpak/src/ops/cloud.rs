@@ -32,9 +32,9 @@ use crate::transport::{ApiHost, ApiRequest, ApiTransport, TokioSleeper};
 use crate::wire::{TaskPhase, TaskWire, decode_task, decode_task_page};
 
 /// CLD-02 (OFFICIAL): the active list is taken as one official page.
-pub const TASK_ACTIVE_PAGE_LIMIT: u32 = 10_000;
+pub const TASK_ACTIVE_PAGE_LIMIT: u32 = crate::transport::tuning::TASK_ACTIVE_PAGE_LIMIT;
 /// CLD-02: completed/all listings page with the standard drive page width.
-pub const TASK_PAGE_LIMIT: u32 = 100;
+pub const TASK_PAGE_LIMIT: u32 = mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS;
 
 /// Stable internal code for a task in `PHASE_TYPE_ERROR` (the server message
 /// is server text and never travels, PV-03/PV-12).

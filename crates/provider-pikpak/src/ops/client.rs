@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
@@ -14,18 +14,20 @@ use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::wire::{self, FileWire, WireError, decode_file};
 use crate::{
     http_port::RETRY_AFTER_MS_FIELD,
-    transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper},
+    transport::{
+        ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper, classify,
+    },
 };
 
 /// Registered batch limit (PV-08 rule set): larger id batches are split in
 /// order and the remaining chunks are not sent after an ambiguous chunk.
-pub const WRITE_BATCH_IDS_MAX: usize = 100;
+pub use crate::transport::tuning::WRITE_BATCH_IDS_MAX;
 
-const MAX_READ_ATTEMPTS: u8 = 3;
-const RETRY_INITIAL_DELAY_MS: u64 = 100;
-const RETRY_MAX_DELAY_MS: u64 = 2_000;
-const TOKEN_SCOPE_CAP: usize = 4_096;
-static RETRY_JITTER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+const MAX_READ_ATTEMPTS: u8 = crate::transport::tuning::MAX_READ_ATTEMPTS;
+const RETRY_INITIAL_DELAY_MS: u64 = crate::transport::tuning::RETRY_INITIAL_DELAY_MS;
+const RETRY_MAX_DELAY_MS: u64 = crate::transport::tuning::RETRY_MAX_DELAY_MS;
+const TOKEN_SCOPE_CAP: usize = crate::transport::tuning::TOKEN_SCOPE_CAP;
+use crate::transport::tuning::RETRY_JITTER_SEQUENCE;
 pub(crate) const ROOT_LABEL: &str = "全部文件";
 
 /// One `/drive/v1/files` page: rows that survived decoding plus the
@@ -243,9 +245,11 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 }
                 Err(_) => return Err((DomainError::NetworkFailed, None)),
             };
-            let retryable = matches!(response.status, 429 | 500 | 502 | 503 | 504 | 509);
+            let retryable = classify::read_repeats(response.status);
             if !retryable || attempt + 1 == MAX_READ_ATTEMPTS {
-                return if (200..300).contains(&response.status) {
+                let signal = classify::signal_from_body(response.status, &response.body);
+                let success = classify::is_success_status(response.status, 200..300);
+                return if success {
                     Ok(response)
                 } else {
                     let wire = wire::error::parse(response.status, &response.body);
@@ -253,7 +257,12 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     // `[api]` line so a 4xx that collapses into InvalidInput
                     // still says why (e.g. file_not_found, quota_scope_invalid).
                     diag.server_code = wire.code.clone();
-                    Err((wire::map_error(&wire), Some(wire)))
+                    let error = classify::map_signal(
+                        &signal,
+                        false,
+                        classify::ErrorPolicy::Api,
+                    );
+                    Err((error, Some(wire)))
                 };
             }
             let retry_after = response
@@ -294,7 +303,8 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 status: None,
                 server_code: None,
             })?;
-        if (200..300).contains(&response.status) {
+        let signal = classify::signal_from_body(response.status, &response.body);
+        if classify::is_success(&signal) {
             return Ok(response);
         }
         let wire = wire::error::parse(response.status, &response.body);
@@ -308,11 +318,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                 .map(|code| format!(" server_code={}", crate::api_diag::safe_server_code(code)))
                 .unwrap_or_default(),
         ));
-        let error = if response.status == 408 || (500..600).contains(&response.status) {
-            DomainError::MutationUnknown
-        } else {
-            wire::map_error(&wire)
-        };
+        let error = classify::map_signal(&signal, true, classify::ErrorPolicy::Api);
         Err(WriteFailure {
             error,
             status: Some(response.status),
@@ -586,7 +592,41 @@ fn jittered_delay(delay_ms: u64, attempt: u8) -> u64 {
 mod ba18_tests {
     use super::*;
     use crate::transport::{TransportError, TransportFuture};
+    use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CaptchaProseTransport;
+    impl ApiTransport for CaptchaProseTransport {
+        fn send<'a>(&'a self, _request: ApiRequest) -> TransportFuture<'a> {
+            Box::pin(async move {
+                Ok(ApiResponse {
+                    status: 200,
+                    body: json!({
+                        "ok": true,
+                        "data": {"message": "captcha solved", "detail": "captcha verified"}
+                    }),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn write_200_with_captcha_prose_succeeds() {
+        let client = Client::new(CaptchaProseTransport);
+        let response = match client
+            .send_write_detailed(request("POST", "/drive/v1/files", vec![], None))
+            .await
+        {
+            Ok(response) => response,
+            Err(failure) => {
+                panic!(
+                    "200 write with captcha prose must succeed: {:?}",
+                    failure.error
+                )
+            }
+        };
+        assert_eq!(response.status, 200);
+    }
 
     struct RetryTransport(AtomicUsize);
     impl ApiTransport for RetryTransport {

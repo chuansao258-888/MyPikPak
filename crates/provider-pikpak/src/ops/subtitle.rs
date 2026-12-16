@@ -5,8 +5,8 @@ use mypikpak_domain::{error::DomainError, playback::ServerSubtitleMatch};
 
 use crate::{
     ops::client::{Client, request},
-    transport::{ApiTransport, Sleeper},
-    wire::{self, subtitle::decode_subtitles},
+    transport::{ApiTransport, Sleeper, classify},
+    wire::subtitle::decode_subtitles,
 };
 
 const SUBTITLE_PATH: &str = "/oracle/subtitle";
@@ -31,6 +31,8 @@ pub(crate) async fn query<T: ApiTransport, S: Sleeper>(
     let response = client
         .read(request("GET", SUBTITLE_PATH, query, None))
         .await?;
-    decode_subtitles(&response.body)
-        .map_err(|_| wire::map_error(&wire::error::parse(response.status, &response.body)))
+    let signal = classify::signal_from_body(response.status, &response.body);
+    decode_subtitles(&response.body).map_err(|_| {
+        classify::map_signal(&signal, false, classify::ErrorPolicy::Api)
+    })
 }

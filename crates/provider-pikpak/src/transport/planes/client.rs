@@ -1,9 +1,10 @@
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+
+use mypikpak_domain::http::ClientPolicy;
 
 use crate::transport::{
     proxy::{ProxyBuildError, ProxyRule, proxied},
-    tuning,
+    tuning::{self, PlanePolicies},
 };
 
 #[derive(Clone, Copy)]
@@ -24,13 +25,22 @@ pub struct ClientSet {
 
 pub struct Planes {
     current: RwLock<Arc<ClientSet>>,
+    policies: PlanePolicies,
 }
 
 impl Planes {
-    pub fn new(rule: &ProxyRule) -> Result<Arc<Self>, ProxyBuildError> {
+    /// Builds the four provider planes from domain client policies (BE-R9).
+    pub fn from_policies(
+        rule: &ProxyRule,
+        policies: &PlanePolicies,
+    ) -> Result<Arc<Self>, ProxyBuildError> {
         Ok(Arc::new(Self {
-            current: RwLock::new(Arc::new(Self::build(rule)?)),
+            current: RwLock::new(Arc::new(Self::build(rule, policies)?)),
+            policies: policies.clone(),
         }))
+    }
+    pub fn new(rule: &ProxyRule) -> Result<Arc<Self>, ProxyBuildError> {
+        Self::from_policies(rule, &tuning::plane_policies())
     }
     pub fn system() -> Arc<Self> {
         Self::new(&ProxyRule::System).expect("system clients build")
@@ -51,54 +61,16 @@ impl Planes {
             .clone()
     }
     pub fn rebuild(&self, rule: &ProxyRule) -> Result<(), ProxyBuildError> {
-        let next = Arc::new(Self::build(rule)?);
+        let next = Arc::new(Self::build(rule, &self.policies)?);
         *self.current.write().expect("proxy client lock poisoned") = next;
         Ok(())
     }
-    fn build(rule: &ProxyRule) -> Result<ClientSet, ProxyBuildError> {
-        fn client(
-            rule: &ProxyRule,
-            timeout: Option<Duration>,
-            connect: Option<Duration>,
-            read: Option<Duration>,
-        ) -> Result<reqwest::Client, ProxyBuildError> {
-            let mut b = tuning::apply(reqwest::Client::builder());
-            if let Some(v) = timeout {
-                b = b.timeout(v);
-            }
-            if let Some(v) = connect {
-                b = b.connect_timeout(v);
-            }
-            if let Some(v) = read {
-                b = b.read_timeout(v);
-            }
-            proxied(b, rule)?.build().map_err(|_| ProxyBuildError)
-        }
+    fn build(rule: &ProxyRule, policies: &PlanePolicies) -> Result<ClientSet, ProxyBuildError> {
         Ok(ClientSet {
-            json: client(
-                rule,
-                Some(Duration::from_secs(20)),
-                Some(Duration::from_secs(10)),
-                None,
-            )?,
-            content: client(
-                rule,
-                None,
-                Some(Duration::from_secs(20)),
-                Some(Duration::from_secs(60)),
-            )?,
-            oss: client(
-                rule,
-                Some(Duration::from_secs(600)),
-                Some(Duration::from_secs(15)),
-                Some(Duration::from_secs(60)),
-            )?,
-            web_config: client(
-                rule,
-                Some(Duration::from_secs(10)),
-                Some(Duration::from_secs(5)),
-                None,
-            )?,
+            json: client_from_policy(rule, &policies.json)?,
+            content: client_from_policy(rule, &policies.content)?,
+            oss: client_from_policy(rule, &policies.oss)?,
+            web_config: client_from_policy(rule, &policies.web_config)?,
         })
     }
     #[cfg(test)]
@@ -110,4 +82,19 @@ impl Planes {
         *self.current.write().expect("proxy client lock poisoned") = next;
         Ok(())
     }
+}
+
+/// Builds one provider HTTP client from a domain [`ClientPolicy`] and the
+/// proxy rule. The only `reqwest::Client` construction point in the provider
+/// (BE-R9); timeouts are configured once on the client.
+// reuse-ignore: BE-R9 provider client factory (Planes::from_policies); desktop scrape_client is scrape wiring
+pub fn client_from_policy(
+    rule: &ProxyRule,
+    policy: &ClientPolicy,
+) -> Result<reqwest::Client, ProxyBuildError> {
+    let builder = mypikpak_domain::apply_client_policy!(
+        tuning::apply(reqwest::Client::builder()),
+        policy
+    );
+    proxied(builder, rule)?.build().map_err(|_| ProxyBuildError)
 }

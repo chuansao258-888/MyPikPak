@@ -34,19 +34,19 @@ use crate::wire::{FileWire, decode_detail_wire, decode_entry};
 /// TL-R3 (amended 2026-12-10): an empty `thumbnail_link` is often transient —
 /// the same entry fetched 200 on 12-09 and harvested empty on 12-10 — so a
 /// negative record must not lock the tile out for an hour.
-pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = 300;
+pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = crate::transport::tuning::NEGATIVE_LINK_TTL_SECS;
 /// THC-B12: store TTL for a link without a parseable `expire=` (TL-R3, TL-PR-8).
-pub(crate) const DEFAULT_LINK_TTL_SECS: u64 = 1_800;
+pub(crate) const DEFAULT_LINK_TTL_SECS: u64 = crate::transport::tuning::DEFAULT_LINK_TTL_SECS;
 /// THL-A: the background purge runs at most once per 10 min per account.
-const LINK_PURGE_INTERVAL_SECS: u64 = 600;
+const LINK_PURGE_INTERVAL_SECS: u64 = crate::transport::tuning::LINK_PURGE_INTERVAL_SECS;
 
-const DIRECTORY_FIRST_PAGE_SIZE: u32 = 100;
-const DIRECTORY_CONTINUATION_PAGE_SIZE: u32 = 500;
-const FULL_SCAN_PAGE_SIZE: u32 = 500;
-const ANCESTOR_DEPTH_CAP: usize = 32;
-const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
+const DIRECTORY_FIRST_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS;
+const DIRECTORY_CONTINUATION_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS;
+const FULL_SCAN_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS;
+const ANCESTOR_DEPTH_CAP: usize = mypikpak_domain::limits::FOLDER_MAX_DEPTH;
+const RECENT_WINDOW_SECS: u64 = crate::transport::tuning::RECENT_WINDOW_SECS;
 const RECENT_CURSOR_TAG: &str = "r1";
-const PIKPAK_SERVER_OFFSET_SECS: i32 = 28_800;
+const PIKPAK_SERVER_OFFSET_SECS: i32 = crate::transport::tuning::PIKPAK_SERVER_OFFSET_SECS;
 
 /// Operation names for the redacted `mypikpak-diag` row-skip lines (R59-B-F2).
 pub(crate) const OP_LIST: &str = "drive.list.children";

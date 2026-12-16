@@ -28,8 +28,8 @@ use crate::{
     wire::{FileWire, decode_entry, decode_file, decode_media, links},
 };
 
-pub const GRANT_MAP_CAP: usize = 1_024;
-pub const STREAM_EXPIRY_MARGIN_SECS: u64 = 60;
+pub const GRANT_MAP_CAP: usize = crate::transport::tuning::GRANT_MAP_CAP;
+pub const STREAM_EXPIRY_MARGIN_SECS: u64 = crate::transport::tuning::STREAM_EXPIRY_MARGIN_SECS;
 
 struct Grant {
     handle: String,

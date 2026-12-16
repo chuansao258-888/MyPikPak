@@ -1,3 +1,4 @@
+pub mod classify;
 pub mod content_http;
 pub mod http;
 pub mod oss;
@@ -36,6 +37,27 @@ impl std::fmt::Debug for SecretText {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("SecretText([REDACTED])")
     }
+}
+
+/// Parses the method and headers into one reqwest request builder (BE-R9).
+pub(crate) fn request_builder(
+    planes: &crate::transport::planes::Planes,
+    plane: crate::transport::planes::Plane,
+    method: &str,
+    url: &str,
+    headers: &[(String, SecretText)],
+) -> Result<reqwest::RequestBuilder, TransportError> {
+    let client = planes.client(plane);
+    let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| TransportError)?;
+    let mut builder = client.request(method, url);
+    for (name, value) in headers {
+        let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| TransportError)?;
+        let value = reqwest::header::HeaderValue::from_str(value.expose())
+            .map_err(|_| TransportError)?;
+        builder = builder.header(name, value);
+    }
+    Ok(builder)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

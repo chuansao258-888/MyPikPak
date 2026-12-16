@@ -15,11 +15,11 @@ use crate::transport::{ApiTransport, SecretText, Sleeper};
 use crate::wire::{FileWire, decode_page};
 
 /// ARC-B3: the official in-archive page width.
-pub(crate) const ARCHIVE_PAGE_SIZE: u32 = 500;
+pub(crate) const ARCHIVE_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS;
 /// One folder scan pages at most this many reads per operation.
-pub(crate) const WALK_PAGE_CAP: usize = 20;
+pub(crate) const WALK_PAGE_CAP: usize = crate::transport::tuning::WALK_PAGE_CAP;
 /// A member path deeper than this cannot be walked (bounded recursion).
-pub(crate) const WALK_DEPTH_CAP: usize = 32;
+pub(crate) const WALK_DEPTH_CAP: usize = mypikpak_domain::limits::FOLDER_MAX_DEPTH;
 
 /// One ARC-B3 page.
 pub(crate) async fn list_children<T: ApiTransport, S: Sleeper>(

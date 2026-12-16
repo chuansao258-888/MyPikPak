@@ -8,10 +8,11 @@ use mypikpak_domain::{
 use serde_json::{Value, json};
 
 use super::{
-    captcha::{action as captcha_action, looks_like_captcha_error},
+    captcha::action as captcha_action,
     password::map_login_status,
     provider_oauth::{AuthInner, required_str},
 };
+use crate::transport::classify;
 
 /// One started phone attempt between `send_phone_code` and `sign_in_phone_code`.
 #[derive(Clone)]
@@ -41,22 +42,13 @@ impl AuthInner {
         });
         let mut resent = false;
         let response = loop {
-            let token = self
-                .captcha
-                .token_for_meta(&action, "", Some(&meta))
-                .await?;
-            let response = self
-                .post_json_captcha("/v1/auth/verification", body.clone(), None, Some(&token))
-                .await?;
-            if (200..=299).contains(&response.status) {
-                break response;
+            match self
+                .captcha_step("/v1/auth/verification", &action, &meta, &body, &mut resent)
+                .await?
+            {
+                Some(response) => break response,
+                None => continue,
             }
-            if !resent && looks_like_captcha_error(&response.body) {
-                self.captcha.invalidate_meta(&action, &meta).await;
-                resent = true;
-                continue;
-            }
-            return Err(map_login_status(response.status));
         };
         let root = response.body.get("data").unwrap_or(&response.body);
         let verification_id = required_str(root, "verification_id")?;
@@ -107,7 +99,10 @@ impl AuthInner {
                 None,
             )
             .await?;
-        if !(200..=299).contains(&response.status) {
+        if !classify::is_success(&classify::signal_from_body(
+            response.status,
+            &response.body,
+        )) {
             return Err(map_login_status(response.status));
         }
         let root = response.body.get("data").unwrap_or(&response.body);

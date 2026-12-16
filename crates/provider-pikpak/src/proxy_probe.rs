@@ -1,12 +1,7 @@
-use std::time::Duration;
-
 use mypikpak_core::settings::{ProxyTester, SettingsFuture};
 use mypikpak_domain::settings::{ProxyConfig, SecretText};
 
-use crate::transport::{
-    proxy::{ProxyRule, proxied},
-    tuning,
-};
+use crate::transport::{planes::client_from_policy, proxy::ProxyRule, tuning};
 
 pub struct PikPakProxyTester {
     drive_host: String,
@@ -63,19 +58,12 @@ impl PikPakProxyTester {
         password: Option<&SecretText>,
     ) -> Result<(), String> {
         let rule = ProxyRule::from_config(config, password);
-        let builder = tuning::apply(reqwest::Client::builder())
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(12));
-        let client = proxied(builder, &rule)
-            .map_err(|_| "proxy_test_failed".to_owned())?
-            .build()
+        let client = client_from_policy(&rule, &tuning::proxy_probe_policy())
             .map_err(|_| "proxy_test_failed".to_owned())?;
         let url = format!("https://{}/", self.drive_host);
-        let result = tokio::time::timeout(Duration::from_secs(12), client.head(url).send()).await;
-        match result {
-            Err(_) => Err("proxy_timeout".into()),
-            Ok(Err(error)) => Err(error_code(&error)),
-            Ok(Ok(response)) => response_code(response.status().as_u16()),
+        match client.head(url).send().await {
+            Err(error) => Err(error_code(&error)),
+            Ok(response) => response_code(response.status().as_u16()),
         }
     }
 }
@@ -94,6 +82,7 @@ impl ProxyTester for PikPakProxyTester {
 mod tests {
     use super::*;
     use mypikpak_domain::settings::{CustomProxyEndpoint, ProxyMode, ProxyProtocol};
+    use std::time::Duration;
 
     fn config(host: String, port: u16) -> ProxyConfig {
         ProxyConfig {

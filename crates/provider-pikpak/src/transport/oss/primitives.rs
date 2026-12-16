@@ -4,8 +4,6 @@
 // the human prefers crate-backed primitives, `hmac`, `sha1` and `base64`
 // could replace these — that would need Cargo.toml edits (human-owned).
 
-use std::time::SystemTime;
-
 const BASE64_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -99,8 +97,5 @@ pub fn rfc1123_gm(seconds: i64) -> String {
 }
 
 pub fn now_seconds() -> i64 {
-    SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or_default()
+    crate::platform::clock::now_unix_i64()
 }

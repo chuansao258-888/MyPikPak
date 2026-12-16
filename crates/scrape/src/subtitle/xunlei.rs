@@ -5,8 +5,6 @@ use mypikpak_domain::error::DomainError;
 
 /// SCRX S4: only these extensions may be written back to the cloud.
 const ALLOWED_EXT: [&str; 4] = ["srt", "ass", "ssa", "vtt"];
-/// SCRX C1: subtitle files are capped at 2 MiB.
-const MAX_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct XunleiItem {
@@ -118,13 +116,8 @@ pub async fn find(
         encode_code(code)
     );
     let response = get(http, url).await?;
-    if response.status != 200 {
-        // SCRX-CR-5: a non-transient 4xx means "no result here", not a failure.
-        return if super::no_result(response.status) {
-            Ok(None)
-        } else {
-            Err(DomainError::NetworkFailed)
-        };
+    if !crate::http::usable(response.status)? {
+        return Ok(None);
     }
     let items = parse(&String::from_utf8_lossy(&response.body));
     let candidates = items
@@ -141,20 +134,13 @@ pub async fn find(
     };
     let item = &items[index];
     let download = get(http, https(&item.url)).await?;
-    if download.status != 200 {
-        return if super::no_result(download.status) {
-            Ok(None)
-        } else {
-            Err(DomainError::NetworkFailed)
-        };
-    }
-    if download.body.len() > MAX_BYTES {
-        return Err(DomainError::DriveInvalidResponse);
-    }
+    let Some(bytes) = super::download_body(download)? else {
+        return Ok(None);
+    };
     Ok(Some(PickedSubtitle {
         source: "xunlei".into(),
         lang: item.lang.clone(),
         ext: item.ext.clone(),
-        bytes: download.body,
+        bytes,
     }))
 }

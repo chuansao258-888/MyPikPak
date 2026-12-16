@@ -15,6 +15,10 @@ use mypikpak_provider_pikpak::{ApiResponse, PikPakDrive};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
+// The provider diag ring is process-global; listing tests record into it, so
+// serialize them against the ring assertions.
+static DIAG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 struct FixedClockSec(u64);
 impl mypikpak_provider_pikpak::auth::ClockSec for FixedClockSec {
     fn now_secs(&self) -> u64 {
@@ -46,6 +50,7 @@ fn ids(items: &[mypikpak_domain::drive::DriveEntry]) -> Vec<&str> {
 
 #[tokio::test]
 async fn recent_page_two_with_one_bad_row_keeps_the_rest_and_reports_the_skip() {
+    let _serial = DIAG_LOCK.lock().await;
     let fake = Fake::make(vec![
         page(vec![file("a", "A.txt", json!(1))], Some("p2")),
         page(
@@ -81,6 +86,7 @@ async fn recent_page_two_with_one_bad_row_keeps_the_rest_and_reports_the_skip() 
 
 #[tokio::test]
 async fn directory_page_skips_scalar_rows_and_counts_every_reason() {
+    let _serial = DIAG_LOCK.lock().await;
     let fake = Fake::make(vec![page(
         vec![
             json!("stray"),
@@ -113,6 +119,7 @@ async fn directory_page_skips_scalar_rows_and_counts_every_reason() {
 
 #[tokio::test]
 async fn malformed_envelope_still_fails_the_page() {
+    let _serial = DIAG_LOCK.lock().await;
     let scalar_files = drive(&Fake::make(vec![ApiResponse {
         status: 200,
         body: json!({"files": "oops", "next_page_token": null}),
@@ -134,4 +141,22 @@ async fn malformed_envelope_still_fails_the_page() {
             .await,
         Err(DomainError::DriveInvalidResponse)
     );
+}
+
+#[tokio::test]
+async fn provider_diag_ring_replaces_eprintln() {
+    let _serial = DIAG_LOCK.lock().await;
+    let _ = mypikpak_provider_pikpak::diag::drain();
+    let fake = Fake::make(vec![page(vec![json!({"name": "no-id.txt"})], None)]);
+    let drive = drive(&fake);
+    drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    let expected = "op=drive.list.children code=rows_skipped count=1 reason=id";
+    let lines: Vec<String> = mypikpak_provider_pikpak::diag::drain()
+        .into_iter()
+        .filter(|line| line == expected)
+        .collect();
+    assert_eq!(lines, vec![expected.to_owned()]);
 }
