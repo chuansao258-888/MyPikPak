@@ -30,6 +30,19 @@ Pre-release: subtitle download, uncensored scraping, the clipboard link preview 
 - **Videos, images and documents no longer fail to open at random.** When the server asked for a fresh captcha with a plain-text description, MyPikPak did not recognise it and gave up; it now refreshes the captcha and retries once.
 - Scrolling the Library wall no longer jumps rows; clicking a cover opens it in the viewer.
 
+### Live checks
+
+Please try these on your real account and report each one:
+
+1. **No random open failures.** Open about 20 videos, images and documents in a row, also once after leaving MyPikPak idle for half an hour. None should fail to open.
+2. **Clipboard popup.** With MyPikPak minimized, copy a magnet or ed2k link. A centred popup shows the name, size and cover; 立即添加 adds it. Turn off 设置 › 基本 › 保存前预览链接内容 and copy again: the popup shows the plain card.
+3. **Subtitles.** In Library, scrape a work with 同时下载字幕 ticked. A subtitle named after the video appears next to it and the work shows 字幕.
+4. **Uncensored works.** Scrape folders named like `1pondo 010121_001`, `carib 010121-001`, `Tokyo-Hot n1500`, `HEYZO-1234` and `FC2-PPV-1234567`. Each finds the right title; the first three show the official cover.
+5. **Library navigation.** Open a work from the wall, then go back with the breadcrumb, Alt+← and the mouse back button. You return to the same scroll position. On an actor page, add a tag filter, then press Alt+←: you leave the actor page.
+6. **Click model.** In Files, Library and 片单: one click selects, double click or Enter opens, right click selects and opens the menu, and clicking empty space clears the selection.
+7. **Duplicate cleanup.** Run a cleanup. Any file the server cannot confirm is listed as skipped, and nothing unconfirmed goes to the trash.
+8. **Diagnostics.** 设置 › 关于与更新 › 导出诊断包 creates a folder on the desktop with the logs and about.txt. It contains no email address or Windows user path.
+
 ## [0.11.0-beta.3] - 2026-12-15
 
 Pre-release: adding an ed2k link to cloud download still needs a live check on a real account; everything else is verified. Includes everything in 0.11.0-beta.1 and 0.11.0-beta.2.
