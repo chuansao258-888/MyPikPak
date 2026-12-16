@@ -120,6 +120,9 @@
     "crates/provider-pikpak/src/transport/planes/runtime_tests.rs": 4,
     "crates/storage-sqlite/src/store/mod.rs": 2
   },
+  "BE-R5": {
+    "crates/desktop/src/wiring/proxy.rs": 1
+  },
   "BE-R6": {
     "crates/desktop/src/platform/diag/report.rs": 2,
     "crates/desktop/src/platform/diag/timeline.rs": 1,
@@ -343,5 +346,9 @@
   "BE-R9": {
     "crates/provider-pikpak/src/proxy_probe.rs": 1,
     "crates/provider-pikpak/src/transport/planes/client.rs": 1
+  },
+  "BE-G6": {
+    "crates/desktop/src/ipc/export.rs": 1,
+    "crates/desktop/src/wiring/setup.rs": 1
   }
 }

@@ -1,127 +1,15 @@
 #!/bin/sh
-set -e
-
-GATE_MSG_FILE="$1" node <<'NODE'
-const { readFileSync } = require('node:fs');
-const { spawnSync } = require('node:child_process');
-
-function git(args) {
-  return spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-}
-
-function stagedFiles() {
-  const res = git(['diff', '--cached', '--name-only', '--diff-filter=AMR']);
-  if (res.status !== 0) return [];
-  return res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-}
-
-function isGuarded(rel) {
-  if (rel === 'tools/guards/backend-baseline.json') return true;
-  const m = /^ui\/tests\/unit\/guards\/([^/]+\.json)$/.exec(rel);
-  if (!m) return false;
-  return m[1].includes('allowlist') || m[1].includes('inventory');
-}
-
-function showOld(rel) {
-  const res = git(['show', `HEAD:${rel}`]);
-  return res.status === 0 ? res.stdout : null;
-}
-
-function showNew(rel) {
-  const res = git(['show', `:${rel}`]);
-  if (res.status !== 0) throw new Error(`git show :${rel} failed`);
-  return res.stdout;
-}
-
-function flattenNumbers(value, prefix, out) {
-  if (typeof value === 'number') {
-    out.set(prefix, value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, i) => flattenNumbers(item, `${prefix}[${i}]`, out));
-    return;
-  }
-  if (value && typeof value === 'object') {
-    for (const key of Object.keys(value)) {
-      flattenNumbers(value[key], prefix ? `${prefix}.${key}` : key, out);
-    }
-  }
-}
-
-function stableStringify(value) {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const keys = Object.keys(value).sort();
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function summarizeArray(items) {
-  const map = new Map();
-  for (const item of items) {
-    let keyValue = item;
-    let amount = 1;
-    if (item && typeof item === 'object' && typeof item.count === 'number') {
-      amount = item.count;
-      const copy = { ...item };
-      delete copy.count;
-      keyValue = copy;
-    }
-    const key = stableStringify(keyValue);
-    const prev = map.get(key) || { entries: 0, total: 0 };
-    prev.entries += 1;
-    prev.total += amount;
-    map.set(key, prev);
-  }
-  return map;
-}
-
-function hasIncrease(oldText, newText) {
-  const oldJson = oldText ? JSON.parse(oldText) : null;
-  const newJson = JSON.parse(newText);
-
-  if (Array.isArray(newJson)) {
-    const oldMap = summarizeArray(Array.isArray(oldJson) ? oldJson : []);
-    const newMap = summarizeArray(newJson);
-    for (const [key, now] of newMap) {
-      const before = oldMap.get(key) || { entries: 0, total: 0 };
-      if (now.entries > before.entries || now.total > before.total) return true;
-    }
-    return false;
-  }
-
-  const oldNums = new Map();
-  const newNums = new Map();
-  if (oldJson && typeof oldJson === 'object') flattenNumbers(oldJson, '', oldNums);
-  flattenNumbers(newJson, '', newNums);
-  for (const [key, now] of newNums) {
-    const before = oldNums.get(key) ?? 0;
-    if (now > before) return true;
-  }
-  return false;
-}
-
-const msg = readFileSync(process.env.GATE_MSG_FILE, 'utf8');
-const waiver = /^GATE-WAIVER:\s*user\s+\d{4}-\d{2}-\d{2}\s+"[^"]+"/m.test(msg);
-
-const increases = [];
-for (const rel of stagedFiles()) {
-  if (!isGuarded(rel)) continue;
-  const oldText = showOld(rel);
-  const newText = showNew(rel);
-  if (hasIncrease(oldText, newText)) increases.push(rel);
-}
-
-if (increases.length > 0 && !waiver) {
-  console.error('GATE FAIL: guarded baseline increase without waiver:');
-  for (const rel of increases) console.error(`  ${rel}`);
-  console.error('Add a commit message line: GATE-WAIVER: user YYYY-MM-DD "<user\'s words>"');
-  process.exit(1);
-}
-if (increases.length > 0) {
-  console.log(`GATE WAIVER accepted for: ${increases.join(', ')}`);
-}
-process.exit(0);
-NODE
+set -u
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "GATE FAIL: commit-msg hook failed (exit $rc)" >&2; fi' EXIT
+if ! command -v node >/dev/null 2>&1; then
+  echo "GATE FAIL: node is required (ui/ already requires it); fix: install Node.js and re-run" >&2
+  exit 1
+fi
+GATE="tools/guards/foundation-gate.mjs"
+if [ ! -f "$GATE" ]; then
+  echo "GATE FAIL: missing $GATE; fix: run from the repository root" >&2
+  exit 1
+fi
+node "$GATE" --hook commit-msg "${1:-}"
+rc=$?
+exit "$rc"

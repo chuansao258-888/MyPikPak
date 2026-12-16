@@ -1,6 +1,15 @@
 #!/bin/sh
-set -e
-
-node tools/guards/foundation-gate.mjs --check || exit 1
-
-exit 0
+set -u
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "GATE FAIL: pre-merge-commit hook failed (exit $rc)" >&2; fi' EXIT
+if ! command -v node >/dev/null 2>&1; then
+  echo "GATE FAIL: node is required (ui/ already requires it); fix: install Node.js and re-run" >&2
+  exit 1
+fi
+GATE="tools/guards/foundation-gate.mjs"
+if [ ! -f "$GATE" ]; then
+  echo "GATE FAIL: missing $GATE; fix: run from the repository root" >&2
+  exit 1
+fi
+node "$GATE" --hook pre-merge-commit
+rc=$?
+exit "$rc"
