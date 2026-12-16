@@ -8,7 +8,7 @@ pub async fn drive_subscribe_changes<R: Runtime>(
     input: DriveSubscribeChangesInputDto,
     on_event: Channel<DriveChangeDto>,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected_session_id = input.expected_session_id;
     state
         .session
@@ -45,7 +45,7 @@ pub async fn drive_force_sync<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveForceSyncInputDto,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .search
         .force_l3_for_session(&input.expected_session_id)
@@ -59,7 +59,7 @@ pub async fn drive_create_folder<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveCreateFolderInputDto,
 ) -> Result<CreateFolderResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     let request_id = input.request_id.clone();
     let outcome = state
@@ -100,7 +100,7 @@ pub async fn drive_rename<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveRenameInputDto,
 ) -> Result<RenameResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     let request_id = input.request_id.clone();
     let outcome = state
@@ -137,7 +137,7 @@ pub async fn drive_rename<R: Runtime>(
         let session = expected.clone();
         let id = entry.id.0.clone();
         let name = entry.name.clone();
-        let _ = tokio::task::spawn_blocking(move || pins.rename(&session, &id, &name)).await;
+        let _ = run_blocking(move || pins.rename(&session, &id, &name)).await;
     }
     outcome.try_into().map_err(IpcError::from)
 }
@@ -149,7 +149,7 @@ pub async fn drive_set_starred<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveSetStarredInputDto,
 ) -> Result<crate::ipc::dto::BatchResultsDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     let request_id = input.request_id.clone();
     let ids = input.entry_ids.into_iter().map(EntryId).collect::<Vec<_>>();

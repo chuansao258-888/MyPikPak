@@ -1,11 +1,10 @@
-use std::{
-    collections::HashMap,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+use std::collections::HashMap;
 
 use mypikpak_core::cloud::{
+    CLOUD_CREATE_OPERATION as CREATE_OPERATION, CLOUD_LIST_OPERATION as LIST_OPERATION,
+    CLOUD_REMOVE_OPERATION as REMOVE_OPERATION, CLOUD_STATUS_OPERATION as RECONCILE_OPERATION,
     CloudCreateInput as CoreCloudCreateInput, CloudCreateLine, CloudEvent, ReconcileOutcome,
-    TarCreateInput,
+    TAR_CREATE_OPERATION, TAR_STATUS_OPERATION, TarCreateInput,
     precheck::{LinkInput, MAX_PRECHECK_LINES, TorrentInput, precheck_lines},
     state::MAX_CLOUD_LINES,
 };
@@ -17,7 +16,7 @@ use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
-        access,
+        command::{WindowScope, require_scope, timed_command},
         dto::{
             ClipboardMagnetDto, ClipboardMagnetHitDto, ClipboardShareDto, CloudAdmissionDto,
             CloudClearInput, CloudClearResultDto, CloudClipboardInput, CloudCreateInput,
@@ -36,16 +35,10 @@ const PAGE_SNAPSHOT_KEY: &str = "cloud:first";
 
 const PICK_TORRENT_OPERATION: &str = "cloud.pick_torrent";
 const PRECHECK_OPERATION: &str = "cloud.precheck_links";
-const CREATE_OPERATION: &str = "cloud.task.create";
-const RECONCILE_OPERATION: &str = "cloud.task.status";
-const LIST_OPERATION: &str = "cloud.task.list";
-const REMOVE_OPERATION: &str = "cloud.task.remove";
 const CLIPBOARD_OPERATION: &str = "cloud.read_clipboard_magnet";
 const CLIPBOARD_SHARE_OPERATION: &str = "cloud.read_clipboard_share";
 const CLIPBOARD_DETECT_OPERATION: &str = "cloud.detect_clipboard_magnet";
 const TAKE_PENDING_OPERATION: &str = "cloud.take_pending_magnet";
-const TAR_CREATE_OPERATION: &str = "cloud.tar.create";
-const TAR_STATUS_OPERATION: &str = "cloud.tar.status";
 
 pub(crate) mod popup;
 pub(crate) mod preview;
@@ -58,15 +51,6 @@ pub use preview::*;
 pub use read::*;
 pub use transfer::*;
 pub use write::*;
-
-/// Focus-triggered commands throttle on wall-clock milliseconds.
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or(0)
-}
 
 pub(super) async fn require_session(state: &AppState, expected: &str) -> Result<(), DomainError> {
     if expected.trim().is_empty() {

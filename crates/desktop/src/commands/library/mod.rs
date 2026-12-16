@@ -3,7 +3,10 @@ pub mod roots;
 pub mod scrape;
 pub mod works;
 use crate::{
-    ipc::{access, error::IpcError},
+    ipc::{
+        command::{WindowScope, require_scope},
+        error::IpcError,
+    },
     wiring::AppState,
 };
 pub use entities::{
@@ -24,7 +27,7 @@ fn service<R: Runtime>(
     state: &State<'_, AppState>,
     expected: &str,
 ) -> Result<Arc<LibraryService>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(expected)

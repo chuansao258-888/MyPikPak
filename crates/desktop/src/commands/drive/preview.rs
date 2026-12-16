@@ -7,7 +7,7 @@ pub async fn drive_folder_previews<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveFolderPreviewsInputDto,
 ) -> Result<std::collections::HashMap<String, Vec<DrivePreviewChildDto>>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if input.folder_ids.len() > 100 {
         return Err(IpcError::drive(
             mypikpak_domain::error::DomainError::InvalidInput,
@@ -20,13 +20,13 @@ pub async fn drive_folder_previews<R: Runtime>(
         .committed_account(&input.expected_session_id)
         .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
     let search = state.search.clone();
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         let ids = input
             .folder_ids
             .into_iter()
             .map(EntryId)
             .collect::<Vec<_>>();
-        search
+        Ok(search
             .folder_previews(&input.expected_session_id, &ids)
             .into_iter()
             .map(|(id, children)| {
@@ -42,16 +42,10 @@ pub async fn drive_folder_previews<R: Runtime>(
                         .collect(),
                 )
             })
-            .collect()
+            .collect())
     })
     .await
-    .map_err(|_| {
-        IpcError::drive(
-            mypikpak_domain::error::DomainError::StorageFailed,
-            DriveContext::Initial,
-            LIST_OPERATION,
-        )
-    })
+    .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))
 }
 
 #[tauri::command]
@@ -61,7 +55,7 @@ pub async fn drive_thumbnail_handles<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveThumbnailHandlesInputDto,
 ) -> Result<Vec<DriveThumbnailHandleDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     issue_thumbnail_handles(&state, window.label(), &input).await
 }
 
@@ -252,7 +246,7 @@ pub async fn drive_cancel_thumbnails<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveCancelThumbnailsInputDto,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let count = input.entry_ids.len();
     let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
     state.thumbnail_handles.cancel_entries(window.label(), &ids);
@@ -274,7 +268,7 @@ pub async fn drive_get<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveGetInputDto,
 ) -> Result<DriveEntryDetailDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if input.local_only {
         return state
             .search

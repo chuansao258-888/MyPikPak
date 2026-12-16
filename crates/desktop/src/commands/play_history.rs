@@ -1,4 +1,4 @@
-use std::{collections::HashSet, time::Instant};
+use std::collections::HashSet;
 
 use mypikpak_domain::{
     error::DomainError,
@@ -9,7 +9,7 @@ use tauri::{Runtime, State, WebviewWindow};
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
-        access,
+        command::{WindowScope, require_scope, timed_command},
         dto::{
             HistoryEntryDto, PlayHistoryClearInputDto, PlayHistoryClearResultDto,
             PlayHistoryClearTokenDto, PlayHistoryDeleteInputDto,
@@ -159,35 +159,37 @@ pub async fn play_history_list<R: Runtime>(
     state: State<'_, AppState>,
     input: PlayHistoryListInputDto,
 ) -> Result<PlayHistoryListResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
+    require_scope(&window, WindowScope::Workspace)?;
     let epoch_before_read = state.play_history.clear_epoch_value();
-    let result = if state.play_history.has_remote() {
-        state
-            .play_history
-            .list_server_page(&input.expected_session_id, input.page_token.as_deref())
-            .await
-            .map(|page| {
-                let entries = page
-                    .events
-                    .into_iter()
-                    .map(HistoryEntryDto::from_server)
-                    .filter(|entry| matches_history_filter(entry, input.filter))
-                    .collect();
-                PlayHistoryListResultDto {
-                    entries,
-                    next_cursor: None,
-                    next_page_token: page.next_page_token,
-                }
-            })
-            .map_err(|error| IpcError::playback(error, "play_history_list"))
-    } else {
-        Err(IpcError::playback(
-            mypikpak_domain::error::DomainError::UnsupportedCapability,
-            "play_history_list",
-        ))
-    };
-    state.diag_report("play_history_list", started, &result);
+    let result = timed_command(
+        &state,
+        "play_history_list",
+        |error| IpcError::playback(error, "play_history_list"),
+        async {
+            if state.play_history.has_remote() {
+                state
+                    .play_history
+                    .list_server_page(&input.expected_session_id, input.page_token.as_deref())
+                    .await
+                    .map(|page| {
+                        let entries = page
+                            .events
+                            .into_iter()
+                            .map(HistoryEntryDto::from_server)
+                            .filter(|entry| matches_history_filter(entry, input.filter))
+                            .collect();
+                        PlayHistoryListResultDto {
+                            entries,
+                            next_cursor: None,
+                            next_page_token: page.next_page_token,
+                        }
+                    })
+            } else {
+                Err(DomainError::UnsupportedCapability)
+            }
+        },
+    )
+    .await;
     // TOP-PR-4: a delete/clear that landed while this page was in flight makes the read
     // stale; saving it would resurrect removed rows in the snapshot, so skip the write.
     let epoch_stale = epoch_before_read != state.play_history.clear_epoch_value();
@@ -215,7 +217,7 @@ pub async fn play_history_snapshot<R: Runtime>(
     state: State<'_, AppState>,
     input: PlayHistorySnapshotInputDto,
 ) -> Result<Option<PlayHistoryListResultDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let payload = load_page_snapshot(
         state.inner(),
         &input.expected_session_id,
@@ -232,24 +234,28 @@ pub async fn play_history_issue_clear_token<R: Runtime>(
     state: State<'_, AppState>,
     input: PlayHistoryIssueClearTokenInputDto,
 ) -> Result<PlayHistoryClearTokenDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = if state.play_history.has_remote() {
-        state
-            .play_history
-            .issue_server_clear_token(&input.expected_session_id, input.scope.clone())
-            .await
-    } else {
-        Err(mypikpak_domain::error::DomainError::UnsupportedCapability)
-    }
-    .map(|(token, affected_count)| PlayHistoryClearTokenDto {
-        token: token.expose().to_owned(),
-        scope: input.scope,
-        affected_count,
-    })
-    .map_err(|error| IpcError::playback(error, "play_history_issue_clear_token"));
-    state.diag_report("play_history_issue_clear_token", started, &result);
-    result
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(
+        &state,
+        "play_history_issue_clear_token",
+        |error| IpcError::playback(error, "play_history_issue_clear_token"),
+        async {
+            let result = if state.play_history.has_remote() {
+                state
+                    .play_history
+                    .issue_server_clear_token(&input.expected_session_id, input.scope.clone())
+                    .await
+            } else {
+                Err(mypikpak_domain::error::DomainError::UnsupportedCapability)
+            };
+            result.map(|(token, affected_count)| PlayHistoryClearTokenDto {
+                token: token.expose().to_owned(),
+                scope: input.scope,
+                affected_count,
+            })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -259,58 +265,51 @@ pub async fn play_history_clear<R: Runtime>(
     state: State<'_, AppState>,
     input: PlayHistoryClearInputDto,
 ) -> Result<PlayHistoryClearResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let token = HistoryClearToken::new(input.token);
-    let result = if state.play_history.has_remote() {
-        match state
-            .play_history
-            .clear_server(&input.expected_session_id, input.scope.clone(), &token)
-            .await
-        {
-            Ok((_, history_clear_epoch)) => {
-                let page = match first_history_page(state.inner(), &input.expected_session_id).await
-                {
-                    Ok((events, next_page_token)) => Ok(refresh_history_snapshots(
-                        state.inner(),
-                        &input.expected_session_id,
-                        &events,
-                        next_page_token.as_deref(),
-                    )
-                    .await),
-                    // A session switch keeps its own meaning even after the write.
-                    Err(DomainError::SessionChanged) => Err(IpcError::playback(
-                        DomainError::SessionChanged,
-                        "play_history_clear",
-                    )),
-                    // AUD-R03: the clear landed; the confirming read is a supplement,
-                    // not a precondition, so fall back to the cached pages.
-                    Err(_) => Ok(fallback_after_committed_write(
-                        state.inner(),
-                        &input.expected_session_id,
-                        match &input.scope {
-                            HistoryClearScope::All => None,
-                            HistoryClearScope::Entry(id) => Some(std::slice::from_ref(&id.0)),
-                        },
-                    )
-                    .await),
-                };
-                page.map(|page| PlayHistoryClearResultDto {
-                    entries: page.entries,
-                    next_page_token: page.next_page_token,
-                    history_clear_epoch,
-                })
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(
+        &state,
+        "play_history_clear",
+        |error| IpcError::playback(error, "play_history_clear"),
+        async {
+            if !state.play_history.has_remote() {
+                return Err(DomainError::UnsupportedCapability);
             }
-            Err(error) => Err(IpcError::playback(error, "play_history_clear")),
-        }
-    } else {
-        Err(IpcError::playback(
-            mypikpak_domain::error::DomainError::UnsupportedCapability,
-            "play_history_clear",
-        ))
-    };
-    state.diag_report("play_history_clear", started, &result);
-    result
+            let token = HistoryClearToken::new(input.token);
+            let (_, history_clear_epoch) = state
+                .play_history
+                .clear_server(&input.expected_session_id, input.scope.clone(), &token)
+                .await?;
+            let page = match first_history_page(state.inner(), &input.expected_session_id).await {
+                Ok((events, next_page_token)) => Ok(refresh_history_snapshots(
+                    state.inner(),
+                    &input.expected_session_id,
+                    &events,
+                    next_page_token.as_deref(),
+                )
+                .await),
+                // A session switch keeps its own meaning even after the write.
+                Err(DomainError::SessionChanged) => Err(DomainError::SessionChanged),
+                // AUD-R03: the clear landed; the confirming read is a supplement,
+                // not a precondition, so fall back to the cached pages.
+                Err(_) => Ok(fallback_after_committed_write(
+                    state.inner(),
+                    &input.expected_session_id,
+                    match &input.scope {
+                        HistoryClearScope::All => None,
+                        HistoryClearScope::Entry(id) => Some(std::slice::from_ref(&id.0)),
+                    },
+                )
+                .await),
+            };
+            let page = page?;
+            Ok(PlayHistoryClearResultDto {
+                entries: page.entries,
+                next_page_token: page.next_page_token,
+                history_clear_epoch,
+            })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -320,36 +319,31 @@ pub async fn play_history_delete<R: Runtime>(
     state: State<'_, AppState>,
     input: PlayHistoryDeleteInputDto,
 ) -> Result<PlayHistoryClearResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let invalid = || {
-        IpcError::playback(
-            mypikpak_domain::error::DomainError::InvalidInput,
-            "play_history_delete",
-        )
-    };
-    let mut seen = HashSet::new();
-    let mut entry_ids = Vec::new();
-    let mut has_blank = false;
-    for id in input.entry_ids {
-        if id.trim().is_empty() {
-            has_blank = true;
-            continue;
-        }
-        if seen.insert(id.clone()) {
-            entry_ids.push(id);
-        }
-    }
-    let result =
-        if has_blank || entry_ids.is_empty() || entry_ids.len() > HISTORY_DELETE_MAX_ENTRIES {
-            Err(invalid())
-        } else if !state.play_history.has_remote() {
-            // TOP-PR-12: same gate and diagnostics as list / clear.
-            Err(IpcError::playback(
-                mypikpak_domain::error::DomainError::UnsupportedCapability,
-                "play_history_delete",
-            ))
-        } else {
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(
+        &state,
+        "play_history_delete",
+        |error| IpcError::playback(error, "play_history_delete"),
+        async {
+            let mut seen = HashSet::new();
+            let mut entry_ids = Vec::new();
+            let mut has_blank = false;
+            for id in input.entry_ids {
+                if id.trim().is_empty() {
+                    has_blank = true;
+                    continue;
+                }
+                if seen.insert(id.clone()) {
+                    entry_ids.push(id);
+                }
+            }
+            if has_blank || entry_ids.is_empty() || entry_ids.len() > HISTORY_DELETE_MAX_ENTRIES {
+                return Err(DomainError::InvalidInput);
+            }
+            if !state.play_history.has_remote() {
+                // TOP-PR-12: same gate and diagnostics as list / clear.
+                return Err(DomainError::UnsupportedCapability);
+            }
             match state
                 .play_history
                 .delete_server_entries(&input.expected_session_id, &entry_ids)
@@ -365,10 +359,7 @@ pub async fn play_history_delete<R: Runtime>(
                                 next_page_token.as_deref(),
                             )
                             .await),
-                            Err(DomainError::SessionChanged) => Err(IpcError::playback(
-                                DomainError::SessionChanged,
-                                "play_history_delete",
-                            )),
+                            Err(DomainError::SessionChanged) => Err(DomainError::SessionChanged),
                             // AUD-R03: same as clear — the deletion is committed, so the
                             // failed confirming read falls back to the cached pages.
                             Err(_) => Ok(fallback_after_committed_write(
@@ -378,7 +369,8 @@ pub async fn play_history_delete<R: Runtime>(
                             )
                             .await),
                         };
-                    page.map(|page| PlayHistoryClearResultDto {
+                    let page = page?;
+                    Ok(PlayHistoryClearResultDto {
                         entries: page.entries,
                         next_page_token: page.next_page_token,
                         history_clear_epoch,
@@ -398,10 +390,10 @@ pub async fn play_history_delete<R: Runtime>(
                         )
                         .await;
                     }
-                    Err(IpcError::playback(error, "play_history_delete"))
+                    Err(error)
                 }
             }
-        };
-    state.diag_report("play_history_delete", started, &result);
-    result
+        },
+    )
+    .await
 }

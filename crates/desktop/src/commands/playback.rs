@@ -10,7 +10,7 @@ use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, run_blocking, timed_command},
         dto::{
             HostActionRouteDto, MediaOpenDefaultAppInputDto, MediaOpenDefaultAppResultDto,
             OpenedPlaybackDto, PlaybackBootstrapResultDto, PlaybackCloseResultDto,
@@ -38,7 +38,7 @@ pub async fn playback_open<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackOpenInputDto,
 ) -> Result<OpenedPlaybackDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     crate::wiring::playback_timeline_open_start();
     let started = Instant::now();
     if state.playback.active_window_count() >= crate::windows::viewer::VIEWER_MAX_WINDOWS {
@@ -276,12 +276,9 @@ async fn local_media_probe(state: &AppState, input: &PlaybackOpenInputDto) -> Op
     let search = state.search.clone();
     let session_id = input.expected_session_id.clone();
     let entry_id = input.entry_id.clone();
-    let detail = tokio::task::spawn_blocking(move || {
-        search.local_detail_for_session(&session_id, &entry_id)
-    })
-    .await
-    .ok()?
-    .ok()?;
+    let detail = run_blocking(move || search.local_detail_for_session(&session_id, &entry_id))
+        .await
+        .ok()?;
     matches!(
         detail.entry.category,
         EntryCategory::Video | EntryCategory::Audio
@@ -361,8 +358,7 @@ pub async fn playback_bootstrap<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
 ) -> Result<PlaybackBootstrapResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
+    require_scope(&window, WindowScope::Viewer)?;
     // VWR-B17a-4: the early player window may finish loading its page before
     // `playback_open` has committed the core session. Wait for this window's
     // pending open (bounded by the open deadline) instead of failing with
@@ -375,14 +371,15 @@ pub async fn playback_bootstrap<R: Runtime>(
             mypikpak_core::playback::PLAYBACK_OPEN_TIMEOUT,
         )
         .await?;
-    let host_actions = available_host_actions(&state);
-    let result = state
-        .playback
-        .bootstrap(window.label())
-        .map(|boot| PlaybackBootstrapResultDto::from_bootstrapped(boot, host_actions))
-        .map_err(|error| IpcError::playback(error, "playback_bootstrap"));
-    state.diag_report("playback_bootstrap", started, &result);
-    result
+    timed_command(&state, "playback_bootstrap", |error| error, async {
+        let host_actions = available_host_actions(&state);
+        state
+            .playback
+            .bootstrap(window.label())
+            .map(|boot| PlaybackBootstrapResultDto::from_bootstrapped(boot, host_actions))
+            .map_err(|error| IpcError::playback(error, "playback_bootstrap"))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -392,7 +389,7 @@ pub async fn playback_viewer_ready<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackViewerReadyInputDto,
 ) -> Result<(), IpcError> {
-    access::require_viewer_window(window.label())?;
+    require_scope(&window, WindowScope::Viewer)?;
     // PV2-P02: reveal only for the window's current attempt token; any other
     // token (an older open) is ignored.
     state
@@ -408,39 +405,41 @@ pub async fn playback_control<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackControlInputDto,
 ) -> Result<OpenedPlaybackDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let err = IpcError::playback(DomainError::StaleSession, "playback_control");
-        let res: Result<OpenedPlaybackDto, IpcError> = Err(err);
-        state.diag_report("playback_control", started, &res);
-        return res;
-    }
+    require_scope(&window, WindowScope::Viewer)?;
     let switching = matches!(
         input.action,
         PlaybackControlActionDto::StepPrev
             | PlaybackControlActionDto::StepNext
             | PlaybackControlActionDto::Select { .. }
     );
-    // VWR-B13: a step/select IPC is one switch attempt, from ingress to return.
-    let switch_id = if switching {
-        crate::wiring::playback_switch_start(window.label())
-    } else {
-        0
-    };
-    let key = SessionKey {
-        playback_id: PlaybackId(input.playback_id),
-        window_label: WindowLabel(input.window_id),
-        generation: input.generation,
-    };
-    let result = state
-        .playback
-        .control(&key, &input.expected_session_id, input.action.into())
-        .await
-        .map(OpenedPlaybackDto::from)
-        .map_err(|error| IpcError::playback(error, "playback_control"));
-    state.diag_report("playback_control", started, &result);
-    if switching {
+    let mut switch_id = 0;
+    let mut switch_started = false;
+    let result = timed_command(&state, "playback_control", |error| error, async {
+        if input.window_id != window.label() {
+            return Err(IpcError::playback(
+                DomainError::StaleSession,
+                "playback_control",
+            ));
+        }
+        // VWR-B13: a step/select IPC is one switch attempt, from ingress to return.
+        if switching {
+            switch_id = crate::wiring::playback_switch_start(window.label());
+            switch_started = true;
+        }
+        let key = SessionKey {
+            playback_id: PlaybackId(input.playback_id),
+            window_label: WindowLabel(input.window_id),
+            generation: input.generation,
+        };
+        state
+            .playback
+            .control(&key, &input.expected_session_id, input.action.into())
+            .await
+            .map(OpenedPlaybackDto::from)
+            .map_err(|error| IpcError::playback(error, "playback_control"))
+    })
+    .await;
+    if switch_started {
         crate::wiring::playback_switch_return(window.label(), switch_id);
     }
     result
@@ -453,43 +452,43 @@ pub async fn playback_fit_window<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackFitWindowInputDto,
 ) -> Result<PlaybackFitWindowResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    let result = if input.window_id != window.label() {
-        Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_fit_window",
-        ))
-    } else if input.width == 0 || input.height == 0 {
-        Err(IpcError::playback(
-            DomainError::InvalidInput,
-            "playback_fit_window",
-        ))
-    } else {
-        let key = SessionKey {
-            playback_id: PlaybackId(input.playback_id),
-            window_label: WindowLabel(input.window_id),
-            generation: input.generation,
-        };
-        match state
-            .playback
-            .verify_session_active(&key, &input.expected_session_id)
-        {
-            Ok(()) => state
-                .viewer_windows
-                .resize(window.label(), input.width, input.height)
-                .map(|(w, h)| PlaybackFitWindowResultDto {
-                    width: w.round() as u32,
-                    height: h.round() as u32,
-                })
-                .ok_or_else(|| {
-                    IpcError::playback(DomainError::InvalidInput, "playback_fit_window")
-                }),
-            Err(error) => Err(IpcError::playback(error, "playback_fit_window")),
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(&state, "playback_fit_window", |error| error, async {
+        if input.window_id != window.label() {
+            Err(IpcError::playback(
+                DomainError::StaleSession,
+                "playback_fit_window",
+            ))
+        } else if input.width == 0 || input.height == 0 {
+            Err(IpcError::playback(
+                DomainError::InvalidInput,
+                "playback_fit_window",
+            ))
+        } else {
+            let key = SessionKey {
+                playback_id: PlaybackId(input.playback_id),
+                window_label: WindowLabel(input.window_id),
+                generation: input.generation,
+            };
+            match state
+                .playback
+                .verify_session_active(&key, &input.expected_session_id)
+            {
+                Ok(()) => state
+                    .viewer_windows
+                    .resize(window.label(), input.width, input.height)
+                    .map(|(w, h)| PlaybackFitWindowResultDto {
+                        width: w.round() as u32,
+                        height: h.round() as u32,
+                    })
+                    .ok_or_else(|| {
+                        IpcError::playback(DomainError::InvalidInput, "playback_fit_window")
+                    }),
+                Err(error) => Err(IpcError::playback(error, "playback_fit_window")),
+            }
         }
-    };
-    state.diag_report("playback_fit_window", started, &result);
-    result
+    })
+    .await
 }
 
 #[tauri::command]
@@ -499,67 +498,68 @@ pub async fn playback_request_host_action<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackHostActionInputDto,
 ) -> Result<PlaybackHostActionResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let res: Result<PlaybackHostActionResultDto, IpcError> = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_request_host_action",
-        ));
-        state.diag_report("playback_request_host_action", started, &res);
-        return res;
-    }
-    if let Err(err) = require_host_action_capability(&state, &input.action) {
-        let res = Err(IpcError::playback(err, "playback_request_host_action"));
-        state.diag_report("playback_request_host_action", started, &res);
-        return res;
-    }
-    let is_viewer_route = matches!(input.action, ViewerHostAction::KeepLongEdge(_));
-    let should_focus_workspace = match &input.action {
-        ViewerHostAction::KeepLongEdge(_) | ViewerHostAction::Star => false,
-        ViewerHostAction::DownloadToDevice => state
-            .settings
-            .get(&input.expected_session_id)
-            .await
-            .ok()
-            .and_then(|snapshot| {
-                snapshot.entries.into_iter().find_map(|entry| {
-                    (entry.key
-                        == mypikpak_domain::settings::PreferenceKey::TransferAskBeforeDownload)
-                        .then_some(matches!(
-                            entry.value,
-                            mypikpak_domain::settings::PreferenceValue::Bool(true)
-                        ))
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(
+        &state,
+        "playback_request_host_action",
+        |error| error,
+        async {
+            if input.window_id != window.label() {
+                return Err(IpcError::playback(
+                    DomainError::StaleSession,
+                    "playback_request_host_action",
+                ));
+            }
+            if let Err(err) = require_host_action_capability(&state, &input.action) {
+                return Err(IpcError::playback(err, "playback_request_host_action"));
+            }
+            let is_viewer_route = matches!(input.action, ViewerHostAction::KeepLongEdge(_));
+            let should_focus_workspace = match &input.action {
+                ViewerHostAction::KeepLongEdge(_) | ViewerHostAction::Star => false,
+                ViewerHostAction::DownloadToDevice => state
+                    .settings
+                    .get(&input.expected_session_id)
+                    .await
+                    .ok()
+                    .and_then(|snapshot| {
+                        snapshot.entries.into_iter().find_map(|entry| {
+                            (entry.key
+                                == mypikpak_domain::settings::PreferenceKey::TransferAskBeforeDownload)
+                                .then_some(matches!(
+                                    entry.value,
+                                    mypikpak_domain::settings::PreferenceValue::Bool(true)
+                                ))
+                        })
+                    })
+                    .unwrap_or(true),
+                _ => true,
+            };
+            let key = SessionKey {
+                playback_id: PlaybackId(input.playback_id),
+                window_label: WindowLabel(input.window_id),
+                generation: input.generation,
+            };
+            state
+                .playback
+                .request_host_action(&key, &input.expected_session_id, input.action)
+                .await
+                .map(|accepted| {
+                    if accepted && should_focus_workspace {
+                        state.viewer_windows.focus_workspace();
+                    }
+                    PlaybackHostActionResultDto {
+                        accepted,
+                        route: if is_viewer_route {
+                            HostActionRouteDto::Viewer
+                        } else {
+                            HostActionRouteDto::Workspace
+                        },
+                    }
                 })
-            })
-            .unwrap_or(true),
-        _ => true,
-    };
-    let key = SessionKey {
-        playback_id: PlaybackId(input.playback_id),
-        window_label: WindowLabel(input.window_id),
-        generation: input.generation,
-    };
-    let result = state
-        .playback
-        .request_host_action(&key, &input.expected_session_id, input.action)
-        .await
-        .map(|accepted| {
-            if accepted && should_focus_workspace {
-                state.viewer_windows.focus_workspace();
-            }
-            PlaybackHostActionResultDto {
-                accepted,
-                route: if is_viewer_route {
-                    HostActionRouteDto::Viewer
-                } else {
-                    HostActionRouteDto::Workspace
-                },
-            }
-        })
-        .map_err(|error| IpcError::playback(error, "playback_request_host_action"));
-    state.diag_report("playback_request_host_action", started, &result);
-    result
+                .map_err(|error| IpcError::playback(error, "playback_request_host_action"))
+        },
+    )
+    .await
 }
 
 const CAPABILITY_HOST_ACTIONS: [(&str, ViewerHostActionNameDto); 9] = [
@@ -636,10 +636,13 @@ pub async fn media_open_default_app<R: Runtime>(
     state: State<'_, AppState>,
     input: MediaOpenDefaultAppInputDto,
 ) -> Result<MediaOpenDefaultAppResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = match state.session.committed_account(&input.expected_session_id) {
-        Ok(account) => state
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(&state, "media_open_default_app", |error| error, async {
+        let account = state
+            .session
+            .committed_account(&input.expected_session_id)
+            .map_err(|error| IpcError::playback(error, "media_open_default_app"))?;
+        state
             .playback
             .open_default_app(&input.expected_session_id, EntryId(input.entry_id))
             .await
@@ -649,11 +652,9 @@ pub async fn media_open_default_app<R: Runtime>(
                     .emit_default_app(&input.expected_session_id, &account);
                 MediaOpenDefaultAppResultDto { opened: true }
             })
-            .map_err(|error| IpcError::playback(error, "media_open_default_app")),
-        Err(error) => Err(IpcError::playback(error, "media_open_default_app")),
-    };
-    state.diag_report("media_open_default_app", started, &result);
-    result
+            .map_err(|error| IpcError::playback(error, "media_open_default_app"))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -663,29 +664,27 @@ pub async fn playback_close<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackSessionKeyInputDto,
 ) -> Result<PlaybackCloseResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let res: Result<PlaybackCloseResultDto, IpcError> = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_close",
-        ));
-        state.diag_report("playback_close", started, &res);
-        return res;
-    }
-    let key = input.clone().into_key();
-    let result = state
-        .playback
-        .close(&key, &input.expected_session_id)
-        .await
-        .map(|()| {
-            state.media_handles.remove_session(&key);
-            state.streams.remove_window(window.label());
-            PlaybackCloseResultDto { closed: true }
-        })
-        .map_err(|error| IpcError::playback(error, "playback_close"));
-    state.diag_report("playback_close", started, &result);
-    result
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(&state, "playback_close", |error| error, async {
+        if input.window_id != window.label() {
+            return Err(IpcError::playback(
+                DomainError::StaleSession,
+                "playback_close",
+            ));
+        }
+        let key = input.clone().into_key();
+        state
+            .playback
+            .close(&key, &input.expected_session_id)
+            .await
+            .map(|()| {
+                state.media_handles.remove_session(&key);
+                state.streams.remove_window(window.label());
+                PlaybackCloseResultDto { closed: true }
+            })
+            .map_err(|error| IpcError::playback(error, "playback_close"))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -694,26 +693,31 @@ pub async fn playback_close_window<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
 ) -> Result<PlaybackCloseResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    let label = window.label().to_owned();
-    state.playback.close_window(&label).await;
-    state.media_handles.remove_window(&label);
-    state.streams.remove_window(&label);
-    // VWR-B17a-4: window-scoped early poster handle and barrier release.
-    state.thumbnail_handles.remove_window(&label);
-    // VWR-B22b: a close while this window's open is still pending must destroy
-    // the window, never park it warm: the post-open guard then sees the label
-    // gone, closes the late-committed core session, and the open answers
-    // `stale_request` instead of Ok.
-    if state.pending_viewer_opens.cancel(&label) {
-        state.viewer_windows.close(&label);
-    } else {
-        state.viewer_windows.hide_or_close(&label);
-    }
-    let result = Ok(PlaybackCloseResultDto { closed: true });
-    state.diag_report("playback_close_window", started, &result);
-    result
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(
+        &state,
+        "playback_close_window",
+        |error: DomainError| IpcError::from(error),
+        async {
+            let label = window.label().to_owned();
+            state.playback.close_window(&label).await;
+            state.media_handles.remove_window(&label);
+            state.streams.remove_window(&label);
+            // VWR-B17a-4: window-scoped early poster handle and barrier release.
+            state.thumbnail_handles.remove_window(&label);
+            // VWR-B22b: a close while this window's open is still pending must destroy
+            // the window, never park it warm: the post-open guard then sees the label
+            // gone, closes the late-committed core session, and the open answers
+            // `stale_request` instead of Ok.
+            if state.pending_viewer_opens.cancel(&label) {
+                state.viewer_windows.close(&label);
+            } else {
+                state.viewer_windows.hide_or_close(&label);
+            }
+            Ok(PlaybackCloseResultDto { closed: true })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -724,7 +728,7 @@ pub async fn playback_event<R: Runtime>(
     input: PlaybackSessionKeyInputDto,
     on_event: Channel<PlaybackEventDto>,
 ) -> Result<(), IpcError> {
-    access::require_viewer_window(window.label())?;
+    require_scope(&window, WindowScope::Viewer)?;
     if input.window_id != window.label() {
         return Err(IpcError::playback(
             DomainError::StaleSession,
@@ -762,7 +766,7 @@ pub async fn workspace_feedback<R: Runtime>(
     input: WorkspaceFeedbackSubscribeInputDto,
     on_event: Channel<WorkspaceFeedbackDto>,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if input.expected_session_id.trim().is_empty() {
         return Err(IpcError::playback(
             DomainError::InvalidInput,

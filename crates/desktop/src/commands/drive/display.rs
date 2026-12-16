@@ -7,7 +7,7 @@ pub async fn drive_display_list<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveDisplayListInputDto,
 ) -> Result<DriveDisplayListOutputDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if input.expected_session_id.trim().is_empty() {
         return Err(IpcError::drive(
             mypikpak_domain::error::DomainError::InvalidInput,
@@ -38,7 +38,7 @@ pub async fn drive_display_set<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveDisplaySetInputDto,
 ) -> Result<FolderDisplayModeDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if input.expected_session_id.trim().is_empty() {
         return Err(IpcError::drive(
             mypikpak_domain::error::DomainError::InvalidInput,
@@ -50,11 +50,7 @@ pub async fn drive_display_set<R: Runtime>(
         .session
         .committed_account(&input.expected_session_id)
         .map_err(|error| IpcError::drive(error, DriveContext::Initial, LIST_OPERATION))?;
-    let updated_at_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
-        .unwrap_or(0);
+    let updated_at_ms = i64::try_from(state.clock.unix_ms()).unwrap_or(0);
     let saved = state
         .display_store
         .set(

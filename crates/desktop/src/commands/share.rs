@@ -12,7 +12,7 @@ use tauri::{Runtime, State, WebviewWindow};
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
-        access,
+        command::{WindowScope, require_scope},
         dto::{
             BatchResultsDto, ReconcileInputDto, ReconcileResultDto, ShareCopiedDto,
             ShareCopyInputDto, ShareCreateInputDto, ShareCreatedDto, ShareDetailDto,
@@ -92,7 +92,7 @@ pub async fn share_create<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareCreateInputDto,
 ) -> Result<ShareCreatedDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let detail = state
         .share
         .create(
@@ -134,7 +134,7 @@ pub async fn share_copy_link<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareCopyInputDto,
 ) -> Result<ShareCopiedDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     Ok(ShareCopiedDto {
         copied: copy(
             &window,
@@ -153,7 +153,7 @@ pub async fn share_list<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareListInputDto,
 ) -> Result<ShareListPageDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let message = if input.cursor.is_some() {
         "share.append_failed"
     } else {
@@ -197,7 +197,7 @@ pub async fn share_snapshot<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareSnapshotInputDto,
 ) -> Result<Option<ShareListPageDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let key = snapshot_key(input.status_filter, input.sort_key.unwrap_or_default());
     let payload = load_page_snapshot(state.inner(), &input.expected_session_id, &key).await;
     Ok(payload.and_then(|json| serde_json::from_str::<ShareListPageDto>(&json).ok()))
@@ -210,7 +210,7 @@ pub async fn share_get<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareGetInputDto,
 ) -> Result<ShareDetailDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .share
         .get(&input.expected_session_id, ShareId(input.share_id))
@@ -226,7 +226,7 @@ pub async fn share_update<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareUpdateInputDto,
 ) -> Result<ShareUpdatedDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let record = state
         .share
         .update(
@@ -256,7 +256,7 @@ pub async fn share_issue_revoke_confirmation<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareIssueInputDto,
 ) -> Result<ShareTicketDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let ticket = state
         .share
         .issue_revoke_confirmation(&input.expected_session_id, input.share_ids)
@@ -280,7 +280,7 @@ pub async fn share_revoke<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareRevokeInputDto,
 ) -> Result<BatchResultsDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let results = state
         .share
         .revoke(&input.expected_session_id, &input.confirmation_token)
@@ -298,7 +298,7 @@ pub async fn share_reconcile_mutation<R: Runtime>(
     state: State<'_, AppState>,
     input: ReconcileInputDto,
 ) -> Result<ReconcileResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .share
         .reconcile(
@@ -319,7 +319,7 @@ pub async fn share_resolve_code<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareResolveInputDto,
 ) -> Result<ShareResolveDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .share
         .resolve(
@@ -339,7 +339,7 @@ pub async fn share_save<R: Runtime>(
     state: State<'_, AppState>,
     input: ShareSaveInputDto,
 ) -> Result<ShareSavedDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let saved = state
         .share
         .save(

@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use mypikpak_domain::{
     error::DomainError,
     playback::{EntryId, PlaybackId, SessionKey, WindowLabel},
@@ -8,7 +6,7 @@ use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, timed_command},
         dto::{
             MediaHandleUrlDto, PlaybackReadThumbnailInputDto, PlaybackReleaseMediaInputDto,
             PlaybackReleaseMediaResultDto, PlaybackSessionKeyInputDto, TextReadDto,
@@ -25,42 +23,40 @@ pub async fn playback_read_image<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackSessionKeyInputDto,
 ) -> Result<MediaHandleUrlDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let res: Result<MediaHandleUrlDto, IpcError> = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_read_image",
-        ));
-        state.diag_report("playback_read_image", started, &res);
-        return res;
-    }
-    let target_entry = input.entry_id.clone().map(EntryId);
-    let expected_session_id = input.expected_session_id.clone();
-    let key = input.into_key();
-    let media_res = match target_entry {
-        Some(ref entry_id) => {
-            state
-                .playback
-                .read_image_entry(&key, &expected_session_id, entry_id)
-                .await
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(&state, "playback_read_image", |error| error, async {
+        if input.window_id != window.label() {
+            return Err(IpcError::playback(
+                DomainError::StaleSession,
+                "playback_read_image",
+            ));
         }
-        None => state.playback.read_image(&key, &expected_session_id).await,
-    };
-    let result = match media_res {
-        Ok(media) => insert_fenced_media_handle(
-            &state,
-            window.label(),
-            &key,
-            &expected_session_id,
-            media.bytes,
-            media.mime,
-            "playback_read_image",
-        ),
-        Err(error) => Err(IpcError::playback(error, "playback_read_image")),
-    };
-    state.diag_report("playback_read_image", started, &result);
-    result
+        let target_entry = input.entry_id.clone().map(EntryId);
+        let expected_session_id = input.expected_session_id.clone();
+        let key = input.into_key();
+        let media_res = match target_entry {
+            Some(ref entry_id) => {
+                state
+                    .playback
+                    .read_image_entry(&key, &expected_session_id, entry_id)
+                    .await
+            }
+            None => state.playback.read_image(&key, &expected_session_id).await,
+        };
+        match media_res {
+            Ok(media) => insert_fenced_media_handle(
+                &state,
+                window.label(),
+                &key,
+                &expected_session_id,
+                media.bytes,
+                media.mime,
+                "playback_read_image",
+            ),
+            Err(error) => Err(IpcError::playback(error, "playback_read_image")),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -70,30 +66,29 @@ pub async fn playback_read_text<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackSessionKeyInputDto,
 ) -> Result<TextReadDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let result = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_read_text",
-        ));
-        state.diag_report("playback_read_text", started, &result);
-        return result;
-    }
-    let expected_session_id = input.expected_session_id.clone();
-    let key = input.into_key();
-    let result = state
-        .playback
-        .read_text(&key, &expected_session_id)
-        .await
-        .map(|read| TextReadDto {
-            text: read.text,
-            truncated: read.truncated,
-            encoding: read.encoding,
-        })
-        .map_err(|error| IpcError::playback(error, "playback_read_text"));
-    state.diag_report("playback_read_text", started, &result);
-    result
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(
+        &state,
+        "playback_read_text",
+        |error| IpcError::playback(error, "playback_read_text"),
+        async {
+            if input.window_id != window.label() {
+                return Err(DomainError::StaleSession);
+            }
+            let expected_session_id = input.expected_session_id.clone();
+            let key = input.into_key();
+            state
+                .playback
+                .read_text(&key, &expected_session_id)
+                .await
+                .map(|read| TextReadDto {
+                    text: read.text,
+                    truncated: read.truncated,
+                    encoding: read.encoding,
+                })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -103,47 +98,45 @@ pub async fn playback_read_thumbnail<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackReadThumbnailInputDto,
 ) -> Result<MediaHandleUrlDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    if input.window_id != window.label() {
-        let res: Result<MediaHandleUrlDto, IpcError> = Err(IpcError::playback(
-            DomainError::StaleSession,
-            "playback_read_thumbnail",
-        ));
-        state.diag_report("playback_read_thumbnail", started, &res);
-        return res;
-    }
-    let key = SessionKey {
-        playback_id: PlaybackId(input.playback_id),
-        window_label: WindowLabel(input.window_id),
-        generation: input.generation,
-    };
-    let entry_id = EntryId(input.entry_id);
-    let media_res = if input.large.unwrap_or(false) {
-        state
-            .playback
-            .read_large_thumbnail(&key, &input.expected_session_id, &entry_id)
-            .await
-    } else {
-        state
-            .playback
-            .read_thumbnail(&key, &input.expected_session_id, &entry_id)
-            .await
-    };
-    let result = match media_res {
-        Ok(media) => insert_fenced_media_handle(
-            &state,
-            window.label(),
-            &key,
-            &input.expected_session_id,
-            media.bytes,
-            media.mime,
-            "playback_read_thumbnail",
-        ),
-        Err(error) => Err(IpcError::playback(error, "playback_read_thumbnail")),
-    };
-    state.diag_report("playback_read_thumbnail", started, &result);
-    result
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(&state, "playback_read_thumbnail", |error| error, async {
+        if input.window_id != window.label() {
+            return Err(IpcError::playback(
+                DomainError::StaleSession,
+                "playback_read_thumbnail",
+            ));
+        }
+        let key = SessionKey {
+            playback_id: PlaybackId(input.playback_id),
+            window_label: WindowLabel(input.window_id),
+            generation: input.generation,
+        };
+        let entry_id = EntryId(input.entry_id);
+        let media_res = if input.large.unwrap_or(false) {
+            state
+                .playback
+                .read_large_thumbnail(&key, &input.expected_session_id, &entry_id)
+                .await
+        } else {
+            state
+                .playback
+                .read_thumbnail(&key, &input.expected_session_id, &entry_id)
+                .await
+        };
+        match media_res {
+            Ok(media) => insert_fenced_media_handle(
+                &state,
+                window.label(),
+                &key,
+                &input.expected_session_id,
+                media.bytes,
+                media.mime,
+                "playback_read_thumbnail",
+            ),
+            Err(error) => Err(IpcError::playback(error, "playback_read_thumbnail")),
+        }
+    })
+    .await
 }
 
 pub fn insert_fenced_media_handle(
@@ -182,18 +175,22 @@ pub async fn playback_release_media<R: Runtime>(
     state: State<'_, AppState>,
     input: PlaybackReleaseMediaInputDto,
 ) -> Result<PlaybackReleaseMediaResultDto, IpcError> {
-    access::require_viewer_window(window.label())?;
-    let started = Instant::now();
-    let result = state
-        .session
-        .committed_account(&input.expected_session_id)
-        .map(|_| {
-            let released = state
-                .media_handles
-                .release_by_url(&input.url, window.label());
-            PlaybackReleaseMediaResultDto { released }
-        })
-        .map_err(|error| IpcError::playback(error, "playback_release_media"));
-    state.diag_report("playback_release_media", started, &result);
-    result
+    require_scope(&window, WindowScope::Viewer)?;
+    timed_command(
+        &state,
+        "playback_release_media",
+        |error| IpcError::playback(error, "playback_release_media"),
+        async {
+            state
+                .session
+                .committed_account(&input.expected_session_id)
+                .map(|_| {
+                    let released = state
+                        .media_handles
+                        .release_by_url(&input.url, window.label());
+                    PlaybackReleaseMediaResultDto { released }
+                })
+        },
+    )
+    .await
 }

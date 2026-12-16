@@ -7,7 +7,7 @@ pub async fn drive_list_folders<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveListFoldersInputDto,
 ) -> Result<DriveFoldersDto, IpcError> {
-    access::require_workspace_or_clip_popup(window.label())?;
+    require_scope(&window, WindowScope::WorkspaceOrClipPopup)?;
     let context = if input.cursor.is_some() {
         DriveContext::Append
     } else {
@@ -32,7 +32,7 @@ pub async fn drive_move<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveBatchInputDto,
 ) -> Result<DriveBatchResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     drive_batch(state, input, MOVE_OPERATION, true).await
 }
 
@@ -43,7 +43,7 @@ pub async fn drive_copy<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveBatchInputDto,
 ) -> Result<DriveBatchResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     drive_batch(state, input, COPY_OPERATION, false).await
 }
 
@@ -89,10 +89,11 @@ async fn drive_batch(
             .filter(|item| item.outcome == mypikpak_domain::drive::MutationOutcome::Succeeded)
             .map(|item| item.entry_id.0.clone())
             .collect();
-        let _ = tokio::task::spawn_blocking(move || {
+        let _ = run_blocking(move || {
             for id in succeeded {
                 let _ = pins.move_to(&session, &id, parent.as_deref());
             }
+            Ok(())
         })
         .await;
     }
@@ -110,7 +111,7 @@ pub async fn drive_reconcile_mutation<R: Runtime>(
     state: State<'_, AppState>,
     input: ReconcileInputDto,
 ) -> Result<ReconcileResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .drive
         .reconcile_mutation(

@@ -1,7 +1,11 @@
 use tauri::{Manager, Runtime, State, WebviewWindow};
 
 use crate::{
-    ipc::{access, dto::WindowCloseRequestInput, error::IpcError},
+    ipc::{
+        command::{WindowScope, require_scope},
+        dto::WindowCloseRequestInput,
+        error::IpcError,
+    },
     wiring::{self, AppState},
 };
 
@@ -14,7 +18,7 @@ pub fn window_main_ready<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["login", "workspace"])?;
+    require_scope(&window, WindowScope::LoginOrWorkspace)?;
     let label = if window.label() == "workspace" {
         "workspace"
     } else {
@@ -33,7 +37,7 @@ pub fn window_ack_close_request<R: Runtime>(
     state: State<'_, AppState>,
     input: WindowCloseRequestInput,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if state.ack_close_request(input.generation) {
         Ok(())
     } else {
@@ -48,7 +52,7 @@ pub fn window_confirm_close<R: Runtime>(
     state: State<'_, AppState>,
     input: WindowCloseRequestInput,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if !state.confirm_close_request(input.generation) {
         return Err(IpcError::stale_request());
     }
@@ -66,7 +70,7 @@ pub fn window_cancel_close<R: Runtime>(
     state: State<'_, AppState>,
     input: WindowCloseRequestInput,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     if state.cancel_close_request(input.generation) {
         Ok(())
     } else {

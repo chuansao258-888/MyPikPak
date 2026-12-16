@@ -1,9 +1,10 @@
+use std::time::Instant;
+
 use mypikpak_core::cloud::ResourceStatus;
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        access,
         dto::{CloudLinkPreviewDto, CloudLinkPreviewInput, LinkPreviewDto, ResourceStatusDto},
         error::IpcError,
     },
@@ -32,7 +33,7 @@ pub async fn cloud_link_preview<R: Runtime>(
     state: State<'_, AppState>,
     input: CloudLinkPreviewInput,
 ) -> Result<CloudLinkPreviewDto, IpcError> {
-    access::require_workspace_or_clip_popup(window.label())?;
+    require_scope(&window, WindowScope::WorkspaceOrClipPopup)?;
     let started = Instant::now();
     let computed = async {
         require_session(&state, &input.expected_session_id).await?;
