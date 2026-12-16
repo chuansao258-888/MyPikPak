@@ -1348,3 +1348,12 @@ test('ui_entry_paths_exempt_only_their_files', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('wip_snapshot_mode_only_on_lane_branches', () => {
+  // G20-PRE: the pre-commit hook may relax ONLY for MYPIKPAK_WIP_SNAPSHOT=1 on
+  // lane branches; master and int/* stay strict.
+  const hook = readFileSync(new URL('./hooks/pre-commit', import.meta.url), 'utf8');
+  assert.match(hook, /MYPIKPAK_WIP_SNAPSHOT/);
+  assert.match(hook, /master\|int\/\*\|detached\) ;;/);
+  assert.match(hook, /exit "\$rc"/);
+});

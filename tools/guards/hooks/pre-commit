@@ -16,6 +16,17 @@ if [ ! -f "$RUNNER" ]; then
   echo "GATE SKIP: this branch predates the foundation gates (no $RUNNER in HEAD)" >&2
   exit 0
 fi
+# G20-PRE: hand-off snapshots on lane branches may run in WARN mode when the
+# orchestrator sets MYPIKPAK_WIP_SNAPSHOT=1. Integration (int/*) and master stay
+# strict; merges into them always run the full gate (pre-merge-commit).
+BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo detached)
 node "$RUNNER" --staged
 rc=$?
+if [ "$rc" -ne 0 ] && [ "${MYPIKPAK_WIP_SNAPSHOT:-}" = "1" ]; then
+  case "$BRANCH" in
+    master|int/*|detached) ;;
+    *) echo "GATE WARN: WIP snapshot on $BRANCH committed despite gate findings (MYPIKPAK_WIP_SNAPSHOT=1); merge will enforce" >&2
+       exit 0 ;;
+  esac
+fi
 exit "$rc"
