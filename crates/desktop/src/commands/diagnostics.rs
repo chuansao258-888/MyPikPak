@@ -4,14 +4,14 @@ use crate::{
     ipc::{
         access,
         dto::{
-            DiagnosticsLogLevelDto, DiagnosticsLogUiInputDto, DiagnosticsSetDebugInputDto,
-            DiagnosticsStatusDto,
+            DiagnosticsExportResultDto, DiagnosticsLogLevelDto, DiagnosticsLogUiInputDto,
+            DiagnosticsSetDebugInputDto, DiagnosticsStatusDto,
         },
         error::IpcError,
     },
     wiring::{
-        self, DiagLogLevel, diag_is_debug_enabled, diag_log, diag_logs_dir_label,
-        diag_open_logs_dir, diag_set_debug_enabled,
+        self, DiagLogLevel, diag_export_bundle, diag_is_debug_enabled, diag_log,
+        diag_logs_dir_label, diag_open_logs_dir, diag_set_debug_enabled,
     },
 };
 
@@ -81,4 +81,18 @@ pub async fn diagnostics_open_logs_dir<R: Runtime>(
         .map_err(IpcError::from)?;
     wiring::diag_log(DiagLogLevel::Info, "diag", "opened logs directory");
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn diagnostics_export_bundle<R: Runtime>(
+    window: WebviewWindow<R>,
+) -> Result<DiagnosticsExportResultDto, IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let folder_label = tokio::task::spawn_blocking(diag_export_bundle)
+        .await
+        .map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?
+        .map_err(IpcError::from)?;
+    wiring::diag_log(DiagLogLevel::Info, "diag", "exported diagnostics bundle");
+    Ok(DiagnosticsExportResultDto { folder_label })
 }

@@ -144,6 +144,7 @@ fn main() {
             "diagnostics_get_status",
             "diagnostics_set_debug_logging",
             "diagnostics_open_logs_dir",
+            "diagnostics_export_bundle",
             "window_main_ready",
             "window_ack_close_request",
             "window_confirm_close",

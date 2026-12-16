@@ -217,6 +217,11 @@ export function SettingsModal({
             diagnosticsError={settings.diagnosticsError}
             onOpenLogsDir={() => void settings.openLogsDir()}
             onToggleDebugLogging={(next) => void settings.setDebugLogging(next)}
+            canExportDiagnostics={Boolean(port.exportDiagnosticsBundle)}
+            exportingDiagnostics={settings.diagnosticsExporting}
+            exportFolderLabel={settings.diagnosticsExportFolder}
+            exportError={settings.diagnosticsExportError}
+            onExportDiagnostics={() => void settings.exportDiagnosticsBundle()}
           />
         );
     }

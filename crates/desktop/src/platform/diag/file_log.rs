@@ -13,6 +13,7 @@ use mypikpak_domain::error::DomainError;
 
 const LOG_FILE_NAME: &str = "mypikpak.log";
 const DEBUG_MARKER_FILE: &str = ".debug_enabled";
+const DEBUG_CHOICE_MARKER_FILE: &str = ".debug_choice";
 const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 const MAX_BACKUP_FILES: usize = 4;
 const MAX_MESSAGE_BYTES: usize = 512;
@@ -125,7 +126,7 @@ static PANIC_HOOK_ONCE: Once = Once::new();
 pub fn init_file_logger(data_dir: &Path) {
     let dir = data_dir.join("logs");
     let _ = fs::create_dir_all(&dir);
-    let debug_on = dir.join(DEBUG_MARKER_FILE).exists();
+    let debug_on = resolve_debug_enabled(&dir, env!("CARGO_PKG_VERSION"));
     DEBUG_ENABLED.store(debug_on, Ordering::Relaxed);
     let _ = LOGS_DIR.set(dir.clone());
     let _ = LOGGER.set(Mutex::new(RollingFile::open(
@@ -161,6 +162,31 @@ fn install_panic_hook() {
     });
 }
 
+/// DIAG-X3: a beta build defaults detailed debug logging on until the user
+/// makes an explicit choice (`.debug_choice`); the choice itself lives in
+/// `.debug_enabled`. Stable builds keep the off-by-default marker rule.
+pub fn resolve_debug_enabled(log_dir: &Path, version: &str) -> bool {
+    let marker_on = log_dir.join(DEBUG_MARKER_FILE).exists();
+    if log_dir.join(DEBUG_CHOICE_MARKER_FILE).exists() {
+        marker_on
+    } else if is_beta_prerelease(version) {
+        true
+    } else {
+        marker_on
+    }
+}
+
+fn is_beta_prerelease(version: &str) -> bool {
+    let Some((_, prerelease)) = version.split_once('-') else {
+        return false;
+    };
+    let mut parts = prerelease.split('.');
+    parts.next() == Some("beta")
+        && parts
+            .next()
+            .is_some_and(|number| !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit()))
+}
+
 pub fn is_debug_enabled() -> bool {
     DEBUG_ENABLED.load(Ordering::Relaxed)
 }
@@ -169,8 +195,9 @@ pub fn set_debug_enabled(enabled: bool) -> bool {
     DEBUG_ENABLED.store(enabled, Ordering::Relaxed);
     if let Some(dir) = LOGS_DIR.get() {
         let marker = dir.join(DEBUG_MARKER_FILE);
+        let _ = fs::create_dir_all(dir);
+        let _ = fs::write(dir.join(DEBUG_CHOICE_MARKER_FILE), b"1\n");
         if enabled {
-            let _ = fs::create_dir_all(dir);
             let _ = fs::write(&marker, b"1\n");
         } else {
             let _ = fs::remove_file(&marker);
@@ -214,7 +241,7 @@ pub fn open_logs_dir() -> Result<(), DomainError> {
 }
 
 #[cfg(windows)]
-fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
+pub(super) fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::{
         System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
@@ -249,7 +276,7 @@ fn open_folder_in_os(dir: &Path) -> Result<(), DomainError> {
 }
 
 #[cfg(not(windows))]
-fn open_folder_in_os(_dir: &Path) -> Result<(), DomainError> {
+pub(super) fn open_folder_in_os(_dir: &Path) -> Result<(), DomainError> {
     Err(DomainError::UnsupportedCapability)
 }
 
@@ -373,6 +400,24 @@ fn utc_timestamp_now() -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     format_utc_millis(dur.as_secs(), dur.subsec_millis())
+}
+
+pub(super) fn utc_now_stamp_and_iso() -> (String, String) {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = dur.as_secs();
+    let millis = dur.subsec_millis();
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    let stamp = format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
+        rem / 3_600,
+        (rem % 3_600) / 60,
+        rem % 60
+    );
+    (stamp, format_utc_millis(secs, millis))
 }
 
 fn format_utc_millis(total_secs: u64, millis: u32) -> String {

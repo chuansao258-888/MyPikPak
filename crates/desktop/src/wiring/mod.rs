@@ -104,6 +104,10 @@ pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainE
     crate::platform::diag::open_logs_dir()
 }
 
+pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError> {
+    crate::platform::diag::export_bundle()
+}
+
 /// Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so
 /// the QR SVG renderer reaches the login event DTO through `wiring` only.
 pub(crate) fn qr_svg(value: &str) -> Result<String, ()> {

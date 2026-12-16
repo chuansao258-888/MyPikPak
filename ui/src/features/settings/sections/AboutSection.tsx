@@ -17,6 +17,11 @@ export interface AboutSectionProps {
   diagnosticsError?: string | null;
   onOpenLogsDir?: () => void;
   onToggleDebugLogging?: (enabled: boolean) => void;
+  canExportDiagnostics?: boolean;
+  exportingDiagnostics?: boolean;
+  exportFolderLabel?: string | null;
+  exportError?: string | null;
+  onExportDiagnostics?: () => void;
 }
 
 export function AboutSection({
@@ -33,6 +38,11 @@ export function AboutSection({
   diagnosticsError = null,
   onOpenLogsDir,
   onToggleDebugLogging,
+  canExportDiagnostics = false,
+  exportingDiagnostics = false,
+  exportFolderLabel = null,
+  exportError = null,
+  onExportDiagnostics,
 }: AboutSectionProps) {
   const t = zhCN.settings.about;
   const showButton = canCheckUpdate && updateResult?.status !== "unavailable";
@@ -77,6 +87,29 @@ export function AboutSection({
               control={() => (
                 <Button variant="secondary" size="sm" onClick={onOpenLogsDir}>
                   {t.openLogsButton}
+                </Button>
+              )}
+            />
+          ) : null}
+          {canExportDiagnostics ? (
+            <SettingRow
+              title={t.exportTitle}
+              description={t.exportDesc}
+              feedback={
+                exportError
+                  ? { kind: "error", message: exportError }
+                  : exportFolderLabel
+                    ? { kind: "saved", message: t.exportSuccess(exportFolderLabel) }
+                    : undefined
+              }
+              control={() => (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={exportingDiagnostics}
+                  onClick={onExportDiagnostics}
+                >
+                  {exportingDiagnostics ? t.exportingButton : t.exportButton}
                 </Button>
               )}
             />

@@ -55,6 +55,9 @@ export function useSettings({
   const [diagnosticsStatus, setDiagnosticsStatus] = useState<DiagnosticsStatus | null>(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
+  const [diagnosticsExporting, setDiagnosticsExporting] = useState(false);
+  const [diagnosticsExportFolder, setDiagnosticsExportFolder] = useState<string | null>(null);
+  const [diagnosticsExportError, setDiagnosticsExportError] = useState<string | null>(null);
 
   const activeSessionRef = useRef<string | null>(sessionId ?? null);
   activeSessionRef.current = sessionId ?? null;
@@ -172,6 +175,9 @@ export function useSettings({
     setDiagnosticsStatus(null);
     setDiagnosticsBusy(false);
     setDiagnosticsError(null);
+    setDiagnosticsExporting(false);
+    setDiagnosticsExportFolder(null);
+    setDiagnosticsExportError(null);
     if (port && sessionId) {
       void load();
     }
@@ -426,6 +432,27 @@ export function useSettings({
     [port, diagnosticsBusy],
   );
 
+  const exportDiagnosticsBundle = useCallback(async () => {
+    if (!port?.exportDiagnosticsBundle || diagnosticsExporting) return;
+    const expected = activeSessionRef.current;
+    setDiagnosticsExporting(true);
+    setDiagnosticsExportFolder(null);
+    setDiagnosticsExportError(null);
+    try {
+      const result = await port.exportDiagnosticsBundle();
+      if (activeSessionRef.current !== expected) return;
+      setDiagnosticsExportFolder(result.folderLabel);
+    } catch {
+      if (activeSessionRef.current !== expected) return;
+      setDiagnosticsExportFolder(null);
+      setDiagnosticsExportError(zhCN.settings.about.exportError);
+    } finally {
+      if (activeSessionRef.current === expected) {
+        setDiagnosticsExporting(false);
+      }
+    }
+  }, [port, diagnosticsExporting]);
+
   const categories = port && snapshot ? filterCategories(snapshot.categories, port, snapshot) : [];
 
   return {
@@ -443,6 +470,9 @@ export function useSettings({
     diagnosticsStatus,
     diagnosticsBusy,
     diagnosticsError,
+    diagnosticsExporting,
+    diagnosticsExportFolder,
+    diagnosticsExportError,
     reload: load,
     updatePreference,
     previewAppearance,
@@ -453,5 +483,6 @@ export function useSettings({
     checkUpdate,
     openLogsDir,
     setDebugLogging,
+    exportDiagnosticsBundle,
   };
 }
