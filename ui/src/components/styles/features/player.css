@@ -162,11 +162,6 @@ html.mp-player-transparent #root {
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
   color: var(--v-glass-fg);
   cursor: pointer;
 }
@@ -187,10 +182,7 @@ html.mp-player-transparent #root {
   white-space: nowrap;
   cursor: pointer;
 }
-.mp-player-icon-btn:hover,
-.mp-player-icon-btn:focus-visible,
-.mp-player-text-btn:hover,
-.mp-player-text-btn:focus-visible {
+.mp-player-text-btn:hover, .mp-player-text-btn:focus-visible {
   background: rgba(255, 255, 255, 0.16);
 }
 .mp-player-icon-btn:disabled,
@@ -226,7 +218,6 @@ html.mp-player-transparent #root {
   }
   .mp-player-transport-btn {
     width: 36px;
-    height: 36px;
   }
   .mp-player-quality-btn,
   .mp-player-rate-btn {
@@ -241,7 +232,6 @@ html.mp-player-transparent #root {
   .mp-player-fullscreen-btn,
   .mp-player-volume-btn {
     width: 29px;
-    height: 32px;
   }
   .mp-player-volume-slider-wrap,
   .mp-player-bottom-volume-slider {

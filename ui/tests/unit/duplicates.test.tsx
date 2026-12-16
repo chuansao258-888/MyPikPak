@@ -136,7 +136,29 @@ describe("duplicate finder UI", () => {
     await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
     expect(p.moveToTrash).not.toHaveBeenCalled();
     expect(hook.current.notice?.succeeded).toEqual([]);
-    expect(hook.current.notice?.skipped).toEqual([{ id: "remove", name: "remove" }]);
+    expect(hook.current.notice?.skipped).toEqual([{ key: "hash:2000000:keep:remove", id: "remove", name: "remove", unverified: true }]);
+  });
+  it("dup_cleanup_skips_unverified_even_when_exists_and_hash_match_unverified", async () => {
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: true, trashed: false, unverified: entryId === "remove",
+      contentHash: "hash", sizeBytes: 2_000_000,
+    }))) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    expect(p.moveToTrash).not.toHaveBeenCalled();
+    expect(hook.current.notice?.succeeded).toEqual([]);
+    expect(hook.current.notice?.skipped).toEqual([{ key: "hash:2000000:keep:remove", id: "remove", name: "remove", unverified: true }]);
+  });
+  it("dup_cleanup_skips_when_keeper_unverified", async () => {
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: true, trashed: false, unverified: entryId === "keep",
+      contentHash: "hash", sizeBytes: 2_000_000,
+    }))) });
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", vi.fn()));
+    await act(async () => { await hook.current.cleanup([group()], new Set(["keep"]), ["remove"]); });
+    expect(p.moveToTrash).not.toHaveBeenCalled();
+    expect(hook.current.notice?.succeeded).toEqual([]);
+    expect(hook.current.notice?.skipped).toEqual([{ key: "hash:2000000:keep:remove", id: "remove", name: "remove", unverified: true }]);
   });
   it("dup_cleanup_reports_skipped", async () => {
     const groups = [group(), group([entry("keep2"), entry("remove2")])];
@@ -148,8 +170,110 @@ describe("duplicate finder UI", () => {
     await act(async () => { await hook.current.cleanup(groups, new Set(["keep", "keep2"]), ["remove", "remove2"]); });
     expect(p.moveToTrash).toHaveBeenCalledTimes(1);
     expect(hook.current.notice?.succeeded).toEqual(["remove"]);
-    expect(hook.current.notice?.skipped).toEqual([{ id: "remove2", name: "remove2" }]);
+    expect(hook.current.notice?.skipped).toEqual([{ key: "hash:2000000:keep2:remove2", id: "remove2", name: "remove2", unverified: true }]);
     expect(zhCN.duplicates.cleanupNotice(1, 1)).toContain("已移到回收站 1 个");
     expect(zhCN.duplicates.cleanupNotice(1, 1)).toContain("1 个无法确认已跳过");
+  });
+  it("dup_cleanup_partial_trash_failure_keeps_succeeded_and_reloads", async () => {
+    const removes = Array.from({ length: 129 }, (_, index) => entry(`remove-${index}`));
+    const entries = [entry("keep", { starred: true }), ...removes];
+    const markedIds = removes.map(({ id }) => id);
+    let trashCalls = 0;
+    const p = port({
+      verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId, exists: true, trashed: false, unverified: false, contentHash: "hash", sizeBytes: 2_000_000,
+      }))),
+      moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => {
+        trashCalls += 1;
+        if (trashCalls === 2) throw new Error("network");
+        return entryIds.map((entryId) => ({ entryId, name: entryId, outcome: "succeeded" as const }));
+      }),
+    });
+    const onFinished = vi.fn();
+    const { result: hook } = renderHook(() => useDuplicateCleanup(p, "session", onFinished));
+    await act(async () => { await hook.current.cleanup([group(entries)], new Set(["keep"]), markedIds); });
+    const notice = hook.current.notice!;
+    expect(onFinished).toHaveBeenCalledTimes(1);
+    expect(notice.succeeded).toHaveLength(128);
+    expect(notice.succeeded).toContain("remove-0");
+    expect(notice.skipped).toEqual([{ key: "hash:2000000:keep:remove-128", id: "remove-128", name: "remove-128", unverified: true }]);
+    expect(notice.retryIds).toEqual(["remove-128"]);
+    expect(notice.skipped.some((file) => notice.succeeded.includes(file.id))).toBe(false);
+    await act(async () => { await hook.current.undo(); });
+    expect(p.restore).toHaveBeenCalledWith(expect.objectContaining({ entryIds: notice.succeeded }));
+    const restoreCalls = vi.mocked(p.restore).mock.calls;
+    expect(restoreCalls[0]![0].entryIds).not.toContain("remove-128");
+  });
+  it("dup_05_skipped_notice_uses_shared_button_and_lists_names", async () => {
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: true, trashed: false, unverified: entryId === "remove", contentHash: "hash", sizeBytes: 2_000_000,
+    }))) });
+    renderView(p);
+    fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    const toggle = await screen.findByRole("button", { name: "查看跳过的文件（1）" });
+    expect(toggle).toHaveClass("mp-btn", "mp-btn--ghost", "mp-btn--sm");
+    expect(screen.queryByRole("list", { name: "已跳过的文件" })).toBeNull();
+    fireEvent.click(toggle);
+    const list = screen.getByRole("list", { name: "已跳过的文件" });
+    expect(within(list).getByText("remove")).toBeVisible();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", list.id);
+  });
+  it("dup_05_mixed_cleanup_reports_skipped_names_counts_and_retry", async () => {
+    const groups = [
+      { ...group([entry("keep-ok", { starred: true }), entry("remove-ok")]), contentHash: "hash-ok" },
+      { ...group([entry("keep-unv", { starred: true }), entry("remove-unv")]), contentHash: "hash-unv" },
+      { ...group([entry("keep-changed", { starred: true }), entry("remove-changed")]), contentHash: "hash-changed" },
+      { ...group([entry("keep-fail", { starred: true }), entry("remove-fail")]), contentHash: "hash-fail" },
+    ];
+    const hashFor = (entryId: string) => entryId.endsWith("ok") ? "hash-ok"
+      : entryId.endsWith("unv") ? "hash-unv"
+      : entryId.endsWith("changed") ? "changed"
+      : "hash-fail";
+    const p = port({
+      find: vi.fn(async () => result(groups)),
+      verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId,
+        exists: true,
+        trashed: false,
+        unverified: entryId === "remove-unv" || entryId === "keep-unv",
+        contentHash: hashFor(entryId),
+        sizeBytes: 2_000_000,
+      }))),
+      moveToTrash: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+        entryId, name: entryId, outcome: entryId === "remove-fail" ? "failed" as const : "succeeded" as const,
+      }))),
+    });
+    renderView(p);
+    fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    const notice = await screen.findByText(/已移到回收站 1 个/);
+    expect(notice).toHaveTextContent("已移到回收站 1 个，1 个无法确认已跳过，1 个已跳过，失败 1 个。");
+    const toggle = screen.getByRole("button", { name: "查看跳过的文件（2）" });
+    fireEvent.click(toggle);
+    const list = screen.getByRole("list", { name: "已跳过的文件" });
+    expect(within(list).getByText("remove-unv")).toBeVisible();
+    expect(within(list).getByText("remove-changed")).toBeVisible();
+    expect(within(list).queryByText("remove-ok")).toBeNull();
+    expect(within(list).queryByText("remove-fail")).toBeNull();
+    expect(screen.getByRole("button", { name: "重试失败项" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "撤销" })).toBeEnabled();
+  });
+  it("dup_05_skipped_list_toggle_a11y_and_state_reset", async () => {
+    const p = port({ verify: vi.fn(async ({ entryIds }: { entryIds: string[] }) => entryIds.map((entryId) => ({
+      entryId, exists: true, trashed: false, unverified: entryId === "remove", contentHash: "hash", sizeBytes: 2_000_000,
+    }))) });
+    renderView(p);
+    fireEvent.click(await screen.findByRole("button", { name: "移到回收站" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "移到回收站" }));
+    const toggle = await screen.findByRole("button", { name: "查看跳过的文件（1）" });
+    fireEvent.click(toggle);
+    const list = screen.getByRole("list", { name: "已跳过的文件" });
+    expect(toggle).toHaveAttribute("aria-controls", list.id);
+    expect(list).toHaveAttribute("id", list.id);
+    fireEvent.click(screen.getByRole("button", { name: "重试失败项" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "查看跳过的文件（1）" })).toHaveAttribute("aria-expanded", "false"));
+    expect(screen.queryByRole("list", { name: "已跳过的文件" })).toBeNull();
   });
 });

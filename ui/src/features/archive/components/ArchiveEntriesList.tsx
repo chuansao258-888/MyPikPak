@@ -74,7 +74,7 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
               </small>
             </button>
             {entry.isDirectory ? (
-              <IconButton size="sm" className="mp-archive-open mp-press" label={labels.openDir(name)}
+              <IconButton size="sm" tone="accent" className="mp-press" label={labels.openDir(name)}
                 onClick={() => navigate(entry.path)}>
                 <Icon name="chevron-right" size={16} />
               </IconButton>

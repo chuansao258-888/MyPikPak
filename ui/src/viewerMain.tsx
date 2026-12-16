@@ -8,6 +8,7 @@ import "./components/styles/components/radio.css";
 import "./components/styles/features/viewer-filmstrip.css";
 import "./components/styles/features/viewer.css";
 import "./components/styles/features/player.css";
+import "./components/styles/components/control-variants.css";
 import { createRoot } from "react-dom/client";
 import { ViewerBootstrapShell, sanitizePosterToken } from "./ViewerBootstrapShell";
 import type { PlaybackPort } from "./features/viewer";

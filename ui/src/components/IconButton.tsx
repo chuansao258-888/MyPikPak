@@ -5,16 +5,18 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   label: string;
   shortcut?: string;
   size?: "sm" | "md";
-  appearance?: "default" | "overlay";
+  appearance?: "default" | "overlay" | "glass";
+  tone?: "default" | "danger" | "accent";
   children: ReactNode;
 }
 
 /** Shared 28/32px icon control with an accessible name, tooltip, and visible keyboard focus. */
-export function IconButton({ label, shortcut, size = "md", appearance = "default", className = "", children, ...props }: IconButtonProps) {
+export function IconButton({ label, shortcut, size = "md", appearance = "default", tone = "default", className = "", children, ...props }: IconButtonProps) {
   const title = shortcut ? `${label} (${shortcut})` : label;
+  const toneClass = tone === "default" ? "" : ` mp-icon-button--tone-${tone}`;
   return (
     <button {...props} type={props.type ?? "button"} aria-label={label} title={title}
-      className={`mp-icon-button mp-icon-button--${size} mp-icon-button--${appearance} ${className}`.trim()}>
+      className={`mp-icon-button mp-icon-button--${size} mp-icon-button--${appearance}${toneClass} ${className}`.trim()}>
       {children}
     </button>
   );

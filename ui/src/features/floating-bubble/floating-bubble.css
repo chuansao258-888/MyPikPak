@@ -118,21 +118,14 @@
   gap: 2px;
 }
 
-/* BUB-3-01/CONS-R16: the compact tab scale comes from .mp-segmented--sm;
+/* BUB-3-01/CONS-R16: the compact tab scale comes from SegmentedControl size="sm";
    this rule keeps the four equal tracks only. */
-.mp-bubble-tabs.mp-segmented {
+.mp-bubble-tabs {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   width: 100%;
   margin-top: 4px;
-}
-
-.mp-bubble-tabs .mp-segmented-item { min-width: 0; gap: 4px; }
-
-.mp-bubble-tab:focus-visible {
-  outline: 2px solid var(--color-accent-ring);
-  outline-offset: -2px;
 }
 
 .mp-bubble-tab-badge {
@@ -338,9 +331,6 @@
 
 /* BUB-3-02: a single-item remove button revealed on hover/focus. */
 .mp-bubble-row-remove {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
   color: var(--color-ink-secondary);
   opacity: 0;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
@@ -353,7 +343,7 @@
 }
 
 .mp-bubble-row-spacer {
-  width: 26px;
+  width: 28px;
 }
 
 .mp-bubble-empty {

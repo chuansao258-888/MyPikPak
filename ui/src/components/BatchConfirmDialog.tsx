@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
 import { formatByteSize } from "../domain/format";
 
 export interface BatchConfirmItem {
@@ -93,16 +94,17 @@ export function BatchConfirmDialog({
             <span className="mp-batch-item-size">
               {item.sizeBytes === null ? "—" : formatByteSize(item.sizeBytes, "file", "")}
             </span>
-            <button
-              type="button"
-              className="mp-batch-item-remove mp-press"
-              aria-label={`${removeLabel} ${item.name}`}
+            <IconButton
+              size="sm"
+              tone="danger"
+              className="mp-press"
+              label={`${removeLabel} ${item.name}`}
               onClick={() =>
                 setRemaining((prev) => prev.filter((entry) => entry.id !== item.id))
               }
             >
               <Icon name="x" size={14} />
-            </button>
+            </IconButton>
           </div>
         ))}
       </div>

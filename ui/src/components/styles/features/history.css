@@ -5,7 +5,6 @@
 }
 
 .mp-history-chips {
-  height: 30px;
   margin: 0 0 0 4px;
 }
 
@@ -192,31 +191,11 @@
 }
 
 .mp-history-resume-btn {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 16px;
-  font-size: 12px;
   white-space: nowrap;
 }
 
 .mp-history-row-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
   color: var(--color-ink-muted);
-  cursor: pointer;
-}
-
-.mp-history-row-action-btn:hover,
-.mp-history-row-action-btn:focus-visible {
-  background: rgb(15 23 42 / 8%);
-  color: var(--color-ink-primary);
 }
 
 .mp-history-error {

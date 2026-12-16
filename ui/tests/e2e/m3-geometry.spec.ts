@@ -9,7 +9,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "传输", exact: true }).click();
     const chip = page.getByRole("button", { name: "未完成", exact: true });
     await expect(chip).toHaveCSS("white-space", "nowrap");
-    expect(Math.abs((await chip.boundingBox())!.width - 65)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await chip.boundingBox())!.width - 63)).toBeLessThanOrEqual(1);
     const row = page.locator(".mp-task-row").filter({ hasText: "拍摄清单.pdf" });
     const track = row.locator(".mp-progress");
     await expect(track).toBeVisible();

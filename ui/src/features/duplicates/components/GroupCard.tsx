@@ -90,13 +90,15 @@ export function GroupCard({
         })}
       </div>
       {group.entries.length > DEFAULT_VISIBLE_ROWS ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           className="mp-duplicate-expand"
+          aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
           {expanded ? "收起" : `显示其余 ${group.entries.length - DEFAULT_VISIBLE_ROWS} 份`}
-        </button>
+        </Button>
       ) : null}
     </article>
   );

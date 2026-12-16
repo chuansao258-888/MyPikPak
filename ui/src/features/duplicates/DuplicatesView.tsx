@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Button,
   EmptyState,
@@ -59,6 +59,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
   const [pendingSingleGroup, setPendingSingleGroup] = useState<{ ids: string[]; bytes: number; memberships: number } | null>(null);
   const [skippedOpen, setSkippedOpen] = useState(false);
+  const skippedListId = useId();
 
   const categoryList = useMemo(() => category ? [category] : [], [category]);
   const query = useDuplicates(port, sessionId, viewScope, categoryList, minSize);
@@ -105,6 +106,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   );
 
   const cleanup = useDuplicateCleanup(port, sessionId, () => { onContentRevision(); query.reload(); });
+  useEffect(() => { setSkippedOpen(false); }, [cleanup.notice]);
   const visibleGroups = useMemo(() => groups.slice(0, visibleLimit), [groups, visibleLimit]);
   const thumbnails = useThumbnails({ sessionId, drivePort, scope: query.result?.generation ?? 0 });
   const visibleEntries = useMemo(
@@ -163,7 +165,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
       <PageHeader
         title={t.title}
         leading={
-          <IconButton label={t.back} className="mp-files-back-btn mp-lit mp-press" onClick={onBack}>
+          <IconButton size="md" appearance="glass" label={t.back} className="mp-files-back-btn mp-lit mp-press" onClick={onBack}>
             <Icon name="chevron-left" size={16} />
           </IconButton>
         }
@@ -290,6 +292,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
               cleanup.notice.skipped.length,
               Math.max(0, cleanup.notice.failed - cleanup.notice.skipped.length),
               cleanup.notice.unknown,
+              cleanup.notice.skipped.filter((file) => file.unverified).length,
             )}
             action={
               <span className="mp-duplicate-notice-actions">
@@ -308,13 +311,14 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
           />
           {cleanup.notice.skipped.length ? (
             <div className="mp-duplicate-skipped">
-              <button type="button" className="mp-duplicate-expand" aria-expanded={skippedOpen}
+              <Button variant="ghost" size="sm" className="mp-duplicate-skipped-toggle"
+                aria-expanded={skippedOpen} aria-controls={skippedListId}
                 onClick={() => setSkippedOpen((open) => !open)}>
                 {t.skippedListToggle(cleanup.notice.skipped.length)}
-              </button>
+              </Button>
               {skippedOpen ? (
-                <ul className="mp-duplicate-skipped-list" aria-label={t.skippedListAria}>
-                  {cleanup.notice.skipped.map((file) => <li key={file.id} title={file.name}>{file.name}</li>)}
+                <ul id={skippedListId} className="mp-duplicate-skipped-list" aria-label={t.skippedListAria}>
+                  {cleanup.notice.skipped.map((file) => <li key={file.key} title={file.name}>{file.name}</li>)}
                 </ul>
               ) : null}
             </div>

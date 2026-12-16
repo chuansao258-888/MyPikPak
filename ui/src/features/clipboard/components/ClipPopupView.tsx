@@ -209,7 +209,7 @@ export function ClipPopupView({
                 </span>
                 <span className="mp-clip-popup-summary-name">{item.displayName}</span>
                 {phase === "confirm" ? (
-                  <IconButton size="sm" className="mp-clip-popup-summary-remove"
+                  <IconButton size="sm" tone="danger"
                     label={labels.popupRemove(item.displayName)} onClick={() => removeItem(item.grantId)}>
                     <Icon name="x" size={14} />
                   </IconButton>

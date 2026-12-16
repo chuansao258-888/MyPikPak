@@ -68,6 +68,10 @@
   font-size: var(--font-size-meta);
 }
 
+.mp-segmented--tabs .mp-segmented-item {
+  gap: 4px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mp-segmented-item { transition: none; }
 }

@@ -274,3 +274,19 @@ describe("BUB-3-03 destructive confirmations", () => {
     }
   });
 });
+
+describe("BUB-3-01 shared segmented tabs", () => {
+  it("bubble_tabs_use_shared_segmented_component", () => {
+    const { panel, view } = mount(summary({
+      cloud: section({ activeCount: 2, recent: activeRows("cloud", 2) }),
+      upload: section({ activeCount: 1, recent: activeRows("upload", 1) }),
+    }));
+    const root = within(panel).getByRole("tablist");
+    expect(root).toHaveClass("mp-bubble-tabs", "mp-segmented", "mp-segmented--sm", "mp-segmented--tabs");
+    const tabs = within(panel).getAllByRole("tab");
+    expect(tabs).toHaveLength(4);
+    for (const item of tabs) expect(item).toHaveClass("mp-segmented-item", "mp-bubble-tab");
+    expect(within(panel).getByRole("tab", { name: "云端" })).toHaveTextContent("2");
+    view.unmount();
+  });
+});

@@ -45,16 +45,10 @@
   display: grid;
   place-items: center;
   width: 24px;
-  height: 24px;
   flex: none;
-  border: 0;
-  border-radius: 50%;
-  background: rgb(89 89 89 / 35%);
   color: var(--color-primary-fg);
   cursor: pointer;
-  padding: 0;
 }
-.mp-search-field-clear:hover { background: rgb(89 89 89 / 50%); }
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-search-field {
@@ -116,8 +110,7 @@
 .mp-search-history-keyword span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-search-history-keyword svg { flex: none; color: var(--color-ink-secondary); }
 .mp-search-history-remove {
-  flex: none; display: grid; place-items: center; width: 24px; height: 24px;
-  border: 0; border-radius: 6px; background: none; cursor: pointer; padding: 0;
+  flex: none; display: grid; place-items: center; width: 24px; cursor: pointer;
   color: var(--color-ink-muted); opacity: 0; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .mp-search-history-row:hover .mp-search-history-remove,

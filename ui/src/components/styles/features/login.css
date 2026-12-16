@@ -11,16 +11,7 @@
 }
 
 .mp-login-cta {
-  border: 0;
-  border-radius: 12px;
-  background: var(--color-primary-bg);
   color: var(--color-primary-fg);
-  font-weight: 500;
-  box-shadow: none;
-}
-
-.mp-login-cta:hover:not(:disabled) {
-  background: var(--color-primary-hover);
 }
 
 /* OQ-04 logout confirmation: alert-sized dialog */

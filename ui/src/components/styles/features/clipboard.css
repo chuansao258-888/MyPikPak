@@ -339,20 +339,6 @@ body.mp-clip-popup-body {
   font-variant-numeric: tabular-nums;
 }
 
-.mp-clip-popup-summary-remove {
-  flex: none;
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0;
-  color: var(--color-ink-secondary);
-}
-
-.mp-clip-popup-summary-remove:hover {
-  color: var(--color-danger-text);
-  background: var(--color-danger-tint);
-}
-
 .mp-clip-popup-countdown {
   margin-right: auto;
   color: var(--color-ink-muted);

@@ -163,7 +163,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       title="来自分享的文件"
       meta="分享链接 · 预览，不会自动转存"
       rightSlot={resolved?.status === "ok" && listFolders && port.save ? (
-        <Button variant="primary" className="mp-external-save"
+        <Button variant="primary" size="sm" className="mp-external-save"
           disabled={!selected.length || pending || Boolean(batch)}
           onClick={(event) => setPicker({ origin: event.currentTarget })}>保存到网盘</Button>
       ) : null}

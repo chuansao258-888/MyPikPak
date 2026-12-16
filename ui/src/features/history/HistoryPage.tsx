@@ -526,7 +526,7 @@ export function HistoryPage({
                       ) : null}
                       {!unavailable && onOpenContainingFolder ? (
                         <IconButton
-                          size="sm"
+                          size="md"
                           label={`${zhCN.history.openContainingFolder} ${entry.name}`}
                           type="button"
                           className="mp-history-row-action-btn mp-history-open-folder-btn"
@@ -536,7 +536,7 @@ export function HistoryPage({
                         </IconButton>
                       ) : null}
                       <IconButton
-                        size="sm"
+                        size="md"
                         label={`${zhCN.history.removeFromHistory} ${entry.name}`}
                         type="button"
                         className="mp-history-row-action-btn mp-history-item-clear-btn"

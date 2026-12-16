@@ -157,8 +157,7 @@
 .mp-share-status[data-status="expired"] { color: var(--color-ink-secondary); }
 .mp-share-status[data-status="revoked"] { color: var(--color-danger-text); }
 .mp-share-tail { min-height: 1px; }
-.mp-share-back { padding-inline: 0; }
-.mp-external-save { width: 104px; height: 32px; white-space: nowrap; }
+.mp-external-save { width: 104px; white-space: nowrap; }
 .mp-external-share .mp-share-page-header { padding-top: 6px; }
 .mp-external-passcode { max-width: 340px; display: grid; gap: 8px; }
 .mp-external-items { list-style: none; margin: 16px 0 0; padding: 0; }
