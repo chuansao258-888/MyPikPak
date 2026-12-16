@@ -1,6 +1,6 @@
 /* UIF-09 / R20: the only reduced-motion exception blocks in the app.
-   Copied from the per-file blocks in player.css, login-motion.css and
-   progress.css; Phase 2 deletes those per-file copies. */
+   Player and login rules moved here from player.css and login-motion.css;
+   the progress.css copy stays until Phase 2. */
 
 /* Player loading pulse stays visible under reduced motion. */
 @media (prefers-reduced-motion: reduce) {

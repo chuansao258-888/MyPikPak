@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import postcss from "postcss";
+import postcss, { type AtRule } from "postcss";
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DURATION, EASE, animate, resolveDuration } from "../../src/components/motion";
@@ -53,6 +53,52 @@ function valuesForPrefix(tokens: Map<string, string>, prefix: string): Set<strin
 
 function pxValues(value: string): string[] {
   return [...value.matchAll(PX_LITERAL)].flatMap((match) => (match[1] ? [`${match[1]}px`] : []));
+}
+
+function selectorSpecificity(selector: string): [number, number, number] {
+  let rest = selector.trim();
+  let ids = 0;
+  let classes = 0;
+  let types = 0;
+  rest = rest.replace(/\[[^\]]*\]/g, () => {
+    classes += 1;
+    return " ";
+  });
+  rest = rest.replace(/::[\w-]+(?:\([^)]*\))?/g, () => {
+    types += 1;
+    return " ";
+  });
+  rest = rest.replace(/:[\w-]+(?:\([^)]*\))?/g, () => {
+    classes += 1;
+    return " ";
+  });
+  rest = rest.replace(/#[\w-]+/g, () => {
+    ids += 1;
+    return " ";
+  });
+  rest = rest.replace(/\.[\w-]+/g, () => {
+    classes += 1;
+    return " ";
+  });
+  for (const _token of rest.match(/[a-zA-Z][\w-]*/g) ?? []) types += 1;
+  return [ids, classes, types];
+}
+
+function specificityOutranks(a: readonly [number, number, number], b: readonly [number, number, number]): boolean {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return (a[i] as number) > (b[i] as number);
+  }
+  return false;
+}
+
+function classTokens(selector: string): string[] {
+  return [...selector.matchAll(/\.[\w-]+/g)].map((match) => match[0]);
+}
+
+function motionFamily(prop: string): string | null {
+  if (prop === "animation" || prop.startsWith("animation-")) return "animation";
+  if (prop === "transition" || prop.startsWith("transition-")) return "transition";
+  return null;
 }
 
 function zTokenValues(css: string): Map<string, string> {
@@ -245,6 +291,113 @@ describe("uif_tokens", () => {
       expect(source, relativeFile).toContain("tokens.css");
       expect(source, relativeFile).toContain("motion-reduced.css");
     }
+  });
+
+  it("motion_reduced_is_the_only_home", () => {
+    const playerOrLogin = /\.mp-(?:player|login)-/;
+    const offenders = new Set<string>();
+
+    for (const file of collectCssFiles(SRC_ROOT)) {
+      if (file === MOTION_REDUCED_FILE) continue;
+      const relative = path.relative(SRC_ROOT, file).replace(/\\/g, "/");
+      const root = postcss.parse(fs.readFileSync(file, "utf8"));
+      root.walkAtRules("media", (atRule) => {
+        if (!/prefers-reduced-motion:\s*reduce/i.test(atRule.params)) return;
+        atRule.walkRules((rule) => {
+          if (playerOrLogin.test(rule.selector)) {
+            offenders.add(`${relative}: @media (prefers-reduced-motion: reduce) { ${rule.selector} }`);
+          }
+        });
+      });
+      root.walkRules((rule) => {
+        if (!rule.selector.includes('data-reduced-motion="true"')) return;
+        if (playerOrLogin.test(rule.selector)) {
+          offenders.add(`${relative}: ${rule.selector}`);
+        }
+      });
+    }
+    expect(offenders.size).toBe(0);
+
+    const home = postcss.parse(fs.readFileSync(MOTION_REDUCED_FILE, "utf8"));
+    const homeSelectors: string[] = [];
+    home.walkRules((rule) => {
+      homeSelectors.push(rule.selector);
+    });
+    for (const className of [
+      ".mp-player-loading-cover",
+      ".mp-player-loading-ring",
+      ".mp-player-chrome",
+      ".mp-player-bottom-bar",
+      ".mp-player-volume-slider-wrap",
+      ".mp-login-qr-expired",
+      ".mp-login-notice",
+      ".mp-login-status-box",
+      ".mp-login-qr-svg",
+    ]) {
+      expect(homeSelectors.some((selector) => selector.includes(className)), className).toBe(true);
+    }
+  });
+
+  it("motion_reduced_rules_outrank_base_rules", () => {
+    type BaseRule = { file: string; selector: string; families: Set<string> };
+    const baseRules: BaseRule[] = [];
+
+    for (const file of collectCssFiles(SRC_ROOT)) {
+      if (file === MOTION_REDUCED_FILE || file === TOKENS_FILE) continue;
+      const relative = path.relative(SRC_ROOT, file).replace(/\\/g, "/");
+      const root = postcss.parse(fs.readFileSync(file, "utf8"));
+      root.walkRules((rule) => {
+        const parent = rule.parent;
+        if (parent?.type === "atrule" && /prefers-reduced-motion/i.test((parent as AtRule).params)) return;
+        if (rule.selector.includes("data-reduced-motion")) return;
+        const families = new Set<string>();
+        rule.walkDecls((decl) => {
+          const family = motionFamily(decl.prop.toLowerCase());
+          if (family) families.add(family);
+        });
+        for (const selector of rule.selectors) {
+          if (!/\.mp-/.test(selector)) continue;
+          baseRules.push({ file: relative, selector, families });
+        }
+      });
+    }
+
+    const motionRoot = postcss.parse(fs.readFileSync(MOTION_REDUCED_FILE, "utf8"));
+    const failures: string[] = [];
+    let movedSelectors = 0;
+    let comparedPairs = 0;
+
+    motionRoot.walkRules((rule) => {
+      const movedFamilies = new Set<string>();
+      rule.walkDecls((decl) => {
+        const family = motionFamily(decl.prop.toLowerCase());
+        if (family) movedFamilies.add(family);
+      });
+      for (const movedSelector of rule.selectors) {
+        movedSelectors += 1;
+        const targetClasses = classTokens(movedSelector).join(" ");
+        expect(targetClasses, movedSelector).not.toBe("");
+        const matching = baseRules.filter(
+          (base) =>
+            classTokens(base.selector).join(" ") === targetClasses &&
+            [...base.families].some((family) => movedFamilies.has(family)),
+        );
+        const movedSpec = selectorSpecificity(movedSelector);
+        for (const base of matching) {
+          comparedPairs += 1;
+          const baseSpec = selectorSpecificity(base.selector);
+          if (!specificityOutranks(movedSpec, baseSpec)) {
+            failures.push(
+              `${movedSelector} (${movedSpec.join(",")}) must outrank ${base.file}: ${base.selector} (${baseSpec.join(",")})`,
+            );
+          }
+        }
+      }
+    });
+
+    expect(movedSelectors).toBeGreaterThan(0);
+    expect(comparedPairs).toBeGreaterThan(0);
+    expect(failures).toEqual([]);
   });
 
   it("motion_duration_ease_and_animate_use_tokens", () => {
