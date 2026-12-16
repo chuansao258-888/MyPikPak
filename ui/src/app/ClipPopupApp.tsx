@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "../components";
+import { Button, FeedbackProvider, FeedbackRegion } from "../components";
 import { ClipPopupView } from "../features/clipboard";
 import type { ClipPopupPayload } from "../domain/clipboard";
 import { zhCN } from "../locales/zh-CN";
@@ -18,6 +18,16 @@ interface Loaded {
  * because it is frameless, always-on-top and absent from the taskbar.
  */
 export function ClipPopupApp() {
+  return (
+    <FeedbackProvider defaultRegion="clip-popup">
+      <FeedbackRegion id="clip-popup" />
+      <ClipPopupContent />
+    </FeedbackProvider>
+  );
+}
+
+// reuse-ignore: UIF-04 provider wrapper for the clip-popup root, not a copy of BatchConfirmDialog
+function ClipPopupContent() {
   const adapter = useMemo(() => createClipPopupAdapter(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);

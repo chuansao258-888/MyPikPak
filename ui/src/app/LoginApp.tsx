@@ -1,3 +1,4 @@
+import { FeedbackProvider, FeedbackRegion } from "../components";
 import { LoginWorkspace } from "./LoginWorkspace";
 import { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import type { AppProps } from "./types";
@@ -27,10 +28,13 @@ export function LoginApp({
     onBeforeLogout: noop,
   });
   return (
-    <LoginWorkspace
-      sessionPort={sessionPort}
-      sessionControl={sessionControl}
-      sessionLife={sessionLife}
-    />
+    <FeedbackProvider defaultRegion="login">
+      <FeedbackRegion id="login" />
+      <LoginWorkspace
+        sessionPort={sessionPort}
+        sessionControl={sessionControl}
+        sessionLife={sessionLife}
+      />
+    </FeedbackProvider>
   );
 }
