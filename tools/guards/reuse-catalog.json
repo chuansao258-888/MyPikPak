@@ -24865,18 +24865,26 @@
       "doc": "SHR-03 `file_kind` decides the icon when the server states it; older rows"
     },
     {
+      "kind": "ts-type",
+      "name": "FormatByteSizeOptions",
+      "path": "ui/src/domain/format.ts",
+      "line": 1,
+      "signature": "export interface FormatByteSizeOptions",
+      "doc": ""
+    },
+    {
       "kind": "ts-function",
       "name": "formatByteSize",
       "path": "ui/src/domain/format.ts",
-      "line": 2,
-      "signature": "export function formatByteSize( sizeBytes: number | null, kind: \"folder\" | \"file\", unknownLabel: string, options?: { compact?: boolean }, ): string",
+      "line": 17,
+      "signature": "export function formatByteSize( sizeBytes: number | null, kind: \"folder\" | \"file\", unknownLabel: string, options?: FormatByteSizeOptions, ): string",
       "doc": "Shared byte-size formatting; unknownLabel avoids coupling domain to locales."
     },
     {
       "kind": "ts-const",
       "name": "LOADING_COPY",
       "path": "ui/src/domain/format.ts",
-      "line": 39,
+      "line": 58,
       "signature": "export const LOADING_COPY = \"正在加载…\"",
       "doc": ""
     },
@@ -24884,7 +24892,7 @@
       "kind": "ts-function",
       "name": "formatMediaDuration",
       "path": "ui/src/domain/format.ts",
-      "line": 49,
+      "line": 68,
       "signature": "export function formatMediaDuration(ms: number, options?: { hours?: boolean }): string",
       "doc": "Shared media clock formatting. `hours: true` pins H:MM:SS; `hours: false` keeps"
     },
@@ -24892,17 +24900,33 @@
       "kind": "ts-function",
       "name": "formatListTime",
       "path": "ui/src/domain/format.ts",
-      "line": 67,
+      "line": 86,
       "signature": "export function formatListTime(ms: number | null, now: number): string",
       "doc": "Format list timestamps relative to the supplied clock, falling back to an absolute date."
+    },
+    {
+      "kind": "ts-type",
+      "name": "FormatDetailTimeOptions",
+      "path": "ui/src/domain/format.ts",
+      "line": 101,
+      "signature": "export interface FormatDetailTimeOptions",
+      "doc": ""
     },
     {
       "kind": "ts-function",
       "name": "formatDetailTime",
       "path": "ui/src/domain/format.ts",
-      "line": 83,
-      "signature": "export function formatDetailTime(ms: number | null): string",
+      "line": 111,
+      "signature": "export function formatDetailTime(ms: number | null, options?: FormatDetailTimeOptions): string",
       "doc": "Format a detail timestamp as a local absolute date and time."
+    },
+    {
+      "kind": "ts-function",
+      "name": "formatCount",
+      "path": "ui/src/domain/format.ts",
+      "line": 133,
+      "signature": "export function formatCount(value: number): string",
+      "doc": "Display counts with locale grouping (for example 1,234)."
     },
     {
       "kind": "ts-function",
