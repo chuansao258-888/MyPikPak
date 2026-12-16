@@ -555,6 +555,8 @@ test('g14_ipc_change_without_bindings_fails', () => {
 });
 
 const DEMO_COMMAND_RS = [
+  '#[tauri::command]',
+  '#[specta::specta]',
   'pub fn demo(value: u32) -> u32 {',
   '    let doubled = value * 2;',
   '    doubled + 1',
@@ -580,6 +582,25 @@ test('g14_body_only_edit_passes', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.doesNotMatch(res.stdout + res.stderr, /GATE FAIL G14/);
     assert.equal(commitCount(dir), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('g14_internal_pub_helper_is_not_contract_surface', () => {
+  const dir = initHookRepo({
+    'crates/desktop/src/commands/demo.rs': DEMO_COMMAND_RS,
+  });
+  try {
+    writeFixtureFile(
+      dir,
+      'crates/desktop/src/commands/demo.rs',
+      `${DEMO_COMMAND_RS}\n/// shared preamble\npub(super) fn clock_now_ms(value: u64) -> i64 {\n    value as i64\n}\n\npub struct Helper {\n    pub value: u64,\n}\n`
+    );
+    assert.equal(runGit(dir, 'add', 'crates/desktop/src/commands/demo.rs').status, 0);
+    const res = gitCommit(dir, 'refactor: internal helper');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.doesNotMatch(res.stdout + res.stderr, /GATE FAIL G14/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

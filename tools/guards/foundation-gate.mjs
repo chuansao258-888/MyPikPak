@@ -1332,10 +1332,27 @@ function scanTestWeakening(root, entries) {
   return findings;
 }
 
-function linesHaveContractSurface(lines) {
+// G14: a `pub fn` line is contract surface only when that function carries
+// #[tauri::command] in the given file text (attributes/docs directly above it);
+// a `pub field:` line only inside ipc/dto/** (the specta DTO home).
+function isCommandFnLine(fileText, line) {
+  if (!fileText) return true;
+  const lines = fileText.split(/\r?\n/);
+  const at = lines.findIndex((candidate) => candidate === line);
+  if (at < 0) return true;
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const above = lines[i].trim();
+    if (above.startsWith('#[tauri::command')) return true;
+    if (above.startsWith('#[') || above.startsWith('///') || above.startsWith('//')) continue;
+    break;
+  }
+  return false;
+}
+
+function linesHaveContractSurface(lines, fileText = null, rel = '') {
   for (const line of lines) {
-    if (/^\s*pub(?:\s*\([^)]*\))?\s+(?:async\s+)?fn\b/.test(line)) return true;
-    if (/^\s*pub\s+[A-Za-z_][A-Za-z0-9_]*\s*:/.test(line)) return true;
+    if (/^\s*pub(?:\s*\([^)]*\))?\s+(?:async\s+)?fn\b/.test(line) && isCommandFnLine(fileText, line)) return true;
+    if (/^\s*pub\s+[A-Za-z_][A-Za-z0-9_]*\s*:/.test(line) && /^crates\/desktop\/src\/ipc\/dto(?:\.rs$|\/)/.test(rel)) return true;
   }
   const text = lines.join('\n');
   if (/#\[tauri::command/.test(text)) return true;
@@ -1379,7 +1396,8 @@ function findG14(root, entries) {
     } else {
       const { added, removed } = stagedDiffLines(root, entry.path);
       contractChange =
-        linesHaveContractSurface(added) || linesHaveContractSurface(removed);
+        linesHaveContractSurface(added, indexContent(root, entry.path), entry.path) ||
+        linesHaveContractSurface(removed, headContent(root, entry.path), entry.path);
     }
     if (!contractChange) continue;
     findings.push({
