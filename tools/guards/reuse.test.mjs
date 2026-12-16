@@ -503,24 +503,29 @@ pub(in crate::domain) fn restricted_helper() {}
 });
 
 test("dup_check_skips_edits_of_committed_symbols", () => {
-  // G11-MOD: editing a symbol that the COMMITTED catalog already lists is not a
-  // new symbol; a genuinely new renamed copy is still flagged.
+  // G11-MOD: a near-duplicate that is ALREADY committed (in the HEAD catalog)
+  // and only edited is not a new symbol; the same code added fresh is flagged.
   const repo = makeRepo(BASE_FILES);
   try {
+    writeFiles(repo.root, { "ui/src/domain/bytes.ts": RENAMED_COPY_TS });
     generateCatalog(repo.root);
-    repo.git(["add", "tools/guards/reuse-catalog.json"]);
-    repo.git(["commit", "-qm", "catalog"]);
-    const formatPath = path.join(repo.root, "ui/src/domain/format.ts");
-    const original = fs.readFileSync(formatPath, "utf8");
-    fs.writeFileSync(formatPath, original.replace("export function formatBytes(", "/** edited */\nexport function formatBytes("));
-    repo.git(["add", "ui/src/domain/format.ts"]);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "stock near-duplicate + catalog"]);
+    const bytesPath = path.join(repo.root, "ui/src/domain/bytes.ts");
+    const original = fs.readFileSync(bytesPath, "utf8");
+    // rewrite every line of the existing function (rename the parameter) so the
+    // whole body is "added" in the diff, as a real refactor of a component is.
+    const edited = original.replace(/\bbytes\b/g, "sizeInBytes");
+    assert.notEqual(edited, original, "fixture must change the definition line");
+    fs.writeFileSync(bytesPath, edited);
+    repo.git(["add", "ui/src/domain/bytes.ts"]);
     let res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
     assert.equal(res.status, 0, res.stdout + res.stderr);
-    writeFiles(repo.root, { "ui/src/domain/bytes.ts": RENAMED_COPY_TS });
-    repo.git(["add", "ui/src/domain/bytes.ts"]);
+    writeFiles(repo.root, { "ui/src/domain/bytes2.ts": RENAMED_COPY_TS.replace("humanFileSize", "readableFileSize") });
+    repo.git(["add", "ui/src/domain/bytes2.ts"]);
     res = runScript(REUSE_SCRIPT, ["dup-check", "--staged"], repo.root);
     assert.equal(res.status, 1, res.stdout + res.stderr);
-    assert.match(res.stdout, /REUSE FAIL new humanFileSize/);
+    assert.match(res.stdout, /REUSE FAIL new readableFileSize/);
   } finally {
     repo.cleanup();
   }
