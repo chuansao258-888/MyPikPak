@@ -14,8 +14,8 @@ Pre-release: subtitle download, uncensored scraping, the clipboard link preview 
 
 - **Subtitles while scraping.** The scrape panel has 同时下载字幕: after a work is written back, MyPikPak looks for a Chinese subtitle (the PikPak server first, then Xunlei, then SubtitleCat) and saves it next to the main video with the video's name. Only an exact code match is accepted (a longer code or a code glued to other letters is rejected), and a folder that already has a subtitle is left alone. Works show 字幕 once it lands; a failed search shows the reason with 重试.
 - **Uncensored works can be scraped.** Folder names from 1pondo, 10musume, Pacopacomama, Caribbeancom, Tokyo-Hot, HEYZO and FC2 are recognised; the first five are scraped from the official sites (official cover only), HEYZO and FC2 through JavDB. A code you type by hand also decides which site is asked.
-- **Link preview in the clipboard popup.** Copying a magnet or ed2k link shows the name, size and cover before you add it (whatslink.info, on by default; 设置 › 常规 › 保存前预览链接内容 turns it off). The popup opens centred, as in the official client.
-- **一键导出诊断包.** 设置 › 关于 › 诊断与日志 › 导出诊断包 copies the logs and a version file into a folder on the desktop. Logs are redacted again on export (tokens, emails, account ids, user-profile paths). Beta versions turn detailed logging on by default; switching it off sticks.
+- **Link preview in the clipboard popup.** Copying a magnet or ed2k link shows the name, size and cover before you add it (whatslink.info, on by default; 设置 › 基本 › 保存前预览链接内容 turns it off). The popup opens centred, as in the official client.
+- **一键导出诊断包.** 设置 › 关于与更新 › 导出诊断包 copies the logs and a version file into a folder on the desktop. Logs are redacted again on export (tokens, emails, account ids, user-profile paths). Beta versions turn detailed logging on by default; switching it off sticks.
 
 ### Changed
 
