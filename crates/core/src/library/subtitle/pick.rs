@@ -23,7 +23,21 @@ pub fn normalize_code(code: &str) -> String {
 /// `SSIS001`). A short alphabetic suffix such as `CHS`/`T` is allowed on the
 /// right; the left must be a boundary (`MSSIS001` is a different title).
 pub fn name_contains_code(name: &str, code: &str) -> bool {
-    let name = normalize_code(name);
+    // SCRX-CR-4: remember which normalized chars started a token in the
+    // original name, so `hhd800.com@SSIS-001` keeps its boundary.
+    let mut boundary = Vec::new();
+    let mut sep = true;
+    let name: String = name
+        .chars()
+        .filter_map(|c| {
+            let keep = c.is_ascii_alphanumeric();
+            if keep {
+                boundary.push(sep);
+            }
+            sep = !keep;
+            keep.then(|| c.to_ascii_uppercase())
+        })
+        .collect();
     let code = normalize_code(code);
     if code.is_empty() || name.len() < code.len() {
         return false;
@@ -36,10 +50,7 @@ pub fn name_contains_code(name: &str, code: &str) -> bool {
             .chars()
             .next()
             .is_none_or(|c| !c.is_ascii_digit());
-        let prev_ok = name[..start]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !c.is_ascii_alphanumeric());
+        let prev_ok = boundary[start];
         if next_ok && prev_ok {
             return true;
         }
@@ -170,6 +181,8 @@ mod tests {
         assert!(!name_contains_code("MSSIS001", "SSIS-001"));
         // The code at the start of the name is a boundary.
         assert!(name_contains_code("SSIS-001.srt", "SSIS-001"));
+        // A separated prefix (site tag) is still a boundary.
+        assert!(name_contains_code("hhd800.com@SSIS-001-C.ass", "SSIS-001"));
     }
 
     #[test]
