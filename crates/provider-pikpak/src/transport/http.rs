@@ -5,12 +5,14 @@ use serde_json::json;
 use crate::{
     auth::{
         TokenHub,
-        captcha::{CaptchaService, action as captcha_action, looks_like_captcha_error},
+        captcha::{CaptchaService, action as captcha_action},
         looks_like_unauthenticated,
     },
     http_port::{HttpPort, HttpRequest},
     identity::Identity,
-    transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, SecretText, TransportError},
+    transport::{
+        ApiHost, ApiRequest, ApiResponse, ApiTransport, SecretText, TransportError, classify,
+    },
 };
 
 /// The real `ApiTransport`: the single place where account headers
@@ -134,7 +136,8 @@ impl HttpApiTransport {
         }
 
         if captcha_needed
-            && looks_like_captcha_error(&response.body)
+            && classify::is_rejection_status(response.status)
+            && classify::looks_like_captcha_body(&response.body)
             && let Ok(fresh) = self.hub.current_access().await
         {
             self.captcha.invalidate(&action).await;
@@ -258,6 +261,124 @@ mod ba18_tests {
             login_web_client_id: None,
             captcha_salts: vec!["salt".into()],
         }
+    }
+
+    struct CaptchaScript {
+        responses: std::sync::Mutex<std::collections::VecDeque<(u16, serde_json::Value)>>,
+        api_calls: AtomicUsize,
+        captcha_calls: AtomicUsize,
+    }
+
+    impl CaptchaScript {
+        fn new(responses: Vec<(u16, serde_json::Value)>) -> Arc<Self> {
+            Arc::new(Self {
+                responses: std::sync::Mutex::new(responses.into()),
+                api_calls: AtomicUsize::new(0),
+                captcha_calls: AtomicUsize::new(0),
+            })
+        }
+    }
+
+    impl crate::http_port::HttpPort for CaptchaScript {
+        fn request<'a>(&'a self, request: HttpRequest) -> HttpFuture<'a> {
+            Box::pin(async move {
+                if request.url.ends_with("/v1/shield/captcha/init") {
+                    let call = self.captcha_calls.fetch_add(1, Ordering::SeqCst);
+                    return Ok(HttpResponse {
+                        status: 200,
+                        body: json!({"captcha_token": format!("captcha-{call}"), "expires_in": 300}),
+                        content_type: "application/json".into(),
+                    });
+                }
+                self.api_calls.fetch_add(1, Ordering::SeqCst);
+                let (status, body) = self
+                    .responses
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or((200, json!({"ok": true})));
+                Ok(HttpResponse {
+                    status,
+                    body,
+                    content_type: "application/json".into(),
+                })
+            })
+        }
+    }
+
+    async fn transport_for(http: Arc<dyn crate::http_port::HttpPort>) -> HttpApiTransport {
+        let identity = Arc::new(test_identity());
+        let hub = Arc::new(TokenHub::new(
+            RefreshContext {
+                http: http.clone(),
+                identity: identity.clone(),
+                device_id: "dev".into(),
+            },
+            None,
+            Arc::new(FixedClock),
+        ));
+        hub.adopt(
+            Tokens {
+                access: "token".into(),
+                refresh: "r1".into(),
+                access_expires_at: 20_000,
+                refresh_expires_at: None,
+            },
+            "account".into(),
+        )
+        .await;
+        let captcha = Arc::new(CaptchaService::new(
+            http.clone(),
+            identity.clone(),
+            "dev".into(),
+            Arc::new(FixedClock),
+            None,
+        ));
+        HttpApiTransport::new(http, &identity, "dev".into(), hub, captcha)
+    }
+
+    fn drive_get() -> ApiRequest {
+        ApiRequest {
+            method: "GET".into(),
+            host: ApiHost::Drive,
+            path: "/drive/v1/files".into(),
+            segments: vec![],
+            query: vec![],
+            headers: vec![],
+            body: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn captcha_resend_only_on_rejection_status() {
+        // A 2xx response whose body mentions captcha is a success: the token
+        // is not invalidated and the request is not resent.
+        let accepted_http = CaptchaScript::new(vec![(
+            200,
+            json!({"ok": true, "details": [{"detail": "captcha accepted"}]}),
+        )]);
+        let accepted = transport_for(accepted_http.clone()).await;
+        let response = accepted.send(drive_get()).await.unwrap();
+        assert_eq!(response.status, 200);
+        assert_eq!(accepted_http.api_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(accepted_http.captcha_calls.load(Ordering::SeqCst), 1);
+
+        // A non-2xx captcha rejection invalidates the token and resends once.
+        let rejected_http = CaptchaScript::new(vec![
+            (
+                400,
+                json!({
+                    "error": "captcha_invalid",
+                    "error_description": "Verification failed, please try again"
+                }),
+            ),
+            (200, json!({"ok": true})),
+        ]);
+        let rejected = transport_for(rejected_http.clone()).await;
+        let response = rejected.send(drive_get()).await.unwrap();
+        assert_eq!(response.status, 200);
+        assert_eq!(rejected_http.api_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(rejected_http.captcha_calls.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]

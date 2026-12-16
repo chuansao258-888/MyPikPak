@@ -12,8 +12,8 @@ use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{decode_entry, decode_file};
 
 /// PV-06: directory pages are 100 per page.
-const FOLDER_PAGE_SIZE: u32 = 100;
-const MAX_FOLDER_PAGES: usize = 1_000;
+const FOLDER_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_DEFAULT_ITEMS;
+const MAX_FOLDER_PAGES: usize = crate::transport::tuning::MAX_FOLDER_PAGES;
 
 /// PV-27: `relative_dir` segment resolution with a bounded
 /// `folder_group + path` cache and per-path async locks so concurrent

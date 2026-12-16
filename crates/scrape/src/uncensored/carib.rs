@@ -154,17 +154,7 @@ fn normalize_id(code: &str) -> Option<String> {
 async fn lookup(http: &dyn ScrapeHttp, code: &str) -> Result<Vec<ScrapeCandidate>, DomainError> {
     let id = normalize_id(code).ok_or(DomainError::InvalidInput)?;
     let url = format!("https://{HOST}/moviepages/{id}/index.html");
-    let response = http
-        .send(HttpRequest {
-            site: Site::Carib,
-            url,
-            json: None,
-            no_redirect: true,
-        })
-        .await?;
-    if response.status != 200 {
-        return Err(DomainError::NetworkFailed);
-    }
+    let response = crate::http::get_checked(http, Site::Carib, url, true).await?;
     Ok(vec![parse(&response.body, &id)?])
 }
 

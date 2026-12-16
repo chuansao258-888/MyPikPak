@@ -54,6 +54,36 @@ pub enum RedirectMode {
     Limited(u8),
 }
 
+/// Applies a [`ClientPolicy`] to a reqwest client builder (BE-R9); shared by
+/// the transport crates so the domain stays free of a `reqwest` dependency.
+#[macro_export]
+macro_rules! apply_client_policy {
+    ($builder:expr, $policy:expr) => {{
+        let policy: &$crate::http::ClientPolicy = $policy;
+        let mut builder = $builder;
+        builder = builder
+            .connect_timeout(::std::time::Duration::from_millis(
+                policy.connect_timeout_ms,
+            ))
+            .redirect(match policy.redirect {
+                $crate::http::RedirectMode::None => ::reqwest::redirect::Policy::none(),
+                $crate::http::RedirectMode::Limited(limit) => {
+                    ::reqwest::redirect::Policy::limited(usize::from(limit))
+                }
+            });
+        if let Some(ms) = policy.request_timeout_ms {
+            builder = builder.timeout(::std::time::Duration::from_millis(ms));
+        }
+        if let Some(ms) = policy.read_timeout_ms {
+            builder = builder.read_timeout(::std::time::Duration::from_millis(ms));
+        }
+        if let Some(agent) = &policy.user_agent {
+            builder = builder.user_agent(agent.as_str());
+        }
+        builder
+    }};
+}
+
 fn fields(signal: &ErrorSignal) -> impl Iterator<Item = &str> {
     signal
         .code
@@ -74,8 +104,13 @@ fn has_unauthenticated(signal: &ErrorSignal) -> bool {
             && contains_ascii_case_insensitive(signal, "unauthenticated"))
 }
 
-fn has_captcha(signal: &ErrorSignal) -> bool {
+/// Whether any reason field mentions captcha, regardless of the HTTP status.
+pub fn mentions_captcha(signal: &ErrorSignal) -> bool {
     contains_ascii_case_insensitive(signal, "captcha")
+}
+
+fn has_captcha(signal: &ErrorSignal) -> bool {
+    !(200..300).contains(&signal.status) && mentions_captcha(signal)
 }
 
 fn is_not_found(signal: &ErrorSignal) -> bool {

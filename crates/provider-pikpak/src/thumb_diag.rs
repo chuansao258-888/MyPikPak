@@ -13,33 +13,19 @@
 //!
 //! Remove this module once the thumbnail fetch failure is understood.
 
-use std::sync::{Mutex, OnceLock};
+use crate::diag::BoundedRing;
 
-const CAP: usize = 64;
-
-fn ring() -> &'static Mutex<std::collections::VecDeque<String>> {
-    static RING: OnceLock<Mutex<std::collections::VecDeque<String>>> = OnceLock::new();
-    RING.get_or_init(|| Mutex::new(std::collections::VecDeque::new()))
-}
+static RING: BoundedRing = BoundedRing::new(crate::transport::tuning::THUMB_DIAG_CAP);
 
 /// Records one redacted diagnostic line, keeping the newest `CAP` entries.
 pub fn record(line: String) {
-    let Ok(mut q) = ring().lock() else {
-        return;
-    };
-    if q.len() == CAP {
-        q.pop_front();
-    }
-    q.push_back(line);
+    RING.record(line);
 }
 
 /// Takes and returns all buffered lines (the desktop logs them under the
 /// `thumb` target so they reach `mypikpak.log`).
 pub fn drain() -> Vec<String> {
-    let Ok(mut q) = ring().lock() else {
-        return Vec::new();
-    };
-    q.drain(..).collect()
+    RING.drain()
 }
 
 /// Classifies a `reqwest::Error` into a stable, non-secret token.

@@ -102,9 +102,29 @@ pub(crate) fn drain_api_diag() {
     }
 }
 
-/// DIAG-2: pumps both diagnostic rings into the log every 2 s while debug
-/// logging is enabled, so a slow API leg is visible without a failed request.
-/// Runs on the app's own async runtime; one task, started from `wiring::setup`.
+/// F3 / T02: always-on drain of the provider row-skip ring at warn level,
+/// keeping the legacy `mypikpak-diag ` prefix on each line (not debug-gated).
+// reuse-ignore: platform/diag/timeline.rs emit is debug-build-only playback timeline parsing at Debug level; this is the always-on warn-level provider ring drain (T02)
+pub(crate) fn drain_provider_diag() {
+    for line in mypikpak_provider_pikpak::diag::drain() {
+        let line = format!("mypikpak-diag {line}");
+        crate::platform::diag::log_event(
+            DiagLogLevel::Warn,
+            "provider",
+            &crate::platform::diag::DiagEvent {
+                op: "provider.ring",
+                code: "line",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
+        );
+    }
+}
+
+/// DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider
+/// row-skip ring always, the thumb and API rings while debug logging is on,
+/// so a slow API leg is visible without a failed request. Runs on the app's
+/// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
     crate::platform::tasks::spawn_tauri(
         crate::platform::tasks::diag_pump_site(),
@@ -112,11 +132,11 @@ pub(crate) fn start_diag_pump() {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
             loop {
                 tick.tick().await;
-                if !diag_is_debug_enabled() {
-                    continue;
+                if diag_is_debug_enabled() {
+                    drain_thumb_diag();
+                    drain_api_diag();
                 }
-                drain_thumb_diag();
-                drain_api_diag();
+                drain_provider_diag();
             }
         },
     );
@@ -170,3 +190,36 @@ pub use thumbnail_handles::{
     ContentPreviewImages, PreviewFuture, PreviewImageSource, ThumbnailHandleRegistry,
     extract_thumb_handle, sniff_thumbnail_mime, thumb_handle_url,
 };
+
+#[cfg(test)]
+mod diag_tests {
+    use super::*;
+
+    #[test]
+    fn provider_row_skip_diag_drained_by_wiring() {
+        let data_dir = tempfile::tempdir().unwrap();
+        crate::platform::diag::init_file_logger(data_dir.path());
+        crate::platform::diag::set_debug_enabled(false);
+        assert!(!diag_is_debug_enabled(), "test needs debug logging off");
+
+        let expected = "op=drive.list.children code=rows_skipped count=1 reason=id";
+        mypikpak_provider_pikpak::diag::record(expected.to_owned());
+        drain_provider_diag();
+        assert!(
+            mypikpak_provider_pikpak::diag::drain().is_empty(),
+            "wiring must drain the provider diag ring"
+        );
+
+        let log = std::fs::read_to_string(data_dir.path().join("logs").join("mypikpak.log"))
+            .expect("log file written");
+        assert!(
+            log.lines().any(|line| {
+                // R6 (bef-diag): structured `op=provider.ring code=line line=…`; T02 parity is
+                // warn level + provider target + `mypikpak-diag ` prefix + the ring line itself.
+                line.contains("[WARN] [provider] ")
+                    && line.ends_with(&format!("mypikpak-diag {expected}"))
+            }),
+            "provider diag line missing from the log: {log}"
+        );
+    }
+}

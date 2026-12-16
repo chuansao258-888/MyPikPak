@@ -1,7 +1,4 @@
-use std::{
-    sync::{Arc, Mutex as StdMutex, Weak},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::sync::{Arc, Mutex as StdMutex, Weak};
 
 use mypikpak_core::session::CredentialStore;
 use mypikpak_domain::{
@@ -15,11 +12,11 @@ use crate::{
     auth::captcha::CaptchaService,
     http_port::{HttpPort, HttpRequest},
     identity::Identity,
-    transport::SecretText,
+    transport::{SecretText, classify},
 };
 
 /// Refresh this many seconds before the stated access expiry (official parity).
-pub const REFRESH_MARGIN_SECS: u64 = 60;
+pub use crate::transport::tuning::REFRESH_MARGIN_SECS;
 
 pub trait ClockSec: Send + Sync {
     fn now_secs(&self) -> u64;
@@ -29,10 +26,7 @@ pub struct SystemClock;
 
 impl ClockSec for SystemClock {
     fn now_secs(&self) -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
+        crate::platform::clock::now_secs()
     }
 }
 
@@ -157,13 +151,7 @@ pub fn parse_refresh_response(
     previous: &Tokens,
     now: u64,
 ) -> Result<Tokens, DomainError> {
-    if !(200..300).contains(&status) {
-        return Err(match status {
-            429 => DomainError::RateLimited,
-            408 | 425 | 500..=599 => DomainError::NetworkFailed,
-            _ => DomainError::AuthExpired,
-        });
-    }
+    classify::require_success(status, value, classify::ErrorPolicy::Refresh)?;
     let mut tokens = from_response(value, false, now)?;
     if tokens.refresh.is_empty() {
         tokens.refresh = previous.refresh.clone();
@@ -175,27 +163,7 @@ pub fn parse_refresh_response(
 }
 
 pub fn looks_like_unauthenticated(status: u16, value: &Value) -> bool {
-    if status == 401 {
-        return true;
-    }
-    if (200..300).contains(&status) {
-        return false;
-    }
-    has_unauthenticated_code(value)
-}
-
-fn has_unauthenticated_code(value: &Value) -> bool {
-    let Some(obj) = value.as_object() else {
-        return false;
-    };
-    for key in ["error", "error_code", "error_description", "message"] {
-        if let Some(text) = obj.get(key).and_then(Value::as_str)
-            && text.to_ascii_lowercase().contains("unauthenticated")
-        {
-            return true;
-        }
-    }
-    obj.get("data").is_some_and(has_unauthenticated_code)
+    classify::is_unauthenticated(&classify::signal_from_body(status, value))
 }
 
 /// POST `/v1/auth/token` (refresh_token grant). Network or malformed responses
@@ -254,12 +222,19 @@ pub async fn account_label(
         body: None,
     };
     match http.request(request).await {
-        Ok(response) if (200..300).contains(&response.status) => response
-            .body
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string(),
+        Ok(response)
+            if classify::is_success(&classify::signal_from_body(
+                response.status,
+                &response.body,
+            )) =>
+        {
+            response
+                .body
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        }
         _ => String::new(),
     }
 }

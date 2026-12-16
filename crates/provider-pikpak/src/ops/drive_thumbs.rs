@@ -24,29 +24,30 @@ use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
 /// ≥33 ids were reset at the network level 12/12 times (3 attempts, 4-10 s)
 /// while every ≤28-id batch succeeded the same day. Chunks stay under both
 /// limits so one cold visible batch resolves in a single parallel wave.
-const BATCH_GET_MAX_IDS: usize = 24;
-const BATCH_GET_MAX_QUERY_BYTES: usize = 850;
+const BATCH_GET_MAX_IDS: usize = crate::transport::tuning::BATCH_GET_MAX_IDS;
+const BATCH_GET_MAX_QUERY_BYTES: usize = crate::transport::tuning::BATCH_GET_MAX_QUERY_BYTES;
 /// THC-B14: batchGet chunks of one refresh run up to 4 at a time.
-const REFRESH_CHUNK_CONCURRENCY: usize = 4;
-const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024;
+const REFRESH_CHUNK_CONCURRENCY: usize = crate::transport::tuning::REFRESH_CHUNK_CONCURRENCY;
+const THUMBNAIL_MAX_BYTES: u64 = mypikpak_domain::limits::THUMBNAIL_MAX_BYTES;
 /// COL-3g-4: the SIZE_LARGE wire rendition is a larger JPEG/PNG frame.
-const LARGE_THUMBNAIL_MAX_BYTES: u64 = 8 * 1024 * 1024;
-pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
+const LARGE_THUMBNAIL_MAX_BYTES: u64 = crate::transport::tuning::LARGE_THUMBNAIL_MAX_BYTES;
+pub(crate) const EXPIRY_SKEW_SECS: u64 = crate::transport::tuning::EXPIRY_SKEW_SECS;
 
 // diag/thumb-fetch: a transient content-plane fetch (connection reset / read
 // timeout under a load burst) surfaces as `NetworkFailed`. Unlike an expired
 // link, the same signed URL usually succeeds on a short delay, so retry it a
 // bounded number of times before giving up and showing a placeholder.
-const THUMB_TRANSIENT_RETRY_MAX: u32 = 2;
-const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 600];
+const THUMB_TRANSIENT_RETRY_MAX: u32 = crate::transport::tuning::THUMB_TRANSIENT_RETRY_MAX;
+const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = crate::transport::tuning::THUMB_TRANSIENT_BACKOFF_MS;
 
 /// THC-S15: one `bytes=0-0` probe of a reported-dead direct link answers in
 /// well under 5 s; a hung CDN socket must not hold the detached task.
-const DEAD_LINK_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const DEAD_LINK_PROBE_TIMEOUT: Duration = crate::transport::tuning::DEAD_LINK_PROBE_TIMEOUT;
 /// THC-S15: at most 20 probes per account per minute; excess probes are
 /// skipped and counted into the next recorded line (`skipped=N`).
-const DEAD_LINK_PROBES_PER_WINDOW: usize = 20;
-const DEAD_LINK_PROBE_WINDOW_SECS: u64 = 60;
+const DEAD_LINK_PROBES_PER_WINDOW: usize =
+    crate::transport::tuning::DEAD_LINK_PROBES_PER_WINDOW;
+const DEAD_LINK_PROBE_WINDOW_SECS: u64 = crate::transport::tuning::DEAD_LINK_PROBE_WINDOW_SECS;
 
 /// THC-S15: one account's dead-link probe rate window (per-account state in
 /// `PikPakDrive::dead_link_probes`).

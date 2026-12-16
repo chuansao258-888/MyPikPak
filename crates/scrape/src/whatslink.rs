@@ -14,9 +14,11 @@ use crate::http::ReqwestScrapeHttp;
 
 const WHATSLINK_API: &str = "https://whatslink.info/api/v1/link";
 const WHATSLINK_IMAGE_HOST: &str = "whatslink.link";
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
-const JSON_MAX_BYTES: usize = 64 * 1024;
-const IMAGE_MAX_BYTES: usize = 2 * 1024 * 1024;
+const REQUEST_TIMEOUT: Duration =
+    Duration::from_millis(mypikpak_domain::limits::WHATSLINK_TIMEOUT_MS);
+const JSON_MAX_BYTES: usize = mypikpak_domain::limits::WHATSLINK_JSON_MAX_BYTES;
+const IMAGE_MAX_BYTES: usize =
+    mypikpak_domain::limits::THUMBNAIL_MAX_BYTES as usize;
 
 pub struct WhatsLinkPreview {
     http: Arc<ReqwestScrapeHttp>,
@@ -139,7 +141,7 @@ async fn fetch(client: &Client, url: &Url, cap: usize) -> Result<Vec<u8>, Domain
         .send()
         .await
         .map_err(|_| DomainError::NetworkFailed)?;
-    if response.status().as_u16() != 200 {
+    if crate::http::status_outcome(response.status().as_u16()) != crate::http::ScrapeStatus::Ok {
         return Err(DomainError::NetworkFailed);
     }
     read_capped(&mut response, cap).await

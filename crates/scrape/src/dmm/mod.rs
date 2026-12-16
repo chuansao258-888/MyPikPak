@@ -12,7 +12,7 @@ async fn post(http: &dyn ScrapeHttp, json: Value) -> Result<Value, DomainError> 
             no_redirect: true,
         })
         .await?;
-    if r.status != 200 {
+    if crate::http::status_outcome(r.status) != crate::http::ScrapeStatus::Ok {
         return Err(DomainError::NetworkFailed);
     }
     let data: Value =

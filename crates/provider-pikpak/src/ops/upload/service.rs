@@ -8,6 +8,7 @@ use mypikpak_core::transfers::ports::{
 use mypikpak_domain::{
     drive::EntryId,
     error::DomainError,
+    http::HttpClass,
     session::AccountScope,
     transfers::{OperationId, UploadReceipt},
 };
@@ -21,6 +22,7 @@ use crate::ops::upload::session::{
 };
 use crate::transport::{
     ApiTransport, HandleSource, ObjectError, ObjectPart, ObjectStorage, Sleeper, TokioSleeper,
+    classify,
 };
 use crate::wire::{ProbeWire, TaskPhase, decode_task, resumable};
 
@@ -36,7 +38,9 @@ pub(super) fn ambiguous(error: DomainError) -> DomainError {
 /// PV-25 status helper: an object-storage 403 means the session's
 /// temporary credentials are no longer accepted.
 pub(super) fn credentials_expired(error: &ObjectError) -> bool {
-    matches!(error, ObjectError::Status(403))
+    classify::object_status_code(error).is_some_and(|status| {
+        classify::status_class(status, false) == HttpClass::PermissionDenied
+    })
 }
 
 pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper = TokioSleeper> {
@@ -436,7 +440,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             match self.object.put(&credentials, Bytes::from(bytes)).await {
                 // TRF-U05 (g): a 403 means the STS died — burn the session so
                 // core re-probes with fresh credentials (same as parts).
-                Err(ObjectError::Status(403)) => {
+                Err(error) if credentials_expired(&error) => {
                     stage.retryable(&DomainError::CheckpointRejected);
                     state.put_attempted = false;
                     self.burn_session(&key, &mut state).await;
@@ -444,7 +448,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
                 }
                 // UPL-PR-11: any other definite 4xx is a definite failure —
                 // never retry it as a transient one.
-                Err(error @ ObjectError::Status(400..=499)) => {
+                Err(error)
+                    if classify::object_status_code(&error)
+                        .is_some_and(classify::is_client_status) =>
+                {
                     stage.done(&diag::object_tag(&error), "fail");
                     state.put_attempted = false;
                     return Err(DomainError::FileFailed);

@@ -28,7 +28,7 @@ use crate::wire::{decode_entry, decode_file};
 
 /// First buffer reservation: the read grows on demand instead of trusting a
 /// server number (PV-40).
-const INITIAL_BUFFER_BYTES: u64 = 64 * 1024;
+const INITIAL_BUFFER_BYTES: u64 = crate::transport::tuning::INITIAL_BUFFER_BYTES;
 
 /// Which content was asked for: it fixes the DRV-04 `usage` parameter, the
 /// link family and the byte budget (PV-37/PV-38).

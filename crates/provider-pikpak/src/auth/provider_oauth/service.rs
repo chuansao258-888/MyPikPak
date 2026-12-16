@@ -9,7 +9,7 @@ use crate::{
     },
     http_port::{HttpPort, HttpRequest, HttpResponse},
     identity::{Identity, web_config::WebConfigSource},
-    transport::SecretText,
+    transport::{SecretText, classify},
 };
 use mypikpak_domain::{
     error::DomainError,
@@ -204,9 +204,15 @@ impl AuthInner {
             .post_json("/v1/auth/revoke", json!({"token": access}), Some(access))
             .await?;
         // AUTH-05 (LIVE `C3`): 200 `{}`; an already-dead token is success too.
-        match response.status {
-            200..=299 | 400..=499 => Ok(()),
-            _ => Err(DomainError::NetworkFailed),
+        let signal = classify::signal_from_body(response.status, &response.body);
+        if classify::is_success(&signal) || classify::is_client_status(response.status) {
+            Ok(())
+        } else {
+            Err(classify::map_signal(
+                &signal,
+                false,
+                classify::ErrorPolicy::NetworkFailed,
+            ))
         }
     }
 
@@ -252,9 +258,11 @@ impl AuthInner {
         let response = self
             .post_json("/v1/auth/provider/token", body, None)
             .await?;
-        if !(200..=299).contains(&response.status) {
-            return Err(DomainError::AuthDenied);
-        }
+        classify::require_success(
+            response.status,
+            &response.body,
+            classify::ErrorPolicy::AuthDenied,
+        )?;
         // LIVE: provider/token may already carry the session token set.
         if let Ok(tokens) = from_response(&response.body, true, now) {
             return Ok(tokens);
@@ -272,9 +280,11 @@ impl AuthInner {
                 None,
             )
             .await?;
-        if !(200..=299).contains(&response.status) {
-            return Err(DomainError::AuthDenied);
-        }
+        classify::require_success(
+            response.status,
+            &response.body,
+            classify::ErrorPolicy::AuthDenied,
+        )?;
         from_response(&response.body, true, now)
     }
 }

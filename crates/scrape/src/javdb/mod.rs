@@ -19,7 +19,7 @@ async fn get(http: &dyn ScrapeHttp, path: &str) -> Result<String, DomainError> {
             no_redirect: true,
         })
         .await?;
-    if r.status != 200 {
+    if crate::http::status_outcome(r.status) != crate::http::ScrapeStatus::Ok {
         return Err(DomainError::NetworkFailed);
     }
     String::from_utf8(r.body).map_err(|_| DomainError::DriveInvalidResponse)
