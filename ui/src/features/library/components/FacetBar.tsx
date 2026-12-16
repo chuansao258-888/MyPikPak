@@ -138,7 +138,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
   return (
     <div className="mp-library-facets">
       <div className="mp-library-entity-pickers" aria-label={zhCN.library.facets.filter}>
-        {PICKERS.map(({ kind, label }) => <MenuTrigger key={kind} label={label}
+        {PICKERS.map(({ kind, label }) => <MenuTrigger key={kind}
           active={selectedIds(filter, kind).length > 0}
           expanded={picker?.kind === kind}
           className="mp-library-entity-picker"

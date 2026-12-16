@@ -66,7 +66,7 @@ test("files and trash use the same rendered selection-bar geometry", async ({ pa
 });
 
 test("page-title controls align at 32px and shares matches the files title scale", async ({ page }) => {
-  const checks: { title: number; control: number; delta: number }[] = [];
+  const checks: { title: number; control: number; delta: number; expected: number }[] = [];
   await signIn(page, "m7a");
   for (const navLabel of ["全部文件", "最近添加"] as const) {
     await page.getByRole("navigation").getByRole("button", { name: navLabel, exact: true }).click();
@@ -74,7 +74,7 @@ test("page-title controls align at 32px and shares matches the files title scale
     const result = await page.locator("[data-testid='pinned-title-row']").evaluate((row) => {
       const title = row.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
       const control = row.querySelector<HTMLElement>(".mp-view-toggle")!.getBoundingClientRect();
-      return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)) };
+      return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)), expected: 32 };
     });
     checks.push(result);
   }
@@ -85,7 +85,7 @@ test("page-title controls align at 32px and shares matches the files title scale
   checks.push(await page.getByRole("heading", { name: "回收站", exact: true }).locator("xpath=../..").evaluate((header) => {
     const title = header.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
     const control = header.querySelector<HTMLElement>(".mp-view-toggle")!.getBoundingClientRect();
-    return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)) };
+    return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)), expected: 32 };
   }));
   await signIn(page, "m5a-uploads");
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
@@ -93,11 +93,12 @@ test("page-title controls align at 32px and shares matches the files title scale
   checks.push(await page.locator(".mp-transfers-page .mp-content-header").evaluate((header) => {
     const title = header.querySelector<HTMLElement>(".mp-page-title")!.getBoundingClientRect();
     const control = header.querySelector<HTMLElement>(".mp-transfer-scope")!.getBoundingClientRect();
-    return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)) };
+    // CONS-R16 (2026-12-15): the toolbar segmented control is 36 px tall.
+    return { title: title.height, control: control.height, delta: Math.abs((title.top + title.height / 2) - (control.top + control.height / 2)), expected: 36 };
   }));
   await capture(page, "r6-transfers.png");
   for (const check of checks) {
-    expect(Math.abs(check.control - 32)).toBeLessThanOrEqual(1);
+    expect(Math.abs(check.control - check.expected)).toBeLessThanOrEqual(1);
     expect(check.delta).toBeLessThanOrEqual(2);
   }
 

@@ -42,25 +42,24 @@ async function measureFiles(page: Page, width: number, chips: Sample[], triggers
   await open(page, width, width === 980 ? 720 : 900, "m7a");
   await signIn(page);
   chips.push(await sample("files", page.locator(".mp-files-root .mp-filter-chip")));
-  if (width > 1120) triggers.push(await sample("files", page.locator(".mp-files-root .mp-sort-trigger")));
-  icons.push(await sample("files", page.locator('.mp-files-root button[aria-label="刷新"]')));
+  if (width > 1120) triggers.push(await sample("files", page.locator(".mp-sort-trigger:visible")));
+  icons.push(await sample("files", page.getByRole("button", { name: "刷新", exact: true })));
 
   const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
   await field.fill("海边");
   await field.press("Enter");
   await expect(page.getByRole("heading", { name: "“海边” 的搜索结果" })).toBeVisible({ timeout: 10_000 });
   chips.push(await sample("search", page.locator(".mp-search-results .mp-filter-chip")));
-  if (width > 1120) triggers.push(await sample("search", page.locator(".mp-search-results .mp-sort-trigger")));
+  if (width > 1120) triggers.push(await sample("search", page.locator(".mp-sort-trigger:visible")));
 }
 
 async function measureTransfers(page: Page, width: number, chips: Sample[], segments: Sample[]): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "m7b");
+  await open(page, width, width === 980 ? 720 : 900, "m5a-uploads");
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible({ timeout: 10_000 });
   chips.push(await sample("transfers", page.locator(".mp-transfers-page .mp-filter-chip")));
-  const scope = page.locator(".mp-transfer-scope");
-  if (await scope.count()) segments.push(await sample("transfers", scope));
+  segments.push(await sample("transfers", page.locator(".mp-transfers-page .mp-transfer-scope .mp-segmented-item")));
 }
 
 async function measureTrash(page: Page, width: number, icons: Sample[]): Promise<void> {
@@ -68,7 +67,7 @@ async function measureTrash(page: Page, width: number, icons: Sample[]): Promise
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
   await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible({ timeout: 10_000 });
-  icons.push(await sample("trash", page.locator('.mp-content-header button[aria-label="刷新"]')));
+  icons.push(await sample("trash", page.getByRole("button", { name: "刷新", exact: true })));
 }
 
 async function measureShares(page: Page, width: number, chips: Sample[], icons: Sample[]): Promise<void> {
@@ -77,7 +76,7 @@ async function measureShares(page: Page, width: number, chips: Sample[], icons: 
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
   await expect(page.getByRole("heading", { name: "我的分享", exact: true })).toBeVisible({ timeout: 10_000 });
   chips.push(await sample("shares", page.locator(".mp-shares-page .mp-filter-chip")));
-  icons.push(await sample("shares", page.locator('.mp-share-page-header button[aria-label="刷新"]')));
+  icons.push(await sample("shares", page.getByRole("button", { name: "刷新", exact: true })));
 }
 
 async function measureDuplicates(page: Page, width: number, chips: Sample[], triggers: Sample[], segments: Sample[], icons: Sample[]): Promise<void> {
@@ -88,13 +87,15 @@ async function measureDuplicates(page: Page, width: number, chips: Sample[], tri
   await expect(page.getByRole("heading", { name: "重复文件" })).toBeVisible({ timeout: 10_000 });
   chips.push(await sample("duplicates", page.locator(".mp-duplicates-page .mp-filter-chip")));
   triggers.push(await sample("duplicates", page.locator(".mp-duplicates-select-field .mp-select-trigger")));
-  segments.push(await sample("duplicates", page.locator(".mp-duplicates-controls .mp-segmented")));
+  segments.push(await sample("duplicates", page.locator(".mp-duplicates-controls .mp-segmented-item")));
   icons.push(await sample("duplicates", page.locator('.mp-duplicates-header-actions button[aria-label="重新扫描"]')));
 }
 
 async function measureLibrary(page: Page, width: number, chips: Sample[], triggers: Sample[], segments: Sample[]): Promise<void> {
   await open(page, width, width === 980 ? 720 : 900, "library");
-  await signIn(page, "影库");
+  await signIn(page);
+  await page.getByRole("button", { name: "影库", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible({ timeout: 15_000 });
   await openLibraryImport(page, width);
   const dialog = page.getByRole("dialog", { name: "导入到影库" });
   await expect(dialog).toBeVisible();
@@ -103,17 +104,17 @@ async function measureLibrary(page: Page, width: number, chips: Sample[], trigge
   await dialog.getByRole("button", { name: "导入", exact: true }).click();
   await expect(page.locator(".mp-work-poster-card").first()).toBeVisible({ timeout: 15_000 });
 
-  segments.push(await sample("library", page.locator(".mp-library-sticky .mp-segmented")));
+  segments.push(await sample("library", page.locator(".mp-library-sticky .mp-segmented-item")));
   chips.push(await sample("library", page.locator(".mp-library-state-chips .mp-filter-chip")));
   if (width > 1120) triggers.push(await sample("library works", page.locator(".mp-library-facets .mp-sort-trigger")));
   triggers.push(await sample("library pickers", page.locator(".mp-library-entity-pickers .mp-menu-trigger")));
 
   await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "演员", exact: true }).click();
-  segments.push(await sample("library actors", page.locator(".mp-library-sticky .mp-segmented")));
+  segments.push(await sample("library actors", page.locator(".mp-library-sticky .mp-segmented-item")));
   if (width > 1120) triggers.push(await sample("library actors", page.locator(".mp-library-entity-tools .mp-sort-trigger")));
 
   await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "片单", exact: true }).click();
-  segments.push(await sample("collections overview", page.locator(".mp-library-sticky .mp-segmented")));
+  segments.push(await sample("collections overview", page.locator(".mp-library-sticky .mp-segmented-item")));
 }
 
 async function measureCloud(page: Page, width: number, chips: Sample[], icons: Sample[]): Promise<void> {
@@ -125,7 +126,7 @@ async function measureCloud(page: Page, width: number, chips: Sample[], icons: S
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible({ timeout: 10_000 });
   chips.push(await sample("cloud", page.locator(".mp-cloud-page .mp-filter-chip")));
-  icons.push(await sample("cloud", page.locator('.mp-cloud-page button[aria-label="刷新"]')));
+  icons.push(await sample("cloud", page.getByRole("button", { name: "刷新", exact: true })));
 }
 
 for (const width of [1440, 980]) {

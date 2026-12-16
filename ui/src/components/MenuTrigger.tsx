@@ -2,8 +2,9 @@ import type { MouseEvent, ReactNode } from "react";
 import { Icon } from "./Icon";
 
 export interface MenuTriggerProps {
-  /** Accessible name when the visible label alone is ambiguous. */
-  label: string;
+  /** Accessible name when the visible label alone is ambiguous. Omit it when the
+   *  content already names the trigger (e.g. library pickers show "标签：值"). */
+  label?: string;
   expanded: boolean;
   /** CONS-R16: accent tint while the trigger carries a value/filter. */
   active?: boolean;

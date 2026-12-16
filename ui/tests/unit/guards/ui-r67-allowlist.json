@@ -1432,7 +1432,7 @@
     "pattern": "rgba(0, 122, 255, 0.08)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
-    "count": 3
+    "count": 1
   },
   {
     "file": "components/styles/features/transfers.css",
@@ -1446,7 +1446,7 @@
     "pattern": "rgba(204, 51, 48, 0.08)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
-    "count": 3
+    "count": 1
   },
   {
     "file": "components/styles/features/transfers.css",
@@ -1661,13 +1661,6 @@
   {
     "file": "features/collections/collections.css",
     "pattern": "rgba(0, 122, 255, 0.12)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections.css",
-    "pattern": "rgba(15, 23, 42, 0.05)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
     "count": 1

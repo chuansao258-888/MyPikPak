@@ -26,7 +26,8 @@ for (const width of [1440, 980]) {
       expect(Math.abs(boxes[0]!.width - boxes[1]!.width)).toBeLessThanOrEqual(1);
       for (const box of boxes) {
         expect(box.width).toBeGreaterThanOrEqual(88);
-        expect(Math.abs(box.height - 32)).toBeLessThanOrEqual(1);
+        // CONS-R16 (2026-12-15): the toolbar segmented control is 36 px tall.
+        expect(Math.abs(box.height - 36)).toBeLessThanOrEqual(1);
       }
     });
 
