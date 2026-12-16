@@ -108,11 +108,14 @@ impl NotificationBridge {
     ) -> tauri::async_runtime::JoinHandle<()> {
         self.record_baseline(&baseline);
         let bridge = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            while let Some(event) = rx.recv().await {
-                let _ = bridge.handle_event(event).await;
-            }
-        })
+        crate::platform::tasks::spawn_tauri(
+            crate::platform::tasks::notification_stream_site(),
+            async move {
+                while let Some(event) = rx.recv().await {
+                    let _ = bridge.handle_event(event).await;
+                }
+            },
+        )
     }
 
     pub fn start_observers(
@@ -124,14 +127,17 @@ impl NotificationBridge {
         self.spawn_stream(cloud_baseline, cloud_rx);
 
         let bridge = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            if let Ok((baseline, mut rx)) = transfer.observe_terminal().await {
-                bridge.record_baseline(&baseline);
-                while let Some(event) = rx.recv().await {
-                    let _ = bridge.handle_event(event).await;
+        crate::platform::tasks::spawn_tauri(
+            crate::platform::tasks::notification_transfer_site(),
+            async move {
+                if let Ok((baseline, mut rx)) = transfer.observe_terminal().await {
+                    bridge.record_baseline(&baseline);
+                    while let Some(event) = rx.recv().await {
+                        let _ = bridge.handle_event(event).await;
+                    }
                 }
-            }
-        });
+            },
+        );
     }
 
     /// Notification click handler: focuses the workspace window only.

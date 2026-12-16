@@ -174,7 +174,12 @@ pub(crate) fn event_loop(
                 // precedes the core's `switch_started`.
                 diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FirstRestart);
                 diag::playback_switch_native_mark(shared.instance_id, "first_frame");
-                diag::log_line(diag::LogLevel::Debug, "mpv", "playback_restart");
+                diag::diag_event!(
+                    diag::LogLevel::Debug,
+                    "mpv",
+                    "mpv.playback_restart",
+                    "ok"
+                );
                 shared.reveal.fire(true);
                 let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
@@ -185,7 +190,7 @@ pub(crate) fn event_loop(
             MPV_EVENT_FILE_LOADED => {
                 diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FileLoaded);
                 diag::playback_switch_native_mark(shared.instance_id, "file_loaded");
-                diag::log_line(diag::LogLevel::Info, "mpv", "file_loaded");
+                diag::diag_event!(diag::LogLevel::Info, "mpv", "mpv.file_loaded", "ok");
                 let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {
                     let _ = tx.send(Ok(()));
@@ -200,10 +205,22 @@ pub(crate) fn event_loop(
                 } else {
                     diag::LogLevel::Info
                 };
-                diag::log_line(
+                let reason = end.reason.to_string();
+                let error = end.error.to_string();
+                let code = if end.reason == MPV_END_FILE_REASON_ERROR {
+                    "error"
+                } else {
+                    "ok"
+                };
+                diag::log_event(
                     level,
                     "mpv",
-                    &format!("end_file reason={} error={}", end.reason, end.error),
+                    &diag::DiagEvent {
+                        op: "mpv.end_file",
+                        code,
+                        elapsed_ms: None,
+                        fields: &[("reason", &reason), ("error", &error)],
+                    },
                 );
                 if end.reason == MPV_END_FILE_REASON_ERROR {
                     let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
@@ -238,7 +255,14 @@ pub(crate) fn event_loop(
                     } else {
                         diag::LogLevel::Info
                     };
-                    diag::log_line(level, "mpv", &format!("paused_for_cache={buffering}"));
+                    let buffering_text = if buffering { "true" } else { "false" };
+                    diag::diag_event!(
+                        level,
+                        "mpv",
+                        "mpv.paused_for_cache",
+                        "ok",
+                        buffering = buffering_text
+                    );
                 }
                 forward(MpvDecodedEvent::Property(name, value));
             }

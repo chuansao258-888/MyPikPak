@@ -7,20 +7,23 @@ pub fn wire_power<F>(
 where
     F: Fn(bool) + Send + Sync + 'static,
 {
-    tauri::async_runtime::spawn(async move {
-        let mut previous = None;
-        loop {
-            let active = *signal.borrow_and_update();
-            if previous != Some(active) {
-                on_active_changed(active);
-                previous = Some(active);
-            }
-            if signal.changed().await.is_err() {
-                if previous != Some(false) {
-                    on_active_changed(false);
+    crate::platform::tasks::spawn_tauri(
+        crate::platform::tasks::power_wired_site(),
+        async move {
+            let mut previous = None;
+            loop {
+                let active = *signal.borrow_and_update();
+                if previous != Some(active) {
+                    on_active_changed(active);
+                    previous = Some(active);
                 }
-                break;
+                if signal.changed().await.is_err() {
+                    if previous != Some(false) {
+                        on_active_changed(false);
+                    }
+                    break;
+                }
             }
-        }
-    })
+        },
+    )
 }

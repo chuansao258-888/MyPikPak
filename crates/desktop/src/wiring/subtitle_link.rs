@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use mypikpak_core::playback::PinFuture;
 use mypikpak_domain::error::DomainError;
+use mypikpak_domain::http::{ErrorSignal, HttpClass, classify_http};
 use mypikpak_provider_pikpak::{ContentTransport, SecretText};
 
 use crate::platform::server_subtitle::SubtitleLinkReader;
@@ -25,10 +26,16 @@ impl SubtitleLinkReader for ContentLinkReader {
                 .get_range(&url, 0, window)
                 .await
                 .map_err(|_| DomainError::NetworkFailed)?;
-            match response.status {
-                200 | 206 => {}
+            let signal = ErrorSignal {
+                status: response.status,
+                ..ErrorSignal::default()
+            };
+            match classify_http(&signal, false) {
+                HttpClass::Success | HttpClass::PartialContent => {}
                 // An expired or rejected signature: a new match list is needed.
-                403 | 404 => return Err(DomainError::SubtitleUnavailable),
+                HttpClass::PermissionDenied | HttpClass::NotFound => {
+                    return Err(DomainError::SubtitleUnavailable);
+                }
                 _ => return Err(DomainError::NetworkFailed),
             }
             let mut bytes = Vec::new();

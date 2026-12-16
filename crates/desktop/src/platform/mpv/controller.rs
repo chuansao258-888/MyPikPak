@@ -202,7 +202,7 @@ impl MpvController {
         }
         let api = self.api.clone();
         let proxy_option = self.proxy_option.read().unwrap().0.clone();
-        tokio::spawn(async move {
+        crate::platform::tasks::spawn_tokio(crate::platform::tasks::mpv_prewarm_site(), async move {
             let ran = tokio::task::spawn_blocking(move || {
                 super::prewarm::run_dummy_player(api, &proxy_option);
             })
@@ -269,7 +269,10 @@ impl MpvController {
             let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
             a2.fetch_add(1, Ordering::SeqCst);
             let drop_guard = TimerDrop(a2);
-            let join = rt.spawn(async move {
+            let join = crate::platform::tasks::spawn_on(
+                rt,
+                crate::platform::tasks::mpv_timer_site(),
+                async move {
                 let _drop_guard = drop_guard;
                 tokio::select! {
                     _ = cancel_rx => return,
@@ -301,7 +304,8 @@ impl MpvController {
                         })
                         .await;
                 }
-            });
+                },
+            );
             slot.timer_handle = Some(TimerHandle::new(cancel_tx, join));
         } else {
             slot.timer_handle = None;

@@ -39,10 +39,15 @@ impl SyncNotifier for DesktopSyncNotifier {
         outcome: &Result<SyncStats, DomainError>,
     ) {
         if outcome.is_err() {
-            crate::wiring::diag_log(
-                crate::wiring::DiagLogLevel::Warn,
+            crate::platform::diag::log_event(
+                crate::platform::diag::LogLevel::Warn,
                 "library",
-                "sync outcome=failed",
+                &crate::platform::diag::DiagEvent {
+                    op: "library.sync",
+                    code: "failed",
+                    elapsed_ms: None,
+                    fields: &[],
+                },
             );
         }
         if let Some(sink) = self.sink.get() {

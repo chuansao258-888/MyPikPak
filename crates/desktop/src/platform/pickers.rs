@@ -218,10 +218,15 @@ impl CloudGrants {
         let now = self.clock.now_ms();
         let mut grants = self.grants.lock().unwrap();
         let reject = |reason: &str| {
-            crate::wiring::diag_log(
-                crate::wiring::DiagLogLevel::Warn,
+            crate::platform::diag::log_event(
+                crate::platform::diag::LogLevel::Warn,
                 "cloud",
-                &format!("grant_rejected reason={reason}"),
+                &crate::platform::diag::DiagEvent {
+                    op: "cloud.grant",
+                    code: "rejected",
+                    elapsed_ms: None,
+                    fields: &[("reason", reason)],
+                },
             );
             DomainError::InvalidInput
         };
