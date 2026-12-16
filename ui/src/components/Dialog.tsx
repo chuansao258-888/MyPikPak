@@ -12,6 +12,13 @@ export interface DialogProps {
   dirty?: boolean;
   title?: ReactNode;
   description?: ReactNode;
+  /** Body slot rendered inside `.mp-dialog-body` (details and picker dialogs host their content here). */
+  body?: ReactNode;
+  bodyClassName?: string;
+  /** When set (even to an empty string), wraps the dialog slots in `.mp-dialog-surface`. */
+  surfaceClassName?: string;
+  /** Extra `data-*` attributes forwarded to the dialog panel (e.g. `data-dialog="file-detail"`). */
+  panelData?: Readonly<Partial<Record<`data-${string}`, string>>>;
   footer?: ReactNode;
   labelledBy?: string;
   className?: string;
@@ -25,7 +32,7 @@ export interface DialogProps {
    */
   originElement?: HTMLElement | null;
   onClose: () => void;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 const MASK_EASING = "cubic-bezier(0.2, 0, 0, 1)";
@@ -84,6 +91,10 @@ export function Dialog({
   dirty = false,
   title,
   description,
+  body,
+  bodyClassName = "",
+  surfaceClassName,
+  panelData,
   footer,
   headerClassName = "",
   footerClassName = "",
@@ -248,6 +259,29 @@ export function Dialog({
 
   if (!open) return null;
 
+  // reuse-ignore: local JSX variable, not a function (gate regex false positive, follow-up G11-JSX)
+  const slots = (
+    <>
+      {title ? (
+        <header className={`mp-dialog-header mp-dialog-header--slots ${headerClassName}`.trim()}>
+          <div className="mp-dialog-heading">
+            <div id={labelledBy ? undefined : generatedTitleId} className="mp-dialog-title">{title}</div>
+          </div>
+          <button type="button" className="mp-detail-close" aria-label="关闭" disabled={closeDisabled}
+            onClick={requestClose}>
+            <Icon name="x" size={16} />
+          </button>
+        </header>
+      ) : null}
+      {description ? <div id={generatedDescriptionId} className="mp-dialog-description">{description}</div> : null}
+      {body !== undefined ? (
+        <div className={["mp-dialog-body", bodyClassName].filter(Boolean).join(" ")}>{body}</div>
+      ) : null}
+      {children}
+      {footer ? <footer className={`mp-dialog-footer ${footerClassName}`.trim()}>{footer}</footer> : null}
+    </>
+  );
+
   return createPortal(
     <div
       ref={maskRef}
@@ -270,6 +304,7 @@ export function Dialog({
         aria-describedby={description ? generatedDescriptionId : undefined}
         tabIndex={-1}
         className={`mp-dialog-panel mp-glass ${className}`.trim()}
+        {...panelData}
         onKeyDown={handleKeyDown}
         onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest("[data-dialog-cancel]")) {
@@ -279,20 +314,9 @@ export function Dialog({
           }
         }}
       >
-        {title ? (
-          <header className={`mp-dialog-header mp-dialog-header--slots ${headerClassName}`.trim()}>
-            <div className="mp-dialog-heading">
-              <div id={labelledBy ? undefined : generatedTitleId} className="mp-dialog-title">{title}</div>
-            </div>
-            <button type="button" className="mp-detail-close" aria-label="关闭" disabled={closeDisabled}
-              onClick={requestClose}>
-              <Icon name="x" size={16} />
-            </button>
-          </header>
-        ) : null}
-        {description ? <div id={generatedDescriptionId} className="mp-dialog-description">{description}</div> : null}
-        {children}
-        {footer ? <footer className={`mp-dialog-footer ${footerClassName}`.trim()}>{footer}</footer> : null}
+        {surfaceClassName !== undefined ? (
+          <div className={`mp-dialog-surface ${surfaceClassName}`.trim()}>{slots}</div>
+        ) : slots}
       </div>
     </div>,
     document.body,

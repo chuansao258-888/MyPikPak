@@ -1,10 +1,5 @@
 [
   {
-    "file": "components/BatchConfirmDialog.tsx",
-    "snippet": "<Button variant={danger ? \"secondary\" : \"primary\"} className={danger ? \"mp-btn--danger-tint\" : undefined} disabled={remaining.length === 0} onClick={() => onConfirm(remaining)} >",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
     "file": "features/cloud-downloads/CloudTasksPage.tsx",
     "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={busyRemove} onClick={() => void confirmRemove()}>",
     "reason": "stock-freeze 2026-12-16"
