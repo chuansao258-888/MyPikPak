@@ -1,8 +1,8 @@
-use tauri::{Runtime, State};
+use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, timed_command},
         dto::{
             SearchIndexStatusDto, SearchKeywordsDto, SearchPageDto, SearchQueryInputDto,
             SearchSessionInputDto, SearchSiblingNamesDto, SearchSiblingNamesInputDto,
@@ -24,40 +24,44 @@ const SIBLING_NAMES_OPERATION: &str = "search_sibling_names";
 #[tauri::command]
 #[specta::specta]
 pub async fn search_query<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchQueryInputDto,
 ) -> Result<SearchPageDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let context = if input.cursor.is_some() {
         SearchContext::Append
     } else {
         SearchContext::Initial
     };
-    let started = std::time::Instant::now();
-    let result = state
-        .search
-        .query(
-            &input.expected_session_id,
-            &input.keyword,
-            input.filter,
-            input.cursor.as_deref(),
-        )
-        .await
-        .and_then(SearchPageDto::try_from)
-        .map_err(|error| IpcError::search(error, context, QUERY_OPERATION));
-    state.diag_report(QUERY_OPERATION, started, &result);
-    result
+    timed_command(
+        &state,
+        QUERY_OPERATION,
+        |error| IpcError::search(error, context, QUERY_OPERATION),
+        async {
+            state
+                .search
+                .query(
+                    &input.expected_session_id,
+                    &input.keyword,
+                    input.filter,
+                    input.cursor.as_deref(),
+                )
+                .await
+                .and_then(SearchPageDto::try_from)
+        },
+    )
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn search_history_list<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchSessionInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .search
         .history_list(&input.expected_session_id)
@@ -70,11 +74,11 @@ pub async fn search_history_list<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_history_remove<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: crate::ipc::dto::SearchHistoryRemoveInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .search
         .history_remove(&input.expected_session_id, &input.keyword)
@@ -85,11 +89,11 @@ pub async fn search_history_remove<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_history_clear<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchSessionInputDto,
 ) -> Result<SearchKeywordsDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .search
         .history_clear(&input.expected_session_id)
@@ -102,11 +106,11 @@ pub async fn search_history_clear<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_index_status<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchSessionInputDto,
 ) -> Result<SearchIndexStatusDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id;
     state
         .search
@@ -118,11 +122,11 @@ pub async fn search_index_status<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_rebuild<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchSessionInputDto,
 ) -> Result<SearchIndexStatusDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id;
     state
         .search
@@ -134,11 +138,11 @@ pub async fn search_rebuild<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_cancel_rebuild<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchSessionInputDto,
 ) -> Result<SearchIndexStatusDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id;
     state
         .search
@@ -152,11 +156,11 @@ pub async fn search_cancel_rebuild<R: Runtime>(
 #[tauri::command]
 #[specta::specta]
 pub async fn search_sibling_names<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
+    window: WebviewWindow<R>,
     state: State<'_, AppState>,
     input: SearchSiblingNamesInputDto,
 ) -> Result<Vec<SearchSiblingNamesDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .search
         .sibling_names(&input.expected_session_id, &input.entry_ids)

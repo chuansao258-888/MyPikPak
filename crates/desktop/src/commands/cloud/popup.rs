@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope},
         dto::{ClipboardMagnetHitDto, cloud::ClipboardLinkKindDto},
         error::IpcError,
     },
@@ -65,7 +65,7 @@ pub fn clip_popup_payload<R: Runtime>(
     window: WebviewWindow<R>,
     state: State<'_, AppState>,
 ) -> Result<ClipPopupPayloadDto, IpcError> {
-    access::require_clip_popup_window(window.label())?;
+    require_scope(&window, WindowScope::ClipPopup)?;
     state
         .clip_popup_payload(window.label())
         .map(ClipPopupPayloadDto::from)
@@ -82,7 +82,7 @@ pub fn clip_popup_open_main<R: Runtime>(
     state: State<'_, AppState>,
     app: AppHandle<R>,
 ) -> Result<(), IpcError> {
-    access::require_clip_popup_window(window.label())?;
+    require_scope(&window, WindowScope::ClipPopup)?;
     let payload = state
         .clip_popup_payload(window.label())
         .ok_or(mypikpak_domain::error::DomainError::InvalidInput)?;

@@ -10,10 +10,10 @@ pub async fn drive_list<R: Runtime>(
     // A hung list request was previously invisible in the logs (no drive_list
     // instrumentation): absence of lines could not be told apart from "never
     // requested". Report timing and error code on every call.
-    let started = std::time::Instant::now();
-    let result = drive_list_inner(window, &state, input).await;
-    state.diag_report("drive.list.children", started, &result);
-    result
+    timed_command(&state, "drive.list.children", |error| error, async {
+        drive_list_inner(window, &state, input).await
+    })
+    .await
 }
 
 async fn drive_list_inner<R: Runtime>(
@@ -21,7 +21,7 @@ async fn drive_list_inner<R: Runtime>(
     state: &AppState,
     input: DriveListInputDto,
 ) -> Result<DrivePageDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let context = if input.cursor.is_some() {
         DriveContext::Append
     } else {
@@ -33,33 +33,19 @@ async fn drive_list_inner<R: Runtime>(
     let mut page = (if local_only {
         let search = state.search.clone();
         let session = expected.clone();
-        tokio::task::spawn_blocking(move || search.local_folder_page_for_session(&session, &query))
-            .await
-            .map_err(|_| {
-                IpcError::drive(
-                    mypikpak_domain::error::DomainError::StorageFailed,
-                    context,
-                    LIST_OPERATION,
-                )
-            })?
+        run_blocking(move || search.local_folder_page_for_session(&session, &query)).await
     } else {
         state.drive.list_directory(&expected, query).await
     })
     .and_then(DrivePageDto::try_from)
     .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))?;
     let search = state.search.clone();
-    page = tokio::task::spawn_blocking(move || {
+    page = run_blocking(move || {
         attach_folder_previews(&search, &expected, &mut page);
-        page
+        Ok(page)
     })
     .await
-    .map_err(|_| {
-        IpcError::drive(
-            mypikpak_domain::error::DomainError::StorageFailed,
-            context,
-            LIST_OPERATION,
-        )
-    })?;
+    .map_err(|error| IpcError::drive(error, context, LIST_OPERATION))?;
     // THC-S12 (2026-12-10): no deep-page link warm on folder open. The
     // open-folder reconcile already lists every page with signed links; the
     // S7 warm listed the same folder a second time, and the doubled signing
@@ -75,10 +61,10 @@ pub async fn drive_list_facet<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveListFacetInputDto,
 ) -> Result<DrivePageDto, IpcError> {
-    let started = std::time::Instant::now();
-    let result = drive_list_facet_inner(window, &state, input).await;
-    state.diag_report("drive.list.facet", started, &result);
-    result
+    timed_command(&state, "drive.list.facet", |error| error, async {
+        drive_list_facet_inner(window, &state, input).await
+    })
+    .await
 }
 
 async fn drive_list_facet_inner<R: Runtime>(
@@ -86,7 +72,7 @@ async fn drive_list_facet_inner<R: Runtime>(
     state: &AppState,
     input: DriveListFacetInputDto,
 ) -> Result<DrivePageDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let context = if input.cursor.is_some() {
         DriveContext::Append
     } else {
@@ -98,33 +84,19 @@ async fn drive_list_facet_inner<R: Runtime>(
     let mut page = (if local_only {
         let search = state.search.clone();
         let session = expected.clone();
-        tokio::task::spawn_blocking(move || search.local_facet_page_for_session(&session, &query))
-            .await
-            .map_err(|_| {
-                IpcError::drive(
-                    mypikpak_domain::error::DomainError::StorageFailed,
-                    context,
-                    FACET_OPERATION,
-                )
-            })?
+        run_blocking(move || search.local_facet_page_for_session(&session, &query)).await
     } else {
         state.drive.list_facet(&expected, query).await
     })
     .and_then(DrivePageDto::try_from)
     .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))?;
     let search = state.search.clone();
-    page = tokio::task::spawn_blocking(move || {
+    page = run_blocking(move || {
         attach_folder_previews(&search, &expected, &mut page);
-        page
+        Ok(page)
     })
     .await
-    .map_err(|_| {
-        IpcError::drive(
-            mypikpak_domain::error::DomainError::StorageFailed,
-            context,
-            FACET_OPERATION,
-        )
-    })?;
+    .map_err(|error| IpcError::drive(error, context, FACET_OPERATION))?;
     Ok(page)
 }
 
@@ -137,41 +109,27 @@ pub async fn drive_facet_snapshot<R: Runtime>(
     state: State<'_, AppState>,
     input: DriveListFacetInputDto,
 ) -> Result<Option<DrivePageDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     let query = input.into();
     let search = state.search.clone();
     let read_expected = expected.clone();
-    let page = tokio::task::spawn_blocking(move || {
-        search.persisted_facet_page_for_session(&read_expected, &query)
-    })
-    .await
-    .map_err(|_| {
-        IpcError::drive(
-            mypikpak_domain::error::DomainError::StorageFailed,
-            DriveContext::Initial,
-            FACET_OPERATION,
-        )
-    })?
-    .map_err(|error| IpcError::drive(error, DriveContext::Initial, FACET_OPERATION))?;
+    let page =
+        run_blocking(move || search.persisted_facet_page_for_session(&read_expected, &query))
+            .await
+            .map_err(|error| IpcError::drive(error, DriveContext::Initial, FACET_OPERATION))?;
     let Some(page) = page else {
         return Ok(None);
     };
     let mut page = DrivePageDto::try_from(page)
         .map_err(|error| IpcError::drive(error, DriveContext::Initial, FACET_OPERATION))?;
     let search = state.search.clone();
-    page = tokio::task::spawn_blocking(move || {
+    page = run_blocking(move || {
         attach_folder_previews(&search, &expected, &mut page);
-        page
+        Ok(page)
     })
     .await
-    .map_err(|_| {
-        IpcError::drive(
-            mypikpak_domain::error::DomainError::StorageFailed,
-            DriveContext::Initial,
-            FACET_OPERATION,
-        )
-    })?;
+    .map_err(|error| IpcError::drive(error, DriveContext::Initial, FACET_OPERATION))?;
     Ok(Some(page))
 }
 

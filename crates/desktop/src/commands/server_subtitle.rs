@@ -1,12 +1,10 @@
-use std::time::Instant;
-
 use mypikpak_core::playback::SUBTITLE_FETCH_OPERATION;
 use mypikpak_domain::playback::SubtitleCandidates;
 use tauri::{Runtime, State, WebviewWindow};
 
-use super::player::require_matching_viewer;
 use crate::{
     ipc::{
+        command::{WindowScope, require_scope, timed_command},
         dto::{
             PickedSubtitleDto, PlaybackLoadServerSubtitleInputDto,
             PlaybackServerSubtitlesResultDto, PlaybackSessionKeyInputDto, player::session_key,
@@ -24,7 +22,13 @@ pub async fn playback_subtitle_candidates<R: Runtime>(
     input: PlaybackSessionKeyInputDto,
 ) -> Result<SubtitleCandidates, IpcError> {
     const OPERATION: &str = "playback_subtitle_candidates";
-    require_matching_viewer(&window, &input.window_id, OPERATION)?;
+    require_scope(
+        &window,
+        WindowScope::MatchingViewer {
+            window_id: &input.window_id,
+            operation: OPERATION,
+        },
+    )?;
     let key = input.clone().into_key();
     state
         .playback
@@ -42,7 +46,13 @@ pub async fn playback_select_subtitle_candidate<R: Runtime>(
     candidate_id: Option<String>,
 ) -> Result<(), IpcError> {
     const OPERATION: &str = "playback_select_subtitle_candidate";
-    require_matching_viewer(&window, &input.window_id, OPERATION)?;
+    require_scope(
+        &window,
+        WindowScope::MatchingViewer {
+            window_id: &input.window_id,
+            operation: OPERATION,
+        },
+    )?;
     let key = input.clone().into_key();
     state
         .playback
@@ -59,22 +69,32 @@ pub async fn playback_list_server_subtitles<R: Runtime>(
     input: PlaybackSessionKeyInputDto,
 ) -> Result<PlaybackServerSubtitlesResultDto, IpcError> {
     const OPERATION: &str = "playback_list_server_subtitles";
-    let started = Instant::now();
-    require_matching_viewer(&window, &input.window_id, OPERATION)?;
+    require_scope(
+        &window,
+        WindowScope::MatchingViewer {
+            window_id: &input.window_id,
+            operation: OPERATION,
+        },
+    )?;
     state
         .require_capability(SUBTITLE_FETCH_OPERATION)
         .map_err(|error| IpcError::playback(error, OPERATION))?;
     let key = input.clone().into_key();
-    let result = state
-        .playback
-        .list_server_subtitles(&key, &input.expected_session_id)
-        .await
-        .map(|matches| PlaybackServerSubtitlesResultDto {
-            matches: matches.into_iter().map(Into::into).collect(),
-        })
-        .map_err(|error| IpcError::playback(error, OPERATION));
-    state.diag_report(OPERATION, started, &result);
-    result
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::playback(error, OPERATION),
+        async {
+            state
+                .playback
+                .list_server_subtitles(&key, &input.expected_session_id)
+                .await
+                .map(|matches| PlaybackServerSubtitlesResultDto {
+                    matches: matches.into_iter().map(Into::into).collect(),
+                })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -85,18 +105,28 @@ pub async fn playback_load_server_subtitle<R: Runtime>(
     input: PlaybackLoadServerSubtitleInputDto,
 ) -> Result<PickedSubtitleDto, IpcError> {
     const OPERATION: &str = "playback_load_server_subtitle";
-    let started = Instant::now();
-    require_matching_viewer(&window, &input.window_id, OPERATION)?;
+    require_scope(
+        &window,
+        WindowScope::MatchingViewer {
+            window_id: &input.window_id,
+            operation: OPERATION,
+        },
+    )?;
     state
         .require_capability(SUBTITLE_FETCH_OPERATION)
         .map_err(|error| IpcError::playback(error, OPERATION))?;
     let key = session_key(input.playback_id, input.window_id, input.generation);
-    let result = state
-        .playback
-        .load_server_subtitle(&key, &input.expected_session_id, &input.match_id)
-        .await
-        .map(PickedSubtitleDto::from)
-        .map_err(|error| IpcError::playback(error, OPERATION));
-    state.diag_report(OPERATION, started, &result);
-    result
+    timed_command(
+        &state,
+        OPERATION,
+        |error| IpcError::playback(error, OPERATION),
+        async {
+            state
+                .playback
+                .load_server_subtitle(&key, &input.expected_session_id, &input.match_id)
+                .await
+                .map(PickedSubtitleDto::from)
+        },
+    )
+    .await
 }

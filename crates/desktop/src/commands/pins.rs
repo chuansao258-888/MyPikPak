@@ -1,6 +1,6 @@
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, run_blocking},
         error::{DriveContext, IpcError},
     },
     wiring::AppState,
@@ -39,7 +39,7 @@ pub async fn drive_list_pins<R: Runtime>(
     state: State<'_, AppState>,
     input: PinSessionInput,
 ) -> Result<Vec<LocalPin>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)
@@ -48,9 +48,8 @@ pub async fn drive_list_pins<R: Runtime>(
         .pins
         .clone()
         .ok_or_else(|| error(DomainError::StorageFailed))?;
-    tokio::task::spawn_blocking(move || pins.list(&input.expected_session_id))
+    run_blocking(move || pins.list(&input.expected_session_id))
         .await
-        .map_err(|_| error(DomainError::StorageFailed))?
         .map_err(error)
 }
 #[tauri::command]
@@ -60,7 +59,7 @@ pub async fn drive_pin_entry<R: Runtime>(
     state: State<'_, AppState>,
     input: PinEntryInput,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)
@@ -72,9 +71,8 @@ pub async fn drive_pin_entry<R: Runtime>(
     if input.pin.pinned_at.unsigned_abs() > 9_007_199_254_740_991 {
         return Err(error(DomainError::InvalidInput));
     }
-    tokio::task::spawn_blocking(move || pins.pin(&input.expected_session_id, &input.pin))
+    run_blocking(move || pins.pin(&input.expected_session_id, &input.pin))
         .await
-        .map_err(|_| error(DomainError::StorageFailed))?
         .map_err(error)
 }
 #[tauri::command]
@@ -84,7 +82,7 @@ pub async fn drive_unpin_entry<R: Runtime>(
     state: State<'_, AppState>,
     input: UnpinEntryInput,
 ) -> Result<(), IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)
@@ -93,8 +91,7 @@ pub async fn drive_unpin_entry<R: Runtime>(
         .pins
         .clone()
         .ok_or_else(|| error(DomainError::StorageFailed))?;
-    tokio::task::spawn_blocking(move || pins.unpin(&input.expected_session_id, &input.entry_id))
+    run_blocking(move || pins.unpin(&input.expected_session_id, &input.entry_id))
         .await
-        .map_err(|_| error(DomainError::StorageFailed))?
         .map_err(error)
 }

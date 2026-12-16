@@ -1,10 +1,8 @@
-use std::time::Instant;
-
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, timed_command},
         dto::{AccountSecuritySummaryDto, AccountSummaryInputDto},
         error::IpcError,
     },
@@ -20,14 +18,13 @@ pub async fn account_get_security_summary<R: Runtime>(
     state: State<'_, AppState>,
     input: AccountSummaryInputDto,
 ) -> Result<AccountSecuritySummaryDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let started = Instant::now();
-    let result = state
-        .account
-        .get_security_summary(&input.expected_session_id)
-        .await
-        .map(AccountSecuritySummaryDto::from)
-        .map_err(IpcError::from);
-    state.diag_report(ACCOUNT_SUMMARY_OPERATION, started, &result);
-    result
+    require_scope(&window, WindowScope::Workspace)?;
+    timed_command(&state, ACCOUNT_SUMMARY_OPERATION, IpcError::from, async {
+        state
+            .account
+            .get_security_summary(&input.expected_session_id)
+            .await
+            .map(AccountSecuritySummaryDto::from)
+    })
+    .await
 }
