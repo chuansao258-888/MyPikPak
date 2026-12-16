@@ -6,8 +6,32 @@ Shared, tracked standard for the Rust rewrite (Rust core, Tauri host, TypeScript
 
 - Product: unofficial Windows client for PikPak (local-first drive index, transfers, collections, viewer, player); see `README.md`. Languages: Rust 2024 (`crates/*`, `tools/api-probe`), TypeScript/React (`ui/`), SQL migrations (`crates/storage-sqlite/migrations/`), PowerShell (`scripts/`, `tools/`), Markdown/JSON/TSV (`docs/`, `specs/`, `DESIGN.md`, `CHANGELOG*.md`).
 - Validation commands live in `AGENTS.md` → Commands. There is no CI, so nothing runs them automatically. `AGENTS.md` and `docs/` are local and Git-ignored; read them from the main working copy.
-- Precedence: latest explicit user decision → accepted plan and architecture decisions → this standard → local conventions. Plans cite the applicable rule IDs in an Architecture Contract, implementations give conformance evidence, reviews cite violated IDs, and any exception records scope, reason, risk and verification.
+- Precedence: latest explicit user decision → backend foundation layer (BE-R, below) for `crates/**` and `DESIGN.md`「界面基础层」 for `ui/**` → accepted plan and architecture decisions → this standard → local conventions. Plans cite the applicable rule IDs in an Architecture Contract, implementations give conformance evidence, reviews cite violated IDs, and any exception records scope, reason, risk and verification.
 - All families apply to every change; `DOC-02`–`DOC-08` govern this repository's documentation system.
+
+## Backend foundation layer (highest backend rule, user 2026-12-16)
+
+User: 「以0.12.0的前端规则，能否对后端也进行类似的规范」 → 「ok，也要把后端规范写进文档，并加上强约束」. Mirrors the UI foundation layer in `DESIGN.md`「界面基础层」.
+
+- **Precedence**: the BE-R rules below outrank every other rule in this standard and local conventions for `crates/**`; only an explicit later user decision overrides them. On conflict, this layer wins.
+- **One entry point**: each repeated backend pattern has exactly ONE entry point (function, type, trait or module). Code reaches the pattern only through it; a second, parallel implementation is a P1 review finding.
+- **Guard or not landed**: every machine-checkable BE-R rule has a guard test in `crates/desktop/tests/backend_foundation.rs` (scan-based, like `architecture_boundaries`). A rule without a guard counts as not implemented. Guards never get weaker: loosening a pattern, widening an allowlist or adding `#[ignore]` needs an explicit user decision with its date.
+- **Allowlist**: an exception lives only in `crates/desktop/tests/backend_foundation_allowlist.json`, one entry per site with rule ID, `path`, reason and the user's consent date. Entries are removed when the site migrates; the list only shrinks.
+- **Freeze before migration**: from 2026-12-16, new or changed code must not add a site of any BE-R pattern outside its entry point (or, until the entry point exists, outside the module the plan names as its future home). Existing sites migrate per `docs/plans/backend-foundation.md`.
+- **Gates**: `backend_foundation` (created by the first BE lane; until then reviewers check the freeze by hand) joins `architecture_boundaries` and `ipc_permissions` in every Rust lane check, L2 pre-merge, beta and stable gates; a failure blocks merge and release. Every dispatch that touches `crates/` names the entry points it uses; every review checks for bypasses.
+
+| ID | Pattern | Single entry point (final names set by the plan) | Guard |
+|---|---|---|---|
+| BE-R1 | Provider/scrape error classification: HTTP status + server body → `DomainError`, retry decision (captcha, auth refresh, rate limit, 4xx as "no result") | one classifier per transport (`provider-pikpak`, `scrape`) reading every reason field | no `status != 200` / status matching outside the classifier |
+| BE-R2 | Retry, backoff, attempt counting | one bounded retry helper (ERR-03) | no hand-written attempt loop with `sleep` |
+| BE-R3 | IPC command shell: window access, `spawn_blocking`, error mapping, `op= code= elapsed_ms=` log | one command wrapper | every `#[tauri::command]` body goes through it |
+| BE-R4 | Background tasks, pollers, workers | one task launcher with cancellation, shutdown, account-switch fence, idle stop | no direct `tokio::spawn` / `async_runtime::spawn` / interval loop outside it |
+| BE-R5 | Database access | read pool for reads, the single writer for writes (STU-B03/B04); SQL only in `storage-sqlite` | no SQL strings outside `storage-sqlite`; no writer use from read paths |
+| BE-R6 | Logging and redaction | `diag_log` with fixed field format and the one redactor | no `println!`/`eprintln!`/`dbg!` in `src`; token/path fields only via the redactor |
+| BE-R7 | Time and ids | `Clock` port and one id generator | no wall-clock reads or ad-hoc ids outside them (extends `architecture_boundaries`) |
+| BE-R8 | Panics on request paths | typed errors | no `unwrap`/`expect`/`panic!` in non-test `src` except allowlisted invariants |
+| BE-R9 | HTTP clients | one client factory (timeouts, user agent, proxy) | no client construction outside it |
+| BE-R10 | Limits, timeouts, page sizes | one constants module per crate | no duplicated literal for a named limit across crates |
 
 ## Code and logic
 
