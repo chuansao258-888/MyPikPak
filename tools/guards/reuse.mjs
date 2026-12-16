@@ -380,7 +380,7 @@ function cmdDupCheck(args) {
   if (!staged) addUntracked(added);
 
   const cache = fileCache();
-  const symbols = [];
+  let symbols = [];
   for (const rel of [...added.keys()].sort()) {
     if (!isRelevantPath(rel)) continue;
     let content;
@@ -406,6 +406,11 @@ function cmdDupCheck(args) {
     return a.line - b.line;
   });
 
+  // G11-MOD: a symbol that already existed at the same path in the COMMITTED
+  // catalog (HEAD) is an edit, not a new symbol. Compare against HEAD, never the
+  // working-tree catalog, which already contains the change's own new symbols.
+  const committed = headCatalogKeys();
+  symbols = symbols.filter((symbol) => !committed.has(`${symbol.path}::${symbol.name}`));
   const dupIndex = new BM25(entries.map((entry) => dupTokens(entry, cache)));
   const failures = [];
   const ignored = [];
@@ -465,4 +470,16 @@ function main() {
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
 if (invokedPath && path.resolve(fileURLToPath(import.meta.url)) === invokedPath) {
   main();
+}
+
+function headCatalogKeys() {
+  const res = spawnSync('git', ['show', 'HEAD:tools/guards/reuse-catalog.json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (res.status !== 0) return new Set();
+  try {
+    const parsed = JSON.parse(res.stdout);
+    const list = Array.isArray(parsed) ? parsed : parsed.entries ?? [];
+    return new Set(list.map((entry) => `${entry.path}::${entry.name}`));
+  } catch {
+    return new Set();
+  }
 }
