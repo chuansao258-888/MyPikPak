@@ -1,8 +1,8 @@
-use std::time::Duration;
-
 use futures_util::{StreamExt, stream};
 use mypikpak_core::session::PortResult;
 use mypikpak_domain::error::DomainError;
+
+use crate::transport::{classify, tuning};
 
 pub trait WebConfigSource: Send + Sync {
     fn resolve_client_id<'a>(&'a self, login_page_url: &'a str) -> PortResult<'a, String>;
@@ -42,7 +42,9 @@ impl WebConfigSource for ReqwestWebConfigSource {
                     .planes
                     .client(crate::transport::planes::Plane::WebConfig);
                 let response = client.get(url).send().await.ok()?;
-                if !response.status().is_success() {
+                if !classify::is_success(&classify::signal_from_status(
+                    response.status().as_u16(),
+                )) {
                     return None;
                 }
                 let html = response.text().await.ok()?;
@@ -55,7 +57,9 @@ impl WebConfigSource for ReqwestWebConfigSource {
                         let url = format!("{origin}{path}");
                         async move {
                             let response = client.get(url).send().await.ok()?;
-                            if !response.status().is_success() {
+                            if !classify::is_success(&classify::signal_from_status(
+                                response.status().as_u16(),
+                            )) {
                                 return None;
                             }
                             Some((index, response.text().await.ok()?))
@@ -68,7 +72,7 @@ impl WebConfigSource for ReqwestWebConfigSource {
                 chunks.sort_by_key(|(index, _)| *index);
                 resolve_chunks(&chunks.into_iter().map(|(_, text)| text).collect::<Vec<_>>())
             };
-            tokio::time::timeout(Duration::from_secs(10), fetch)
+            tokio::time::timeout(tuning::WEB_CONFIG_TIMEOUT, fetch)
                 .await
                 .ok()
                 .flatten()

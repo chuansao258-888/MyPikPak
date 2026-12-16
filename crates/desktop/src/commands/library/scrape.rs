@@ -1,4 +1,5 @@
 use super::*;
+use crate::ipc::command::run_blocking;
 use crate::ipc::dto::library::*;
 use mypikpak_core::library::write::WritePorts;
 use tauri::Emitter;
@@ -149,9 +150,8 @@ pub async fn library_subtitle_enqueue<R: Runtime>(
     let session = input.expected_session_id.clone();
     let svc = service(&window, &state, &session)?;
     let folders = input.folder_ids;
-    tokio::task::spawn_blocking(move || svc.subtitle_enqueue(&session, &folders))
+    run_blocking(move || svc.subtitle_enqueue(&session, &folders))
         .await
-        .map_err(|_| DomainError::StorageFailed)?
         .map_err(Into::into)
 }
 
@@ -165,9 +165,8 @@ pub async fn library_subtitle_status<R: Runtime>(
     let session = input.expected_session_id.clone();
     let svc = service(&window, &state, &session)?;
     let folders = input.folder_ids;
-    let jobs = tokio::task::spawn_blocking(move || svc.subtitle_status(&session, &folders))
+    let jobs = run_blocking(move || svc.subtitle_status(&session, &folders))
         .await
-        .map_err(|_| DomainError::StorageFailed)?
         .map_err(IpcError::from)?;
     Ok(jobs.into_iter().map(Into::into).collect())
 }
@@ -181,12 +180,11 @@ pub async fn library_write_ops_list<R: Runtime>(
 ) -> Result<Vec<LibraryWriteOpDto>, IpcError> {
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.write_ops_list(&input.expected_session_id)
             .map(|ops| ops.into_iter().map(Into::into).collect())
     })
     .await
-    .map_err(|_| DomainError::StorageFailed)?
     .map_err(Into::into)
 }
 

@@ -1,10 +1,4 @@
-use super::{error, now_ms, service};
-use crate::{
-    ipc::{dto::collections::*, error::IpcError},
-    wiring::AppState,
-};
-use mypikpak_domain::error::DomainError;
-use tauri::{Runtime, State, WebviewWindow};
+use super::*;
 
 #[tauri::command]
 #[specta::specta]
@@ -14,14 +8,13 @@ pub async fn collection_list_tree<R: Runtime>(
     input: CollectionSessionInput,
 ) -> Result<Vec<CollectionNodeDto>, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.list_tree(&input.expected_session_id)?
             .into_iter()
             .map(TryInto::try_into)
             .collect::<Result<_, DomainError>>()
     })
     .await
-    .map_err(|_| error(DomainError::StorageFailed))?
     .map_err(error)
 }
 
@@ -33,17 +26,17 @@ pub async fn collection_create<R: Runtime>(
     input: CollectionCreateInput,
 ) -> Result<CollectionNodeDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    let clock = state.clock.clone();
+    run_blocking(move || {
         svc.create(
             &input.expected_session_id,
             input.parent_id.as_deref(),
             &input.name,
-            now_ms()?,
+            clock_now_ms(&clock)?,
         )?
         .try_into()
     })
     .await
-    .map_err(|_| error(DomainError::StorageFailed))?
     .map_err(error)
 }
 
@@ -55,17 +48,17 @@ pub async fn collection_rename<R: Runtime>(
     input: CollectionRenameInput,
 ) -> Result<CollectionNodeDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    let clock = state.clock.clone();
+    run_blocking(move || {
         svc.rename(
             &input.expected_session_id,
             &input.collection_id,
             &input.name,
-            now_ms()?,
+            clock_now_ms(&clock)?,
         )?
         .try_into()
     })
     .await
-    .map_err(|_| error(DomainError::StorageFailed))?
     .map_err(error)
 }
 
@@ -77,7 +70,7 @@ pub async fn collection_move<R: Runtime>(
     input: CollectionMoveInput,
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.move_collection(
             &input.expected_session_id,
             &input.collection_id,
@@ -86,7 +79,6 @@ pub async fn collection_move<R: Runtime>(
         )
     })
     .await
-    .map_err(|_| error(DomainError::StorageFailed))?
     .map_err(error)
 }
 
@@ -98,12 +90,11 @@ pub async fn collection_delete<R: Runtime>(
     input: CollectionIdInput,
 ) -> Result<DeletedCollectionSnapshotDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.delete(&input.expected_session_id, &input.collection_id)
             .map(Into::into)
     })
     .await
-    .map_err(|_| error(DomainError::StorageFailed))?
     .map_err(error)
 }
 
@@ -116,9 +107,8 @@ pub async fn collection_restore<R: Runtime>(
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
     let snapshot = input.snapshot.into();
-    tokio::task::spawn_blocking(move || svc.restore(&input.expected_session_id, snapshot))
+    run_blocking(move || svc.restore(&input.expected_session_id, snapshot))
         .await
-        .map_err(|_| error(DomainError::StorageFailed))?
         .map_err(error)
 }
 
@@ -130,11 +120,10 @@ pub async fn collection_delete_preview<R: Runtime>(
     input: CollectionIdInput,
 ) -> Result<CollectionDeletePreviewDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.delete_preview(&input.expected_session_id, &input.collection_id)
             .map(Into::into)
     })
     .await
-    .map_err(|_| error(DomainError::StorageFailed))?
     .map_err(error)
 }

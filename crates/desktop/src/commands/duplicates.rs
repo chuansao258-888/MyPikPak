@@ -2,7 +2,7 @@ use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope},
         dto::{
             DuplicateVerificationDto, DuplicatesFindDto, DuplicatesFindInputDto,
             DuplicatesVerifyInputDto,
@@ -22,7 +22,7 @@ pub fn duplicates_find<R: Runtime>(
     state: State<'_, AppState>,
     input: DuplicatesFindInputDto,
 ) -> Result<DuplicatesFindDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let service = state.duplicates.as_ref().ok_or_else(|| {
         IpcError::search(
             mypikpak_domain::error::DomainError::UnsupportedCapability,
@@ -44,7 +44,7 @@ pub async fn duplicates_verify<R: Runtime>(
     state: State<'_, AppState>,
     input: DuplicatesVerifyInputDto,
 ) -> Result<Vec<DuplicateVerificationDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let service = state.duplicates.as_ref().ok_or_else(|| {
         IpcError::search(
             mypikpak_domain::error::DomainError::UnsupportedCapability,

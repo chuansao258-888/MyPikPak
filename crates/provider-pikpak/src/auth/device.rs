@@ -14,6 +14,7 @@ use super::{
     provider_oauth::AuthInner,
     tokens::{account_label, from_response},
 };
+use crate::transport::classify;
 
 /// AUTH-03: the literal is the standard OAuth device grant; confirmed against
 /// the official `_checkDeviceAuthorization` (2.16.1, read-only static check).
@@ -39,13 +40,11 @@ impl AuthInner {
                 None,
             )
             .await?;
-        if !(200..=299).contains(&response.status) {
-            return Err(match response.status {
-                429 => DomainError::RateLimited,
-                500..=599 => DomainError::NetworkFailed,
-                _ => DomainError::LaunchFailed,
-            });
-        }
+        classify::require_success(
+            response.status,
+            &response.body,
+            classify::ErrorPolicy::DeviceStart,
+        )?;
         let root = response.body.get("data").unwrap_or(&response.body);
         let device_code = required_device_str(root, "device_code")?;
         // R12b (LIVE 2026-12-01 + official `_startDeviceAuthorization`): the QR
@@ -98,7 +97,10 @@ impl AuthInner {
                 None,
             )
             .await?;
-        if (200..=299).contains(&response.status) {
+        if classify::is_success(&classify::signal_from_body(
+            response.status,
+            &response.body,
+        )) {
             let tokens = from_response(&response.body, true, self.clock.now_secs())?;
             let label =
                 account_label(&*self.http, &self.identity, &self.device_id, &tokens.access).await;

@@ -18,17 +18,7 @@ async fn get(
     code: &str,
 ) -> Result<Vec<u8>, DomainError> {
     let url = format!("https://{host}/dyn/phpauto/movie_details/movie_id/{code}.json");
-    let response = http
-        .send(HttpRequest {
-            site,
-            url,
-            json: None,
-            no_redirect: true,
-        })
-        .await?;
-    if response.status != 200 {
-        return Err(DomainError::NetworkFailed);
-    }
+    let response = crate::http::get_checked(http, site, url, true).await?;
     Ok(response.body)
 }
 

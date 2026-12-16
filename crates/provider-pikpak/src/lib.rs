@@ -1,8 +1,10 @@
 pub mod api_diag;
 pub mod auth;
+pub mod diag;
 pub mod http_port;
 pub mod identity;
 pub mod ops;
+pub mod platform;
 pub mod proxy_probe;
 pub mod redact;
 pub mod signing;

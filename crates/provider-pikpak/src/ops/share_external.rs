@@ -23,7 +23,7 @@ use super::drive_read::PikPakDrive;
 /// SHR-10 files pages are read to exhaustion during resolve, bounded by
 /// this cap; a share still paginating after it is an invalid upstream
 /// listing. Save reads only the first page (PV3-05).
-pub const RESOLVE_PAGE_CAP: usize = 100;
+pub const RESOLVE_PAGE_CAP: usize = crate::transport::tuning::RESOLVE_PAGE_CAP;
 
 /// Share ids observed in `/s/<id>` links contain letters, digits, `-` and
 /// `_`; custom phrases use the same alphabet, so length is the only reliable

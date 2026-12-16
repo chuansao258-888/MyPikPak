@@ -137,17 +137,7 @@ pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domai
 }
 
 async fn get(http: &dyn ScrapeHttp, url: String) -> Result<String, DomainError> {
-    let response = http
-        .send(HttpRequest {
-            site: Site::TokyoHot,
-            url,
-            json: None,
-            no_redirect: true,
-        })
-        .await?;
-    if response.status != 200 {
-        return Err(DomainError::NetworkFailed);
-    }
+    let response = crate::http::get_checked(http, Site::TokyoHot, url, true).await?;
     String::from_utf8(response.body).map_err(|_| DomainError::DriveInvalidResponse)
 }
 
