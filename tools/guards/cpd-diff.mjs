@@ -7,6 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,6 +27,9 @@ const JSCPD_BIN = path.resolve(
 const BASELINE_REL = 'tools/guards/cpd-baseline.json';
 const USAGE =
   'node tools/guards/cpd-diff.mjs [--check] [--staged | --base <ref>] [--write-baseline] [--shrink]';
+const MIN_TOKENS = 50;
+const MIN_TOKENS_ENV = 'CPD_MIN_TOKENS';
+const TOKEN_HASH_RE = /^[0-9a-f]{16}$/;
 const IGNORE_GLOBS = [
   '**/tests/**',
   'tests/**',
@@ -85,6 +89,37 @@ function parseArgs(argv) {
   return flags;
 }
 
+function validateThreshold(raw, label) {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) {
+      throw new Error(
+        `${label} must be a finite positive number (got ${raw}); fix: set a positive numeric token threshold`
+      );
+    }
+    return raw;
+  }
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    throw new Error(
+      `${label} must be a finite positive number (got ${JSON.stringify(raw)}); fix: set a positive numeric token threshold`
+    );
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(
+      `${label} must be a finite positive number (got ${JSON.stringify(raw)}); fix: set a positive numeric token threshold`
+    );
+  }
+  return value;
+}
+
+function resolveMinTokens(env = process.env) {
+  if (Object.prototype.hasOwnProperty.call(env, MIN_TOKENS_ENV)) {
+    // Invalid overrides fail closed; gated checks never honor a valid override.
+    validateThreshold(env[MIN_TOKENS_ENV], MIN_TOKENS_ENV);
+  }
+  return validateThreshold(MIN_TOKENS, 'CPD MIN_TOKENS');
+}
+
 function git(args, cwd) {
   return spawnSync('git', ['-C', cwd, ...args], {
     encoding: 'utf8',
@@ -129,12 +164,22 @@ function compareLoc(a, b) {
   return a.end - b.end;
 }
 
-function locKey(loc) {
-  return `${loc.file}:${loc.start}-${loc.end}`;
+function normalizedFragment(fragment) {
+  return String(fragment ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function tokenHash(fragment) {
+  const normalized = normalizedFragment(fragment);
+  if (!normalized) {
+    throw new Error(
+      `jscpd report entry has an empty fragment; fix: re-run node tools/guards/cpd-diff.mjs --check with the pinned jscpd@4 install`
+    );
+  }
+  return createHash('sha256').update(normalized).digest('hex').slice(0, 16);
 }
 
 function cloneKey(clone) {
-  return `${locKey(clone.first)}|${locKey(clone.second)}`;
+  return `${clone.first.file}#${clone.hash}|${clone.second.file}#${clone.hash}`;
 }
 
 function locText(loc) {
@@ -145,14 +190,19 @@ function normalizeClone(duplicate, root) {
   const a = normalizeLoc(duplicate.firstFile, root);
   const b = normalizeLoc(duplicate.secondFile, root);
   const [first, second] = compareLoc(a, b) <= 0 ? [a, b] : [b, a];
-  return { first, second, tokens: Number(duplicate.tokens ?? 0) };
+  return {
+    first,
+    second,
+    tokens: Number(duplicate.tokens ?? 0),
+    hash: tokenHash(duplicate.fragment),
+  };
 }
 
 function sortClones(clones) {
   return [...clones].sort((a, b) => cloneKey(a).localeCompare(cloneKey(b)));
 }
 
-function runJscpd(root) {
+function runJscpd(root, minTokens) {
   if (!existsSync(JSCPD_BIN)) {
     throw new Error(
       `jscpd not found at ui/node_modules/jscpd; fix: run npm --prefix ui install (adds jscpd@4) and re-run node tools/guards/cpd-diff.mjs --check`
@@ -165,7 +215,7 @@ function runJscpd(root) {
       [
         JSCPD_BIN,
         '--min-tokens',
-        '50',
+        String(minTokens),
         '--format',
         'rust,typescript,tsx,css',
         '--ignore',
@@ -202,6 +252,7 @@ function runJscpd(root) {
     const byKey = new Map();
     for (const duplicate of duplicates) {
       const clone = normalizeClone(duplicate, root);
+      if (clone.first.file === clone.second.file) continue;
       const key = cloneKey(clone);
       const previous = byKey.get(key);
       if (!previous || clone.tokens > previous.tokens) byKey.set(key, clone);
@@ -216,26 +267,40 @@ function baselinePath(root) {
   return path.join(root, BASELINE_REL);
 }
 
-function loadBaseline(root) {
-  const p = baselinePath(root);
-  if (!existsSync(p)) return null;
-  const parsed = JSON.parse(readFileSync(p, 'utf8'));
+function parseBaselineText(text, label) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(
+      `${label} is not valid JSON (${err.message}); fix: regenerate it with node tools/guards/cpd-diff.mjs --write-baseline`
+    );
+  }
   const clones = Array.isArray(parsed) ? parsed : parsed?.clones;
   if (!Array.isArray(clones)) {
     throw new Error(
-      `${BASELINE_REL} must be a JSON object with a "clones" array; fix: regenerate it with node tools/guards/cpd-diff.mjs --write-baseline`
+      `${label} must be a JSON object with a "clones" array; fix: regenerate it with node tools/guards/cpd-diff.mjs --write-baseline`
     );
   }
-  const normalized = clones
-    .filter(
-      (clone) =>
-        clone &&
-        clone.first &&
-        clone.second &&
-        typeof clone.first.file === 'string' &&
-        typeof clone.second.file === 'string'
-    )
-    .map((clone) => ({
+  const normalized = [];
+  for (const clone of clones) {
+    if (
+      !clone ||
+      !clone.first ||
+      !clone.second ||
+      typeof clone.first.file !== 'string' ||
+      typeof clone.second.file !== 'string'
+    ) {
+      continue;
+    }
+    const hash = typeof clone.hash === 'string' ? clone.hash : '';
+    if (!TOKEN_HASH_RE.test(hash)) {
+      throw new Error(
+        `${label} clone entry ${clone.first.file}:${clone.first.start}-${clone.first.end} missing normalized token hash; fix: regenerate it with node tools/guards/cpd-diff.mjs --write-baseline`
+      );
+    }
+    if (clone.first.file === clone.second.file) continue;
+    normalized.push({
       first: {
         file: clone.first.file,
         start: Number(clone.first.start ?? 0),
@@ -247,8 +312,26 @@ function loadBaseline(root) {
         end: Number(clone.second.end ?? 0),
       },
       tokens: Number(clone.tokens ?? 0),
-    }));
+      hash,
+    });
+  }
   return { clones: sortClones(normalized) };
+}
+
+function loadBaseline(root) {
+  const p = baselinePath(root);
+  if (!existsSync(p)) return null;
+  return parseBaselineText(readFileSync(p, 'utf8'), BASELINE_REL);
+}
+
+function loadBaselineFromIndex(root) {
+  const res = git(['show', `:${BASELINE_REL}`], root);
+  if (res.status !== 0) {
+    throw new Error(
+      `baseline missing or unreadable in git index at ${BASELINE_REL} (${res.stderr.trim()}); fix: git add ${BASELINE_REL} and run ${USAGE} --staged`
+    );
+  }
+  return parseBaselineText(res.stdout, `index:${BASELINE_REL}`);
 }
 
 function writeBaselineFile(root, baseline) {
@@ -300,14 +383,17 @@ function formatFail(clone) {
 }
 
 function runCheck(root, flags) {
-  const baseline = loadBaseline(root);
+  const minTokens = resolveMinTokens();
+  const baseline = flags.staged
+    ? loadBaselineFromIndex(root)
+    : loadBaseline(root);
   if (baseline === null) {
     console.error(
       `GATE FAIL: baseline missing at ${BASELINE_REL}; fix: run node tools/guards/cpd-diff.mjs --write-baseline`
     );
     return 1;
   }
-  const current = runJscpd(root);
+  const current = runJscpd(root, minTokens);
   const changed = changedFiles(root, flags);
   const baselineKeys = new Set(baseline.clones.map((clone) => cloneKey(clone)));
   const fails = [];
@@ -334,6 +420,7 @@ function runCheck(root, flags) {
 }
 
 function runWriteBaseline(root, flags) {
+  const minTokens = resolveMinTokens();
   const existing = loadBaseline(root);
   if (existing !== null && !flags.shrink) {
     console.error(
@@ -348,7 +435,7 @@ function runWriteBaseline(root, flags) {
       );
       return 1;
     }
-    const fresh = { clones: runJscpd(root) };
+    const fresh = { clones: runJscpd(root, minTokens) };
     writeBaselineFile(root, fresh);
     console.log(
       `Baseline written: ${BASELINE_REL} (${fresh.clones.length} clone pairs)`
@@ -356,12 +443,17 @@ function runWriteBaseline(root, flags) {
     return 0;
   }
 
-  const currentKeys = new Set(runJscpd(root).map((clone) => cloneKey(clone)));
+  const currentByKey = new Map(
+    runJscpd(root, minTokens).map((clone) => [cloneKey(clone), clone])
+  );
   const kept = [];
   let removed = 0;
+  let refreshed = 0;
   for (const clone of existing.clones) {
-    if (currentKeys.has(cloneKey(clone))) {
-      kept.push(clone);
+    const currentClone = currentByKey.get(cloneKey(clone));
+    if (currentClone) {
+      refreshed += 1;
+      kept.push(currentClone);
     } else {
       removed += 1;
       console.log(
@@ -370,7 +462,9 @@ function runWriteBaseline(root, flags) {
     }
   }
   writeBaselineFile(root, { clones: sortClones(kept) });
-  console.log(`Baseline shrunk: ${BASELINE_REL} (${removed} removed)`);
+  console.log(
+    `Baseline shrunk: ${BASELINE_REL} (${removed} removed, ${refreshed} refreshed)`
+  );
   return 0;
 }
 

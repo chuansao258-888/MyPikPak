@@ -117,7 +117,11 @@ async function makeEslint(root) {
 }
 
 function createAccumulator() {
-  return { counts: {}, lines: {} };
+  return { sites: {} };
+}
+
+function normalizeMessageText(message) {
+  return (message.message ?? '').replace(/\s+/g, ' ').trim();
 }
 
 function recordMessage(acc, rel, message) {
@@ -126,12 +130,12 @@ function recordMessage(acc, rel, message) {
     if (message.severity >= 2) ruleId = 'fatal';
     else return;
   }
-  if (!acc.counts[ruleId]) acc.counts[ruleId] = {};
-  acc.counts[ruleId][rel] = (acc.counts[ruleId][rel] ?? 0) + 1;
-  if (!acc.lines[ruleId]) acc.lines[ruleId] = {};
-  if (!acc.lines[ruleId][rel]) acc.lines[ruleId][rel] = [];
-  const text = (message.message ?? '').replace(/\s+/g, ' ').trim();
-  acc.lines[ruleId][rel].push(`L${message.line ?? 0}: ${text}`);
+  if (!acc.sites[ruleId]) acc.sites[ruleId] = {};
+  if (!acc.sites[ruleId][rel]) acc.sites[ruleId][rel] = [];
+  acc.sites[ruleId][rel].push({
+    text: normalizeMessageText(message),
+    line: message.line ?? 0,
+  });
 }
 
 function recordResult(acc, root, result) {
@@ -194,16 +198,51 @@ function baselinePath(root) {
   return path.join(root, BASELINE_REL);
 }
 
+function parseBaselineText(text, label) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(
+      `${label} is not valid JSON (${err.message}); fix: regenerate it with node tools/guards/eslint-gate.mjs --write-baseline`
+    );
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(
+      `${label} must be a JSON object mapping rule ids to per-file site identity lists; fix: regenerate it with node tools/guards/eslint-gate.mjs --write-baseline`
+    );
+  }
+  for (const [ruleId, byFile] of Object.entries(parsed)) {
+    if (!byFile || typeof byFile !== 'object' || Array.isArray(byFile)) {
+      throw new Error(
+        `${label} entry ${ruleId} must map files to site identity lists; fix: regenerate it with node tools/guards/eslint-gate.mjs --write-baseline`
+      );
+    }
+    for (const [file, sites] of Object.entries(byFile)) {
+      if (!Array.isArray(sites) || sites.some((site) => typeof site !== 'string')) {
+        throw new Error(
+          `${label} ${ruleId} ${file} must be an array of site identity strings (counts are not accepted); fix: regenerate it with node tools/guards/eslint-gate.mjs --write-baseline`
+        );
+      }
+    }
+  }
+  return parsed;
+}
+
 function loadBaseline(root) {
   const p = baselinePath(root);
   if (!existsSync(p)) return null;
-  const parsed = JSON.parse(readFileSync(p, 'utf8'));
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  return parseBaselineText(readFileSync(p, 'utf8'), BASELINE_REL);
+}
+
+function loadBaselineFromIndex(root) {
+  const res = git(['show', `:${BASELINE_REL}`], root);
+  if (res.status !== 0) {
     throw new Error(
-      `${BASELINE_REL} must be a JSON object; fix: regenerate it with node tools/guards/eslint-gate.mjs --write-baseline`
+      `baseline missing or unreadable in git index at ${BASELINE_REL} (${res.stderr.trim()}); fix: git add ${BASELINE_REL} and run ${USAGE} --staged`
     );
   }
-  return parsed;
+  return parseBaselineText(res.stdout, `index:${BASELINE_REL}`);
 }
 
 function sortedObject(obj) {
@@ -212,13 +251,29 @@ function sortedObject(obj) {
   return out;
 }
 
-function normalizeCounts(counts) {
+function siteText(entry) {
+  return typeof entry === 'string' ? entry : entry.text;
+}
+
+function countSites(entries) {
+  const counts = new Map();
+  for (const entry of entries) {
+    const text = siteText(entry);
+    counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function normalizeSites(sites) {
   const out = {};
-  for (const ruleId of Object.keys(counts).sort()) {
-    const byFile = counts[ruleId];
+  for (const ruleId of Object.keys(sites).sort()) {
+    const byFile = sites[ruleId];
     const files = {};
     for (const file of Object.keys(byFile).sort()) {
-      if (byFile[file] > 0) files[file] = byFile[file];
+      const list = byFile[file]
+        .map((entry) => siteText(entry))
+        .sort();
+      if (list.length > 0) files[file] = list;
     }
     if (Object.keys(files).length > 0) out[ruleId] = files;
   }
@@ -229,12 +284,12 @@ function compare(current, baseline, restrictToFiles) {
   const fails = [];
   const shrinks = [];
   const ruleIds = [
-    ...new Set([...Object.keys(baseline), ...Object.keys(current.counts)]),
+    ...new Set([...Object.keys(baseline), ...Object.keys(current.sites)]),
   ].sort();
 
   for (const ruleId of ruleIds) {
     const baseByFile = baseline[ruleId] || {};
-    const nowByFile = current.counts[ruleId] || {};
+    const nowByFile = current.sites[ruleId] || {};
     const files = restrictToFiles
       ? [...restrictToFiles].sort()
       : [
@@ -242,18 +297,39 @@ function compare(current, baseline, restrictToFiles) {
         ].sort();
 
     for (const file of files) {
-      const base = baseByFile[file] ?? 0;
-      const now = nowByFile[file] ?? 0;
-      if (now > base) {
+      const baseList = Array.isArray(baseByFile[file]) ? baseByFile[file] : [];
+      const nowEntries = Array.isArray(nowByFile[file]) ? nowByFile[file] : [];
+      const baseCounts = countSites(baseList);
+      const nowCounts = countSites(nowEntries);
+      const added = [];
+      for (const [text, nowCount] of nowCounts) {
+        const extra = nowCount - (baseCounts.get(text) ?? 0);
+        for (let i = 0; i < extra; i += 1) added.push(text);
+      }
+      const removed = [];
+      for (const [text, baseCount] of baseCounts) {
+        const gone = baseCount - (nowCounts.get(text) ?? 0);
+        for (let i = 0; i < gone; i += 1) removed.push(text);
+      }
+      if (added.length > 0) {
+        const addedSet = new Set(added);
+        const lines = nowEntries
+          .filter((entry) => addedSet.has(entry.text))
+          .map((entry) => `L${entry.line}: ${entry.text}`);
         fails.push({
           rule: ruleId,
           file,
-          base,
-          now,
-          lines: current.lines[ruleId]?.[file] || [],
+          base: baseList.length,
+          now: nowEntries.length,
+          lines,
         });
-      } else if (now < base) {
-        shrinks.push({ rule: ruleId, file, base, now });
+      } else if (removed.length > 0) {
+        shrinks.push({
+          rule: ruleId,
+          file,
+          base: baseList.length,
+          now: nowEntries.length,
+        });
       }
     }
   }
@@ -277,7 +353,9 @@ function writeBaselineFile(root, baseline) {
 }
 
 async function runCheck(root, flags) {
-  const baseline = loadBaseline(root);
+  const baseline = flags.staged
+    ? loadBaselineFromIndex(root)
+    : loadBaseline(root);
   if (baseline === null) {
     console.error(
       `GATE FAIL: baseline missing at ${BASELINE_REL}; fix: run node tools/guards/eslint-gate.mjs --write-baseline`
@@ -325,7 +403,7 @@ async function runWriteBaseline(root, flags) {
       return 1;
     }
     const current = await scanTree(root);
-    const fresh = normalizeCounts(current.counts);
+    const fresh = normalizeSites(current.sites);
     writeBaselineFile(root, fresh);
     const entries = Object.values(fresh).reduce(
       (sum, files) => sum + Object.keys(files).length,
@@ -340,18 +418,30 @@ async function runWriteBaseline(root, flags) {
   let changed = 0;
   for (const ruleId of Object.keys(existing).sort()) {
     const baseByFile = existing[ruleId] || {};
-    const nowByFile = current.counts[ruleId] || {};
     const kept = {};
     for (const file of Object.keys(baseByFile).sort()) {
-      const base = baseByFile[file];
-      const now = nowByFile[file] ?? 0;
-      if (now < base) {
-        changed += 1;
-        console.log(formatShrink({ rule: ruleId, file, base, now }));
-        if (now > 0) kept[file] = now;
-      } else {
-        kept[file] = base;
+      const baseList = baseByFile[file];
+      const nowEntries = current.sites[ruleId]?.[file] ?? [];
+      const baseCounts = countSites(baseList);
+      const nowCounts = countSites(nowEntries);
+      const keptList = [];
+      for (const text of [...baseCounts.keys()].sort()) {
+        const baseCount = baseCounts.get(text);
+        const keepCount = Math.min(baseCount, nowCounts.get(text) ?? 0);
+        for (let i = 0; i < keepCount; i += 1) keptList.push(text);
       }
+      if (keptList.length < baseList.length) {
+        changed += 1;
+        console.log(
+          formatShrink({
+            rule: ruleId,
+            file,
+            base: baseList.length,
+            now: keptList.length,
+          })
+        );
+      }
+      if (keptList.length > 0) kept[file] = keptList;
     }
     if (Object.keys(kept).length > 0) shrunk[ruleId] = sortedObject(kept);
   }

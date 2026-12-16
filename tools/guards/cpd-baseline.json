@@ -2,19 +2,6 @@
   "clones": [
     {
       "first": {
-        "file": "crates/core/src/clipboard/download_link.rs",
-        "start": 54,
-        "end": 60
-      },
-      "second": {
-        "file": "crates/core/src/clipboard/download_link.rs",
-        "start": 104,
-        "end": 110
-      },
-      "tokens": 87
-    },
-    {
-      "first": {
         "file": "crates/core/src/clipboard/magnet_link.rs",
         "start": 49,
         "end": 56
@@ -24,7 +11,8 @@
         "start": 65,
         "end": 72
       },
-      "tokens": 127
+      "tokens": 127,
+      "hash": "7ed6c80c9bd4d55e"
     },
     {
       "first": {
@@ -37,33 +25,8 @@
         "start": 26,
         "end": 34
       },
-      "tokens": 131
-    },
-    {
-      "first": {
-        "file": "crates/core/src/cloud/polling/collect.rs",
-        "start": 117,
-        "end": 129
-      },
-      "second": {
-        "file": "crates/core/src/cloud/polling/collect.rs",
-        "start": 145,
-        "end": 157
-      },
-      "tokens": 117
-    },
-    {
-      "first": {
-        "file": "crates/core/src/cloud/polling/collect.rs",
-        "start": 214,
-        "end": 221
-      },
-      "second": {
-        "file": "crates/core/src/cloud/tar/status.rs",
-        "start": 72,
-        "end": 79
-      },
-      "tokens": 86
+      "tokens": 131,
+      "hash": "b1c13ea45a66c516"
     },
     {
       "first": {
@@ -76,33 +39,22 @@
         "start": 61,
         "end": 69
       },
-      "tokens": 85
+      "tokens": 85,
+      "hash": "87cb7c8e6680bba9"
     },
     {
       "first": {
         "file": "crates/core/src/cloud/polling/collect.rs",
-        "start": 410,
-        "end": 427
+        "start": 214,
+        "end": 221
       },
       "second": {
-        "file": "crates/core/src/cloud/polling/collect.rs",
-        "start": 435,
-        "end": 452
+        "file": "crates/core/src/cloud/tar/status.rs",
+        "start": 72,
+        "end": 79
       },
-      "tokens": 158
-    },
-    {
-      "first": {
-        "file": "crates/core/src/cloud/service.rs",
-        "start": 70,
-        "end": 78
-      },
-      "second": {
-        "file": "crates/core/src/cloud/service.rs",
-        "start": 85,
-        "end": 93
-      },
-      "tokens": 89
+      "tokens": 86,
+      "hash": "feeaa7704d249778"
     },
     {
       "first": {
@@ -115,7 +67,8 @@
         "start": 184,
         "end": 191
       },
-      "tokens": 97
+      "tokens": 97,
+      "hash": "79448b4f301cf596"
     },
     {
       "first": {
@@ -128,46 +81,8 @@
         "start": 24,
         "end": 29
       },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/core/src/cloud/tasks/listing.rs",
-        "start": 91,
-        "end": 100
-      },
-      "second": {
-        "file": "crates/core/src/cloud/tasks/listing.rs",
-        "start": 125,
-        "end": 134
-      },
-      "tokens": 96
-    },
-    {
-      "first": {
-        "file": "crates/core/src/cloud/tasks/submit.rs",
-        "start": 96,
-        "end": 103
-      },
-      "second": {
-        "file": "crates/core/src/cloud/tasks/submit.rs",
-        "start": 108,
-        "end": 115
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/core/src/collections/works/service.rs",
-        "start": 74,
-        "end": 82
-      },
-      "second": {
-        "file": "crates/core/src/collections/works/service.rs",
-        "start": 147,
-        "end": 155
-      },
-      "tokens": 94
+      "tokens": 81,
+      "hash": "c8048aee400a6ba7"
     },
     {
       "first": {
@@ -180,46 +95,8 @@
         "start": 7,
         "end": 17
       },
-      "tokens": 107
-    },
-    {
-      "first": {
-        "file": "crates/core/src/collections/works/tests.rs",
-        "start": 89,
-        "end": 97
-      },
-      "second": {
-        "file": "crates/core/src/collections/works/tests.rs",
-        "start": 114,
-        "end": 119
-      },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/browse.rs",
-        "start": 57,
-        "end": 63
-      },
-      "second": {
-        "file": "crates/core/src/drive/browse.rs",
-        "start": 114,
-        "end": 120
-      },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/display.rs",
-        "start": 40,
-        "end": 51
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/display_modes.rs",
-        "start": 174,
-        "end": 185
-      },
-      "tokens": 103
+      "tokens": 107,
+      "hash": "3698ee29cb946c11"
     },
     {
       "first": {
@@ -232,7 +109,8 @@
         "start": 193,
         "end": 210
       },
-      "tokens": 222
+      "tokens": 222,
+      "hash": "3945b35b057a0588"
     },
     {
       "first": {
@@ -245,33 +123,22 @@
         "start": 232,
         "end": 251
       },
-      "tokens": 229
+      "tokens": 229,
+      "hash": "99cf810d14df531c"
     },
     {
       "first": {
-        "file": "crates/core/src/drive/ledger.rs",
-        "start": 103,
-        "end": 112
+        "file": "crates/core/src/drive/display.rs",
+        "start": 40,
+        "end": 51
       },
       "second": {
-        "file": "crates/core/src/trash/ledger.rs",
-        "start": 91,
-        "end": 100
+        "file": "crates/storage-sqlite/src/store/display_modes.rs",
+        "start": 174,
+        "end": 185
       },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/ledger.rs",
-        "start": 59,
-        "end": 69
-      },
-      "second": {
-        "file": "crates/core/src/trash/ledger.rs",
-        "start": 47,
-        "end": 57
-      },
-      "tokens": 115
+      "tokens": 103,
+      "hash": "ce4c5dfaf64e3146"
     },
     {
       "first": {
@@ -284,72 +151,36 @@
         "start": 68,
         "end": 78
       },
-      "tokens": 121
+      "tokens": 121,
+      "hash": "9215738f8565e1e2"
     },
     {
       "first": {
-        "file": "crates/core/src/drive/ports.rs",
-        "start": 168,
-        "end": 176
+        "file": "crates/core/src/drive/ledger.rs",
+        "start": 103,
+        "end": 112
       },
       "second": {
-        "file": "crates/core/src/drive/ports.rs",
-        "start": 176,
-        "end": 184
+        "file": "crates/core/src/trash/ledger.rs",
+        "start": 91,
+        "end": 100
       },
-      "tokens": 95
+      "tokens": 95,
+      "hash": "a6674d6a861ed4ab"
     },
     {
       "first": {
-        "file": "crates/core/src/drive/write/common.rs",
-        "start": 154,
-        "end": 162
+        "file": "crates/core/src/drive/ledger.rs",
+        "start": 59,
+        "end": 69
       },
       "second": {
-        "file": "crates/provider-fake/src/drive/write.rs",
-        "start": 33,
-        "end": 41
+        "file": "crates/core/src/trash/ledger.rs",
+        "start": 47,
+        "end": 57
       },
-      "tokens": 113
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/common.rs",
-        "start": 190,
-        "end": 196
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 73,
-        "end": 79
-      },
-      "tokens": 79
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/common.rs",
-        "start": 199,
-        "end": 208
-      },
-      "second": {
-        "file": "crates/core/src/trash/service.rs",
-        "start": 237,
-        "end": 246
-      },
-      "tokens": 103
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/common.rs",
-        "start": 237,
-        "end": 258
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 28,
-        "end": 48
-      },
-      "tokens": 239
+      "tokens": 115,
+      "hash": "c0036e786d868115"
     },
     {
       "first": {
@@ -362,7 +193,36 @@
         "start": 351,
         "end": 358
       },
-      "tokens": 92
+      "tokens": 92,
+      "hash": "0c43e56a1581fc6a"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/common.rs",
+        "start": 237,
+        "end": 258
+      },
+      "second": {
+        "file": "crates/core/src/drive/write/star.rs",
+        "start": 28,
+        "end": 48
+      },
+      "tokens": 239,
+      "hash": "25894484df25fdaa"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/common.rs",
+        "start": 190,
+        "end": 196
+      },
+      "second": {
+        "file": "crates/core/src/drive/write/rename.rs",
+        "start": 73,
+        "end": 79
+      },
+      "tokens": 79,
+      "hash": "2ede8edbe12f9c86"
     },
     {
       "first": {
@@ -375,7 +235,22 @@
         "start": 358,
         "end": 369
       },
-      "tokens": 186
+      "tokens": 186,
+      "hash": "3f0e129e0363aacc"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/common.rs",
+        "start": 199,
+        "end": 208
+      },
+      "second": {
+        "file": "crates/core/src/trash/service.rs",
+        "start": 237,
+        "end": 246
+      },
+      "tokens": 103,
+      "hash": "6ec15f160a89e8c9"
     },
     {
       "first": {
@@ -388,33 +263,22 @@
         "start": 325,
         "end": 344
       },
-      "tokens": 174
+      "tokens": 174,
+      "hash": "d8991389eb9a9ba9"
     },
     {
       "first": {
-        "file": "crates/core/src/drive/write/create.rs",
-        "start": 32,
-        "end": 48
+        "file": "crates/core/src/drive/write/common.rs",
+        "start": 154,
+        "end": 162
       },
       "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 26,
-        "end": 50
+        "file": "crates/provider-fake/src/drive/write.rs",
+        "start": 33,
+        "end": 41
       },
-      "tokens": 209
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/create.rs",
-        "start": 55,
-        "end": 61
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 57,
-        "end": 63
-      },
-      "tokens": 84
+      "tokens": 113,
+      "hash": "f27a2a6c120f51d1"
     },
     {
       "first": {
@@ -427,7 +291,36 @@
         "start": 63,
         "end": 84
       },
-      "tokens": 220
+      "tokens": 220,
+      "hash": "757a3adb331eb6dc"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/create.rs",
+        "start": 55,
+        "end": 61
+      },
+      "second": {
+        "file": "crates/core/src/drive/write/rename.rs",
+        "start": 57,
+        "end": 63
+      },
+      "tokens": 84,
+      "hash": "b50eb4704a3fb9b9"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/create.rs",
+        "start": 32,
+        "end": 48
+      },
+      "second": {
+        "file": "crates/core/src/drive/write/star.rs",
+        "start": 26,
+        "end": 50
+      },
+      "tokens": 209,
+      "hash": "bc79c5c3040a2a07"
     },
     {
       "first": {
@@ -440,46 +333,8 @@
         "start": 86,
         "end": 97
       },
-      "tokens": 90
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 27,
-        "end": 36
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 93,
-        "end": 102
-      },
-      "tokens": 118
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 55,
-        "end": 72
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 60,
-        "end": 77
-      },
-      "tokens": 173
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 55,
-        "end": 77
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 110,
-        "end": 127
-      },
-      "tokens": 187
+      "tokens": 90,
+      "hash": "dd9e42c240b86da1"
     },
     {
       "first": {
@@ -492,7 +347,22 @@
         "start": 48,
         "end": 57
       },
-      "tokens": 96
+      "tokens": 96,
+      "hash": "4d0fd8058fe1fd23"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/move_copy.rs",
+        "start": 55,
+        "end": 72
+      },
+      "second": {
+        "file": "crates/core/src/drive/write/star.rs",
+        "start": 60,
+        "end": 77
+      },
+      "tokens": 173,
+      "hash": "a211ec2d609f71a2"
     },
     {
       "first": {
@@ -505,7 +375,8 @@
         "start": 333,
         "end": 342
       },
-      "tokens": 98
+      "tokens": 98,
+      "hash": "167a053844c1aa5f"
     },
     {
       "first": {
@@ -518,7 +389,8 @@
         "start": 147,
         "end": 159
       },
-      "tokens": 142
+      "tokens": 142,
+      "hash": "27e5b31189125589"
     },
     {
       "first": {
@@ -531,7 +403,22 @@
         "start": 26,
         "end": 37
       },
-      "tokens": 141
+      "tokens": 141,
+      "hash": "7453ba86cf70155b"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/drive/write/star.rs",
+        "start": 60,
+        "end": 65
+      },
+      "second": {
+        "file": "crates/core/src/trash/move_to_trash.rs",
+        "start": 48,
+        "end": 53
+      },
+      "tokens": 82,
+      "hash": "9e52c1d91ecf104b"
     },
     {
       "first": {
@@ -544,20 +431,8 @@
         "start": 198,
         "end": 209
       },
-      "tokens": 140
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 60,
-        "end": 65
-      },
-      "second": {
-        "file": "crates/core/src/trash/move_to_trash.rs",
-        "start": 48,
-        "end": 53
-      },
-      "tokens": 82
+      "tokens": 140,
+      "hash": "9ec308d9a0e160c1"
     },
     {
       "first": {
@@ -570,46 +445,8 @@
         "start": 70,
         "end": 77
       },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/core/src/library/sync_queue.rs",
-        "start": 256,
-        "end": 264
-      },
-      "second": {
-        "file": "crates/core/src/library/sync_queue.rs",
-        "start": 402,
-        "end": 410
-      },
-      "tokens": 78
-    },
-    {
-      "first": {
-        "file": "crates/core/src/library/sync_queue.rs",
-        "start": 288,
-        "end": 301
-      },
-      "second": {
-        "file": "crates/core/src/library/sync_queue.rs",
-        "start": 320,
-        "end": 333
-      },
-      "tokens": 118
-    },
-    {
-      "first": {
-        "file": "crates/core/src/library/sync_queue.rs",
-        "start": 308,
-        "end": 315
-      },
-      "second": {
-        "file": "crates/core/src/library/sync_queue.rs",
-        "start": 339,
-        "end": 346
-      },
-      "tokens": 83
+      "tokens": 94,
+      "hash": "40abc4a61d8154e4"
     },
     {
       "first": {
@@ -622,7 +459,8 @@
         "start": 46,
         "end": 23
       },
-      "tokens": 111
+      "tokens": 111,
+      "hash": "8cd5a9d7ee0652f2"
     },
     {
       "first": {
@@ -635,7 +473,8 @@
         "start": 24,
         "end": 27
       },
-      "tokens": 115
+      "tokens": 115,
+      "hash": "92ceba4065c32464"
     },
     {
       "first": {
@@ -648,33 +487,8 @@
         "start": 22,
         "end": 30
       },
-      "tokens": 141
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 65,
-        "end": 73
-      },
-      "second": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 105,
-        "end": 113
-      },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 85,
-        "end": 91
-      },
-      "second": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 99,
-        "end": 105
-      },
-      "tokens": 75
+      "tokens": 141,
+      "hash": "ebbf1d697bb48022"
     },
     {
       "first": {
@@ -687,7 +501,8 @@
         "start": 467,
         "end": 472
       },
-      "tokens": 92
+      "tokens": 92,
+      "hash": "5686f687c095cc10"
     },
     {
       "first": {
@@ -700,20 +515,8 @@
         "start": 22,
         "end": 30
       },
-      "tokens": 141
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/film.rs",
-        "start": 163,
-        "end": 174
-      },
-      "second": {
-        "file": "crates/core/src/playback/film.rs",
-        "start": 210,
-        "end": 221
-      },
-      "tokens": 155
+      "tokens": 141,
+      "hash": "ae14743e73362e63"
     },
     {
       "first": {
@@ -726,72 +529,8 @@
         "start": 268,
         "end": 278
       },
-      "tokens": 124
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 211,
-        "end": 220
-      },
-      "second": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 269,
-        "end": 278
-      },
-      "tokens": 110
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 400,
-        "end": 418
-      },
-      "second": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 440,
-        "end": 457
-      },
-      "tokens": 163
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 66,
-        "end": 74
-      },
-      "second": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 107,
-        "end": 115
-      },
-      "tokens": 99
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 74,
-        "end": 88
-      },
-      "second": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 115,
-        "end": 129
-      },
-      "tokens": 165
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 88,
-        "end": 99
-      },
-      "second": {
-        "file": "crates/core/src/playback/history/server.rs",
-        "start": 136,
-        "end": 147
-      },
-      "tokens": 96
+      "tokens": 124,
+      "hash": "e7e7797b1e5819d3"
     },
     {
       "first": {
@@ -804,46 +543,22 @@
         "start": 26,
         "end": 28
       },
-      "tokens": 91
+      "tokens": 91,
+      "hash": "7541acd5c966c6ad"
     },
     {
       "first": {
         "file": "crates/core/src/playback/media.rs",
-        "start": 125,
-        "end": 134
+        "start": 50,
+        "end": 58
       },
       "second": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 283,
-        "end": 292
+        "file": "crates/core/src/playback/refresh.rs",
+        "start": 147,
+        "end": 155
       },
-      "tokens": 99
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 125,
-        "end": 294
-      },
-      "second": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 330,
-        "end": 341
-      },
-      "tokens": 128
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 260,
-        "end": 270
-      },
-      "second": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 385,
-        "end": 394
-      },
-      "tokens": 93
+      "tokens": 122,
+      "hash": "3be420b50b8851b4"
     },
     {
       "first": {
@@ -856,7 +571,8 @@
         "start": 148,
         "end": 155
       },
-      "tokens": 106
+      "tokens": 106,
+      "hash": "47024bacb39295a4"
     },
     {
       "first": {
@@ -869,7 +585,8 @@
         "start": 614,
         "end": 634
       },
-      "tokens": 307
+      "tokens": 307,
+      "hash": "73b9061b107831fa"
     },
     {
       "first": {
@@ -882,33 +599,8 @@
         "start": 17,
         "end": 23
       },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 50,
-        "end": 58
-      },
-      "second": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 147,
-        "end": 155
-      },
-      "tokens": 122
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 83,
-        "end": 94
-      },
-      "second": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 153,
-        "end": 164
-      },
-      "tokens": 106
+      "tokens": 87,
+      "hash": "8b58d4525aa6e830"
     },
     {
       "first": {
@@ -921,7 +613,8 @@
         "start": 434,
         "end": 441
       },
-      "tokens": 84
+      "tokens": 84,
+      "hash": "72461bb6b5d43db5"
     },
     {
       "first": {
@@ -934,7 +627,22 @@
         "start": 434,
         "end": 442
       },
-      "tokens": 89
+      "tokens": 89,
+      "hash": "8577b35f518861e8"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/playback/refresh.rs",
+        "start": 27,
+        "end": 33
+      },
+      "second": {
+        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
+        "start": 23,
+        "end": 24
+      },
+      "tokens": 106,
+      "hash": "934308b93d47a7d0"
     },
     {
       "first": {
@@ -947,33 +655,8 @@
         "start": 21,
         "end": 30
       },
-      "tokens": 142
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 27,
-        "end": 33
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 23,
-        "end": 24
-      },
-      "tokens": 106
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/seek_rate.rs",
-        "start": 16,
-        "end": 24
-      },
-      "second": {
-        "file": "crates/core/src/playback/tracks.rs",
-        "start": 30,
-        "end": 29
-      },
-      "tokens": 124
+      "tokens": 142,
+      "hash": "962d77f5e7149323"
     },
     {
       "first": {
@@ -986,7 +669,8 @@
         "start": 30,
         "end": 29
       },
-      "tokens": 126
+      "tokens": 126,
+      "hash": "206d5c58e10e7697"
     },
     {
       "first": {
@@ -999,7 +683,22 @@
         "start": 23,
         "end": 55
       },
-      "tokens": 108
+      "tokens": 108,
+      "hash": "5194b702a54b075f"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/playback/seek_rate.rs",
+        "start": 16,
+        "end": 24
+      },
+      "second": {
+        "file": "crates/core/src/playback/tracks.rs",
+        "start": 30,
+        "end": 29
+      },
+      "tokens": 124,
+      "hash": "bd89cc501f83ec4d"
     },
     {
       "first": {
@@ -1012,7 +711,8 @@
         "start": 19,
         "end": 24
       },
-      "tokens": 85
+      "tokens": 85,
+      "hash": "1bd3819cb226033b"
     },
     {
       "first": {
@@ -1025,20 +725,8 @@
         "start": 16,
         "end": 23
       },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/service.rs",
-        "start": 296,
-        "end": 305
-      },
-      "second": {
-        "file": "crates/core/src/playback/service.rs",
-        "start": 315,
-        "end": 324
-      },
-      "tokens": 91
+      "tokens": 95,
+      "hash": "a807e4b44cfca84d"
     },
     {
       "first": {
@@ -1051,20 +739,8 @@
         "start": 113,
         "end": 119
       },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 22,
-        "end": 30
-      },
-      "second": {
-        "file": "crates/core/src/playback/tracks.rs",
-        "start": 31,
-        "end": 39
-      },
-      "tokens": 126
+      "tokens": 94,
+      "hash": "27b1812345e90467"
     },
     {
       "first": {
@@ -1077,20 +753,22 @@
         "start": 24,
         "end": 29
       },
-      "tokens": 78
+      "tokens": 78,
+      "hash": "c1f82f7a5cd1c292"
     },
     {
       "first": {
-        "file": "crates/core/src/search/builder/catchup.rs",
-        "start": 28,
-        "end": 38
+        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
+        "start": 22,
+        "end": 30
       },
       "second": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 221,
-        "end": 231
+        "file": "crates/core/src/playback/tracks.rs",
+        "start": 31,
+        "end": 39
       },
-      "tokens": 105
+      "tokens": 126,
+      "hash": "cb6a6fe432768639"
     },
     {
       "first": {
@@ -1103,7 +781,22 @@
         "start": 552,
         "end": 571
       },
-      "tokens": 244
+      "tokens": 244,
+      "hash": "9262516e4d943bb6"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/search/builder/catchup.rs",
+        "start": 28,
+        "end": 38
+      },
+      "second": {
+        "file": "crates/core/src/search/builder/pass.rs",
+        "start": 221,
+        "end": 231
+      },
+      "tokens": 105,
+      "hash": "c9f847ebfaafd9a1"
     },
     {
       "first": {
@@ -1116,20 +809,8 @@
         "start": 43,
         "end": 51
       },
-      "tokens": 98
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 193,
-        "end": 202
-      },
-      "second": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 323,
-        "end": 332
-      },
-      "tokens": 92
+      "tokens": 98,
+      "hash": "3a68f0e05ac52e48"
     },
     {
       "first": {
@@ -1142,72 +823,8 @@
         "start": 43,
         "end": 51
       },
-      "tokens": 112
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 265,
-        "end": 275
-      },
-      "second": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 312,
-        "end": 322
-      },
-      "tokens": 161
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 75,
-        "end": 83
-      },
-      "second": {
-        "file": "crates/core/src/search/builder/pass.rs",
-        "start": 222,
-        "end": 230
-      },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/builder/run.rs",
-        "start": 62,
-        "end": 71
-      },
-      "second": {
-        "file": "crates/core/src/search/builder/run.rs",
-        "start": 91,
-        "end": 100
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/drive_changes.rs",
-        "start": 165,
-        "end": 172
-      },
-      "second": {
-        "file": "crates/core/src/search/drive_changes.rs",
-        "start": 287,
-        "end": 294
-      },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/incremental/changes_since.rs",
-        "start": 313,
-        "end": 327
-      },
-      "second": {
-        "file": "crates/core/src/search/incremental/changes_since.rs",
-        "start": 359,
-        "end": 373
-      },
-      "tokens": 140
+      "tokens": 112,
+      "hash": "631c4a0b1eb5c728"
     },
     {
       "first": {
@@ -1220,59 +837,8 @@
         "start": 197,
         "end": 203
       },
-      "tokens": 80
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/incremental/write_through.rs",
-        "start": 475,
-        "end": 480
-      },
-      "second": {
-        "file": "crates/core/src/search/incremental/write_through.rs",
-        "start": 580,
-        "end": 585
-      },
-      "tokens": 79
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/incremental/write_through.rs",
-        "start": 494,
-        "end": 501
-      },
-      "second": {
-        "file": "crates/core/src/search/incremental/write_through.rs",
-        "start": 523,
-        "end": 530
-      },
-      "tokens": 93
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/incremental/write_through.rs",
-        "start": 580,
-        "end": 596
-      },
-      "second": {
-        "file": "crates/core/src/search/incremental/write_through.rs",
-        "start": 629,
-        "end": 645
-      },
-      "tokens": 172
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/local/cursor.rs",
-        "start": 14,
-        "end": 24
-      },
-      "second": {
-        "file": "crates/core/src/search/local/cursor.rs",
-        "start": 62,
-        "end": 77
-      },
-      "tokens": 124
+      "tokens": 80,
+      "hash": "c3f2c9cac3c8a7ff"
     },
     {
       "first": {
@@ -1285,46 +851,8 @@
         "start": 201,
         "end": 214
       },
-      "tokens": 145
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/ports/store.rs",
-        "start": 128,
-        "end": 136
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
-        "start": 134,
-        "end": 142
-      },
-      "tokens": 89
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/ports/store.rs",
-        "start": 141,
-        "end": 150
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
-        "start": 146,
-        "end": 155
-      },
-      "tokens": 97
-    },
-    {
-      "first": {
-        "file": "crates/core/src/search/ports/store.rs",
-        "start": 159,
-        "end": 169
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
-        "start": 158,
-        "end": 334
-      },
-      "tokens": 107
+      "tokens": 145,
+      "hash": "1e79a0e8dd5d6e5b"
     },
     {
       "first": {
@@ -1337,46 +865,50 @@
         "start": 50,
         "end": 98
       },
-      "tokens": 100
+      "tokens": 100,
+      "hash": "024403ea01be13ba"
     },
     {
       "first": {
-        "file": "crates/core/src/search/ports/types.rs",
-        "start": 100,
-        "end": 111
+        "file": "crates/core/src/search/ports/store.rs",
+        "start": 141,
+        "end": 150
       },
       "second": {
-        "file": "crates/core/src/search/ports/types.rs",
-        "start": 124,
-        "end": 135
+        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
+        "start": 146,
+        "end": 155
       },
-      "tokens": 119
+      "tokens": 97,
+      "hash": "41968319a9dca4ef"
     },
     {
       "first": {
-        "file": "crates/core/src/search/query.rs",
-        "start": 202,
-        "end": 208
+        "file": "crates/core/src/search/ports/store.rs",
+        "start": 128,
+        "end": 136
       },
       "second": {
-        "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
-        "start": 313,
-        "end": 420
+        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
+        "start": 134,
+        "end": 142
       },
-      "tokens": 72
+      "tokens": 89,
+      "hash": "a67aaa897152d778"
     },
     {
       "first": {
-        "file": "crates/core/src/search/query.rs",
-        "start": 393,
-        "end": 411
+        "file": "crates/core/src/search/ports/store.rs",
+        "start": 159,
+        "end": 169
       },
       "second": {
-        "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
-        "start": 38,
-        "end": 56
+        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
+        "start": 158,
+        "end": 334
       },
-      "tokens": 156
+      "tokens": 107,
+      "hash": "c05d05fbb004a8e4"
     },
     {
       "first": {
@@ -1389,7 +921,22 @@
         "start": 45,
         "end": 60
       },
-      "tokens": 127
+      "tokens": 127,
+      "hash": "5214d00e83b7b110"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/search/query.rs",
+        "start": 393,
+        "end": 411
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
+        "start": 38,
+        "end": 56
+      },
+      "tokens": 156,
+      "hash": "a0fc8c43dcfeae89"
     },
     {
       "first": {
@@ -1402,7 +949,22 @@
         "start": 259,
         "end": 270
       },
-      "tokens": 102
+      "tokens": 102,
+      "hash": "dce700740af93ca3"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/search/query.rs",
+        "start": 202,
+        "end": 208
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
+        "start": 313,
+        "end": 420
+      },
+      "tokens": 72,
+      "hash": "f298c3a64e2606e8"
     },
     {
       "first": {
@@ -1415,7 +977,22 @@
         "start": 86,
         "end": 99
       },
-      "tokens": 122
+      "tokens": 122,
+      "hash": "0dc57bd6f0fbc35f"
+    },
+    {
+      "first": {
+        "file": "crates/core/src/session/login.rs",
+        "start": 179,
+        "end": 186
+      },
+      "second": {
+        "file": "crates/core/src/session/service.rs",
+        "start": 288,
+        "end": 295
+      },
+      "tokens": 82,
+      "hash": "2341df8fbbdd1fdc"
     },
     {
       "first": {
@@ -1428,293 +1005,8 @@
         "start": 448,
         "end": 456
       },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/core/src/session/login.rs",
-        "start": 179,
-        "end": 186
-      },
-      "second": {
-        "file": "crates/core/src/session/service.rs",
-        "start": 288,
-        "end": 295
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/core/src/session/service.rs",
-        "start": 288,
-        "end": 295
-      },
-      "second": {
-        "file": "crates/core/src/session/service.rs",
-        "start": 459,
-        "end": 466
-      },
-      "tokens": 89
-    },
-    {
-      "first": {
-        "file": "crates/core/src/session/service.rs",
-        "start": 99,
-        "end": 119
-      },
-      "second": {
-        "file": "crates/core/src/session/service.rs",
-        "start": 124,
-        "end": 144
-      },
-      "tokens": 208
-    },
-    {
-      "first": {
-        "file": "crates/core/src/session/state.rs",
-        "start": 166,
-        "end": 183
-      },
-      "second": {
-        "file": "crates/core/src/session/state.rs",
-        "start": 205,
-        "end": 222
-      },
-      "tokens": 170
-    },
-    {
-      "first": {
-        "file": "crates/core/src/settings/registry.rs",
-        "start": 115,
-        "end": 127
-      },
-      "second": {
-        "file": "crates/core/src/settings/registry.rs",
-        "start": 190,
-        "end": 202
-      },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "crates/core/src/shared/cursor_chain.rs",
-        "start": 218,
-        "end": 226
-      },
-      "second": {
-        "file": "crates/core/src/shared/cursor_chain.rs",
-        "start": 236,
-        "end": 244
-      },
-      "tokens": 167
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/download/segments.rs",
-        "start": 157,
-        "end": 165
-      },
-      "second": {
-        "file": "crates/core/src/transfers/download/segments.rs",
-        "start": 181,
-        "end": 189
-      },
-      "tokens": 84
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/download/stream.rs",
-        "start": 152,
-        "end": 162
-      },
-      "second": {
-        "file": "crates/core/src/transfers/download/stream.rs",
-        "start": 163,
-        "end": 173
-      },
-      "tokens": 151
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/download/stream.rs",
-        "start": 153,
-        "end": 161
-      },
-      "second": {
-        "file": "crates/core/src/transfers/download/stream.rs",
-        "start": 203,
-        "end": 212
-      },
-      "tokens": 130
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/download/stream.rs",
-        "start": 154,
-        "end": 158
-      },
-      "second": {
-        "file": "crates/core/src/transfers/download/stream.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 80
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/engine/control.rs",
-        "start": 121,
-        "end": 130
-      },
-      "second": {
-        "file": "crates/core/src/transfers/engine/control.rs",
-        "start": 147,
-        "end": 156
-      },
-      "tokens": 110
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/engine/control.rs",
-        "start": 335,
-        "end": 343
-      },
-      "second": {
-        "file": "crates/core/src/transfers/engine/control.rs",
-        "start": 345,
-        "end": 353
-      },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 223,
-        "end": 234
-      },
-      "second": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 286,
-        "end": 297
-      },
-      "tokens": 118
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 65,
-        "end": 72
-      },
-      "second": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 73,
-        "end": 80
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 65,
-        "end": 72
-      },
-      "second": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 81,
-        "end": 88
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 65,
-        "end": 72
-      },
-      "second": {
-        "file": "crates/core/src/transfers/engine/report.rs",
-        "start": 97,
-        "end": 105
-      },
-      "tokens": 85
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/service/enqueue.rs",
-        "start": 90,
-        "end": 113
-      },
-      "second": {
-        "file": "crates/core/src/transfers/service/enqueue.rs",
-        "start": 202,
-        "end": 224
-      },
-      "tokens": 211
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/service/facade.rs",
-        "start": 119,
-        "end": 127
-      },
-      "second": {
-        "file": "crates/core/src/transfers/service/facade.rs",
-        "start": 142,
-        "end": 150
-      },
-      "tokens": 90
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/service/facade.rs",
-        "start": 289,
-        "end": 295
-      },
-      "second": {
-        "file": "crates/core/src/transfers/service/facade.rs",
-        "start": 302,
-        "end": 308
-      },
-      "tokens": 78
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/service/facade.rs",
-        "start": 317,
-        "end": 322
-      },
-      "second": {
-        "file": "crates/core/src/transfers/service/facade.rs",
-        "start": 347,
-        "end": 352
-      },
-      "tokens": 83
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/upload/engine.rs",
-        "start": 361,
-        "end": 382
-      },
-      "second": {
-        "file": "crates/core/src/transfers/upload/engine.rs",
-        "start": 567,
-        "end": 588
-      },
-      "tokens": 214
-    },
-    {
-      "first": {
-        "file": "crates/core/src/transfers/upload/requeue.rs",
-        "start": 111,
-        "end": 115
-      },
-      "second": {
-        "file": "crates/core/src/transfers/upload/requeue.rs",
-        "start": 142,
-        "end": 147
-      },
-      "tokens": 79
+      "tokens": 95,
+      "hash": "529b4c85d0bd4ab2"
     },
     {
       "first": {
@@ -1727,20 +1019,8 @@
         "start": 134,
         "end": 141
       },
-      "tokens": 91
-    },
-    {
-      "first": {
-        "file": "crates/core/src/trash/purge.rs",
-        "start": 109,
-        "end": 120
-      },
-      "second": {
-        "file": "crates/core/src/trash/purge.rs",
-        "start": 203,
-        "end": 214
-      },
-      "tokens": 114
+      "tokens": 91,
+      "hash": "eaa5d5d11b335dc1"
     },
     {
       "first": {
@@ -1753,33 +1033,22 @@
         "start": 127,
         "end": 142
       },
-      "tokens": 116
+      "tokens": 116,
+      "hash": "9305afc1797782e0"
     },
     {
       "first": {
-        "file": "crates/core/src/trash/restore.rs",
-        "start": 247,
-        "end": 254
+        "file": "crates/desktop/examples/live_check/copy.rs",
+        "start": 82,
+        "end": 89
       },
       "second": {
-        "file": "crates/core/src/trash/restore.rs",
-        "start": 267,
-        "end": 276
+        "file": "crates/desktop/examples/live_check/tar.rs",
+        "start": 66,
+        "end": 72
       },
-      "tokens": 103
-    },
-    {
-      "first": {
-        "file": "crates/core/src/trash/restore.rs",
-        "start": 247,
-        "end": 277
-      },
-      "second": {
-        "file": "crates/core/src/trash/restore.rs",
-        "start": 301,
-        "end": 309
-      },
-      "tokens": 107
+      "tokens": 88,
+      "hash": "6b581c7ed010d154"
     },
     {
       "first": {
@@ -1792,20 +1061,8 @@
         "start": 367,
         "end": 373
       },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/copy.rs",
-        "start": 82,
-        "end": 89
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/tar.rs",
-        "start": 66,
-        "end": 72
-      },
-      "tokens": 88
+      "tokens": 81,
+      "hash": "71080abb6703d42d"
     },
     {
       "first": {
@@ -1818,7 +1075,8 @@
         "start": 72,
         "end": 71
       },
-      "tokens": 107
+      "tokens": 107,
+      "hash": "f1b816e115fa7373"
     },
     {
       "first": {
@@ -1831,7 +1089,8 @@
         "start": 367,
         "end": 373
       },
-      "tokens": 81
+      "tokens": 81,
+      "hash": "7b2774b726463a9b"
     },
     {
       "first": {
@@ -1844,20 +1103,8 @@
         "start": 95,
         "end": 109
       },
-      "tokens": 133
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/purge.rs",
-        "start": 100,
-        "end": 114
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/upload.rs",
-        "start": 91,
-        "end": 105
-      },
-      "tokens": 95
+      "tokens": 133,
+      "hash": "089486a45e2067a8"
     },
     {
       "first": {
@@ -1870,20 +1117,22 @@
         "start": 14,
         "end": 23
       },
-      "tokens": 88
+      "tokens": 88,
+      "hash": "2e78ebf7ffae724f"
     },
     {
       "first": {
         "file": "crates/desktop/examples/live_check/purge.rs",
-        "start": 51,
-        "end": 62
+        "start": 100,
+        "end": 114
       },
       "second": {
-        "file": "crates/desktop/examples/live_check/tar.rs",
-        "start": 61,
-        "end": 72
+        "file": "crates/desktop/examples/live_check/upload.rs",
+        "start": 91,
+        "end": 105
       },
-      "tokens": 166
+      "tokens": 95,
+      "hash": "6ac1304bd1d8b179"
     },
     {
       "first": {
@@ -1896,7 +1145,22 @@
         "start": 72,
         "end": 79
       },
-      "tokens": 82
+      "tokens": 82,
+      "hash": "99b4186365896243"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/live_check/purge.rs",
+        "start": 51,
+        "end": 62
+      },
+      "second": {
+        "file": "crates/desktop/examples/live_check/tar.rs",
+        "start": 61,
+        "end": 72
+      },
+      "tokens": 166,
+      "hash": "e27bca1cd3fcd477"
     },
     {
       "first": {
@@ -1909,59 +1173,8 @@
         "start": 367,
         "end": 373
       },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/upload.rs",
-        "start": 121,
-        "end": 130
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/upload.rs",
-        "start": 180,
-        "end": 189
-      },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/upload.rs",
-        "start": 179,
-        "end": 131
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/upload.rs",
-        "start": 290,
-        "end": 301
-      },
-      "tokens": 136
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/verify_p03.rs",
-        "start": 116,
-        "end": 129
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/verify_p04.rs",
-        "start": 150,
-        "end": 163
-      },
-      "tokens": 184
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/verify_p03.rs",
-        "start": 210,
-        "end": 229
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/verify_p04.rs",
-        "start": 247,
-        "end": 267
-      },
-      "tokens": 175
+      "tokens": 81,
+      "hash": "4914b5b28ff0a4f6"
     },
     {
       "first": {
@@ -1974,20 +1187,8 @@
         "start": 267,
         "end": 275
       },
-      "tokens": 107
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/verify_p03.rs",
-        "start": 272,
-        "end": 297
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/verify_p04.rs",
-        "start": 310,
-        "end": 335
-      },
-      "tokens": 332
+      "tokens": 107,
+      "hash": "0596031e13bd568d"
     },
     {
       "first": {
@@ -2000,46 +1201,22 @@
         "start": 367,
         "end": 373
       },
-      "tokens": 81
+      "tokens": 81,
+      "hash": "05f4658997998b70"
     },
     {
       "first": {
         "file": "crates/desktop/examples/live_check/verify_p03.rs",
-        "start": 46,
-        "end": 72
+        "start": 116,
+        "end": 129
       },
       "second": {
         "file": "crates/desktop/examples/live_check/verify_p04.rs",
-        "start": 33,
-        "end": 59
+        "start": 150,
+        "end": 163
       },
-      "tokens": 263
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/verify_p03.rs",
-        "start": 83,
-        "end": 89
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/verify_p04.rs",
-        "start": 72,
-        "end": 78
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/live_check/verify_p03.rs",
-        "start": 88,
-        "end": 101
-      },
-      "second": {
-        "file": "crates/desktop/examples/live_check/verify_p04.rs",
-        "start": 80,
-        "end": 93
-      },
-      "tokens": 199
+      "tokens": 184,
+      "hash": "35f1e9a09fbce66f"
     },
     {
       "first": {
@@ -2052,33 +1229,78 @@
         "start": 6,
         "end": 13
       },
-      "tokens": 86
+      "tokens": 86,
+      "hash": "56ab9e5b076feaca"
     },
     {
       "first": {
-        "file": "crates/desktop/examples/live_check/verify_p04_decompress.rs",
-        "start": 128,
-        "end": 134
+        "file": "crates/desktop/examples/live_check/verify_p03.rs",
+        "start": 88,
+        "end": 101
       },
       "second": {
-        "file": "crates/desktop/examples/live_check/verify_p04_decompress.rs",
-        "start": 148,
-        "end": 154
+        "file": "crates/desktop/examples/live_check/verify_p04.rs",
+        "start": 80,
+        "end": 93
       },
-      "tokens": 92
+      "tokens": 199,
+      "hash": "641124b9dac4d9ec"
     },
     {
       "first": {
-        "file": "crates/desktop/examples/mpv_surface/digest.rs",
-        "start": 109,
-        "end": 117
+        "file": "crates/desktop/examples/live_check/verify_p03.rs",
+        "start": 272,
+        "end": 297
       },
       "second": {
-        "file": "crates/desktop/src/platform/mpv/lib.rs",
-        "start": 379,
-        "end": 386
+        "file": "crates/desktop/examples/live_check/verify_p04.rs",
+        "start": 310,
+        "end": 335
       },
-      "tokens": 95
+      "tokens": 332,
+      "hash": "922f33c984a09a02"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/live_check/verify_p03.rs",
+        "start": 210,
+        "end": 229
+      },
+      "second": {
+        "file": "crates/desktop/examples/live_check/verify_p04.rs",
+        "start": 247,
+        "end": 267
+      },
+      "tokens": 175,
+      "hash": "ab1a8a417a416c47"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/live_check/verify_p03.rs",
+        "start": 83,
+        "end": 89
+      },
+      "second": {
+        "file": "crates/desktop/examples/live_check/verify_p04.rs",
+        "start": 72,
+        "end": 78
+      },
+      "tokens": 82,
+      "hash": "e828c11c1abf0f56"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/live_check/verify_p03.rs",
+        "start": 46,
+        "end": 72
+      },
+      "second": {
+        "file": "crates/desktop/examples/live_check/verify_p04.rs",
+        "start": 33,
+        "end": 59
+      },
+      "tokens": 263,
+      "hash": "f143acc76e7cf818"
     },
     {
       "first": {
@@ -2091,20 +1313,8 @@
         "start": 300,
         "end": 355
       },
-      "tokens": 882
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/mpv_surface/digest.rs",
-        "start": 8,
-        "end": 29
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/thumbnail_cache.rs",
-        "start": 314,
-        "end": 300
-      },
-      "tokens": 313
+      "tokens": 882,
+      "hash": "563ea063f85c2c5d"
     },
     {
       "first": {
@@ -2117,59 +1327,36 @@
         "start": 361,
         "end": 370
       },
-      "tokens": 309
+      "tokens": 309,
+      "hash": "6e15cdf79d124539"
     },
     {
       "first": {
-        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 142,
-        "end": 160
+        "file": "crates/desktop/examples/mpv_surface/digest.rs",
+        "start": 109,
+        "end": 117
       },
       "second": {
-        "file": "crates/desktop/src/platform/mpv/ffi.rs",
-        "start": 116,
-        "end": 134
+        "file": "crates/desktop/src/platform/mpv/lib.rs",
+        "start": 379,
+        "end": 386
       },
-      "tokens": 210
+      "tokens": 95,
+      "hash": "6f500644e7fe6ce7"
     },
     {
       "first": {
-        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 16,
-        "end": 26
+        "file": "crates/desktop/examples/mpv_surface/digest.rs",
+        "start": 8,
+        "end": 29
       },
       "second": {
-        "file": "crates/desktop/src/platform/mpv/ffi.rs",
-        "start": 4,
-        "end": 15
+        "file": "crates/desktop/src/platform/thumbnail_cache.rs",
+        "start": 314,
+        "end": 300
       },
-      "tokens": 129
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 167,
-        "end": 179
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/mpv/ffi.rs",
-        "start": 132,
-        "end": 144
-      },
-      "tokens": 194
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 184,
-        "end": 192
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/mpv/ffi.rs",
-        "start": 146,
-        "end": 154
-      },
-      "tokens": 96
+      "tokens": 313,
+      "hash": "d9b8084c5383dae2"
     },
     {
       "first": {
@@ -2182,20 +1369,50 @@
         "start": 36,
         "end": 48
       },
-      "tokens": 174
+      "tokens": 174,
+      "hash": "0e91f9575f556d47"
     },
     {
       "first": {
         "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 245,
-        "end": 250
+        "start": 349,
+        "end": 361
       },
       "second": {
         "file": "crates/desktop/src/platform/mpv/lib.rs",
-        "start": 47,
-        "end": 52
+        "start": 174,
+        "end": 186
       },
-      "tokens": 136
+      "tokens": 113,
+      "hash": "1beef84277022618"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
+        "start": 16,
+        "end": 26
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/mpv/ffi.rs",
+        "start": 4,
+        "end": 15
+      },
+      "tokens": 129,
+      "hash": "22eb2efed3bd2b33"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
+        "start": 325,
+        "end": 334
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/mpv/lib.rs",
+        "start": 159,
+        "end": 168
+      },
+      "tokens": 103,
+      "hash": "412483b5915d161f"
     },
     {
       "first": {
@@ -2208,20 +1425,8 @@
         "start": 62,
         "end": 73
       },
-      "tokens": 120
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 325,
-        "end": 334
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/mpv/lib.rs",
-        "start": 159,
-        "end": 168
-      },
-      "tokens": 103
+      "tokens": 120,
+      "hash": "546c21216b3b1d0f"
     },
     {
       "first": {
@@ -2234,20 +1439,50 @@
         "start": 166,
         "end": 175
       },
-      "tokens": 91
+      "tokens": 91,
+      "hash": "58fc3b66858d1f72"
     },
     {
       "first": {
         "file": "crates/desktop/examples/mpv_surface/ffi.rs",
-        "start": 349,
-        "end": 361
+        "start": 167,
+        "end": 179
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/mpv/ffi.rs",
+        "start": 132,
+        "end": 144
+      },
+      "tokens": 194,
+      "hash": "7f5ddc6e0ce9af31"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
+        "start": 245,
+        "end": 250
       },
       "second": {
         "file": "crates/desktop/src/platform/mpv/lib.rs",
-        "start": 174,
-        "end": 186
+        "start": 47,
+        "end": 52
       },
-      "tokens": 113
+      "tokens": 136,
+      "hash": "c511b2daee71d727"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
+        "start": 142,
+        "end": 160
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/mpv/ffi.rs",
+        "start": 116,
+        "end": 134
+      },
+      "tokens": 210,
+      "hash": "d06de8f1ca6dc4f3"
     },
     {
       "first": {
@@ -2260,7 +1495,8 @@
         "start": 36,
         "end": 51
       },
-      "tokens": 131
+      "tokens": 131,
+      "hash": "d52f6dde11e64a70"
     },
     {
       "first": {
@@ -2273,20 +1509,22 @@
         "start": 65,
         "end": 85
       },
-      "tokens": 131
+      "tokens": 131,
+      "hash": "eda7740fa59a7eb0"
     },
     {
       "first": {
-        "file": "crates/desktop/examples/mpv_surface/player.rs",
-        "start": 283,
-        "end": 293
+        "file": "crates/desktop/examples/mpv_surface/ffi.rs",
+        "start": 184,
+        "end": 192
       },
       "second": {
-        "file": "crates/desktop/src/platform/mpv/player.rs",
-        "start": 273,
-        "end": 283
+        "file": "crates/desktop/src/platform/mpv/ffi.rs",
+        "start": 146,
+        "end": 154
       },
-      "tokens": 159
+      "tokens": 96,
+      "hash": "f36f59feda5668c0"
     },
     {
       "first": {
@@ -2299,7 +1537,22 @@
         "start": 362,
         "end": 372
       },
-      "tokens": 88
+      "tokens": 88,
+      "hash": "4e1ef04ca3844fcf"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/examples/mpv_surface/player.rs",
+        "start": 283,
+        "end": 293
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/mpv/player.rs",
+        "start": 273,
+        "end": 283
+      },
+      "tokens": 159,
+      "hash": "bef5ed90d6e3a520"
     },
     {
       "first": {
@@ -2312,20 +1565,8 @@
         "start": 93,
         "end": 104
       },
-      "tokens": 122
-    },
-    {
-      "first": {
-        "file": "crates/desktop/examples/mpv_surface/resume.rs",
-        "start": 305,
-        "end": 310
-      },
-      "second": {
-        "file": "crates/desktop/examples/mpv_surface/resume.rs",
-        "start": 380,
-        "end": 385
-      },
-      "tokens": 81
+      "tokens": 122,
+      "hash": "e7f5324b73fa781f"
     },
     {
       "first": {
@@ -2338,7 +1579,8 @@
         "start": 6,
         "end": 11
       },
-      "tokens": 68
+      "tokens": 68,
+      "hash": "311c36f20bedca2e"
     },
     {
       "first": {
@@ -2351,7 +1593,22 @@
         "start": 73,
         "end": 99
       },
-      "tokens": 80
+      "tokens": 80,
+      "hash": "0cc900995d04b887"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/commands/archive.rs",
+        "start": 94,
+        "end": 99
+      },
+      "second": {
+        "file": "crates/desktop/src/commands/cloud/write.rs",
+        "start": 192,
+        "end": 197
+      },
+      "tokens": 78,
+      "hash": "37719c6739e4fe93"
     },
     {
       "first": {
@@ -2364,20 +1621,8 @@
         "start": 192,
         "end": 197
       },
-      "tokens": 78
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/archive.rs",
-        "start": 31,
-        "end": 36
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78
+      "tokens": 78,
+      "hash": "9b6ca4b9bbb841b3"
     },
     {
       "first": {
@@ -2390,20 +1635,22 @@
         "start": 192,
         "end": 197
       },
-      "tokens": 82
+      "tokens": 82,
+      "hash": "d66256972dc5f16e"
     },
     {
       "first": {
         "file": "crates/desktop/src/commands/archive.rs",
-        "start": 94,
-        "end": 99
+        "start": 31,
+        "end": 36
       },
       "second": {
         "file": "crates/desktop/src/commands/cloud/write.rs",
         "start": 192,
         "end": 197
       },
-      "tokens": 78
+      "tokens": 78,
+      "hash": "ea7a9081a52067e5"
     },
     {
       "first": {
@@ -2416,59 +1663,8 @@
         "start": 175,
         "end": 186
       },
-      "tokens": 146
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 104,
-        "end": 109
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 34
-      },
-      "tokens": 80
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 104,
-        "end": 35
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 132,
-        "end": 138
-      },
-      "tokens": 88
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 104,
-        "end": 35
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 184,
-        "end": 190
-      },
-      "tokens": 88
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 128,
-        "end": 139
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 158,
-        "end": 169
-      },
-      "tokens": 145
+      "tokens": 146,
+      "hash": "059d95199d84049a"
     },
     {
       "first": {
@@ -2481,7 +1677,22 @@
         "start": 192,
         "end": 132
       },
-      "tokens": 78
+      "tokens": 78,
+      "hash": "b9cd714a500148a2"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/commands/cloud/read.rs",
+        "start": 104,
+        "end": 109
+      },
+      "second": {
+        "file": "crates/desktop/src/commands/cloud/write.rs",
+        "start": 192,
+        "end": 34
+      },
+      "tokens": 80,
+      "hash": "c0d7f869f29648da"
     },
     {
       "first": {
@@ -2494,20 +1705,8 @@
         "start": 192,
         "end": 35
       },
-      "tokens": 91
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/transfer.rs",
-        "start": 103,
-        "end": 108
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78
+      "tokens": 91,
+      "hash": "feb1290b340fd413"
     },
     {
       "first": {
@@ -2520,7 +1719,8 @@
         "start": 192,
         "end": 197
       },
-      "tokens": 76
+      "tokens": 76,
+      "hash": "aad77adfcf0475b7"
     },
     {
       "first": {
@@ -2533,7 +1733,22 @@
         "start": 192,
         "end": 197
       },
-      "tokens": 78
+      "tokens": 78,
+      "hash": "b3acb2eb589f693e"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/commands/cloud/transfer.rs",
+        "start": 103,
+        "end": 108
+      },
+      "second": {
+        "file": "crates/desktop/src/commands/cloud/write.rs",
+        "start": 192,
+        "end": 197
+      },
+      "tokens": 78,
+      "hash": "d066ae939ce84d4c"
     },
     {
       "first": {
@@ -2546,20 +1761,8 @@
         "start": 196,
         "end": 201
       },
-      "tokens": 78
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/collections/items.rs",
-        "start": 1,
-        "end": 11
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/collections/tree.rs",
-        "start": 1,
-        "end": 11
-      },
-      "tokens": 102
+      "tokens": 78,
+      "hash": "fee2ba3b0efa5acd"
     },
     {
       "first": {
@@ -2572,72 +1775,22 @@
         "start": 18,
         "end": 30
       },
-      "tokens": 93
+      "tokens": 93,
+      "hash": "3a85f39d67e0ce61"
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/collections/works.rs",
-        "start": 15,
-        "end": 26
+        "file": "crates/desktop/src/commands/collections/items.rs",
+        "start": 1,
+        "end": 11
       },
       "second": {
-        "file": "crates/desktop/src/commands/collections/works.rs",
-        "start": 42,
-        "end": 53
+        "file": "crates/desktop/src/commands/collections/tree.rs",
+        "start": 1,
+        "end": 11
       },
-      "tokens": 120
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/collections/works.rs",
-        "start": 15,
-        "end": 26
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/collections/works.rs",
-        "start": 67,
-        "end": 78
-      },
-      "tokens": 120
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/display.rs",
-        "start": 9,
-        "end": 22
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/drive/display.rs",
-        "start": 40,
-        "end": 53
-      },
-      "tokens": 155
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 114,
-        "end": 59
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 161,
-        "end": 171
-      },
-      "tokens": 114
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 22,
-        "end": 32
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 87,
-        "end": 97
-      },
-      "tokens": 122
+      "tokens": 102,
+      "hash": "ce5fb4e8e5cbe435"
     },
     {
       "first": {
@@ -2650,33 +1803,8 @@
         "start": 142,
         "end": 150
       },
-      "tokens": 97
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 49,
-        "end": 60
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 114,
-        "end": 125
-      },
-      "tokens": 116
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/transfer.rs",
-        "start": 108,
-        "end": 115
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/share.rs",
-        "start": 296,
-        "end": 303
-      },
-      "tokens": 84
+      "tokens": 97,
+      "hash": "9de13585b6b0e693"
     },
     {
       "first": {
@@ -2689,59 +1817,22 @@
         "start": 329,
         "end": 336
       },
-      "tokens": 84
+      "tokens": 84,
+      "hash": "443a5b6ae82e4b2f"
     },
     {
       "first": {
         "file": "crates/desktop/src/commands/drive/transfer.rs",
-        "start": 30,
-        "end": 36
+        "start": 108,
+        "end": 115
       },
       "second": {
-        "file": "crates/desktop/src/commands/drive/transfer.rs",
-        "start": 41,
-        "end": 47
+        "file": "crates/desktop/src/commands/share.rs",
+        "start": 296,
+        "end": 303
       },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/write.rs",
-        "start": 61,
-        "end": 67
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/drive/write.rs",
-        "start": 102,
-        "end": 108
-      },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/write.rs",
-        "start": 71,
-        "end": 81
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/drive/write.rs",
-        "start": 112,
-        "end": 122
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/duplicates.rs",
-        "start": 24,
-        "end": 30
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/duplicates.rs",
-        "start": 46,
-        "end": 52
-      },
-      "tokens": 84
+      "tokens": 84,
+      "hash": "578a6ea34e5cf465"
     },
     {
       "first": {
@@ -2754,33 +1845,8 @@
         "start": 53,
         "end": 61
       },
-      "tokens": 79
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/library/entities.rs",
-        "start": 90,
-        "end": 96
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/library/entities.rs",
-        "start": 118,
-        "end": 124
-      },
-      "tokens": 117
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/library/entities.rs",
-        "start": 90,
-        "end": 96
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/library/entities.rs",
-        "start": 145,
-        "end": 151
-      },
-      "tokens": 117
+      "tokens": 79,
+      "hash": "5e8bf1116fe1df48"
     },
     {
       "first": {
@@ -2793,7 +1859,8 @@
         "start": 52,
         "end": 61
       },
-      "tokens": 89
+      "tokens": 89,
+      "hash": "3d745b0e758a6446"
     },
     {
       "first": {
@@ -2806,124 +1873,8 @@
         "start": 88,
         "end": 95
       },
-      "tokens": 83
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/library/scrape.rs",
-        "start": 161,
-        "end": 169
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/library/scrape.rs",
-        "start": 176,
-        "end": 184
-      },
-      "tokens": 116
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/pins.rs",
-        "start": 41,
-        "end": 51
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/pins.rs",
-        "start": 62,
-        "end": 72
-      },
-      "tokens": 101
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/pins.rs",
-        "start": 61,
-        "end": 51
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/pins.rs",
-        "start": 85,
-        "end": 96
-      },
-      "tokens": 126
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/play_history.rs",
-        "start": 268,
-        "end": 281
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/play_history.rs",
-        "start": 355,
-        "end": 368
-      },
-      "tokens": 122
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/playback_media.rs",
-        "start": 26,
-        "end": 33
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/playback_media.rs",
-        "start": 104,
-        "end": 111
-      },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/search.rs",
-        "start": 104,
-        "end": 113
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/search.rs",
-        "start": 120,
-        "end": 129
-      },
-      "tokens": 105
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/search.rs",
-        "start": 104,
-        "end": 113
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/search.rs",
-        "start": 136,
-        "end": 145
-      },
-      "tokens": 105
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/search.rs",
-        "start": 55,
-        "end": 63
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/search.rs",
-        "start": 87,
-        "end": 95
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/server_subtitle.rs",
-        "start": 61,
-        "end": 67
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/server_subtitle.rs",
-        "start": 87,
-        "end": 93
-      },
-      "tokens": 80
+      "tokens": 83,
+      "hash": "eaacf4ef8c5cfee7"
     },
     {
       "first": {
@@ -2936,98 +1887,8 @@
         "start": 158,
         "end": 171
       },
-      "tokens": 123
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/transfers.rs",
-        "start": 55,
-        "end": 68
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/transfers.rs",
-        "start": 88,
-        "end": 101
-      },
-      "tokens": 124
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/trash.rs",
-        "start": 278,
-        "end": 286
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/trash.rs",
-        "start": 308,
-        "end": 316
-      },
-      "tokens": 83
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/trash.rs",
-        "start": 91,
-        "end": 101
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/trash.rs",
-        "start": 105,
-        "end": 115
-      },
-      "tokens": 132
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/window.rs",
-        "start": 31,
-        "end": 37
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/window.rs",
-        "start": 46,
-        "end": 52
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/window.rs",
-        "start": 31,
-        "end": 37
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/window.rs",
-        "start": 64,
-        "end": 70
-      },
-      "tokens": 84
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/ipc/dto/collections.rs",
-        "start": 143,
-        "end": 151
-      },
-      "second": {
-        "file": "crates/desktop/src/ipc/dto/collections.rs",
-        "start": 152,
-        "end": 160
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/ipc/dto/drive.rs",
-        "start": 302,
-        "end": 319
-      },
-      "second": {
-        "file": "crates/desktop/src/ipc/dto/drive.rs",
-        "start": 500,
-        "end": 517
-      },
-      "tokens": 130
+      "tokens": 123,
+      "hash": "b668a8353c61a885"
     },
     {
       "first": {
@@ -3040,46 +1901,8 @@
         "start": 260,
         "end": 270
       },
-      "tokens": 98
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/ipc/dto/transfers.rs",
-        "start": 167,
-        "end": 175
-      },
-      "second": {
-        "file": "crates/desktop/src/ipc/dto/transfers.rs",
-        "start": 342,
-        "end": 350
-      },
-      "tokens": 78
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/ipc/error.rs",
-        "start": 89,
-        "end": 94
-      },
-      "second": {
-        "file": "crates/desktop/src/ipc/error.rs",
-        "start": 104,
-        "end": 109
-      },
-      "tokens": 110
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 104,
-        "end": 110
-      },
-      "second": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 132,
-        "end": 138
-      },
-      "tokens": 102
+      "tokens": 98,
+      "hash": "99a0e161b5b584a8"
     },
     {
       "first": {
@@ -3092,59 +1915,8 @@
         "start": 361,
         "end": 371
       },
-      "tokens": 152
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 177,
-        "end": 186
-      },
-      "second": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 231,
-        "end": 242
-      },
-      "tokens": 108
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 194,
-        "end": 201
-      },
-      "second": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 239,
-        "end": 246
-      },
-      "tokens": 75
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 292,
-        "end": 298
-      },
-      "second": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 301,
-        "end": 307
-      },
-      "tokens": 114
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 38,
-        "end": 53
-      },
-      "second": {
-        "file": "crates/desktop/src/lib.rs",
-        "start": 56,
-        "end": 71
-      },
-      "tokens": 179
+      "tokens": 152,
+      "hash": "8bb1adf5f2a5c096"
     },
     {
       "first": {
@@ -3157,20 +1929,8 @@
         "start": 73,
         "end": 78
       },
-      "tokens": 71
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/clock.rs",
-        "start": 74,
-        "end": 85
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/clock.rs",
-        "start": 127,
-        "end": 138
-      },
-      "tokens": 111
+      "tokens": 71,
+      "hash": "1d22b2a1c4ee3669"
     },
     {
       "first": {
@@ -3183,7 +1943,8 @@
         "start": 102,
         "end": 115
       },
-      "tokens": 159
+      "tokens": 159,
+      "hash": "187c8d69078f133b"
     },
     {
       "first": {
@@ -3196,7 +1957,8 @@
         "start": 132,
         "end": 138
       },
-      "tokens": 77
+      "tokens": 77,
+      "hash": "790721044e7245e7"
     },
     {
       "first": {
@@ -3209,7 +1971,8 @@
         "start": 41,
         "end": 50
       },
-      "tokens": 84
+      "tokens": 84,
+      "hash": "b4a849860b71cbe1"
     },
     {
       "first": {
@@ -3222,7 +1985,22 @@
         "start": 161,
         "end": 175
       },
-      "tokens": 118
+      "tokens": 118,
+      "hash": "3aa57db9312b4d62"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/platform/login_item.rs",
+        "start": 52,
+        "end": 90
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/magnet_protocol.rs",
+        "start": 81,
+        "end": 119
+      },
+      "tokens": 342,
+      "hash": "3c268ba67aa0bd31"
     },
     {
       "first": {
@@ -3235,7 +2013,22 @@
         "start": 181,
         "end": 196
       },
-      "tokens": 148
+      "tokens": 148,
+      "hash": "530c858f7de3022b"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/platform/login_item.rs",
+        "start": 203,
+        "end": 216
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/magnet_protocol.rs",
+        "start": 232,
+        "end": 247
+      },
+      "tokens": 109,
+      "hash": "61333baf8238a599"
     },
     {
       "first": {
@@ -3248,33 +2041,8 @@
         "start": 214,
         "end": 226
       },
-      "tokens": 101
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/login_item.rs",
-        "start": 203,
-        "end": 216
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/magnet_protocol.rs",
-        "start": 232,
-        "end": 247
-      },
-      "tokens": 109
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/login_item.rs",
-        "start": 246,
-        "end": 263
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/magnet_protocol.rs",
-        "start": 330,
-        "end": 347
-      },
-      "tokens": 172
+      "tokens": 101,
+      "hash": "8b86c51c2242c003"
     },
     {
       "first": {
@@ -3287,46 +2055,22 @@
         "start": 47,
         "end": 58
       },
-      "tokens": 115
+      "tokens": 115,
+      "hash": "c2ac9c5720acea8b"
     },
     {
       "first": {
         "file": "crates/desktop/src/platform/login_item.rs",
-        "start": 52,
-        "end": 90
+        "start": 246,
+        "end": 263
       },
       "second": {
         "file": "crates/desktop/src/platform/magnet_protocol.rs",
-        "start": 81,
-        "end": 119
+        "start": 330,
+        "end": 347
       },
-      "tokens": 342
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/mpv/controller.rs",
-        "start": 342,
-        "end": 350
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/mpv/ops.rs",
-        "start": 71,
-        "end": 79
-      },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/mpv/controller.rs",
-        "start": 407,
-        "end": 420
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/mpv/ops.rs",
-        "start": 388,
-        "end": 182
-      },
-      "tokens": 104
+      "tokens": 172,
+      "hash": "c322a932bba9c62e"
     },
     {
       "first": {
@@ -3339,20 +2083,36 @@
         "start": 233,
         "end": 268
       },
-      "tokens": 100
+      "tokens": 100,
+      "hash": "074f2302c02ff82b"
     },
     {
       "first": {
-        "file": "crates/desktop/src/platform/mpv/lib.rs",
-        "start": 279,
-        "end": 290
+        "file": "crates/desktop/src/platform/mpv/controller.rs",
+        "start": 407,
+        "end": 420
       },
       "second": {
-        "file": "crates/desktop/src/platform/thumbnail_cache.rs",
-        "start": 314,
-        "end": 325
+        "file": "crates/desktop/src/platform/mpv/ops.rs",
+        "start": 388,
+        "end": 182
       },
-      "tokens": 228
+      "tokens": 104,
+      "hash": "2ac490f66a91ad9b"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/platform/mpv/controller.rs",
+        "start": 342,
+        "end": 350
+      },
+      "second": {
+        "file": "crates/desktop/src/platform/mpv/ops.rs",
+        "start": 71,
+        "end": 79
+      },
+      "tokens": 81,
+      "hash": "99f3e3fa7e779e3e"
     },
     {
       "first": {
@@ -3365,33 +2125,22 @@
         "start": 346,
         "end": 356
       },
-      "tokens": 230
+      "tokens": 230,
+      "hash": "4a846ac80dc6caa4"
     },
     {
       "first": {
-        "file": "crates/desktop/src/platform/mpv/ops.rs",
-        "start": 170,
-        "end": 185
+        "file": "crates/desktop/src/platform/mpv/lib.rs",
+        "start": 279,
+        "end": 290
       },
       "second": {
-        "file": "crates/desktop/src/platform/mpv/ops.rs",
-        "start": 388,
-        "end": 402
+        "file": "crates/desktop/src/platform/thumbnail_cache.rs",
+        "start": 314,
+        "end": 325
       },
-      "tokens": 107
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/mpv/ops.rs",
-        "start": 233,
-        "end": 238
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/mpv/ops.rs",
-        "start": 261,
-        "end": 266
-      },
-      "tokens": 89
+      "tokens": 228,
+      "hash": "b0e00076c9066fef"
     },
     {
       "first": {
@@ -3404,7 +2153,8 @@
         "start": 671,
         "end": 680
       },
-      "tokens": 110
+      "tokens": 110,
+      "hash": "75ed0f17854344fd"
     },
     {
       "first": {
@@ -3417,7 +2167,8 @@
         "start": 23,
         "end": 35
       },
-      "tokens": 100
+      "tokens": 100,
+      "hash": "ba83f1ed1564fcde"
     },
     {
       "first": {
@@ -3430,20 +2181,8 @@
         "start": 340,
         "end": 373
       },
-      "tokens": 324
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/pickers.rs",
-        "start": 457,
-        "end": 428
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/pickers.rs",
-        "start": 525,
-        "end": 530
-      },
-      "tokens": 99
+      "tokens": 324,
+      "hash": "293390e3945bb9c7"
     },
     {
       "first": {
@@ -3456,7 +2195,8 @@
         "start": 377,
         "end": 384
       },
-      "tokens": 121
+      "tokens": 121,
+      "hash": "f54cdfaa8c7e0699"
     },
     {
       "first": {
@@ -3469,46 +2209,8 @@
         "start": 388,
         "end": 413
       },
-      "tokens": 351
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/pickers.rs",
-        "start": 83,
-        "end": 92
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/pickers.rs",
-        "start": 163,
-        "end": 172
-      },
-      "tokens": 89
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/pickers.rs",
-        "start": 92,
-        "end": 97
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/pickers.rs",
-        "start": 172,
-        "end": 177
-      },
-      "tokens": 105
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/secrets.rs",
-        "start": 33,
-        "end": 42
-      },
-      "second": {
-        "file": "crates/provider-fake/src/settings.rs",
-        "start": 82,
-        "end": 92
-      },
-      "tokens": 109
+      "tokens": 351,
+      "hash": "ff622559eaf8fb0c"
     },
     {
       "first": {
@@ -3521,33 +2223,22 @@
         "start": 95,
         "end": 101
       },
-      "tokens": 86
+      "tokens": 86,
+      "hash": "d44fc2e606ae7708"
     },
     {
       "first": {
-        "file": "crates/desktop/src/platform/subtitle_picker.rs",
-        "start": 50,
-        "end": 85
+        "file": "crates/desktop/src/platform/secrets.rs",
+        "start": 33,
+        "end": 42
       },
       "second": {
-        "file": "crates/desktop/src/platform/wallpaper.rs",
-        "start": 338,
-        "end": 373
+        "file": "crates/provider-fake/src/settings.rs",
+        "start": 82,
+        "end": 92
       },
-      "tokens": 332
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/platform/subtitle_picker.rs",
-        "start": 89,
-        "end": 96
-      },
-      "second": {
-        "file": "crates/desktop/src/platform/wallpaper.rs",
-        "start": 377,
-        "end": 384
-      },
-      "tokens": 121
+      "tokens": 109,
+      "hash": "e898e81d0023927c"
     },
     {
       "first": {
@@ -3560,46 +2251,36 @@
         "start": 389,
         "end": 406
       },
-      "tokens": 269
+      "tokens": 269,
+      "hash": "6594eccc0763f9e7"
     },
     {
       "first": {
-        "file": "crates/desktop/src/platform/thumbnail_cache.rs",
-        "start": 484,
-        "end": 489
+        "file": "crates/desktop/src/platform/subtitle_picker.rs",
+        "start": 89,
+        "end": 96
       },
       "second": {
-        "file": "crates/desktop/src/platform/thumbnail_cache.rs",
-        "start": 517,
-        "end": 522
+        "file": "crates/desktop/src/platform/wallpaper.rs",
+        "start": 377,
+        "end": 384
       },
-      "tokens": 78
+      "tokens": 121,
+      "hash": "7d1dda249e5f51dc"
     },
     {
       "first": {
-        "file": "crates/desktop/src/windows/viewer/reveal/tests.rs",
-        "start": 169,
-        "end": 176
+        "file": "crates/desktop/src/platform/subtitle_picker.rs",
+        "start": 50,
+        "end": 85
       },
       "second": {
-        "file": "crates/desktop/src/windows/viewer/reveal/tests.rs",
-        "start": 191,
-        "end": 200
+        "file": "crates/desktop/src/platform/wallpaper.rs",
+        "start": 338,
+        "end": 373
       },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/windows/viewer/service.rs",
-        "start": 210,
-        "end": 216
-      },
-      "second": {
-        "file": "crates/desktop/src/windows/viewer/service.rs",
-        "start": 230,
-        "end": 236
-      },
-      "tokens": 98
+      "tokens": 332,
+      "hash": "a78bc62d28c4ab31"
     },
     {
       "first": {
@@ -3612,7 +2293,22 @@
         "start": 46,
         "end": 61
       },
-      "tokens": 142
+      "tokens": 142,
+      "hash": "e67f7c5dce09a1d2"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/wiring/auth_browser.rs",
+        "start": 81,
+        "end": 92
+      },
+      "second": {
+        "file": "crates/desktop/src/wiring/captcha_challenge.rs",
+        "start": 53,
+        "end": 64
+      },
+      "tokens": 175,
+      "hash": "233d9bc8a4d9284b"
     },
     {
       "first": {
@@ -3625,7 +2321,8 @@
         "start": 24,
         "end": 30
       },
-      "tokens": 74
+      "tokens": 74,
+      "hash": "a8de49af0cbb3e2d"
     },
     {
       "first": {
@@ -3638,20 +2335,8 @@
         "start": 32,
         "end": 41
       },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/auth_browser.rs",
-        "start": 81,
-        "end": 92
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/captcha_challenge.rs",
-        "start": 53,
-        "end": 64
-      },
-      "tokens": 175
+      "tokens": 95,
+      "hash": "e1e5010e07055d96"
     },
     {
       "first": {
@@ -3664,46 +2349,8 @@
         "start": 156,
         "end": 167
       },
-      "tokens": 244
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/development.rs",
-        "start": 303,
-        "end": 312
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/development.rs",
-        "start": 341,
-        "end": 350
-      },
-      "tokens": 109
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/development.rs",
-        "start": 369,
-        "end": 375
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/setup.rs",
-        "start": 185,
-        "end": 191
-      },
-      "tokens": 131
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/development.rs",
-        "start": 390,
-        "end": 396
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/setup.rs",
-        "start": 197,
-        "end": 203
-      },
-      "tokens": 131
+      "tokens": 244,
+      "hash": "2292c535d60cd1a8"
     },
     {
       "first": {
@@ -3716,20 +2363,36 @@
         "start": 294,
         "end": 299
       },
-      "tokens": 68
+      "tokens": 68,
+      "hash": "46d584d3213f93c0"
     },
     {
       "first": {
-        "file": "crates/desktop/src/wiring/media_handles.rs",
-        "start": 194,
-        "end": 199
+        "file": "crates/desktop/src/wiring/development.rs",
+        "start": 390,
+        "end": 396
       },
       "second": {
-        "file": "crates/desktop/src/wiring/media_handles.rs",
-        "start": 225,
-        "end": 230
+        "file": "crates/desktop/src/wiring/setup.rs",
+        "start": 197,
+        "end": 203
       },
-      "tokens": 90
+      "tokens": 131,
+      "hash": "701e4dc04921e561"
+    },
+    {
+      "first": {
+        "file": "crates/desktop/src/wiring/development.rs",
+        "start": 369,
+        "end": 375
+      },
+      "second": {
+        "file": "crates/desktop/src/wiring/setup.rs",
+        "start": 185,
+        "end": 191
+      },
+      "tokens": 131,
+      "hash": "7054bee2102496f8"
     },
     {
       "first": {
@@ -3742,33 +2405,8 @@
         "start": 361,
         "end": 371
       },
-      "tokens": 152
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/media_handles.rs",
-        "start": 52,
-        "end": 59
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/media_handles.rs",
-        "start": 90,
-        "end": 97
-      },
-      "tokens": 101
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/pikpak_real.rs",
-        "start": 27,
-        "end": 35
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/pikpak_real.rs",
-        "start": 36,
-        "end": 44
-      },
-      "tokens": 94
+      "tokens": 152,
+      "hash": "42da89825c44b423"
     },
     {
       "first": {
@@ -3781,7 +2419,8 @@
         "start": 325,
         "end": 334
       },
-      "tokens": 89
+      "tokens": 89,
+      "hash": "19517563a7b8ff00"
     },
     {
       "first": {
@@ -3794,98 +2433,8 @@
         "start": 249,
         "end": 259
       },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 449,
-        "end": 454
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/playback.rs",
-        "start": 459,
-        "end": 462
-      },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 497,
-        "end": 502
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 549,
-        "end": 554
-      },
-      "tokens": 73
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 497,
-        "end": 502
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 599,
-        "end": 604
-      },
-      "tokens": 73
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 501,
-        "end": 513
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 605,
-        "end": 617
-      },
-      "tokens": 114
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 501,
-        "end": 519
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 554,
-        "end": 572
-      },
-      "tokens": 161
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 515,
-        "end": 546
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 619,
-        "end": 649
-      },
-      "tokens": 253
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 519,
-        "end": 546
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/playback.rs",
-        "start": 572,
-        "end": 599
-      },
-      "tokens": 213
+      "tokens": 87,
+      "hash": "fb8acbf7a46c5fd1"
     },
     {
       "first": {
@@ -3898,33 +2447,22 @@
         "start": 469,
         "end": 480
       },
-      "tokens": 95
+      "tokens": 95,
+      "hash": "450daf6f0376aae6"
     },
     {
       "first": {
-        "file": "crates/desktop/src/wiring/preview.rs",
-        "start": 145,
-        "end": 152
+        "file": "crates/desktop/src/wiring/playback.rs",
+        "start": 449,
+        "end": 454
       },
       "second": {
-        "file": "crates/desktop/src/wiring/preview.rs",
-        "start": 162,
-        "end": 169
+        "file": "crates/provider-pikpak/src/ops/playback.rs",
+        "start": 459,
+        "end": 462
       },
-      "tokens": 88
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/preview.rs",
-        "start": 203,
-        "end": 212
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/preview.rs",
-        "start": 223,
-        "end": 234
-      },
-      "tokens": 92
+      "tokens": 95,
+      "hash": "8ac47741b1e94c7b"
     },
     {
       "first": {
@@ -3937,85 +2475,8 @@
         "start": 36,
         "end": 44
       },
-      "tokens": 113
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/settings.rs",
-        "start": 427,
-        "end": 434
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/settings.rs",
-        "start": 447,
-        "end": 454
-      },
-      "tokens": 96
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 416,
-        "end": 432
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 451,
-        "end": 467
-      },
-      "tokens": 183
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 571,
-        "end": 583
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 600,
-        "end": 612
-      },
-      "tokens": 155
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 623,
-        "end": 630
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 636,
-        "end": 643
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 692,
-        "end": 699
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/state.rs",
-        "start": 702,
-        "end": 709
-      },
-      "tokens": 86
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/streams.rs",
-        "start": 50,
-        "end": 62
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/streams.rs",
-        "start": 106,
-        "end": 118
-      },
-      "tokens": 137
+      "tokens": 113,
+      "hash": "33efad9905857d03"
     },
     {
       "first": {
@@ -4028,33 +2489,8 @@
         "start": 48,
         "end": 54
       },
-      "tokens": 105
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/thumbnail_handles.rs",
-        "start": 203,
-        "end": 209
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/thumbnail_handles.rs",
-        "start": 257,
-        "end": 263
-      },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/wiring/thumbnail_handles.rs",
-        "start": 220,
-        "end": 237
-      },
-      "second": {
-        "file": "crates/desktop/src/wiring/thumbnail_handles.rs",
-        "start": 266,
-        "end": 283
-      },
-      "tokens": 183
+      "tokens": 105,
+      "hash": "ae4deed2298bb24b"
     },
     {
       "first": {
@@ -4067,7 +2503,8 @@
         "start": 594,
         "end": 604
       },
-      "tokens": 149
+      "tokens": 149,
+      "hash": "0ad5f21fe9008204"
     },
     {
       "first": {
@@ -4080,46 +2517,8 @@
         "start": 541,
         "end": 546
       },
-      "tokens": 77
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/auth.rs",
-        "start": 251,
-        "end": 256
-      },
-      "second": {
-        "file": "crates/provider-fake/src/auth.rs",
-        "start": 311,
-        "end": 316
-      },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/cloud/archive_remote.rs",
-        "start": 43,
-        "end": 54
-      },
-      "second": {
-        "file": "crates/provider-fake/src/cloud/archive_remote.rs",
-        "start": 102,
-        "end": 113
-      },
-      "tokens": 156
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/drive/browse.rs",
-        "start": 145,
-        "end": 151
-      },
-      "second": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 55,
-        "end": 61
-      },
-      "tokens": 99
+      "tokens": 77,
+      "hash": "eac48a049f25b3ce"
     },
     {
       "first": {
@@ -4132,7 +2531,22 @@
         "start": 61,
         "end": 75
       },
-      "tokens": 127
+      "tokens": 127,
+      "hash": "47b7753240889f1c"
+    },
+    {
+      "first": {
+        "file": "crates/provider-fake/src/drive/browse.rs",
+        "start": 145,
+        "end": 151
+      },
+      "second": {
+        "file": "crates/provider-fake/src/trash/remote.rs",
+        "start": 55,
+        "end": 61
+      },
+      "tokens": 99,
+      "hash": "6591d2296dad28b6"
     },
     {
       "first": {
@@ -4145,7 +2559,8 @@
         "start": 53,
         "end": 61
       },
-      "tokens": 122
+      "tokens": 122,
+      "hash": "7f5be8cfbbf404f3"
     },
     {
       "first": {
@@ -4158,20 +2573,22 @@
         "start": 61,
         "end": 75
       },
-      "tokens": 125
+      "tokens": 125,
+      "hash": "c7438d75c8e3db0a"
     },
     {
       "first": {
         "file": "crates/provider-fake/src/drive/fixtures.rs",
-        "start": 44,
-        "end": 54
+        "start": 71,
+        "end": 77
       },
       "second": {
         "file": "crates/provider-fake/src/search/mod.rs",
-        "start": 43,
-        "end": 44
+        "start": 71,
+        "end": 77
       },
-      "tokens": 114
+      "tokens": 86,
+      "hash": "385b67c812033c99"
     },
     {
       "first": {
@@ -4184,33 +2601,22 @@
         "start": 59,
         "end": 71
       },
-      "tokens": 161
+      "tokens": 161,
+      "hash": "54a76d520e2fd048"
     },
     {
       "first": {
         "file": "crates/provider-fake/src/drive/fixtures.rs",
-        "start": 71,
-        "end": 77
+        "start": 44,
+        "end": 54
       },
       "second": {
         "file": "crates/provider-fake/src/search/mod.rs",
-        "start": 71,
-        "end": 77
+        "start": 43,
+        "end": 44
       },
-      "tokens": 86
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/drive/remote.rs",
-        "start": 95,
-        "end": 104
-      },
-      "second": {
-        "file": "crates/provider-fake/src/drive/remote.rs",
-        "start": 112,
-        "end": 121
-      },
-      "tokens": 123
+      "tokens": 114,
+      "hash": "b249c7febbe893af"
     },
     {
       "first": {
@@ -4223,7 +2629,8 @@
         "start": 61,
         "end": 70
       },
-      "tokens": 104
+      "tokens": 104,
+      "hash": "457b90b17ee9095e"
     },
     {
       "first": {
@@ -4236,7 +2643,8 @@
         "start": 27,
         "end": 35
       },
-      "tokens": 88
+      "tokens": 88,
+      "hash": "ec11dc2939014ca1"
     },
     {
       "first": {
@@ -4249,33 +2657,8 @@
         "start": 115,
         "end": 129
       },
-      "tokens": 150
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/drive/write.rs",
-        "start": 190,
-        "end": 201
-      },
-      "second": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 151,
-        "end": 72
-      },
-      "tokens": 145
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/drive/write.rs",
-        "start": 190,
-        "end": 207
-      },
-      "second": {
-        "file": "crates/provider-fake/src/drive/write.rs",
-        "start": 250,
-        "end": 267
-      },
-      "tokens": 247
+      "tokens": 150,
+      "hash": "fc97cd1c32dc2516"
     },
     {
       "first": {
@@ -4288,7 +2671,8 @@
         "start": 359,
         "end": 378
       },
-      "tokens": 154
+      "tokens": 154,
+      "hash": "4e2e74b7b42733d9"
     },
     {
       "first": {
@@ -4301,20 +2685,22 @@
         "start": 153,
         "end": 162
       },
-      "tokens": 93
+      "tokens": 93,
+      "hash": "b0c22ef68d47ce14"
     },
     {
       "first": {
-        "file": "crates/provider-fake/src/playback/remote.rs",
-        "start": 507,
-        "end": 518
+        "file": "crates/provider-fake/src/drive/write.rs",
+        "start": 190,
+        "end": 201
       },
       "second": {
-        "file": "crates/provider-fake/src/playback/remote.rs",
-        "start": 523,
-        "end": 534
+        "file": "crates/provider-fake/src/trash/remote.rs",
+        "start": 151,
+        "end": 72
       },
-      "tokens": 117
+      "tokens": 145,
+      "hash": "b60a6394ba4680bf"
     },
     {
       "first": {
@@ -4327,33 +2713,8 @@
         "start": 458,
         "end": 465
       },
-      "tokens": 166
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/playback/remote.rs",
-        "start": 94,
-        "end": 107
-      },
-      "second": {
-        "file": "crates/provider-fake/src/playback/remote.rs",
-        "start": 108,
-        "end": 121
-      },
-      "tokens": 140
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/search/mod.rs",
-        "start": 44,
-        "end": 53
-      },
-      "second": {
-        "file": "crates/provider-fake/src/trash/fixtures.rs",
-        "start": 35,
-        "end": 44
-      },
-      "tokens": 109
+      "tokens": 166,
+      "hash": "f1b42420f3b9438a"
     },
     {
       "first": {
@@ -4366,33 +2727,22 @@
         "start": 75,
         "end": 83
       },
-      "tokens": 91
+      "tokens": 91,
+      "hash": "03816dbcd6eee459"
     },
     {
       "first": {
-        "file": "crates/provider-fake/src/search/source.rs",
-        "start": 289,
-        "end": 300
+        "file": "crates/provider-fake/src/search/mod.rs",
+        "start": 44,
+        "end": 53
       },
       "second": {
-        "file": "crates/provider-fake/src/search/source.rs",
-        "start": 312,
-        "end": 323
+        "file": "crates/provider-fake/src/trash/fixtures.rs",
+        "start": 35,
+        "end": 44
       },
-      "tokens": 135
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/share/remote.rs",
-        "start": 119,
-        "end": 126
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/share.rs",
-        "start": 198,
-        "end": 205
-      },
-      "tokens": 88
+      "tokens": 109,
+      "hash": "8a3a6d0a36cb7fc4"
     },
     {
       "first": {
@@ -4405,7 +2755,22 @@
         "start": 349,
         "end": 355
       },
-      "tokens": 94
+      "tokens": 94,
+      "hash": "85001f8a69eefa32"
+    },
+    {
+      "first": {
+        "file": "crates/provider-fake/src/share/remote.rs",
+        "start": 119,
+        "end": 126
+      },
+      "second": {
+        "file": "crates/provider-pikpak/src/ops/share.rs",
+        "start": 198,
+        "end": 205
+      },
+      "tokens": 88,
+      "hash": "90ebd5f9d89924f3"
     },
     {
       "first": {
@@ -4418,7 +2783,8 @@
         "start": 2,
         "end": 15
       },
-      "tokens": 120
+      "tokens": 120,
+      "hash": "653ca52bb3b093d0"
     },
     {
       "first": {
@@ -4431,7 +2797,8 @@
         "start": 63,
         "end": 44
       },
-      "tokens": 98
+      "tokens": 98,
+      "hash": "f8a479fcefd7bbc6"
     },
     {
       "first": {
@@ -4444,7 +2811,8 @@
         "start": 392,
         "end": 402
       },
-      "tokens": 121
+      "tokens": 121,
+      "hash": "801bc02bc1b2a863"
     },
     {
       "first": {
@@ -4457,33 +2825,8 @@
         "start": 63,
         "end": 71
       },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 192,
-        "end": 206
-      },
-      "second": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 270,
-        "end": 284
-      },
-      "tokens": 187
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 335,
-        "end": 343
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/trash.rs",
-        "start": 46,
-        "end": 54
-      },
-      "tokens": 96
+      "tokens": 92,
+      "hash": "4d6e718d02caddc9"
     },
     {
       "first": {
@@ -4496,33 +2839,22 @@
         "start": 115,
         "end": 121
       },
-      "tokens": 80
+      "tokens": 80,
+      "hash": "480a3792c2cca41f"
     },
     {
       "first": {
         "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 379,
-        "end": 387
+        "start": 335,
+        "end": 343
       },
       "second": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 413,
-        "end": 421
+        "file": "crates/provider-pikpak/src/ops/trash.rs",
+        "start": 46,
+        "end": 54
       },
-      "tokens": 97
-    },
-    {
-      "first": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 88,
-        "end": 94
-      },
-      "second": {
-        "file": "crates/provider-fake/src/trash/remote.rs",
-        "start": 268,
-        "end": 274
-      },
-      "tokens": 87
+      "tokens": 96,
+      "hash": "69ef99a21c77a07d"
     },
     {
       "first": {
@@ -4535,7 +2867,22 @@
         "start": 603,
         "end": 617
       },
-      "tokens": 122
+      "tokens": 122,
+      "hash": "3a18f6359009e414"
+    },
+    {
+      "first": {
+        "file": "crates/provider-pikpak/src/api_diag.rs",
+        "start": 34,
+        "end": 44
+      },
+      "second": {
+        "file": "crates/provider-pikpak/src/thumb_diag.rs",
+        "start": 26,
+        "end": 36
+      },
+      "tokens": 94,
+      "hash": "7846e15451172e45"
     },
     {
       "first": {
@@ -4548,33 +2895,8 @@
         "start": 18,
         "end": 26
       },
-      "tokens": 101
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/api_diag.rs",
-        "start": 34,
-        "end": 44
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/thumb_diag.rs",
-        "start": 26,
-        "end": 36
-      },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/auth/captcha.rs",
-        "start": 160,
-        "end": 171
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/auth/provider_oauth/oauth.rs",
-        "start": 139,
-        "end": 150
-      },
-      "tokens": 140
+      "tokens": 101,
+      "hash": "7d48aca4b8b0b546"
     },
     {
       "first": {
@@ -4587,7 +2909,22 @@
         "start": 171,
         "end": 180
       },
-      "tokens": 92
+      "tokens": 92,
+      "hash": "0f1e3f223d46c051"
+    },
+    {
+      "first": {
+        "file": "crates/provider-pikpak/src/auth/captcha.rs",
+        "start": 160,
+        "end": 171
+      },
+      "second": {
+        "file": "crates/provider-pikpak/src/auth/provider_oauth/oauth.rs",
+        "start": 139,
+        "end": 150
+      },
+      "tokens": 140,
+      "hash": "b2c39f5ad9a19245"
     },
     {
       "first": {
@@ -4600,7 +2937,8 @@
         "start": 49,
         "end": 61
       },
-      "tokens": 137
+      "tokens": 137,
+      "hash": "3314ad4fbdad6b50"
     },
     {
       "first": {
@@ -4613,7 +2951,8 @@
         "start": 40,
         "end": 49
       },
-      "tokens": 151
+      "tokens": 151,
+      "hash": "8290af8f27caab3b"
     },
     {
       "first": {
@@ -4626,111 +2965,8 @@
         "start": 25,
         "end": 34
       },
-      "tokens": 97
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/archive/service.rs",
-        "start": 116,
-        "end": 139
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/archive/service.rs",
-        "start": 275,
-        "end": 298
-      },
-      "tokens": 181
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 367,
-        "end": 377
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 424,
-        "end": 434
-      },
-      "tokens": 88
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 368,
-        "end": 378
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 559,
-        "end": 569
-      },
-      "tokens": 96
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 621,
-        "end": 627
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 629,
-        "end": 635
-      },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 654,
-        "end": 670
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 700,
-        "end": 716
-      },
-      "tokens": 117
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 699,
-        "end": 726
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 747,
-        "end": 774
-      },
-      "tokens": 227
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 85,
-        "end": 96
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_read.rs",
-        "start": 116,
-        "end": 128
-      },
-      "tokens": 140
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
-        "start": 251,
-        "end": 265
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
-        "start": 749,
-        "end": 763
-      },
-      "tokens": 123
+      "tokens": 97,
+      "hash": "c401c1f241ccc6a9"
     },
     {
       "first": {
@@ -4743,20 +2979,8 @@
         "start": 534,
         "end": 555
       },
-      "tokens": 268
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/drive_write.rs",
-        "start": 107,
-        "end": 117
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/drive_write.rs",
-        "start": 126,
-        "end": 136
-      },
-      "tokens": 103
+      "tokens": 268,
+      "hash": "568eace442f84130"
     },
     {
       "first": {
@@ -4769,7 +2993,8 @@
         "start": 1,
         "end": 10
       },
-      "tokens": 88
+      "tokens": 88,
+      "hash": "87d7f4d686f92471"
     },
     {
       "first": {
@@ -4782,7 +3007,8 @@
         "start": 84,
         "end": 99
       },
-      "tokens": 141
+      "tokens": 141,
+      "hash": "1964d1c697cfb2b0"
     },
     {
       "first": {
@@ -4795,59 +3021,8 @@
         "start": 386,
         "end": 393
       },
-      "tokens": 147
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/media_content.rs",
-        "start": 180,
-        "end": 185
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/media_content.rs",
-        "start": 207,
-        "end": 212
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/media_content.rs",
-        "start": 409,
-        "end": 420
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/media_content.rs",
-        "start": 439,
-        "end": 450
-      },
-      "tokens": 109
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/media_content.rs",
-        "start": 537,
-        "end": 543
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/media_content.rs",
-        "start": 558,
-        "end": 564
-      },
-      "tokens": 132
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/playback.rs",
-        "start": 105,
-        "end": 111
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/playback.rs",
-        "start": 127,
-        "end": 133
-      },
-      "tokens": 98
+      "tokens": 147,
+      "hash": "5780e93b6fc7884e"
     },
     {
       "first": {
@@ -4860,59 +3035,8 @@
         "start": 114,
         "end": 119
       },
-      "tokens": 98
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/trash.rs",
-        "start": 204,
-        "end": 214
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/trash.rs",
-        "start": 239,
-        "end": 249
-      },
-      "tokens": 91
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
-        "start": 104,
-        "end": 121
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 535,
-        "end": 552
-      },
-      "tokens": 210
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
-        "start": 135,
-        "end": 140
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
-        "start": 200,
-        "end": 205
-      },
-      "tokens": 90
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
-        "start": 148,
-        "end": 157
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
-        "start": 216,
-        "end": 225
-      },
-      "tokens": 102
+      "tokens": 98,
+      "hash": "594379fb04f65a16"
     },
     {
       "first": {
@@ -4925,7 +3049,22 @@
         "start": 298,
         "end": 308
       },
-      "tokens": 83
+      "tokens": 83,
+      "hash": "01e589951a4ced68"
+    },
+    {
+      "first": {
+        "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
+        "start": 104,
+        "end": 121
+      },
+      "second": {
+        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
+        "start": 535,
+        "end": 552
+      },
+      "tokens": 210,
+      "hash": "77c0ff1220ff65da"
     },
     {
       "first": {
@@ -4938,85 +3077,8 @@
         "start": 586,
         "end": 596
       },
-      "tokens": 137
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 373,
-        "end": 379
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 402,
-        "end": 408
-      },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 373,
-        "end": 379
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 663,
-        "end": 669
-      },
-      "tokens": 86
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 411,
-        "end": 417
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 520,
-        "end": 526
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 463,
-        "end": 470
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 587,
-        "end": 594
-      },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 544,
-        "end": 550
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 560,
-        "end": 567
-      },
-      "tokens": 86
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/proxy_probe.rs",
-        "start": 120,
-        "end": 127
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/transport/planes/runtime_tests.rs",
-        "start": 220,
-        "end": 227
-      },
-      "tokens": 80
+      "tokens": 137,
+      "hash": "b01795f8a6db5fec"
     },
     {
       "first": {
@@ -5029,85 +3091,22 @@
         "start": 220,
         "end": 227
       },
-      "tokens": 80
+      "tokens": 80,
+      "hash": "3574056324e54abf"
     },
     {
       "first": {
-        "file": "crates/provider-pikpak/src/transport/oss.rs",
-        "start": 486,
-        "end": 493
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/transport/oss.rs",
-        "start": 504,
-        "end": 510
-      },
-      "tokens": 75
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/transport/planes/runtime_tests.rs",
-        "start": 36,
-        "end": 44
+        "file": "crates/provider-pikpak/src/proxy_probe.rs",
+        "start": 120,
+        "end": 127
       },
       "second": {
         "file": "crates/provider-pikpak/src/transport/planes/runtime_tests.rs",
-        "start": 75,
-        "end": 83
+        "start": 220,
+        "end": 227
       },
-      "tokens": 113
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 13,
-        "end": 19
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 33,
-        "end": 39
-      },
-      "tokens": 96
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 4,
-        "end": 12
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 24,
-        "end": 32
-      },
-      "tokens": 108
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 4,
-        "end": 9
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 48,
-        "end": 53
-      },
-      "tokens": 73
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 48,
-        "end": 54
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/wire/flex.rs",
-        "start": 88,
-        "end": 94
-      },
-      "tokens": 79
+      "tokens": 80,
+      "hash": "aa2ac73c4d87897a"
     },
     {
       "first": {
@@ -5120,7 +3119,8 @@
         "start": 21,
         "end": 31
       },
-      "tokens": 89
+      "tokens": 89,
+      "hash": "6805ff7205b87bec"
     },
     {
       "first": {
@@ -5133,59 +3133,8 @@
         "start": 83,
         "end": 92
       },
-      "tokens": 80
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 28,
-        "end": 36
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 217,
-        "end": 225
-      },
-      "tokens": 105
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 28,
-        "end": 36
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 92,
-        "end": 100
-      },
-      "tokens": 99
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 29,
-        "end": 36
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 64,
-        "end": 72
-      },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 90,
-        "end": 100
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/collections/snapshot.rs",
-        "start": 105,
-        "end": 115
-      },
-      "tokens": 114
+      "tokens": 80,
+      "hash": "33d8e6e0e6dbf9ae"
     },
     {
       "first": {
@@ -5198,7 +3147,8 @@
         "start": 24,
         "end": 29
       },
-      "tokens": 89
+      "tokens": 89,
+      "hash": "c7d587c03b57be39"
     },
     {
       "first": {
@@ -5211,7 +3161,8 @@
         "start": 18,
         "end": 27
       },
-      "tokens": 121
+      "tokens": 121,
+      "hash": "ae7a4f4dc181e243"
     },
     {
       "first": {
@@ -5224,7 +3175,8 @@
         "start": 107,
         "end": 112
       },
-      "tokens": 84
+      "tokens": 84,
+      "hash": "155e85d6b75e8dd6"
     },
     {
       "first": {
@@ -5237,137 +3189,8 @@
         "start": 19,
         "end": 27
       },
-      "tokens": 85
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 120,
-        "end": 110
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 295,
-        "end": 300
-      },
-      "tokens": 132
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 120,
-        "end": 125
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 258,
-        "end": 263
-      },
-      "tokens": 103
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 120,
-        "end": 267
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 476,
-        "end": 485
-      },
-      "tokens": 154
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 179,
-        "end": 183
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 192,
-        "end": 198
-      },
-      "tokens": 92
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 195,
-        "end": 200
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/preferences.rs",
-        "start": 43,
-        "end": 48
-      },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 219,
-        "end": 227
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 480,
-        "end": 488
-      },
-      "tokens": 97
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 259,
-        "end": 267
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 598,
-        "end": 606
-      },
-      "tokens": 119
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 597,
-        "end": 602
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
-        "start": 356,
-        "end": 361
-      },
-      "tokens": 97
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 629,
-        "end": 638
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 285,
-        "end": 305
-      },
-      "tokens": 173
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/discover.rs",
-        "start": 761,
-        "end": 778
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 499,
-        "end": 41
-      },
-      "tokens": 186
+      "tokens": 85,
+      "hash": "a2259d99a0f1de2b"
     },
     {
       "first": {
@@ -5380,7 +3203,50 @@
         "start": 213,
         "end": 218
       },
-      "tokens": 69
+      "tokens": 69,
+      "hash": "009cdf41adf58e4a"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/discover.rs",
+        "start": 761,
+        "end": 778
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 499,
+        "end": 41
+      },
+      "tokens": 186,
+      "hash": "1efdb92d6af944ae"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/discover.rs",
+        "start": 629,
+        "end": 638
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 285,
+        "end": 305
+      },
+      "tokens": 173,
+      "hash": "3b86ee5a94b8acfa"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/discover.rs",
+        "start": 195,
+        "end": 200
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/preferences.rs",
+        "start": 43,
+        "end": 48
+      },
+      "tokens": 82,
+      "hash": "86ee813dfea106f2"
     },
     {
       "first": {
@@ -5393,59 +3259,22 @@
         "start": 140,
         "end": 148
       },
-      "tokens": 86
+      "tokens": 86,
+      "hash": "96c72eb0dbb0c795"
     },
     {
       "first": {
-        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
-        "start": 165,
-        "end": 172
+        "file": "crates/storage-sqlite/src/store/library/discover.rs",
+        "start": 597,
+        "end": 602
       },
       "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 284,
-        "end": 115
-      },
-      "tokens": 134
-    },
-    {
-      "first": {
         "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
-        "start": 174,
-        "end": 186
+        "start": 356,
+        "end": 361
       },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 300,
-        "end": 312
-      },
-      "tokens": 136
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
-        "start": 357,
-        "end": 363
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 285,
-        "end": 110
-      },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
-        "start": 373,
-        "end": 380
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 105,
-        "end": 111
-      },
-      "tokens": 96
+      "tokens": 97,
+      "hash": "b65458dc619c1e44"
     },
     {
       "first": {
@@ -5458,7 +3287,64 @@
         "start": 500,
         "end": 135
       },
-      "tokens": 140
+      "tokens": 140,
+      "hash": "1492efeebf6c090c"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
+        "start": 174,
+        "end": 186
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 300,
+        "end": 312
+      },
+      "tokens": 136,
+      "hash": "312d308b4c90f45e"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
+        "start": 373,
+        "end": 380
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 105,
+        "end": 111
+      },
+      "tokens": 96,
+      "hash": "48ad058928826a1a"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
+        "start": 165,
+        "end": 172
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 284,
+        "end": 115
+      },
+      "tokens": 134,
+      "hash": "c1cc24f51cf52f85"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
+        "start": 357,
+        "end": 363
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 285,
+        "end": 110
+      },
+      "tokens": 94,
+      "hash": "d528e53ac2a1ad13"
     },
     {
       "first": {
@@ -5471,33 +3357,8 @@
         "start": 500,
         "end": 507
       },
-      "tokens": 118
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/facets.rs",
-        "start": 182,
-        "end": 188
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/facets.rs",
-        "start": 198,
-        "end": 204
-      },
-      "tokens": 77
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/h0_perf.rs",
-        "start": 27,
-        "end": 37
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 502,
-        "end": 512
-      },
-      "tokens": 118
+      "tokens": 118,
+      "hash": "95502a90ddd3cee6"
     },
     {
       "first": {
@@ -5510,7 +3371,22 @@
         "start": 723,
         "end": 744
       },
-      "tokens": 132
+      "tokens": 132,
+      "hash": "4ca0a4f4623d6dc7"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/library/h0_perf.rs",
+        "start": 27,
+        "end": 37
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/library/works.rs",
+        "start": 502,
+        "end": 512
+      },
+      "tokens": 118,
+      "hash": "87ba132890e44880"
     },
     {
       "first": {
@@ -5523,46 +3399,8 @@
         "start": 122,
         "end": 129
       },
-      "tokens": 69
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 105,
-        "end": 118
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/library/works.rs",
-        "start": 286,
-        "end": 299
-      },
-      "tokens": 257
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/mod.rs",
-        "start": 159,
-        "end": 166
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/mod.rs",
-        "start": 465,
-        "end": 472
-      },
-      "tokens": 103
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/mod.rs",
-        "start": 481,
-        "end": 487
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/mod.rs",
-        "start": 490,
-        "end": 496
-      },
-      "tokens": 73
+      "tokens": 69,
+      "hash": "8d1c974eca8ca78b"
     },
     {
       "first": {
@@ -5575,46 +3413,8 @@
         "start": 1,
         "end": 8
       },
-      "tokens": 88
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
-        "start": 135,
-        "end": 143
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
-        "start": 167,
-        "end": 175
-      },
-      "tokens": 103
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
-        "start": 146,
-        "end": 164
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
-        "start": 186,
-        "end": 198
-      },
-      "tokens": 161
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
-        "start": 203,
-        "end": 209
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/browse/entries.rs",
-        "start": 87,
-        "end": 93
-      },
-      "tokens": 85
+      "tokens": 88,
+      "hash": "3d274cdf194c9fb9"
     },
     {
       "first": {
@@ -5627,7 +3427,22 @@
         "start": 164,
         "end": 175
       },
-      "tokens": 124
+      "tokens": 124,
+      "hash": "79a4f2e1611461b7"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
+        "start": 203,
+        "end": 209
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/search/browse/entries.rs",
+        "start": 87,
+        "end": 93
+      },
+      "tokens": 85,
+      "hash": "c7a2f91b19f0b151"
     },
     {
       "first": {
@@ -5640,7 +3455,8 @@
         "start": 39,
         "end": 46
       },
-      "tokens": 98
+      "tokens": 98,
+      "hash": "6dea25cc7260a35a"
     },
     {
       "first": {
@@ -5653,33 +3469,8 @@
         "start": 46,
         "end": 53
       },
-      "tokens": 143
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/browse/generation.rs",
-        "start": 7,
-        "end": 17
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/browse/generation.rs",
-        "start": 31,
-        "end": 41
-      },
-      "tokens": 113
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/entries.rs",
-        "start": 42,
-        "end": 64
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/patches.rs",
-        "start": 74,
-        "end": 96
-      },
-      "tokens": 185
+      "tokens": 143,
+      "hash": "fb757a07750949fc"
     },
     {
       "first": {
@@ -5692,46 +3483,22 @@
         "start": 50,
         "end": 60
       },
-      "tokens": 95
+      "tokens": 95,
+      "hash": "1fd13e592c38d96f"
     },
     {
       "first": {
-        "file": "crates/storage-sqlite/src/store/search/query.rs",
-        "start": 116,
-        "end": 126
+        "file": "crates/storage-sqlite/src/store/search/entries.rs",
+        "start": 42,
+        "end": 64
       },
       "second": {
-        "file": "crates/storage-sqlite/src/store/search/query.rs",
-        "start": 150,
-        "end": 160
+        "file": "crates/storage-sqlite/src/store/search/patches.rs",
+        "start": 74,
+        "end": 96
       },
-      "tokens": 104
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/query.rs",
-        "start": 345,
-        "end": 354
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
-        "start": 134,
-        "end": 143
-      },
-      "tokens": 91
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/search/query.rs",
-        "start": 371,
-        "end": 380
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
-        "start": 146,
-        "end": 155
-      },
-      "tokens": 94
+      "tokens": 185,
+      "hash": "33196cd301d82d4f"
     },
     {
       "first": {
@@ -5744,20 +3511,36 @@
         "start": 313,
         "end": 318
       },
-      "tokens": 67
+      "tokens": 67,
+      "hash": "0ec4273df502ffd2"
     },
     {
       "first": {
         "file": "crates/storage-sqlite/src/store/search/query.rs",
-        "start": 441,
-        "end": 450
+        "start": 371,
+        "end": 380
       },
       "second": {
-        "file": "crates/storage-sqlite/src/store/search/query.rs",
-        "start": 497,
-        "end": 506
+        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
+        "start": 146,
+        "end": 155
       },
-      "tokens": 123
+      "tokens": 94,
+      "hash": "6036856ae2ab4514"
+    },
+    {
+      "first": {
+        "file": "crates/storage-sqlite/src/store/search/query.rs",
+        "start": 345,
+        "end": 354
+      },
+      "second": {
+        "file": "crates/storage-sqlite/src/store/search/store_impl.rs",
+        "start": 134,
+        "end": 143
+      },
+      "tokens": 91,
+      "hash": "6d3bc747f13787d4"
     },
     {
       "first": {
@@ -5770,7 +3553,8 @@
         "start": 161,
         "end": 168
       },
-      "tokens": 81
+      "tokens": 81,
+      "hash": "48f1b691e8b5452b"
     },
     {
       "first": {
@@ -5783,7 +3567,8 @@
         "start": 158,
         "end": 168
       },
-      "tokens": 102
+      "tokens": 102,
+      "hash": "e782bfd8792a0192"
     },
     {
       "first": {
@@ -5796,20 +3581,8 @@
         "start": 561,
         "end": 571
       },
-      "tokens": 144
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/staging_cleanup.rs",
-        "start": 19,
-        "end": 32
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/staging_cleanup.rs",
-        "start": 39,
-        "end": 52
-      },
-      "tokens": 160
+      "tokens": 144,
+      "hash": "352ee717f023a6db"
     },
     {
       "first": {
@@ -5822,33 +3595,8 @@
         "start": 541,
         "end": 553
       },
-      "tokens": 114
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/transfers.rs",
-        "start": 111,
-        "end": 116
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/transfers.rs",
-        "start": 167,
-        "end": 172
-      },
-      "tokens": 84
-    },
-    {
-      "first": {
-        "file": "crates/storage-sqlite/src/store/transfers.rs",
-        "start": 453,
-        "end": 459
-      },
-      "second": {
-        "file": "crates/storage-sqlite/src/store/transfers.rs",
-        "start": 553,
-        "end": 559
-      },
-      "tokens": 85
+      "tokens": 114,
+      "hash": "4aa1058966acc78a"
     },
     {
       "first": {
@@ -5861,85 +3609,8 @@
         "start": 85,
         "end": 97
       },
-      "tokens": 144
-    },
-    {
-      "first": {
-        "file": "ui/src/app/hooks/useFilesNavigationRequest.ts",
-        "start": 75,
-        "end": 85
-      },
-      "second": {
-        "file": "ui/src/app/hooks/useFilesNavigationRequest.ts",
-        "start": 88,
-        "end": 98
-      },
-      "tokens": 139
-    },
-    {
-      "first": {
-        "file": "ui/src/app/hooks/useLogoutGuard.ts",
-        "start": 108,
-        "end": 118
-      },
-      "second": {
-        "file": "ui/src/app/hooks/useLogoutGuard.ts",
-        "start": 133,
-        "end": 143
-      },
-      "tokens": 144
-    },
-    {
-      "first": {
-        "file": "ui/src/app/hooks/useTransferHub.ts",
-        "start": 208,
-        "end": 216
-      },
-      "second": {
-        "file": "ui/src/app/hooks/useTransferHub.ts",
-        "start": 252,
-        "end": 260
-      },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "ui/src/app/hooks/useWorkspaceFeedback.ts",
-        "start": 118,
-        "end": 125
-      },
-      "second": {
-        "file": "ui/src/app/hooks/useWorkspaceFeedback.ts",
-        "start": 162,
-        "end": 169
-      },
-      "tokens": 106
-    },
-    {
-      "first": {
-        "file": "ui/src/app/hooks/useWorkspaceFeedback.ts",
-        "start": 160,
-        "end": 122
-      },
-      "second": {
-        "file": "ui/src/app/hooks/useWorkspaceFeedback.ts",
-        "start": 176,
-        "end": 184
-      },
-      "tokens": 99
-    },
-    {
-      "first": {
-        "file": "ui/src/app/hooks/useWorkspaceFeedback.ts",
-        "start": 161,
-        "end": 125
-      },
-      "second": {
-        "file": "ui/src/app/hooks/useWorkspaceFeedback.ts",
-        "start": 204,
-        "end": 212
-      },
-      "tokens": 111
+      "tokens": 144,
+      "hash": "9c46567802d1bc27"
     },
     {
       "first": {
@@ -5952,7 +3623,8 @@
         "start": 326,
         "end": 42
       },
-      "tokens": 81
+      "tokens": 81,
+      "hash": "c86e4ba6691306f9"
     },
     {
       "first": {
@@ -5965,7 +3637,8 @@
         "start": 37,
         "end": 48
       },
-      "tokens": 128
+      "tokens": 128,
+      "hash": "9dd1ccc9e0c77aad"
     },
     {
       "first": {
@@ -5978,20 +3651,8 @@
         "start": 38,
         "end": 40
       },
-      "tokens": 81
-    },
-    {
-      "first": {
-        "file": "ui/src/components/FileCard.tsx",
-        "start": 103,
-        "end": 109
-      },
-      "second": {
-        "file": "ui/src/components/FileRow.tsx",
-        "start": 65,
-        "end": 71
-      },
-      "tokens": 101
+      "tokens": 81,
+      "hash": "ac7f96baba5b540d"
     },
     {
       "first": {
@@ -6004,7 +3665,22 @@
         "start": 74,
         "end": 98
       },
-      "tokens": 244
+      "tokens": 244,
+      "hash": "513fb1e46cbb75e7"
+    },
+    {
+      "first": {
+        "file": "ui/src/components/FileCard.tsx",
+        "start": 103,
+        "end": 109
+      },
+      "second": {
+        "file": "ui/src/components/FileRow.tsx",
+        "start": 65,
+        "end": 71
+      },
+      "tokens": 101,
+      "hash": "8f8f78e0dd7919ad"
     },
     {
       "first": {
@@ -6017,33 +3693,8 @@
         "start": 90,
         "end": 100
       },
-      "tokens": 116
-    },
-    {
-      "first": {
-        "file": "ui/src/components/FileCard.tsx",
-        "start": 160,
-        "end": 172
-      },
-      "second": {
-        "file": "ui/src/components/FileRow.tsx",
-        "start": 105,
-        "end": 117
-      },
-      "tokens": 131
-    },
-    {
-      "first": {
-        "file": "ui/src/components/FileCard.tsx",
-        "start": 46,
-        "end": 57
-      },
-      "second": {
-        "file": "ui/src/components/FileRow.tsx",
-        "start": 12,
-        "end": 23
-      },
-      "tokens": 181
+      "tokens": 116,
+      "hash": "c12e90d0e4cc0e93"
     },
     {
       "first": {
@@ -6056,20 +3707,36 @@
         "start": 58,
         "end": 64
       },
-      "tokens": 98
+      "tokens": 98,
+      "hash": "d9990144c10c1536"
     },
     {
       "first": {
-        "file": "ui/src/components/FileList.tsx",
-        "start": 500,
-        "end": 513
+        "file": "ui/src/components/FileCard.tsx",
+        "start": 160,
+        "end": 172
       },
       "second": {
-        "file": "ui/src/components/FileList.tsx",
-        "start": 556,
-        "end": 569
+        "file": "ui/src/components/FileRow.tsx",
+        "start": 105,
+        "end": 117
       },
-      "tokens": 146
+      "tokens": 131,
+      "hash": "daa608853fbc7037"
+    },
+    {
+      "first": {
+        "file": "ui/src/components/FileCard.tsx",
+        "start": 46,
+        "end": 57
+      },
+      "second": {
+        "file": "ui/src/components/FileRow.tsx",
+        "start": 12,
+        "end": 23
+      },
+      "tokens": 181,
+      "hash": "f931b9a19ee0c343"
     },
     {
       "first": {
@@ -6082,7 +3749,8 @@
         "start": 36,
         "end": 40
       },
-      "tokens": 88
+      "tokens": 88,
+      "hash": "59823c3f22a71888"
     },
     {
       "first": {
@@ -6095,7 +3763,8 @@
         "start": 74,
         "end": 84
       },
-      "tokens": 128
+      "tokens": 128,
+      "hash": "1fe101e3a9386110"
     },
     {
       "first": {
@@ -6108,7 +3777,8 @@
         "start": 69,
         "end": 74
       },
-      "tokens": 83
+      "tokens": 83,
+      "hash": "2a8d78b17907786a"
     },
     {
       "first": {
@@ -6121,7 +3791,8 @@
         "start": 429,
         "end": 434
       },
-      "tokens": 141
+      "tokens": 141,
+      "hash": "3cfb701b7504accf"
     },
     {
       "first": {
@@ -6134,7 +3805,8 @@
         "start": 431,
         "end": 440
       },
-      "tokens": 165
+      "tokens": 165,
+      "hash": "c57727b239887244"
     },
     {
       "first": {
@@ -6147,20 +3819,8 @@
         "start": 14,
         "end": 21
       },
-      "tokens": 82
-    },
-    {
-      "first": {
-        "file": "ui/src/components/styles/components/shell.css",
-        "start": 51,
-        "end": 61
-      },
-      "second": {
-        "file": "ui/src/components/styles/components/shell.css",
-        "start": 66,
-        "end": 76
-      },
-      "tokens": 87
+      "tokens": 82,
+      "hash": "068f6eb5b26429d0"
     },
     {
       "first": {
@@ -6173,20 +3833,8 @@
         "start": 26,
         "end": 36
       },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "ui/src/components/styles/components/toolbar.css",
-        "start": 15,
-        "end": 25
-      },
-      "second": {
-        "file": "ui/src/components/styles/components/toolbar.css",
-        "start": 105,
-        "end": 115
-      },
-      "tokens": 144
+      "tokens": 94,
+      "hash": "79640b71085c189c"
     },
     {
       "first": {
@@ -6199,59 +3847,8 @@
         "start": 501,
         "end": 507
       },
-      "tokens": 94
-    },
-    {
-      "first": {
-        "file": "ui/src/components/styles/tokens.css",
-        "start": 147,
-        "end": 170
-      },
-      "second": {
-        "file": "ui/src/components/styles/tokens.css",
-        "start": 172,
-        "end": 196
-      },
-      "tokens": 201
-    },
-    {
-      "first": {
-        "file": "ui/src/components/styles/tokens.css",
-        "start": 198,
-        "end": 247
-      },
-      "second": {
-        "file": "ui/src/components/styles/tokens.css",
-        "start": 249,
-        "end": 299
-      },
-      "tokens": 441
-    },
-    {
-      "first": {
-        "file": "ui/src/components/useCursorPagination.ts",
-        "start": 144,
-        "end": 155
-      },
-      "second": {
-        "file": "ui/src/components/useCursorPagination.ts",
-        "start": 187,
-        "end": 198
-      },
-      "tokens": 151
-    },
-    {
-      "first": {
-        "file": "ui/src/features/archive/ArchivePreviewPage.tsx",
-        "start": 133,
-        "end": 143
-      },
-      "second": {
-        "file": "ui/src/features/cloud-downloads/CloudTasksPage.tsx",
-        "start": 210,
-        "end": 218
-      },
-      "tokens": 108
+      "tokens": 94,
+      "hash": "ceed0248a10e42d4"
     },
     {
       "first": {
@@ -6264,7 +3861,8 @@
         "start": 330,
         "end": 347
       },
-      "tokens": 273
+      "tokens": 273,
+      "hash": "5f5f524b56254a79"
     },
     {
       "first": {
@@ -6277,7 +3875,22 @@
         "start": 334,
         "end": 349
       },
-      "tokens": 270
+      "tokens": 270,
+      "hash": "7149d5b5309e86e5"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/archive/ArchivePreviewPage.tsx",
+        "start": 133,
+        "end": 143
+      },
+      "second": {
+        "file": "ui/src/features/cloud-downloads/CloudTasksPage.tsx",
+        "start": 210,
+        "end": 218
+      },
+      "tokens": 108,
+      "hash": "9e57cdde6a1f3ed4"
     },
     {
       "first": {
@@ -6290,46 +3903,22 @@
         "start": 326,
         "end": 337
       },
-      "tokens": 105
+      "tokens": 105,
+      "hash": "0fe4d26e5cd90c76"
     },
     {
       "first": {
-        "file": "ui/src/features/archive/hooks/useExtractJob.ts",
-        "start": 65,
-        "end": 74
+        "file": "ui/src/features/clipboard/components/ClipboardMagnetDialog.tsx",
+        "start": 6,
+        "end": 18
       },
       "second": {
-        "file": "ui/src/features/archive/hooks/useExtractJob.ts",
-        "start": 176,
-        "end": 185
+        "file": "ui/src/features/clipboard/components/ClipPopupView.tsx",
+        "start": 6,
+        "end": 18
       },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "ui/src/features/batch-rename/hooks/useBatchRenameDraft.ts",
-        "start": 193,
-        "end": 201
-      },
-      "second": {
-        "file": "ui/src/features/batch-rename/hooks/useBatchRenameDraft.ts",
-        "start": 254,
-        "end": 262
-      },
-      "tokens": 120
-    },
-    {
-      "first": {
-        "file": "ui/src/features/batch-rename/hooks/useBatchRenameDraft.ts",
-        "start": 202,
-        "end": 210
-      },
-      "second": {
-        "file": "ui/src/features/batch-rename/hooks/useBatchRenameDraft.ts",
-        "start": 263,
-        "end": 271
-      },
-      "tokens": 126
+      "tokens": 99,
+      "hash": "45a1eb5093608f87"
     },
     {
       "first": {
@@ -6342,7 +3931,8 @@
         "start": 224,
         "end": 237
       },
-      "tokens": 160
+      "tokens": 160,
+      "hash": "73478d15b09f45ea"
     },
     {
       "first": {
@@ -6355,7 +3945,8 @@
         "start": 280,
         "end": 302
       },
-      "tokens": 195
+      "tokens": 195,
+      "hash": "8bf834c435778343"
     },
     {
       "first": {
@@ -6368,20 +3959,8 @@
         "start": 22,
         "end": 31
       },
-      "tokens": 106
-    },
-    {
-      "first": {
-        "file": "ui/src/features/clipboard/components/ClipboardMagnetDialog.tsx",
-        "start": 6,
-        "end": 18
-      },
-      "second": {
-        "file": "ui/src/features/clipboard/components/ClipPopupView.tsx",
-        "start": 6,
-        "end": 18
-      },
-      "tokens": 99
+      "tokens": 106,
+      "hash": "f2536ece05e74c46"
     },
     {
       "first": {
@@ -6394,20 +3973,8 @@
         "start": 35,
         "end": 42
       },
-      "tokens": 79
-    },
-    {
-      "first": {
-        "file": "ui/src/features/files/dialogs/BatchDialogs.tsx",
-        "start": 140,
-        "end": 147
-      },
-      "second": {
-        "file": "ui/src/features/trash/TrashPage.tsx",
-        "start": 349,
-        "end": 356
-      },
-      "tokens": 70
+      "tokens": 79,
+      "hash": "3f913f76230e8289"
     },
     {
       "first": {
@@ -6420,7 +3987,22 @@
         "start": 34,
         "end": 42
       },
-      "tokens": 93
+      "tokens": 93,
+      "hash": "791648bf15baa14c"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/files/dialogs/BatchDialogs.tsx",
+        "start": 140,
+        "end": 147
+      },
+      "second": {
+        "file": "ui/src/features/trash/TrashPage.tsx",
+        "start": 349,
+        "end": 356
+      },
+      "tokens": 70,
+      "hash": "dc5ac7b6432e9013"
     },
     {
       "first": {
@@ -6433,7 +4015,8 @@
         "start": 139,
         "end": 153
       },
-      "tokens": 374
+      "tokens": 374,
+      "hash": "fea136bd506f96a6"
     },
     {
       "first": {
@@ -6446,7 +4029,8 @@
         "start": 50,
         "end": 59
       },
-      "tokens": 138
+      "tokens": 138,
+      "hash": "4d20ece668c9f6d4"
     },
     {
       "first": {
@@ -6459,20 +4043,8 @@
         "start": 90,
         "end": 97
       },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "ui/src/features/files/hooks/useDirectoryListing.ts",
-        "start": 136,
-        "end": 145
-      },
-      "second": {
-        "file": "ui/src/features/trash/hooks/useTrashViewState.ts",
-        "start": 104,
-        "end": 113
-      },
-      "tokens": 113
+      "tokens": 102,
+      "hash": "c4a38b397a90f6b9"
     },
     {
       "first": {
@@ -6485,46 +4057,22 @@
         "start": 347,
         "end": 362
       },
-      "tokens": 172
+      "tokens": 172,
+      "hash": "21d10f491f533174"
     },
     {
       "first": {
-        "file": "ui/src/features/files/hooks/useFacetScope.ts",
-        "start": 43,
-        "end": 66
+        "file": "ui/src/features/files/hooks/useDirectoryListing.ts",
+        "start": 136,
+        "end": 145
       },
       "second": {
-        "file": "ui/src/features/files/hooks/useFacetScope.ts",
-        "start": 73,
-        "end": 95
+        "file": "ui/src/features/trash/hooks/useTrashViewState.ts",
+        "start": 104,
+        "end": 113
       },
-      "tokens": 298
-    },
-    {
-      "first": {
-        "file": "ui/src/features/files/state/parse.ts",
-        "start": 11,
-        "end": 27
-      },
-      "second": {
-        "file": "ui/src/features/trash/state/reducer.ts",
-        "start": 10,
-        "end": 26
-      },
-      "tokens": 129
-    },
-    {
-      "first": {
-        "file": "ui/src/features/files/state/parse.ts",
-        "start": 116,
-        "end": 127
-      },
-      "second": {
-        "file": "ui/src/features/trash/state/reducer.ts",
-        "start": 81,
-        "end": 91
-      },
-      "tokens": 131
+      "tokens": 113,
+      "hash": "4bf6b2859d9ac1f6"
     },
     {
       "first": {
@@ -6537,7 +4085,36 @@
         "start": 30,
         "end": 41
       },
-      "tokens": 137
+      "tokens": 137,
+      "hash": "1049bf69a0b7408a"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/files/state/parse.ts",
+        "start": 11,
+        "end": 27
+      },
+      "second": {
+        "file": "ui/src/features/trash/state/reducer.ts",
+        "start": 10,
+        "end": 26
+      },
+      "tokens": 129,
+      "hash": "4382ae336334ebec"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/files/state/parse.ts",
+        "start": 116,
+        "end": 127
+      },
+      "second": {
+        "file": "ui/src/features/trash/state/reducer.ts",
+        "start": 81,
+        "end": 91
+      },
+      "tokens": 131,
+      "hash": "4b9cebace8269438"
     },
     {
       "first": {
@@ -6550,33 +4127,8 @@
         "start": 41,
         "end": 54
       },
-      "tokens": 135
-    },
-    {
-      "first": {
-        "file": "ui/src/features/files/state/reducer/navigation.ts",
-        "start": 100,
-        "end": 114
-      },
-      "second": {
-        "file": "ui/src/features/files/state/reducer/navigation.ts",
-        "start": 126,
-        "end": 141
-      },
-      "tokens": 136
-    },
-    {
-      "first": {
-        "file": "ui/src/features/files/state/reducer/navigation.ts",
-        "start": 141,
-        "end": 165
-      },
-      "second": {
-        "file": "ui/src/features/trash/state/reducer.ts",
-        "start": 211,
-        "end": 235
-      },
-      "tokens": 219
+      "tokens": 135,
+      "hash": "76afb4adaa6546b6"
     },
     {
       "first": {
@@ -6589,20 +4141,22 @@
         "start": 188,
         "end": 202
       },
-      "tokens": 152
+      "tokens": 152,
+      "hash": "692ed331127b2d39"
     },
     {
       "first": {
-        "file": "ui/src/features/files/state/reducer/requests.ts",
-        "start": 183,
-        "end": 201
+        "file": "ui/src/features/files/state/reducer/navigation.ts",
+        "start": 141,
+        "end": 165
       },
       "second": {
         "file": "ui/src/features/trash/state/reducer.ts",
-        "start": 368,
-        "end": 386
+        "start": 211,
+        "end": 235
       },
-      "tokens": 115
+      "tokens": 219,
+      "hash": "d1270d66037bc99d"
     },
     {
       "first": {
@@ -6615,7 +4169,22 @@
         "start": 299,
         "end": 320
       },
-      "tokens": 168
+      "tokens": 168,
+      "hash": "80442a62d8983d20"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/files/state/reducer/requests.ts",
+        "start": 183,
+        "end": 201
+      },
+      "second": {
+        "file": "ui/src/features/trash/state/reducer.ts",
+        "start": 368,
+        "end": 386
+      },
+      "tokens": 115,
+      "hash": "b0d9702dc994dc9b"
     },
     {
       "first": {
@@ -6628,33 +4197,8 @@
         "start": 433,
         "end": 446
       },
-      "tokens": 158
-    },
-    {
-      "first": {
-        "file": "ui/src/features/floating-bubble/FloatingBubble.tsx",
-        "start": 209,
-        "end": 221
-      },
-      "second": {
-        "file": "ui/src/features/floating-bubble/FloatingBubble.tsx",
-        "start": 246,
-        "end": 259
-      },
-      "tokens": 127
-    },
-    {
-      "first": {
-        "file": "ui/src/features/library/components/ActorGrid.tsx",
-        "start": 12,
-        "end": 22
-      },
-      "second": {
-        "file": "ui/src/features/library/components/EntityCardGrid.tsx",
-        "start": 12,
-        "end": 22
-      },
-      "tokens": 129
+      "tokens": 158,
+      "hash": "fe68bc9af5f4a9b0"
     },
     {
       "first": {
@@ -6667,7 +4211,8 @@
         "start": 27,
         "end": 38
       },
-      "tokens": 120
+      "tokens": 120,
+      "hash": "22ead5555034b820"
     },
     {
       "first": {
@@ -6680,20 +4225,22 @@
         "start": 52,
         "end": 65
       },
-      "tokens": 154
+      "tokens": 154,
+      "hash": "85d0eefef1054e57"
     },
     {
       "first": {
-        "file": "ui/src/features/login/pages/EmailLogin.tsx",
-        "start": 19,
-        "end": 27
+        "file": "ui/src/features/library/components/ActorGrid.tsx",
+        "start": 12,
+        "end": 22
       },
       "second": {
-        "file": "ui/src/features/login/pages/QrLogin.tsx",
-        "start": 37,
-        "end": 45
+        "file": "ui/src/features/library/components/EntityCardGrid.tsx",
+        "start": 12,
+        "end": 22
       },
-      "tokens": 102
+      "tokens": 129,
+      "hash": "aed10bc3e03839e4"
     },
     {
       "first": {
@@ -6706,33 +4253,22 @@
         "start": 220,
         "end": 148
       },
-      "tokens": 112
+      "tokens": 112,
+      "hash": "af20070c978962dd"
     },
     {
       "first": {
-        "file": "ui/src/features/login/pages/MainLogin.tsx",
-        "start": 31,
-        "end": 39
+        "file": "ui/src/features/login/pages/EmailLogin.tsx",
+        "start": 19,
+        "end": 27
       },
       "second": {
-        "file": "ui/src/features/login/pages/MainLogin.tsx",
-        "start": 76,
-        "end": 85
+        "file": "ui/src/features/login/pages/QrLogin.tsx",
+        "start": 37,
+        "end": 45
       },
-      "tokens": 116
-    },
-    {
-      "first": {
-        "file": "ui/src/features/login/pages/PhoneLogin.tsx",
-        "start": 138,
-        "end": 156
-      },
-      "second": {
-        "file": "ui/src/features/login/pages/PhoneLogin.tsx",
-        "start": 220,
-        "end": 237
-      },
-      "tokens": 194
+      "tokens": 102,
+      "hash": "d150f295cb2ad256"
     },
     {
       "first": {
@@ -6745,20 +4281,8 @@
         "start": 37,
         "end": 45
       },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "ui/src/features/player/hooks/usePlayerSession.ts",
-        "start": 125,
-        "end": 136
-      },
-      "second": {
-        "file": "ui/src/features/viewer/hooks/useViewerSession.ts",
-        "start": 99,
-        "end": 110
-      },
-      "tokens": 152
+      "tokens": 102,
+      "hash": "2a9acf1d295751f5"
     },
     {
       "first": {
@@ -6771,7 +4295,22 @@
         "start": 117,
         "end": 126
       },
-      "tokens": 101
+      "tokens": 101,
+      "hash": "40818029fe24c45b"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/player/hooks/usePlayerSession.ts",
+        "start": 125,
+        "end": 136
+      },
+      "second": {
+        "file": "ui/src/features/viewer/hooks/useViewerSession.ts",
+        "start": 99,
+        "end": 110
+      },
+      "tokens": 152,
+      "hash": "66cd5e8a4a8879c5"
     },
     {
       "first": {
@@ -6784,7 +4323,8 @@
         "start": 164,
         "end": 171
       },
-      "tokens": 104
+      "tokens": 104,
+      "hash": "64c789ae7fbb9a03"
     },
     {
       "first": {
@@ -6797,7 +4337,8 @@
         "start": 278,
         "end": 312
       },
-      "tokens": 282
+      "tokens": 282,
+      "hash": "b1154fe841dc123c"
     },
     {
       "first": {
@@ -6810,7 +4351,8 @@
         "start": 298,
         "end": 314
       },
-      "tokens": 112
+      "tokens": 112,
+      "hash": "9f07e81286e5044c"
     },
     {
       "first": {
@@ -6823,20 +4365,8 @@
         "start": 40,
         "end": 54
       },
-      "tokens": 133
-    },
-    {
-      "first": {
-        "file": "ui/src/features/settings/sections/BasicSection.tsx",
-        "start": 35,
-        "end": 91
-      },
-      "second": {
-        "file": "ui/src/features/settings/sections/BasicSection.tsx",
-        "start": 49,
-        "end": 120
-      },
-      "tokens": 523
+      "tokens": 133,
+      "hash": "d5d94b96e2bb17f2"
     },
     {
       "first": {
@@ -6849,7 +4379,8 @@
         "start": 73,
         "end": 81
       },
-      "tokens": 113
+      "tokens": 113,
+      "hash": "0a0358e512e28d35"
     },
     {
       "first": {
@@ -6862,7 +4393,8 @@
         "start": 105,
         "end": 112
       },
-      "tokens": 104
+      "tokens": 104,
+      "hash": "96959016e863212b"
     },
     {
       "first": {
@@ -6875,20 +4407,8 @@
         "start": 343,
         "end": 355
       },
-      "tokens": 87
-    },
-    {
-      "first": {
-        "file": "ui/src/features/transfers/dialogs/DownloadConfirmDialog.tsx",
-        "start": 140,
-        "end": 150
-      },
-      "second": {
-        "file": "ui/src/features/transfers/dialogs/TransferDeleteDialog.tsx",
-        "start": 102,
-        "end": 112
-      },
-      "tokens": 250
+      "tokens": 87,
+      "hash": "0823a4471b3c4ce0"
     },
     {
       "first": {
@@ -6901,7 +4421,22 @@
         "start": 112,
         "end": 117
       },
-      "tokens": 81
+      "tokens": 81,
+      "hash": "147f701c9579ab27"
+    },
+    {
+      "first": {
+        "file": "ui/src/features/transfers/dialogs/DownloadConfirmDialog.tsx",
+        "start": 140,
+        "end": 150
+      },
+      "second": {
+        "file": "ui/src/features/transfers/dialogs/TransferDeleteDialog.tsx",
+        "start": 102,
+        "end": 112
+      },
+      "tokens": 250,
+      "hash": "b9672e3c9b5e19de"
     },
     {
       "first": {
@@ -6914,20 +4449,8 @@
         "start": 25,
         "end": 31
       },
-      "tokens": 102
-    },
-    {
-      "first": {
-        "file": "ui/src/features/transfers/hooks/useTransferControls.ts",
-        "start": 113,
-        "end": 120
-      },
-      "second": {
-        "file": "ui/src/features/transfers/hooks/useTransferControls.ts",
-        "start": 170,
-        "end": 177
-      },
-      "tokens": 87
+      "tokens": 102,
+      "hash": "cb1d4132f3a2d9bd"
     },
     {
       "first": {
@@ -6940,33 +4463,8 @@
         "start": 36,
         "end": 44
       },
-      "tokens": 103
-    },
-    {
-      "first": {
-        "file": "ui/src/features/transfers/TransfersPage.tsx",
-        "start": 136,
-        "end": 142
-      },
-      "second": {
-        "file": "ui/src/features/transfers/TransfersPage.tsx",
-        "start": 166,
-        "end": 173
-      },
-      "tokens": 95
-    },
-    {
-      "first": {
-        "file": "ui/src/features/transfers/TransfersPage.tsx",
-        "start": 139,
-        "end": 148
-      },
-      "second": {
-        "file": "ui/src/features/transfers/TransfersPage.tsx",
-        "start": 188,
-        "end": 198
-      },
-      "tokens": 191
+      "tokens": 103,
+      "hash": "7f1a56a6f3d09209"
     },
     {
       "first": {
@@ -6979,33 +4477,8 @@
         "start": 60,
         "end": 65
       },
-      "tokens": 88
-    },
-    {
-      "first": {
-        "file": "ui/src/features/trash/hooks/useTrashMutations.ts",
-        "start": 142,
-        "end": 149
-      },
-      "second": {
-        "file": "ui/src/features/trash/hooks/useTrashMutations.ts",
-        "start": 233,
-        "end": 240
-      },
-      "tokens": 113
-    },
-    {
-      "first": {
-        "file": "ui/src/features/trash/hooks/useTrashMutations.ts",
-        "start": 185,
-        "end": 193
-      },
-      "second": {
-        "file": "ui/src/features/trash/hooks/useTrashMutations.ts",
-        "start": 263,
-        "end": 271
-      },
-      "tokens": 102
+      "tokens": 88,
+      "hash": "d1e860dfba6b1bc8"
     },
     {
       "first": {
@@ -7018,7 +4491,8 @@
         "start": 125,
         "end": 134
       },
-      "tokens": 111
+      "tokens": 111,
+      "hash": "40087ed2790337b8"
     },
     {
       "first": {
@@ -7031,7 +4505,8 @@
         "start": 7,
         "end": 13
       },
-      "tokens": 116
+      "tokens": 116,
+      "hash": "328c116adf8942df"
     },
     {
       "first": {
@@ -7044,33 +4519,8 @@
         "start": 94,
         "end": 105
       },
-      "tokens": 107
-    },
-    {
-      "first": {
-        "file": "ui/src/ipc/clipboardAdapter.ts",
-        "start": 105,
-        "end": 117
-      },
-      "second": {
-        "file": "ui/src/ipc/cloudAdapter.ts",
-        "start": 117,
-        "end": 128
-      },
-      "tokens": 136
-    },
-    {
-      "first": {
-        "file": "ui/src/ipc/clipboardAdapter.ts",
-        "start": 122,
-        "end": 135
-      },
-      "second": {
-        "file": "ui/src/ipc/cloudAdapter.ts",
-        "start": 178,
-        "end": 191
-      },
-      "tokens": 165
+      "tokens": 107,
+      "hash": "1b385b6cd7e77e6d"
     },
     {
       "first": {
@@ -7083,46 +4533,36 @@
         "start": 12,
         "end": 28
       },
-      "tokens": 124
+      "tokens": 124,
+      "hash": "65acff81ef39ca5d"
     },
     {
       "first": {
-        "file": "ui/src/ipc/playbackAdapter.ts",
-        "start": 317,
-        "end": 326
+        "file": "ui/src/ipc/clipboardAdapter.ts",
+        "start": 122,
+        "end": 135
       },
       "second": {
-        "file": "ui/src/ipc/playbackAdapter.ts",
-        "start": 330,
-        "end": 339
+        "file": "ui/src/ipc/cloudAdapter.ts",
+        "start": 178,
+        "end": 191
       },
-      "tokens": 118
+      "tokens": 165,
+      "hash": "772fc8b8ba52bd28"
     },
     {
       "first": {
-        "file": "ui/src/ViewerBootstrapShell.tsx",
-        "start": 313,
-        "end": 322
+        "file": "ui/src/ipc/clipboardAdapter.ts",
+        "start": 105,
+        "end": 117
       },
       "second": {
-        "file": "ui/src/ViewerBootstrapShell.tsx",
-        "start": 344,
-        "end": 353
+        "file": "ui/src/ipc/cloudAdapter.ts",
+        "start": 117,
+        "end": 128
       },
-      "tokens": 100
-    },
-    {
-      "first": {
-        "file": "ui/src/ViewerBootstrapShell.tsx",
-        "start": 314,
-        "end": 324
-      },
-      "second": {
-        "file": "ui/src/ViewerBootstrapShell.tsx",
-        "start": 329,
-        "end": 339
-      },
-      "tokens": 97
+      "tokens": 136,
+      "hash": "abbe2add6b8f5f08"
     }
   ]
 }

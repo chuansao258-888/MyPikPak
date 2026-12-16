@@ -18,6 +18,7 @@ const gate = path.join(here, 'eslint-gate.mjs');
 const repoRoot = path.resolve(here, '..', '..');
 const realConfig = path.join(repoRoot, 'ui', 'eslint.config.js');
 const realNodeModules = path.join(repoRoot, 'ui', 'node_modules');
+const BASELINE_REL = 'tools/guards/eslint-baseline.json';
 
 function writeFixtureFile(dir, rel, content) {
   const full = path.join(dir, rel);
@@ -40,11 +41,9 @@ function makeFixture(featureFiles, baseline) {
   for (const [rel, content] of Object.entries(featureFiles)) {
     writeFixtureFile(dir, `ui/src/features/${rel}`, content);
   }
-  writeFixtureFile(
-    dir,
-    'tools/guards/eslint-baseline.json',
-    `${JSON.stringify(baseline, null, 2)}\n`
-  );
+  if (baseline !== null) {
+    writeFixtureFile(dir, BASELINE_REL, `${JSON.stringify(baseline, null, 2)}\n`);
+  }
   return dir;
 }
 
@@ -53,6 +52,10 @@ function runGate(dir, ...args) {
     cwd: dir,
     encoding: 'utf8',
   });
+}
+
+function runGit(dir, ...args) {
+  return spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
 }
 
 test('eslint_gate_fails_on_new_raw_button', () => {
@@ -83,13 +86,11 @@ test('eslint_gate_passes_baseline', () => {
       'demo/BaselineButton.tsx':
         'export function BaselineButton() {\n  return <button type="button">go</button>;\n}\n',
     },
-    {
-      'no-restricted-syntax': {
-        'ui/src/features/demo/BaselineButton.tsx': 1,
-      },
-    }
+    null
   );
   try {
+    const write = runGate(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
     const res = runGate(dir, '--check');
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /GATE OK/);
@@ -114,6 +115,93 @@ test('eslint_gate_flags_literal_style_and_ipc_import', () => {
     assert.match(res.stdout, /Literal zIndex/);
     assert.match(res.stdout, /transition\/animation duration/);
     assert.match(res.stdout, /ui\/src\/components\/index\.ts/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('same_file_site_substitution_fails', () => {
+  const dir = makeFixture(
+    {
+      'demo/SiteButton.tsx':
+        'export function SiteButton() {\n  return <button type="button">go</button>;\n}\n',
+    },
+    null
+  );
+  try {
+    const write = runGate(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
+    writeFixtureFile(
+      dir,
+      'ui/src/features/demo/SiteButton.tsx',
+      'export function SiteButton() {\n  return <input value="go" onChange={() => {}} />;\n}\n'
+    );
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL no-restricted-syntax ui\/src\/features\/demo\/SiteButton\.tsx: baseline 1 → now 1/
+    );
+    assert.match(res.stdout, /Raw <input>/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('eslint_line_shift_preserves_sites', () => {
+  const dir = makeFixture(
+    {
+      'demo/ShiftedButton.tsx':
+        'export function ShiftedButton() {\n  return <button type="button">go</button>;\n}\n',
+    },
+    null
+  );
+  try {
+    const write = runGate(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
+    writeFixtureFile(
+      dir,
+      'ui/src/features/demo/ShiftedButton.tsx',
+      '// header 1\n// header 2\n// header 3\nexport function ShiftedButton() {\n  return <button type="button">go</button>;\n}\n'
+    );
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE OK/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('staged_mode_uses_index_baseline', () => {
+  const dir = makeFixture(
+    {
+      'demo/StagedButton.tsx':
+        'export function StagedButton() {\n  return <button type="button">go</button>;\n}\n',
+    },
+    null
+  );
+  try {
+    const write = runGate(dir, '--write-baseline');
+    assert.equal(write.status, 0, write.stdout + write.stderr);
+    const raisedBaseline = readFileSync(path.join(dir, BASELINE_REL), 'utf8');
+    writeFixtureFile(dir, BASELINE_REL, '{}\n');
+    assert.equal(runGit(dir, '-c', 'core.autocrlf=false', 'init', '-q').status, 0);
+    assert.equal(
+      runGit(
+        dir,
+        'add',
+        'ui/src/features/demo/StagedButton.tsx',
+        BASELINE_REL
+      ).status,
+      0
+    );
+    writeFixtureFile(dir, BASELINE_REL, raisedBaseline);
+    const res = runGate(dir, '--check', '--staged');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL no-restricted-syntax ui\/src\/features\/demo\/StagedButton\.tsx: baseline 0 → now 1/
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
