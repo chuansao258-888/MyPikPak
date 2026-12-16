@@ -8,6 +8,7 @@ import "../src/components/styles/components/radio.css";
 import "../src/components/styles/features/viewer-filmstrip.css";
 import "../src/components/styles/features/viewer.css";
 import "./PreviewHost.css";
+import "../src/components/styles/motion-reduced.css";
 import { createRoot } from "react-dom/client";
 import { useCallback, useState } from "react";
 import { PlayerPage } from "../src/features/player";

@@ -28,6 +28,7 @@ import { createLibraryAdapter } from "./ipc/libraryAdapter";
 import { installGlobalDiagnosticsListeners } from "./ipc/diagnostics";
 import "./components/styles/tokens.css";
 import "./components/styles/index.css";
+import "./components/styles/motion-reduced.css";
 
 // WIN-1a: the window label is read once at boot; the login window must not
 // build any workspace port or subscription (they belong to the workspace ACL).
