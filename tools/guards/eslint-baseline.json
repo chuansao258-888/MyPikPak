@@ -1,0 +1,313 @@
+{
+  "no-restricted-syntax": {
+    "ui/src/features/archive/components/ArchiveEntriesList.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/archive/components/ArchiveLocationRow.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/batch-rename/components/PreviewTable.tsx": [
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/batch-rename/components/RuleList.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/cloud-downloads/CloudTasksPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/cloud-downloads/dialogs/CloudCreateDialog.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <textarea> is restricted in ui/src/features/** (G7). fix: planned entry ui/src/components/Textarea.tsx (exported from ui/src/components/index.ts; useAutoGrowTextarea at ui/src/components/useAutoGrowTextarea.ts already exists) — do not write a parallel helper; ask the orchestrator."
+    ],
+    "ui/src/features/collections/CollectionsPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/collections/components/CollectionEntryMenu.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/collections/components/CollectionMoveDialog.tsx": [
+      "Raw <select> is restricted in ui/src/features/** (G7). fix: use Select from ui/src/components/index.ts — import { Select } from \"../../components\" (same <option> children API: id, value, onChange(value)).",
+      "Raw <select> is restricted in ui/src/features/** (G7). fix: use Select from ui/src/components/index.ts — import { Select } from \"../../components\" (same <option> children API: id, value, onChange(value))."
+    ],
+    "ui/src/features/collections/components/CollectionOverview.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/collections/components/CollectionPageHeader.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/collections/components/CollectionPickerDialog.tsx": [
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/collections/components/CollectionTree.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/collections/components/CollectionTreeRow.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/duplicates/DuplicatesView.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/duplicates/components/GroupCard.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/duplicates/components/GroupRow.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/files/DriveDetails.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <dialog> is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from \"../../components\" (props open, title, onClose, footer, children; includes focus trap and Escape)."
+    ],
+    "ui/src/features/files/DriveSort.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/files/DriveToolbarMore.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/files/FilesPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/files/components/FilesBreadcrumbs.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/floating-bubble/FloatingBubble.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/floating-bubble/components/BubblePanel.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/history/HistoryPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/LibraryPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/ActorGrid.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/EntityCardGrid.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/EntitySegment.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/FacetBar.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/LibraryRootsDialog.tsx": [
+      "confirm() is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from \"../../components\" with cancel/confirm Buttons in footer (or BatchConfirmDialog from the same entry for batch confirmations)."
+    ],
+    "ui/src/features/library/components/LibraryTrail.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/LibraryWorkRoute.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/library/components/MetadataSection.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/library/components/TagDialogs.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/library/components/TagEditor.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/library/components/TagList.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/login/pages/PhoneLogin.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/player/components/PlayerBottomBar.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/player/components/PlayerPopovers.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/player/components/ServerSubtitleSection.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/search/components/SearchContextMenu.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/search/components/SearchOverlay.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/search/components/SearchResultsPage/header.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/settings/SettingsModal.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/settings/sections/ProxySection.tsx": [
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/shares/ExternalSharePage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/shares/SharesPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**."
+    ],
+    "ui/src/features/shares/components/ShareLinkFields.tsx": [
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry.",
+      "Raw <input> is restricted in ui/src/features/** (G7). fix: use Input from ui/src/components/index.ts — import { Input } from \"../../components\"; checkbox/radio/toggle/slider use Checkbox/Radio/Toggle/Slider from the same entry."
+    ],
+    "ui/src/features/shares/dialogs/ShareDetailDialog.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/shares/hooks/useSharePages.ts": [
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**.",
+      "fetch() is restricted in ui/src/features/** (G7). fix: call the port passed from ui/src/app/** (wire the adapter via ui/src/ipc/index.ts; raw network belongs in ui/src/ipc/client.ts); features must not import ui/src/ipc/**."
+    ],
+    "ui/src/features/transfers/TransfersPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/transfers/dialogs/DownloadConfirmDialog.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <dialog> is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from \"../../components\" (props open, title, onClose, footer, children; includes focus trap and Escape)."
+    ],
+    "ui/src/features/transfers/dialogs/TransferDeleteDialog.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <dialog> is restricted in ui/src/features/** (G7). fix: use Dialog from ui/src/components/index.ts — import { Dialog } from \"../../components\" (props open, title, onClose, footer, children; includes focus trap and Escape)."
+    ],
+    "ui/src/features/trash/TrashPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/uploads/components/UploadMenu.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/viewer/TextReaderPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/viewer/ViewerPage.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/viewer/components/Filmstrip.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/viewer/components/ViewerClosedCard.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/viewer/components/ViewerMoreMenu.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ],
+    "ui/src/features/viewer/components/ViewerUnsupportedCard.tsx": [
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry.",
+      "Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts — import { Button } from \"../../components\"; for icon-only actions use IconButton from the same entry."
+    ]
+  }
+}
