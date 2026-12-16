@@ -116,16 +116,21 @@ function runUiGuards(root, includeArch) {
   return true;
 }
 
-function runBackendFoundation(root) {
-  const testFile = path.join(root, 'crates', 'desktop', 'tests', 'backend_foundation.rs');
-  if (!existsSync(testFile)) return true;
-  if (!existsSync(HEAVY_PS1)) {
+function runCargoTest(root, { name, packageName, test, testRel }) {
+  const testFile = path.join(root, testRel);
+  if (!existsSync(testFile)) {
     console.error(
-      `GATE FAIL: backend_foundation test exists but heavy.ps1 is missing at ${HEAVY_PS1}; fix: restore the heavy lock helper`
+      `GATE FAIL: ${name} test missing at ${testRel}; fix: restore ${testRel} (the merge gate is incomplete without it)`
     );
     return false;
   }
-  const cargoArgs = ['cargo', 'test', '-p', 'mypikpak-desktop', '--test', 'backend_foundation'];
+  if (!existsSync(HEAVY_PS1)) {
+    console.error(
+      `GATE FAIL: ${name} test exists but heavy.ps1 is missing at ${HEAVY_PS1}; fix: restore the heavy lock helper`
+    );
+    return false;
+  }
+  const cargoArgs = ['cargo', 'test', '-p', packageName, '--test', test];
   const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, ...cargoArgs];
   let res = spawnSync('pwsh', powershellArgs, {
     cwd: root,
@@ -145,7 +150,7 @@ function runBackendFoundation(root) {
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error || res.status !== 0) {
     const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
-    console.error(`GATE FAIL: backend_foundation test ${why}`);
+    console.error(`GATE FAIL: ${name} test ${why}`);
     return false;
   }
   return true;
@@ -184,7 +189,25 @@ function main() {
     includeArch = staged.some((p) => /^ui\/src\//.test(p));
   }
   if (uiRun && !runUiGuards(root, includeArch)) ok = false;
-  if (mode === 'merge' && !runBackendFoundation(root)) ok = false;
+  if (mode === 'merge') {
+    const cargoGates = [
+      {
+        name: 'backend_foundation',
+        packageName: 'mypikpak-desktop',
+        test: 'backend_foundation',
+        testRel: 'crates/desktop/tests/backend_foundation.rs',
+      },
+      {
+        name: 'migrations_append_only',
+        packageName: 'mypikpak-storage-sqlite',
+        test: 'migrations_append_only',
+        testRel: 'crates/storage-sqlite/tests/migrations_append_only.rs',
+      },
+    ];
+    for (const gate of cargoGates) {
+      if (!runCargoTest(root, gate)) ok = false;
+    }
+  }
   if (!ok) {
     console.error('GATE FAIL: run-all failed');
     process.exitCode = 1;

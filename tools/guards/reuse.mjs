@@ -148,6 +148,16 @@ function truncate(text, max) {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
+function languageFamily(entry) {
+  const kind = typeof entry.kind === "string" ? entry.kind : "";
+  if (kind.startsWith("rust-")) return "rust";
+  if (kind.startsWith("ts-")) return "ts";
+  const rel = typeof entry.path === "string" ? entry.path : "";
+  if (rel.endsWith(".rs")) return "rust";
+  if (/\.(?:ts|tsx|js|jsx)$/.test(rel)) return "ts";
+  return "unknown";
+}
+
 function cmdSearch(args) {
   const query = args.join(" ").trim();
   if (!query) {
@@ -401,10 +411,12 @@ function cmdDupCheck(args) {
   const ignored = [];
   const debug = Boolean(process.env.REUSE_DEBUG_SCORES);
   for (const symbol of symbols) {
+    const symbolFamily = languageFamily({ path: symbol.path });
     let top = null;
     for (let i = 0; i < entries.length; i += 1) {
       const entry = entries[i];
       if (entry.path === symbol.path) continue;
+      if (languageFamily(entry) !== symbolFamily) continue;
       if (!hasInformativeName(entry)) continue;
       const score = dupIndex.scoreDoc(symbol.tokens, i);
       if (score <= 0) continue;
