@@ -82,6 +82,33 @@ async function previewAndSelect(works: LibraryWork[]) {
 }
 
 describe("LIB2-3 scrape progress entry", () => {
+  it("lib2_3_progress_compact_viewport_uses_named_icon_button", async () => {
+    // beta.4 screenshot review: <= 1120 px the 32 px header slot rendered an
+    // empty square; the compact trigger is the shared icon button with a name.
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width: 1120px"), media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const works = [work(1), work(2)];
+      const harness = makePort();
+      render(<Harness port={harness.port} works={works} />);
+      await previewAndSelect(works);
+      await waitFor(() => expect(screen.queryByRole("complementary", { name: "刮削预览" })).toBeNull());
+      act(() => {
+        harness.emitWrite({ sessionId: "session", jobId: "1", folderId: "lib-work-1", opId: "op-w1", step: "upload", error: null });
+      });
+      const trigger = await screen.findByRole("button", { name: /刮削中/ });
+      expect(trigger).toHaveClass("mp-icon-button");
+      expect(trigger.querySelector("svg")).not.toBeNull();
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog", { name: "刮削进度" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   it("lib2_3_progress_button_lists_ops", async () => {
     const works = [work(1), work(2)];
     const harness = makePort();

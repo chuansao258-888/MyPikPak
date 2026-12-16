@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Icon, useDismissOnOutsideClick } from "../../../components";
+import { Button, Icon, IconButton, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 
@@ -24,6 +24,9 @@ export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenCh
     onOpenChange?.(value);
   };
   const buttonRef = useRef<HTMLButtonElement>(null);
+  // <= 1120 px the header slot is 32 px wide: the labelled button cannot fit,
+  // so the shared icon button carries the label (beta.4 screenshot review).
+  const compact = useCompactViewport();
   const panelRef = useRef<HTMLDivElement>(null);
 
   useDismissOnOutsideClick({
@@ -48,12 +51,20 @@ export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenCh
   };
 
   return <>
-    <Button ref={buttonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
-      aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
-      onClick={() => setOpen(!open)}>
-      <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
-      <span>{job.progressLabel}</span>
-    </Button>
+    {compact ? (
+      <IconButton ref={buttonRef} size="sm" label={job.progressLabel}
+        aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
+        onClick={() => setOpen(!open)}>
+        <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
+      </IconButton>
+    ) : (
+      <Button ref={buttonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
+        aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
+        onClick={() => setOpen(!open)}>
+        <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
+        <span>{job.progressLabel}</span>
+      </Button>
+    )}
     {open && createPortal(
       <div ref={panelRef} role="dialog" aria-label={text.progressPanel} tabIndex={-1}
         className="mp-glass mp-glass-menu mp-scrape-progress-popover"

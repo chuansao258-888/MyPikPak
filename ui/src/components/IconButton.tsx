@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Required accessible name, also used as the tooltip. */
@@ -7,6 +7,8 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   size?: "sm" | "md";
   appearance?: "default" | "overlay" | "glass";
   tone?: "default" | "danger" | "accent";
+  /** Forwarded to the button (React 19 ref-as-prop), as in `Button`. */
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 
