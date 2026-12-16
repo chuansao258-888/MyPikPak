@@ -21609,6 +21609,62 @@
       "doc": ""
     },
     {
+      "kind": "rust-struct",
+      "name": "ErrorSignal",
+      "path": "crates/domain/src/http.rs",
+      "line": 7,
+      "signature": "pub struct ErrorSignal",
+      "doc": "The fields of an unsuccessful (or error-envelope) HTTP response that can"
+    },
+    {
+      "kind": "rust-enum",
+      "name": "HttpClass",
+      "path": "crates/domain/src/http.rs",
+      "line": 18,
+      "signature": "pub enum HttpClass",
+      "doc": "Outcome class of one HTTP response. Retry decisions read this class, never"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ClientPolicy",
+      "path": "crates/domain/src/http.rs",
+      "line": 42,
+      "signature": "pub struct ClientPolicy",
+      "doc": "Connection and request policy for a transport client (BE-R9)."
+    },
+    {
+      "kind": "rust-enum",
+      "name": "RedirectMode",
+      "path": "crates/domain/src/http.rs",
+      "line": 52,
+      "signature": "pub enum RedirectMode",
+      "doc": "Client redirect handling."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "classify_http",
+      "path": "crates/domain/src/http.rs",
+      "line": 92,
+      "signature": "pub fn classify_http(signal: &ErrorSignal, write: bool) -> HttpClass",
+      "doc": "Classify a response with no Retry-After information."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "classify_http_with_retry_after",
+      "path": "crates/domain/src/http.rs",
+      "line": 97,
+      "signature": "pub fn classify_http_with_retry_after( signal: &ErrorSignal, write: bool, retry_after_ms: Option<u64>, ) -> HttpClass",
+      "doc": "Classify a response carrying an optional server-requested Retry-After."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "random_tag",
+      "path": "crates/domain/src/ids.rs",
+      "line": 20,
+      "signature": "pub fn random_tag(bytes: &[u8], parts: &[&str]) -> String",
+      "doc": "Deterministic tag derived from injected entropy `bytes` and string `parts`,"
+    },
+    {
       "kind": "rust-enum",
       "name": "EntityKind",
       "path": "crates/domain/src/library/entity.rs",
@@ -21879,6 +21935,70 @@
       "line": 60,
       "signature": "pub struct FacetFilter",
       "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "API_PAGE_DEFAULT_ITEMS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 10,
+      "signature": "pub const API_PAGE_DEFAULT_ITEMS: u32 = 100",
+      "doc": "Default API page size (`100`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "API_PAGE_SCAN_ITEMS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 21,
+      "signature": "pub const API_PAGE_SCAN_ITEMS: u32 = 500",
+      "doc": "Full-scan API page size (`500`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SQL_IN_CHUNK_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 26,
+      "signature": "pub const SQL_IN_CHUNK_ROWS: usize = 400",
+      "doc": "Rows per SQL `IN (...)` chunk (`400`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "THUMBNAIL_MAX_BYTES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 34,
+      "signature": "pub const THUMBNAIL_MAX_BYTES: u64 = 2 * 1024 * 1024",
+      "doc": "Maximum thumbnail/preview image size (`2 MiB`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "NAME_MAX_UTF16",
+      "path": "crates/domain/src/limits.rs",
+      "line": 39,
+      "signature": "pub const NAME_MAX_UTF16: usize = 200",
+      "doc": "Maximum display/file name length in UTF-16 code units (`200`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "HTTP_REQUEST_TIMEOUT_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 47,
+      "signature": "pub const HTTP_REQUEST_TIMEOUT_MS: u64 = 15_000",
+      "doc": "Shared HTTP request timeout (`15 s`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SLOW_OPERATION_TIMEOUT_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 53,
+      "signature": "pub const SLOW_OPERATION_TIMEOUT_MS: u64 = 30_000",
+      "doc": "Longer request/backoff timeout (`30 s`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "FOLDER_MAX_DEPTH",
+      "path": "crates/domain/src/limits.rs",
+      "line": 59,
+      "signature": "pub const FOLDER_MAX_DEPTH: usize = 32",
+      "doc": "Maximum folder/archive walk depth (`32`)."
     },
     {
       "kind": "rust-struct",
@@ -22303,6 +22423,30 @@
       "line": 488,
       "signature": "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result",
       "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "RetryPolicy",
+      "path": "crates/domain/src/retry.rs",
+      "line": 6,
+      "signature": "pub struct RetryPolicy",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "next_delay_ms",
+      "path": "crates/domain/src/retry.rs",
+      "line": 18,
+      "signature": "pub fn next_delay_ms( policy: &RetryPolicy, attempt: u32, retry_after_ms: Option<u64>, ) -> Option<u64>",
+      "doc": "Delay before the next attempt after `attempt` (zero-based) has failed."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "should_retry",
+      "path": "crates/domain/src/retry.rs",
+      "line": 52,
+      "signature": "pub fn should_retry(class: &HttpClass, write: bool) -> bool",
+      "doc": "Whether the class may be retried automatically. `AmbiguousWrite` never is:"
     },
     {
       "kind": "rust-const",
