@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { LibraryPage } from "../../src/features/library/LibraryPage";
 import { LibraryWorkRoute } from "../../src/features/library/components/LibraryWorkRoute";
+import { FacetBar } from "../../src/features/library/components/FacetBar";
 import { EntityHeader } from "../../src/features/library/components/EntityHeader";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import { CollectionPageHeader } from "../../src/features/collections/components/CollectionPageHeader";
@@ -633,6 +634,52 @@ describe("R6 entity kind segments", () => {
 /* --------------------------------------------------------------------------- */
 
 describe("R8 entity facets", () => {
+  function FacetPickerHost({ binding, actor }: { binding: HostBinding; actor: LibraryEntity }) {
+    const [segment, setSegment] = useState<LibrarySegment>("actors");
+    const [sort, setSort] = useState<LibrarySort>("added");
+    const [filter, setFilter] = useState<LibraryFacetFilter>(EMPTY_LIBRARY_FILTER);
+    const [entityQuery, setEntityQuery] = useState("");
+    const [, setSelectedIds] = useState<string[]>([]);
+    const api = useWorkRoute({
+      active: true,
+      segment, setSegment, sort, setSort, filter, setFilter, entityQuery, setEntityQuery, setSelectedIds,
+      works: [], loading: false, worksComplete: true,
+      knownEntities: [actor],
+      entitiesLoaded: true, entitiesComplete: true,
+      scrapeOpen: false, cancelScrape: () => undefined,
+      segmentLabel: (value) => SEGMENT_LABEL[value],
+      workLabel: (folderId) => folderId,
+    });
+    binding.api = api;
+    binding.state = () => ({ segment, filter, sort, entityQuery });
+    return (
+      <div className="mp-library-panel" data-testid="facet-picker-panel">
+        <FacetBar filter={filter} facets={{ tag: [{ entityId: 501, name: "单体作品", count: 1, avatarEntryId: null }] }}
+          onChange={api.setFacetFilter} sort={sort} onSort={api.changeSort} total={1} unscraped={0} failed={0} subtitled={0} />
+      </div>
+    );
+  }
+
+  it("lur2_r8_facet_change_on_entity_page_replaces_top", () => {
+    const actor = entity("actor", 101, "桜井みお");
+    const binding = newBinding();
+    render(<FacetPickerHost binding={binding} actor={actor} />);
+    const api = () => binding.api!;
+    act(() => api().openEntity(actor));
+    expect(api().stack.map((entry) => entry.kind)).toEqual(["segment", "entity"]);
+    fireEvent.click(screen.getByRole("button", { name: /^标签/ }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /单体作品/ }));
+    // R8/R13: the facet change keeps the entity and replaces the top entry.
+    expect(api().stack.map((entry) => entry.kind)).toEqual(["segment", "entity"]);
+    expect(api().stack.at(-1)?.filter.tagIds).toEqual([501]);
+    expect(api().entity?.entityId).toBe(101);
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    expect(api().stack.map((entry) => entry.kind)).toEqual(["segment"]);
+    expect(binding.state!().segment).toBe("actors");
+    expect(binding.state!().filter.tagIds).toEqual([]);
+  });
+
   it("lur2_r8_facet_change_on_entity_page", () => {
     const actor = entity("actor", 101, "桜井みお");
     const { api } = renderHookHost({ works: [work("w1")], entities: [actor] });

@@ -32,17 +32,20 @@ for (const width of [1440, 980]) {
     await panel.getByRole("button", { name: "取消" }).click();
 
     // R15: the work page's 更多 menu offers 查找字幕 and it enqueues.
-    const shelf = page.getByRole("region", { name: "最近加入" });
-    await shelf.locator(".mp-work-poster-title").first().dblclick();
+    await page.locator(".mp-work-poster-wall").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(350);
+    await page.locator(".mp-work-poster-wall .mp-work-poster-card .mp-work-poster-title").first().dblclick();
     await button("更多").click();
     await expect(page.getByRole("menuitem", { name: "查找字幕" })).toBeVisible();
     await page.getByRole("menuitem", { name: "查找字幕" }).click();
-    await button("返回作品列表").click();
+    await page.getByRole("navigation", { name: "面包屑" }).getByRole("button", { name: "影库", exact: true }).click();
 
     // R15: the works-wall multi-select menu offers the same 查找字幕 action.
     const posters = page.locator(".mp-work-poster-wall button.mp-work-poster");
     await posters.first().click();
-    await posters.nth(1).click({ modifiers: ["Control"] });
+    // The floating selection bar overlaps the card center at 980 px; click a
+    // visible corner of the second poster.
+    await posters.nth(1).click({ modifiers: ["Control"], position: { x: 8, y: 8 } });
     await expect(page.getByLabel("已选 2 部")).toBeVisible();
     await expect(button("查找字幕")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("selection.png") });
