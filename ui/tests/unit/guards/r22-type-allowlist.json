@@ -1,0 +1,1372 @@
+[
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-columns { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-crumbs { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-name small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-search input { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-size, .mp-import-member { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-status, .mp-import-notice, .mp-import-error { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/collection-import.css",
+    "snippet": ".mp-import-tray { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-breadcrumb-row { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-crumb-measure { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-empty-desc { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-empty-title { font-size: 17px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-selection-header { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "snippet": ".mp-batch-add-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "snippet": ".mp-history-resume-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/control-variants.css",
+    "snippet": ".mp-login-quick-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ".mp-detail-content dl.mp-detail-meta { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ".mp-detail-copy-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ".mp-detail-local-status { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ".mp-detail-name { font-size: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/details-dialog.css",
+    "snippet": ".mp-detail-subtitle { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-detail-close { font-size: 20px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-dialog-desc { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-dialog-description { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-dialog-location { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-dialog-panel--alert .mp-dialog-desc { font-size: 13.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-dialog-panel--alert .mp-dialog-header h2 { font-size: 17px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-form-field input, .mp-form-field textarea, .mp-form-field select, .mp-dialog-panel input[type=\"text\"], .mp-dialog-panel textarea { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-form-field-error { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-form-field-label { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-list-item-label { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-picker-status { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-upload-draft-tools { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/dialog.css",
+    "snippet": ".mp-upload-remove p { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "snippet": ".mp-file-card-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "snippet": ".mp-file-card-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": ".mp-file-row-cell { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": ".mp-file-row-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": ".mp-file-row-secondary { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": ".mp-list-header { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/menu.css",
+    "snippet": ".mp-context-menu button { font-size: 13.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/menu.css",
+    "snippet": ".mp-drive-menu button { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/radio.css",
+    "snippet": ".mp-radio-desc { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/radio.css",
+    "snippet": ".mp-radio-label { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "snippet": ".mp-checkbox-hint { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "snippet": ".mp-checkbox-text { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "snippet": ".mp-select-option { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "snippet": ".mp-select-trigger { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "snippet": ".mp-btn { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "snippet": ".mp-btn--md { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "snippet": ".mp-btn--sm { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "snippet": "html, body { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-avatar--28 { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-avatar--44 { font-size: 17px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-brand-name { font-size: 21px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-nav-badge { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-nav-item { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-sidebar-account .mp-sidebar-quota-value { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-sidebar-account-name { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/sidebar.css",
+    "snippet": ".mp-sidebar-account-restoring { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "snippet": ".mp-toast { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toast.css",
+    "snippet": ".mp-toast-action { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "snippet": ".mp-toolbar .mp-toolbar-action { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "snippet": ".mp-toolbar-account { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/wallpaper-tile.css",
+    "snippet": ".mp-wallpaper-tile-label { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-avatar { font-size: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-badge { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-dl { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-group-title { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-loading { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-name { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-row-label { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-row-value { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-status-row { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/account.css",
+    "snippet": ".mp-account-subnote { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/batch-rename.css",
+    "snippet": ".mp-batch-rule-index { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-badge { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-head strong { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-preview-busy { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-preview-meta code { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-preview-status { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-preview-veil { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/clipboard.css",
+    "snippet": ".mp-clipboard-target { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-cinema-meta { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-cinema-shelf .mp-collection-overview-count { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-actions .mp-work-primary { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-actions .mp-work-secondary { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-actions.mp-work-actions .mp-work-primary { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-actions.mp-work-actions .mp-work-secondary { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-also button { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-anchor-missing { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-facts, .mp-work-also { font-size: 13.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-facts.mp-work-facts { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-frame-label { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-heading h1 { font-size: 28px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-heading h1 { font-size: 38px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-heading.mp-work-heading h1 { font-size: 22px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-poster-code { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-poster-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-poster-title { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-reel-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-reel-numbers { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-reel-sub { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-resume { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-resume.mp-work-resume { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-route-bar { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-route-bar nav button, .mp-cinema-back { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-section h2 { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-section h2 small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/collections-works.css",
+    "snippet": ".mp-work-subtitle { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": ".mp-batch-group h3 { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": ".mp-batch-group ul { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": ".mp-batch-item-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": ".mp-batch-item-size { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/files.css",
+    "snippet": ".mp-batch-summary { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "snippet": ".mp-history-group-title { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "snippet": ".mp-history-row-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "snippet": ".mp-history-row-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "snippet": ".mp-history-thumb-duration { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/history.css",
+    "snippet": ".mp-history-unavailable-tag { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-failure-desc { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-failure-title { font-size: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-field-value { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-loading-status { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-menu-item { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-popover-title { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-quality-btn, .mp-player-rate-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-resume-pill { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-section-label, .mp-player-field-label { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-server-subtitle-ext { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-server-subtitle-note { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-subtitle-notice { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-tab { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-text-btn { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/player.css",
+    "snippet": ".mp-player-time-slot { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-dir-label { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-rate-limit-unit { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-setting-readonly-pill { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-setting-row-desc { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-setting-row-title { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-setting-status { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-settings-category-heading { font-size: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-settings-group-title { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-settings-nav-item { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-settings-title { font-size: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/settings.css",
+    "snippet": ".mp-slider-value { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/shares.css",
+    "snippet": ".mp-share-danger { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-delete-desc { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-download-caption, .mp-download-change { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-download-name { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-task-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-task-failure { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-task-name, .mp-delete-item-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-task-row .mp-task-btn { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-transfer-total-speed { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/transfers.css",
+    "snippet": ".mp-upload-source-name small, .mp-upload-target small, .mp-upload-hint { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/trash.css",
+    "snippet": ".mp-trash-count { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/trash.css",
+    "snippet": ".mp-trash-inline-btn { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/trash.css",
+    "snippet": ".mp-trash-inline-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/upload-drop.css",
+    "snippet": ".mp-drop-pill { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip-page { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-text-reader-encoding { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-text-reader-truncated { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-fit-btn { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-more-item { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-overlay-btn { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-overlay-desc { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-overlay-title { font-size: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-recovered-pill { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-resolution { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-title { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/features/viewer.css",
+    "snippet": ".mp-viewer-zoom-label { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-confirm-copy small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-confirm-copy span { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-confirm-copy strong { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-crumb { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-entry-name > small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-entry-name > span { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-extract-body small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-extract-body strong { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-loaded-count { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-password p { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-selection-tools { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-lines { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-loaded-count { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending h2 { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending-row { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result-name { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-results h3 { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row-text > span { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row-text small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-summary { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-target small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-error { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-status { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-child-collection-strip h2 { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-count-slot { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-count, .mp-collection-picker-count { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-edit-error { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-membership { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-overview-count, .mp-child-collection-summary { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collections-sidebar-head { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/duplicates.css",
+    "snippet": ".mp-duplicate-badges { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/duplicates.css",
+    "snippet": ".mp-duplicate-thumb-fallback { font-size: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-badge { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-source { font-size: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-tab-badge { font-size: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-actor .mp-lib-avatar { font-size: 30px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-avatar { font-size: 38px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-avatar--sm { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-avatar--xl { font-size: 46px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-entity-header h1 { font-size: 26px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-fan-fallback { font-size: 28px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-meta { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-tag-x { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-library-facet-caret, .mp-library-facet-x { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-lib-selection-badge { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-lib-trail { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-library-code { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-library-shelf > header h2 { font-size: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-badge { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-incomplete > div > span { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-incomplete > strong { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-incomplete::before { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-panel { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-panel h2 { font-size: 17px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-progress-name { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-progress-state { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-progress-title { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-row small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-brand-mini-title { font-size: 17px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-count { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-divider { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-qr-desc { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-qr-expired { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-qr-expired--scanned p { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-qr-hint { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-qr-loading-text { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-status-desc { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-status-title { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-subtitle { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-tab { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-title { font-size: 22px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-clear-confirm { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-coverage-tag { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field .mp-search-field-input { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-empty { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-keyword { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-index-building { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-link-action { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-section-title { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-share-subtitle { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-share-title { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-calendar p { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-days { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-field > :first-child { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-field-label { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-field-value { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-hero-link { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-hero-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-hero-status { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-hero-title { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-notice { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-stat-label { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-stat-value { font-size: 17px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-status { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-summary p { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table td { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table th { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

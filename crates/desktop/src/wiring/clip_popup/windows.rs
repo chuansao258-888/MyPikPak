@@ -10,7 +10,7 @@ use super::{routing::clipboard_now_ms, runtime::ClipboardPopupHost};
 use crate::{
     ipc::dto::ClipboardMagnetHitDto,
     platform::clipboard_listener,
-    wiring::{AppState, ClipboardMagnetHit, diag_log},
+    wiring::{AppState, ClipboardMagnetHit},
 };
 
 /// CLD-POP-2: the compact card window (official client uses 412×707 for its
@@ -65,10 +65,13 @@ pub(crate) fn install<R: Runtime>(app: &AppHandle<R>) {
     let callback_app = app.clone();
     let listener = clipboard_listener::start(Arc::new(move || {
         let app = callback_app.clone();
-        tauri::async_runtime::spawn(async move {
-            let now = clipboard_now_ms();
-            app.state::<AppState>().on_clipboard_update(now).await;
-        });
+        crate::platform::tasks::spawn_tauri(
+            crate::platform::tasks::clip_popup_update_site(),
+            async move {
+                let now = clipboard_now_ms();
+                app.state::<AppState>().on_clipboard_update(now).await;
+            },
+        );
     }));
     // The listener lives for the whole process; dropping the handle only posts
     // the stop message.
@@ -126,10 +129,16 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         let window = match built {
             Ok(window) => window,
             Err(error) => {
-                diag_log(
-                    crate::wiring::DiagLogLevel::Warn,
+                let error = error.to_string();
+                crate::platform::diag::log_event(
+                    crate::platform::diag::LogLevel::Warn,
                     "clip-popup",
-                    &format!("open_failed label={label} err={error}"),
+                    &crate::platform::diag::DiagEvent {
+                        op: "clip_popup.open",
+                        code: "failed",
+                        elapsed_ms: None,
+                        fields: &[("label", label.as_str()), ("err", &error)],
+                    },
                 );
                 return false;
             }

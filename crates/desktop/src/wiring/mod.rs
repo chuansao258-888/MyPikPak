@@ -41,9 +41,19 @@ pub use crate::platform::diag::{
 };
 
 /// Layer bridge (code-layout): `ipc`/`commands`/`lib` reach the rolling file
-/// logger through `wiring` only.
+/// logger through `wiring` only. Legacy free-text callers are routed through
+/// the BE-R6 `log_event` entry point as a single `msg` field.
 pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
-    crate::platform::diag::log_line(level, target, message);
+    crate::platform::diag::log_event(
+        level,
+        target,
+        &crate::platform::diag::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[("msg", message)],
+        },
+    );
 }
 
 /// diag/thumb-fetch: drains the redacted content-plane reasons (host + range +
@@ -53,11 +63,21 @@ pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
 pub(crate) fn drain_thumb_diag() {
     for line in mypikpak_provider_pikpak::thumb_diag::drain() {
         // THL-A: link-lifetime stats are debug-level and carry seconds only.
-        if line.starts_with("link_ttl_s") {
-            diag_log(DiagLogLevel::Debug, "thumb", &line);
+        let level = if line.starts_with("link_ttl_s") {
+            DiagLogLevel::Debug
         } else {
-            diag_log(DiagLogLevel::Warn, "thumb", &line);
-        }
+            DiagLogLevel::Warn
+        };
+        crate::platform::diag::log_event(
+            level,
+            "thumb",
+            &crate::platform::diag::DiagEvent {
+                op: "thumb.ring",
+                code: "line",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
+        );
     }
 }
 
@@ -65,38 +85,29 @@ pub(crate) fn diag_is_debug_enabled() -> bool {
     crate::platform::diag::is_debug_enabled()
 }
 
-/// DIAG-2 / F3: drains the provider diagnostic rings into the rolling log.
-/// The API-leg ring (per-read timings, captcha single-flight waits) is
-/// debug-level; the row-skip ring is warn-level and always drained (not
-/// debug-gated), keeping the `mypikpak-diag ` prefix on each line.
+/// DIAG-2: drains the provider's API-leg ring (per-read timings, captcha
+/// single-flight waits) into the rolling log under the `api` target.
 pub(crate) fn drain_api_diag() {
-    let mut lines: Vec<(DiagLogLevel, &'static str, String)> = Vec::new();
-    if diag_is_debug_enabled() {
-        lines.extend(
-            mypikpak_provider_pikpak::api_diag::drain()
-                .into_iter()
-                .map(|line| (DiagLogLevel::Debug, "api", line)),
+    for line in mypikpak_provider_pikpak::api_diag::drain() {
+        crate::platform::diag::log_event(
+            DiagLogLevel::Debug,
+            "api",
+            &crate::platform::diag::DiagEvent {
+                op: "api.ring",
+                code: "line",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
         );
-    }
-    lines.extend(
-        mypikpak_provider_pikpak::diag::drain()
-            .into_iter()
-            .map(|line| {
-                (
-                    DiagLogLevel::Warn,
-                    "provider",
-                    format!("mypikpak-diag {line}"),
-                )
-            }),
-    );
-    for (level, target, line) in lines {
-        diag_log(level, target, &line);
     }
 }
 
-/// F3: always-on drain of the provider row-skip ring at warn level.
+/// F3 / T02: always-on drain of the provider row-skip ring at warn level,
+/// keeping the legacy `mypikpak-diag ` prefix on each line (not debug-gated).
 pub(crate) fn drain_provider_diag() {
-    drain_api_diag();
+    for line in mypikpak_provider_pikpak::diag::drain() {
+        diag_log(DiagLogLevel::Warn, "provider", &format!("mypikpak-diag {line}"));
+    }
 }
 
 /// DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider
@@ -104,17 +115,20 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    tauri::async_runtime::spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
-        loop {
-            tick.tick().await;
-            if diag_is_debug_enabled() {
-                drain_thumb_diag();
-                drain_api_diag();
+    crate::platform::tasks::spawn_tauri(
+        crate::platform::tasks::diag_pump_site(),
+        async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+            loop {
+                tick.tick().await;
+                if diag_is_debug_enabled() {
+                    drain_thumb_diag();
+                    drain_api_diag();
+                }
+                drain_provider_diag();
             }
-            drain_provider_diag();
-        }
-    });
+        },
+    );
 }
 
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {
@@ -189,7 +203,10 @@ mod diag_tests {
             .expect("log file written");
         assert!(
             log.lines().any(|line| {
-                line.contains("[WARN] [provider] mypikpak-diag ") && line.ends_with(expected)
+                // R6 (bef-diag) wraps legacy lines as `op=legacy code=- msg=…`; T02 parity is
+                // warn level + provider target + `mypikpak-diag ` prefix + the ring line itself.
+                line.contains("[WARN] [provider] ")
+                    && line.ends_with(&format!("mypikpak-diag {expected}"))
             }),
             "provider diag line missing from the log: {log}"
         );

@@ -277,9 +277,12 @@ pub async fn run_event_pump(
     while let Some(event) = rx.recv().await {
         if let Some(key) = svc.dispatch_media_event(event) {
             let svc = svc.clone();
-            tokio::spawn(async move {
-                svc.run_reconnect(key).await;
-            });
+            crate::platform::tasks::spawn_tokio(
+                crate::platform::tasks::playback_reconnect_site(),
+                async move {
+                    svc.run_reconnect(key).await;
+                },
+            );
         }
     }
 }
@@ -408,7 +411,11 @@ pub fn build_playback_services(
     if let Some(rx) = mpv_rx
         && let Ok(handle) = tokio::runtime::Handle::try_current()
     {
-        handle.spawn(run_event_pump(service.clone(), rx));
+        crate::platform::tasks::spawn_on(
+            &handle,
+            crate::platform::tasks::playback_event_pump_site(),
+            run_event_pump(service.clone(), rx),
+        );
     }
     (service, history, feedback_hub, mpv_controller)
 }

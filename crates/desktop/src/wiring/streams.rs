@@ -46,16 +46,19 @@ impl WindowStreams {
         if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
             return;
         }
-        let handle = tauri::async_runtime::spawn(async move {
-            forward.await;
-            let mut slots = slots.lock().unwrap();
-            if slots
-                .get(&finished_key)
-                .is_some_and(|(id, _)| *id == generation)
-            {
-                slots.remove(&finished_key);
-            }
-        });
+        let handle = crate::platform::tasks::spawn_tauri(
+            crate::platform::tasks::streams_replace_site(),
+            async move {
+                forward.await;
+                let mut slots = slots.lock().unwrap();
+                if slots
+                    .get(&finished_key)
+                    .is_some_and(|(id, _)| *id == generation)
+                {
+                    slots.remove(&finished_key);
+                }
+            },
+        );
         if let Some((_, old)) = registered.insert(key, (generation, handle)) {
             old.abort();
         }
@@ -102,16 +105,19 @@ impl WindowStreams {
         if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
             return wait;
         }
-        let handle = tauri::async_runtime::spawn(async move {
-            forward(ready).await;
-            let mut slots = slots.lock().unwrap();
-            if slots
-                .get(&finished_key)
-                .is_some_and(|(id, _)| *id == generation)
-            {
-                slots.remove(&finished_key);
-            }
-        });
+        let handle = crate::platform::tasks::spawn_tauri(
+            crate::platform::tasks::streams_replace_ready_site(),
+            async move {
+                forward(ready).await;
+                let mut slots = slots.lock().unwrap();
+                if slots
+                    .get(&finished_key)
+                    .is_some_and(|(id, _)| *id == generation)
+                {
+                    slots.remove(&finished_key);
+                }
+            },
+        );
         if let Some((_, old)) = registered.insert(key, (generation, handle)) {
             old.abort();
         }

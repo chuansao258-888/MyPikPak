@@ -1,0 +1,292 @@
+[
+  {
+    "file": "features/account/AccountDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" onClick={() => void port.openWebManagement?.({ expectedSessionId: sessionId })}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/account/AccountDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void reload()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/ArchivePreviewPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={append === \"loading\"} onClick={() => void loadMore()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/ArchivePreviewPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void loadMore()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/components/ArchiveConfirmPanel.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={busy} onClick={() => void confirmExtract()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/components/ArchiveExtractPanel.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={busy} onClick={() => void checkStatus()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipboardMagnetDialog.tsx",
+    "snippet": "<Button variant=\"primary\" className=\"mp-clipboard-magnet-add\" disabled={blocked} onClick={() => { void addNow(); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipPopupView.tsx",
+    "snippet": "<Button variant=\"primary\" className=\"mp-clip-popup-add-all\" onClick={() => { void submit(); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipPopupView.tsx",
+    "snippet": "<Button variant=\"primary\" className=\"mp-clip-popup-add\" disabled={blocked} onClick={() => { void submit(); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipPopupView.tsx",
+    "snippet": "<Button variant=\"primary\" className=\"mp-clip-popup-retry\" onClick={() => { void submit(); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"primary\" onClick={() => void loadFirst()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={busyRemove} onClick={() => void confirmRemove()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={append === \"loading\"} onClick={() => void loadMore()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={reconciling === item.operationId} onClick={() => void reconcilePending(item)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void loadFirst()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void loadFirst()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void loadFirst()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void loadMore()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void resumeWatching()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<IconButton size=\"sm\" className=\"mp-glass mp-lit mp-press\" label={labels.refresh} disabled={status === \"loading\"} onClick={() => void loadFirst()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={busy || checking || submittable.length === 0} onClick={() => void submit()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={locked} onClick={() => void pickTorrent()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={locked} onClick={() => void readClipboard()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={reconciling === item.operationId} onClick={() => void reconcile(item)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/CollectionsPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError(t.cleanupFailed)); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/components/CollectionMoveDialog.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={busy} onClick={() => void submit()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/components/CollectionPickerDialog.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={pending} onClick={() => void save()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/components/CollectionPickerDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={pending || !name.trim()} onClick={() => void create()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/DuplicatesView.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={cleanup.pending} onClick={() => void cleanup.cleanup(groups, keepIds, cleanup.notice!.retryIds)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/DuplicatesView.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={cleanup.pending} onClick={() => void cleanup.undo()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/FilesPage.tsx",
+    "snippet": "<IconButton size=\"sm\" className=\"mp-glass mp-lit mp-press\" label={zhCN.files.refreshLabel} disabled={state.loadStatus === \"loading\"} onClick={() => { void drivePort.forceSync?.({ expectedSessionId: sessionId }); listing.handleRetryInitial(); }} >",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapePanel.tsx",
+    "snippet": "<Button disabled={job.busy || ready !== job.rows.length} onClick={() => void job.startPreview(undefined, job.cursor)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapePanel.tsx",
+    "snippet": "<Button size=\"sm\" disabled={job.busy} onClick={() => void job.retryOp(op.opId)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapePanel.tsx",
+    "snippet": "<Button size=\"sm\" disabled={job.busy} onClick={() => void job.startPreview(failures.map((row) => row.work))}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapePanel.tsx",
+    "snippet": "<Button size=\"sm\" variant=\"ghost\" disabled={job.busy} onClick={() => void job.discardOp(op.opId)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapePanel.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={job.busy || !job.selected.length} onClick={() => void job.commitSelected()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapeProgress.tsx",
+    "snippet": "<Button size=\"sm\" disabled={job.busy} onClick={() => void job.retryAllOps()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapeProgress.tsx",
+    "snippet": "<Button size=\"sm\" disabled={job.busy} onClick={() => void job.retryOp(row.opId!)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapeProgress.tsx",
+    "snippet": "<Button size=\"sm\" variant=\"ghost\" disabled={job.busy} onClick={() => void job.discardAllOps()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/ScrapeProgress.tsx",
+    "snippet": "<Button size=\"sm\" variant=\"ghost\" disabled={job.busy} onClick={() => void job.discardOp(row.opId!)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/TagDialogs.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={pending || !name.trim()} onClick={() => void submit(Boolean(merge))}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/TagDialogs.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={pending} onClick={() => void remove()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/dialogs/ShareCodeDialog.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={busy} onClick={() => { void submit(); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/sections/NotificationsSection.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={cacheClearing} onClick={() => { void onClearCache().then(() => setConfirmOpen(false)); }} >",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/sections/ProxySection.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={busy} onClick={() => void handleSubmit()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/SettingsModal.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void settings.reload()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareCreateDialog.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={pending || !expiration || Boolean(receipt.current)} onClick={() => void submit()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareCreateDialog.tsx",
+    "snippet": "<Button variant=\"primary\" onClick={() => void copy(created.passcode ? \"both\" : \"link\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<Button variant=\"primary\" ref={primary} disabled={pending} onClick={() => void copy(hasPasscode ? \"both\" : \"link\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<IconButton size=\"sm\" label=\"复制链接\" onClick={() => void copy(\"link\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<IconButton size=\"sm\" label=\"复制密码\" onClick={() => void copy(\"password\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={pending} onClick={() => void revoke()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<Button variant=\"secondary\" onClick={() => void fetch(load.page?.nextCursor ?? null)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<HeaderActionButton disabled={pending || !port.get} onClick={() => void batchCopy()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<HeaderActionButton tone=\"danger\" disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<IconButton size=\"sm\" className=\"mp-glass mp-lit mp-press\" label=\"刷新\" disabled={refreshing} onClick={() => void refresh()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<IconButton size=\"sm\" className=\"mp-share-row-action\" label={shareTexts.revokeRowAction(record.name)} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/ViewerPage.tsx",
+    "snippet": "<IconButton appearance=\"overlay\" label={zhCN.viewer.menuDownload} className=\"mp-viewer-icon-btn\" disabled={mergedCapabilities?.download === false || downloading} onClick={() => void handleMoreSelect(\"download\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import "./feedback/feedback.css";
 
-export type InlineNoticeTone = "info" | "warning" | "error";
+export type InlineNoticeTone = "info" | "warning" | "error" | "success";
 
 export interface InlineNoticeProps {
   tone?: InlineNoticeTone;
@@ -15,7 +16,9 @@ export function InlineNotice({ tone = "info", message, action }: InlineNoticePro
       ? "var(--color-danger)"
       : tone === "warning"
         ? "var(--color-warning)"
-        : "var(--color-accent-link)";
+        : tone === "success"
+          ? "var(--color-success)"
+          : "var(--color-accent-link)";
 
   return (
     <div
@@ -24,7 +27,7 @@ export function InlineNotice({ tone = "info", message, action }: InlineNoticePro
     >
       <div className="mp-inline-notice-body">
         <span style={{ color: iconColor, display: "inline-flex" }}>
-          <Icon name="alert" size={18} />
+          <Icon name={tone === "success" ? "check" : "alert"} size={18} />
         </span>
         <span>{message}</span>
       </div>

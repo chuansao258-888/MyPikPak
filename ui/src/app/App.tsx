@@ -1,6 +1,6 @@
 import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, InlineNotice, Toast } from "../components";
+import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, Toast } from "../components";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
 import { FloatingBubble } from "../features/floating-bubble";
@@ -59,7 +59,11 @@ export function App(props: AppProps) {
       />
     );
   }
-  return <WorkspaceApp {...props} />;
+  return (
+    <FeedbackProvider>
+      <WorkspaceApp {...props} />
+    </FeedbackProvider>
+  );
 }
 
 function WorkspaceApp({
@@ -396,6 +400,7 @@ function WorkspaceApp({
         <div className="mp-sr-only" aria-live="polite">
           {feedback.appAnnouncement ? <span key={feedback.appAnnouncement.key}>{feedback.appAnnouncement.text}</span> : null}
         </div>
+        <FeedbackRegion id="app" />
         {sessionLife.restoreFailed ? <InlineNotice tone="error" message={zhCN.files.restoreFailed} /> : null}
         {trash.trashRestoreNotice?.kind === "unknown" ? (
           <BatchResultNotice key={trash.trashRestoreNotice.key}

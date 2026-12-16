@@ -1,0 +1,122 @@
+[
+  {
+    "file": "app/App.tsx",
+    "snippet": "feedback.publishFeedback(\"无法打开所在文件夹，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/App.tsx",
+    "snippet": "feedback.publishFeedback(resolveMessage(parseDrivePortError(error).messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useCollectionQuickAdd.ts",
+    "snippet": "publishFeedback(\"撤销失败，请重试\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useCollectionQuickAdd.ts",
+    "snippet": "publishFeedback(\"加入合集失败，请重试\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/usePreferences.ts",
+    "snippet": "publishFeedback(zhCN.settings.appearance.wallpaperFallbackNotice, \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(\"固定的项目已不存在，正在移除固定。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(\"无法打开固定的项目，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(\"无法打开所在文件夹，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(code === \"drive_not_found\" || code === \"not_found\" ? \"该项目在云盘中已不存在。\" : \"无法打开，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/CollectionImportHost.tsx",
+    "snippet": "publishFeedback(\"撤销失败，请重试\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/CollectionImportHost.tsx",
+    "snippet": "publishFeedback(\"合集已不存在\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/ArchivePreviewPage.tsx",
+    "snippet": "{!onPublishFeedback && toast ? <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} /> : null}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/hooks/useArchiveFeedback.ts",
+    "snippet": "const [toast, setToast] = useState<{ id: number; message: string; icon: IconName } | null>(null);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "<Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "const [toast, setToast] = useState<{ id: number; message: string; icon: IconName } | null>(null);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/CloudTasksPage.tsx",
+    "snippet": "showToast(labels.reconcileFailedToast, \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/hooks/useBatchOperations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "{notice ? <Toast message={notice} onDone={() => setNotice(null)} /> : null}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/hooks/useTrashMutations.ts",
+    "snippet": "showToast(resolveMessage(\"trash.confirmation_invalidated\"), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/hooks/useTrashMutations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/hooks/useTrashMutations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/hooks/useTrashMutations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/hooks/useTrashMutations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/hooks/useTrashMutations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

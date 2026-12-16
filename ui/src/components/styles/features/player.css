@@ -384,22 +384,6 @@ html.mp-player-transparent #root {
 .mp-player-external-dialog {
   width: min(620px, calc(100vw - 32px));
 }
-@media (prefers-reduced-motion: reduce) {
-  .mp-player-loading-cover { transition-duration: 0ms; }
-  .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }
-  .mp-player-chrome,
-  .mp-player-bottom-bar {
-    transition-duration: var(--motion-duration-normal);
-  }
-  .mp-player-volume-slider-wrap { transition: none; }
-}
-:root[data-reduced-motion="true"] .mp-player-chrome,
-:root[data-reduced-motion="true"] .mp-player-bottom-bar {
-  transition-duration: var(--motion-duration-normal);
-}
-:root[data-reduced-motion="true"] .mp-player-volume-slider-wrap { transition: none; }
-:root[data-reduced-motion="true"] .mp-player-loading-cover { transition-duration: 0ms; }
-:root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }
 @media (prefers-reduced-transparency: reduce) {
   .mp-player-popover,
   .mp-player-resume-pill {
