@@ -2,7 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   readSources,
   SRC_ROOT,
@@ -15,9 +15,9 @@ import {
 // UIF R27 / UIF-08: user-facing copy lives in `locales/zh-CN/**`; `.ts` and
 // `.tsx` outside locales/ and ipc/generated/ carry no CJK literals (comments are
 // excluded; rename rule tokens in domain data are frozen in
-// r27-copy-allowlist.json, shrink-only).
+// allowlists/r27-copy/<folder>.json, shrink-only).
 
-export const R27_ALLOWLIST = path.join(import.meta.dirname, "r27-copy-allowlist.json");
+export const R27_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r27-copy");
 const CJK = /[\u4e00-\u9fff]/;
 
 function isExcluded(file: string): boolean {
@@ -72,6 +72,6 @@ describe("uif_r27_copy", () => {
   });
 
   it("r27_copy_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR27Violations(), loadSiteAllowlist(R27_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR27Violations(), loadSiteAllowlistDir(R27_ALLOWLIST))).toEqual([]);
   });
 });

@@ -1,0 +1,23 @@
+[
+  {
+    "file": "features/batch-rename/BatchRenameDialog.tsx",
+    "instance": "BatchRenameDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/files/DriveDetails.tsx",
+    "instance": "DriveDetails",
+    "close": "header ✕",
+    "via": "native close button",
+    "ruling": "stage-i §2.5: native dialog keeps its existing header ✕ and ✕ first focus"
+  },
+  {
+    "file": "features/uploads/dialogs/UploadConfirmDialog.tsx",
+    "instance": "UploadConfirmDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "stage-i §2.5: UploadConfirm keeps shared Dialog header ✕ (single aria-label 关闭)"
+  }
+]

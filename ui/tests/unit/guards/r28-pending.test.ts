@@ -5,7 +5,7 @@ import {
   evaluateSiteAllowlist,
   hasJsxAttr,
   jsxChildren,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
   readSources,
@@ -19,9 +19,9 @@ import {
 // UIF R28 / UIF-11: `Button` / `IconButton` never hand-roll spinner markup in
 // their children, and shared action buttons whose onClick runs async work carry
 // the `pending` prop (no double submit). Frozen stock sites live in
-// r28-pending-allowlist.json.
+// allowlists/r28-pending/<folder>.json.
 
-export const R28_ALLOWLIST = path.join(import.meta.dirname, "r28-pending-allowlist.json");
+export const R28_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r28-pending");
 const ACTION_COMPONENTS = new Set(["Button", "IconButton", "HeaderActionButton"]);
 const SPINNER_MARKUP = /<Spinner\b|mp-spinner\b/;
 const ASYNC_ON_CLICK = /\bvoid\s|async\s*\(|async\s+function|\.then\s*\(|\bPromise\./;
@@ -85,6 +85,6 @@ describe("uif_r28_pending", () => {
   });
 
   it("r28_pending_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR28Violations(), loadSiteAllowlist(R28_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR28Violations(), loadSiteAllowlistDir(R28_ALLOWLIST))).toEqual([]);
   });
 });

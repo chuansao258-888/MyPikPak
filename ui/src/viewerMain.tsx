@@ -1,13 +1,14 @@
 import "./components/styles/tokens.css";
+import "./components/styles/keyframes.css";
 import "./components/styles/components/shell.css";
 import "./components/styles/components/dialog.css";
 import "./components/styles/components/select.css";
 import "./components/styles/components/toggle.css";
 import "./components/styles/components/slider.css";
 import "./components/styles/components/radio.css";
-import "./components/styles/features/viewer-filmstrip.css";
-import "./components/styles/features/viewer.css";
-import "./components/styles/features/player.css";
+import "./features/viewer/viewer-filmstrip.css";
+import "./features/viewer/viewer.css";
+import "./features/player/player.css";
 import "./components/styles/components/control-variants.css";
 import "./components/styles/motion-reduced.css";
 import { createRoot } from "react-dom/client";

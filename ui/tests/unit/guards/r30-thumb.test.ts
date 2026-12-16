@@ -2,7 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
   readSources,
@@ -15,9 +15,9 @@ import {
 
 // UIF R30 / UIF-11: raw <img> lives only in `Thumb.tsx` and `CoverImage.tsx`;
 // login wallpaper/logo and clipboard ambient images are frozen in the
-// decorative site allowlist r30-thumb-allowlist.json (shrink-only).
+// decorative site allowlist allowlists/r30-thumb/<folder>.json (shrink-only).
 
-export const R30_ALLOWLIST = path.join(import.meta.dirname, "r30-thumb-allowlist.json");
+export const R30_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r30-thumb");
 const RAW_IMAGE_ENTRY_FILES = new Set(["components/Thumb.tsx", "components/works/CoverImage.tsx"]);
 
 function inScope(file: string): boolean {
@@ -70,6 +70,6 @@ describe("uif_r30_thumb", () => {
   });
 
   it("r30_thumb_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR30Violations(), loadSiteAllowlist(R30_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR30Violations(), loadSiteAllowlistDir(R30_ALLOWLIST))).toEqual([]);
   });
 });

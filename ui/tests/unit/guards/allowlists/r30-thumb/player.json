@@ -1,0 +1,37 @@
+[
+  {
+    "file": "features/clipboard/components/ClipboardLinkCard.tsx",
+    "snippet": "<img className=\"mp-clipboard-preview-ambient\" src={thumbnail} alt=\"\" aria-hidden=\"true\" />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipboardLinkCard.tsx",
+    "snippet": "<img className=\"mp-clipboard-preview-image\" src={coverUrl} alt=\"\" onError={() => setBrokenCover(coverUrl)} />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/components/ClipboardLinkCard.tsx",
+    "snippet": "<img className=\"mp-clipboard-preview-image\" src={thumbnail} alt=\"\" />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/components/PlayerLoadingCover.tsx",
+    "snippet": "<img className=\"mp-player-loading-cover-poster\" src={posterUrl} alt=\"\" aria-hidden=\"true\" />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/components/Filmstrip.tsx",
+    "snippet": "<img src={thumbUrl} alt={item.name} className=\"mp-viewer-thumb-img\" />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/ViewerPage.tsx",
+    "snippet": "<img src={image.blobUrl} alt={displayName} className={`mp-viewer-image${thumbPreviewUrl ? \" mp-viewer-image--entering\" : \"\"}`} style={imageStyle} draggable={false} />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/ViewerPage.tsx",
+    "snippet": "<img src={thumbPreviewUrl} alt={hasReadyImage ? \"\" : displayName} aria-hidden={hasReadyImage || undefined} className={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? \" mp-viewer-image--preview-fading\" : \"\"}`} draggable={false} onLoad={(event) => setThumbnailSize({ url: thumbPreviewUrl, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} style={placeholderSize ? { width: placeholderSize.width, height: placeholderSize.height } : undefined} />",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

@@ -1,0 +1,12 @@
+[
+  {
+    "file": "features/files/DriveDetails.tsx",
+    "snippet": "<img className={`mp-detail-folder-preview${thumbLoaded && !thumbnailCached ? \" mp-thumb-fade-in\" : \"\"}`} src={activeMediaUrl} alt=\"\" onLoad={() => setThumbLoaded(true)} onError={() => setThumbFailed(true)} />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/DriveDetails.tsx",
+    "snippet": "<img className={`mp-detail-thumb-img${thumbLoaded && !thumbnailCached ? \" mp-thumb-fade-in\" : \"\"}`} src={activeMediaUrl} alt=\"\" onLoad={() => setThumbLoaded(true)} onError={() => setThumbFailed(true)} />",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

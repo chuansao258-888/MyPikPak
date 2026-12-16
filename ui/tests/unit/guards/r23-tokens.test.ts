@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   cssDeclarationSite,
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   parseCssTrees,
   readSources,
   SRC_ROOT,
@@ -14,9 +14,9 @@ import {
 
 // UIF R23 / UIF-07: spacing, radius and shadow use `--space-*`, `--radius-*`
 // and `--shadow-*` tokens. Literal px lengths are allowed only in tokens.css
-// (and stock sites frozen in r23-tokens-allowlist.json, shrink-only).
+// (and stock sites frozen in allowlists/r23-tokens/<folder>.json, shrink-only).
 
-export const R23_ALLOWLIST = path.join(import.meta.dirname, "r23-tokens-allowlist.json");
+export const R23_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r23-tokens");
 const TOKENS_CSS = "components/styles/tokens.css";
 const SPACING_PROP = /^(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$|^(?:row-|column-)?gap$/i;
 const RADIUS_PROP = /^(?:border-radius|border-(?:top|bottom)-(?:left|right)-radius|border-(?:start|end)-(?:start|end)-radius)$/i;
@@ -87,6 +87,6 @@ describe("uif_r23_tokens", () => {
   });
 
   it("r23_tokens_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR23Violations(), loadSiteAllowlist(R23_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR23Violations(), loadSiteAllowlistDir(R23_ALLOWLIST))).toEqual([]);
   });
 });

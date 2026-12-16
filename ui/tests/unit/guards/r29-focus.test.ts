@@ -5,7 +5,7 @@ import {
   evaluateSiteAllowlist,
   lineNumberAt,
   lineSnippetAt,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   parseCssTrees,
   readSources,
   SRC_ROOT,
@@ -18,9 +18,9 @@ import {
 // UIF R29 / UIF-10: focus rings come from the shared components / `--focus-ring`
 // (feature CSS declares no `outline`), and global keydown listeners live in the
 // shortcut registry (future `components/shortcuts/**`); existing bootstrap,
-// Escape-dismiss and drag listeners are frozen in r29-focus-allowlist.json.
+// Escape-dismiss and drag listeners are frozen in allowlists/r29-focus/<folder>.json.
 
-export const R29_ALLOWLIST = path.join(import.meta.dirname, "r29-focus-allowlist.json");
+export const R29_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r29-focus");
 const SHORTCUTS_PREFIX = "components/shortcuts/";
 const KEYDOWN_LISTENER = /(?:window|document)\.addEventListener\(\s*["']key(?:down|up|press)["']/g;
 
@@ -94,6 +94,6 @@ describe("uif_r29_focus", () => {
   });
 
   it("r29_focus_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR29Violations(), loadSiteAllowlist(R29_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR29Violations(), loadSiteAllowlistDir(R29_ALLOWLIST))).toEqual([]);
   });
 });

@@ -1,0 +1,32 @@
+[
+  {
+    "file": "features/archive/components/ArchiveEntriesList.tsx",
+    "snippet": "position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "left: Math.max(8, Math.min(x, window.innerWidth - width)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "top: Math.max(8, Math.min(y, window.innerHeight - height)),",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 120)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "setMenu({ anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

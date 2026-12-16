@@ -73,22 +73,22 @@
       "ui/src/components/styles/components/wallpaper-tile.css": [
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/account.css": [
+      "ui/src/features/account/account.css": [
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/batch-rename.css": [
-        "text-overflow: ellipsis;",
-        "text-overflow: ellipsis;",
-        "text-overflow: ellipsis;"
-      ],
-      "ui/src/components/styles/features/clipboard.css": [
-        "text-overflow: ellipsis;",
+      "ui/src/features/batch-rename/batch-rename.css": [
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/collections-works.css": [
+      "ui/src/features/clipboard/clipboard.css": [
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;",
+        "text-overflow: ellipsis;"
+      ],
+      "ui/src/features/collections/collections-works.css": [
         ".mp-cinema-title h1, .mp-cinema-title h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
         ".mp-work-heading.mp-work-heading h1 { font-size: 22px; line-height: 1.3; margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }",
         ".mp-work-poster-code { overflow: hidden; min-height: 1.2em; line-height: 1.2; color: var(--color-ink-secondary); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }",
@@ -96,27 +96,27 @@
         ".mp-work-reel-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }",
         ".mp-work-route-bar nav button { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
       ],
-      "ui/src/components/styles/features/files.css": [
+      "ui/src/features/files/files-page.css": [
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/history.css": [
+      "ui/src/features/history/history.css": [
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/player.css": [
+      "ui/src/features/player/player.css": [
         ".mp-player-server-subtitle-name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }"
       ],
-      "ui/src/components/styles/features/settings.css": [
+      "ui/src/features/settings/settings.css": [
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/transfers.css": [
+      "ui/src/features/transfers/transfers.css": [
         "text-overflow: ellipsis;",
         "text-overflow: ellipsis;"
       ],
-      "ui/src/components/styles/features/viewer.css": [
+      "ui/src/features/viewer/viewer.css": [
         "text-overflow: ellipsis;"
       ],
       "ui/src/components/works/truncate.css": [
@@ -191,17 +191,17 @@
       "ui/src/components/styles/components/selection-bar.css": [
         ".mp-selection-bar[data-open=\"true\"] > button { opacity: 1; transition-delay: 40ms; }"
       ],
-      "ui/src/components/styles/features/player.css": [
+      "ui/src/features/player/player.css": [
         ".mp-player-loading-cover { transition-duration: 0ms; }",
         ".mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }",
         ".mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid rgb(255 255 255 / 28%); border-top-color: var(--color-primary-fg); border-radius: 50%; animation: mp-player-loading-spin 900ms linear infinite; }",
         ":root[data-reduced-motion=\"true\"] .mp-player-loading-cover { transition-duration: 0ms; }",
         ":root[data-reduced-motion=\"true\"] .mp-player-loading-ring { animation: mp-player-loading-pulse 1.4s linear infinite; }"
       ],
-      "ui/src/components/styles/features/settings.css": [
+      "ui/src/features/settings/settings.css": [
         "animation: mp-settings-skeleton-pulse 1.35s linear infinite;"
       ],
-      "ui/src/components/styles/features/viewer.css": [
+      "ui/src/features/viewer/viewer.css": [
         "animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;",
         "transition: opacity 120ms var(--motion-ease-standard);"
       ],
@@ -255,17 +255,17 @@
       "ui/src/components/styles/components/toolbar.css": [
         "z-index: 4;"
       ],
-      "ui/src/components/styles/features/batch-rename.css": [
+      "ui/src/features/batch-rename/batch-rename.css": [
         "z-index: 1;",
         "z-index: 60;"
       ],
-      "ui/src/components/styles/features/clipboard.css": [
+      "ui/src/features/clipboard/clipboard.css": [
         "z-index: 1;",
         "z-index: 1;",
         "z-index: 2;",
         "z-index: 3;"
       ],
-      "ui/src/components/styles/features/collections-works.css": [
+      "ui/src/features/collections/collections-works.css": [
         ".mp-cinema-fan > span:nth-child(2) { left: 34px; z-index: 2; }",
         ".mp-cinema-header { position: relative; z-index: 1; }",
         ".mp-cover-backdrop { z-index: 0; object-fit: cover; transform: scale(1.25); filter: blur(18px) saturate(1.25); }",
@@ -277,17 +277,17 @@
         ".mp-work-selected-badge { position: absolute; z-index: 3; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); box-shadow: var(--surface-panel-shadow); pointer-events: none; }",
         "z-index: -1;"
       ],
-      "ui/src/components/styles/features/files.css": [
+      "ui/src/features/files/files-page.css": [
         "z-index: 25;"
       ],
-      "ui/src/components/styles/features/history.css": [
+      "ui/src/features/history/history.css": [
         "z-index: 1;",
         "z-index: 2;"
       ],
-      "ui/src/components/styles/features/library-overlays.css": [
+      "ui/src/features/library/library-overlays.css": [
         "z-index: -1;"
       ],
-      "ui/src/components/styles/features/player.css": [
+      "ui/src/features/player/player.css": [
         ".mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }",
         ".mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--color-primary-fg); font-size: 14px; }",
         "z-index: 12;",
@@ -296,16 +296,16 @@
         "z-index: 20;",
         "z-index: 30;"
       ],
-      "ui/src/components/styles/features/transfers.css": [
+      "ui/src/features/transfers/transfers.css": [
         ".mp-task-actions { position: relative; z-index: 1; justify-content: flex-end; }"
       ],
-      "ui/src/components/styles/features/upload-drop.css": [
+      "ui/src/features/uploads/upload-drop.css": [
         "z-index: 6;"
       ],
-      "ui/src/components/styles/features/viewer-filmstrip.css": [
+      "ui/src/features/viewer/viewer-filmstrip.css": [
         "z-index: 12;"
       ],
-      "ui/src/components/styles/features/viewer.css": [
+      "ui/src/features/viewer/viewer.css": [
         "z-index: 10;",
         "z-index: 11;",
         "z-index: 11;",
@@ -531,7 +531,7 @@
         "border-radius: 999px;",
         "font-size: 13px;"
       ],
-      "ui/src/components/styles/features/account.css": [
+      "ui/src/features/account/account.css": [
         "border-radius: 14px;",
         "border-radius: 14px;",
         "border-radius: 999px;",
@@ -547,13 +547,13 @@
         "font-size: 15px;",
         "font-size: 18px;"
       ],
-      "ui/src/components/styles/features/batch-rename.css": [
+      "ui/src/features/batch-rename/batch-rename.css": [
         "border-radius: 4px;",
         "border-radius: 4px;",
         "border-radius: 6px;",
         "font-size: 11px;"
       ],
-      "ui/src/components/styles/features/clipboard.css": [
+      "ui/src/features/clipboard/clipboard.css": [
         "border-radius: 12px;",
         "border-radius: 16px;",
         "border-radius: 18px;",
@@ -575,7 +575,7 @@
         "font-size: 13px;",
         "font-size: 15px;"
       ],
-      "ui/src/components/styles/features/collections-works.css": [
+      "ui/src/features/collections/collections-works.css": [
         ".mp-cinema-fan > span { position: absolute; bottom: 4px; width: 112px; height: 63px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--surface-card-bg); color: var(--hue-video); box-shadow: 0 6px 14px rgba(15, 23, 42, .28); }",
         ".mp-cinema-fan > span { position: absolute; bottom: 4px; width: 112px; height: 63px; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--surface-card-bg); color: var(--hue-video); box-shadow: 0 6px 14px rgba(15, 23, 42, .28); }",
         ".mp-cinema-meta { flex: none; color: var(--color-ink-secondary); font-size: 13px; }",
@@ -622,7 +622,7 @@
         "border-radius: 6px;",
         "border-radius: 9px;"
       ],
-      "ui/src/components/styles/features/files.css": [
+      "ui/src/features/files/files-page.css": [
         "border-radius: 10px;",
         "border-radius: 16px;",
         "border-radius: 18px;",
@@ -632,7 +632,7 @@
         "font-size: 13px;",
         "font-size: 14px;"
       ],
-      "ui/src/components/styles/features/history.css": [
+      "ui/src/features/history/history.css": [
         "border-radius: 14px;",
         "border-radius: 4px;",
         "border-radius: 5px;",
@@ -644,13 +644,13 @@
         "font-size: 12px;",
         "font-size: 14px;"
       ],
-      "ui/src/components/styles/features/library-overlays.css": [
+      "ui/src/features/library/library-overlays.css": [
         "border-radius: 2px;"
       ],
-      "ui/src/components/styles/features/login.css": [
+      "ui/src/features/login/login.css": [
         "border-radius: 24px;"
       ],
-      "ui/src/components/styles/features/player.css": [
+      "ui/src/features/player/player.css": [
         ".mp-player-field-value { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }",
         ".mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--color-primary-fg); font-size: 14px; }",
         ".mp-player-section-label, .mp-player-field-label { font-size: 12px; font-weight: 600; color: var(--color-ink-secondary); }",
@@ -682,7 +682,7 @@
         "font-size: 13px;",
         "font-size: 16px;"
       ],
-      "ui/src/components/styles/features/settings.css": [
+      "ui/src/features/settings/settings.css": [
         "border-radius: 10px;",
         "border-radius: 10px;",
         "border-radius: 6px;",
@@ -700,13 +700,13 @@
         "font-size: 16px;",
         "font-size: 18px;"
       ],
-      "ui/src/components/styles/features/shares.css": [
+      "ui/src/features/shares/shares-page.css": [
         "border-radius: 18px;",
         "border-radius: 24px;",
         "border-radius: 8px;",
         "box-shadow: none;"
       ],
-      "ui/src/components/styles/features/transfers.css": [
+      "ui/src/features/transfers/transfers.css": [
         ".mp-delete-desc { margin: 0; font-size: 14px; }",
         ".mp-download-caption, .mp-download-change { font-size: 14px; }",
         ".mp-download-name { font-size: 15px; font-weight: 500; }",
@@ -726,23 +726,23 @@
         "font-size: 12px;",
         "font-size: 15px;"
       ],
-      "ui/src/components/styles/features/trash.css": [
+      "ui/src/features/trash/trash.css": [
         "border-radius: 999px;",
         "border-radius: 999px;",
         "box-shadow: none;",
         "font-size: 12px;",
         "font-size: 13px;"
       ],
-      "ui/src/components/styles/features/upload-drop.css": [
+      "ui/src/features/uploads/upload-drop.css": [
         "border-radius: 14px;",
         "font-size: 14px;"
       ],
-      "ui/src/components/styles/features/viewer-filmstrip.css": [
+      "ui/src/features/viewer/viewer-filmstrip.css": [
         "border-radius: 10px;",
         "border-radius: 8px;",
         "font-size: 12px;"
       ],
-      "ui/src/components/styles/features/viewer.css": [
+      "ui/src/features/viewer/viewer.css": [
         ".mp-text-reader-encoding { margin-left: auto; color: var(--v-glass-fg-muted); font-size: 12px; }",
         ".mp-text-reader-truncated { color: var(--color-warning); font-size: 12px; }",
         ".mp-viewer-overlay-desc { margin: 0; font-size: 13px; line-height: 19px; color: rgba(255, 255, 255, 0.85); }",

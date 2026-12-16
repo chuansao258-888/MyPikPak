@@ -5,7 +5,7 @@ import {
   cssDeclarationSite,
   evaluateSiteAllowlist,
   hasJsxAttr,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
   parseCssTrees,
@@ -22,9 +22,9 @@ import {
 // `Truncate`). No new `text-overflow` / line-clamp declaration outside it, and
 // every element carrying the truncation utility class exposes the full text via
 // `title` or `aria-label`. Frozen stock sites live in
-// r19-truncation-allowlist.json.
+// allowlists/r19-truncation/<folder>.json.
 
-export const R19_ALLOWLIST = path.join(import.meta.dirname, "r19-truncation-allowlist.json");
+export const R19_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r19-truncation");
 
 const TRUNCATE_CSS = "components/works/truncate.css";
 const TRUNCATE_CLASSES = new Set(["mp-text-truncate", "mp-text-clamp-2"]);
@@ -108,6 +108,6 @@ describe("uif_r19_truncation", () => {
   });
 
   it("r19_truncation_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR19Violations(), loadSiteAllowlist(R19_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR19Violations(), loadSiteAllowlistDir(R19_ALLOWLIST))).toEqual([]);
   });
 });

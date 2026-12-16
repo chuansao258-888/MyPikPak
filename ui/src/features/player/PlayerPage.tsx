@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type MouseEvent } from "react";
 import { Icon, IconButton, MediaStepButton } from "../../components";
-import "../../components/styles/features/player.css";
+import "./player.css";
 import { zhCN } from "../../locales/zh-CN";
 import {
   Filmstrip,

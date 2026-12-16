@@ -3955,7 +3955,7 @@
         "end": 14
       },
       "second": {
-        "file": "ui/src/components/styles/features/upload-drop.css",
+        "file": "ui/src/features/uploads/upload-drop.css",
         "start": 26,
         "end": 36
       },
@@ -3964,12 +3964,12 @@
     },
     {
       "first": {
-        "file": "ui/src/components/styles/features/player.css",
+        "file": "ui/src/features/player/player.css",
         "start": 252,
         "end": 258
       },
       "second": {
-        "file": "ui/src/components/styles/features/viewer.css",
+        "file": "ui/src/features/viewer/viewer.css",
         "start": 478,
         "end": 484
       },

@@ -1,0 +1,12 @@
+[
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-task-check",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]
