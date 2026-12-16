@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,9 +14,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BACKEND_RULES } from './foundation-gate.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(here, 'foundation-gate.mjs');
+const runner = path.join(here, 'run-all.mjs');
 
 function writeFixtureFile(dir, rel, content) {
   const full = path.join(dir, rel);
@@ -53,7 +57,11 @@ test('gate_fails_on_increase', () => {
     {
       'crates/core/src/a.rs': 'fn a() { println!("one"); println!("two"); }\n',
     },
-    { 'BE-R6': { 'crates/core/src/a.rs': 1 } }
+    {
+      'BE-R6': {
+        'crates/core/src/a.rs': ['fn a() { println!("one"); }'],
+      },
+    }
   );
   try {
     const res = runGate(dir, '--check');
@@ -63,6 +71,7 @@ test('gate_fails_on_increase', () => {
       /GATE FAIL BE-R6 crates\/core\/src\/a\.rs: baseline 1 → now 2/
     );
     assert.match(res.stdout, /println!\("one"\)/);
+    assert.match(res.stdout, /added site: fn a\(\) \{ println!\("one"\); println!\("two"\); \}/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -92,7 +101,14 @@ test('gate_passes_and_reports_shrink', () => {
     {
       'crates/core/src/a.rs': 'fn a() { println!("one"); }\n',
     },
-    { 'BE-R6': { 'crates/core/src/a.rs': 2 } }
+    {
+      'BE-R6': {
+        'crates/core/src/a.rs': [
+          'fn a() { println!("one"); }',
+          'fn a() { println!("one"); }',
+        ],
+      },
+    }
   );
   try {
     const res = runGate(dir, '--check');
@@ -107,16 +123,18 @@ test('gate_passes_and_reports_shrink', () => {
 });
 
 test('shrink_never_raises', () => {
+  const raisedLine = 'fn r() { println!("a"); println!("b"); }';
+  const loweredLine = 'fn l() { println!("a"); }';
   const dir = makeFixture(
     {
-      'crates/core/src/raised.rs': 'fn r() { println!("a"); println!("b"); }\n',
-      'crates/core/src/lowered.rs': 'fn l() { println!("a"); }\n',
+      'crates/core/src/raised.rs': `${raisedLine}\n`,
+      'crates/core/src/lowered.rs': `${loweredLine}\n`,
       'crates/core/src/added.rs': 'fn x() { println!("x"); }\n',
     },
     {
       'BE-R6': {
-        'crates/core/src/raised.rs': 1,
-        'crates/core/src/lowered.rs': 2,
+        'crates/core/src/raised.rs': [raisedLine],
+        'crates/core/src/lowered.rs': [loweredLine, loweredLine],
       },
     }
   );
@@ -128,8 +146,8 @@ test('shrink_never_raises', () => {
     );
     assert.deepEqual(baseline, {
       'BE-R6': {
-        'crates/core/src/raised.rs': 1,
-        'crates/core/src/lowered.rs': 1,
+        'crates/core/src/raised.rs': [raisedLine],
+        'crates/core/src/lowered.rs': [loweredLine],
       },
     });
   } finally {
@@ -220,20 +238,13 @@ test('command_rule_scoped_to_commands', () => {
 test('staged_mode_reads_index', () => {
   const dir = makeFixture({}, {});
   try {
+    writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
     assert.equal(runGit(dir, 'init', '-q').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.name', 'test').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.email', 'dev@local').status, 0);
+    assert.equal(runGit(dir, 'add', 'tools/guards').status, 0);
     assert.equal(
-      runGit(
-        dir,
-        '-c',
-        'user.name=test',
-        '-c',
-        'user.email=dev@local',
-        'commit',
-        '-q',
-        '--allow-empty',
-        '-m',
-        'init'
-      ).status,
+      runGit(dir, 'commit', '-q', '-m', 'init').status,
       0
     );
 
@@ -274,6 +285,43 @@ function makeUiFixture(files, uiBaseline = {}) {
   return dir;
 }
 
+function stubGateContent(name) {
+  return [
+    "import { appendFileSync } from 'node:fs';",
+    'const log = process.env.GATE_TEST_LOG;',
+    'if (log) appendFileSync(log, JSON.stringify({ gate: ' +
+      JSON.stringify(name) +
+      ', argv: process.argv.slice(2) }) + "\\n");',
+    'process.exit(0);',
+    '',
+  ].join('\n');
+}
+
+function writeStubGates(dir) {
+  for (const name of [
+    'eslint-gate.mjs',
+    'cpd-diff.mjs',
+    'reuse.mjs',
+    'reuse-catalog.mjs',
+  ]) {
+    writeFixtureFile(dir, `tools/guards/${name}`, stubGateContent(name));
+  }
+  writeFixtureFile(dir, 'ui/node_modules/vitest/vitest.mjs', stubGateContent('vitest'));
+}
+
+function installHookTemplates(dir) {
+  for (const name of ['pre-commit', 'commit-msg', 'pre-merge-commit']) {
+    const src = readFileSync(path.join(here, 'hooks', name), 'utf8');
+    const dst = path.join(dir, '.git', 'hooks', name);
+    writeFileSync(dst, src);
+    try {
+      chmodSync(dst, 0o755);
+    } catch {
+      // Windows ignores the POSIX mode bit.
+    }
+  }
+}
+
 function initHookRepo(seedFiles = {}, branch = 'master') {
   const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-hooks-'));
   writeFixtureFile(
@@ -281,8 +329,10 @@ function initHookRepo(seedFiles = {}, branch = 'master') {
     'tools/guards/foundation-gate.mjs',
     readFileSync(gate, 'utf8')
   );
+  writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
   writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
   writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+  writeStubGates(dir);
   for (const [rel, content] of Object.entries(seedFiles)) {
     writeFixtureFile(dir, rel, content);
   }
@@ -297,16 +347,7 @@ function initHookRepo(seedFiles = {}, branch = 'master') {
   assert.equal(runGit(dir, 'add', '.').status, 0);
   const initial = runGit(dir, 'commit', '-q', '-m', 'init');
   assert.equal(initial.status, 0, initial.stdout + initial.stderr);
-  for (const name of ['pre-commit', 'commit-msg', 'pre-merge-commit']) {
-    const src = readFileSync(path.join(here, 'hooks', name), 'utf8');
-    const dst = path.join(dir, '.git', 'hooks', name);
-    writeFileSync(dst, src);
-    try {
-      chmodSync(dst, 0o755);
-    } catch {
-      // Windows ignores the POSIX mode bit.
-    }
-  }
+  installHookTemplates(dir);
   return dir;
 }
 
@@ -649,5 +690,453 @@ test('g20_wip_commit_warns_only', () => {
     assert.equal(commitCount(dir), 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('production_after_inline_cfg_test_is_scanned', () => {
+  const dir = makeFixture(
+    {
+      'crates/core/src/a.rs': [
+        'fn a() { let _ = Some(1).unwrap(); }',
+        'struct S;',
+        'impl S {',
+        '    #[cfg(test)]',
+        '    fn len(&self) -> usize { let _ = Some(9).unwrap(); 0 }',
+        '}',
+        'fn b() { let _ = Some(2).unwrap(); }',
+        '',
+      ].join('\n'),
+    },
+    {}
+  );
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R8 crates\/core\/src\/a\.rs: baseline 0 → now 2/
+    );
+    assert.match(res.stdout, /Some\(1\)\.unwrap\(\)/);
+    assert.match(res.stdout, /Some\(2\)\.unwrap\(\)/);
+    assert.doesNotMatch(res.stdout, /Some\(9\)\.unwrap\(\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('test_only_files_and_inner_cfg_test_excluded', () => {
+  const dir = makeFixture(
+    {
+      'crates/core/src/tests.rs': 'fn t() { println!("x"); }\n',
+      'crates/core/src/foo_tests.rs': 'fn t() { println!("x"); }\n',
+      'crates/core/src/bar_perf.rs': 'fn t() { println!("x"); }\n',
+      'crates/core/src/inner.rs': '//! doc\n#![cfg(test)]\nfn t() { println!("x"); }\n',
+      'crates/core/src/ok.rs': 'pub fn ok() {}\n',
+    },
+    {}
+  );
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE OK/);
+    assert.doesNotMatch(res.stdout, /GATE FAIL/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('staged_mode_uses_index_baseline', () => {
+  const oldLine = 'fn a() { println!("one"); }';
+  const newLine = 'fn b() { println!("two"); }';
+  const dir = makeFixture(
+    {
+      'crates/core/src/a.rs': `${oldLine}\n`,
+    },
+    { 'BE-R6': { 'crates/core/src/a.rs': [oldLine] } }
+  );
+  try {
+    writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+    assert.equal(runGit(dir, 'init', '-q').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.name', 'test').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.email', 'dev@local').status, 0);
+    assert.equal(runGit(dir, 'add', '.').status, 0);
+    assert.equal(runGit(dir, 'commit', '-q', '-m', 'init').status, 0);
+
+    writeFixtureFile(dir, 'crates/core/src/a.rs', `${oldLine}\n${newLine}\n`);
+    assert.equal(runGit(dir, 'add', 'crates/core/src/a.rs').status, 0);
+    // Raise the baseline in the worktree only; the staged baseline stays old.
+    writeFixtureFile(
+      dir,
+      'tools/guards/backend-baseline.json',
+      `${JSON.stringify({ 'BE-R6': { 'crates/core/src/a.rs': [oldLine, newLine] } }, null, 2)}\n`
+    );
+    const res = runGate(dir, '--staged');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R6 crates\/core\/src\/a\.rs: baseline 1 → now 2/
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('same_file_site_substitution_fails', () => {
+  const oldLine = 'fn a() { let _ = Some(1).unwrap(); }';
+  const newLine = 'fn a() { let _ = Some(1).expect("x"); }';
+  const dir = makeFixture(
+    { 'crates/core/src/a.rs': `${newLine}\n` },
+    { 'BE-R8': { 'crates/core/src/a.rs': [oldLine] } }
+  );
+  const shiftedDir = makeFixture(
+    { 'crates/core/src/a.rs': `\n\n${oldLine}\n` },
+    { 'BE-R8': { 'crates/core/src/a.rs': [oldLine] } }
+  );
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R8 crates\/core\/src\/a\.rs: baseline 1 → now 1/
+    );
+    assert.match(res.stdout, /added site: fn a\(\) \{ let _ = Some\(1\)\.expect\("x"\); \}/);
+    const shifted = runGate(shiftedDir, '--check');
+    assert.equal(shifted.status, 0, shifted.stdout + shifted.stderr);
+    assert.match(shifted.stdout, /GATE OK/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(shiftedDir, { recursive: true, force: true });
+  }
+});
+
+test('commit_msg_blocks_unwaived_cpd_and_eslint_baseline_increases', () => {
+  const eslintOld = {
+    'no-restricted-syntax': {
+      'ui/src/features/a/Foo.tsx': ['Raw <button> restricted'],
+    },
+  };
+  const dir = initHookRepo({
+    'tools/guards/cpd-baseline.json': `${JSON.stringify({ clones: [] })}\n`,
+    'tools/guards/eslint-baseline.json': `${JSON.stringify(eslintOld, null, 2)}\n`,
+  });
+  try {
+    writeFixtureFile(
+      dir,
+      'tools/guards/cpd-baseline.json',
+      `${JSON.stringify(
+        {
+          clones: [
+            {
+              first: { file: 'crates/core/src/a.rs', start: 1, end: 5 },
+              second: { file: 'crates/core/src/b.rs', start: 1, end: 5 },
+              tokens: 50,
+              hash: '0123456789abcdef',
+            },
+          ],
+        },
+        null,
+        2
+      )}\n`
+    );
+    writeFixtureFile(
+      dir,
+      'tools/guards/eslint-baseline.json',
+      `${JSON.stringify(
+        {
+          'no-restricted-syntax': {
+            'ui/src/features/a/Foo.tsx': ['Raw <input> restricted'],
+          },
+        },
+        null,
+        2
+      )}\n`
+    );
+    assert.equal(runGit(dir, 'add', 'tools/guards/cpd-baseline.json').status, 0);
+    assert.equal(runGit(dir, 'add', 'tools/guards/eslint-baseline.json').status, 0);
+    const refused = gitCommit(dir, 'chore: widen baselines');
+    assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
+    assert.match(refused.stdout + refused.stderr, /WAIVER/);
+    assert.match(refused.stdout + refused.stderr, /cpd-baseline\.json/);
+    assert.match(refused.stdout + refused.stderr, /eslint-baseline\.json/);
+    assert.equal(commitCount(dir), 1);
+    const accepted = gitCommit(
+      dir,
+      'chore: widen baselines\n\nGATE-WAIVER: user 2026-12-16 "approved"'
+    );
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+    assert.equal(commitCount(dir), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commit_msg_git_failure_fails_closed', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-nogit-'));
+  try {
+    writeFixtureFile(
+      dir,
+      'tools/guards/foundation-gate.mjs',
+      readFileSync(gate, 'utf8')
+    );
+    writeFixtureFile(dir, 'msg.txt', 'chore: smoke\n');
+    const res = spawnSync(
+      process.execPath,
+      [
+        path.join(dir, 'tools/guards/foundation-gate.mjs'),
+        '--hook',
+        'commit-msg',
+        path.join(dir, 'msg.txt'),
+      ],
+      { cwd: dir, encoding: 'utf8' }
+    );
+    assert.notEqual(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout + res.stderr, /GATE FAIL/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('pre_commit_runs_all_gates_and_ui_guards', () => {
+  const dir = initHookRepo();
+  const logPath = path.join(dir, 'gate-test.log');
+  try {
+    writeFixtureFile(dir, 'ui/src/features/a/ok.ts', 'export const ok = 1;\n');
+    assert.equal(runGit(dir, 'add', 'ui/src/features/a/ok.ts').status, 0);
+    const res = spawnSync(
+      'git',
+      ['-C', dir, 'commit', '-q', '-m', 'feat: ui smoke'],
+      { encoding: 'utf8', env: { ...process.env, GATE_TEST_LOG: logPath } }
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const entries = readFileSync(logPath, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    const gates = entries.map((entry) => entry.gate);
+    for (const name of [
+      'eslint-gate.mjs',
+      'cpd-diff.mjs',
+      'reuse.mjs',
+      'reuse-catalog.mjs',
+      'vitest',
+    ]) {
+      assert.ok(gates.includes(name), `missing sub-gate ${name}: ${gates.join(', ')}`);
+    }
+    assert.deepEqual(
+      entries.find((entry) => entry.gate === 'eslint-gate.mjs').argv,
+      ['--staged']
+    );
+    assert.deepEqual(
+      entries.find((entry) => entry.gate === 'cpd-diff.mjs').argv,
+      ['--staged']
+    );
+    assert.deepEqual(
+      entries.find((entry) => entry.gate === 'reuse.mjs').argv,
+      ['dup-check', '--staged']
+    );
+    assert.deepEqual(
+      entries.find((entry) => entry.gate === 'reuse-catalog.mjs').argv,
+      ['--check']
+    );
+    const vitestEntry = entries.find((entry) => entry.gate === 'vitest');
+    assert.ok(vitestEntry.argv.includes('--root'));
+    assert.ok(vitestEntry.argv.includes('ui'));
+    assert.ok(vitestEntry.argv.includes('tests/unit/guards'));
+    for (const name of ['pre-commit', 'commit-msg', 'pre-merge-commit']) {
+      const text = readFileSync(path.join(dir, '.git', 'hooks', name), 'utf8');
+      assert.match(text, /run-all\.mjs/);
+      assert.doesNotMatch(text, /foundation-gate\.mjs/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run_all_missing_or_crashing_sub_gate_fails', () => {
+  const dir = initHookRepo();
+  try {
+    const missing = spawnSync(process.execPath, [runner, '--check'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.equal(missing.status, 0, missing.stdout + missing.stderr);
+    rmSync(path.join(dir, 'tools/guards/eslint-gate.mjs'));
+    const absent = spawnSync(process.execPath, [runner, '--check'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.notEqual(absent.status, 0, absent.stdout + absent.stderr);
+    assert.match(absent.stdout + absent.stderr, /sub-gate eslint-gate missing/);
+    writeFixtureFile(dir, 'tools/guards/eslint-gate.mjs', 'throw new Error("boom");\n');
+    const crashed = spawnSync(process.execPath, [runner, '--check'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.notEqual(crashed.status, 0, crashed.stdout + crashed.stderr);
+    assert.match(crashed.stdout + crashed.stderr, /sub-gate eslint-gate failed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('be_r5_detects_multiline_lowercase_and_ddl_sql', () => {
+  const dir = makeUiFixture({
+    'crates/core/src/multi.rs':
+      'pub fn q() -> &\'static str {\n    "select *\nfrom t"\n}\n',
+    'crates/core/src/newline.rs':
+      'pub fn q() -> &\'static str {\n    "\n  delete from t"\n}\n',
+    'crates/core/src/ddl.rs': [
+      'pub fn a() -> &\'static str { "alter table t add c" }',
+      'pub fn b() -> &\'static str { "drop table t" }',
+      'pub fn c() -> &\'static str { "replace into t values (1)" }',
+      'pub fn d() -> &\'static str { "attach database \'x\' as y" }',
+      '',
+    ].join('\n'),
+  });
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R5 crates\/core\/src\/multi\.rs: baseline 0 → now 1/
+    );
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R5 crates\/core\/src\/newline\.rs: baseline 0 → now 1/
+    );
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R5 crates\/core\/src\/ddl\.rs: baseline 0 → now 4/
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('backend_gate_has_rule_for_every_be_r_id', () => {
+  const ids = BACKEND_RULES.map((rule) => rule.id);
+  for (let n = 1; n <= 10; n += 1) {
+    assert.ok(ids.includes(`BE-R${n}`), `missing rule BE-R${n}`);
+  }
+  const dir = makeUiFixture({
+    'crates/core/src/x.rs': 'pub fn f() { let _ = Duration::from_secs(5); }\n',
+    'crates/core/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
+  });
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL BE-R10 crates\/core\/src\/x\.rs: baseline 0 → now 1/
+    );
+    assert.doesNotMatch(res.stdout, /BE-R10 crates\/core\/src\/limits\.rs/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function runInstaller(script, cwd) {
+  let res = spawnSync(
+    'pwsh',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script],
+    { cwd, encoding: 'utf8' }
+  );
+  if (res.error && res.error.code === 'ENOENT') {
+    res = spawnSync(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script],
+      { cwd, encoding: 'utf8' }
+    );
+  }
+  return res;
+}
+
+test('install_hooks_worktree_subdir_preserves_hooks_and_runs_on_windows', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-install-'));
+  const wtBase = mkdtempSync(path.join(tmpdir(), 'foundation-gate-wt-'));
+  try {
+    writeFixtureFile(
+      dir,
+      'tools/guards/foundation-gate.mjs',
+      readFileSync(gate, 'utf8')
+    );
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
+    writeFixtureFile(
+      dir,
+      'tools/install-hooks.ps1',
+      readFileSync(path.join(here, '..', 'install-hooks.ps1'), 'utf8')
+    );
+    writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
+    writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+    writeStubGates(dir);
+    for (const name of ['pre-commit', 'commit-msg', 'pre-merge-commit']) {
+      writeFixtureFile(
+        dir,
+        `tools/guards/hooks/${name}`,
+        readFileSync(path.join(here, 'hooks', name), 'utf8')
+      );
+    }
+    assert.equal(runGit(dir, 'init', '-q').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.name', 'test').status, 0);
+    assert.equal(runGit(dir, 'config', 'user.email', 'dev@local').status, 0);
+    assert.equal(runGit(dir, 'config', 'core.autocrlf', 'false').status, 0);
+    assert.equal(runGit(dir, 'config', 'commit.gpgsign', 'false').status, 0);
+    assert.equal(runGit(dir, 'add', '.').status, 0);
+    assert.equal(runGit(dir, 'commit', '-q', '-m', 'init').status, 0);
+
+    const existingHook = path.join(dir, '.git', 'hooks', 'pre-commit');
+    writeFileSync(existingHook, '#!/bin/sh\necho EXISTING_USER_HOOK\n');
+
+    const wt = path.join(wtBase, 'wt');
+    const added = runGit(dir, 'worktree', 'add', '-q', '-b', 'lane', wt);
+    assert.equal(added.status, 0, added.stdout + added.stderr);
+    const subdir = path.join(wt, 'nested', 'deeper');
+    mkdirSync(subdir, { recursive: true });
+
+    const installer = path.join(wt, 'tools', 'install-hooks.ps1');
+    const installed = runInstaller(installer, subdir);
+    assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+    const hooksDir = path.join(dir, '.git', 'hooks');
+    const preText = readFileSync(path.join(hooksDir, 'pre-commit'), 'utf8');
+    assert.match(preText, /run-all\.mjs/);
+    assert.ok(!preText.includes('\r\n'), 'hook must use LF line endings');
+    const backups = readdirSync(hooksDir).filter((f) =>
+      f.startsWith('pre-commit.backup')
+    );
+    assert.ok(backups.length >= 1, 'existing hook must be backed up');
+    const backupText = readFileSync(path.join(hooksDir, backups[0]), 'utf8');
+    assert.match(backupText, /EXISTING_USER_HOOK/);
+
+    const installedAgain = runInstaller(installer, subdir);
+    assert.equal(installedAgain.status, 0, installedAgain.stdout + installedAgain.stderr);
+    assert.equal(
+      readdirSync(hooksDir).filter((f) => f.startsWith('pre-commit.backup')).length,
+      backups.length
+    );
+
+    const logPath = path.join(dir, 'gate-test.log');
+    writeFixtureFile(wt, 'notes.txt', 'hello\n');
+    assert.equal(runGit(wt, 'add', 'notes.txt').status, 0);
+    const commit = spawnSync(
+      'git',
+      ['-C', wt, 'commit', '-q', '-m', 'chore: hook smoke'],
+      { encoding: 'utf8', env: { ...process.env, GATE_TEST_LOG: logPath } }
+    );
+    assert.equal(commit.status, 0, commit.stdout + commit.stderr);
+    assert.match(readFileSync(logPath, 'utf8'), /eslint-gate\.mjs/);
+
+    writeFixtureFile(wt, 'crates/core/src/bad.rs', 'pub fn bad() { println!("x"); }\n');
+    assert.equal(runGit(wt, 'add', 'crates/core/src/bad.rs').status, 0);
+    const refused = spawnSync(
+      'git',
+      ['-C', wt, 'commit', '-q', '-m', 'feat: bad'],
+      { encoding: 'utf8' }
+    );
+    assert.notEqual(refused.status, 0, refused.stdout + refused.stderr);
+    assert.match(refused.stdout + refused.stderr, /GATE FAIL BE-R6/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(wtBase, { recursive: true, force: true });
   }
 });

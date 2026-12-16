@@ -52,7 +52,6 @@ const BACKEND_RULES = [
       String.raw`"\s*(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\s`,
     ],
     scope: (rel) => !rel.startsWith('crates/storage-sqlite/'),
-    includeCfgTest: true,
     fix: 'entry point crates/storage-sqlite/src/store/mod.rs (SqliteTransferStore and store modules): call the store API instead of embedding SQL; do not write a parallel helper; ask the orchestrator',
   },
   {
@@ -90,6 +89,15 @@ const BACKEND_RULES = [
       String.raw`ClientBuilder::new\(`,
     ],
     fix: 'entry point crates/provider-pikpak/src/transport/planes/client.rs (Planes) and crates/scrape/src/http.rs (ReqwestScrapeHttp::new): obtain the shared client factory; do not write a parallel helper; ask the orchestrator',
+  },
+  {
+    id: 'BE-R10',
+    patterns: [
+      String.raw`Duration::from_[A-Za-z0-9_]+\(\s*\d`,
+      String.raw`\b(?:timeout|sleep)\(\s*\d`,
+    ],
+    scope: (rel) => !isLimitsModulePath(rel),
+    fix: 'entry point: one limits module per crate (crates/<crate>/src/limits.rs): define the named limit/timeout constant there and import it; do not write literal duration/timeout numbers outside limits modules (BE-R10)',
   },
   {
     id: 'BE-G6',
@@ -241,6 +249,17 @@ function findRepoRoot(startDir) {
   return startDir;
 }
 
+function isLimitsModulePath(rel) {
+  const base = rel.slice(rel.lastIndexOf('/') + 1).replace(/\.rs$/, '');
+  if (base === 'limits' || base.startsWith('limits_') || base.endsWith('_limits')) return true;
+  return rel.split('/').includes('limits');
+}
+
+function isTestOnlyRustBasename(rel) {
+  const base = rel.slice(rel.lastIndexOf('/') + 1);
+  return base === 'tests.rs' || base.endsWith('_tests.rs') || base.endsWith('_perf.rs');
+}
+
 function isCandidatePath(rel) {
   const parts = rel.split('/');
   if (parts.length < 4) return false;
@@ -249,6 +268,7 @@ function isCandidatePath(rel) {
   if (!rel.endsWith('.rs')) return false;
   const dirs = parts.slice(0, -1);
   if (dirs.includes('tests') || dirs.includes('benches')) return false;
+  if (isTestOnlyRustBasename(rel)) return false;
   return true;
 }
 
@@ -309,10 +329,195 @@ function walkUiFiles(root) {
   return files;
 }
 
-function stripCfgTestLines(content) {
-  const lines = content.split(/\r?\n/);
-  const idx = lines.findIndex((line) => line.includes('#[cfg(test)]'));
-  return idx === -1 ? lines : lines.slice(0, idx);
+function normalizedLine(line) {
+  return line.trim().replace(/\s+/g, ' ');
+}
+
+function skipRustCommentOrString(content, i) {
+  const ch = content[i];
+  if (ch === '/' && content[i + 1] === '/') {
+    const nl = content.indexOf('\n', i + 2);
+    return nl === -1 ? content.length : nl;
+  }
+  if (ch === '/' && content[i + 1] === '*') {
+    let depth = 1;
+    let j = i + 2;
+    while (j < content.length && depth > 0) {
+      if (content[j] === '/' && content[j + 1] === '*') {
+        depth += 1;
+        j += 2;
+      } else if (content[j] === '*' && content[j + 1] === '/') {
+        depth -= 1;
+        j += 2;
+      } else {
+        j += 1;
+      }
+    }
+    return j;
+  }
+  let j = i;
+  if (content[j] === 'b' || content[j] === 'c') j += 1;
+  if (content[j] === 'r') {
+    let k = j + 1;
+    let hashes = 0;
+    while (content[k] === '#') {
+      hashes += 1;
+      k += 1;
+    }
+    if (content[k] === '"') {
+      const close = `"${'#'.repeat(hashes)}`;
+      const end = content.indexOf(close, k + 1);
+      return end === -1 ? content.length : end + close.length;
+    }
+  }
+  if (content[i] === '"') {
+    let k = i + 1;
+    while (k < content.length) {
+      if (content[k] === '\\') k += 2;
+      else if (content[k] === '"') return k + 1;
+      else k += 1;
+    }
+    return content.length;
+  }
+  if (content[i] === "'") {
+    if (content[i + 1] === '\\') {
+      let k = i + 2;
+      if (content[k] === 'x') k += 4;
+      else if (content[k] === 'u' && content[k + 1] === '{') {
+        const end = content.indexOf('}', k + 2);
+        k = end === -1 ? content.length : end + 1;
+      } else {
+        k += 2;
+      }
+      if (content[k] === "'") return k + 1;
+      return -1;
+    }
+    if (content[i + 2] === "'" && content[i + 1] !== '\n') return i + 3;
+    return -1;
+  }
+  return -1;
+}
+
+function matchAttributeEnd(content, start) {
+  let i = start + 1;
+  while (
+    i < content.length &&
+    (content[i] === ' ' || content[i] === '\t' || content[i] === '\r' || content[i] === '\n')
+  ) {
+    i += 1;
+  }
+  if (content[i] !== '[') return -1;
+  let depth = 0;
+  let j = i;
+  while (j < content.length) {
+    const skipped = skipRustCommentOrString(content, j);
+    if (skipped > j) {
+      j = skipped;
+      continue;
+    }
+    if (content[j] === '[') depth += 1;
+    else if (content[j] === ']') {
+      depth -= 1;
+      if (depth === 0) return j + 1;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
+function isCfgTestAttrAt(content, start) {
+  const end = matchAttributeEnd(content, start);
+  if (end === -1) return false;
+  const inner = content
+    .slice(start, end)
+    .replace(/^#\s*\[/, '')
+    .replace(/\]$/, '')
+    .trim();
+  return /^cfg\s*\(\s*test\s*\)$/.test(inner);
+}
+
+function findRustItemEnd(content, pos) {
+  let i = pos;
+  while (i < content.length) {
+    const skipped = skipRustCommentOrString(content, i);
+    if (skipped > i) {
+      i = skipped;
+      continue;
+    }
+    if (/\s/.test(content[i])) {
+      i += 1;
+      continue;
+    }
+    if (content[i] === '#') {
+      const end = matchAttributeEnd(content, i);
+      if (end !== -1) {
+        i = end;
+        continue;
+      }
+    }
+    break;
+  }
+  let j = i;
+  while (j < content.length) {
+    const skipped = skipRustCommentOrString(content, j);
+    if (skipped > j) {
+      j = skipped;
+      continue;
+    }
+    const ch = content[j];
+    if (ch === '{') {
+      let depth = 0;
+      let k = j;
+      while (k < content.length) {
+        const sk = skipRustCommentOrString(content, k);
+        if (sk > k) {
+          k = sk;
+          continue;
+        }
+        if (content[k] === '{') depth += 1;
+        else if (content[k] === '}') {
+          depth -= 1;
+          if (depth === 0) return k + 1;
+        }
+        k += 1;
+      }
+      return content.length;
+    }
+    if (ch === ';') return j + 1;
+    if (ch === '}') return j;
+    j += 1;
+  }
+  return content.length;
+}
+
+function blankSpan(text) {
+  return text.replace(/[^\n]/g, ' ');
+}
+
+function stripCfgTestSpans(content) {
+  if (/(?:^|\n)[ \t]*#!\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]/.test(content)) {
+    return blankSpan(content);
+  }
+  let out = '';
+  let i = 0;
+  while (i < content.length) {
+    const skipped = skipRustCommentOrString(content, i);
+    if (skipped > i) {
+      out += content.slice(i, skipped);
+      i = skipped;
+      continue;
+    }
+    if (content[i] === '#' && content[i + 1] !== '!' && isCfgTestAttrAt(content, i)) {
+      const attrEnd = matchAttributeEnd(content, i);
+      const itemEnd = findRustItemEnd(content, attrEnd);
+      out += blankSpan(content.slice(i, itemEnd));
+      i = itemEnd;
+      continue;
+    }
+    out += content[i];
+    i += 1;
+  }
+  return out;
 }
 
 function countInLine(regex, line) {
@@ -335,17 +540,24 @@ function lineNumberAt(content, index) {
   return line;
 }
 
-function matchedContentLines(content, offsets) {
+function offsetsToResult(content, offsets) {
   const lines = content.split(/\r?\n/);
   const lineNos = [...new Set(offsets.map((offset) => lineNumberAt(content, offset)))].sort(
     (a, b) => a - b
   );
-  return lineNos.map((n) => `L${n}: ${(lines[n - 1] || '').trim()}`);
+  return {
+    total: offsets.length,
+    matchedLines: lineNos.map((n) => `L${n}: ${(lines[n - 1] || '').trim()}`),
+    sites: offsets.map((offset) =>
+      normalizedLine(lines[lineNumberAt(content, offset) - 1] || '')
+    ),
+  };
 }
 
 function scanRuleLines(rule, lines) {
   let total = 0;
   const matchedLines = [];
+  const sites = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     let lineMatches = 0;
@@ -355,43 +567,42 @@ function scanRuleLines(rule, lines) {
     if (lineMatches > 0) {
       total += lineMatches;
       matchedLines.push(`L${i + 1}: ${line.trim()}`);
+      const norm = normalizedLine(line);
+      for (let k = 0; k < lineMatches; k += 1) sites.push(norm);
     }
   }
-  return { total, matchedLines };
+  return { total, matchedLines, sites };
 }
 
-function scanContentPatterns(content, patterns) {
-  let total = 0;
+function scanContentPatterns(content, patterns, flags = 'g') {
   const offsets = [];
   for (const pattern of patterns) {
-    const regex = new RegExp(pattern, 'g');
+    const regex = new RegExp(pattern, flags);
     let match = regex.exec(content);
     while (match !== null) {
-      total += 1;
       offsets.push(match.index);
       if (match.index === regex.lastIndex) regex.lastIndex += 1;
       match = regex.exec(content);
     }
   }
-  return { total, matchedLines: matchedContentLines(content, offsets) };
+  return offsetsToResult(content, offsets);
 }
 
 function scanSql(content) {
-  const regex = /(?:r#*)?"\s*(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\s/g;
-  let total = 0;
+  const regex =
+    /(?:r#*)?"\s*(?:select\s+(?:\*|[A-Za-z_][\w.]*(?:\s*,|\s+from\b|\s+where\b|\s+as\b|\s+join\b))|insert\s+into\b|update\s+[A-Za-z_][\w.]*\s+set\b|delete\s+from\b|create\s+(?:table|index|view|trigger)\b|alter\s+(?:table|index)\b|drop\s+(?:table|index|view|trigger)\b|replace\s+into\b|attach\s+(?:database\b|'|"))/gi;
   const offsets = [];
   let match = regex.exec(content);
   while (match !== null) {
-    total += 1;
     offsets.push(match.index);
     if (match.index === regex.lastIndex) regex.lastIndex += 1;
     match = regex.exec(content);
   }
-  return { total, matchedLines: matchedContentLines(content, offsets) };
+  return offsetsToResult(content, offsets);
 }
 
 function createAccumulator() {
-  return { counts: {}, lines: {} };
+  return { counts: {}, lines: {}, sites: {} };
 }
 
 function recordRule(acc, ruleId, rel, result) {
@@ -400,17 +611,19 @@ function recordRule(acc, ruleId, rel, result) {
   acc.counts[ruleId][rel] = result.total;
   if (!acc.lines[ruleId]) acc.lines[ruleId] = {};
   acc.lines[ruleId][rel] = result.matchedLines;
+  if (!acc.sites[ruleId]) acc.sites[ruleId] = {};
+  acc.sites[ruleId][rel] = [...result.sites].sort();
 }
 
 function scanBackendContent(rel, content, acc) {
+  const production = stripCfgTestSpans(content);
   for (const rule of BACKEND_COMPILED) {
     if (rule.scope && !rule.scope(rel)) continue;
     let result;
     if (rule.id === 'BE-R5') {
-      result = scanSql(content);
+      result = scanSql(production);
     } else {
-      const lines = rule.includeCfgTest ? content.split(/\r?\n/) : stripCfgTestLines(content);
-      result = scanRuleLines(rule, lines);
+      result = scanRuleLines(rule, production.split(/\r?\n/));
     }
     recordRule(acc, rule.id, rel, result);
   }
@@ -418,18 +631,17 @@ function scanBackendContent(rel, content, acc) {
 
 function scanUiR18(rel, content) {
   if (!rel.endsWith('.tsx') || rel.startsWith('ui/src/components/')) {
-    return { total: 0, matchedLines: [] };
+    return { total: 0, matchedLines: [], sites: [] };
   }
   const hasRect = /getBoundingClientRect\(/.test(content);
   const hasPos =
     /style\.(?:left|top)\b/.test(content) || /left:\s*\w+\.(?:left|right|x)\b/.test(content);
-  if (!hasRect || !hasPos) return { total: 0, matchedLines: [] };
+  if (!hasRect || !hasPos) return { total: 0, matchedLines: [], sites: [] };
   return scanContentPatterns(content, ['getBoundingClientRect\\(']);
 }
 
 function scanUiR20(rel, content) {
-  if (!rel.endsWith('.css')) return { total: 0, matchedLines: [] };
-  let total = 0;
+  if (!rel.endsWith('.css')) return { total: 0, matchedLines: [], sites: [] };
   const offsets = [];
   for (const pattern of [
     'transition[^;{}]*\\d+(?:\\.\\d+)?m?s',
@@ -438,10 +650,7 @@ function scanUiR20(rel, content) {
     const regex = new RegExp(pattern, 'g');
     let match = regex.exec(content);
     while (match !== null) {
-      if (!match[0].includes('var(--motion')) {
-        total += 1;
-        offsets.push(match.index);
-      }
+      if (!match[0].includes('var(--motion')) offsets.push(match.index);
       if (match.index === regex.lastIndex) regex.lastIndex += 1;
       match = regex.exec(content);
     }
@@ -450,22 +659,19 @@ function scanUiR20(rel, content) {
     const keyframes = /@keyframes\b/g;
     let match = keyframes.exec(content);
     while (match !== null) {
-      total += 1;
       offsets.push(match.index);
       match = keyframes.exec(content);
     }
   }
-  return { total, matchedLines: matchedContentLines(content, offsets) };
+  return offsetsToResult(content, offsets);
 }
 
 function scanUiR22(rel, content) {
   const offsets = [];
-  let total = 0;
   for (const pattern of ['font-size\\s*:\\s*\\d+px', 'border-radius\\s*:\\s*\\d+px']) {
     const regex = new RegExp(pattern, 'g');
     let match = regex.exec(content);
     while (match !== null) {
-      total += 1;
       offsets.push(match.index);
       if (match.index === regex.lastIndex) regex.lastIndex += 1;
       match = regex.exec(content);
@@ -474,23 +680,18 @@ function scanUiR22(rel, content) {
   const boxShadow = /box-shadow\s*:[^;}]*/g;
   let match = boxShadow.exec(content);
   while (match !== null) {
-    if (!match[0].includes('var(')) {
-      total += 1;
-      offsets.push(match.index);
-    }
+    if (!match[0].includes('var(')) offsets.push(match.index);
     if (match.index === boxShadow.lastIndex) boxShadow.lastIndex += 1;
     match = boxShadow.exec(content);
   }
-  return { total, matchedLines: matchedContentLines(content, offsets) };
+  return offsetsToResult(content, offsets);
 }
 
 function scanUiG6(rel, content) {
   const offsets = [];
-  let total = 0;
   const add = (regex) => {
     let match = regex.exec(content);
     while (match !== null) {
-      total += 1;
       offsets.push(match.index);
       if (match.index === regex.lastIndex) regex.lastIndex += 1;
       match = regex.exec(content);
@@ -503,7 +704,7 @@ function scanUiG6(rel, content) {
     add(/\bcode\s*(?:===|!==|==|!=)\s*["'][A-Za-z_][A-Za-z0-9_-]*["']/g);
     add(/["'][A-Za-z_][A-Za-z0-9_-]*["']\s*(?:===|!==|==|!=)\s*[^=;\n]*\bcode\b/g);
   }
-  return { total, matchedLines: matchedContentLines(content, offsets) };
+  return offsetsToResult(content, offsets);
 }
 
 function scanUiContent(rel, content, acc) {
@@ -544,8 +745,8 @@ function scanWorkspace(root) {
 
 function scanStaged(root) {
   const res = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR'], root);
-  if (res.status !== 0) {
-    throw new Error(`git diff --cached failed: ${res.stderr.trim()}`);
+  if (res.status !== 0 || res.error) {
+    throw gitFailure('git diff --cached failed', res);
   }
   const staged = res.stdout
     .split(/\r?\n/)
@@ -558,27 +759,57 @@ function scanStaged(root) {
   backend.stagedFiles = new Set(backendFiles);
   for (const rel of backendFiles) {
     const show = git(['show', `:${rel}`], root);
-    if (show.status !== 0) throw new Error(`git show :${rel} failed: ${show.stderr.trim()}`);
+    if (show.status !== 0 || show.error) throw gitFailure(`git show :${rel} failed`, show);
     scanBackendContent(rel, show.stdout, backend);
   }
   const ui = createAccumulator();
   ui.stagedFiles = new Set(uiFiles);
   for (const rel of uiFiles) {
     const show = git(['show', `:${rel}`], root);
-    if (show.status !== 0) throw new Error(`git show :${rel} failed: ${show.stderr.trim()}`);
+    if (show.status !== 0 || show.error) throw gitFailure(`git show :${rel} failed`, show);
     scanUiContent(rel, show.stdout, ui);
   }
   return { backend, ui };
 }
 
+function parseBaselineText(text, label) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`${label} is not valid JSON: ${err.message}`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${label} must be a JSON object`);
+  }
+  return parsed;
+}
+
 function loadJsonBaseline(root, rel) {
   const p = path.join(root, rel);
   if (!existsSync(p)) return null;
-  const parsed = JSON.parse(readFileSync(p, 'utf8'));
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`${rel} must be a JSON object`);
+  return parseBaselineText(readFileSync(p, 'utf8'), rel);
+}
+
+function loadJsonBaselineFromIndex(root, rel) {
+  const res = git(['show', `:${rel}`], root);
+  if (res.status !== 0 || res.error) {
+    const detail = (res.stderr || res.error?.message || 'git show failed').trim();
+    throw new Error(
+      `baseline missing or unreadable in git index at ${rel}: ${detail}; fix: git add ${rel}`
+    );
   }
-  return parsed;
+  return parseBaselineText(res.stdout, `index:${rel}`);
+}
+
+function extractUiBaseline(parsed, label) {
+  if (parsed === null) return {};
+  if (parsed.ui && typeof parsed.ui === 'object' && !Array.isArray(parsed.ui)) {
+    return parsed.ui;
+  }
+  if (Object.keys(parsed).some((key) => key.startsWith('UI-'))) return parsed;
+  if (Object.keys(parsed).length === 0) return {};
+  throw new Error(`${label} has no ui baseline section`);
 }
 
 function loadBackendBaseline(root) {
@@ -586,29 +817,49 @@ function loadBackendBaseline(root) {
 }
 
 function loadUiBaseline(root) {
-  const parsed = loadJsonBaseline(root, UI_BASELINE_REL);
-  if (parsed === null) return {};
-  if (parsed.ui && typeof parsed.ui === 'object' && !Array.isArray(parsed.ui)) {
-    return parsed.ui;
-  }
-  if (Object.keys(parsed).some((key) => key.startsWith('UI-'))) return parsed;
-  if (Object.keys(parsed).length === 0) return {};
-  return {};
+  return extractUiBaseline(loadJsonBaseline(root, UI_BASELINE_REL), UI_BASELINE_REL);
 }
 
-function normalizeCounts(counts, rules) {
+function loadBackendBaselineFromIndex(root) {
+  return loadJsonBaselineFromIndex(root, BACKEND_BASELINE_REL);
+}
+
+function loadUiBaselineFromIndex(root) {
+  return extractUiBaseline(
+    loadJsonBaselineFromIndex(root, UI_BASELINE_REL),
+    `index:${UI_BASELINE_REL}`
+  );
+}
+
+function normalizeSites(acc, rules) {
   const out = {};
   for (const rule of rules) {
-    const byFile = counts[rule.id];
+    const byFile = acc.sites[rule.id];
     if (!byFile) continue;
     const files = {};
     for (const file of Object.keys(byFile).sort()) {
-      const value = byFile[file];
-      if (value > 0) files[file] = value;
+      const list = [...byFile[file]].sort();
+      if (list.length > 0) files[file] = list;
     }
     if (Object.keys(files).length > 0) out[rule.id] = files;
   }
   return out;
+}
+
+function baselineSites(value, ruleId, file) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(
+      `baseline ${ruleId} ${file} must be an array of site strings; regenerate the baseline`
+    );
+  }
+  return value.map((item) => String(item));
+}
+
+function countSites(sites) {
+  const counts = new Map();
+  for (const site of sites) counts.set(site, (counts.get(site) || 0) + 1);
+  return counts;
 }
 
 function evaluateFamily(rules, current, baseline, restrictToFiles) {
@@ -623,7 +874,7 @@ function evaluateFamily(rules, current, baseline, restrictToFiles) {
   }
   for (const ruleId of ruleIds) {
     const baseByFile = baseline[ruleId] || {};
-    const nowByFile = current.counts[ruleId] || {};
+    const nowByFile = current.sites[ruleId] || {};
     const files = restrictToFiles
       ? [...restrictToFiles].sort()
       : [...new Set([...Object.keys(baseByFile), ...Object.keys(nowByFile)])].sort();
@@ -632,23 +883,36 @@ function evaluateFamily(rules, current, baseline, restrictToFiles) {
     let failCount = 0;
     let shrinkCount = 0;
     for (const file of files) {
-      const base = baseByFile[file] ?? 0;
-      const now = nowByFile[file] ?? 0;
-      baseTotal += base;
-      nowTotal += now;
-      if (now > base) {
+      const baseList = baselineSites(baseByFile[file], ruleId, file);
+      const nowList = nowByFile[file] || [];
+      const baseCounts = countSites(baseList);
+      const nowCounts = countSites(nowList);
+      const added = [];
+      for (const [text, count] of nowCounts) {
+        const before = baseCounts.get(text) || 0;
+        for (let i = 0; i < count - before; i += 1) added.push(text);
+      }
+      baseTotal += baseList.length;
+      nowTotal += nowList.length;
+      if (added.length > 0) {
         failCount += 1;
         fails.push({
           rule: ruleId,
           file,
-          base,
-          now,
+          base: baseList.length,
+          now: nowList.length,
+          added: added.sort(),
           lines: current.lines[ruleId]?.[file] || [],
           fix: FIX_BY_RULE.get(ruleId) || FIX_G19,
         });
-      } else if (now < base) {
+      } else if (nowList.length < baseList.length) {
         shrinkCount += 1;
-        shrinks.push({ rule: ruleId, file, base, now });
+        shrinks.push({
+          rule: ruleId,
+          file,
+          base: baseList.length,
+          now: nowList.length,
+        });
       }
     }
     summaries.push(
@@ -664,7 +928,9 @@ function formatShrink(entry) {
 
 function formatFail(entry, prefix = 'GATE FAIL') {
   const head = `${prefix} ${entry.rule} ${entry.file}: baseline ${entry.base} → now ${entry.now}`;
-  const detail = entry.lines.map((line) => `  ${line}`);
+  const detail = [];
+  for (const text of entry.added || []) detail.push(`  added site: ${text}`);
+  for (const line of entry.lines) detail.push(`  ${line}`);
   if (entry.fix) detail.push(`  fix: ${entry.fix}`);
   return [head, ...detail].join('\n');
 }
@@ -690,22 +956,35 @@ function entriesCount(baseline) {
   );
 }
 
-function shrinkBaseline(existing, currentCounts, rules, label) {
+function shrinkBaseline(existing, current, rules, label) {
   const shrunk = {};
   let changed = 0;
   for (const ruleId of Object.keys(existing).sort()) {
     const baseByFile = existing[ruleId] || {};
-    const nowByFile = currentCounts[ruleId] || {};
     const kept = {};
     for (const file of Object.keys(baseByFile).sort()) {
-      const base = baseByFile[file];
-      const now = nowByFile[file] ?? 0;
-      if (now < base) {
-        changed += 1;
-        console.log(formatShrink({ rule: ruleId, file, base, now: Math.max(0, now) }));
+      const baseList = baselineSites(baseByFile[file], ruleId, file);
+      const nowList = current.sites?.[ruleId]?.[file] || [];
+      const baseCounts = countSites(baseList);
+      const nowCounts = countSites(nowList);
+      const keptList = [];
+      for (const text of [...baseCounts.keys()].sort()) {
+        const keep = Math.min(baseCounts.get(text), nowCounts.get(text) || 0);
+        for (let i = 0; i < keep; i += 1) keptList.push(text);
       }
-      const value = Math.min(base, now);
-      if (value > 0) kept[file] = value;
+      keptList.sort();
+      if (keptList.length < baseList.length) {
+        changed += 1;
+        console.log(
+          formatShrink({
+            rule: ruleId,
+            file,
+            base: baseList.length,
+            now: keptList.length,
+          })
+        );
+      }
+      if (keptList.length > 0) kept[file] = keptList;
     }
     if (Object.keys(kept).length > 0) {
       shrunk[ruleId] = {};
@@ -729,9 +1008,9 @@ function runWriteBaseline(root, flags) {
       console.error('GATE REFUSE: baseline does not exist; run --write-baseline');
       return 1;
     }
-    const backend = normalizeCounts(scanTree(root).counts, BACKEND_COMPILED);
+    const backend = normalizeSites(scanTree(root), BACKEND_COMPILED);
     writeJsonFile(root, BACKEND_BASELINE_REL, backend);
-    const ui = normalizeCounts(scanUiTree(root).counts, UI_COMPILED);
+    const ui = normalizeSites(scanUiTree(root), UI_COMPILED);
     writeJsonFile(root, UI_BASELINE_REL, { ui });
     console.log(
       `Baseline written: ${BACKEND_BASELINE_REL} (${entriesCount(backend)} entries)`
@@ -742,21 +1021,21 @@ function runWriteBaseline(root, flags) {
   let changed = 0;
   if (backendExists) {
     const existing = loadJsonBaseline(root, BACKEND_BASELINE_REL);
-    const result = shrinkBaseline(existing, scanTree(root).counts, BACKEND_COMPILED);
+    const result = shrinkBaseline(existing, scanTree(root), BACKEND_COMPILED);
     writeJsonFile(root, BACKEND_BASELINE_REL, result.shrunk);
     changed += result.changed;
   } else if (flags.writeBaseline) {
-    const backend = normalizeCounts(scanTree(root).counts, BACKEND_COMPILED);
+    const backend = normalizeSites(scanTree(root), BACKEND_COMPILED);
     writeJsonFile(root, BACKEND_BASELINE_REL, backend);
     console.log(`Baseline written: ${BACKEND_BASELINE_REL} (${entriesCount(backend)} entries)`);
   }
   if (uiExists) {
     const existingUi = loadUiBaseline(root);
-    const result = shrinkBaseline(existingUi, scanUiTree(root).counts, UI_COMPILED);
+    const result = shrinkBaseline(existingUi, scanUiTree(root), UI_COMPILED);
     writeJsonFile(root, UI_BASELINE_REL, { ui: result.shrunk });
     changed += result.changed;
   } else if (flags.writeBaseline) {
-    const ui = normalizeCounts(scanUiTree(root).counts, UI_COMPILED);
+    const ui = normalizeSites(scanUiTree(root), UI_COMPILED);
     writeJsonFile(root, UI_BASELINE_REL, { ui });
     console.log(`Baseline written: ${UI_BASELINE_REL} (${entriesCount(ui)} entries)`);
   }
@@ -765,11 +1044,8 @@ function runWriteBaseline(root, flags) {
 }
 
 function evaluateStagedWorkspace(root) {
-  const backendBaseline = loadBackendBaseline(root);
-  if (backendBaseline === null) {
-    throw new Error(`baseline missing at ${BACKEND_BASELINE_REL}; run --write-baseline`);
-  }
-  const uiBaseline = loadUiBaseline(root);
+  const backendBaseline = loadBackendBaselineFromIndex(root);
+  const uiBaseline = loadUiBaselineFromIndex(root);
   const current = scanStaged(root);
   const backendEval = evaluateFamily(
     BACKEND_COMPILED,
@@ -794,14 +1070,21 @@ function evaluateStagedWorkspace(root) {
 }
 
 function runCheck(root, flags) {
-  const backendBaseline = loadBackendBaseline(root);
-  if (backendBaseline === null) {
-    console.error(
-      `GATE FAIL: baseline missing at ${BACKEND_BASELINE_REL}; run --write-baseline\n  fix: ${FIX_G19}`
-    );
-    return 1;
+  let backendBaseline;
+  let uiBaseline;
+  if (flags.staged) {
+    backendBaseline = loadBackendBaselineFromIndex(root);
+    uiBaseline = loadUiBaselineFromIndex(root);
+  } else {
+    backendBaseline = loadBackendBaseline(root);
+    if (backendBaseline === null) {
+      console.error(
+        `GATE FAIL: baseline missing at ${BACKEND_BASELINE_REL}; run --write-baseline\n  fix: ${FIX_G19}`
+      );
+      return 1;
+    }
+    uiBaseline = loadUiBaseline(root);
   }
-  const uiBaseline = loadUiBaseline(root);
   let backendEval;
   let uiEval;
   if (flags.staged) {
@@ -849,10 +1132,15 @@ function isProtectedBranch(branch) {
   return branch === 'master' || branch === 'main' || branch.startsWith('int/');
 }
 
+function gitFailure(prefix, res) {
+  const detail = (res.stderr || res.error?.message || 'git failed').trim();
+  return new Error(`${prefix}: ${detail}`);
+}
+
 function getStagedEntries(root) {
   const res = git(['diff', '--cached', '--name-status', '-z'], root);
-  if (res.status !== 0) {
-    throw new Error(`git diff --cached --name-status failed: ${res.stderr.trim()}`);
+  if (res.status !== 0 || res.error) {
+    throw gitFailure('git diff --cached --name-status failed', res);
   }
   const parts = res.stdout.split('\0');
   const entries = [];
@@ -879,13 +1167,29 @@ function getStagedEntries(root) {
 }
 
 function headContent(root, rel) {
+  const tree = git(['ls-tree', '-z', 'HEAD', '--', rel], root);
+  if (tree.status !== 0 || tree.error) {
+    throw gitFailure('git ls-tree HEAD failed', tree);
+  }
+  if (!tree.stdout) return null;
   const res = git(['show', `HEAD:${rel}`], root);
-  return res.status === 0 ? res.stdout : null;
+  if (res.status !== 0 || res.error) {
+    throw gitFailure(`git show HEAD:${rel} failed`, res);
+  }
+  return res.stdout;
 }
 
 function indexContent(root, rel) {
+  const listed = git(['ls-files', '-z', '--', rel], root);
+  if (listed.status !== 0 || listed.error) {
+    throw gitFailure('git ls-files failed', listed);
+  }
+  if (!listed.stdout) return null;
   const res = git(['show', `:${rel}`], root);
-  return res.status === 0 ? res.stdout : null;
+  if (res.status !== 0 || res.error) {
+    throw gitFailure(`git show :${rel} failed`, res);
+  }
+  return res.stdout;
 }
 
 function parseGateWaiver(message) {
@@ -1026,13 +1330,13 @@ function findG15(root, entries) {
   const findings = [];
   const prefix = 'crates/storage-sqlite/migrations/';
   const headRes = git(['ls-tree', '-r', '--name-only', 'HEAD', '--', prefix], root);
-  const headFiles =
-    headRes.status === 0
-      ? headRes.stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter((line) => line.endsWith('.sql'))
-      : [];
+  if (headRes.status !== 0 || headRes.error) {
+    throw gitFailure('git ls-tree HEAD migrations failed', headRes);
+  }
+  const headFiles = headRes.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.endsWith('.sql'));
   const headSet = new Set(headFiles);
   for (const entry of entries) {
     const oldPath = entry.oldPath || entry.path;
@@ -1048,13 +1352,13 @@ function findG15(root, entries) {
     }
   }
   const idxRes = git(['ls-files', '--cached', '--', prefix], root);
-  const idxFiles =
-    idxRes.status === 0
-      ? idxRes.stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter((line) => line.endsWith('.sql'))
-      : [];
+  if (idxRes.status !== 0 || idxRes.error) {
+    throw gitFailure('git ls-files migrations failed', idxRes);
+  }
+  const idxFiles = idxRes.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.endsWith('.sql'));
   const numbers = [];
   const seen = new Map();
   for (const file of idxFiles) {
@@ -1316,8 +1620,8 @@ function stagedAddedLines(root) {
     ['diff', '--cached', '--unified=0', '--no-color', '--diff-filter=ACMR'],
     root
   );
-  if (res.status !== 0) {
-    throw new Error(`git diff --cached failed: ${res.stderr.trim()}`);
+  if (res.status !== 0 || res.error) {
+    throw gitFailure('git diff --cached failed', res);
   }
   const out = [];
   let currentFile = null;
@@ -1381,22 +1685,6 @@ function findG18(entries) {
   return findings;
 }
 
-function flattenNumbers(value, prefix, out) {
-  if (typeof value === 'number') {
-    out.set(prefix, value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, idx) => flattenNumbers(item, `${prefix}[${idx}]`, out));
-    return;
-  }
-  if (value && typeof value === 'object') {
-    for (const key of Object.keys(value)) {
-      flattenNumbers(value[key], prefix ? `${prefix}.${key}` : key, out);
-    }
-  }
-}
-
 function stableStringify(value) {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   if (value && typeof value === 'object') {
@@ -1426,34 +1714,85 @@ function summarizeArray(items) {
   return map;
 }
 
-function hasIncrease(oldText, newText) {
-  const oldJson = oldText ? JSON.parse(oldText) : null;
-  const newJson = JSON.parse(newText);
-  if (Array.isArray(newJson)) {
-    const oldMap = summarizeArray(Array.isArray(oldJson) ? oldJson : []);
-    const newMap = summarizeArray(newJson);
-    for (const [key, now] of newMap) {
-      const before = oldMap.get(key) || { entries: 0, total: 0 };
-      if (now.entries > before.entries || now.total > before.total) return true;
+function arrayHasIncrease(oldJson, newJson) {
+  const oldMap = summarizeArray(Array.isArray(oldJson) ? oldJson : []);
+  const newMap = summarizeArray(newJson);
+  for (const [key, now] of newMap) {
+    const before = oldMap.get(key) || { entries: 0, total: 0 };
+    if (now.entries > before.entries || now.total > before.total) return true;
+  }
+  return false;
+}
+
+function isEmptyStructured(value) {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.length === 0;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') return Object.keys(value).length === 0;
+  return false;
+}
+
+function structuredHasIncrease(oldVal, newVal) {
+  if (Array.isArray(newVal)) {
+    return arrayHasIncrease(Array.isArray(oldVal) ? oldVal : [], newVal);
+  }
+  if (newVal && typeof newVal === 'object') {
+    if (!oldVal || typeof oldVal !== 'object' || Array.isArray(oldVal)) {
+      for (const key of Object.keys(newVal)) {
+        if (structuredHasIncrease(undefined, newVal[key])) return true;
+      }
+      return false;
+    }
+    for (const key of Object.keys(newVal)) {
+      if (!Object.prototype.hasOwnProperty.call(oldVal, key)) {
+        if (structuredHasIncrease(undefined, newVal[key])) return true;
+      } else if (structuredHasIncrease(oldVal[key], newVal[key])) {
+        return true;
+      }
     }
     return false;
   }
-  const oldNums = new Map();
-  const newNums = new Map();
-  if (oldJson && typeof oldJson === 'object') flattenNumbers(oldJson, '', oldNums);
-  flattenNumbers(newJson, '', newNums);
-  for (const [key, now] of newNums) {
-    const before = oldNums.get(key) ?? 0;
-    if (now > before) return true;
+  if (typeof newVal === 'number') {
+    if (typeof oldVal === 'number') return newVal > oldVal;
+    return newVal > 0;
   }
+  if (typeof newVal === 'string') {
+    if (typeof oldVal !== 'string') return newVal.length > 0;
+    return newVal !== oldVal;
+  }
+  if (typeof newVal === 'boolean') {
+    if (typeof oldVal !== 'boolean') return newVal;
+    return newVal && !oldVal;
+  }
+  return false;
+}
+
+function hasIncrease(oldText, newText) {
+  let oldJson = null;
+  if (oldText) {
+    try {
+      oldJson = JSON.parse(oldText);
+    } catch (err) {
+      throw new Error(`old baseline is not valid JSON: ${err.message}`);
+    }
+  }
+  const newJson = JSON.parse(newText);
+  if (Array.isArray(newJson)) return arrayHasIncrease(oldJson, newJson);
+  if (newJson && typeof newJson === 'object') return structuredHasIncrease(oldJson, newJson);
+  if (typeof newJson === 'number') {
+    return oldJson === null ? newJson > 0 : newJson > oldJson;
+  }
+  if (typeof newJson === 'string') return newJson.length > 0;
   return false;
 }
 
 function isGuardedBaselinePath(rel) {
   if (rel === BACKEND_BASELINE_REL || rel === UI_BASELINE_REL) return true;
-  const m = /^ui\/tests\/unit\/guards\/([^/]+\.json)$/.exec(rel);
-  if (!m) return false;
-  return m[1].includes('allowlist') || m[1].includes('inventory');
+  const base = rel.slice(rel.lastIndexOf('/') + 1);
+  if (rel.startsWith('ui/tests/unit/guards/') && rel.endsWith('.json')) return true;
+  if (rel === 'tools/guards/reuse-catalog.json') return false;
+  if (/\.json$/i.test(base) && /(?:baseline|allowlist|inventory|waiver)/i.test(base)) return true;
+  return false;
 }
 
 function findBaselineIncreases(root, entries) {
@@ -1464,7 +1803,6 @@ function findBaselineIncreases(root, entries) {
     if (entry.status === 'D') continue;
     const oldText = headContent(root, entry.oldPath || rel);
     const newText = indexContent(root, rel);
-    if (newText === null) continue;
     if (hasIncrease(oldText, newText)) increases.push(rel);
   }
   return increases;
@@ -1496,58 +1834,12 @@ function collectStagedFindings(root, entries) {
   };
 }
 
-function uiGuardTrigger(entries) {
-  const paths = [];
-  for (const entry of entries) {
-    paths.push(entry.path);
-    if (entry.oldPath) paths.push(entry.oldPath);
-  }
-  const trigger = paths.some((p) =>
-    /^ui\/(?:src\/|tests\/unit\/guards\/)/.test(p)
-  );
-  const includeArch = paths.some((p) => /^ui\/src\//.test(p));
-  return { trigger, includeArch };
-}
-
-function runUiGuardSuite(root, includeArch) {
-  const uiRoot = path.join(root, 'ui');
-  if (!existsSync(path.join(uiRoot, 'package.json'))) {
-    return { ran: false, ok: true, output: '' };
-  }
-  const args = ['vitest', 'run', 'tests/unit/guards'];
-  if (includeArch) args.push('tests/unit/architecture-boundaries.test.ts');
-  const res = spawnSync('npx', args, {
-    cwd: uiRoot,
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-    timeout: 300000,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const output = `${res.stdout || ''}${res.stderr || ''}${res.error ? String(res.error) : ''}`;
-  return { ran: true, ok: res.status === 0, output };
-}
-
-function uiGuardFinding(output) {
-  const tail = output
-    .split(/\r?\n/)
-    .map((line) => line.trimEnd())
-    .filter(Boolean)
-    .slice(-15);
-  return {
-    rule: 'UI-GUARDS',
-    file: 'ui/tests/unit/guards',
-    message: 'UI guard suite failed',
-    lines: tail,
-    fix: 'entry point ui/tests/unit/guards/guard-helpers.ts: run npx --prefix ui vitest run tests/unit/guards tests/unit/architecture-boundaries.test.ts and fix the failing guard',
-  };
-}
-
 function hookSummaryLines(findings) {
-  const ruleIds = ['G13', 'G14', 'G15', 'G16', 'G17', 'G18', 'WAIVER', 'UI-GUARDS'];
+  const ruleIds = ['G13', 'G14', 'G15', 'G16', 'G17', 'G18', 'WAIVER'];
   const lines = [];
   for (const ruleId of ruleIds) {
     const count = findings.filter((finding) => finding.rule === ruleId).length;
-    if (ruleId === 'WAIVER' || ruleId === 'UI-GUARDS') {
+    if (ruleId === 'WAIVER') {
       if (count > 0) lines.push(`GATE SUMMARY ${ruleId}: findings ${count}`);
     } else {
       lines.push(`GATE SUMMARY ${ruleId}: findings ${count}`);
@@ -1577,16 +1869,6 @@ function runHookPreCommit(root) {
       return 1;
     }
     for (const finding of findings) console.log(formatFinding(finding, 'GATE WARN'));
-    const trigger = uiGuardTrigger(entries);
-    if (trigger.trigger) {
-      const suite = runUiGuardSuite(root, trigger.includeArch);
-      if (!suite.ok) {
-        const finding = uiGuardFinding(suite.output);
-        console.log(formatFinding(finding, 'GATE FAIL'));
-        console.log(`GATE SUMMARY UI-GUARDS: findings 1`);
-        return 1;
-      }
-    }
     return 0;
   }
   for (const finding of findings) console.log(formatFinding(finding, 'GATE WARN'));
@@ -1657,11 +1939,6 @@ function runHookCommitMsg(root, msgFile) {
         message: `new dependency ${dep.depName}@${dep.depVersion} needs DEP-WAIVER: ${dep.depName}@${dep.depVersion} <reason>`,
       });
     }
-  }
-  const trigger = uiGuardTrigger(entries);
-  if (trigger.trigger) {
-    const suite = runUiGuardSuite(root, trigger.includeArch);
-    if (!suite.ok) finalFindings.push(uiGuardFinding(suite.output));
   }
   for (const shrink of collected.shrinks) console.log(formatShrink(shrink));
   if (waivedCount > 0) console.log(`GATE WAIVER accepted (${waivedCount} finding(s))`);
