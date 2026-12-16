@@ -93,6 +93,14 @@ fn library_commands_are_workspace_only_and_session_fenced() {
                 json!({"expectedSessionId": "stale", "jobId": "j", "folderIds": ["f"], "overwriteCover": false}),
             ),
             (
+                "library_subtitle_enqueue",
+                json!({"expectedSessionId": "stale", "folderIds": ["f"]}),
+            ),
+            (
+                "library_subtitle_status",
+                json!({"expectedSessionId": "stale", "folderIds": ["f"]}),
+            ),
+            (
                 "library_write_ops_list",
                 json!({"expectedSessionId": "stale"}),
             ),

@@ -1,7 +1,7 @@
 import { callIpc } from "./client";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands, type LibraryChangedDto, type LibraryScrapeProgressDto, type LibraryWriteProgressDto_Serialize } from "./generated/bindings";
-import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibraryWork } from "../domain/library";
+import type { LibraryChanged, LibraryEntityKind, LibraryPort, LibrarySubtitleStatus, LibraryWork } from "../domain/library";
 
 const STATE_BY_WIRE: Record<string, LibraryWork["state"]> = {
   unscraped: "unscraped",
@@ -24,6 +24,9 @@ export function createLibraryAdapter(): { libraryPort: LibraryPort } {
     scrapeChoose: (input) => callIpc(() => commands.libraryScrapeChoose(input)).then(() => undefined),
     scrapeCancel: (input) => callIpc(() => commands.libraryScrapeCancel(input)).then(() => undefined),
     scrapeCommit: (input) => callIpc(() => commands.libraryScrapeCommit(input)),
+    subtitleEnqueue: (input) => callIpc(() => commands.librarySubtitleEnqueue(input)).then(() => undefined),
+    subtitleStatus: (input) => callIpc(() => commands.librarySubtitleStatus(input))
+      .then((list) => list.map((item) => ({ ...item, state: item.state as LibrarySubtitleStatus["state"] }))),
     writeOpsList: (input) => callIpc(() => commands.libraryWriteOpsList(input)),
     writeRetry: (input) => callIpc(() => commands.libraryWriteRetry(input)).then(() => undefined),
     writeDiscard: (input) => callIpc(() => commands.libraryWriteDiscard(input)).then(() => undefined),

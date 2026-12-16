@@ -1,5 +1,6 @@
 pub mod resume;
 mod steps;
+pub(crate) mod upload_one;
 use super::{LibraryService, PreviewQueue, ports::*};
 use mypikpak_domain::{error::DomainError, library::*};
 use std::{
@@ -146,6 +147,7 @@ impl LibraryService {
         job: &str,
         folders: &[String],
         overwrite_cover: bool,
+        with_subtitles: bool,
         ports: &WritePorts,
     ) -> Result<Vec<String>, DomainError> {
         let _lock = self.writes.lock().await;
@@ -214,12 +216,33 @@ impl LibraryService {
             ops.push(op);
         }
         let mut ids = vec![];
+        let mut succeeded = vec![];
         let mut error = None;
         for op in ops {
             ids.push(op.op_id.clone());
+            let op_id = op.op_id.clone();
             let result = runner.run(op).await;
+            if result.is_ok() {
+                succeeded.push(op_id);
+            }
             error = error.or(result.err());
             runner.fence()?;
+        }
+        // SCRX R1: queue subtitles only for works whose metadata write landed,
+        // using the final folder (Organize may have moved a loose video).
+        if with_subtitles && !succeeded.is_empty() {
+            let mut subtitled = vec![];
+            for op_id in &succeeded {
+                if let Some(op) = self.store.get_write_op(&runner.account, op_id)? {
+                    subtitled.push(op.folder_id);
+                }
+            }
+            if !subtitled.is_empty()
+                && let Err(queued) = self.subtitle_enqueue(expected, &subtitled)
+                && error.is_none()
+            {
+                return Err(queued);
+            }
         }
         error.map_or(Ok(ids), Err)
     }

@@ -65,10 +65,12 @@ export const commands = {
 	libraryWriteDiscard: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_discard", { input }, options),
 	libraryWriteRetry: (input: LibraryWriteOpInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_write_retry", { input }, options),
 	libraryWriteOpsList: (input: LibrarySessionInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryWriteOpDto_Serialize[]>("library_write_ops_list", { input }, options),
-	libraryScrapeCommit: (input: LibraryScrapeCommitInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryCommitDto>("library_scrape_commit", { input }, options),
+	libraryScrapeCommit: (input: LibraryScrapeCommitInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<LibraryCommitDto>("library_scrape_commit", { input }, options),
 	libraryScrapeCancel: (input: LibraryScrapeCancelInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_cancel", { input }, options),
 	libraryScrapeChoose: (input: LibraryScrapeChooseInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_scrape_choose", { input }, options),
 	libraryScrapePreview: (input: LibraryScrapePreviewInput, options?: InvokeOptions) => __TAURI_INVOKE<LibraryPreviewDto>("library_scrape_preview", { input }, options),
+	librarySubtitleEnqueue: (input: LibrarySubtitleEnqueueInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_subtitle_enqueue", { input }, options),
+	librarySubtitleStatus: (input: LibrarySubtitleStatusInput, options?: InvokeOptions) => __TAURI_INVOKE<LibrarySubtitleStatusDto_Serialize[]>("library_subtitle_status", { input }, options),
 	librarySetManualCode: (input: LibrarySetManualCodeInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_set_manual_code", { input }, options),
 	drivePinEntry: (input: PinEntryInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_pin_entry", { input }, options),
 	driveUnpinEntry: (input: UnpinEntryInput, options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_unpin_entry", { input }, options),
@@ -1996,11 +1998,24 @@ export type LibraryScrapeChooseInput = {
 	candidateId: string,
 };
 
-export type LibraryScrapeCommitInput = {
+export type LibraryScrapeCommitInput = LibraryScrapeCommitInput_Serialize | LibraryScrapeCommitInput_Deserialize;
+
+export type LibraryScrapeCommitInput_Deserialize = {
 	expectedSessionId: string,
 	jobId: string,
 	folderIds: string[],
 	overwriteCover: boolean,
+	/**  SCRX R12: absent JSON (old clients) means "no subtitles". */
+	withSubtitles?: boolean,
+};
+
+export type LibraryScrapeCommitInput_Serialize = {
+	expectedSessionId: string,
+	jobId: string,
+	folderIds: string[],
+	overwriteCover: boolean,
+	/**  SCRX R12: absent JSON (old clients) means "no subtitles". */
+	withSubtitles: boolean,
 };
 
 export type LibraryScrapePreviewInput = {
@@ -2032,6 +2047,37 @@ export type LibrarySetManualCodeInput_Serialize = {
 	expectedSessionId: string,
 	folderId: string,
 	code: string | null,
+};
+
+export type LibrarySubtitleEnqueueInput = {
+	expectedSessionId: string,
+	folderIds: string[],
+};
+
+/**  SCRX R14: the work page's subtitle row reads this per folder. */
+export type LibrarySubtitleStatusDto = LibrarySubtitleStatusDto_Serialize | LibrarySubtitleStatusDto_Deserialize;
+
+/**  SCRX R14: the work page's subtitle row reads this per folder. */
+export type LibrarySubtitleStatusDto_Deserialize = {
+	folderId: string,
+	state: string,
+	source?: string | null,
+	lang?: string | null,
+	error?: string | null,
+};
+
+/**  SCRX R14: the work page's subtitle row reads this per folder. */
+export type LibrarySubtitleStatusDto_Serialize = {
+	folderId: string,
+	state: string,
+	source: string | null,
+	lang: string | null,
+	error: string | null,
+};
+
+export type LibrarySubtitleStatusInput = {
+	expectedSessionId: string,
+	folderIds: string[],
 };
 
 export type LibraryTagCountDto = {

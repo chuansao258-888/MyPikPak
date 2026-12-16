@@ -16,6 +16,7 @@ mod facets;
 #[cfg(test)]
 mod h0_perf;
 mod roots;
+mod subtitle_jobs;
 mod tags;
 mod works;
 
@@ -237,5 +238,40 @@ impl LibraryStore for super::SqliteTransferStore {
     }
     fn pending_nfos(&self, account: &str) -> Result<Vec<NfoItem>, DomainError> {
         metadata::pending_nfos(self, account)
+    }
+    fn main_video(
+        &self,
+        account: &str,
+        folder: &str,
+    ) -> Result<Option<mypikpak_core::library::ports::MainVideo>, DomainError> {
+        subtitle_jobs::main_video(self, account, folder)
+    }
+    fn subtitle_enqueue(&self, account: &str, folder: &str, now: i64) -> Result<(), DomainError> {
+        subtitle_jobs::enqueue(self, account, folder, now)
+    }
+    fn subtitle_reset_running(&self, account: &str) -> Result<(), DomainError> {
+        subtitle_jobs::reset_running(self, account)
+    }
+    fn subtitle_next_pending(
+        &self,
+        account: &str,
+    ) -> Result<Option<mypikpak_core::library::ports::SubtitleJob>, DomainError> {
+        subtitle_jobs::next_pending(self, account)
+    }
+    fn subtitle_set(
+        &self,
+        account: &str,
+        folder: &str,
+        update: &mypikpak_core::library::ports::SubtitleJobUpdate<'_>,
+        now: i64,
+    ) -> Result<(), DomainError> {
+        subtitle_jobs::set(self, account, folder, update, now)
+    }
+    fn subtitle_jobs(
+        &self,
+        account: &str,
+        folders: &[String],
+    ) -> Result<Vec<mypikpak_core::library::ports::SubtitleJob>, DomainError> {
+        subtitle_jobs::jobs(self, account, folders)
     }
 }

@@ -523,6 +523,46 @@ pub struct LibraryScrapeCommitInput {
     pub job_id: String,
     pub folder_ids: Vec<String>,
     pub overwrite_cover: bool,
+    /// SCRX R12: absent JSON (old clients) means "no subtitles".
+    #[serde(default)]
+    pub with_subtitles: bool,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibrarySubtitleEnqueueInput {
+    pub expected_session_id: String,
+    pub folder_ids: Vec<String>,
+}
+
+#[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibrarySubtitleStatusInput {
+    pub expected_session_id: String,
+    pub folder_ids: Vec<String>,
+}
+
+/// SCRX R14: the work page's subtitle row reads this per folder.
+#[derive(Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LibrarySubtitleStatusDto {
+    pub folder_id: String,
+    pub state: String,
+    pub source: Option<String>,
+    pub lang: Option<String>,
+    pub error: Option<String>,
+}
+
+impl From<mypikpak_core::library::ports::SubtitleJob> for LibrarySubtitleStatusDto {
+    fn from(job: mypikpak_core::library::ports::SubtitleJob) -> Self {
+        Self {
+            folder_id: job.folder_id,
+            state: job.state.as_str().into(),
+            source: job.source,
+            lang: job.lang,
+            error: job.error_code,
+        }
+    }
 }
 #[derive(Deserialize, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

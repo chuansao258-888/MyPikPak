@@ -304,6 +304,8 @@ impl AppState {
             trash: Arc::new(trash_service),
             scrape: None,
             preview_job: Default::default(),
+            subtitle_worker: Default::default(),
+            subtitle_server: None,
             nfo_reader,
             share: share_service,
             clipboard_magnet_enabled,

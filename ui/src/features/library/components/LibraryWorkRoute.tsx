@@ -83,6 +83,10 @@ export function LibraryWorkRoute({
             onClick={() => run(() => void job.startPreview([work]))}>
             {work.state === "scraped" || work.state === "nfo" ? text.again : text.start}
           </button>
+          <button type="button" role="menuitem" disabled={saving || job.busy}
+            onClick={() => run(() => void job.findSubtitle([work.folderId]))}>
+            {text.findSubtitle}
+          </button>
           <button type="button" role="menuitem" disabled={saving || job.open} onClick={() => run(() => {
             setCode(work.manualCode ?? work.code ?? "");
             setEditing(true);

@@ -53,6 +53,8 @@ fn main() {
             "library_scrape_cancel",
             "library_scrape_choose",
             "library_scrape_preview",
+            "library_subtitle_enqueue",
+            "library_subtitle_status",
             "library_set_manual_code",
             "drive_pin_entry",
             "drive_unpin_entry",

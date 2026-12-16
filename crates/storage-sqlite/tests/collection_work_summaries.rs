@@ -29,7 +29,7 @@ fn col_3b_work_cover_migration() {
         .unwrap(),
         1
     );
-    assert_eq!(migrations::MIGRATIONS.last().unwrap().version, 27);
+    assert_eq!(migrations::MIGRATIONS.last().unwrap().version, 28);
 }
 
 #[test]

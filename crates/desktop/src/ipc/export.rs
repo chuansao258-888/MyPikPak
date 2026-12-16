@@ -62,6 +62,8 @@ pub fn builder<R: Runtime>() -> Builder<R> {
             crate::commands::library::scrape::library_scrape_cancel::<tauri::Wry>,
             crate::commands::library::scrape::library_scrape_choose::<tauri::Wry>,
             crate::commands::library::scrape::library_scrape_preview::<tauri::Wry>,
+            crate::commands::library::scrape::library_subtitle_enqueue::<tauri::Wry>,
+            crate::commands::library::scrape::library_subtitle_status::<tauri::Wry>,
             crate::commands::library::works::library_set_manual_code::<tauri::Wry>,
             crate::commands::pins::drive_pin_entry::<tauri::Wry>,
             crate::commands::pins::drive_unpin_entry::<tauri::Wry>,

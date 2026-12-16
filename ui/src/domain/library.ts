@@ -72,13 +72,25 @@ export interface LibraryWriteOp {
   error: string | null;
 }
 export type WriteProgress = LibraryWriteOp & { sessionId: string; jobId: string };
+/** SCRX R14: the background subtitle job state of one work folder. */
+export interface LibrarySubtitleStatus {
+  folderId: string;
+  state: "pending" | "running" | "done" | "none" | "failed";
+  source: string | null;
+  lang: string | null;
+  error: string | null;
+}
 type Session = { expectedSessionId: string };
 type Job = Session & { jobId: string };
 export interface LibraryScrapePort {
   scrapePreview(input: Session & { requestId: string; folderIds: string[] }): Promise<{ jobId: string }>;
   scrapeChoose(input: Job & { folderId: string; candidateId: string }): Promise<void>;
   scrapeCancel(input: Job): Promise<void>;
-  scrapeCommit(input: Job & { folderIds: string[]; overwriteCover: boolean }): Promise<{ opIds: string[] }>;
+  scrapeCommit(input: Job & { folderIds: string[]; overwriteCover: boolean; withSubtitles: boolean }): Promise<{ opIds: string[] }>;
+  /** SCRX R15: queue one or more works for the background subtitle worker. */
+  subtitleEnqueue(input: Session & { folderIds: string[] }): Promise<void>;
+  /** SCRX R14: read the per-folder subtitle job state. */
+  subtitleStatus(input: Session & { folderIds: string[] }): Promise<LibrarySubtitleStatus[]>;
   writeOpsList(input: Session): Promise<LibraryWriteOp[]>;
   writeRetry(input: Session & { opId: string }): Promise<void>;
   writeDiscard(input: Session & { opId: string }): Promise<void>;

@@ -132,10 +132,44 @@ pub async fn library_scrape_commit<R: Runtime>(
             &input.job_id,
             &input.folder_ids,
             input.overwrite_cover,
+            input.with_subtitles,
             &ports,
         )
         .await?;
     Ok(LibraryCommitDto { op_ids })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_subtitle_enqueue<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibrarySubtitleEnqueueInput,
+) -> Result<(), IpcError> {
+    let session = input.expected_session_id.clone();
+    let svc = service(&window, &state, &session)?;
+    let folders = input.folder_ids;
+    tokio::task::spawn_blocking(move || svc.subtitle_enqueue(&session, &folders))
+        .await
+        .map_err(|_| DomainError::StorageFailed)?
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_subtitle_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, AppState>,
+    input: LibrarySubtitleStatusInput,
+) -> Result<Vec<LibrarySubtitleStatusDto>, IpcError> {
+    let session = input.expected_session_id.clone();
+    let svc = service(&window, &state, &session)?;
+    let folders = input.folder_ids;
+    let jobs = tokio::task::spawn_blocking(move || svc.subtitle_status(&session, &folders))
+        .await
+        .map_err(|_| DomainError::StorageFailed)?
+        .map_err(IpcError::from)?;
+    Ok(jobs.into_iter().map(Into::into).collect())
 }
 
 #[tauri::command]

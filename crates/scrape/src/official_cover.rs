@@ -156,6 +156,30 @@ mod tests {
     /// double only satisfies `CoverResolver::resolve`'s signature.
     struct NoStore;
     impl LibraryStore for NoStore {
+        fn main_video(&self, _: &str, _: &str) -> Result<Option<MainVideo>, DomainError> {
+            unimplemented!()
+        }
+        fn subtitle_enqueue(&self, _: &str, _: &str, _: i64) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn subtitle_reset_running(&self, _: &str) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn subtitle_next_pending(&self, _: &str) -> Result<Option<SubtitleJob>, DomainError> {
+            unimplemented!()
+        }
+        fn subtitle_set(
+            &self,
+            _: &str,
+            _: &str,
+            _: &SubtitleJobUpdate<'_>,
+            _: i64,
+        ) -> Result<(), DomainError> {
+            unimplemented!()
+        }
+        fn subtitle_jobs(&self, _: &str, _: &[String]) -> Result<Vec<SubtitleJob>, DomainError> {
+            unimplemented!()
+        }
         fn now_ms(&self) -> i64 {
             unimplemented!()
         }
