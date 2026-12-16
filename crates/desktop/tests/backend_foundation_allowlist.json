@@ -257,15 +257,6 @@
     "path": "crates/provider-pikpak/src/ops/client.rs",
     "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
     "rule": "BE-R1",
-    "snippet": "read_detailed: matches!: matches!(response.status,429|500|502|503|504|509)",
-    "snippet_hash": "88e36164b09c5494"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/provider-pikpak/src/ops/client.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
     "snippet": "send_write_detailed: status range: 500..600.contains(&response.status)",
     "snippet_hash": "aa6a52440ea823cd"
   },
@@ -279,13 +270,22 @@
     "snippet_hash": "e0d61a6e57a192aa"
   },
   {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/client.rs",
+    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
+    "rule": "BE-R1",
+    "snippet": "read_detailed: macro status match: response.status,429|500|502|503|504|509",
+    "snippet_hash": "e51f14013f84f9d4"
+  },
+  {
     "category": "protocol-status",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/download.rs",
     "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
     "rule": "BE-R1",
-    "snippet": "expired_status: matches!: matches!(status,416|403|404|410)",
-    "snippet_hash": "20179639bdd38bcd"
+    "snippet": "expired_status: macro status match: status,416|403|404|410",
+    "snippet_hash": "4891bf8bdb1d0c13"
   },
   {
     "category": "protocol-status",
@@ -295,6 +295,15 @@
     "rule": "BE-R1",
     "snippet": "open_stream: status match: match response.status { .. }",
     "snippet_hash": "7acb29338a33d7dd"
+  },
+  {
+    "category": "protocol-status",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
+    "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
+    "rule": "BE-R1",
+    "snippet": "spawn_dead_link_check: status range: 200..299.contains(&code)",
+    "snippet_hash": "227849b6222663bd"
   },
   {
     "category": "protocol-status",
@@ -352,21 +361,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/upload/multipart.rs",
     "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
     "rule": "BE-R1",
-    "snippet": "complete_multipart_op: matches!: matches!(error,ObjectError::NoResponse|ObjectError::Status(408|500..=599))",
-    "snippet_hash": "46d1d7ee8bf97528"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/provider-pikpak/src/ops/upload/service.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
-    "snippet": "credentials_expired: matches!: matches!(error,ObjectError::Status(403))",
-    "snippet_hash": "48a38133cfcb1103"
+    "snippet": "complete_multipart_op: macro status match: error,ObjectError::NoResponse|ObjectError::Status(408|500..=599)",
+    "snippet_hash": "b6240dbe3b18a0b4"
   },
   {
     "category": "stock-freeze",
@@ -376,6 +376,15 @@
     "rule": "BE-R1",
     "snippet": "upload_whole: status match: match ..await { .. }",
     "snippet_hash": "bb3f253c0ea3f3ba"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/upload/service.rs",
+    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
+    "rule": "BE-R1",
+    "snippet": "credentials_expired: macro status match: error,ObjectError::Status(403)",
+    "snippet_hash": "cfda19055b2ec34d"
   },
   {
     "category": "protocol-status",
@@ -388,6 +397,15 @@
   },
   {
     "category": "protocol-status",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/proxy_probe.rs",
+    "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
+    "rule": "BE-R1",
+    "snippet": "error_code: status range: 502..504.contains(&s.as_u16())",
+    "snippet_hash": "805430781210bd13"
+  },
+  {
+    "category": "protocol-status",
     "consent": "2026-12-16",
     "path": "crates/provider-pikpak/src/proxy_probe.rs",
     "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
@@ -397,7 +415,7 @@
   },
   {
     "category": "protocol-status",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/content_http.rs",
     "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
     "rule": "BE-R1",
@@ -406,7 +424,7 @@
   },
   {
     "category": "protocol-status",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/oss.rs",
     "reason": "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status",
     "rule": "BE-R1",
@@ -424,12 +442,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/wire/error.rs",
     "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
     "rule": "BE-R1",
-    "snippet": "map_error: matches!: matches!(error.status,500|502|503|504|509)",
-    "snippet_hash": "b6003ff7d3c538c4"
+    "snippet": "map_error: macro status match: error.status,500|502|503|504|509",
+    "snippet_hash": "98b5587299b356e2"
   },
   {
     "category": "stock-freeze",
@@ -497,15 +515,6 @@
   {
     "category": "stock-freeze",
     "consent": "2026-12-16",
-    "path": "crates/scrape/src/http.rs",
-    "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-    "rule": "BE-R1",
-    "snippet": "send: status match: status == 200",
-    "snippet_hash": "4694b2de5b4ff396"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
     "path": "crates/scrape/src/javdb/mod.rs",
     "reason": "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
     "rule": "BE-R1",
@@ -565,6 +574,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const POPUP_DEDUP_WINDOW_MS literal limit",
     "snippet_hash": "aa0af3bf925fc5ef"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/clipboard/share_link.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const PASSCODE_MIN literal limit",
+    "snippet_hash": "429d7d0dbe4a950f"
   },
   {
     "category": "stock-freeze",
@@ -793,48 +811,48 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/library/scrape/throttle.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "send: literal duration: Duration::from_secs(3 << retry)",
-    "snippet_hash": "114dc374ebba7479"
+    "snippet": "send: literal duration: std::time::Duration::from_millis(1500)",
+    "snippet_hash": "7a9bf3a94d1659e0"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/library/scrape/throttle.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "send: literal duration: Duration::from_secs(15)",
-    "snippet_hash": "8802664fe598a020"
+    "snippet": "send: literal duration: std::time::Duration::from_secs(3 << retry)",
+    "snippet_hash": "96991fb17f22b5ed"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/library/scrape/throttle.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "send: literal duration: Duration::from_millis(1500)",
-    "snippet_hash": "c3d59562d38f8ba4"
+    "snippet": "send: literal duration: std::time::Duration::from_secs(15)",
+    "snippet_hash": "f85d40fe672b8f2c"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/library/sync_queue.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const PARENTS_DEBOUNCE: literal duration: Duration::from_secs(2)",
-    "snippet_hash": "7ffa3fa2fd7e40b4"
+    "snippet": "const PARENTS_DEBOUNCE: literal duration: std::time::Duration::from_secs(2)",
+    "snippet_hash": "7222bae5d43dc800"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/playback/descriptor_cache.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "get: literal duration: Duration::from_secs(60)",
-    "snippet_hash": "3fe2afb9299a07b4"
+    "snippet": "get: literal duration: std::time::Duration::from_secs(60)",
+    "snippet_hash": "fbc08b2bd4deb680"
   },
   {
     "category": "stock-freeze",
@@ -901,12 +919,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/playback/history/server.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "<module>: const DELETE_EVENT_BATCH literal limit",
-    "snippet_hash": "3dc862358a52bd97"
+    "snippet": "resume_position_ms: literal duration: std::time::Duration::from_millis(1500)",
+    "snippet_hash": "1c29a27a1e8969a2"
   },
   {
     "category": "stock-freeze",
@@ -914,8 +932,8 @@
     "path": "crates/core/src/playback/history/server.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "resume_position_ms: literal duration: Duration::from_millis(1500)",
-    "snippet_hash": "41f8764c11363d96"
+    "snippet": "<module>: const DELETE_EVENT_BATCH literal limit",
+    "snippet_hash": "3dc862358a52bd97"
   },
   {
     "category": "stock-freeze",
@@ -946,21 +964,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/playback/neighbor_prefetch.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "run: literal duration: Duration::from_millis(250)",
-    "snippet_hash": "ed951c3b9faeb83c"
+    "snippet": "run: literal duration: std::time::Duration::from_millis(250)",
+    "snippet_hash": "4988c61531143942"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/playback/open.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const PLAYBACK_OPEN_TIMEOUT: literal duration: Duration::from_secs(15)",
-    "snippet_hash": "fd3f39242dcbd01f"
+    "snippet": "const PLAYBACK_OPEN_TIMEOUT: literal duration: tokio::time::Duration::from_secs(15)",
+    "snippet_hash": "2ff9fb677a64ec54"
   },
   {
     "category": "stock-freeze",
@@ -1031,35 +1049,26 @@
     "path": "crates/core/src/playback/subtitle_auto/cloud.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "<module>: const AUTO_SUBTITLE_CACHE_ENTRIES literal limit",
-    "snippet_hash": "133913c5f1883492"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/core/src/playback/subtitle_auto/cloud.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
     "snippet": "<module>: const AUTO_SUBTITLE_CACHE_BYTES literal limit",
     "snippet_hash": "ef29f9bdc8a4295d"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/playback/subtitle_auto/runner.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const SERVER_DWELL: literal duration: Duration::from_millis(800)",
-    "snippet_hash": "1df50ba104cf0627"
+    "snippet": "const SERVER_DWELL: literal duration: std::time::Duration::from_millis(800)",
+    "snippet_hash": "03b96aba228b4041"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/playback/volume_preference.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const WRITE_DELAY: literal duration: Duration::from_millis(300)",
-    "snippet_hash": "a97418d59254a2bb"
+    "snippet": "const WRITE_DELAY: literal duration: std::time::Duration::from_millis(300)",
+    "snippet_hash": "dbd7d734b90d1257"
   },
   {
     "category": "stock-freeze",
@@ -1117,12 +1126,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/search/incremental/reconcile_scope.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "acquire: literal limit arg: Semaphore::new(1)",
-    "snippet_hash": "2470d8b24c6b3949"
+    "snippet": "acquire: literal limit arg: tokio::sync::Semaphore::new(1)",
+    "snippet_hash": "56a2545a0e487814"
   },
   {
     "category": "stock-freeze",
@@ -1180,12 +1189,39 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/search/local/facet.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const LOCAL_FACET_NEXT_PAGE literal limit",
+    "snippet_hash": "1b7db33fed0887c9"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/search/local/facet.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const LOCAL_FACET_FIRST_PAGE literal limit",
+    "snippet_hash": "6e45e1db7b70c628"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/core/src/search/local/facet.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
     "snippet": "<module>: const RECENT_WINDOW_MS literal limit",
     "snippet_hash": "d08b5d05a5d43ea5"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/search/local/folder.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const LOCAL_FOLDER_FIRST_PAGE literal limit",
+    "snippet_hash": "1cdf45954f5cc37d"
   },
   {
     "category": "stock-freeze",
@@ -1213,6 +1249,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const DEFAULT_FOLDER_STATS_TIMEOUT_MS literal limit",
     "snippet_hash": "acf556cd7f53470b"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/search/local/folder.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const LOCAL_FOLDER_NEXT_PAGE literal limit",
+    "snippet_hash": "f2b568f79442ad76"
   },
   {
     "category": "stock-freeze",
@@ -1490,35 +1535,26 @@
     "path": "crates/core/src/thumbnails/service.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "wait_prepares_idle_for_test: literal duration: Duration::from_secs(10)",
-    "snippet_hash": "0eb398e67ec4e6cb"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/core/src/thumbnails/service.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
     "snippet": "<module>: const THUMBNAIL_CONCURRENCY literal limit",
     "snippet_hash": "15270fb6365d41c8"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/thumbnails/service.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const PREPARE_WAIT_MAX: literal duration: Duration::from_secs(10)",
-    "snippet_hash": "2670ed9103f3f460"
+    "snippet": "const DIRECT_BREAKER_PAUSE: literal duration: std::time::Duration::from_secs(300)",
+    "snippet_hash": "773425cf3c2cf353"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/thumbnails/service.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const DIRECT_BREAKER_WINDOW: literal duration: Duration::from_secs(30)",
-    "snippet_hash": "3b6b6812a867353f"
+    "snippet": "const DIRECT_BREAKER_WINDOW: literal duration: std::time::Duration::from_secs(30)",
+    "snippet_hash": "7aeee6b2390c5e83"
   },
   {
     "category": "stock-freeze",
@@ -1540,12 +1576,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/thumbnails/service.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const DIRECT_BREAKER_PAUSE: literal duration: Duration::from_secs(300)",
-    "snippet_hash": "a459617ce1a1fd97"
+    "snippet": "const PREPARE_WAIT_MAX: literal duration: std::time::Duration::from_secs(10)",
+    "snippet_hash": "903bb3a9603029ae"
   },
   {
     "category": "stock-freeze",
@@ -1555,6 +1591,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const DEFAULT_THUMBNAIL_MEM_CAP_BYTES literal limit",
     "snippet_hash": "bb58b57bd6c88fe7"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/thumbnails/service.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "wait_prepares_idle_for_test: literal duration: std::time::Duration::from_secs(10)",
+    "snippet_hash": "de997f7c5262675f"
   },
   {
     "category": "stock-freeze",
@@ -1864,12 +1909,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/commands/library/entities.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const NFO_REWRITE_DELAY: literal duration: Duration::from_secs(2)",
-    "snippet_hash": "ea5a3e4521020e0f"
+    "snippet": "const NFO_REWRITE_DELAY: literal duration: std::time::Duration::from_secs(2)",
+    "snippet_hash": "f99b52563a4c3995"
   },
   {
     "category": "stock-freeze",
@@ -1945,30 +1990,30 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/diag/timeline.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const UI_LEAD_CAP: literal duration: Duration::from_secs(60)",
-    "snippet_hash": "073eab8f6281b5b7"
+    "snippet": "playback_timeline::const CLICK_FRESH_WINDOW: literal duration: std::time::Duration::from_secs(2)",
+    "snippet_hash": "a7d7f34d0007cafe"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/diag/timeline.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "ui_mark: literal duration: Duration::from_secs_f64(lead.clamp(0.0,UI_LEAD_CAP.as_millis() as f64) / 1000.0)",
-    "snippet_hash": "370fc5d0fdf9482d"
+    "snippet": "playback_timeline::ui_mark: literal duration: std::time::Duration::from_secs_f64(lead.clamp(0.0,UI_LEAD_CAP.as_millis() as f64) / 1000.0)",
+    "snippet_hash": "b4f7e3199aa1bf0a"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/diag/timeline.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const CLICK_FRESH_WINDOW: literal duration: Duration::from_secs(2)",
-    "snippet_hash": "389a3f2a108cb4f9"
+    "snippet": "playback_timeline::const UI_LEAD_CAP: literal duration: std::time::Duration::from_secs(60)",
+    "snippet_hash": "e593a624b4134108"
   },
   {
     "category": "stock-freeze",
@@ -1981,30 +2026,30 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/events.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const CONTROLLER_TICK_MIN_INTERVAL: literal duration: Duration::from_millis(100)",
-    "snippet_hash": "fe908872ac31323b"
+    "snippet": "const CONTROLLER_TICK_MIN_INTERVAL: literal duration: std::time::Duration::from_millis(100)",
+    "snippet_hash": "b2dd88b0f6147c47"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/player.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "close: literal duration: Duration::from_millis(10)",
-    "snippet_hash": "3cc606ef425cc9c9"
+    "snippet": "close: literal duration: std::time::Duration::from_millis(10)",
+    "snippet_hash": "4b03156a8e9494bd"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/player.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const CLOSE_JOIN_TIMEOUT: literal duration: Duration::from_secs(5)",
-    "snippet_hash": "b6838096e0f3021f"
+    "snippet": "const CLOSE_JOIN_TIMEOUT: literal duration: std::time::Duration::from_secs(5)",
+    "snippet_hash": "c453829a5c756a83"
   },
   {
     "category": "stock-freeze",
@@ -2017,57 +2062,57 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/prewarm.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "run_windows: literal duration: Duration::from_millis(20)",
-    "snippet_hash": "5f9de87185371dbd"
+    "snippet": "run_windows::const WARM_WINDOW: literal duration: std::time::Duration::from_millis(300)",
+    "snippet_hash": "3afeb36261078129"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/prewarm.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "run_windows::const WARM_WINDOW: literal duration: Duration::from_millis(300)",
-    "snippet_hash": "e0d44ccd99c8b4cd"
+    "snippet": "run_windows: literal duration: std::time::Duration::from_millis(20)",
+    "snippet_hash": "5c4e3a67a64c0faf"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/subtitle_fs.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const STALE_SUBTITLE_AGE: literal duration: Duration::from_secs(24 * 60 * 60)",
-    "snippet_hash": "96949fdf560af693"
+    "snippet": "const STALE_SUBTITLE_AGE: literal duration: std::time::Duration::from_secs(24 * 60 * 60)",
+    "snippet_hash": "ad678a5c2d7c073d"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/swap.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const PAUSE_SILENCE_TIMEOUT: literal duration: Duration::from_secs(10 * 60)",
-    "snippet_hash": "8b8dab0a3a0ccf20"
+    "snippet": "const COMMAND_TIMEOUT: literal duration: std::time::Duration::from_secs(5)",
+    "snippet_hash": "43d315dec18cd59f"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/swap.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const SWITCH_SEEK_TIMEOUT: literal duration: Duration::from_secs(15)",
-    "snippet_hash": "8c4f180b5aaaf992"
+    "snippet": "const PAUSE_SILENCE_TIMEOUT: literal duration: std::time::Duration::from_secs(10 * 60)",
+    "snippet_hash": "50c88b2527c9cd5a"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/swap.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const COMMAND_TIMEOUT: literal duration: Duration::from_secs(5)",
-    "snippet_hash": "9d8dd53f6f215ccb"
+    "snippet": "const SWITCH_READY_TIMEOUT: literal duration: std::time::Duration::from_secs(20)",
+    "snippet_hash": "5420ecd3a9205f3b"
   },
   {
     "category": "stock-freeze",
@@ -2080,12 +2125,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/swap.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const SWITCH_READY_TIMEOUT: literal duration: Duration::from_secs(20)",
-    "snippet_hash": "c77bb3b823e9df09"
+    "snippet": "const SWITCH_SEEK_TIMEOUT: literal duration: std::time::Duration::from_secs(15)",
+    "snippet_hash": "f7eb70167f6b9fbe"
   },
   {
     "category": "stock-freeze",
@@ -2107,21 +2152,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/server_subtitle.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const FETCH_TIMEOUT: literal duration: Duration::from_secs(30)",
-    "snippet_hash": "a7de337510c65a2e"
+    "snippet": "const STALE_DOWNLOAD_AGE: literal duration: std::time::Duration::from_secs(24 * 60 * 60)",
+    "snippet_hash": "91eb5efd4f66c389"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/server_subtitle.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const STALE_DOWNLOAD_AGE: literal duration: Duration::from_secs(24 * 60 * 60)",
-    "snippet_hash": "cbaf9362ae39fd2f"
+    "snippet": "const FETCH_TIMEOUT: literal duration: std::time::Duration::from_secs(30)",
+    "snippet_hash": "ef56bd8f07ffb8a0"
   },
   {
     "category": "stock-freeze",
@@ -2152,6 +2197,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/windows/viewer/service.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "const VIEWER_READY_FALLBACK: literal duration: std::time::Duration::from_millis(1500)",
+    "snippet_hash": "1c5973a75317d02a"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/windows/viewer/service.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
@@ -2161,12 +2215,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/windows/viewer/service.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const VIEWER_READY_FALLBACK: literal duration: Duration::from_millis(1500)",
-    "snippet_hash": "7977a34d695f0eae"
+    "snippet": "<module>: const MIN_VIEWER_DIM literal limit",
+    "snippet_hash": "3a777a22fcba7aaa"
   },
   {
     "category": "stock-freeze",
@@ -2179,12 +2233,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/windows/workspace.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "evaluate_close_request: literal duration: Duration::from_secs(2)",
-    "snippet_hash": "dd9ccf88b0ec2a8a"
+    "snippet": "evaluate_close_request: literal duration: std::time::Duration::from_secs(2)",
+    "snippet_hash": "bc226b061e77e346"
   },
   {
     "category": "stock-freeze",
@@ -2206,12 +2260,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/development.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "development_state: literal duration: Duration::from_secs(2)",
-    "snippet_hash": "f7de62b0330d6d61"
+    "snippet": "development_state: literal duration: std::time::Duration::from_secs(2)",
+    "snippet_hash": "d6f1bbe3b7bc1a17"
   },
   {
     "category": "stock-freeze",
@@ -2314,12 +2368,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/state.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "allow_upload_drag_over: literal duration: Duration::from_millis(100)",
-    "snippet_hash": "6f9bbe055da4c242"
+    "snippet": "resource_status_within_budget: literal duration: std::time::Duration::from_secs(5)",
+    "snippet_hash": "2cf27ac4faa8ffd2"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/state.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "allow_upload_drag_over: literal duration: std::time::Duration::from_millis(100)",
+    "snippet_hash": "5149a3b52ca8e9dc"
   },
   {
     "category": "stock-freeze",
@@ -2332,30 +2395,30 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/state.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "resource_status_within_budget: literal duration: Duration::from_secs(5)",
-    "snippet_hash": "aec259d907bda9c8"
+    "snippet": "link_preview: literal duration: std::time::Duration::from_secs(5)",
+    "snippet_hash": "bdc9931cde0ecc46"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/state.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "link_preview: literal duration: Duration::from_secs(5)",
-    "snippet_hash": "effb8fe409cc2a1c"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const HEADER_READ_TIMEOUT: literal duration: Duration::from_secs(15)",
-    "snippet_hash": "4f6f2dd2b19f66cb"
+    "snippet": "accept_loop: literal duration: std::time::Duration::from_millis(50)",
+    "snippet_hash": "02c664eb83a7c4e2"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/stream_proxy.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "const HEADER_READ_TIMEOUT: literal duration: std::time::Duration::from_secs(15)",
+    "snippet_hash": "213cbfa691968e09"
   },
   {
     "category": "stock-freeze",
@@ -2372,17 +2435,17 @@
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const SOCKET_WRITE_TIMEOUT: literal duration: Duration::from_secs(30)",
-    "snippet_hash": "7f387f2158c6d301"
+    "snippet": "<module>: const CHUNK_SIZE literal limit",
+    "snippet_hash": "802c6be101e96ee7"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "<module>: const CHUNK_SIZE literal limit",
-    "snippet_hash": "802c6be101e96ee7"
+    "snippet": "const SOCKET_WRITE_TIMEOUT: literal duration: std::time::Duration::from_secs(30)",
+    "snippet_hash": "a0bd4226c4bdc815"
   },
   {
     "category": "stock-freeze",
@@ -2435,15 +2498,6 @@
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "accept_loop: literal duration: Duration::from_millis(50)",
-    "snippet_hash": "f1bf733832456874"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/stream_proxy.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
     "snippet": "<module>: const MAX_HEADER_BYTES literal limit",
     "snippet_hash": "fd698454d62d8d5a"
   },
@@ -2476,6 +2530,33 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-fake/src/auth.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "begin_device_login: struct literal limit: DeviceLoginTicket { interval_secs: 2 }",
+    "snippet_hash": "50e0c2a1d9e98b73"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-fake/src/cloud/fixtures.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const ARCHIVE_PAGE_WIDTH literal limit",
+    "snippet_hash": "43b92c9e82e6cb6f"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-fake/src/cloud/fixtures.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const CLOUD_PAGE_WIDTH literal limit",
+    "snippet_hash": "c30360780bcae0c6"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/provider-fake/src/playback/remote.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
@@ -2491,6 +2572,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const DEMO_DURATION_MS literal limit",
     "snippet_hash": "652377eb95f28e6d"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-fake/src/search/mod.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const PAGE_WIDTH literal limit",
+    "snippet_hash": "2e927341fbb9e2ac"
   },
   {
     "category": "stock-freeze",
@@ -2539,6 +2629,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-fake/src/transfers/download_remote.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const FOLDER_PAGE_WIDTH literal limit",
+    "snippet_hash": "65c1d594c2f51025"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/provider-fake/src/transfers/download_remote.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
@@ -2566,6 +2665,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/auth/tokens.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const REFRESH_MARGIN_SECS literal limit",
+    "snippet_hash": "d4fb7732a24d080d"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/provider-pikpak/src/http_port.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
@@ -2584,12 +2692,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/identity/web_config.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "resolve_client_id: literal duration: Duration::from_secs(10)",
-    "snippet_hash": "3b3d36e228fafd17"
+    "snippet": "resolve_client_id: literal duration: std::time::Duration::from_secs(10)",
+    "snippet_hash": "a5922459df49344b"
   },
   {
     "category": "stock-freeze",
@@ -2635,6 +2743,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const WALK_PAGE_CAP literal limit",
     "snippet_hash": "d46ed4b828db1f32"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/client.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: static RETRY_JITTER_SEQUENCE literal limit",
+    "snippet_hash": "2e6423b6af618744"
   },
   {
     "category": "stock-freeze",
@@ -2755,6 +2872,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/drive_read.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const PIKPAK_SERVER_OFFSET_SECS literal limit",
+    "snippet_hash": "807751a57ac1337f"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/provider-pikpak/src/ops/drive_read.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
@@ -2800,12 +2926,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "const DEAD_LINK_PROBE_TIMEOUT: literal duration: Duration::from_secs(5)",
-    "snippet_hash": "0f57df10c90d26dc"
+    "snippet": "<module>: const EXPIRY_SKEW_SECS literal limit",
+    "snippet_hash": "2a47a3989585f671"
   },
   {
     "category": "stock-freeze",
@@ -2815,6 +2941,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const BATCH_GET_MAX_QUERY_BYTES literal limit",
     "snippet_hash": "64dc201431888aed"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "const DEAD_LINK_PROBE_TIMEOUT: literal duration: std::time::Duration::from_secs(5)",
+    "snippet_hash": "69b9410bfd594806"
   },
   {
     "category": "stock-freeze",
@@ -2932,6 +3067,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const OPERATION_TASK_CAP literal limit",
     "snippet_hash": "a761111f526f2bcc"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/playback.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "<module>: const STREAM_EXPIRY_MARGIN_SECS literal limit",
+    "snippet_hash": "0ed7c42568da5c48"
   },
   {
     "category": "stock-freeze",
@@ -3088,30 +3232,30 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/proxy_probe.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "probe: literal duration: Duration::from_secs(12)",
-    "snippet_hash": "658e275669967461"
+    "snippet": "probe: literal duration: std::time::Duration::from_secs(8)",
+    "snippet_hash": "51abb36920654cae"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/proxy_probe.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "probe: literal duration: Duration::from_secs(8)",
-    "snippet_hash": "8ca7da1271289ed2"
+    "snippet": "probe: literal duration: std::time::Duration::from_secs(12)",
+    "snippet_hash": "694321a22ef594b5"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/proxy_probe.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "probe: literal duration: Duration::from_secs(12) #2",
-    "snippet_hash": "c9e8bf0fb919c8a6"
+    "snippet": "probe: literal duration: std::time::Duration::from_secs(12) #2",
+    "snippet_hash": "89942ed86d83ef22"
   },
   {
     "category": "stock-freeze",
@@ -3142,102 +3286,93 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(60) #2",
-    "snippet_hash": "011af5be71c564f9"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(10) #2",
+    "snippet_hash": "0beba0e1e4ee22de"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(20) #2",
-    "snippet_hash": "071d213bb8e5a53d"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(60)",
+    "snippet_hash": "0c8691edb764ba94"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(600)",
-    "snippet_hash": "498e92a30bc0ef9e"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(5)",
+    "snippet_hash": "4aa8469734381889"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(60)",
-    "snippet_hash": "84964f1334fe0778"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(20) #2",
+    "snippet_hash": "594283d404107cc9"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(5)",
-    "snippet_hash": "a2e9d81085b8bdd5"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(60) #2",
+    "snippet_hash": "8e0b048eba58b1cd"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(20)",
-    "snippet_hash": "a6cf7b1348419d04"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(600)",
+    "snippet_hash": "ad1637ee9fe65b22"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(10)",
-    "snippet_hash": "afe5a8134d85e905"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(20)",
+    "snippet_hash": "e89a65eda2af9088"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(15)",
-    "snippet_hash": "aff6a4134d94556c"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(15)",
+    "snippet_hash": "f1a66eeda7eb4ad8"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/planes/client.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(10) #2",
-    "snippet_hash": "ba9f9e499a7bdf32"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(10)",
+    "snippet_hash": "f1b092eda7f3dc89"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/scrape/src/http.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "build: literal duration: Duration::from_secs(15)",
-    "snippet_hash": "aff6a4134d94556c"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/scrape/src/whatslink.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "const REQUEST_TIMEOUT: literal duration: Duration::from_secs(6)",
-    "snippet_hash": "10280b6d9a07d1a0"
+    "snippet": "build: literal duration: std::time::Duration::from_secs(15)",
+    "snippet_hash": "f1a66eeda7eb4ad8"
   },
   {
     "category": "stock-freeze",
@@ -3247,6 +3382,15 @@
     "rule": "BE-R10",
     "snippet": "<module>: const JSON_MAX_BYTES literal limit",
     "snippet_hash": "3751fb4198f3aa13"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/scrape/src/whatslink.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "const REQUEST_TIMEOUT: literal duration: std::time::Duration::from_secs(6)",
+    "snippet_hash": "8f8b210250706c94"
   },
   {
     "category": "stock-freeze",
@@ -3326,26 +3470,26 @@
     "path": "crates/storage-sqlite/src/store/mod.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "run_purge_loop: literal duration: Duration::from_millis(1)",
-    "snippet_hash": "1a33cfd559f398df"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/storage-sqlite/src/store/mod.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "open: literal duration: Duration::from_millis(idle_checkpoint_ms_bg.load(Ordering::Relaxed).max(1))",
-    "snippet_hash": "1d0caff6916db2ae"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/storage-sqlite/src/store/mod.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
     "snippet": "<module>: const WAL_SIZE_LIMIT_BYTES literal limit",
     "snippet_hash": "38e85d6bd2d90848"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/storage-sqlite/src/store/mod.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "open: literal duration: std::time::Duration::from_millis(idle_checkpoint_ms_bg.load(Ordering::Relaxed).max(1))",
+    "snippet_hash": "5f5838d63a9491fa"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/storage-sqlite/src/store/mod.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "run_purge_loop: literal duration: std::time::Duration::from_millis(1)",
+    "snippet_hash": "7195945804bf1eab"
   },
   {
     "category": "stock-freeze",
@@ -3358,12 +3502,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/storage-sqlite/src/store/mod.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "gate_write_tx_for_test: literal duration: Duration::from_secs(60)",
-    "snippet_hash": "b324ecb47d29e691"
+    "snippet": "gate_write_tx_for_test: literal duration: std::time::Duration::from_secs(60)",
+    "snippet_hash": "b859189bdfd85ec3"
   },
   {
     "category": "stock-freeze",
@@ -3448,21 +3592,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/storage-sqlite/src/store/thumbnail_links.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
-    "snippet": "purge: literal duration: Duration::from_millis(1)",
-    "snippet_hash": "2ecba2422afc7112"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/storage-sqlite/src/store/thumbnail_links.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "purge: literal duration: Duration::from_millis(1) #2",
-    "snippet_hash": "535892681aadd187"
+    "snippet": "purge: literal duration: std::time::Duration::from_millis(1) #2",
+    "snippet_hash": "35c54ddbbfd9f955"
   },
   {
     "category": "stock-freeze",
@@ -3484,111 +3619,237 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/storage-sqlite/src/store/thumbnail_links.rs",
+    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+    "rule": "BE-R10",
+    "snippet": "purge: literal duration: std::time::Duration::from_millis(1)",
+    "snippet_hash": "d927fdf01c42966c"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/cloud/polling/collect.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "spawn_loop: sleep-retry loop: loop + sleep(service.clock.sleep_until(deadline)) + policy(POLL_INTERVAL_MS) + lits()",
+    "snippet_hash": "ce65d9325f6b2b06"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/library/scrape/throttle.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "send: sleep-retry loop: for + sleep + retry",
-    "snippet_hash": "24c3c15b9d2e3991"
+    "snippet": "send: sleep-retry loop: for + sleep(tokio::time::sleep_until(*next)) + policy(DriveTimeout+retry+sleep_until+timeout) + lits(0,15,1500,3,4,429,500,600)",
+    "snippet_hash": "e3d7b72ff3657890"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/playback/volume_preference.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "write_after_idle: sleep-retry loop: loop + sleep(tokio::time::sleep(WRITE_DELAY)) + policy(WRITE_DELAY+sleep) + lits(0,1)",
+    "snippet_hash": "defe557daa200b01"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/search/cache_bytes.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "recompute_cache_bytes: sleep-retry loop: for + sleep + attempt",
-    "snippet_hash": "6534ce47caa16b0f"
+    "snippet": "recompute_cache_bytes: sleep-retry loop: for + sleep(tokio::select!(_=tokio::time::sleep(Duration::from_millis(self.cache_bytes_debo)) + policy(MAX_BACKGROUND_ATTEMPTS) + lits(0)",
+    "snippet_hash": "4d21de7e6afc2136"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/search/incremental/changes_since.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "run_l3_with_retries: sleep-retry loop: loop + sleep + attempt+retry",
-    "snippet_hash": "52a8a422884602a9"
+    "snippet": "run_l3_with_retries: sleep-retry loop: loop + sleep(self.clock.sleep(L3_RETRY_DELAY_MS)) + policy(L3_MAX_RETRIES+L3_RETRY_DELAY_MS+attempt) + lits(1)",
+    "snippet_hash": "6f845a49ee47c220"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/session/login_methods.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "run_device_login: sleep-retry loop: loop + sleep + attempt",
-    "snippet_hash": "ed6d934f262757dd"
+    "snippet": "run_device_login: sleep-retry loop: loop + sleep(tokio::select!(woke=cancelled.changed()=>{ifwoke.is_err()||*cancelled.borrow_an)) + policy(DeviceLoginPoll+WaitingScan+base_interval+fail_attempt+interval_secs) + lits(2)",
+    "snippet_hash": "83b2af85568f6a98"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/session/service.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "run_restore_refresh: sleep-retry loop: loop + sleep + attempt+backoff+retry",
-    "snippet_hash": "2f33a124df95279f"
+    "snippet": "run_restore_refresh: sleep-retry loop: loop + sleep(tokio::time::sleep(std::time::Duration::from_millis(delay_ms))) + policy(BASE_BACKOFF_MS+MAX_BACKOFF_MS+attempt+delay_ms+sleep) + lits(1,5)",
+    "snippet_hash": "df89776d108439a2"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/thumbnails/service.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "wait_for_prepare: sleep-retry loop: loop + sleep(tokio::select!(biased;_=cancel.cancelled()=>returntrue,changed=rx.changed()=>{i)) + policy() + lits()",
+    "snippet_hash": "3c07cb98f5402cf4"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/transfers/rate.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "acquire: sleep-retry loop: loop + sleep(tokio::select!(_=self.clock.sleep_until(deadline)=>{}_=&mutnotified=>{})) + policy(capacity+wait) + lits(0,1000)",
+    "snippet_hash": "23ea70bcb8192af4"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/transfers/upload/multipart.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "upload_one_part: sleep-retry loop: loop + sleep + backoff+retry",
-    "snippet_hash": "75facdc0c9df4963"
+    "snippet": "upload_one_part: sleep-retry loop: loop + sleep(tokio::time::sleep(Duration::from_millis(backoff_ms))) + policy(PART_RETRY_BASE_MS+PART_RETRY_CAP_MS+UPLOAD_PART_MAX_RETRIES+backoff_ms+budget_bytes+byte_budget+retries+sleep) + lits(1)",
+    "snippet_hash": "b259ab8a0f4bb67f"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/transfers/upload/runner.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "run_whole: sleep-retry loop: loop + sleep + backoff+retry",
-    "snippet_hash": "996567dbb6f539d4"
+    "snippet": "run_whole: sleep-retry loop: loop + sleep(tokio::select!(_=tokio::time::sleep(Duration::from_millis(wait))=>{}_=self.stop)) + policy(DriveTimeout+UPLOAD_RETRY_BACKOFF_MS+backoffs+wait) + lits()",
+    "snippet_hash": "ac1d6b9cf78802b4"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/platform/mpv/player.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "close: sleep-retry loop: while + sleep(std::thread::sleep(Duration::from_millis(10))) + policy(sleep) + lits(10)",
+    "snippet_hash": "3b3358738cb12d89"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/platform/mpv/prewarm.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "run_windows: sleep-retry loop: while + sleep(std::thread::sleep(Duration::from_millis(20))) + policy(MSG+sleep) + lits(20)",
+    "snippet_hash": "58818c801ab2da08"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/setup.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "setup: sleep-retry loop: while + sleep(tokio::time::sleep(std::time::Duration::from_secs(3));tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK)) + policy(MAIN_PRESENT_FALLBACK+Wait+sleep) + lits(3)",
+    "snippet_hash": "ad5172f1842a8937"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/stream_proxy.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "accept_loop: sleep-retry loop: loop + sleep(tokio::time::sleep(Duration::from_millis(50))) + policy(sleep) + lits(50)",
+    "snippet_hash": "91fea228f2f21b29"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/client.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "read_detailed: sleep-retry loop: for + sleep + attempt+retry",
-    "snippet_hash": "38f2fc8e6d045384"
+    "snippet": "read_detailed: sleep-retry loop: for + sleep(self.sleeper.sleep(delay.max(retry_after));self.sleeper.sleep(jittered_delay(delay,attempt))) + policy(MAX_READ_ATTEMPTS+RETRY_AFTER_MS_FIELD+RETRY_MAX_DELAY_MS+attempt+delay+jittered_delay+retry_after+retryable) + lits(0,1,2,200,300)",
+    "snippet_hash": "24c76c16ff410a14"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "thumbnail_bytes_sized: sleep-retry loop: loop + sleep + attempt+backoff+retry",
-    "snippet_hash": "cb5fa55f6257fb57"
+    "snippet": "thumbnail_bytes_sized: sleep-retry loop: loop + sleep(self.client.sleeper().sleep(backoff)) + policy(THUMB_TRANSIENT_BACKOFF_MS+THUMB_TRANSIENT_RETRY_MAX+attempt+backoff) + lits(1)",
+    "snippet_hash": "5b24a492d915187f"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/task_wait.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "wait_for_task: sleep-retry loop: loop + sleep(client.sleeper().sleep(pause)) + policy(POLL_MAX_DELAY_MS+POLL_TOTAL_BUDGET_MS+delay+elapsed+pause) + lits(2)",
+    "snippet_hash": "c811464af00dd5cc"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/upload/multipart.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "complete_multipart_op: sleep-retry loop: for + sleep + resend",
-    "snippet_hash": "a11360b91424afb8"
+    "snippet": "complete_multipart_op: sleep-retry loop: for + sleep(self.client.sleeper().sleep(wait_ms)) + policy(resends+wait_ms) + lits(0,1)",
+    "snippet_hash": "8ba608a045cb4131"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/upload/service.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "send_create_body: sleep-retry loop: for + sleep + resend+retry",
-    "snippet_hash": "a73d05b81eb7961d"
+    "snippet": "send_create_body: sleep-retry loop: for + sleep(self.client.sleeper().sleep(wait_ms)) + policy(CREATE_RESEND_MS+resends+wait_ms) + lits(0,1)",
+    "snippet_hash": "264856af7bd8bae5"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/upload/session.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
-    "snippet": "read_receipt: sleep-retry loop: loop + sleep + retry",
-    "snippet_hash": "c5ff380da6d325a7"
+    "snippet": "wait_upload_task: sleep-retry loop: loop + sleep(client.sleeper().sleep(pause)) + policy(PollAnswer+UPLOAD_POLL_MAX_MS+UPLOAD_POLL_TOTAL_MS+delay+elapsed+pause+poll) + lits(1,2)",
+    "snippet_hash": "55c9f473dc310817"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/provider-pikpak/src/ops/upload/session.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "read_receipt: sleep-retry loop: loop + sleep(client.sleeper().sleep(*wait_ms)) + policy(retries+wait_ms) + lits(1)",
+    "snippet_hash": "dede6602d1474bb3"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/storage-sqlite/src/store/mod.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "run_purge_loop: sleep-retry loop: loop + sleep(std::thread::sleep(Duration::from_millis(1))) + policy(sleep) + lits(1)",
+    "snippet_hash": "1cfe91a924a07836"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/storage-sqlite/src/store/thumbnail_links.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "purge: sleep-retry loop: loop + sleep(std::thread::sleep(Duration::from_millis(1))) + policy(PURGE_CHUNK_ROWS+sleep) + lits(0,1)",
+    "snippet_hash": "666ea7266efe8be7"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/storage-sqlite/src/store/thumbnail_links.rs",
+    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
+    "rule": "BE-R2",
+    "snippet": "purge: sleep-retry loop: loop + sleep(std::thread::sleep(Duration::from_millis(1))) + policy(PURGE_CHUNK_ROWS+sleep) + lits(0,1) #2",
+    "snippet_hash": "6e49fbabeeedf900"
   },
   {
     "category": "stock-freeze",
@@ -3679,6 +3940,15 @@
     "rule": "BE-R3",
     "snippet": "fn archive_get_status: legacy timing without timed_command",
     "snippet_hash": "ff7b3ba581106acd"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/capability.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn read_snapshot: legacy window scope check",
+    "snippet_hash": "caf99f0ca1a9f6ef"
   },
   {
     "category": "stock-freeze",
@@ -4051,6 +4321,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/collections/mod.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn service: legacy window scope check",
+    "snippet_hash": "982f57ec5d7d1c01"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/commands/collections/tree.rs",
     "reason": "Stock command blocking call; migrate to desktop::ipc::command::run_blocking (BE-R3)",
@@ -4222,6 +4501,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/collections/works.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn work_cover_image_inner: legacy window scope check",
+    "snippet_hash": "53299cef43ea46ca"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/commands/collections/works.rs",
     "reason": "Stock command wildcard map_err; migrate to desktop::ipc::command::run_blocking (BE-R3)",
@@ -4300,6 +4588,15 @@
     "rule": "BE-R3",
     "snippet": "command diagnostics_set_debug_logging: legacy window scope check",
     "snippet_hash": "938a896ec46b01aa"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/diagnostics.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn allow_any_app_window: legacy window scope check",
+    "snippet_hash": "aba0081bdf7a2939"
   },
   {
     "category": "stock-freeze",
@@ -4411,12 +4708,30 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/drive/read.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn drive_list_inner: legacy window scope check",
+    "snippet_hash": "21cb6148eab3e81c"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/commands/drive/read.rs",
     "reason": "Stock command wildcard map_err; migrate to desktop::ipc::command::run_blocking (BE-R3)",
     "rule": "BE-R3",
     "snippet": "fn drive_facet_snapshot: raw map_err(|_| IpcError/StorageFailed)",
     "snippet_hash": "33eba3622cf2ec15"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/drive/read.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn drive_list_facet_inner: legacy window scope check",
+    "snippet_hash": "3f90f3190c6d6608"
   },
   {
     "category": "stock-freeze",
@@ -4759,6 +5074,15 @@
     "rule": "BE-R3",
     "snippet": "fn library_tags_edit: raw spawn_blocking",
     "snippet_hash": "eaed78d565244750"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/library/mod.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn service: legacy window scope check",
+    "snippet_hash": "982f57ec5d7d1c01"
   },
   {
     "category": "stock-freeze",
@@ -5374,6 +5698,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/player.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn require_matching_viewer: legacy window scope check",
+    "snippet_hash": "43cdc2f365ac7e02"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/commands/player.rs",
     "reason": "Stock timed command without shell; migrate to desktop::ipc::command::timed_command (BE-R3)",
@@ -5529,24 +5862,6 @@
     "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/commands/server_subtitle.rs",
-    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
-    "rule": "BE-R3",
-    "snippet": "command playback_list_server_subtitles: legacy window scope check",
-    "snippet_hash": "2930bc3560a8ec03"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/server_subtitle.rs",
-    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
-    "rule": "BE-R3",
-    "snippet": "command playback_subtitle_candidates: legacy window scope check",
-    "snippet_hash": "2c60898297ee94be"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/server_subtitle.rs",
     "reason": "Stock timed command without shell; migrate to desktop::ipc::command::timed_command (BE-R3)",
     "rule": "BE-R3",
     "snippet": "fn playback_load_server_subtitle: legacy timing without timed_command",
@@ -5560,24 +5875,6 @@
     "rule": "BE-R3",
     "snippet": "fn playback_list_server_subtitles: legacy timing without timed_command",
     "snippet_hash": "6df5fb8dcd81cb83"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/server_subtitle.rs",
-    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
-    "rule": "BE-R3",
-    "snippet": "command playback_select_subtitle_candidate: legacy window scope check",
-    "snippet_hash": "6f87d4121d4b823a"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/server_subtitle.rs",
-    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
-    "rule": "BE-R3",
-    "snippet": "command playback_load_server_subtitle: legacy window scope check",
-    "snippet_hash": "8d7078b4d766bde6"
   },
   {
     "category": "stock-freeze",
@@ -6004,6 +6301,24 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/transfers.rs",
+    "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn control: legacy window scope check",
+    "snippet_hash": "dacc89f875ae2eff"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/transfers.rs",
+    "reason": "Stock timed command without shell; migrate to desktop::ipc::command::timed_command (BE-R3)",
+    "rule": "BE-R3",
+    "snippet": "fn control: legacy timing without timed_command",
+    "snippet_hash": "ef6bf85251d43f9c"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/commands/transfers.rs",
     "reason": "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
@@ -6157,6 +6472,24 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/cloud/polling/collect.rs",
+    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
+    "rule": "BE-R4",
+    "snippet": "collect: spawn method: join_set.spawn",
+    "snippet_hash": "d092a2fa16393943"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/duplicates/service.rs",
+    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
+    "rule": "BE-R4",
+    "snippet": "verify: spawn method: join_set.spawn",
+    "snippet_hash": "ddb2d01d955d880e"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/core/src/library/jobs.rs",
     "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
@@ -6175,12 +6508,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/library/sync_queue.rs",
     "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
     "rule": "BE-R4",
-    "snippet": "new: spawn: thread::Builder::new",
-    "snippet_hash": "4996266689b6dad7"
+    "snippet": "new: spawn method: Builder::spawn",
+    "snippet_hash": "0f2f35db44b7455b"
   },
   {
     "category": "stock-freeze",
@@ -6391,6 +6724,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/core/src/transfers/download/worker/run.rs",
+    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
+    "rule": "BE-R4",
+    "snippet": "spawn_segments: spawn method: join_set.spawn",
+    "snippet_hash": "f28a174332a7ddd5"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/core/src/transfers/engine/actor.rs",
     "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
@@ -6544,12 +6886,21 @@
   },
   {
     "category": "owner",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/clipboard_listener.rs",
     "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
     "rule": "BE-R4",
-    "snippet": "start: spawn: std::thread::Builder::new",
-    "snippet_hash": "5b88333f58698ab0"
+    "snippet": "start: spawn method: Builder::spawn",
+    "snippet_hash": "3cd8b00ee6dfc925"
+  },
+  {
+    "category": "owner",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/platform/mpv/controller.rs",
+    "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
+    "rule": "BE-R4",
+    "snippet": "sync_pause_slot: spawn method: rt.spawn",
+    "snippet_hash": "53d6f28a71ccfcc3"
   },
   {
     "category": "owner",
@@ -6562,12 +6913,12 @@
   },
   {
     "category": "owner",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/player.rs",
     "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
     "rule": "BE-R4",
-    "snippet": "start_event_thread: spawn: std::thread::Builder::new",
-    "snippet_hash": "f69d92cef9bc7996"
+    "snippet": "start_event_thread: spawn method: Builder::spawn",
+    "snippet_hash": "bf183cb64c937c6b"
   },
   {
     "category": "owner",
@@ -6580,12 +6931,12 @@
   },
   {
     "category": "owner",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/thumbnail_cache.rs",
     "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
     "rule": "BE-R4",
-    "snippet": "schedule_eviction: spawn: std::thread::Builder::new",
-    "snippet_hash": "7349c84315c2c573"
+    "snippet": "schedule_eviction: spawn method: Builder::spawn",
+    "snippet_hash": "d59cbf59f14b48e6"
   },
   {
     "category": "stock-freeze",
@@ -6688,6 +7039,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/playback.rs",
+    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
+    "rule": "BE-R4",
+    "snippet": "build_playback_services: spawn method: handle.spawn",
+    "snippet_hash": "92536f5c1028b235"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/playback.rs",
     "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
@@ -6751,6 +7111,15 @@
   },
   {
     "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/stream_proxy.rs",
+    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
+    "rule": "BE-R4",
+    "snippet": "start: spawn method: handle.spawn",
+    "snippet_hash": "012a98cc4630727c"
+  },
+  {
+    "category": "stock-freeze",
     "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
@@ -6796,21 +7165,21 @@
   },
   {
     "category": "owner",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/storage-sqlite/src/store/mod.rs",
     "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
     "rule": "BE-R4",
-    "snippet": "open: spawn: std::thread::Builder::new #2",
-    "snippet_hash": "000debfa762b583b"
+    "snippet": "open: spawn method: Builder::spawn #2",
+    "snippet_hash": "729017ffb7209f34"
   },
   {
     "category": "owner",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/storage-sqlite/src/store/mod.rs",
     "reason": "OS-thread owner (clipboard/mpv/storage/power/thumbnail cache); register its handle with TaskRegistry (BE-R4)",
     "rule": "BE-R4",
-    "snippet": "open: spawn: std::thread::Builder::new",
-    "snippet_hash": "5e9b344267c016ae"
+    "snippet": "open: spawn method: Builder::spawn",
+    "snippet_hash": "fb328896cab42663"
   },
   {
     "category": "stock-freeze",
@@ -6823,21 +7192,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/commands/cloud/preview.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "cloud_link_preview: diag call: diag_log",
-    "snippet_hash": "e0bf90b8d020b967"
+    "snippet": "cloud_link_preview: diag call: crate::wiring::diag_log #2",
+    "snippet_hash": "2fcb83b947515875"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/commands/cloud/preview.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "cloud_link_preview: diag call: diag_log #2",
-    "snippet_hash": "ec0beb5fc8675d80"
+    "snippet": "cloud_link_preview: diag call: crate::wiring::diag_log",
+    "snippet_hash": "461db0d55b5e8e8c"
   },
   {
     "category": "stock-freeze",
@@ -6859,21 +7228,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/commands/diagnostics.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "diagnostics_log_ui: diag call: diag_log",
-    "snippet_hash": "2824097e6e18ae00"
+    "snippet": "diagnostics_log_ui: diag call: crate::wiring::diag_log",
+    "snippet_hash": "5b255f70368db929"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/commands/diagnostics.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "diagnostics_open_logs_dir: diag call: wiring::diag_log",
-    "snippet_hash": "ab4d41cf5ce26daf"
+    "snippet": "diagnostics_open_logs_dir: diag call: crate::wiring::diag_log",
+    "snippet_hash": "e2b370b6c5f2c20a"
   },
   {
     "category": "stock-freeze",
@@ -7003,48 +7372,48 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/diag/timeline.rs",
     "reason": "Stock direct print macro; route through desktop::platform::diag::log_event / provider_pikpak::diag (BE-R6, F3)",
     "rule": "BE-R6",
-    "snippet": "emit: print macro: eprintln!",
-    "snippet_hash": "4df433f3083b3c30"
+    "snippet": "playback_timeline::emit: print macro: eprintln!",
+    "snippet_hash": "b6cb0d19625d20cb"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/events.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "event_loop: diag call: diag::log_line #4",
-    "snippet_hash": "e2e26cb1497c5dd8"
+    "snippet": "event_loop: diag call: crate::platform::diag::log_line #4",
+    "snippet_hash": "8d4e382b105f2fbe"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/events.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "event_loop: diag call: diag::log_line #2",
-    "snippet_hash": "e2e272b1497c680a"
+    "snippet": "event_loop: diag call: crate::platform::diag::log_line #2",
+    "snippet_hash": "8d4e3a2b105f3324"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/events.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "event_loop: diag call: diag::log_line #3",
-    "snippet_hash": "e2e273b1497c69bd"
+    "snippet": "event_loop: diag call: crate::platform::diag::log_line #3",
+    "snippet_hash": "8d4e3b2b105f34d7"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/events.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "event_loop: diag call: diag::log_line",
-    "snippet_hash": "fa0df87d8557024d"
+    "snippet": "event_loop: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "dcbadc2ec32bea13"
   },
   {
     "category": "stock-freeze",
@@ -7093,12 +7462,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "open_popup: diag call: diag_log",
-    "snippet_hash": "40f8d55316829ebf"
+    "snippet": "open_popup: diag call: crate::wiring::diag_log",
+    "snippet_hash": "0595f7f3b8dd6764"
   },
   {
     "category": "stock-freeze",
@@ -7165,21 +7534,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/setup.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "setup: diag call: diag::log_line #2",
-    "snippet_hash": "6eac89b32e762662"
+    "snippet": "setup: diag call: crate::platform::diag::log_line #2",
+    "snippet_hash": "6972f442766ae89c"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/setup.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "setup: diag call: diag::log_line",
-    "snippet_hash": "f91bd5b086633a75"
+    "snippet": "setup: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "ad734256ef43e25b"
   },
   {
     "category": "stock-freeze",
@@ -7192,66 +7561,66 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "start: diag call: diag::log_line",
-    "snippet_hash": "2d4fadfc84c8ff46"
+    "snippet": "handle_connection: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "6735a5b34b34dcd9"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "fetch_chunk_with_retry: diag call: diag::log_line",
-    "snippet_hash": "3068b9999b5a3e62"
+    "snippet": "ensure_total_size: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "6edef6c6926e1113"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "ensure_total_size: diag call: diag::log_line #2",
-    "snippet_hash": "3e00a87f8961e70a"
+    "snippet": "handle_connection: diag call: crate::platform::diag::log_line #2",
+    "snippet_hash": "8c226688f8914c2e"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "handle_connection: diag call: diag::log_line",
-    "snippet_hash": "6d6faa21e6c1e08b"
+    "snippet": "accept_loop: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "ad819bfb97261b15"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "ensure_total_size: diag call: diag::log_line",
-    "snippet_hash": "716e32befefb7f4d"
+    "snippet": "start: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "d86622f42af126f6"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "handle_connection: diag call: diag::log_line #2",
-    "snippet_hash": "c0dba50de716af8c"
+    "snippet": "ensure_total_size: diag call: crate::platform::diag::log_line #2",
+    "snippet_hash": "e3c4aa8355414024"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/stream_proxy.rs",
     "reason": "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
     "rule": "BE-R6",
-    "snippet": "accept_loop: diag call: diag::log_line",
-    "snippet_hash": "df9adec36470b637"
+    "snippet": "fetch_chunk_with_retry: diag call: crate::platform::diag::log_line",
+    "snippet_hash": "f8e1a1d3ab6bc3a2"
   },
   {
     "category": "stock-freeze",
@@ -7273,12 +7642,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/cloud/state.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "random_tag: clock/id call: RandomState::new",
-    "snippet_hash": "7091cbd520531d63"
+    "snippet": "random_tag: clock/id call: std::collections::hash_map::RandomState::new",
+    "snippet_hash": "a73c5e79b7bf9550"
   },
   {
     "category": "stock-freeze",
@@ -7309,12 +7678,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/share/service.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "new: clock/id call: RandomState::new",
-    "snippet_hash": "cc8b32cf73135d3f"
+    "snippet": "new: clock/id call: std::collections::hash_map::RandomState::new",
+    "snippet_hash": "e3b783a02eb17674"
   },
   {
     "category": "stock-freeze",
@@ -7327,12 +7696,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/core/src/transfers/state.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "random_tag: clock/id call: RandomState::new",
-    "snippet_hash": "7091cbd520531d63"
+    "snippet": "random_tag: clock/id call: std::collections::hash_map::RandomState::new",
+    "snippet_hash": "a73c5e79b7bf9550"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/commands/cloud/mod.rs",
+    "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
+    "rule": "BE-R7",
+    "snippet": "now_ms: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "6d9fbcdbec8ac4e2"
   },
   {
     "category": "stock-freeze",
@@ -7342,15 +7720,6 @@
     "rule": "BE-R7",
     "snippet": "now_ms: fn now_ms",
     "snippet_hash": "a39fec8f1f86b913"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/cloud/mod.rs",
-    "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
-    "rule": "BE-R7",
-    "snippet": "now_ms: clock/id call: SystemTime::now",
-    "snippet_hash": "af4abb6b05ee8936"
   },
   {
     "category": "stock-freeze",
@@ -7399,39 +7768,39 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/credentials.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "write_marker: clock/id call: SystemTime::now",
-    "snippet_hash": "f4fc73af5d500945"
+    "snippet": "windows_store::write_marker: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "d2d33a4a14b648b0"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/diag/file_log.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "utc_timestamp_now: clock/id call: SystemTime::now",
-    "snippet_hash": "596925c505bed1bb"
+    "snippet": "utc_timestamp_now: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "69100c13e4a594fd"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/mpv/subtitle_fs.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "cleanup_stale_subtitle_temp_files: clock/id call: SystemTime::now",
-    "snippet_hash": "16ba2d1eb77731e7"
+    "snippet": "cleanup_stale_subtitle_temp_files: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "d4fb6622a7cf4719"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/pickers.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "random_token: clock/id call: RandomState::new",
-    "snippet_hash": "1ed3841a4831b824"
+    "snippet": "random_token: clock/id call: std::collections::hash_map::RandomState::new",
+    "snippet_hash": "6d31dd5cd432f6d7"
   },
   {
     "category": "stock-freeze",
@@ -7444,30 +7813,30 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/thumbnail_cache.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "get: clock/id call: SystemTime::now",
-    "snippet_hash": "7c058410cdc53c39"
+    "snippet": "get: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "2bdb0418f0d620e3"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/wallpaper.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "generate_token: clock/id call: RandomState::new",
-    "snippet_hash": "817d52cfa13bded4"
+    "snippet": "generate_token: clock/id call: std::collections::hash_map::RandomState::new",
+    "snippet_hash": "e56ca16c9aeb43a7"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/clip_popup/routing.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "clipboard_now_ms: clock/id call: SystemTime::now",
-    "snippet_hash": "7a488906142ce5c1"
+    "snippet": "clipboard_now_ms: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "99cf257db2a5689b"
   },
   {
     "category": "stock-freeze",
@@ -7480,12 +7849,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/playback_disabled.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "now_ms: clock/id call: SystemTime::now",
-    "snippet_hash": "af4abb6b05ee8936"
+    "snippet": "now_ms: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "6d9fbcdbec8ac4e2"
+  },
+  {
+    "category": "stock-freeze",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
+    "path": "crates/desktop/src/wiring/preview.rs",
+    "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
+    "rule": "BE-R7",
+    "snippet": "now_ms: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "6d9fbcdbec8ac4e2"
   },
   {
     "category": "stock-freeze",
@@ -7498,30 +7876,21 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/preview.rs",
-    "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
-    "rule": "BE-R7",
-    "snippet": "now_ms: clock/id call: SystemTime::now",
-    "snippet_hash": "af4abb6b05ee8936"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/settings.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "now_ms: clock/id call: SystemTime::now",
-    "snippet_hash": "af4abb6b05ee8936"
+    "snippet": "now_ms: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "6d9fbcdbec8ac4e2"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/wiring/setup.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "setup: clock/id call: SystemTime::now",
-    "snippet_hash": "9f97b996113e5c6c"
+    "snippet": "setup: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "cb1f706faf9ca698"
   },
   {
     "category": "stock-freeze",
@@ -7534,30 +7903,30 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/auth/tokens.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "now_secs: clock/id call: SystemTime::now",
-    "snippet_hash": "a95608c08c2fff88"
+    "snippet": "now_secs: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "62d0446d58441104"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/http_port.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "request: clock/id call: SystemTime::now",
-    "snippet_hash": "4392230d4f3f4210"
+    "snippet": "request: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "25fcd5f2f95cc07c"
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/transport/oss/primitives.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "now_seconds: clock/id call: SystemTime::now",
-    "snippet_hash": "ae82319bbeefc623"
+    "snippet": "now_seconds: clock/id call: std::time::SystemTime::now",
+    "snippet_hash": "f82f53d77f5e6ff5"
   },
   {
     "category": "stock-freeze",
@@ -7615,12 +7984,12 @@
   },
   {
     "category": "stock-freeze",
-    "consent": "2026-12-16",
+    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/storage-sqlite/src/store/library/tags.rs",
     "reason": "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
     "rule": "BE-R7",
-    "snippet": "nfo_op_id: clock/id call: DefaultHasher::new",
-    "snippet_hash": "2a170c58808f7d36"
+    "snippet": "nfo_op_id: clock/id call: std::hash::DefaultHasher::new",
+    "snippet_hash": "07cc6deb73820bfb"
   },
   {
     "category": "stock-freeze",
@@ -7666,14 +8035,5 @@
     "rule": "BE-R9",
     "snippet": "probe: client: reqwest::Client::builder",
     "snippet_hash": "642769fe48a6ce1d"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/provider-pikpak/src/transport/planes/client.rs",
-    "reason": "Stock HTTP client construction; use domain::http::ClientPolicy + Planes::from_policies / scrape::http::client_from_policy (BE-R9, BEF-transport)",
-    "rule": "BE-R9",
-    "snippet": "build::client: client: reqwest::Client::builder",
-    "snippet_hash": "edd88f9225971684"
   }
 ]

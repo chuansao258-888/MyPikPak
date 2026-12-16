@@ -22,7 +22,11 @@ fn nanos_per_iter(best: Duration, iterations: u32) -> f64 {
 fn bef_overhead() {
     println!(
         "bef_overhead profile={} (release required; debug numbers are informational)",
-        if cfg!(debug_assertions) { "debug" } else { "release" }
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
     );
 
     // TODO(BE-R1): domain::http::classify_http(&ErrorSignal, write) does not
@@ -72,7 +76,8 @@ fn bef_overhead() {
     for _ in 0..3 {
         let started = Instant::now();
         for _ in 0..2_000 {
-            black_box(store.health().unwrap());
+            store.health().unwrap();
+            black_box(());
         }
         best_health = best_health.min(started.elapsed());
     }

@@ -7,17 +7,20 @@
   {
     "site": "crates/provider-pikpak/src/ops/drive_thumbs.rs::thumbnail_bytes_sized",
     "class": "run_retry",
-    "test": "retry_policy_drive_thumbs_thumbnail_bytes_sized"
+    "test": "retry_policy_drive_thumbs_thumbnail_bytes_sized",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/ops/archive/service.rs::list",
     "class": "run_retry",
-    "test": "retry_policy_archive_list_token_renew"
+    "test": "retry_policy_archive_list_token_renew",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/ops/archive/service.rs::extract",
     "class": "run_retry",
-    "test": "retry_policy_archive_extract_token_renew"
+    "test": "retry_policy_archive_extract_token_renew",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/ops/upload/session.rs::wait_upload_task",
@@ -27,17 +30,20 @@
   {
     "site": "crates/provider-pikpak/src/ops/upload/session.rs::read_receipt",
     "class": "run_retry",
-    "test": "retry_policy_upload_read_receipt"
+    "test": "retry_policy_upload_read_receipt",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/ops/upload/service.rs::send_create_body",
     "class": "run_retry",
-    "test": "retry_policy_upload_send_create_body"
+    "test": "retry_policy_upload_send_create_body",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/ops/upload/multipart.rs::complete_multipart_op",
     "class": "run_retry",
-    "test": "retry_policy_upload_complete_resend"
+    "test": "retry_policy_upload_complete_resend",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/ops/task_wait.rs::wait_for_task",
@@ -47,17 +53,14 @@
   {
     "site": "crates/provider-pikpak/src/auth/password.rs::post_signin_with_captcha",
     "class": "run_retry",
-    "test": "retry_policy_auth_password_captcha_resend"
+    "test": "retry_policy_auth_password_captcha_resend",
+    "planned": true
   },
   {
     "site": "crates/provider-pikpak/src/auth/verification.rs::send_phone_code",
     "class": "run_retry",
-    "test": "retry_policy_auth_verification_captcha_resend"
-  },
-  {
-    "site": "crates/provider-pikpak/src/transport/http.rs::send_inner",
-    "class": "protocol",
-    "test": "crates/provider-pikpak/tests/http_transport.rs::captcha_required_refetches_the_token_and_retries_once"
+    "test": "retry_policy_auth_verification_captcha_resend",
+    "planned": true
   },
   {
     "site": "crates/core/src/library/scrape/throttle.rs::send",
@@ -77,56 +80,109 @@
   {
     "site": "crates/core/src/transfers/upload/runner.rs::run_whole",
     "class": "run_retry",
-    "test": "retry_policy_transfer_upload_whole_put"
+    "test": "retry_policy_transfer_upload_whole_put",
+    "planned": true
   },
   {
     "site": "crates/core/src/transfers/upload/multipart.rs::upload_one_part",
     "class": "run_retry",
-    "test": "retry_policy_transfer_upload_part"
-  },
-  {
-    "site": "crates/core/src/transfers/upload/requeue.rs::schedule_upload_auto_retry",
-    "class": "named_poller",
-    "test": "retry_policy_transfer_requeue_auto_retry"
+    "test": "retry_policy_transfer_upload_part",
+    "planned": true
   },
   {
     "site": "crates/core/src/search/incremental/changes_since.rs::run_l3_with_retries",
     "class": "run_retry",
-    "test": "retry_policy_search_l3_sync"
+    "test": "retry_policy_search_l3_sync",
+    "planned": true
   },
   {
     "site": "crates/core/src/search/incremental/folder_reconcile.rs::crawl_and_reconcile",
     "class": "run_retry",
-    "test": "retry_policy_search_folder_parent_reconcile"
+    "test": "retry_policy_search_folder_parent_reconcile",
+    "planned": true
   },
   {
     "site": "crates/core/src/search/cache_bytes.rs::recompute_cache_bytes",
     "class": "named_poller",
-    "test": "retry_policy_search_cache_bytes_debounce"
+    "test": "retry_policy_search_cache_bytes_debounce",
+    "planned": true
   },
   {
     "site": "crates/desktop/src/wiring/stream_proxy.rs::fetch_chunk_with_retry",
     "class": "run_retry",
-    "test": "retry_policy_desktop_stream_chunk"
+    "test": "retry_policy_desktop_stream_chunk",
+    "planned": true
   },
   {
     "site": "crates/desktop/src/wiring/stream_proxy.rs::accept_loop",
     "class": "named_poller",
-    "test": "poller_desktop_stream_accept"
-  },
-  {
-    "site": "crates/desktop/src/windows/viewer/reveal/logic.rs::run_fallback",
-    "class": "named_poller",
-    "test": "timer_reveal_fallback"
-  },
-  {
-    "site": "crates/desktop/src/windows/workspace.rs::evaluate_close_request",
-    "class": "named_poller",
-    "test": "timer_close_ui_unavailable"
+    "test": "retry_policy_desktop_stream_accept",
+    "planned": true
   },
   {
     "site": "crates/desktop/src/commands/library/entities.rs::schedule_nfo_writes",
     "class": "run_retry",
-    "test": "retry_policy_desktop_nfo_rewrite"
+    "test": "retry_policy_desktop_nfo_rewrite",
+    "planned": true
+  },
+  {
+    "site": "crates/core/src/cloud/polling/collect.rs::spawn_loop",
+    "class": "named_poller",
+    "test": "retry_policy_cloud_polling_spawn_loop",
+    "planned": true
+  },
+  {
+    "site": "crates/core/src/playback/volume_preference.rs::write_after_idle",
+    "class": "named_poller",
+    "test": "retry_policy_playback_volume_write_after_idle",
+    "planned": true
+  },
+  {
+    "site": "crates/core/src/thumbnails/service.rs::wait_for_prepare",
+    "class": "named_poller",
+    "test": "retry_policy_thumbnails_wait_for_prepare",
+    "planned": true
+  },
+  {
+    "site": "crates/core/src/transfers/rate.rs::acquire",
+    "class": "protocol",
+    "test": "retry_policy_protocol_transfer_rate_acquire",
+    "planned": true
+  },
+  {
+    "site": "crates/desktop/src/platform/mpv/player.rs::close",
+    "class": "protocol",
+    "test": "retry_policy_protocol_mpv_player_close",
+    "planned": true
+  },
+  {
+    "site": "crates/desktop/src/platform/mpv/prewarm.rs::run_windows",
+    "class": "protocol",
+    "test": "retry_policy_protocol_mpv_prewarm_run_windows",
+    "planned": true
+  },
+  {
+    "site": "crates/desktop/src/wiring/setup.rs::setup",
+    "class": "protocol",
+    "test": "retry_policy_protocol_wiring_setup",
+    "planned": true
+  },
+  {
+    "site": "crates/storage-sqlite/src/store/mod.rs::run_purge_loop",
+    "class": "protocol",
+    "test": "retry_policy_protocol_store_run_purge_loop",
+    "planned": true
+  },
+  {
+    "site": "crates/storage-sqlite/src/store/thumbnail_links.rs::purge",
+    "class": "protocol",
+    "test": "retry_policy_protocol_store_thumbnail_purge",
+    "planned": true
+  },
+  {
+    "site": "crates/storage-sqlite/src/store/mod.rs::open",
+    "class": "named_poller",
+    "test": "retry_policy_storage_idle_wal_checkpoint",
+    "planned": true
   }
 ]

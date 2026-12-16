@@ -14,14 +14,13 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
-    path::Path,
     sync::{Mutex, OnceLock},
 };
+use support::{is_cfg_test, root, rust_files};
 use syn::{
     Attribute, BinOp, Expr, Item, Lit, Member, Pat, Type,
     visit::{self, Visit},
 };
-use support::{is_cfg_test, root, rust_files};
 
 const CRATES: &[&str] = &[
     "domain",
@@ -112,15 +111,33 @@ fn expected_category(rule: &str, path: &str) -> &'static str {
 
 fn entry_help(rule: &str) -> &'static str {
     match rule {
-        R1 => "BE-R1: use domain::http::{ErrorSignal, HttpClass, classify_http(&ErrorSignal, write)}; provider transport and scrape::http map HttpClass -> DomainError in one mapper each (protocol range logic stays under category protocol-status)",
-        R2 => "BE-R2: use domain::retry::RetryPolicy + core::shared::retry::run_retry(policy, sleeper, op, classify); external-stop loops are named pollers under BE-R4 (F7)",
-        R3 => "BE-R3: every #[tauri::command] starts with desktop::ipc::command::require_scope(window, WindowScope, ..) and returns through run_blocking(f) or timed_command(state, op, map, fut); no raw spawn_blocking or map_err(|_| IpcError)",
-        R4 => "BE-R4: use core::shared::tasks::{TaskRegistry::spawn(name, TaskScope, fut), spawn_poller(name, scope, PollSpec { interval, idle_stop }, tick), cancel_scope, shutdown}; OS-thread owners register a handle",
-        R5 => "BE-R5: SQL lives only in crates/storage-sqlite/src; route access through SqliteTransferStore::dispatch(StoreLane::{Read, WriteForeground, WriteBackground}, job); read-named methods use StoreLane::Read; Connection::open* only in store/mod.rs and the read_boot_* boot read",
-        R6 => "BE-R6: log via desktop::platform::diag::log_event / diag_event! with DiagEvent { op, code, elapsed_ms, fields } and file_log::sanitize_log_text; provider logs use the provider_pikpak::diag ring (F3); no println!/eprintln!/dbg! in src",
-        R7 => "BE-R7: use the Clock port (desktop platform/clock.rs, provider_pikpak::platform::{clock, random}) and core::shared::ids::{new_id, random_tag, new_operation_id}; no wall-clock reads or ad-hoc id helpers",
-        R9 => "BE-R9: use domain::http::ClientPolicy and the single factories provider_pikpak::transport::planes::Planes::from_policies / scrape::http::client_from_policy",
-        R10 => "BE-R10: name limits and durations in domain::limits (or a per-crate policy module) instead of literal durations / limit arguments",
+        R1 => {
+            "BE-R1: use domain::http::{ErrorSignal, HttpClass, classify_http(&ErrorSignal, write)}; provider transport and scrape::http map HttpClass -> DomainError in one mapper each (protocol range logic stays under category protocol-status)"
+        }
+        R2 => {
+            "BE-R2: use domain::retry::RetryPolicy + core::shared::retry::run_retry(policy, sleeper, op, classify); external-stop loops are named pollers under BE-R4 (F7)"
+        }
+        R3 => {
+            "BE-R3: every #[tauri::command] starts with desktop::ipc::command::require_scope(window, WindowScope, ..) and returns through run_blocking(f) or timed_command(state, op, map, fut); no raw spawn_blocking or map_err(|_| IpcError)"
+        }
+        R4 => {
+            "BE-R4: use core::shared::tasks::{TaskRegistry::spawn(name, TaskScope, fut), spawn_poller(name, scope, PollSpec { interval, idle_stop }, tick), cancel_scope, shutdown}; OS-thread owners register a handle"
+        }
+        R5 => {
+            "BE-R5: SQL lives only in crates/storage-sqlite/src; route access through SqliteTransferStore::dispatch(StoreLane::{Read, WriteForeground, WriteBackground}, job); read-named methods use StoreLane::Read; Connection::open* only in store/mod.rs and the read_boot_* boot read"
+        }
+        R6 => {
+            "BE-R6: log via desktop::platform::diag::log_event / diag_event! with DiagEvent { op, code, elapsed_ms, fields } and file_log::sanitize_log_text; provider logs use the provider_pikpak::diag ring (F3); no println!/eprintln!/dbg! in src"
+        }
+        R7 => {
+            "BE-R7: use the Clock port (desktop platform/clock.rs, provider_pikpak::platform::{clock, random}) and core::shared::ids::{new_id, random_tag, new_operation_id}; no wall-clock reads or ad-hoc id helpers"
+        }
+        R9 => {
+            "BE-R9: use domain::http::ClientPolicy and the single factories provider_pikpak::transport::planes::Planes::from_policies / scrape::http::client_from_policy"
+        }
+        R10 => {
+            "BE-R10: name limits and durations in domain::limits (or a per-crate policy module) instead of literal durations / limit arguments"
+        }
         _ => "unknown BE rule",
     }
 }
@@ -133,7 +150,7 @@ fn push_finding(
     rule: &'static str,
     base: String,
 ) {
-    let key = (rule.to_string(), base.clone());
+    let key = (format!("{rule}|{path}"), base.clone());
     let count = occ.entry(key).or_insert(0);
     *count += 1;
     let snippet = if *count == 1 {
@@ -183,6 +200,141 @@ fn parse_non_test(rel: &str, source: &str) -> Option<syn::File> {
     } else {
         Some(ast)
     }
+}
+
+// ---------------------------------------------------------------------------
+// Plan-named entry points exempt per rule (F01)
+// ---------------------------------------------------------------------------
+
+const ENTRY_PATHS: &[(&str, &str)] = &[
+    (R1, "crates/domain/src/http.rs"),
+    (R1, "crates/provider-pikpak/src/transport/classify.rs"),
+    (R1, "crates/scrape/src/http.rs"),
+    (R2, "crates/domain/src/retry.rs"),
+    (R2, "crates/core/src/shared/retry.rs"),
+    (R4, "crates/core/src/shared/tasks.rs"),
+    (R7, "crates/desktop/src/platform/clock.rs"),
+    (R7, "crates/provider-pikpak/src/platform/clock.rs"),
+    (R7, "crates/provider-pikpak/src/platform/random.rs"),
+    (R7, "crates/core/src/shared/ids.rs"),
+    (R9, "crates/provider-pikpak/src/transport/planes/client.rs"),
+    (R9, "crates/scrape/src/http.rs"),
+    (R10, "crates/domain/src/limits.rs"),
+    (R10, "crates/provider-pikpak/src/transport/tuning.rs"),
+    (R10, "crates/domain/src/retry_policy.rs"),
+];
+
+fn is_entry_path(rule: &str, path: &str) -> bool {
+    ENTRY_PATHS.iter().any(|(entry_rule, entry_path)| {
+        *entry_rule == rule
+            && if entry_path.ends_with('/') {
+                path.starts_with(entry_path)
+            } else {
+                path == *entry_path
+            }
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Per-file `use` alias map (F02, F07)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default)]
+struct ImportMap {
+    map: HashMap<String, Vec<String>>,
+}
+
+impl ImportMap {
+    fn build(ast: &syn::File) -> Self {
+        struct UseCollector<'a> {
+            map: &'a mut HashMap<String, Vec<String>>,
+        }
+        impl<'ast> Visit<'ast> for UseCollector<'_> {
+            fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+                let mut prefix = Vec::new();
+                collect_use_tree(&item.tree, &mut prefix, self.map);
+                visit::visit_item_use(self, item);
+            }
+        }
+        let mut map = HashMap::new();
+        let mut collector = UseCollector { map: &mut map };
+        collector.visit_file(ast);
+        Self { map }
+    }
+
+    fn resolve_segments(&self, segs: &[String]) -> Vec<String> {
+        let Some(first) = segs.first() else {
+            return Vec::new();
+        };
+        if let Some(target) = self.map.get(first) {
+            let mut out = target.clone();
+            out.extend_from_slice(&segs[1..]);
+            out
+        } else {
+            segs.to_vec()
+        }
+    }
+
+    fn resolve_path(&self, path: &syn::Path) -> Vec<String> {
+        self.resolve_segments(&segments(path))
+    }
+
+    fn alias_targets(&self) -> impl Iterator<Item = (&String, &Vec<String>)> {
+        self.map.iter()
+    }
+}
+
+fn collect_use_tree(
+    tree: &syn::UseTree,
+    prefix: &mut Vec<String>,
+    map: &mut HashMap<String, Vec<String>>,
+) {
+    match tree {
+        syn::UseTree::Path(path) => {
+            prefix.push(path.ident.to_string());
+            collect_use_tree(&path.tree, prefix, map);
+            prefix.pop();
+        }
+        syn::UseTree::Name(name) => {
+            let ident = name.ident.to_string();
+            if ident == "self" {
+                if let Some(last) = prefix.last() {
+                    map.insert(last.clone(), prefix.clone());
+                }
+            } else if !prefix.is_empty() {
+                let mut target = prefix.clone();
+                target.push(ident);
+                // keep the last-segment binding; e.g. `use a::b::c` -> c -> a::b::c
+                map.insert(last_segment(&target), target);
+            } else {
+                map.insert(ident.clone(), vec![ident]);
+            }
+        }
+        syn::UseTree::Rename(rename) => {
+            let ident = rename.ident.to_string();
+            let alias = rename.rename.to_string();
+            if alias == "_" {
+                return;
+            }
+            let mut target = prefix.clone();
+            if ident == "self" {
+                map.insert(alias, target);
+            } else {
+                target.push(ident);
+                map.insert(alias, target);
+            }
+        }
+        syn::UseTree::Glob(_) => {}
+        syn::UseTree::Group(group) => {
+            for item in &group.items {
+                collect_use_tree(item, prefix, map);
+            }
+        }
+    }
+}
+
+fn last_segment(segments: &[String]) -> String {
+    segments.last().cloned().unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -267,20 +419,12 @@ fn expr_key(expr: &Expr) -> String {
             "{}.{}({})",
             expr_key(&call.receiver),
             call.method,
-            call.args
-                .iter()
-                .map(expr_key)
-                .collect::<Vec<_>>()
-                .join(",")
+            call.args.iter().map(expr_key).collect::<Vec<_>>().join(",")
         ),
         Expr::Call(call) => format!(
             "{}({})",
             expr_key(&call.func),
-            call.args
-                .iter()
-                .map(expr_key)
-                .collect::<Vec<_>>()
-                .join(",")
+            call.args.iter().map(expr_key).collect::<Vec<_>>().join(",")
         ),
         Expr::Paren(paren) => expr_key(&paren.expr),
         Expr::Group(group) => expr_key(&group.expr),
@@ -349,21 +493,31 @@ fn range_http(expr: &Expr) -> bool {
     }
 }
 
-fn status_like(expr: &Expr) -> bool {
+fn status_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "status"
+        || lower.ends_with("_status")
+        || lower == "status_code"
+        || lower.ends_with("_status_code")
+}
+
+fn status_like_with(expr: &Expr, locals: &BTreeSet<String>) -> bool {
     match expr {
-        Expr::Paren(paren) => status_like(&paren.expr),
-        Expr::Group(group) => status_like(&group.expr),
-        Expr::Reference(reference) => status_like(&reference.expr),
+        Expr::Paren(paren) => status_like_with(&paren.expr, locals),
+        Expr::Group(group) => status_like_with(&group.expr, locals),
+        Expr::Reference(reference) => status_like_with(&reference.expr, locals),
         Expr::Unary(unary) if matches!(unary.op, syn::UnOp::Deref(_)) => {
-            status_like(&unary.expr)
+            status_like_with(&unary.expr, locals)
         }
+        Expr::Try(inner) => status_like_with(&inner.expr, locals),
+        Expr::Await(inner) => status_like_with(&inner.base, locals),
         Expr::Path(path) => path
             .path
             .segments
             .last()
             .map(|segment| {
-                let name = segment.ident.to_string().to_ascii_lowercase();
-                name == "status" || name.ends_with("_status") || name == "status_code"
+                let name = segment.ident.to_string();
+                status_name(&name) || locals.contains(&name)
             })
             .unwrap_or(false),
         Expr::Field(field) => {
@@ -371,20 +525,72 @@ fn status_like(expr: &Expr) -> bool {
             name == "status" || name.ends_with("_status")
         }
         Expr::MethodCall(call) => {
-            if call.method == "status" {
+            if call.method == "status" || call.method == "status_code" || call.method == "as_u16" {
                 true
-            } else if call.method == "as_u16" {
-                status_like(&call.receiver)
+            } else if matches!(
+                call.method.to_string().as_str(),
+                "unwrap" | "expect" | "clone"
+            ) {
+                status_like_with(&call.receiver, locals)
             } else {
                 false
             }
         }
+        Expr::Cast(cast) => status_like_with(&cast.expr, locals),
+        _ => false,
+    }
+}
+
+fn collect_status_pat(pat: &Pat, locals: &mut BTreeSet<String>) {
+    match pat {
+        Pat::Ident(ident) => {
+            locals.insert(ident.ident.to_string());
+        }
+        Pat::Type(typed) => collect_status_pat(&typed.pat, locals),
+        Pat::Tuple(tuple) => {
+            for elem in &tuple.elems {
+                collect_status_pat(elem, locals);
+            }
+        }
+        Pat::Reference(reference) => collect_status_pat(&reference.pat, locals),
+        Pat::Paren(paren) => collect_status_pat(&paren.pat, locals),
+        Pat::TupleStruct(tuple) => {
+            for elem in &tuple.elems {
+                collect_status_pat(elem, locals);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn pat_has_status_struct_http(pat: &Pat) -> bool {
+    match pat {
+        Pat::Struct(structure) => {
+            structure.fields.iter().any(|field| {
+                let name = member_name(&field.member).to_ascii_lowercase();
+                (name == "status" || name.ends_with("_status")) && pat_has_http_lit(&field.pat)
+            }) || structure
+                .fields
+                .iter()
+                .any(|field| pat_has_status_struct_http(&field.pat))
+        }
+        Pat::TupleStruct(tuple) => tuple.elems.iter().any(pat_has_status_struct_http),
+        Pat::Or(or) => or.cases.iter().any(pat_has_status_struct_http),
+        Pat::Reference(reference) => pat_has_status_struct_http(&reference.pat),
+        Pat::Paren(paren) => pat_has_status_struct_http(&paren.pat),
+        Pat::Ident(ident) => ident
+            .subpat
+            .as_ref()
+            .is_some_and(|(_, inner)| pat_has_status_struct_http(inner)),
         _ => false,
     }
 }
 
 fn numeric_arg(args: &syn::punctuated::Punctuated<Expr, syn::Token![,]>) -> bool {
-    args.iter().any(|arg| int_lit_value(arg).is_some() || matches!(arg, Expr::Lit(lit) if matches!(lit.lit, Lit::Float(_))))
+    args.iter().any(|arg| {
+        int_lit_value(arg).is_some()
+            || matches!(arg, Expr::Lit(lit) if matches!(lit.lit, Lit::Float(_)))
+    })
 }
 
 struct NumericProbe {
@@ -442,7 +648,9 @@ fn contains_http_number(text: &str) -> bool {
 
 fn pat_has_http_lit(pat: &Pat) -> bool {
     match pat {
-        Pat::Lit(lit) => matches!(&lit.lit, Lit::Int(value) if value.base10_parse::<u64>().is_ok_and(|v| (100..=599).contains(&v))),
+        Pat::Lit(lit) => {
+            matches!(&lit.lit, Lit::Int(value) if value.base10_parse::<u64>().is_ok_and(|v| (100..=599).contains(&v)))
+        }
         Pat::Range(range) => {
             let start = range.start.as_deref().and_then(int_lit_value);
             let end = range.end.as_deref().and_then(int_lit_value);
@@ -453,7 +661,10 @@ fn pat_has_http_lit(pat: &Pat) -> bool {
         Pat::Reference(reference) => pat_has_http_lit(&reference.pat),
         Pat::Paren(paren) => pat_has_http_lit(&paren.pat),
         Pat::TupleStruct(tuple) => tuple.elems.iter().any(pat_has_http_lit),
-        Pat::Struct(structure) => structure.fields.iter().any(|field| pat_has_http_lit(&field.pat)),
+        Pat::Struct(structure) => structure
+            .fields
+            .iter()
+            .any(|field| pat_has_http_lit(&field.pat)),
         _ => false,
     }
 }
@@ -481,7 +692,11 @@ fn pat_is_status_variant_with_http(pat: &Pat) -> bool {
                 .last()
                 .map(|segment| segment.ident.to_string().to_ascii_lowercase())
                 .unwrap_or_default();
-            last == "status" || structure.fields.iter().any(|field| pat_is_status_variant_with_http(&field.pat))
+            last == "status"
+                || structure
+                    .fields
+                    .iter()
+                    .any(|field| pat_is_status_variant_with_http(&field.pat))
         }
         Pat::Or(or) => or.cases.iter().any(pat_is_status_variant_with_http),
         Pat::Reference(reference) => pat_is_status_variant_with_http(&reference.pat),
@@ -494,75 +709,144 @@ fn pat_is_status_variant_with_http(pat: &Pat) -> bool {
 // General scanner (R1, R2, R4, R5, R6, R7, R9, R10)
 // ---------------------------------------------------------------------------
 
-struct LoopProbe {
-    sleep: bool,
-    markers: BTreeSet<String>,
+const LOOP_POLICY_KEYWORDS: &[&str] = &[
+    "retry", "attempt", "backoff", "delay", "jitter", "wait", "poll", "interval", "timeout",
+    "pause", "budget", "resend", "tries", "sleep", "max", "min", "cap", "spacing", "elapsed",
+];
+
+fn is_const_style(name: &str) -> bool {
+    name.len() >= 3
+        && name
+            .chars()
+            .any(|character| character.is_ascii_alphabetic())
+        && name.chars().all(|character| {
+            character.is_ascii_uppercase() || character.is_ascii_digit() || character == '_'
+        })
 }
 
-impl LoopProbe {
-    fn note(&mut self, text: &str) {
-        let lower = text.to_ascii_lowercase();
-        if lower.contains("attempt") {
-            self.markers.insert("attempt".into());
+struct LoopProbe<'a> {
+    imports: &'a ImportMap,
+    sleep: bool,
+    sleep_calls: BTreeSet<String>,
+    policy_refs: BTreeSet<String>,
+    numbers: BTreeSet<String>,
+}
+
+impl<'a> LoopProbe<'a> {
+    fn new(imports: &'a ImportMap) -> Self {
+        Self {
+            imports,
+            sleep: false,
+            sleep_calls: BTreeSet::new(),
+            policy_refs: BTreeSet::new(),
+            numbers: BTreeSet::new(),
         }
-        if lower.contains("retr") || lower.contains("tries") {
-            self.markers.insert("retry".into());
-        }
-        if lower.contains("backoff") {
-            self.markers.insert("backoff".into());
-        }
-        if lower.contains("resend") {
-            self.markers.insert("resend".into());
+    }
+
+    fn note_ref(&mut self, name: &str) {
+        let lower = name.to_ascii_lowercase();
+        if LOOP_POLICY_KEYWORDS
+            .iter()
+            .any(|keyword| lower.contains(keyword))
+            || is_const_style(name)
+        {
+            self.policy_refs.insert(name.to_string());
         }
     }
 }
 
-impl<'ast> Visit<'ast> for LoopProbe {
+impl<'ast> Visit<'ast> for LoopProbe<'_> {
+    fn visit_expr_loop(&mut self, _item: &'ast syn::ExprLoop) {}
+    fn visit_expr_for_loop(&mut self, _item: &'ast syn::ExprForLoop) {}
+    fn visit_expr_while(&mut self, _item: &'ast syn::ExprWhile) {}
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if let Expr::Lit(lit) = expr {
+            match &lit.lit {
+                Lit::Int(value) => {
+                    self.numbers
+                        .insert(value.base10_digits().replace('_', "").to_string());
+                }
+                Lit::Float(value) => {
+                    self.numbers
+                        .insert(value.base10_digits().replace('_', "").to_string());
+                }
+                _ => {}
+            }
+        }
+        visit::visit_expr(self, expr);
+    }
+
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        if call.method == "sleep" || call.method == "sleep_until" {
+        let method = call.method.to_string();
+        if method == "sleep" || method == "sleep_until" {
             self.sleep = true;
+            let args = call.args.iter().map(expr_key).collect::<Vec<_>>().join(",");
+            self.sleep_calls
+                .insert(format!("{}.{method}({args})", expr_key(&call.receiver)));
         }
         visit::visit_expr_method_call(self, call);
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        if let Expr::Path(path) = &*call.func
-            && let Some(last) = path.path.segments.last()
-            && (last.ident == "sleep" || last.ident == "sleep_until")
-        {
-            self.sleep = true;
+        if let Expr::Path(path) = &*call.func {
+            let resolved = self.imports.resolve_path(&path.path);
+            let last = resolved.last().cloned().unwrap_or_default();
+            if last == "sleep" || last == "sleep_until" {
+                self.sleep = true;
+                let args = call.args.iter().map(expr_key).collect::<Vec<_>>().join(",");
+                self.sleep_calls
+                    .insert(format!("{}({args})", resolved.join("::")));
+            }
         }
         visit::visit_expr_call(self, call);
     }
 
     fn visit_expr_macro(&mut self, mac: &'ast syn::ExprMacro) {
-        if mac.mac.tokens.to_string().to_ascii_lowercase().contains("sleep") {
+        let text = mac.mac.tokens.to_string().to_ascii_lowercase();
+        if text.contains("sleep") {
             self.sleep = true;
+            let compact = macro_tokens_compact(&mac.mac);
+            let preview: String = compact.chars().take(64).collect();
+            let name = joined(&mac.mac.path);
+            self.sleep_calls.insert(format!("{name}!({preview})"));
         }
         visit::visit_expr_macro(self, mac);
     }
 
     fn visit_stmt_macro(&mut self, stmt: &'ast syn::StmtMacro) {
-        if stmt.mac.tokens.to_string().to_ascii_lowercase().contains("sleep") {
+        let text = stmt.mac.tokens.to_string().to_ascii_lowercase();
+        if text.contains("sleep") {
             self.sleep = true;
+            let compact = macro_tokens_compact(&stmt.mac);
+            let preview: String = compact.chars().take(64).collect();
+            let name = joined(&stmt.mac.path);
+            self.sleep_calls.insert(format!("{name}!({preview})"));
         }
         visit::visit_stmt_macro(self, stmt);
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
         for segment in &path.segments {
-            self.note(&segment.ident.to_string());
+            self.note_ref(&segment.ident.to_string());
         }
         visit::visit_path(self, path);
     }
 
-    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
-        self.note(&ident.to_string());
+    fn visit_pat_ident(&mut self, pat: &'ast syn::PatIdent) {
+        self.note_ref(&pat.ident.to_string());
+        visit::visit_pat_ident(self, pat);
     }
 
-    fn visit_pat_ident(&mut self, pat: &'ast syn::PatIdent) {
-        self.note(&pat.ident.to_string());
-        visit::visit_pat_ident(self, pat);
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        if let Pat::Ident(ident) = &local.pat {
+            self.note_ref(&ident.ident.to_string());
+        } else if let Pat::Type(typed) = &local.pat
+            && let Pat::Ident(ident) = &*typed.pat
+        {
+            self.note_ref(&ident.ident.to_string());
+        }
+        visit::visit_local(self, local);
     }
 }
 
@@ -570,37 +854,133 @@ fn loop_probe(probe: &mut LoopProbe, block: &syn::Block) {
     probe.visit_block(block);
 }
 
-struct WriterLaneProbe {
+fn loop_snippet(probe: &LoopProbe, kind: &str) -> String {
+    format!(
+        "sleep-retry loop: {kind} + sleep({}) + policy({}) + lits({})",
+        probe
+            .sleep_calls
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(";"),
+        probe
+            .policy_refs
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("+"),
+        probe.numbers.iter().cloned().collect::<Vec<_>>().join(",")
+    )
+}
+
+struct WriterLaneProbe<'a> {
+    imports: &'a ImportMap,
     used: bool,
 }
 
-impl<'ast> Visit<'ast> for WriterLaneProbe {
+impl<'a> WriterLaneProbe<'a> {
+    fn path_is_writer_lane(&self, path: &syn::Path) -> bool {
+        let resolved = self.imports.resolve_path(path);
+        resolved
+            .windows(2)
+            .any(|window| window[0] == "StoreLane" && window[1].starts_with("Write"))
+            || resolved
+                .windows(2)
+                .any(|window| window[0] == "StoreLane" && window[1] == "Foreground")
+            || resolved.windows(2).any(|window| {
+                window[0] == "WriterPriority"
+                    && matches!(window[1].as_str(), "Foreground" | "Background")
+            })
+    }
+}
+
+impl<'ast> Visit<'ast> for WriterLaneProbe<'_> {
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let method = call.method.to_string();
         if matches!(
-            call.method.to_string().as_str(),
+            method.as_str(),
             "call" | "call_search" | "call_background" | "call_search_background"
         ) {
+            self.used = true;
+        }
+        if method == "push" && expr_key(&call.receiver).contains("queue") {
+            self.used = true;
+        }
+        if method == "dispatch"
+            && call.args.iter().any(|arg| {
+                let mut probe = PathLaneCheck {
+                    imports: self.imports,
+                    found: false,
+                };
+                probe.visit_expr(arg);
+                probe.found
+            })
+        {
             self.used = true;
         }
         visit::visit_expr_method_call(self, call);
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        if let Expr::Path(path) = &*call.func
-            && let Some(last) = path.path.segments.last()
-            && matches!(
-                last.ident.to_string().as_str(),
+        if let Expr::Path(path) = &*call.func {
+            let resolved = self.imports.resolve_path(&path.path);
+            let last = resolved.last().cloned().unwrap_or_default();
+            if matches!(
+                last.as_str(),
                 "call" | "call_search" | "call_background" | "call_search_background"
-            )
-        {
-            self.used = true;
+            ) {
+                self.used = true;
+            }
+            if resolved.ends_with(&["WriterQueue".to_string(), "push".to_string()]) {
+                self.used = true;
+            }
         }
         visit::visit_expr_call(self, call);
     }
+
+    fn visit_expr_field(&mut self, field: &'ast syn::ExprField) {
+        let name = member_name(&field.member);
+        if matches!(name.as_str(), "queue" | "writer_thread") {
+            self.used = true;
+        }
+        visit::visit_expr_field(self, field);
+    }
+
+    fn visit_path(&mut self, path: &'ast syn::Path) {
+        if self.path_is_writer_lane(path) {
+            self.used = true;
+        }
+        visit::visit_path(self, path);
+    }
 }
 
-fn body_uses_writer_lane(block: &syn::Block) -> bool {
-    let mut probe = WriterLaneProbe { used: false };
+struct PathLaneCheck<'a> {
+    imports: &'a ImportMap,
+    found: bool,
+}
+
+impl<'ast> Visit<'ast> for PathLaneCheck<'_> {
+    fn visit_path(&mut self, path: &'ast syn::Path) {
+        let resolved = self.imports.resolve_path(path);
+        let writer = resolved
+            .windows(2)
+            .any(|window| window[0] == "StoreLane" && window[1].starts_with("Write"))
+            || resolved.windows(2).any(|window| {
+                window[0] == "WriterPriority"
+                    && matches!(window[1].as_str(), "Foreground" | "Background")
+            });
+        if writer {
+            self.found = true;
+        }
+        visit::visit_path(self, path);
+    }
+}
+
+fn body_uses_writer_lane(block: &syn::Block, imports: &ImportMap) -> bool {
+    let mut probe = WriterLaneProbe {
+        imports,
+        used: false,
+    };
     probe.visit_block(block);
     probe.used
 }
@@ -608,26 +988,60 @@ fn body_uses_writer_lane(block: &syn::Block) -> bool {
 fn read_named(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let prefixes = [
-        "list", "get", "load", "read", "page", "status", "count", "search", "find",
-        "facets", "last", "pending", "roots", "works", "entities", "history",
+        "list", "get", "load", "read", "page", "status", "count", "search", "find", "facets",
+        "last", "pending", "roots", "works", "entities", "history",
     ];
     if !prefixes.iter().any(|prefix| lower.starts_with(prefix)) {
         return false;
     }
     let write_segments = [
-        "insert", "begin", "fail", "record", "remove", "clear", "save", "delete", "update",
-        "mark", "create", "import", "apply", "touch", "purge", "prune", "bump", "rename",
-        "pin", "unpin", "seed", "put", "upsert", "clean", "restore", "move", "copy",
-        "enqueue", "reconcile", "vacuum", "checkpoint", "reset", "swap", "replace",
-        "merge", "finish", "complete", "start", "stop", "schedule", "set", "write", "delete",
+        "insert",
+        "begin",
+        "fail",
+        "record",
+        "remove",
+        "clear",
+        "save",
+        "delete",
+        "update",
+        "mark",
+        "create",
+        "import",
+        "apply",
+        "touch",
+        "purge",
+        "prune",
+        "bump",
+        "rename",
+        "pin",
+        "unpin",
+        "seed",
+        "put",
+        "upsert",
+        "clean",
+        "restore",
+        "move",
+        "copy",
+        "enqueue",
+        "reconcile",
+        "vacuum",
+        "checkpoint",
+        "reset",
+        "swap",
+        "replace",
+        "merge",
+        "finish",
+        "complete",
+        "start",
+        "stop",
+        "schedule",
+        "set",
+        "write",
+        "delete",
     ];
-    if lower
+    !lower
         .split('_')
         .any(|segment| write_segments.contains(&segment) && segment != "write")
-    {
-        return false;
-    }
-    true
 }
 
 fn looks_like_sql(text: &str) -> bool {
@@ -635,8 +1049,12 @@ fn looks_like_sql(text: &str) -> bool {
     let upper = normalized.to_ascii_uppercase();
     if upper.contains("SELECT ")
         || upper.contains("INSERT INTO ")
+        || upper.contains("INSERT OR REPLACE INTO ")
+        || upper.contains("REPLACE INTO ")
         || upper.contains("DELETE FROM ")
         || upper.contains("CREATE TABLE ")
+        || upper.contains("ALTER TABLE ")
+        || upper.contains("DROP TABLE ")
     {
         return true;
     }
@@ -653,59 +1071,371 @@ fn looks_like_sql(text: &str) -> bool {
 }
 
 fn r10_policy_path(path: &str) -> bool {
-    let path_ref = Path::new(path);
-    let file_stem = path_ref
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or("");
-    if matches!(file_stem, "limits" | "policy" | "policies" | "tuning") {
-        return true;
-    }
-    path.split('/').any(|segment| {
-        matches!(segment, "limits" | "policy" | "policies")
-    })
+    // N03 (orchestrator 2026-12-16): only the exact plan-named limits/policy
+    // files are exempt; a new `*_policy.rs` elsewhere is still scanned.
+    ENTRY_PATHS
+        .iter()
+        .any(|(rule, entry)| *rule == R10 && path == *entry)
 }
 
 fn const_is_limit(name: &str) -> bool {
-    let upper = name.to_ascii_uppercase();
+    let tokens: Vec<String> = name
+        .to_ascii_uppercase()
+        .split('_')
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .collect();
     const KEYWORDS: &[&str] = &[
-        "LIMIT", "PAGE_SIZE", "PAGE_LIMIT", "MAX_ATTEMPTS", "MAX_RETRIES", "TIMEOUT",
-        "TTL", "CAP", "CAPACITY", "BACKOFF", "DELAY", "INTERVAL", "MS", "BYTES", "SIZE",
-        "CHUNK", "BATCH", "MAX", "BUDGET", "QUOTA", "THROTTLE", "PACE", "WINDOW",
-        "COOLDOWN", "RETENTION", "STALE", "DEBOUNCE", "PROBE", "DURATION", "COUNT",
-        "DEPTH", "ENTRIES", "ITEMS", "LINES", "CACHE", "PREFETCH", "PERMIT", "CONCURRENCY",
+        "LIMIT",
+        "MAX",
+        "MIN",
+        "TIMEOUT",
+        "TTL",
+        "CAP",
+        "CAPACITY",
+        "BACKOFF",
+        "DELAY",
+        "INTERVAL",
+        "MS",
+        "SECS",
+        "SECONDS",
+        "MILLIS",
+        "NANOS",
+        "BYTES",
+        "SIZE",
+        "CHUNK",
+        "BATCH",
+        "BUDGET",
+        "QUOTA",
+        "THROTTLE",
+        "PACE",
+        "WINDOW",
+        "COOLDOWN",
+        "RETENTION",
+        "STALE",
+        "DEBOUNCE",
+        "DURATION",
+        "DEPTH",
+        "COUNT",
+        "ATTEMPT",
+        "ATTEMPTS",
+        "RETRY",
+        "RETRIES",
+        "RESEND",
+        "SPACING",
+        "PREFETCH",
+        "PERMIT",
+        "PERMITS",
+        "CONCURRENCY",
+        "PAGE",
+        "THREADS",
+        "CONNECTIONS",
+        "CONCURRENT",
+        "POLL",
     ];
-    KEYWORDS.iter().any(|keyword| upper.contains(keyword))
+    const MULTI: &[&str] = &[
+        "PAGE_SIZE",
+        "PAGE_LIMIT",
+        "MAX_ATTEMPTS",
+        "MAX_RETRIES",
+        "MAX_CONCURRENT",
+    ];
+    let upper_name = name.to_ascii_uppercase();
+    for pattern in MULTI {
+        if !upper_name.contains(pattern) {
+            continue;
+        }
+        // multi-word patterns still need token boundaries: only allow exact token runs
+        let pattern_tokens: Vec<&str> = pattern.split('_').collect();
+        if tokens.len() >= pattern_tokens.len()
+            && tokens.windows(pattern_tokens.len()).any(|window| {
+                window
+                    .iter()
+                    .zip(pattern_tokens.iter())
+                    .all(|(token, pattern_token)| token == pattern_token)
+            })
+        {
+            return true;
+        }
+    }
+    tokens
+        .iter()
+        .any(|token| KEYWORDS.contains(&token.as_str()))
+}
+
+fn macro_tokens_text(mac: &syn::Macro) -> String {
+    mac.tokens.to_string()
+}
+
+fn extract_string_literals(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(character) = chars.next() {
+        if character != '"' {
+            continue;
+        }
+        let mut literal = String::new();
+        while let Some(next) = chars.next() {
+            if next == '\\' {
+                if let Some(escaped) = chars.next() {
+                    literal.push(escaped);
+                }
+            } else if next == '"' {
+                break;
+            } else {
+                literal.push(next);
+            }
+        }
+        out.push_str(&literal);
+        out.push(' ');
+    }
+    out
+}
+
+fn strip_string_literals(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(character) = chars.next() {
+        if character == '"' {
+            while let Some(next) = chars.next() {
+                if next == '\\' {
+                    let _ = chars.next();
+                } else if next == '"' {
+                    break;
+                }
+            }
+            out.push(' ');
+        } else {
+            out.push(character);
+        }
+    }
+    out
+}
+
+fn struct_field_is_limit(name: &str) -> bool {
+    let tokens: Vec<String> = name
+        .to_ascii_uppercase()
+        .split('_')
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .collect();
+    const KEYWORDS: &[&str] = &[
+        "MAX",
+        "ATTEMPTS",
+        "ATTEMPT",
+        "RETRY",
+        "RETRIES",
+        "BACKOFF",
+        "DELAY",
+        "TIMEOUT",
+        "TTL",
+        "LIMIT",
+        "INTERVAL",
+        "POLL",
+        "RESEND",
+        "SPACING",
+        "BUDGET",
+        "QUOTA",
+        "CONCURRENCY",
+        "CHUNK",
+        "BATCH",
+        "COOLDOWN",
+        "DEBOUNCE",
+        "RETENTION",
+        "STALE",
+        "PREFETCH",
+        "PERMIT",
+        "PERMITS",
+        "CAP",
+        "CAPACITY",
+    ];
+    tokens
+        .iter()
+        .any(|token| KEYWORDS.contains(&token.as_str()))
+        || tokens
+            .windows(2)
+            .any(|window| window[0] == "PAGE" && window[1] == "SIZE")
+}
+
+fn expr_has_nonzero_numeric(expr: &Expr) -> bool {
+    let mut current = expr;
+    loop {
+        match current {
+            Expr::Paren(paren) => current = &paren.expr,
+            Expr::Group(group) => current = &group.expr,
+            Expr::Unary(unary) if matches!(unary.op, syn::UnOp::Neg(_)) => {
+                current = &unary.expr;
+            }
+            Expr::Cast(cast) => current = &cast.expr,
+            _ => break,
+        }
+    }
+    match current {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Int(value) => value
+                .base10_digits()
+                .replace('_', "")
+                .chars()
+                .any(|character| character != '0'),
+            Lit::Float(value) => value
+                .base10_parse::<f64>()
+                .is_ok_and(|number| number != 0.0),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn compact_preview(text: &str, max: usize) -> String {
+    let compact: String = text
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    compact.chars().take(max).collect()
+}
+
+fn find_ident_call(compact: &str, name: &str) -> Option<usize> {
+    let pattern = format!("{name}(");
+    let mut start = 0;
+    while let Some(relative) = compact[start..].find(&pattern) {
+        let position = start + relative;
+        let boundary_ok = position == 0 || {
+            let previous = compact.as_bytes()[position - 1];
+            !previous.is_ascii_alphanumeric() && previous != b'_'
+        };
+        if boundary_ok {
+            return Some(position + pattern.len());
+        }
+        start = position + 1;
+    }
+    None
+}
+
+fn call_rest_has_number(rest: &str) -> bool {
+    let mut depth = 1i32;
+    let mut previous = '\0';
+    for character in rest.chars() {
+        if character == '(' {
+            depth += 1;
+        } else if character == ')' {
+            depth -= 1;
+            if depth == 0 {
+                break;
+            }
+        } else if character.is_ascii_digit()
+            && !previous.is_ascii_alphanumeric()
+            && previous != '_'
+            && previous != ':'
+        {
+            return true;
+        }
+        previous = character;
+    }
+    false
+}
+
+fn macro_r10_hit(tokens_text: &str) -> Option<String> {
+    let compact: String = tokens_text
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    for name in [
+        "from_secs",
+        "from_millis",
+        "from_micros",
+        "from_nanos",
+        "from_secs_f64",
+        "from_millis_f64",
+        "from_secs_f32",
+        "from_millis_f32",
+    ] {
+        if let Some(rest_start) = find_ident_call(&compact, name)
+            && call_rest_has_number(&compact[rest_start..])
+        {
+            return Some(format!("Duration::{name}(..)"));
+        }
+    }
+    if let Some(position) = compact.find("Duration::new(") {
+        let boundary_ok = position == 0 || {
+            let previous = compact.as_bytes()[position - 1];
+            !previous.is_ascii_alphanumeric() && previous != b'_'
+        };
+        if boundary_ok && call_rest_has_number(&compact[position + "Duration::new(".len()..]) {
+            return Some("Duration::new(..)".to_string());
+        }
+    }
+    for name in [
+        "timeout",
+        "timeout_at",
+        "sleep",
+        "sleep_until",
+        "interval",
+        "buffer_unordered",
+        "limit",
+        "page_size",
+        "recv_timeout",
+    ] {
+        if let Some(rest_start) = find_ident_call(&compact, name)
+            && call_rest_has_number(&compact[rest_start..])
+        {
+            return Some(format!("{name}(..)"));
+        }
+    }
+    None
 }
 
 fn type_is_duration(ty: &Type) -> bool {
     matches!(ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "Duration"))
 }
 
+fn compact_contains_token(compact: &str, needle: &str) -> bool {
+    let mut start = 0;
+    while let Some(relative) = compact[start..].find(needle) {
+        let position = start + relative;
+        let previous_ok = position == 0 || {
+            let previous = compact.as_bytes()[position - 1];
+            !previous.is_ascii_alphanumeric() && previous != b'_'
+        };
+        if previous_ok {
+            return true;
+        }
+        start = position + 1;
+    }
+    false
+}
+
 struct Mega<'a> {
     path: &'a str,
+    imports: ImportMap,
     findings: Vec<Finding>,
+    modules: Vec<String>,
     scopes: Vec<String>,
     trait_impl_depth: usize,
     occ: HashMap<(String, String), usize>,
+    status_locals: Vec<BTreeSet<String>>,
 }
 
 impl<'a> Mega<'a> {
-    fn new(path: &'a str) -> Self {
+    fn new(path: &'a str, imports: ImportMap) -> Self {
         Self {
             path,
+            imports,
             findings: Vec::new(),
+            modules: Vec::new(),
             scopes: Vec::new(),
             trait_impl_depth: 0,
             occ: HashMap::new(),
+            status_locals: Vec::new(),
         }
     }
 
     fn scope_label(&self) -> String {
-        if self.scopes.is_empty() {
+        let mut all = self.modules.clone();
+        all.extend(self.scopes.iter().cloned());
+        if all.is_empty() {
             "<module>".into()
         } else {
-            self.scopes.join("::")
+            all.join("::")
         }
     }
 
@@ -714,6 +1444,9 @@ impl<'a> Mega<'a> {
     }
 
     fn push(&mut self, rule: &'static str, base: String) {
+        if is_entry_path(rule, self.path) {
+            return;
+        }
         let function = self.function();
         push_finding(
             &mut self.findings,
@@ -730,23 +1463,200 @@ impl<'a> Mega<'a> {
         self.push(rule, format!("{label}: {base}"));
     }
 
-    fn scan_macro(&mut self, mac: &syn::Macro) {
-        let last = mac
-            .path
-            .segments
+    fn status_like(&self, expr: &Expr) -> bool {
+        self.status_locals
             .last()
-            .map(|segment| segment.ident.to_string())
-            .unwrap_or_default();
-        if matches!(last.as_str(), "println" | "eprintln" | "print" | "eprint" | "dbg") {
-            let full = joined(&mac.path);
+            .map(|locals| status_like_with(expr, locals))
+            .unwrap_or_else(|| status_like_with(expr, &BTreeSet::new()))
+    }
+
+    fn scan_macro(&mut self, mac: &syn::Macro) {
+        let resolved = self.imports.resolve_path(&mac.path);
+        let last = resolved.last().cloned().unwrap_or_default();
+        let full = if resolved.is_empty() {
+            joined(&mac.path)
+        } else {
+            resolved.join("::")
+        };
+        if matches!(
+            last.as_str(),
+            "println" | "eprintln" | "print" | "eprint" | "dbg"
+        ) {
             self.push_scope(R6, format!("print macro: {full}!"));
         }
-        if last == "matches" {
-            let compact = macro_tokens_compact(mac);
-            let lower = compact.to_ascii_lowercase();
-            if lower.contains("status") && contains_http_number(&compact) {
-                self.push_scope(R1, format!("matches!: matches!({compact})"));
+        let tokens_text = macro_tokens_text(mac);
+        let sql_literals = extract_string_literals(&tokens_text);
+        if !self.path.starts_with("crates/storage-sqlite/src") && looks_like_sql(&sql_literals) {
+            self.push_scope(
+                R5,
+                format!("SQL macro: {}", compact_preview(&sql_literals, 96)),
+            );
+        }
+        let stripped = strip_string_literals(&tokens_text);
+        let lower = stripped.to_ascii_lowercase();
+        if (lower.contains("status") || lower.contains("as_u16") || lower.contains("statuscode"))
+            && contains_http_number(&stripped)
+        {
+            self.push_scope(
+                R1,
+                format!("macro status match: {}", compact_preview(&tokens_text, 96)),
+            );
+        }
+        if !r10_policy_path(self.path)
+            && let Some(hit) = macro_r10_hit(&tokens_text)
+        {
+            self.push_scope(
+                R10,
+                format!(
+                    "macro literal duration/limit: {hit} in {}!({})",
+                    last,
+                    compact_preview(&tokens_text, 72)
+                ),
+            );
+        }
+    }
+
+    fn macro_rules_hits(&self, tokens_text: &str) -> Vec<(&'static str, String)> {
+        let compact: String = tokens_text
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect();
+        let mut hits: Vec<(&'static str, String)> = Vec::new();
+        let mut add = |rule: &'static str, label: String| {
+            if !hits.iter().any(|(existing_rule, existing_label)| {
+                *existing_rule == rule && *existing_label == label
+            }) {
+                hits.push((rule, label));
             }
+        };
+        for pattern in [
+            "tokio::spawn(",
+            "tokio::task::spawn(",
+            "tauri::async_runtime::spawn(",
+            "async_runtime::spawn(",
+            "std::thread::spawn(",
+            "thread::spawn(",
+            "std::thread::Builder::new",
+            "thread::Builder::new",
+            "tokio::time::interval(",
+            "tokio::time::interval_at(",
+            "JoinSet::spawn(",
+            "Handle::spawn(",
+            "Builder::spawn(",
+        ] {
+            if compact_contains_token(&compact, pattern) {
+                add(R4, pattern.to_string());
+            }
+        }
+        for pattern in [
+            "println!",
+            "eprintln!",
+            "print!",
+            "eprint!",
+            "dbg!",
+            "diag_log(",
+            "log_line(",
+        ] {
+            if compact_contains_token(&compact, pattern) {
+                add(R6, pattern.to_string());
+            }
+        }
+        for pattern in [
+            "SystemTime::now(",
+            "Utc::now(",
+            "OffsetDateTime::now_utc(",
+            "Uuid::new_v4(",
+            "getrandom::getrandom(",
+            "RandomState::new(",
+            "DefaultHasher::new(",
+        ] {
+            if compact_contains_token(&compact, pattern) {
+                add(R7, pattern.to_string());
+            }
+        }
+        for pattern in [
+            "Client::builder(",
+            "Client::new(",
+            "ClientBuilder::new(",
+            "ClientBuilder::default(",
+            "proxied(",
+        ] {
+            if compact_contains_token(&compact, pattern) {
+                add(R9, pattern.to_string());
+            }
+        }
+        let stripped = strip_string_literals(tokens_text);
+        let lower = stripped.to_ascii_lowercase();
+        if (lower.contains("status") || lower.contains("as_u16") || lower.contains("statuscode"))
+            && contains_http_number(&stripped)
+        {
+            add(R1, "status+number".to_string());
+        }
+        let sql_literals = extract_string_literals(tokens_text);
+        if !self.path.starts_with("crates/storage-sqlite/src") && looks_like_sql(&sql_literals) {
+            add(R5, "SQL".to_string());
+        }
+        if !r10_policy_path(self.path)
+            && let Some(hit) = macro_r10_hit(tokens_text)
+        {
+            add(R10, hit);
+        }
+        for (alias, target) in self.imports.alias_targets() {
+            let target_text = target.join("::");
+            let alias_path = format!("{alias}::");
+            let alias_call = format!("{alias}(");
+            let alias_macro = format!("{alias}!");
+            let used_path = compact_contains_token(&compact, &alias_path)
+                || compact_contains_token(&compact, &alias_call)
+                || compact_contains_token(&compact, &alias_macro);
+            if !used_path {
+                continue;
+            }
+            let last_target = target.last().map(String::as_str).unwrap_or("");
+            if matches!(
+                last_target,
+                "println" | "eprintln" | "print" | "eprint" | "dbg"
+            ) {
+                add(R6, format!("{alias}!"));
+            }
+            if matches!(last_target, "diag_log" | "log_line") {
+                add(R6, format!("{alias}("));
+            }
+            if target_text.ends_with("SystemTime::now")
+                || target_text == "std::time::SystemTime"
+                || target_text.ends_with("Uuid::new_v4")
+                || target_text == "uuid::Uuid"
+                || target_text.ends_with("getrandom::getrandom")
+            {
+                add(R7, format!("{alias}::"));
+            }
+            if matches!(
+                target_text.as_str(),
+                "reqwest::Client" | "reqwest::ClientBuilder"
+            ) {
+                add(R9, format!("{alias}::"));
+            }
+            if matches!(
+                target_text.as_str(),
+                "tokio::spawn"
+                    | "tokio::task::spawn"
+                    | "tauri::async_runtime::spawn"
+                    | "std::thread::spawn"
+                    | "std::thread::Builder"
+                    | "tokio::time::interval"
+                    | "tokio::task::JoinSet"
+            ) {
+                add(R4, alias.to_string());
+            }
+        }
+        hits
+    }
+
+    fn scan_macro_rules(&mut self, name: &str, mac: &syn::Macro) {
+        let tokens_text = macro_tokens_text(mac);
+        let hits = self.macro_rules_hits(&tokens_text);
+        for (rule, label) in hits {
+            self.push_scope(rule, format!("macro_rules! {name}: banned {label}"));
         }
     }
 }
@@ -754,12 +1664,17 @@ impl<'a> Mega<'a> {
 fn expr_is_default_call(expr: &Expr) -> bool {
     match expr {
         Expr::Call(call) => match &*call.func {
-            Expr::Path(path) => path.path.segments.last().is_some_and(|segment| segment.ident == "default")
-                && path
-                    .path
+            Expr::Path(path) => {
+                path.path
                     .segments
-                    .iter()
-                    .any(|segment| segment.ident == "Default"),
+                    .last()
+                    .is_some_and(|segment| segment.ident == "default")
+                    && path
+                        .path
+                        .segments
+                        .iter()
+                        .any(|segment| segment.ident == "Default")
+            }
             _ => false,
         },
         Expr::Paren(paren) => expr_is_default_call(&paren.expr),
@@ -768,24 +1683,33 @@ fn expr_is_default_call(expr: &Expr) -> bool {
     }
 }
 
-fn r4_spawn_key(path: &syn::Path) -> Option<String> {
-    let text = joined(path);
-    matches!(
+fn r4_resolved_key(resolved: &[String]) -> Option<String> {
+    let text = resolved.join("::");
+    let matched = matches!(
         text.as_str(),
         "tokio::spawn"
+            | "tokio::task::spawn"
             | "tauri::async_runtime::spawn"
+            | "async_runtime::spawn"
             | "std::thread::spawn"
             | "thread::spawn"
             | "std::thread::Builder::new"
             | "thread::Builder::new"
             | "tokio::time::interval"
             | "tokio::time::interval_at"
-    )
-    .then_some(text)
+            | "time::interval"
+            | "time::interval_at"
+    ) || text.ends_with("::JoinSet::spawn")
+        || text == "JoinSet::spawn"
+        || text.ends_with("::Handle::spawn")
+        || text == "Handle::spawn"
+        || text.ends_with("::Builder::spawn")
+        || text == "Builder::spawn";
+    matched.then_some(text)
 }
 
-fn r9_client_key(path: &syn::Path) -> Option<String> {
-    let text = joined(path);
+fn r9_resolved_key(resolved: &[String]) -> Option<String> {
+    let text = resolved.join("::");
     if matches!(
         text.as_str(),
         "reqwest::Client::builder"
@@ -800,57 +1724,70 @@ fn r9_client_key(path: &syn::Path) -> Option<String> {
     }
 }
 
-fn r7_call_kind(path: &syn::Path) -> Option<(&'static str, String)> {
-    let segs = segments(path);
-    let len = segs.len();
-    if len >= 2 && segs[len - 2] == "SystemTime" && segs[len - 1] == "now" {
-        return Some(("wall", joined(path)));
+fn r7_resolved_kind(resolved: &[String]) -> Option<(&'static str, String)> {
+    let len = resolved.len();
+    if len < 2 {
+        return None;
     }
-    if len >= 2 && segs[len - 2] == "Utc" && segs[len - 1] == "now" {
-        return Some(("wall", joined(path)));
+    let prev = resolved[len - 2].as_str();
+    let last = resolved[len - 1].as_str();
+    let text = resolved.join("::");
+    if prev == "SystemTime" && last == "now" {
+        return Some(("wall", text));
     }
-    if len >= 2 && segs[len - 2] == "OffsetDateTime" && segs[len - 1] == "now_utc" {
-        return Some(("wall", joined(path)));
+    if prev == "Utc" && last == "now" {
+        return Some(("wall", text));
     }
-    if len >= 2 && segs[len - 2] == "Uuid" && segs[len - 1] == "new_v4" {
-        return Some(("ids", joined(path)));
+    if prev == "OffsetDateTime" && last == "now_utc" {
+        return Some(("wall", text));
     }
-    if len >= 2 && segs[len - 2] == "getrandom" && segs[len - 1] == "getrandom" {
-        return Some(("random", joined(path)));
+    if prev == "Uuid" && last == "new_v4" {
+        return Some(("ids", text));
     }
-    if len >= 2 && segs[len - 2] == "RandomState" && segs[len - 1] == "new" {
-        return Some(("ids", joined(path)));
+    if prev == "getrandom" && last == "getrandom" {
+        return Some(("random", text));
     }
-    if len >= 2 && segs[len - 2] == "DefaultHasher" && segs[len - 1] == "new" {
-        return Some(("ids", joined(path)));
+    if prev == "RandomState" && last == "new" {
+        return Some(("ids", text));
+    }
+    if prev == "DefaultHasher" && last == "new" {
+        return Some(("ids", text));
     }
     None
 }
 
-fn r7_entry_module(path: &str, kind: &str) -> bool {
-    match kind {
-        "wall" => matches!(
-            path,
-            "crates/desktop/src/platform/clock.rs"
-                | "crates/provider-pikpak/src/platform/clock.rs"
-        ),
-        "random" => matches!(
-            path,
-            "crates/provider-pikpak/src/platform/random.rs"
-                | "crates/core/src/shared/ids.rs"
-        ),
-        "ids" => path == "crates/core/src/shared/ids.rs",
+fn expr_contains_builder(expr: &Expr, imports: &ImportMap) -> bool {
+    match expr {
+        Expr::Call(call) => match &*call.func {
+            Expr::Path(path) => {
+                let resolved = imports.resolve_path(&path.path);
+                let text = resolved.join("::");
+                text.ends_with("Builder::new")
+            }
+            _ => false,
+        },
+        Expr::MethodCall(call) => expr_contains_builder(&call.receiver, imports),
+        Expr::Paren(paren) => expr_contains_builder(&paren.expr, imports),
+        Expr::Group(group) => expr_contains_builder(&group.expr, imports),
+        Expr::Try(inner) => expr_contains_builder(&inner.expr, imports),
+        Expr::Await(inner) => expr_contains_builder(&inner.base, imports),
         _ => false,
     }
 }
 
-fn r7_duplicate_entry(path: &str, name: &str) -> bool {
-    match name {
-        "now_ms" => matches!(
-            path,
-            "crates/core/src/shared/ids.rs" | "crates/desktop/src/platform/clock.rs"
-        ),
-        _ => path == "crates/core/src/shared/ids.rs",
+fn receiver_last_ident(expr: &Expr) -> String {
+    match expr {
+        Expr::Path(path) => path
+            .path
+            .segments
+            .last()
+            .map(|segment| segment.ident.to_string())
+            .unwrap_or_default(),
+        Expr::Field(field) => member_name(&field.member),
+        Expr::Paren(paren) => receiver_last_ident(&paren.expr),
+        Expr::Group(group) => receiver_last_ident(&group.expr),
+        Expr::Reference(reference) => receiver_last_ident(&reference.expr),
+        _ => String::new(),
     }
 }
 
@@ -859,7 +1796,27 @@ impl<'ast> Visit<'ast> for Mega<'_> {
         if item.attrs.iter().any(is_cfg_test) {
             return;
         }
+        let name = item.ident.to_string();
+        self.modules.push(name);
         visit::visit_item_mod(self, item);
+        self.modules.pop();
+    }
+
+    fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
+        if item.attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        if item.mac.path.is_ident("macro_rules") {
+            let name = item
+                .ident
+                .as_ref()
+                .map(|ident| ident.to_string())
+                .unwrap_or_default();
+            self.scan_macro_rules(&name, &item.mac);
+        } else {
+            self.scan_macro(&item.mac);
+        }
+        visit::visit_item_macro(self, item);
     }
 
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
@@ -868,20 +1825,20 @@ impl<'ast> Visit<'ast> for Mega<'_> {
         }
         let name = item.sig.ident.to_string();
         self.scopes.push(name.clone());
-        if matches!(name.as_str(), "now_ms" | "random_tag" | "new_id")
-            && !r7_duplicate_entry(self.path, &name)
-        {
+        self.status_locals.push(BTreeSet::new());
+        if matches!(name.as_str(), "now_ms" | "random_tag" | "new_id") {
             let label = self.scope_label();
             self.push(R7, format!("{label}: fn {name}"));
         }
         if self.path.starts_with("crates/storage-sqlite/src/store/")
             && read_named(&name)
-            && body_uses_writer_lane(&item.block)
+            && body_uses_writer_lane(&item.block, &self.imports)
         {
             let label = self.scope_label();
             self.push(R5, format!("{label}: read-named fn uses writer lane"));
         }
         visit::visit_item_fn(self, item);
+        self.status_locals.pop();
         self.scopes.pop();
     }
 
@@ -891,21 +1848,21 @@ impl<'ast> Visit<'ast> for Mega<'_> {
         }
         let name = item.sig.ident.to_string();
         self.scopes.push(name.clone());
-        if self.trait_impl_depth == 0
-            && matches!(name.as_str(), "now_ms" | "random_tag" | "new_id")
-            && !r7_duplicate_entry(self.path, &name)
+        self.status_locals.push(BTreeSet::new());
+        if self.trait_impl_depth == 0 && matches!(name.as_str(), "now_ms" | "random_tag" | "new_id")
         {
             let label = self.scope_label();
             self.push(R7, format!("{label}: fn {name}"));
         }
         if self.path.starts_with("crates/storage-sqlite/src/store/")
             && read_named(&name)
-            && body_uses_writer_lane(&item.block)
+            && body_uses_writer_lane(&item.block, &self.imports)
         {
             let label = self.scope_label();
             self.push(R5, format!("{label}: read-named fn uses writer lane"));
         }
         visit::visit_impl_item_fn(self, item);
+        self.status_locals.pop();
         self.scopes.pop();
     }
 
@@ -941,6 +1898,34 @@ impl<'ast> Visit<'ast> for Mega<'_> {
         self.scopes.pop();
     }
 
+    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
+        if item.attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        let name = item.ident.to_string();
+        if !r10_policy_path(self.path)
+            && const_is_limit(&name)
+            && !type_is_duration(&item.ty)
+            && expr_has_numeric(&item.expr)
+        {
+            let label = self.scope_label();
+            self.push(R10, format!("{label}: static {name} literal limit"));
+        }
+        self.scopes.push(format!("static {name}"));
+        visit::visit_item_static(self, item);
+        self.scopes.pop();
+    }
+
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        if let Some(init) = &local.init
+            && self.status_like(&init.expr)
+            && let Some(locals) = self.status_locals.last_mut()
+        {
+            collect_status_pat(&local.pat, locals);
+        }
+        visit::visit_local(self, local);
+    }
+
     fn visit_expr(&mut self, expr: &'ast Expr) {
         if let Expr::Lit(lit) = expr
             && let Lit::Str(text) = &lit.lit
@@ -959,16 +1944,11 @@ impl<'ast> Visit<'ast> for Mega<'_> {
     fn visit_expr_binary(&mut self, binary: &'ast syn::ExprBinary) {
         let comparison = matches!(
             binary.op,
-            BinOp::Eq(_)
-                | BinOp::Ne(_)
-                | BinOp::Lt(_)
-                | BinOp::Le(_)
-                | BinOp::Gt(_)
-                | BinOp::Ge(_)
+            BinOp::Eq(_) | BinOp::Ne(_) | BinOp::Lt(_) | BinOp::Le(_) | BinOp::Gt(_) | BinOp::Ge(_)
         );
         if comparison
-            && ((status_like(&binary.left) && http_status_lit(&binary.right))
-                || (status_like(&binary.right) && http_status_lit(&binary.left)))
+            && ((self.status_like(&binary.left) && http_status_lit(&binary.right))
+                || (self.status_like(&binary.right) && http_status_lit(&binary.left)))
         {
             self.push_scope(
                 R1,
@@ -983,11 +1963,39 @@ impl<'ast> Visit<'ast> for Mega<'_> {
         visit::visit_expr_binary(self, binary);
     }
 
+    fn visit_expr_struct(&mut self, item: &'ast syn::ExprStruct) {
+        if !r10_policy_path(self.path) {
+            let hits: Vec<String> = item
+                .fields
+                .iter()
+                .filter(|field| {
+                    struct_field_is_limit(&member_name(&field.member))
+                        && expr_has_nonzero_numeric(&field.expr)
+                })
+                .map(|field| format!("{}: {}", member_name(&field.member), expr_key(&field.expr)))
+                .collect();
+            if !hits.is_empty() {
+                let name = item
+                    .path
+                    .segments
+                    .last()
+                    .map(|segment| segment.ident.to_string())
+                    .unwrap_or_default();
+                self.push_scope(
+                    R10,
+                    format!("struct literal limit: {name} {{ {} }}", hits.join(", ")),
+                );
+            }
+        }
+        visit::visit_expr_struct(self, item);
+    }
+
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        if call.method == "contains"
+        let method = call.method.to_string();
+        if method == "contains"
             && let Some(Expr::Reference(reference)) = call.args.first()
             && range_http(&call.receiver)
-            && status_like(&reference.expr)
+            && self.status_like(&reference.expr)
         {
             self.push_scope(
                 R1,
@@ -999,18 +2007,46 @@ impl<'ast> Visit<'ast> for Mega<'_> {
             );
         }
         if matches!(
-            call.method.to_string().as_str(),
+            method.as_str(),
             "is_success" | "is_client_error" | "is_server_error" | "is_redirection"
-        ) && status_like(&call.receiver)
+        ) && self.status_like(&call.receiver)
         {
             self.push_scope(
                 R1,
-                format!("status method: {}.{}()", expr_key(&call.receiver), call.method),
+                format!("status method: {}.{}()", expr_key(&call.receiver), method),
             );
+        }
+        if matches!(method.as_str(), "diag_log" | "log_line")
+            && !self.path.starts_with("crates/desktop/src/platform/diag/")
+        {
+            self.push_scope(
+                R6,
+                format!("diag call: {}.{method}", expr_key(&call.receiver)),
+            );
+        }
+        if method == "spawn" {
+            let receiver = &call.receiver;
+            if expr_contains_builder(receiver, &self.imports) {
+                self.push_scope(R4, "spawn method: Builder::spawn".to_string());
+                for arg in &call.args {
+                    self.visit_expr(arg);
+                }
+                return;
+            }
+            let last = receiver_last_ident(receiver).to_ascii_lowercase();
+            if last.contains("join_set")
+                || last.contains("joinset")
+                || last == "handle"
+                || last.ends_with("_handle")
+                || last == "rt"
+                || last == "runtime"
+            {
+                self.push_scope(R4, format!("spawn method: {}.spawn", expr_key(receiver)));
+            }
         }
         if !r10_policy_path(self.path)
             && matches!(
-                call.method.to_string().as_str(),
+                method.as_str(),
                 "timeout" | "sleep" | "sleep_until" | "interval"
             )
             && numeric_arg(&call.args)
@@ -1019,20 +2055,20 @@ impl<'ast> Visit<'ast> for Mega<'_> {
                 R10,
                 format!(
                     "literal duration arg: .{}({})",
-                    call.method,
+                    method,
                     call.args.iter().map(expr_key).collect::<Vec<_>>().join(",")
                 ),
             );
         }
         if !r10_policy_path(self.path)
-            && matches!(call.method.to_string().as_str(), "limit" | "page_size")
+            && matches!(method.as_str(), "limit" | "page_size")
             && numeric_arg(&call.args)
         {
             self.push_scope(
                 R10,
                 format!(
                     "literal limit arg: .{}({})",
-                    call.method,
+                    method,
                     call.args.iter().map(expr_key).collect::<Vec<_>>().join(",")
                 ),
             );
@@ -1043,44 +2079,42 @@ impl<'ast> Visit<'ast> for Mega<'_> {
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         if let Expr::Path(path) = &*call.func {
             let path_ref = &path.path;
-            let segs = segments(path_ref);
-            let last = segs.last().cloned().unwrap_or_default();
-            let prev = if segs.len() >= 2 {
-                Some(segs[segs.len() - 2].as_str())
+            let resolved = self.imports.resolve_path(path_ref);
+            let original = segments(path_ref);
+            let last = resolved
+                .last()
+                .cloned()
+                .or_else(|| original.last().cloned())
+                .unwrap_or_default();
+            let prev = if resolved.len() >= 2 {
+                Some(resolved[resolved.len() - 2].as_str())
             } else {
                 None
             };
-            let full = joined(path_ref);
+            let full = if resolved.is_empty() {
+                original.join("::")
+            } else {
+                resolved.join("::")
+            };
 
-            // BE-R4 spawns / intervals.
-            if let Some(key) = r4_spawn_key(path_ref) {
+            if let Some(key) = r4_resolved_key(&resolved) {
                 self.push_scope(R4, format!("spawn: {key}"));
             }
-
-            // BE-R9 HTTP client construction.
-            if let Some(key) = r9_client_key(path_ref) {
+            if let Some(key) = r9_resolved_key(&resolved) {
                 self.push_scope(R9, format!("client: {key}"));
             }
             if last == "proxied" && call.args.iter().any(expr_is_default_call) {
                 self.push_scope(R9, "client: proxied(Default::default(), ..)".into());
             }
-
-            // BE-R6 logging entry points.
             if matches!(last.as_str(), "diag_log" | "log_line")
                 && !self.path.starts_with("crates/desktop/src/platform/diag/")
             {
                 self.push_scope(R6, format!("diag call: {full}"));
             }
-
-            // BE-R7 wall-clock and id sources.
-            if let Some((kind, key)) = r7_call_kind(path_ref)
-                && !r7_entry_module(self.path, kind)
-            {
+            if let Some((_kind, key)) = r7_resolved_kind(&resolved) {
                 self.push_scope(R7, format!("clock/id call: {key}"));
             }
-
-            // BE-R5 raw connections.
-            if segs.len() >= 2
+            if resolved.len() >= 2
                 && prev == Some("Connection")
                 && matches!(last.as_str(), "open" | "open_with_flags" | "open_in_memory")
             {
@@ -1091,8 +2125,6 @@ impl<'ast> Visit<'ast> for Mega<'_> {
                     self.push_scope(R5, format!("raw connection: {full}"));
                 }
             }
-
-            // BE-R10 duration constructors and direct literal timeout/sleep/limit args.
             if !r10_policy_path(self.path) {
                 if prev == Some("Duration")
                     && (last.starts_with("from_") || last == "new")
@@ -1109,7 +2141,12 @@ impl<'ast> Visit<'ast> for Mega<'_> {
                 }
                 if matches!(
                     last.as_str(),
-                    "timeout" | "sleep" | "sleep_until" | "interval" | "timeout_at" | "recv_timeout"
+                    "timeout"
+                        | "sleep"
+                        | "sleep_until"
+                        | "interval"
+                        | "timeout_at"
+                        | "recv_timeout"
                 ) && numeric_arg(&call.args)
                 {
                     self.push_scope(
@@ -1159,13 +2196,25 @@ impl<'ast> Visit<'ast> for Mega<'_> {
     fn visit_attribute(&mut self, _attribute: &'ast Attribute) {}
 
     fn visit_expr_match(&mut self, item: &'ast syn::ExprMatch) {
-        let scr_status = status_like(&item.expr);
+        let scrub_status = self.status_like(&item.expr);
         let arm_http = item.arms.iter().any(|arm| pat_has_http_lit(&arm.pat));
+        let struct_status = item
+            .arms
+            .iter()
+            .any(|arm| pat_has_status_struct_http(&arm.pat));
         let arm_status_variant = item
             .arms
             .iter()
             .any(|arm| pat_is_status_variant_with_http(&arm.pat));
-        if (scr_status && arm_http) || arm_status_variant {
+        if struct_status {
+            self.push_scope(
+                R1,
+                format!(
+                    "status struct pattern: match {} {{ status: .. }}",
+                    expr_key(&item.expr)
+                ),
+            );
+        } else if (scrub_status && arm_http) || arm_status_variant {
             self.push_scope(
                 R1,
                 format!("status match: match {} {{ .. }}", expr_key(&item.expr)),
@@ -1175,76 +2224,61 @@ impl<'ast> Visit<'ast> for Mega<'_> {
     }
 
     fn visit_expr_loop(&mut self, item: &'ast syn::ExprLoop) {
-        let mut probe = LoopProbe {
-            sleep: false,
-            markers: BTreeSet::new(),
+        let (flagged, snippet) = {
+            let mut probe = LoopProbe::new(&self.imports);
+            loop_probe(&mut probe, &item.body);
+            (probe.sleep, loop_snippet(&probe, "loop"))
         };
-        loop_probe(&mut probe, &item.body);
-        if probe.sleep && !probe.markers.is_empty() {
-            self.push_scope(
-                R2,
-                format!(
-                    "sleep-retry loop: loop + sleep + {}",
-                    probe.markers.into_iter().collect::<Vec<_>>().join("+")
-                ),
-            );
+        if flagged {
+            self.push_scope(R2, snippet);
         }
         visit::visit_expr_loop(self, item);
     }
 
     fn visit_expr_for_loop(&mut self, item: &'ast syn::ExprForLoop) {
-        let mut probe = LoopProbe {
-            sleep: false,
-            markers: BTreeSet::new(),
+        let (flagged, snippet) = {
+            let mut probe = LoopProbe::new(&self.imports);
+            probe.visit_pat(&item.pat);
+            probe.visit_expr(&item.expr);
+            loop_probe(&mut probe, &item.body);
+            (probe.sleep, loop_snippet(&probe, "for"))
         };
-        probe.visit_pat(&item.pat);
-        probe.visit_expr(&item.expr);
-        loop_probe(&mut probe, &item.body);
-        if probe.sleep && !probe.markers.is_empty() {
-            self.push_scope(
-                R2,
-                format!(
-                    "sleep-retry loop: for + sleep + {}",
-                    probe.markers.into_iter().collect::<Vec<_>>().join("+")
-                ),
-            );
+        if flagged {
+            self.push_scope(R2, snippet);
         }
         visit::visit_expr_for_loop(self, item);
     }
 
     fn visit_expr_while(&mut self, item: &'ast syn::ExprWhile) {
-        let mut probe = LoopProbe {
-            sleep: false,
-            markers: BTreeSet::new(),
+        let (flagged, snippet) = {
+            let mut probe = LoopProbe::new(&self.imports);
+            probe.visit_expr(&item.cond);
+            loop_probe(&mut probe, &item.body);
+            (probe.sleep, loop_snippet(&probe, "while"))
         };
-        probe.visit_expr(&item.cond);
-        loop_probe(&mut probe, &item.body);
-        if probe.sleep && !probe.markers.is_empty() {
-            self.push_scope(
-                R2,
-                format!(
-                    "sleep-retry loop: while + sleep + {}",
-                    probe.markers.into_iter().collect::<Vec<_>>().join("+")
-                ),
-            );
+        if flagged {
+            self.push_scope(R2, snippet);
         }
         visit::visit_expr_while(self, item);
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
-        if path
-            .segments
-            .iter()
-            .any(|segment| segment.ident == "StatusCode")
-        {
-            self.push_scope(R1, format!("status path: {}", joined(path)));
+        let resolved = self.imports.resolve_path(path);
+        if resolved.iter().any(|segment| segment == "StatusCode") {
+            let text = if resolved.is_empty() {
+                joined(path)
+            } else {
+                resolved.join("::")
+            };
+            self.push_scope(R1, format!("status path: {text}"));
         }
         visit::visit_path(self, path);
     }
 }
 
 fn scan_general_file(path: &str, ast: &syn::File) -> Vec<Finding> {
-    let mut scanner = Mega::new(path);
+    let imports = ImportMap::build(ast);
+    let mut scanner = Mega::new(path, imports);
     scanner.visit_file(ast);
     scanner.findings
 }
@@ -1273,18 +2307,6 @@ enum Shape {
     Legacy,
 }
 
-struct CommandProbe {
-    final_scope: bool,
-    legacy_scope: bool,
-    helper_scope: bool,
-    timed_shell: bool,
-    blocking_shell: bool,
-    raw_spawn_blocking: usize,
-    useless_map_err: usize,
-    legacy_timing: bool,
-    called: BTreeSet<String>,
-}
-
 struct ClosurePathProbe {
     matched: bool,
 }
@@ -1292,7 +2314,9 @@ struct ClosurePathProbe {
 impl<'ast> Visit<'ast> for ClosurePathProbe {
     fn visit_path(&mut self, path: &'ast syn::Path) {
         let segs = segments(path);
-        if segs.iter().any(|segment| segment == "IpcError" || segment == "StorageFailed")
+        if segs
+            .iter()
+            .any(|segment| segment == "IpcError" || segment == "StorageFailed")
             || segs
                 .last()
                 .is_some_and(|last| last == "error" || last == "work_error")
@@ -1309,30 +2333,54 @@ fn closure_maps_ipc(closure: &syn::ExprClosure) -> bool {
     probe.matched
 }
 
-impl<'ast> Visit<'ast> for CommandProbe {
+#[derive(Clone, Debug, Default)]
+struct ProbeSummary {
+    final_scope: bool,
+    legacy_scope: bool,
+    timed_shell: bool,
+    blocking_shell: bool,
+    raw_spawn_blocking: usize,
+    useless_map_err: usize,
+    legacy_timing: bool,
+    called: BTreeSet<String>,
+}
+
+struct CommandProbe<'a> {
+    imports: &'a ImportMap,
+    summary: ProbeSummary,
+}
+
+impl<'ast> Visit<'ast> for CommandProbe<'_> {
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        if let Expr::Path(path) = &*call.func
-            && let Some(last) = path.path.segments.last()
-        {
-            let name = last.ident.to_string();
-            self.called.insert(name.clone());
+        if let Expr::Path(path) = &*call.func {
+            let resolved = self.imports.resolve_path(&path.path);
+            let name = resolved
+                .last()
+                .cloned()
+                .or_else(|| {
+                    path.path
+                        .segments
+                        .last()
+                        .map(|segment| segment.ident.to_string())
+                })
+                .unwrap_or_default();
+            self.summary.called.insert(name.clone());
             if FINAL_SCOPE_CALLS.contains(&name.as_str()) {
-                self.final_scope = true;
+                self.summary.final_scope = true;
             } else if LEGACY_SCOPE_CALLS.contains(&name.as_str()) {
-                self.legacy_scope = true;
-            } else if HELPER_SCOPE_CALLS.contains(&name.as_str()) {
-                self.helper_scope = true;
+                self.summary.legacy_scope = true;
             } else if name == "timed_command" {
-                self.timed_shell = true;
+                self.summary.timed_shell = true;
             } else if name == "run_blocking" {
-                self.blocking_shell = true;
+                self.summary.blocking_shell = true;
             } else if name == "spawn_blocking" {
-                self.raw_spawn_blocking += 1;
+                self.summary.raw_spawn_blocking += 1;
             }
-            let segs = segments(&path.path);
-            let len = segs.len();
-            if len >= 2 && segs[len - 2] == "Instant" && segs[len - 1] == "now" {
-                self.legacy_timing = true;
+            if resolved.len() >= 2
+                && resolved[resolved.len() - 2] == "Instant"
+                && resolved[resolved.len() - 1] == "now"
+            {
+                self.summary.legacy_timing = true;
             }
         }
         visit::visit_expr_call(self, call);
@@ -1340,21 +2388,30 @@ impl<'ast> Visit<'ast> for CommandProbe {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         match call.method.to_string().as_str() {
-            "spawn_blocking" => self.raw_spawn_blocking += 1,
-            "diag_report" => self.legacy_timing = true,
+            "spawn_blocking" => self.summary.raw_spawn_blocking += 1,
+            "diag_report" => self.summary.legacy_timing = true,
             "map_err" => {
                 if let Some(Expr::Closure(closure)) = call.args.first()
                     && closure.inputs.len() == 1
                     && matches!(closure.inputs.first(), Some(Pat::Wild(_)))
                     && closure_maps_ipc(closure)
                 {
-                    self.useless_map_err += 1;
+                    self.summary.useless_map_err += 1;
                 }
             }
             _ => {}
         }
         visit::visit_expr_method_call(self, call);
     }
+}
+
+fn probe_block(block: &syn::Block, imports: &ImportMap) -> ProbeSummary {
+    let mut probe = CommandProbe {
+        imports,
+        summary: ProbeSummary::default(),
+    };
+    probe.visit_block(block);
+    probe.summary
 }
 
 fn attr_is_command(attrs: &[Attribute]) -> bool {
@@ -1366,15 +2423,90 @@ fn attr_is_command(attrs: &[Attribute]) -> bool {
     })
 }
 
-fn walk_free_fns<'a>(items: &'a [Item], out: &mut Vec<&'a syn::ItemFn>) {
+fn expr_roots_require_scope(expr: &Expr, imports: &ImportMap) -> bool {
+    match expr {
+        Expr::Call(call) => match &*call.func {
+            Expr::Path(path) => {
+                let resolved = imports.resolve_path(&path.path);
+                resolved.last().map(String::as_str) == Some("require_scope")
+            }
+            _ => false,
+        },
+        Expr::MethodCall(call) => {
+            matches!(call.method.to_string().as_str(), "unwrap" | "expect")
+                && expr_roots_require_scope(&call.receiver, imports)
+        }
+        Expr::Try(inner) => expr_roots_require_scope(&inner.expr, imports),
+        Expr::Await(inner) => expr_roots_require_scope(&inner.base, imports),
+        Expr::Paren(paren) => expr_roots_require_scope(&paren.expr, imports),
+        Expr::Group(group) => expr_roots_require_scope(&group.expr, imports),
+        _ => false,
+    }
+}
+
+fn first_exec_requires_scope(block: &syn::Block, imports: &ImportMap) -> bool {
+    for stmt in &block.stmts {
+        if matches!(stmt, syn::Stmt::Item(_)) {
+            continue;
+        }
+        return match stmt {
+            syn::Stmt::Expr(expr, _) => expr_roots_require_scope(expr, imports),
+            syn::Stmt::Macro(mac) => {
+                let resolved = imports.resolve_path(&mac.mac.path);
+                resolved.last().map(String::as_str) == Some("require_scope")
+            }
+            _ => false,
+        };
+    }
+    false
+}
+
+struct FnRecord<'a> {
+    path: &'a str,
+    name: String,
+    is_command: bool,
+    block: &'a syn::Block,
+    imports: ImportMap,
+}
+
+fn collect_fn_records<'a>(
+    path: &'a str,
+    items: &'a [Item],
+    imports: &ImportMap,
+    out: &mut Vec<FnRecord<'a>>,
+) {
     for item in items {
         match item {
-            Item::Fn(function) if !function.attrs.iter().any(is_cfg_test) => out.push(function),
-            Item::Mod(module)
-                if !module.attrs.iter().any(is_cfg_test) =>
-            {
+            Item::Fn(function) if !function.attrs.iter().any(is_cfg_test) => {
+                out.push(FnRecord {
+                    path,
+                    name: function.sig.ident.to_string(),
+                    is_command: attr_is_command(&function.attrs),
+                    block: &function.block,
+                    imports: imports.clone(),
+                });
+            }
+            Item::Mod(module) if !module.attrs.iter().any(is_cfg_test) => {
                 if let Some((_, items)) = &module.content {
-                    walk_free_fns(items, out);
+                    collect_fn_records(path, items, imports, out);
+                }
+            }
+            Item::Impl(implementation)
+                if !implementation.attrs.iter().any(is_cfg_test)
+                    && implementation.trait_.is_none() =>
+            {
+                for impl_item in &implementation.items {
+                    if let syn::ImplItem::Fn(function) = impl_item
+                        && !function.attrs.iter().any(is_cfg_test)
+                    {
+                        out.push(FnRecord {
+                            path,
+                            name: function.sig.ident.to_string(),
+                            is_command: attr_is_command(&function.attrs),
+                            block: &function.block,
+                            imports: imports.clone(),
+                        });
+                    }
                 }
             }
             _ => {}
@@ -1388,50 +2520,30 @@ struct R3File {
     helpers_with_scope: Vec<(String, bool)>,
 }
 
-fn probe_function(function: &syn::ItemFn) -> CommandProbe {
-    let mut probe = CommandProbe {
-        final_scope: false,
-        legacy_scope: false,
-        helper_scope: false,
-        timed_shell: false,
-        blocking_shell: false,
-        raw_spawn_blocking: 0,
-        useless_map_err: 0,
-        legacy_timing: false,
-        called: BTreeSet::new(),
-    };
-    probe.visit_block(&function.block);
-    probe
-}
-
-fn analyze_r3_file(path: &str, ast: &syn::File) -> R3File {
-    let mut functions = Vec::new();
-    walk_free_fns(&ast.items, &mut functions);
-    let probed: Vec<(&syn::ItemFn, String, bool, CommandProbe)> = functions
-        .into_iter()
-        .map(|function| {
-            let name = function.sig.ident.to_string();
-            let is_command = attr_is_command(&function.attrs);
-            let probe = probe_function(function);
-            (function, name, is_command, probe)
-        })
-        .collect();
-    let mut scope_helpers: BTreeSet<String> = HELPER_SCOPE_CALLS
+fn analyze_r3_records(records: &[FnRecord<'_>]) -> R3File {
+    let summaries: Vec<ProbeSummary> = records
         .iter()
-        .map(|name| (*name).to_string())
+        .map(|record| probe_block(record.block, &record.imports))
         .collect();
+    let first_scope: Vec<bool> = records
+        .iter()
+        .map(|record| first_exec_requires_scope(record.block, &record.imports))
+        .collect();
+    let mut scope_helpers: BTreeSet<String> = BTreeSet::new();
     let mut changed = true;
     while changed {
         changed = false;
-        for (_, name, is_command, probe) in &probed {
-            if *is_command || scope_helpers.contains(name) {
+        for (index, record) in records.iter().enumerate() {
+            if record.is_command {
                 continue;
             }
-            let has_scope = probe.final_scope
-                || probe.legacy_scope
-                || probe.helper_scope
-                || probe.called.iter().any(|callee| scope_helpers.contains(callee));
-            if has_scope && scope_helpers.insert(name.clone()) {
+            let probe = &summaries[index];
+            let direct = probe.final_scope || probe.legacy_scope;
+            let calls_scope = probe
+                .called
+                .iter()
+                .any(|callee| scope_helpers.contains(callee));
+            if (direct || calls_scope) && scope_helpers.insert(record.name.clone()) {
                 changed = true;
             }
         }
@@ -1440,7 +2552,10 @@ fn analyze_r3_file(path: &str, ast: &syn::File) -> R3File {
     let mut findings = Vec::new();
     let mut commands = Vec::new();
     let mut helpers_with_scope = Vec::new();
-    for (_, name, is_command, probe) in &probed {
+    for (index, record) in records.iter().enumerate() {
+        let path = record.path;
+        let name = &record.name;
+        let probe = &summaries[index];
         for _ in 0..probe.raw_spawn_blocking {
             push_finding(
                 &mut findings,
@@ -1461,32 +2576,80 @@ fn analyze_r3_file(path: &str, ast: &syn::File) -> R3File {
                 format!("fn {name}: raw map_err(|_| IpcError/StorageFailed)"),
             );
         }
-        let delegate_scope = probe.helper_scope
-            || probe.called.iter().any(|callee| scope_helpers.contains(callee));
-        if !is_command {
+        if probe.legacy_timing && !probe.timed_shell {
+            push_finding(
+                &mut findings,
+                path,
+                name,
+                &mut occ,
+                R3,
+                format!("fn {name}: legacy timing without timed_command"),
+            );
+        }
+        let delegate_scope = probe
+            .called
+            .iter()
+            .any(|callee| scope_helpers.contains(callee));
+        if !record.is_command {
+            let has_scope = probe.final_scope || probe.legacy_scope || delegate_scope;
             if HELPER_SCOPE_CALLS.contains(&name.as_str()) || name == "require_session" {
-                helpers_with_scope.push((name.clone(), delegate_scope || probe.final_scope || probe.legacy_scope));
+                helpers_with_scope.push((name.clone(), has_scope));
+            }
+            if has_scope {
+                if probe.final_scope && !first_scope[index] {
+                    push_finding(
+                        &mut findings,
+                        path,
+                        name,
+                        &mut occ,
+                        R3,
+                        format!("fn {name}: require_scope must be first statement"),
+                    );
+                }
+                if probe.legacy_scope && !probe.final_scope {
+                    push_finding(
+                        &mut findings,
+                        path,
+                        name,
+                        &mut occ,
+                        R3,
+                        format!("fn {name}: legacy window scope check"),
+                    );
+                }
             }
             continue;
         }
         let has_any_scope = probe.final_scope || probe.legacy_scope || delegate_scope;
+        let final_first = probe.final_scope && first_scope[index];
         let shape = if probe.timed_shell {
             Shape::S4
         } else if probe.blocking_shell {
             Shape::S3
-        } else if probe.final_scope
+        } else if final_first
             && probe.raw_spawn_blocking == 0
             && !probe.legacy_timing
+            && !probe.legacy_scope
         {
             Shape::S1
-        } else if delegate_scope
+        } else if (delegate_scope || final_first)
             && probe.raw_spawn_blocking == 0
             && !probe.legacy_timing
+            && !probe.legacy_scope
         {
             Shape::S2
         } else {
             Shape::Legacy
         };
+        if probe.final_scope && !first_scope[index] {
+            push_finding(
+                &mut findings,
+                path,
+                name,
+                &mut occ,
+                R3,
+                format!("command {name}: require_scope must be first statement"),
+            );
+        }
         if !has_any_scope {
             push_finding(
                 &mut findings,
@@ -1506,16 +2669,6 @@ fn analyze_r3_file(path: &str, ast: &syn::File) -> R3File {
                 format!("command {name}: legacy window scope check"),
             );
         }
-        if probe.legacy_timing && !probe.timed_shell {
-            push_finding(
-                &mut findings,
-                path,
-                name,
-                &mut occ,
-                R3,
-                format!("fn {name}: legacy timing without timed_command"),
-            );
-        }
         commands.push((name.clone(), shape));
     }
     R3File {
@@ -1523,6 +2676,19 @@ fn analyze_r3_file(path: &str, ast: &syn::File) -> R3File {
         commands,
         helpers_with_scope,
     }
+}
+
+fn analyze_r3_files(files: &[(&str, &syn::File)]) -> R3File {
+    let mut records = Vec::new();
+    for (path, ast) in files {
+        let imports = ImportMap::build(ast);
+        collect_fn_records(path, &ast.items, &imports, &mut records);
+    }
+    analyze_r3_records(&records)
+}
+
+fn analyze_r3_file(path: &str, ast: &syn::File) -> R3File {
+    analyze_r3_files(&[(path, ast)])
 }
 
 fn scan_r3_in_file(path: &str, ast: &syn::File) -> Vec<Finding> {
@@ -1533,17 +2699,22 @@ fn all_findings() -> &'static [Finding] {
     static ALL: OnceLock<Vec<Finding>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut findings = Vec::new();
+        let mut command_asts: Vec<(String, syn::File)> = Vec::new();
         for (rel, source) in sources() {
             let Some(ast) = parse_non_test(rel, source) else {
                 continue;
             };
             findings.extend(scan_general_file(rel, &ast));
             if rel.starts_with("crates/desktop/src/commands/") {
-                findings.extend(scan_r3_in_file(rel, &ast));
+                command_asts.push((rel.clone(), ast));
             }
         }
+        let refs: Vec<(&str, &syn::File)> = command_asts
+            .iter()
+            .map(|(path, ast)| (path.as_str(), ast))
+            .collect();
+        findings.extend(analyze_r3_files(&refs).findings);
         findings.sort();
-        findings.dedup();
         findings
     })
 }
@@ -1566,7 +2737,8 @@ fn allowlist_path() -> std::path::PathBuf {
 }
 
 fn parse_allowlist(text: &str) -> Vec<AllowEntry> {
-    let value: Value = serde_json::from_str(text).expect("backend_foundation_allowlist.json is JSON");
+    let value: Value =
+        serde_json::from_str(text).expect("backend_foundation_allowlist.json is JSON");
     let array = value
         .as_array()
         .expect("backend_foundation_allowlist.json is a JSON array");
@@ -1576,7 +2748,9 @@ fn parse_allowlist(text: &str) -> Vec<AllowEntry> {
             let field = |name: &str| {
                 item.get(name)
                     .and_then(Value::as_str)
-                    .unwrap_or_else(|| panic!("allowlist entry missing string field {name}: {item}"))
+                    .unwrap_or_else(|| {
+                        panic!("allowlist entry missing string field {name}: {item}")
+                    })
                     .to_string()
             };
             AllowEntry {
@@ -1626,24 +2800,48 @@ fn serialize_allowlist(entries: &[AllowEntry]) -> String {
 
 fn default_reason(rule: &str, snippet: &str) -> &'static str {
     match rule {
-        R1 => "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)",
-        R2 => "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
-        R3 if snippet.contains("spawn_blocking") => "Stock command blocking call; migrate to desktop::ipc::command::run_blocking (BE-R3)",
-        R3 if snippet.contains("map_err") => "Stock command wildcard map_err; migrate to desktop::ipc::command::run_blocking (BE-R3)",
-        R3 if snippet.contains("timing") => "Stock timed command without shell; migrate to desktop::ipc::command::timed_command (BE-R3)",
-        R3 => "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)",
+        R1 => {
+            "Stock HTTP status classification; migrate to domain::http::classify_http(&ErrorSignal, write) (BE-R1, BEF-transport)"
+        }
+        R2 => {
+            "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)"
+        }
+        R3 if snippet.contains("spawn_blocking") => {
+            "Stock command blocking call; migrate to desktop::ipc::command::run_blocking (BE-R3)"
+        }
+        R3 if snippet.contains("map_err") => {
+            "Stock command wildcard map_err; migrate to desktop::ipc::command::run_blocking (BE-R3)"
+        }
+        R3 if snippet.contains("timing") => {
+            "Stock timed command without shell; migrate to desktop::ipc::command::timed_command (BE-R3)"
+        }
+        R3 => {
+            "Stock command scope check; migrate to desktop::ipc::command::require_scope(window, WindowScope, ..) (BE-R3)"
+        }
         R4 => "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-        R5 => "Stock SQL/read-lane/connection site; route through SqliteTransferStore::dispatch(StoreLane, job) (BE-R5, BEF-storage)",
-        R6 if snippet.contains("print macro") => "Stock direct print macro; route through desktop::platform::diag::log_event / provider_pikpak::diag (BE-R6, F3)",
-        R6 => "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)",
-        R7 => "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)",
-        R9 => "Stock HTTP client construction; use domain::http::ClientPolicy + Planes::from_policies / scrape::http::client_from_policy (BE-R9, BEF-transport)",
-        R10 => "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
+        R5 => {
+            "Stock SQL/read-lane/connection site; route through SqliteTransferStore::dispatch(StoreLane, job) (BE-R5, BEF-storage)"
+        }
+        R6 if snippet.contains("print macro") => {
+            "Stock direct print macro; route through desktop::platform::diag::log_event / provider_pikpak::diag (BE-R6, F3)"
+        }
+        R6 => {
+            "Stock diag_log/log_line call; route through platform::diag::log_event with DiagEvent (BE-R6, BEF-diag)"
+        }
+        R7 => {
+            "Stock wall-clock/id site; use Clock port and core::shared::ids::{new_id, random_tag, new_operation_id} (BE-R7, F4)"
+        }
+        R9 => {
+            "Stock HTTP client construction; use domain::http::ClientPolicy + Planes::from_policies / scrape::http::client_from_policy (BE-R9, BEF-transport)"
+        }
+        R10 => {
+            "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)"
+        }
         _ => "Stock site frozen until its BE entry point exists",
     }
 }
 
-fn entry_from_finding(finding: &Finding) -> AllowEntry {
+fn entry_from_finding_with_consent(finding: &Finding, consent: &str) -> AllowEntry {
     let category = expected_category(finding.rule, &finding.path).to_string();
     let reason = if category == "protocol-status" {
         "Protocol status/range logic (F8): keep under domain/http or the transport mapper; category protocol-status".to_string()
@@ -1659,8 +2857,12 @@ fn entry_from_finding(finding: &Finding) -> AllowEntry {
         snippet: finding.snippet.clone(),
         reason,
         category,
-        consent: "2026-12-16".to_string(),
+        consent: consent.to_string(),
     }
+}
+
+fn entry_from_finding(finding: &Finding) -> AllowEntry {
+    entry_from_finding_with_consent(finding, "")
 }
 
 #[derive(Default)]
@@ -1678,15 +2880,10 @@ impl Diff {
 
 fn diff_rule(rule: &str, findings: &[Finding], entries: &[AllowEntry]) -> Diff {
     let mut diff = Diff::default();
-    let mut entry_map: BTreeMap<(String, String), &AllowEntry> = BTreeMap::new();
-    for entry in entries.iter().filter(|entry| entry.rule == rule) {
-        let key = (entry.path.clone(), entry.snippet_hash.clone());
-        if entry_map.insert(key, entry).is_some() {
-            diff.invalid.push(format!(
-                "duplicate allowlist entry (rule={rule}, path={}, hash={})",
-                entry.path, entry.snippet_hash
-            ));
-        }
+    let rule_entries: Vec<&AllowEntry> =
+        entries.iter().filter(|entry| entry.rule == rule).collect();
+    let mut entry_counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for entry in &rule_entries {
         if entry.snippet_hash != site_hash(&entry.snippet) {
             diff.invalid.push(format!(
                 "allowlist entry hash does not match its snippet (rule={rule}, path={}, hash={})",
@@ -1700,35 +2897,52 @@ fn diff_rule(rule: &str, findings: &[Finding], entries: &[AllowEntry]) -> Diff {
                 entry.path, entry.category
             ));
         }
+        *entry_counts
+            .entry((entry.path.clone(), entry.snippet_hash.clone()))
+            .or_insert(0) += 1;
     }
-    let mut seen = BTreeSet::new();
-    for finding in findings.iter().filter(|finding| finding.rule == rule) {
-        let key = (finding.path.clone(), finding.hash.clone());
-        if !seen.insert(key.clone()) {
-            continue;
-        }
-        match entry_map.get(&key) {
-            Some(entry) => {
-                let expected = expected_category(rule, &finding.path);
-                if entry.category != expected {
-                    diff.invalid.push(format!(
-                        "site {path}: {snippet} requires category {expected} (got {})",
-                        entry.category,
-                        path = finding.path,
-                        snippet = finding.snippet
-                    ));
-                }
-            }
-            None => diff.added.push(finding.clone()),
-        }
-    }
-    let finding_keys: BTreeSet<(String, String)> = findings
+    let rule_findings: Vec<&Finding> = findings
         .iter()
         .filter(|finding| finding.rule == rule)
-        .map(|finding| (finding.path.clone(), finding.hash.clone()))
         .collect();
-    for entry in entries.iter().filter(|entry| entry.rule == rule) {
-        if !finding_keys.contains(&(entry.path.clone(), entry.snippet_hash.clone())) {
+    let mut finding_counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for finding in &rule_findings {
+        *finding_counts
+            .entry((finding.path.clone(), finding.hash.clone()))
+            .or_insert(0) += 1;
+    }
+    let mut matched: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for finding in &rule_findings {
+        let key = (finding.path.clone(), finding.hash.clone());
+        let seen = matched.entry(key.clone()).or_insert(0);
+        let allowed = entry_counts.get(&key).copied().unwrap_or(0);
+        let expected = expected_category(rule, &finding.path);
+        if *seen < allowed {
+            *seen += 1;
+            if let Some(entry) = rule_entries
+                .iter()
+                .find(|entry| entry.path == finding.path && entry.snippet_hash == finding.hash)
+                && entry.category != expected
+            {
+                diff.invalid.push(format!(
+                    "site {path}: {snippet} requires category {expected} (got {})",
+                    entry.category,
+                    path = finding.path,
+                    snippet = finding.snippet
+                ));
+            }
+        } else {
+            diff.added.push((*finding).clone());
+        }
+    }
+    let mut stale_seen: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for entry in rule_entries {
+        let key = (entry.path.clone(), entry.snippet_hash.clone());
+        let seen = stale_seen.entry(key.clone()).or_insert(0);
+        let available = finding_counts.get(&key).copied().unwrap_or(0);
+        if *seen < available {
+            *seen += 1;
+        } else {
             diff.stale.push(entry.clone());
         }
     }
@@ -1747,7 +2961,9 @@ fn render_diff(rule: &str, diff: &Diff) -> String {
         }
     }
     if !diff.stale.is_empty() {
-        message.push_str("Stale allowlist entries (site is gone; the allowlist only shrinks — remove them):\n");
+        message.push_str(
+            "Stale allowlist entries (site is gone; the allowlist only shrinks — remove them):\n",
+        );
         for entry in &diff.stale {
             message.push_str(&format!("  {}: {}\n", entry.path, entry.snippet));
         }
@@ -1771,6 +2987,129 @@ fn assert_rule(rule: &str) {
     assert!(diff.is_clean(), "{}", render_diff(rule, &diff));
 }
 
+fn valid_date(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    parts.len() == 3
+        && parts[0].len() == 4
+        && parts[1].len() == 2
+        && parts[2].len() == 2
+        && parts
+            .iter()
+            .all(|part| part.chars().all(|character| character.is_ascii_digit()))
+        && {
+            let month = parts[1].parse::<u32>().unwrap_or(0);
+            let day = parts[2].parse::<u32>().unwrap_or(0);
+            (1..=12).contains(&month) && (1..=31).contains(&day)
+        }
+}
+
+fn gate_waiver_valid(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("GATE-WAIVER: user ") else {
+        return false;
+    };
+    if rest.len() < 12 {
+        return false;
+    }
+    let (date, after) = rest.split_at(10);
+    if !valid_date(date) {
+        return false;
+    }
+    let Some(quoted) = after.strip_prefix(' ') else {
+        return false;
+    };
+    if quoted.len() < 2 || !quoted.starts_with('"') || !quoted.ends_with('"') {
+        return false;
+    }
+    let inner = &quoted[1..quoted.len() - 1];
+    !inner.trim().is_empty()
+}
+
+fn regeneration_plan(
+    findings: &[Finding],
+    existing: &[AllowEntry],
+    waiver: Option<&str>,
+) -> Result<Vec<AllowEntry>, String> {
+    let waiver_value = match waiver {
+        Some(text) => {
+            if !gate_waiver_valid(text) {
+                return Err(format!(
+                    "MYPIKPAK_BEF_ALLOWLIST_WAIVER must be 'GATE-WAIVER: user YYYY-MM-DD \"...\"' (got {text:?})"
+                ));
+            }
+            Some(text.to_string())
+        }
+        None => None,
+    };
+    let mut existing_groups: BTreeMap<(String, String, String), Vec<AllowEntry>> = BTreeMap::new();
+    for entry in existing {
+        existing_groups
+            .entry((
+                entry.rule.clone(),
+                entry.path.clone(),
+                entry.snippet_hash.clone(),
+            ))
+            .or_default()
+            .push(entry.clone());
+    }
+    let mut new_groups: BTreeMap<(String, String, String), Vec<&Finding>> = BTreeMap::new();
+    for finding in findings {
+        new_groups
+            .entry((
+                finding.rule.to_string(),
+                finding.path.clone(),
+                finding.hash.clone(),
+            ))
+            .or_default()
+            .push(finding);
+    }
+    let mut grew = Vec::new();
+    for (key, group) in &new_groups {
+        let old_count = existing_groups.get(key).map_or(0, Vec::len);
+        if group.len() > old_count {
+            grew.push(format!(
+                "{} {} {} (+{})",
+                key.0,
+                key.1,
+                key.2,
+                group.len() - old_count
+            ));
+        }
+    }
+    if !grew.is_empty() && waiver_value.is_none() {
+        return Err(format!(
+            "refusing to grow backend_foundation_allowlist.json: {} entries would grow ({}); only shrink/refresh is allowed without MYPIKPAK_BEF_ALLOWLIST_WAIVER='GATE-WAIVER: user YYYY-MM-DD \"...\"'",
+            grew.len(),
+            grew.join("; ")
+        ));
+    }
+    let mut entries = Vec::new();
+    for (key, group) in new_groups {
+        let mut old_entries = existing_groups.get(&key).cloned().unwrap_or_default();
+        for finding in group {
+            if !old_entries.is_empty() {
+                entries.push(old_entries.remove(0));
+            } else {
+                let Some(consent) = waiver_value.as_deref() else {
+                    return Err(
+                        "new allowlist entry requires a GATE-WAIVER consent (no default consent date)"
+                            .to_string(),
+                    );
+                };
+                entries.push(entry_from_finding_with_consent(finding, consent));
+            }
+        }
+    }
+    entries.sort_by(|left, right| {
+        (&left.rule, &left.path, &left.snippet_hash, &left.snippet).cmp(&(
+            &right.rule,
+            &right.path,
+            &right.snippet_hash,
+            &right.snippet,
+        ))
+    });
+    Ok(entries)
+}
+
 #[test]
 #[ignore = "regenerates backend_foundation_allowlist.json; requires MYPIKPAK_REGEN_BEF_ALLOWLIST=1"]
 fn regenerate_allowlist() {
@@ -1786,44 +3125,9 @@ fn regenerate_allowlist() {
         .ok()
         .map(|text| parse_allowlist(&text))
         .unwrap_or_default();
-    let existing_map: BTreeMap<(String, String, String), AllowEntry> = existing
-        .into_iter()
-        .map(|entry| {
-            (
-                (
-                    entry.rule.clone(),
-                    entry.path.clone(),
-                    entry.snippet_hash.clone(),
-                ),
-                entry,
-            )
-        })
-        .collect();
-    let mut entries = Vec::new();
-    let mut seen = BTreeSet::new();
-    for finding in findings {
-        let key = (
-            finding.rule.to_string(),
-            finding.path.clone(),
-            finding.hash.clone(),
-        );
-        if !seen.insert(key.clone()) {
-            continue;
-        }
-        let entry = existing_map
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| entry_from_finding(finding));
-        entries.push(entry);
-    }
-    entries.sort_by(|left, right| {
-        (&left.rule, &left.path, &left.snippet_hash, &left.snippet).cmp(&(
-            &right.rule,
-            &right.path,
-            &right.snippet_hash,
-            &right.snippet,
-        ))
-    });
+    let waiver = std::env::var("MYPIKPAK_BEF_ALLOWLIST_WAIVER").ok();
+    let entries = regeneration_plan(findings, &existing, waiver.as_deref())
+        .unwrap_or_else(|error| panic!("{error}"));
     fs::write(allowlist_path(), serialize_allowlist(&entries)).unwrap();
 }
 
@@ -1901,7 +3205,11 @@ fn allowlist_has_consent_dates() {
     let entries = load_allowlist();
     let known = [R1, R2, R3, R4, R5, R6, R7, R9, R10];
     for entry in &entries {
-        assert!(known.contains(&entry.rule.as_str()), "unknown rule {}", entry.rule);
+        assert!(
+            known.contains(&entry.rule.as_str()),
+            "unknown rule {}",
+            entry.rule
+        );
         assert!(
             !entry.reason.trim().is_empty() && !entry.reason.contains("TODO"),
             "{}: {} missing a concrete reason",
@@ -1909,28 +3217,22 @@ fn allowlist_has_consent_dates() {
             entry.snippet
         );
         assert!(
-            matches!(entry.category.as_str(), "stock-freeze" | "protocol-status" | "owner"),
+            matches!(
+                entry.category.as_str(),
+                "stock-freeze" | "protocol-status" | "owner"
+            ),
             "{}: {} has unknown category {}",
             entry.path,
             entry.snippet,
             entry.category
         );
         let consent = entry.consent.as_str();
-        let parts: Vec<&str> = consent.split('-').collect();
-        let valid_date = parts.len() == 3
-            && parts[0].len() == 4
-            && parts[1].len() == 2
-            && parts[2].len() == 2
-            && parts.iter().all(|part| part.chars().all(|character| character.is_ascii_digit()))
-            && {
-                let month = parts[1].parse::<u32>().unwrap_or(0);
-                let day = parts[2].parse::<u32>().unwrap_or(0);
-                (1..=12).contains(&month) && (1..=31).contains(&day)
-            };
         assert!(
-            valid_date,
-            "{}: {} has invalid consent date {:?} (YYYY-MM-DD required)",
-            entry.path, entry.snippet, entry.consent
+            valid_date(consent) || gate_waiver_valid(consent),
+            "{}: {} has invalid consent {:?} (YYYY-MM-DD or GATE-WAIVER: user YYYY-MM-DD \"...\" required)",
+            entry.path,
+            entry.snippet,
+            entry.consent
         );
         assert_eq!(
             entry.snippet_hash,
@@ -1955,7 +3257,10 @@ fn allowlist_site_identity_detects_removed_site() {
     let clean = diff_rule(R3, &findings, &entries);
     assert!(clean.is_clean(), "{}", render_diff(R3, &clean));
     let removed = diff_rule(R3, &findings[1..], &entries);
-    assert!(!removed.stale.is_empty(), "removed site must leave a stale entry");
+    assert!(
+        !removed.stale.is_empty(),
+        "removed site must leave a stale entry"
+    );
     assert!(
         !removed.is_clean() && render_diff(R3, &removed).contains("Stale allowlist entries"),
         "stale entry must fail the gate"
@@ -1985,7 +3290,11 @@ fn protocol_status_category_allows_range_logic() {
     assert_eq!(protocol_findings.len(), 1);
     let protocol_entry = entry_from_finding(&protocol_findings[0]);
     assert_eq!(protocol_entry.category, "protocol-status");
-    let clean = diff_rule(R1, &protocol_findings, std::slice::from_ref(&protocol_entry));
+    let clean = diff_rule(
+        R1,
+        &protocol_findings,
+        std::slice::from_ref(&protocol_entry),
+    );
     assert!(
         clean.is_clean(),
         "protocol-status category must allow range logic: {}",
@@ -2024,15 +3333,38 @@ fn protocol_status_category_allows_range_logic() {
     );
 }
 
+fn rule_findings(rule: &str, path: &str, source: &str) -> Vec<Finding> {
+    scan_source(path, source)
+        .into_iter()
+        .filter(|finding| finding.rule == rule)
+        .collect()
+}
+
+fn assert_finding_contains(rule: &str, path: &str, source: &str, needle: &str) {
+    let findings = rule_findings(rule, path, source);
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains(needle)),
+        "{rule} expected a finding containing {needle:?} at {path}, got {:?}",
+        findings
+            .iter()
+            .map(|finding| finding.snippet.clone())
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn be_r2_loops_classified_in_inventory() {
     let text = fs::read_to_string(root().join(INVENTORY_REL))
         .unwrap_or_else(|error| panic!("read {INVENTORY_REL}: {error}"));
     let value: Value = serde_json::from_str(&text).expect("retry inventory is JSON");
-    let array = value
-        .as_array()
-        .expect("retry inventory is a JSON array");
-    assert_eq!(array.len(), 26, "retry inventory must list the 26 audit loops");
+    let array = value.as_array().expect("retry inventory is a JSON array");
+    assert!(
+        array.len() >= 26,
+        "retry inventory must cover the audit loops (got {})",
+        array.len()
+    );
     let mut entries = HashMap::new();
     for item in array {
         let site = item
@@ -2053,22 +3385,156 @@ fn be_r2_loops_classified_in_inventory() {
             .and_then(Value::as_str)
             .expect("inventory test");
         assert!(!test.trim().is_empty(), "{site}: missing test name");
-        assert!(entries.insert(site.clone(), class.to_string()).is_none(), "duplicate inventory site {site}");
+        assert!(
+            entries.insert(site.clone(), class.to_string()).is_none(),
+            "duplicate inventory site {site}"
+        );
     }
     let findings = all_findings();
     let loops: Vec<&Finding> = findings
         .iter()
         .filter(|finding| finding.rule == R2)
         .collect();
-    assert!(!loops.is_empty(), "R2 guard must find sleep-retry loops");
-    for finding in loops {
-        let site = format!("{}::{}", finding.path, finding.function);
-        assert!(
-            entries.contains_key(&site),
-            "R2 loop {site} is not classified in {INVENTORY_REL} ({})",
-            finding.snippet
-        );
+    assert!(!loops.is_empty(), "R2 guard must find sleep loops");
+    let missing: Vec<String> = loops
+        .iter()
+        .map(|finding| format!("{}::{}", finding.path, finding.function))
+        .filter(|site| !entries.contains_key(site))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "R2 loops not classified in {INVENTORY_REL}: {missing:?}"
+    );
+}
+
+struct LoopFinder {
+    found: bool,
+}
+
+impl<'ast> Visit<'ast> for LoopFinder {
+    fn visit_expr_loop(&mut self, item: &'ast syn::ExprLoop) {
+        self.found = true;
+        visit::visit_expr_loop(self, item);
     }
+    fn visit_expr_for_loop(&mut self, item: &'ast syn::ExprForLoop) {
+        self.found = true;
+        visit::visit_expr_for_loop(self, item);
+    }
+    fn visit_expr_while(&mut self, item: &'ast syn::ExprWhile) {
+        self.found = true;
+        visit::visit_expr_while(self, item);
+    }
+}
+
+fn find_function_block<'a>(items: &'a [Item], name: &str) -> Option<&'a syn::Block> {
+    for item in items {
+        match item {
+            Item::Fn(function) if function.sig.ident == name => return Some(&function.block),
+            Item::Mod(module) => {
+                if let Some((_, items)) = &module.content
+                    && let Some(block) = find_function_block(items, name)
+                {
+                    return Some(block);
+                }
+            }
+            Item::Impl(implementation) => {
+                for impl_item in &implementation.items {
+                    if let syn::ImplItem::Fn(function) = impl_item
+                        && function.sig.ident == name
+                    {
+                        return Some(&function.block);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn test_symbol_exists(test: &str, all_files: &[(String, String)]) -> bool {
+    if let Some((test_path, test_fn)) = test.rsplit_once("::") {
+        let file = root().join(test_path);
+        let Ok(source) = fs::read_to_string(&file) else {
+            return false;
+        };
+        return source.contains(&format!("fn {test_fn}"));
+    }
+    let needle = format!("fn {test}");
+    all_files.iter().any(|(_, source)| source.contains(&needle))
+}
+
+#[test]
+fn retry_inventory_entries_exist() {
+    let text = fs::read_to_string(root().join(INVENTORY_REL))
+        .unwrap_or_else(|error| panic!("read {INVENTORY_REL}: {error}"));
+    let value: Value = serde_json::from_str(&text).expect("retry inventory is JSON");
+    let array = value.as_array().expect("retry inventory is a JSON array");
+    let crate_files: Vec<(String, String)> = support::rust_files(&root().join("crates"))
+        .into_iter()
+        .filter_map(|path| {
+            fs::read_to_string(&path)
+                .ok()
+                .map(|source| (path.to_string_lossy().replace('\\', "/"), source))
+        })
+        .collect();
+    let mut errors = Vec::new();
+    for item in array {
+        let site = item
+            .get("site")
+            .and_then(Value::as_str)
+            .expect("inventory site");
+        let Some((site_path, fn_name)) = site.rsplit_once("::") else {
+            errors.push(format!("{site}: site must be path::function"));
+            continue;
+        };
+        let file = root().join(site_path);
+        match fs::read_to_string(&file) {
+            Ok(source) => match syn::parse_file(&source) {
+                Ok(ast) => match find_function_block(&ast.items, fn_name) {
+                    Some(block) => {
+                        let mut finder = LoopFinder { found: false };
+                        finder.visit_block(block);
+                        if !finder.found {
+                            errors.push(format!("{site}: function does not contain a loop"));
+                        }
+                    }
+                    None => errors.push(format!("{site}: function not found in source")),
+                },
+                Err(error) => errors.push(format!("{site}: parse error {error}")),
+            },
+            Err(error) => errors.push(format!("{site}: file not readable ({error})")),
+        }
+        let test = item
+            .get("test")
+            .and_then(Value::as_str)
+            .expect("inventory test");
+        let planned = item
+            .get("planned")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if planned {
+            let suffix = test.strip_prefix("retry_policy_").unwrap_or("");
+            if suffix.is_empty()
+                || !suffix
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+            {
+                errors.push(format!(
+                    "{site}: planned test {test:?} must match retry_policy_<site>"
+                ));
+            }
+        } else if !test_symbol_exists(test, &crate_files) {
+            errors.push(format!(
+                "{site}: referenced test {test:?} does not exist (mark it planned)"
+            ));
+        }
+    }
+    assert!(
+        errors.is_empty(),
+        "inventory errors:\n{}",
+        errors.join("\n")
+    );
 }
 
 #[test]
@@ -2096,6 +3562,17 @@ pub async fn legacy_cmd(window: Window) -> Result<(), IpcError> {
     tokio::task::spawn_blocking(|| ()).await.map_err(|_| IpcError::from(DomainError::StorageFailed))?;
     Ok(())
 }
+#[tauri::command]
+pub fn late_scope_cmd(window: Window) {
+    side_effect();
+    access::require_scope(&window, Scope::Workspace, None).unwrap();
+}
+impl Fixture {
+    #[tauri::command]
+    pub fn impl_cmd(window: Window) {
+        access::require_window(window.label(), &["workspace"]).unwrap();
+    }
+}
 "#;
     let ast = syn::parse_file(fixture).unwrap();
     let analysis = analyze_r3_file(fixture_path, &ast);
@@ -2111,33 +3588,61 @@ pub async fn legacy_cmd(window: Window) -> Result<(), IpcError> {
     assert_eq!(shape_of("blocking_cmd"), Some(Shape::S3));
     assert_eq!(shape_of("timed_cmd"), Some(Shape::S4));
     assert_eq!(shape_of("legacy_cmd"), Some(Shape::Legacy));
+    assert_eq!(shape_of("impl_cmd"), Some(Shape::Legacy));
     assert!(
-        analysis.findings.iter().any(|finding| finding.snippet.contains("raw spawn_blocking")),
+        analysis
+            .findings
+            .iter()
+            .any(|finding| finding.snippet.contains("raw spawn_blocking")),
         "raw spawn_blocking must be flagged"
     );
     assert!(
-        analysis.findings.iter().any(|finding| finding.snippet.contains("raw map_err")),
+        analysis
+            .findings
+            .iter()
+            .any(|finding| finding.snippet.contains("raw map_err")),
         "raw map_err must be flagged"
     );
     assert!(
-        analysis.findings.iter().any(|finding| finding.snippet.contains("legacy window scope")),
+        analysis
+            .findings
+            .iter()
+            .any(|finding| finding.snippet.contains("legacy window scope")),
         "legacy scope check must be flagged"
+    );
+    assert!(
+        analysis.findings.iter().any(|finding| finding
+            .snippet
+            .contains("late_scope_cmd: require_scope must be first statement")),
+        "scope check after a side effect must be flagged"
+    );
+    assert!(
+        analysis.findings.iter().any(|finding| finding
+            .snippet
+            .contains("impl_cmd: legacy window scope check")),
+        "impl-block commands must be walked"
     );
 
     let mut command_count = 0;
+    let mut command_shapes = HashMap::<String, Shape>::new();
     let mut helpers = HashMap::<String, Vec<(String, bool)>>::new();
-    for (rel, source) in sources()
+    let command_asts: Vec<(String, syn::File)> = sources()
         .iter()
         .filter(|(rel, _)| rel.starts_with("crates/desktop/src/commands/"))
-    {
-        let Some(ast) = parse_non_test(rel, source) else {
-            continue;
-        };
-        let analysis = analyze_r3_file(rel, &ast);
-        command_count += analysis.commands.len();
-        for (name, has_scope) in analysis.helpers_with_scope {
-            helpers.entry(name).or_default().push((rel.clone(), has_scope));
-        }
+        .filter_map(|(rel, source)| parse_non_test(rel, source).map(|ast| (rel.clone(), ast)))
+        .collect();
+    let refs: Vec<(&str, &syn::File)> = command_asts
+        .iter()
+        .map(|(rel, ast)| (rel.as_str(), ast))
+        .collect();
+    let analysis = analyze_r3_files(&refs);
+    command_count += analysis.commands.len();
+    for (name, shape) in analysis.commands {
+        command_shapes.insert(name, shape);
+    }
+    for (name, has_scope) in analysis.helpers_with_scope {
+        let rel = "crates/desktop/src/commands/*".to_string();
+        helpers.entry(name).or_default().push((rel, has_scope));
     }
     assert!(command_count > 0, "all tauri commands must be classified");
     for helper in HELPER_SCOPE_CALLS {
@@ -2149,18 +3654,45 @@ pub async fn legacy_cmd(window: Window) -> Result<(), IpcError> {
             "delegated helper {helper} must perform the scope check ({definitions:?})"
         );
     }
+    let expected_real: &[(&str, Shape)] = &[
+        ("transfer_pause", Shape::S2),
+        ("transfer_resume", Shape::S2),
+        ("transfer_retry", Shape::S2),
+        ("transfer_cancel", Shape::S2),
+        ("diagnostics_log_ui", Shape::S2),
+        ("capability_get", Shape::S2),
+        ("library_sync_now", Shape::S2),
+        ("library_works_page", Shape::Legacy),
+        ("collection_list_tree", Shape::Legacy),
+        ("drive_list_pins", Shape::Legacy),
+        ("session_get", Shape::Legacy),
+        ("window_main_ready", Shape::Legacy),
+        ("diagnostics_get_status", Shape::Legacy),
+    ];
+    assert!(
+        expected_real.len() >= 10,
+        "real command shape table too small"
+    );
+    for (name, expected) in expected_real {
+        let actual = command_shapes.get(*name).unwrap_or_else(|| {
+            panic!(
+                "real command {name} missing; sample shapes: {:?}",
+                command_shapes.iter().take(20).collect::<Vec<_>>()
+            )
+        });
+        assert_eq!(
+            actual, expected,
+            "real command {name} classified as {actual:?}, expected {expected:?}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Seeded violations: every guard must fail on a violation fixture string
 // ---------------------------------------------------------------------------
 
-fn assert_seeded_fails(rule: &str, path: &str, source: &str) {
-    let findings = scan_source(path, source);
-    let relevant: Vec<Finding> = findings
-        .into_iter()
-        .filter(|finding| finding.rule == rule)
-        .collect();
+fn assert_seeded_fails(rule: &str, path: &str, source: &str) -> Vec<Finding> {
+    let relevant = rule_findings(rule, path, source);
     assert!(
         !relevant.is_empty(),
         "{rule} guard did not flag seeded violation in {path}:\n{source}"
@@ -2187,115 +3719,829 @@ fn assert_seeded_fails(rule: &str, path: &str, source: &str) {
         message.contains(entry_name),
         "failure message for {rule} must name its entry point ({entry_name}): {message}"
     );
+    relevant
+}
+
+#[test]
+fn entry_point_paths_exempt_only() {
+    fn entry_fixture(rule: &str) -> (&'static str, &'static str) {
+        match rule {
+            R1 => (
+                "fn f(r: Resp) { if r.status == 429 { } }\n",
+                "status match:",
+            ),
+            R2 => (
+                "async fn f(s: S) { loop { s.sleep(d).await; } }\n",
+                "sleep-retry loop:",
+            ),
+            R4 => (
+                "fn f() { tokio::spawn(async {}); }\n",
+                "spawn: tokio::spawn",
+            ),
+            R7 => (
+                "fn f() { let _ = std::time::SystemTime::now(); }\n",
+                "clock/id call:",
+            ),
+            R9 => (
+                "fn f() { let _ = reqwest::Client::builder(); }\n",
+                "client: reqwest::Client::builder",
+            ),
+            R10 => (
+                "fn f() { let _ = tokio::time::timeout(std::time::Duration::from_secs(5), fut()); }\n",
+                "literal duration:",
+            ),
+            _ => panic!("no fixture for {rule}"),
+        }
+    }
+    let outside_path = "crates/provider-pikpak/src/ops/custom.rs";
+    for (rule, entry_path) in ENTRY_PATHS {
+        let (fixture, needle) = entry_fixture(rule);
+        let inside = rule_findings(rule, entry_path, fixture);
+        assert!(
+            inside.is_empty(),
+            "{rule} entry path {entry_path} must be exempt, got {:?}",
+            inside
+                .iter()
+                .map(|finding| &finding.snippet)
+                .collect::<Vec<_>>()
+        );
+        assert_finding_contains(rule, outside_path, fixture, needle);
+        assert_finding_contains(
+            R6,
+            entry_path,
+            "fn f() { println!(\"x\"); }\n",
+            "print macro: println!",
+        );
+    }
+    assert_finding_contains(
+        R5,
+        "crates/domain/src/http.rs",
+        "fn f() { let _ = \"SELECT 1 FROM t\"; }\n",
+        "SQL literal:",
+    );
+}
+
+#[test]
+fn transport_dir_is_not_an_entry_path() {
+    // N01/N02 (orchestrator 2026-12-16): only the exact mapper and factory
+    // files are exempt; any other file under transport/ is still scanned.
+    assert_seeded_fails(
+        R1,
+        "crates/provider-pikpak/src/transport/custom.rs",
+        "fn f(response: &Response) -> bool { response.status == 429 }\n",
+    );
+    assert_seeded_fails(
+        R9,
+        "crates/provider-pikpak/src/transport/planes/extra.rs",
+        "fn f() { let _ = reqwest::Client::new(); }\n",
+    );
+    assert_seeded_fails(
+        R10,
+        "crates/core/src/foo_policy.rs",
+        "fn f() { let _ = std::time::Duration::from_secs(5); }\n",
+    );
 }
 
 #[test]
 fn seeded_violation_fails_be_r1() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R1,
         "crates/provider-pikpak/src/ops/custom.rs",
         "fn f(response: Resp) { if response.status == 429 { } if response.status().is_success() { } }\n",
     );
-    assert_seeded_fails(
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("status match: response.status == 429")
+    }));
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("status method: response.status().is_success()")
+    }));
+    let findings = assert_seeded_fails(
         R1,
         "crates/provider-pikpak/src/ops/custom.rs",
         "fn f(status: u16) { let _ = matches!(status, 401 | 429 | 500..=599); }\n",
     );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("macro status match"))
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r1_aliased_status_and_macro() {
+    let path = "crates/provider-pikpak/src/ops/custom.rs";
+    let source = "use reqwest::StatusCode as SC;\nfn f(response: Resp) {\n    let code = response.status().as_u16();\n    if code == 429 { }\n    match code { 429 => {}, _ => {} }\n    if response.status() == SC::NOT_FOUND { }\n}\n";
+    assert_seeded_fails(R1, path, source);
+    assert_finding_contains(R1, path, source, "status match: code == 429");
+    assert_finding_contains(R1, path, source, "status match: match code");
+    assert_finding_contains(
+        R1,
+        path,
+        source,
+        "status path: reqwest::StatusCode::NOT_FOUND",
+    );
+    assert_finding_contains(
+        R1,
+        path,
+        "fn f(resp: Resp) { match resp { Resp { status: 200, .. } => {}, _ => {} } }\n",
+        "status struct pattern",
+    );
+    let macro_source = "fn f(resp: Resp) { assert_eq!(resp.status().as_u16(), 200); }\n";
+    assert_finding_contains(R1, path, macro_source, "macro status match");
+    assert_finding_contains(R1, path, macro_source, "200");
 }
 
 #[test]
 fn seeded_violation_fails_be_r2() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R2,
         "crates/provider-pikpak/src/ops/custom.rs",
         "async fn f(sleeper: S) { let mut attempt = 0; loop { attempt += 1; sleeper.sleep(delay).await; } }\n",
     );
-    assert_seeded_fails(
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("sleeper.sleep(delay)"))
+    );
+    let findings = assert_seeded_fails(
         R2,
         "crates/core/src/custom.rs",
         "async fn f(clock: C) { for retry in 0..3 { clock.sleep(delay).await; } }\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("sleep-retry loop: for"))
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r2_unmarked_counter() {
+    let path = "crates/provider-pikpak/src/ops/custom.rs";
+    let source = "async fn f(sleeper: S) { let mut poll = 0; loop { poll += 1; sleeper().sleep(pause).await; } }\n";
+    assert_seeded_fails(R2, path, source);
+    assert_finding_contains(
+        R2,
+        path,
+        source,
+        "sleep-retry loop: loop + sleep(sleeper().sleep(pause))",
+    );
+    let findings = rule_findings(R2, path, source);
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("policy(") && finding.snippet.contains("poll")),
+        "snippet must carry policy references: {:?}",
+        findings
+            .iter()
+            .map(|finding| &finding.snippet)
+            .collect::<Vec<_>>()
     );
 }
 
 #[test]
 fn seeded_violation_fails_be_r3() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R3,
         "crates/desktop/src/commands/fixture.rs",
         "#[tauri::command]\npub async fn bad(window: Window) -> Result<(), IpcError> { tokio::task::spawn_blocking(|| ()).await.map_err(|_| IpcError::from(DomainError::StorageFailed))?; Ok(()) }\n",
     );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("raw spawn_blocking"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("raw map_err"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("no window scope check"))
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r3_scope_after_side_effect() {
+    let path = "crates/desktop/src/commands/fixture.rs";
+    let source = r#"
+#[tauri::command]
+pub fn bad(window: Window) {
+    side_effect();
+    access::require_scope(&window, Scope::Workspace, None).unwrap();
+}
+#[tauri::command]
+pub fn hidden(window: Window) {
+    if false { access::require_scope(&window, Scope::Workspace, None).unwrap(); }
+}
+impl Fixture {
+    #[tauri::command]
+    pub fn impl_bad(window: Window) {
+        access::require_window(window.label(), &["workspace"]).unwrap();
+    }
+}
+"#;
+    assert_seeded_fails(R3, path, source);
+    assert_finding_contains(
+        R3,
+        path,
+        source,
+        "command bad: require_scope must be first statement",
+    );
+    assert_finding_contains(
+        R3,
+        path,
+        source,
+        "command hidden: require_scope must be first statement",
+    );
+    assert_finding_contains(
+        R3,
+        path,
+        source,
+        "command impl_bad: legacy window scope check",
+    );
+    let ast = syn::parse_file(source).unwrap();
+    let analysis = analyze_r3_file(path, &ast);
+    assert_eq!(
+        analysis
+            .commands
+            .iter()
+            .find(|(name, _)| name == "impl_bad")
+            .map(|(_, shape)| *shape),
+        Some(Shape::Legacy)
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r3_helper_timing() {
+    let path = "crates/desktop/src/commands/fixture.rs";
+    let source = r#"
+fn control(window: Window, state: State) -> Result<(), IpcError> {
+    access::require_window(window.label(), &["workspace"])?;
+    let started = Instant::now();
+    state.diag_report("x", started, &Ok(()));
+    Ok(())
+}
+"#;
+    assert_seeded_fails(R3, path, source);
+    assert_finding_contains(
+        R3,
+        path,
+        source,
+        "fn control: legacy timing without timed_command",
+    );
+    assert_finding_contains(R3, path, source, "fn control: legacy window scope check");
+    let fake = r#"
+fn allow_any_app_window(_label: &str) {}
+#[tauri::command]
+pub fn fake_cmd(window: Window) { allow_any_app_window(window.label()); }
+"#;
+    assert_seeded_fails(R3, path, fake);
+    assert_finding_contains(R3, path, fake, "command fake_cmd: no window scope check");
 }
 
 #[test]
 fn seeded_violation_fails_be_r4() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R4,
         "crates/desktop/src/wiring/custom.rs",
         "fn f() { tokio::spawn(async {}); tauri::async_runtime::spawn(async {}); std::thread::spawn(|| {}); let _ = tokio::time::interval(d); }\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("spawn: tokio::spawn"))
+    );
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("spawn: tauri::async_runtime::spawn")
+    }));
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("spawn: std::thread::spawn"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("spawn: tokio::time::interval"))
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r4_imported_joinset_handle() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let source = r#"
+use tokio::task::{JoinSet, spawn};
+use tokio::task::JoinSet as JS;
+use tokio::runtime::Handle;
+use std::thread::Builder;
+use std::thread::Builder as TB;
+fn f(mut join_set: JoinSet<()>, handle: Handle, mut js: JS<()>) {
+    spawn(async {});
+    join_set.spawn(async {});
+    handle.spawn(async {});
+    let _ = Builder::new().name("x".into()).spawn(|| {});
+    let _ = TB::new().spawn(|| {});
+    JS::spawn(&mut js, async {});
+    let _ = tokio::time::interval(d);
+}
+"#;
+    assert_seeded_fails(R4, path, source);
+    assert_finding_contains(R4, path, source, "spawn: tokio::task::spawn");
+    assert_finding_contains(R4, path, source, "spawn method: join_set.spawn");
+    assert_finding_contains(R4, path, source, "spawn method: handle.spawn");
+    assert_finding_contains(R4, path, source, "spawn: tokio::task::JoinSet::spawn");
+    assert_finding_contains(
+        R4,
+        path,
+        "use std::thread::Builder;\nfn g() { let _ = Builder::new(); }\n",
+        "spawn: std::thread::Builder::new",
     );
 }
 
 #[test]
 fn seeded_violation_fails_be_r5() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R5,
         "crates/desktop/src/wiring/custom.rs",
         "fn f(conn: &Connection) { let _ = \"select id\n  from files\"; let _ = r\"INSERT INTO t(a) VALUES(1)\"; }\n",
     );
-    assert_seeded_fails(
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("SQL literal: select id from files")
+    }));
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("SQL literal: INSERT INTO"))
+    );
+    let findings = assert_seeded_fails(
         R5,
         "crates/desktop/src/wiring/custom.rs",
         "fn f() { let _ = rusqlite::Connection::open(path); }\n",
     );
-    assert_seeded_fails(
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("raw connection: rusqlite::Connection::open")
+    }));
+    let findings = assert_seeded_fails(
         R5,
         "crates/storage-sqlite/src/store/custom.rs",
         "impl Store { fn list_items(&self) { self.call(move |conn| Ok(())); } }\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("read-named fn uses writer lane"))
+    );
+}
+
+#[test]
+fn seeded_violation_fails_be_r5_dispatch_writer() {
+    let path = "crates/storage-sqlite/src/store/custom.rs";
+    let source = r#"
+use crate::store::StoreLane as Lane;
+impl Store {
+    fn list_items(&self) { self.dispatch(StoreLane::WriteForeground, job); }
+    fn page_items(&self) { self.dispatch(StoreLane::WriteBackground, job); }
+    fn get_items(&self) { let _ = self.queue.push(WriterPriority::Background, job); }
+    fn search_items(&self) { self.call_background(job); }
+    fn find_items(&self) { self.call(job); }
+    fn load_items(&self) { self.dispatch(Lane::WriteForeground, job); }
+}
+"#;
+    assert_seeded_fails(R5, path, source);
+    for name in [
+        "list_items",
+        "page_items",
+        "get_items",
+        "search_items",
+        "find_items",
+        "load_items",
+    ] {
+        assert_finding_contains(
+            R5,
+            path,
+            source,
+            &format!("{name}: read-named fn uses writer lane"),
+        );
+    }
+}
+
+#[test]
+fn seeded_violation_fails_be_r5_sql_in_macro() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let source = r#"
+fn f() {
+    let _ = format!("SELECT id FROM files WHERE id = {}", 1);
+    let _ = concat!("REPLACE INTO t(a) VALUES(", "1)");
+    let _ = "INSERT OR REPLACE INTO t(a) VALUES(1)";
+}
+"#;
+    assert_seeded_fails(R5, path, source);
+    let findings = rule_findings(R5, path, source);
+    let macro_count = findings
+        .iter()
+        .filter(|finding| finding.snippet.contains("SQL macro:"))
+        .count();
+    assert!(
+        macro_count >= 2,
+        "format!/concat! SQL must be flagged: {:?}",
+        findings
+            .iter()
+            .map(|finding| &finding.snippet)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("INSERT OR REPLACE INTO")),
+        "INSERT OR REPLACE literal must be flagged"
+    );
+    assert_finding_contains(
+        R5,
+        path,
+        "use rusqlite::Connection as Conn;\nfn g() { let _ = Conn::open(path); }\n",
+        "raw connection: rusqlite::Connection::open",
     );
 }
 
 #[test]
 fn seeded_violation_fails_be_r6() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R6,
         "crates/desktop/src/wiring/custom.rs",
         "fn f() { println!(\"x\"); eprintln!(\"y\"); dbg!(1); wiring::diag_log(level, \"t\", \"m\"); }\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("print macro: println!"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("print macro: eprintln!"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("print macro: dbg!"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("diag call: wiring::diag_log"))
     );
 }
 
 #[test]
 fn seeded_violation_fails_be_r7() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R7,
         "crates/desktop/src/commands/custom.rs",
         "fn f() { let _ = std::time::SystemTime::now(); let mut b = [0u8; 8]; let _ = getrandom::getrandom(&mut b); }\n",
     );
-    assert_seeded_fails(
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("clock/id call: std::time::SystemTime::now")
+    }));
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("clock/id call: getrandom::getrandom")
+    }));
+    let findings = assert_seeded_fails(
         R7,
         "crates/desktop/src/commands/custom.rs",
         "fn now_ms() -> i64 { 0 }\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("fn now_ms"))
     );
 }
 
 #[test]
 fn seeded_violation_fails_be_r9() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R9,
         "crates/provider-pikpak/src/transport/custom.rs",
         "fn f() { let _ = reqwest::Client::builder(); let _ = reqwest::Client::new(); let _ = proxied(Default::default(), rule); }\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("client: reqwest::Client::builder"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("client: reqwest::Client::new"))
+    );
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("client: proxied(Default::default(), ..)")
+    }));
+}
+
+#[test]
+fn seeded_aliased_and_macro_rules_violations_fail() {
+    let path = "crates/provider-pikpak/src/ops/custom.rs";
+    let source = r#"
+use std::time::SystemTime as Clock;
+use uuid::Uuid as Id;
+use getrandom::getrandom as fill;
+use reqwest::{Client as C, ClientBuilder as CB};
+use crate::wiring::{diag_log as dl, log_line as ll};
+use std::println as p;
+
+macro_rules! noisy {
+    () => {
+        p!("x");
+        ll(Level::Info, "t", "m");
+        let _ = Clock::now();
+        let _ = CB::new();
+        tokio::spawn(async {});
+    };
+}
+
+fn f(state: State) {
+    let _ = Clock::now();
+    let _ = Id::new_v4();
+    let mut b = [0u8; 8];
+    let _ = fill(&mut b);
+    let _ = C::new();
+    let _ = C::builder();
+    let _ = CB::new();
+    dl(Level::Info, "t", "m");
+    state.diag_log(Level::Info, "t", "m");
+    p!("x");
+    noisy!();
+}
+"#;
+    assert_seeded_fails(R6, path, source);
+    assert_seeded_fails(R7, path, source);
+    assert_seeded_fails(R9, path, source);
+    assert_finding_contains(R6, path, source, "print macro: std::println!");
+    assert_finding_contains(R6, path, source, "diag call: crate::wiring::diag_log");
+    assert_finding_contains(R6, path, source, "diag call: state.diag_log");
+    assert_finding_contains(R6, path, source, "macro_rules! noisy");
+    assert_finding_contains(
+        R7,
+        path,
+        source,
+        "clock/id call: std::time::SystemTime::now",
+    );
+    assert_finding_contains(R7, path, source, "clock/id call: uuid::Uuid::new_v4");
+    assert_finding_contains(R7, path, source, "clock/id call: getrandom::getrandom");
+    let r7_findings = rule_findings(R7, path, source);
+    assert!(
+        r7_findings
+            .iter()
+            .any(|finding| finding.snippet.contains("macro_rules! noisy")),
+        "alias inside macro_rules! must count as an R7 site: {:?}",
+        r7_findings
+            .iter()
+            .map(|finding| &finding.snippet)
+            .collect::<Vec<_>>()
+    );
+    assert_finding_contains(R9, path, source, "client: reqwest::Client::new");
+    assert_finding_contains(R9, path, source, "client: reqwest::Client::builder");
+    assert_finding_contains(R9, path, source, "client: reqwest::ClientBuilder::new");
+    let r9_findings = rule_findings(R9, path, source);
+    assert!(
+        r9_findings
+            .iter()
+            .any(|finding| finding.snippet.contains("macro_rules! noisy")),
+        "alias inside macro_rules! must count as an R9 site: {:?}",
+        r9_findings
+            .iter()
+            .map(|finding| &finding.snippet)
+            .collect::<Vec<_>>()
     );
 }
 
 #[test]
 fn seeded_violation_fails_be_r10() {
-    assert_seeded_fails(
+    let findings = assert_seeded_fails(
         R10,
         "crates/desktop/src/wiring/custom.rs",
         "fn f() { let _ = tokio::time::timeout(std::time::Duration::from_secs(5), fut()); tokio::time::sleep(std::time::Duration::from_millis(50)); }\n",
     );
-    assert_seeded_fails(
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("literal duration: std::time::Duration::from_secs")
+    }));
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("literal duration: std::time::Duration::from_millis")
+    }));
+    let findings = assert_seeded_fails(
         R10,
         "crates/desktop/src/wiring/custom.rs",
         "const PAGE_LIMIT: usize = 500;\nconst RETRY_TIMEOUT_MS: u64 = 2_000;\n",
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("const PAGE_LIMIT literal limit"))
+    );
+    assert!(findings.iter().any(|finding| {
+        finding
+            .snippet
+            .contains("const RETRY_TIMEOUT_MS literal limit")
+    }));
+}
+
+#[test]
+fn seeded_violation_fails_be_r10_struct_literal_and_macro() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let source = r#"
+static PAGE_SIZE: usize = 500;
+fn f() {
+    let _ = RetryPolicy { max_attempts: 3, initial_delay_ms: 500 };
+    let _ = tokio::select! { _ = sleep(Duration::from_secs(5)) => {} };
+}
+fn g() {
+    let _ = tokio::select! { _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {} };
+}
+"#;
+    assert_seeded_fails(R10, path, source);
+    assert_finding_contains(R10, path, source, "struct literal limit: RetryPolicy");
+    assert_finding_contains(R10, path, source, "static PAGE_SIZE literal limit");
+    assert_finding_contains(R10, path, source, "macro literal duration/limit");
+}
+
+#[test]
+fn r10_const_keyword_does_not_match_substrings() {
+    let path = "crates/desktop/src/wiring/custom.rs";
+    let negatives =
+        "const ITEMS: usize = 10;\nconst ACCOUNT_TAG: u32 = 1;\nconst DISCOUNT: u32 = 1;\n";
+    let findings = rule_findings(R10, path, negatives);
+    assert!(
+        findings.is_empty(),
+        "token-boundary keywords must not match substrings: {:?}",
+        findings
+            .iter()
+            .map(|finding| &finding.snippet)
+            .collect::<Vec<_>>()
+    );
+    let positives = "const RETRY_TIMEOUT_MS: u64 = 2_000;\nconst MAX_PAGE_COUNT: usize = 5;\n";
+    let findings = rule_findings(R10, path, positives);
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("RETRY_TIMEOUT_MS"))
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|finding| finding.snippet.contains("MAX_PAGE_COUNT"))
+    );
+}
+
+#[test]
+fn allowlist_regeneration_never_grows() {
+    let path = "crates/provider-pikpak/src/ops/custom.rs";
+    let source = "async fn f(s: S) { loop { s.sleep(d).await; } }\n";
+    let findings: Vec<Finding> = rule_findings(R2, path, source);
+    assert_eq!(findings.len(), 1, "fixture must yield one R2 finding");
+    let mut existing: Vec<AllowEntry> = findings.iter().map(entry_from_finding).collect();
+    existing[0].consent = "2026-12-16".into();
+    let same = regeneration_plan(&findings, &existing, None).expect("unchanged plan is allowed");
+    assert_eq!(same.len(), 1);
+    let mut grown = findings.clone();
+    grown.push(Finding {
+        rule: R2,
+        path: path.to_string(),
+        snippet: "new site".into(),
+        hash: site_hash("new site"),
+        function: "g".into(),
+    });
+    let refused = regeneration_plan(&grown, &existing, None).expect_err("growth must be refused");
+    assert!(
+        refused.contains("GATE-WAIVER"),
+        "growth refusal must mention the waiver: {refused}"
+    );
+    let waiver = "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"";
+    let planned = regeneration_plan(&grown, &existing, Some(waiver)).expect("waiver allows growth");
+    assert_eq!(planned.len(), 2);
+    let new_entry = planned
+        .iter()
+        .find(|entry| entry.snippet == "new site")
+        .expect("new entry present");
+    assert_eq!(
+        new_entry.consent, waiver,
+        "waiver recorded in new entry consent"
+    );
+    assert!(
+        planned
+            .iter()
+            .find(|entry| entry.snippet != "new site")
+            .is_some_and(|entry| entry.consent == "2026-12-16"),
+        "existing consent preserved"
+    );
+    let invalid = regeneration_plan(&grown, &existing, Some("GATE-WAIVER: user 2026-12-16 nope"))
+        .expect_err("malformed waiver must be refused");
+    assert!(invalid.contains("MYPIKPAK_BEF_ALLOWLIST_WAIVER"));
+    let mut shrunk = existing.clone();
+    shrunk.push(AllowEntry {
+        rule: R2.to_string(),
+        path: path.to_string(),
+        snippet: "stale".into(),
+        snippet_hash: site_hash("stale"),
+        reason: "stale".into(),
+        category: "stock-freeze".into(),
+        consent: "2026-12-16".into(),
+    });
+    let plan =
+        regeneration_plan(&findings, &shrunk, None).expect("shrink is allowed without waiver");
+    assert_eq!(plan.len(), 1, "stale entry removed");
+}
+
+#[test]
+fn allowlist_site_identity_detects_removed_duplicate_and_policy_change() {
+    let path = "crates/provider-pikpak/src/ops/custom.rs";
+    let duplicate_finding = Finding {
+        rule: R2,
+        path: path.to_string(),
+        snippet: "same".into(),
+        hash: site_hash("same"),
+        function: "f".into(),
+    };
+    let entries: Vec<AllowEntry> = vec![
+        entry_from_finding(&duplicate_finding),
+        entry_from_finding(&duplicate_finding),
+    ];
+    let clean = diff_rule(
+        R2,
+        &[duplicate_finding.clone(), duplicate_finding.clone()],
+        &entries,
+    );
+    assert!(
+        clean.is_clean(),
+        "two identical sites need two entries: {}",
+        render_diff(R2, &clean)
+    );
+    let removed = diff_rule(R2, std::slice::from_ref(&duplicate_finding), &entries);
+    assert_eq!(
+        removed.stale.len(),
+        1,
+        "removing one duplicate leaves a stale entry"
+    );
+    let missing = diff_rule(
+        R2,
+        &[duplicate_finding.clone(), duplicate_finding],
+        &entries[..1],
+    );
+    assert_eq!(
+        missing.added.len(),
+        1,
+        "missing duplicate entry is detected"
+    );
+
+    let source_one = "async fn f(s: S) { let mut attempt = 0; while attempt < 3 { attempt += 1; s.sleep(delay).await; } }\n";
+    let source_two = "async fn f(s: S) { let mut attempt = 0; while attempt < 5 { attempt += 1; s.sleep(other_delay).await; attempt += 2; } }\n";
+    let one = rule_findings(R2, path, source_one);
+    let two = rule_findings(R2, path, source_two);
+    assert_eq!(one.len(), 1);
+    assert_eq!(two.len(), 1);
+    assert_ne!(
+        one[0].snippet, two[0].snippet,
+        "policy change must change the snippet"
+    );
+    assert!(
+        one[0].snippet.contains("s.sleep(delay)") || one[0].snippet.contains("sleep("),
+        "R2 snippet must include the sleep call: {}",
+        one[0].snippet
+    );
+    assert!(
+        one[0].snippet.contains("delay") && one[0].snippet.contains("attempt"),
+        "R2 snippet must include policy references: {}",
+        one[0].snippet
+    );
+    let entries_one: Vec<AllowEntry> = one.iter().map(entry_from_finding).collect();
+    let changed = diff_rule(R2, &two, &entries_one);
+    assert_eq!(changed.added.len(), 1, "policy change adds a new identity");
+    assert_eq!(
+        changed.stale.len(),
+        1,
+        "policy change leaves the old identity stale"
     );
 }
