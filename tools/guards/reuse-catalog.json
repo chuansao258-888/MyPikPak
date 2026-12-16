@@ -19122,17 +19122,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "drain_provider_diag",
+      "path": "crates/desktop/src/wiring/mod.rs",
+      "line": 107,
+      "signature": "pub(crate) fn drain_provider_diag()",
+      "doc": "F3 / T02: always-on drain of the provider row-skip ring at warn level,"
+    },
+    {
+      "kind": "rust-fn",
       "name": "start_diag_pump",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 108,
+      "line": 127,
       "signature": "pub(crate) fn start_diag_pump()",
-      "doc": "DIAG-2: pumps both diagnostic rings into the log every 2 s while debug"
+      "doc": "DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider"
     },
     {
       "kind": "rust-fn",
       "name": "diag_set_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 125,
+      "line": 144,
       "signature": "pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -19140,7 +19148,7 @@
       "kind": "rust-fn",
       "name": "diag_logs_dir_label",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 129,
+      "line": 148,
       "signature": "pub(crate) fn diag_logs_dir_label() -> String",
       "doc": ""
     },
@@ -19148,7 +19156,7 @@
       "kind": "rust-fn",
       "name": "diag_open_logs_dir",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 135,
+      "line": 154,
       "signature": "pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -19156,7 +19164,7 @@
       "kind": "rust-fn",
       "name": "diag_export_bundle",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 139,
+      "line": 158,
       "signature": "pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -19164,7 +19172,7 @@
       "kind": "rust-fn",
       "name": "qr_svg",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 145,
+      "line": 164,
       "signature": "pub(crate) fn qr_svg(value: &str) -> Result<String, ()>",
       "doc": "Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so"
     },
@@ -19372,7 +19380,7 @@
       "kind": "rust-fn",
       "name": "release_ports",
       "path": "crates/desktop/src/wiring/pikpak_real.rs",
-      "line": 235,
+      "line": 232,
       "signature": "pub fn release_ports<R: Runtime>( handle: &AppHandle<R>, data_dir: &Path, config: mypikpak_domain::settings::ProxyConfig, ) -> Option<ReleasePorts>",
       "doc": ""
     },
@@ -21906,9 +21914,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "mentions_captcha",
+      "path": "crates/domain/src/http.rs",
+      "line": 108,
+      "signature": "pub fn mentions_captcha(signal: &ErrorSignal) -> bool",
+      "doc": "Whether any reason field mentions captcha, regardless of the HTTP status."
+    },
+    {
+      "kind": "rust-fn",
       "name": "classify_http",
       "path": "crates/domain/src/http.rs",
-      "line": 92,
+      "line": 127,
       "signature": "pub fn classify_http(signal: &ErrorSignal, write: bool) -> HttpClass",
       "doc": "Classify a response with no Retry-After information."
     },
@@ -21916,7 +21932,7 @@
       "kind": "rust-fn",
       "name": "classify_http_with_retry_after",
       "path": "crates/domain/src/http.rs",
-      "line": 97,
+      "line": 132,
       "signature": "pub fn classify_http_with_retry_after( signal: &ErrorSignal, write: bool, retry_after_ms: Option<u64>, ) -> HttpClass",
       "doc": "Classify a response carrying an optional server-requested Retry-After."
     },
@@ -22263,6 +22279,30 @@
       "line": 59,
       "signature": "pub const FOLDER_MAX_DEPTH: usize = 32",
       "doc": "Maximum folder/archive walk depth (`32`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SUBTITLE_MAX_BYTES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 64,
+      "signature": "pub const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024",
+      "doc": "Maximum subtitle file size (`2 MiB`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "WHATSLINK_JSON_MAX_BYTES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 68,
+      "signature": "pub const WHATSLINK_JSON_MAX_BYTES: usize = 64 * 1024",
+      "doc": "Maximum whatslink preview JSON body (`64 KiB`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "WHATSLINK_TIMEOUT_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 72,
+      "signature": "pub const WHATSLINK_TIMEOUT_MS: u64 = 6_000",
+      "doc": "Per-request timeout for whatslink lookups (`6 s`)."
     },
     {
       "kind": "rust-struct",

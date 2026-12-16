@@ -106,7 +106,17 @@ pub(crate) fn drain_api_diag() {
 /// keeping the legacy `mypikpak-diag ` prefix on each line (not debug-gated).
 pub(crate) fn drain_provider_diag() {
     for line in mypikpak_provider_pikpak::diag::drain() {
-        diag_log(DiagLogLevel::Warn, "provider", &format!("mypikpak-diag {line}"));
+        let line = format!("mypikpak-diag {line}");
+        crate::platform::diag::log_event(
+            DiagLogLevel::Warn,
+            "provider",
+            &crate::platform::diag::DiagEvent {
+                op: "provider.ring",
+                code: "line",
+                elapsed_ms: None,
+                fields: &[("line", line.as_str())],
+            },
+        );
     }
 }
 
@@ -203,7 +213,7 @@ mod diag_tests {
             .expect("log file written");
         assert!(
             log.lines().any(|line| {
-                // R6 (bef-diag) wraps legacy lines as `op=legacy code=- msg=…`; T02 parity is
+                // R6 (bef-diag): structured `op=provider.ring code=line line=…`; T02 parity is
                 // warn level + provider target + `mypikpak-diag ` prefix + the ring line itself.
                 line.contains("[WARN] [provider] ")
                     && line.ends_with(&format!("mypikpak-diag {expected}"))
