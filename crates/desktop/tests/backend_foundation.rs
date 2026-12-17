@@ -4849,3 +4849,105 @@ fn seeded_clippy_disallow_allow_outside_entry_path_fails() {
         "cfg(test) modules are test code, not non-test src"
     );
 }
+
+fn crate_root_files() -> Vec<(String, String)> {
+    let repo = root();
+    let mut roots = Vec::new();
+    for krate in CRATES {
+        for name in ["lib.rs", "main.rs", "build.rs"] {
+            let path = repo.join("crates").join(krate).join("src").join(name);
+            let path = if name == "build.rs" {
+                repo.join("crates").join(krate).join(name)
+            } else {
+                path
+            };
+            if path.is_file() {
+                let rel = support::relative(&path, &repo);
+                roots.push((
+                    rel,
+                    fs::read_to_string(&path)
+                        .unwrap_or_else(|error| panic!("read {path:?}: {error}")),
+                ));
+            }
+        }
+    }
+    if let Ok(entries) = fs::read_dir(repo.join("tools")) {
+        let mut dirs = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>();
+        dirs.sort();
+        for dir in dirs {
+            for name in ["lib.rs", "main.rs"] {
+                let path = dir.join("src").join(name);
+                if path.is_file() {
+                    let rel = support::relative(&path, &repo);
+                    roots.push((
+                        rel,
+                        fs::read_to_string(&path)
+                            .unwrap_or_else(|error| panic!("read {path:?}: {error}")),
+                    ));
+                }
+            }
+        }
+    }
+    roots
+}
+
+fn has_blanket_disallowed_allow(path: &str, source: &str) -> bool {
+    let ast = syn::parse_file(source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+    ast.attrs.iter().any(|attr| {
+        if !attr.path().is_ident("allow") {
+            return false;
+        }
+        let Ok(list) = attr.meta.require_list() else {
+            return false;
+        };
+        let compact: String = list
+            .tokens
+            .to_string()
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect();
+        compact.contains("clippy::disallowed_methods")
+            && compact.contains("clippy::disallowed_macros")
+    })
+}
+
+#[test]
+fn api_probe_is_the_only_blanket_clippy_exemption() {
+    let roots = crate_root_files();
+    assert!(
+        roots
+            .iter()
+            .any(|(path, _)| path == "tools/api-probe/src/main.rs"),
+        "crate root scan must include tools/api-probe/src/main.rs"
+    );
+    let exempt: Vec<String> = roots
+        .iter()
+        .filter(|(path, source)| has_blanket_disallowed_allow(path, source))
+        .map(|(path, _)| path.clone())
+        .collect();
+    assert_eq!(
+        exempt,
+        vec!["tools/api-probe/src/main.rs".to_owned()],
+        "tools/api-probe is the recorded BEF F2 exemption (dev evidence CLI, never shipped)"
+    );
+    let (_, probe_source) = roots
+        .iter()
+        .find(|(path, _)| path == "tools/api-probe/src/main.rs")
+        .expect("api-probe root");
+    assert!(
+        probe_source.contains("BEF F2"),
+        "api-probe exemption reason must cite BEF F2"
+    );
+    // Seeded violation: the same blanket allow on any other crate root fails.
+    assert!(has_blanket_disallowed_allow(
+        "crates/core/src/main.rs",
+        "#![allow(clippy::disallowed_methods, clippy::disallowed_macros)]\nfn main() {}\n"
+    ));
+    assert!(!has_blanket_disallowed_allow(
+        "tools/api-probe/src/main.rs",
+        "#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_macros))]\nfn main() {}\n"
+    ));
+}
