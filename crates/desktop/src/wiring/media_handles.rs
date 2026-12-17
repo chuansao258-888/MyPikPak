@@ -8,7 +8,7 @@ use mypikpak_domain::playback::SessionKey;
 
 /// COL-3g-R1: work-cover handles get their own budget inside the registry:
 /// per workspace window at most this many handles and this many bytes.
-pub use super::limits::{
+pub use crate::limits::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, WORK_COVER_MAX_BYTES, WORK_COVER_MAX_HANDLES,
 };
 

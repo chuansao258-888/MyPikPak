@@ -14,7 +14,7 @@ use mypikpak_core::transfers::{
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::PrivatePath};
 
 /// Grants live only in Rust memory for this long; they never encode a path.
-pub use crate::platform::limits::DESTINATION_GRANT_TTL_MS;
+pub use crate::limits::DESTINATION_GRANT_TTL_MS;
 
 pub trait DirectoryPicker: Send + Sync {
     /// `None` means the user cancelled the native dialog.
@@ -134,7 +134,7 @@ impl DestinationRegistry {
 
 /// One-shot in-memory grants for native torrents and clipboard magnets.
 /// Tokens never encode the underlying text; both expire with the window session.
-pub use crate::platform::limits::CLOUD_GRANT_TTL_MS;
+pub use crate::limits::CLOUD_GRANT_TTL_MS;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolvedCloudGrant {

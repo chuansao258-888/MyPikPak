@@ -9,7 +9,7 @@ use std::{
 use mypikpak_core::settings::{PickedWallpaper, SettingsFuture, WallpaperStore};
 use mypikpak_domain::error::DomainError;
 
-pub use crate::platform::limits::MAX_WALLPAPER_BYTES;
+pub use crate::limits::MAX_WALLPAPER_BYTES;
 const ALLOWED_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const WALLPAPERS_DIR: &str = "wallpapers";
 

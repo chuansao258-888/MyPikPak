@@ -19,7 +19,7 @@ use mypikpak_provider_pikpak::ContentTransport;
 
 use super::media_handles::is_valid_media_handle;
 
-pub use super::limits::THUMB_HANDLE_MAX_ITEMS;
+pub use crate::limits::THUMB_HANDLE_MAX_ITEMS;
 /// CLIP-3b: a preview card image is small by contract, and the budget is what
 /// keeps a hostile or oversized link from buffering into memory.
 pub const PREVIEW_IMAGE_MAX_BYTES: usize = THUMBNAIL_MAX_BYTES as usize;

@@ -23,7 +23,7 @@ use mypikpak_domain::playback::{
     SessionKey,
 };
 
-pub use crate::platform::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
+pub use crate::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
 
 /// Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86).
 /// Local file sources always yield `MediaUnavailable`; network load/stream

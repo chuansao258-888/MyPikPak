@@ -10,8 +10,6 @@ mod development;
 mod identity_source;
 mod library;
 pub(crate) mod library_sync;
-#[path = "../limits.rs"]
-pub mod limits;
 mod media_handles;
 pub mod notifications;
 mod pikpak;
@@ -152,8 +150,8 @@ pub(crate) fn start_diag_pump() {
     crate::platform::tasks::registry().spawn_poller(
         "wiring.diag_pump",
         crate::platform::tasks::TaskScope::Global,
-        crate::platform::tasks::PollSpec::new(limits::DIAG_PUMP_PERIOD_MS)
-            .with_next_delay(|_| Some(limits::DIAG_PUMP_PERIOD_MS)),
+        crate::platform::tasks::PollSpec::new(crate::limits::DIAG_PUMP_PERIOD_MS)
+            .with_next_delay(|_| Some(crate::limits::DIAG_PUMP_PERIOD_MS)),
         |_| async {
             if diag_is_debug_enabled() {
                 drain_thumb_diag();

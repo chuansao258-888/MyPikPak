@@ -50,7 +50,7 @@ pub(crate) fn cleanup_stale_subtitle_temp_files() {
     cleanup_stale_subtitle_temp_files_in(
         &std::env::temp_dir(),
         crate::platform::clock::now_utc(),
-        crate::platform::limits::MPV_STALE_SUBTITLE_FILE_AGE,
+        crate::limits::MPV_STALE_SUBTITLE_FILE_AGE,
     );
 }
 

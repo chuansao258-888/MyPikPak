@@ -63,7 +63,7 @@ pub fn start(on_change: Arc<dyn Fn() + Send + Sync>) -> ClipboardListener {
         return ClipboardListener { thread_id: 0 };
     }
     let thread_id = thread_id
-        .recv_timeout(crate::platform::limits::CLIPBOARD_READY_TIMEOUT)
+        .recv_timeout(crate::limits::CLIPBOARD_READY_TIMEOUT)
         .unwrap_or(0);
     ClipboardListener { thread_id }
 }

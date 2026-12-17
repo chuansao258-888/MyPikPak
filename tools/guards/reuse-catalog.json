@@ -20268,7 +20268,7 @@
       "kind": "rust-fn",
       "name": "wall_clock_now_ms",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 41,
+      "line": 39,
       "signature": "pub(crate) fn wall_clock_now_ms() -> i64",
       "doc": "Wall-clock epoch milliseconds from the desktop Clock port (BE-R7)."
     },
@@ -20276,7 +20276,7 @@
       "kind": "rust-fn",
       "name": "settle_once",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 48,
+      "line": 46,
       "signature": "pub(crate) fn settle_once<T>( sender: &std::sync::Mutex<Option<tokio::sync::oneshot::Sender<T>>>, settled: &std::sync::atomic::AtomicBool, outcome: T, )",
       "doc": "Delivers a one-shot browser/challenge outcome at most once: the first"
     },
@@ -20284,7 +20284,7 @@
       "kind": "rust-fn",
       "name": "diag_log",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 69,
+      "line": 67,
       "signature": "pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str)",
       "doc": "Layer bridge (code-layout): `ipc`/`commands`/`lib` reach the rolling file"
     },
@@ -20292,7 +20292,7 @@
       "kind": "rust-fn",
       "name": "drain_thumb_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 86,
+      "line": 84,
       "signature": "pub(crate) fn drain_thumb_diag()",
       "doc": "diag/thumb-fetch: drains the redacted content-plane reasons (host + range +"
     },
@@ -20300,7 +20300,7 @@
       "kind": "rust-fn",
       "name": "diag_is_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 107,
+      "line": 105,
       "signature": "pub(crate) fn diag_is_debug_enabled() -> bool",
       "doc": ""
     },
@@ -20308,7 +20308,7 @@
       "kind": "rust-fn",
       "name": "drain_api_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 113,
+      "line": 111,
       "signature": "pub(crate) fn drain_api_diag()",
       "doc": "DIAG-2: drains the provider's API-leg ring (per-read timings, captcha"
     },
@@ -20316,7 +20316,7 @@
       "kind": "rust-fn",
       "name": "drain_provider_diag",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 131,
+      "line": 129,
       "signature": "pub(crate) fn drain_provider_diag()",
       "doc": ""
     },
@@ -20324,7 +20324,7 @@
       "kind": "rust-fn",
       "name": "start_diag_pump",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 151,
+      "line": 149,
       "signature": "pub(crate) fn start_diag_pump()",
       "doc": "DIAG-2: pumps the diagnostic rings into the log every 2 s: the provider"
     },
@@ -20332,7 +20332,7 @@
       "kind": "rust-fn",
       "name": "diag_set_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 168,
+      "line": 166,
       "signature": "pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -20340,7 +20340,7 @@
       "kind": "rust-fn",
       "name": "diag_logs_dir_label",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 172,
+      "line": 170,
       "signature": "pub(crate) fn diag_logs_dir_label() -> String",
       "doc": ""
     },
@@ -20348,7 +20348,7 @@
       "kind": "rust-fn",
       "name": "diag_open_logs_dir",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 178,
+      "line": 176,
       "signature": "pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -20356,7 +20356,7 @@
       "kind": "rust-fn",
       "name": "diag_export_bundle",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 182,
+      "line": 180,
       "signature": "pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -20364,7 +20364,7 @@
       "kind": "rust-fn",
       "name": "qr_svg",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 188,
+      "line": 186,
       "signature": "pub(crate) fn qr_svg(value: &str) -> Result<String, ()>",
       "doc": "Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so"
     },

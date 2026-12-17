@@ -7,10 +7,10 @@ use tauri::{
 };
 
 use super::{routing::clipboard_now_ms, runtime::ClipboardPopupHost};
+use crate::limits::{CLIP_POPUP_HEIGHT_PX, CLIP_POPUP_STACK_OFFSET, CLIP_POPUP_WIDTH_PX};
 use crate::{
     ipc::dto::ClipboardMagnetHitDto,
     platform::clipboard_listener,
-    wiring::limits::{CLIP_POPUP_HEIGHT_PX, CLIP_POPUP_STACK_OFFSET, CLIP_POPUP_WIDTH_PX},
     wiring::{AppState, ClipboardMagnetHit},
 };
 

@@ -19,7 +19,7 @@ use super::swap::{
     MPV_COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
     start_and_wait_sync, switch_candidate_sync,
 };
-use crate::platform::limits::MPV_MAX_RELEASED_KEYS;
+use crate::limits::MPV_MAX_RELEASED_KEYS;
 
 impl MediaSessionController for MpvController {
     fn start<'a>(

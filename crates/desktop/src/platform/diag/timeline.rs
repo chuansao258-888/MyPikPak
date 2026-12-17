@@ -16,7 +16,7 @@ mod playback_timeline {
 
     use super::super::{DiagEvent, LogLevel, log_event};
     use super::PlaybackTimelineOnce;
-    use crate::platform::limits::TIMELINE_CLICK_FRESH_WINDOW as CLICK_FRESH_WINDOW;
+    use crate::limits::TIMELINE_CLICK_FRESH_WINDOW as CLICK_FRESH_WINDOW;
 
     const UI_MARK_EVENT: &str = "diag:playback-mark";
 
@@ -204,7 +204,7 @@ mod playback_timeline {
             return;
         }
         let at = now
-            .checked_sub(crate::platform::limits::timeline_ui_lead(lead))
+            .checked_sub(crate::limits::timeline_ui_lead(lead))
             .unwrap_or(now);
         emit(timeline().note_ui_mark_at(name, at, now));
     }

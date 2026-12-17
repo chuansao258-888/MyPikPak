@@ -24,6 +24,3 @@ pub(crate) mod upload_fs;
 #[doc(hidden)]
 pub use upload_fs::gcid_bytes;
 pub mod wallpaper;
-
-#[path = "../limits.rs"]
-pub(crate) mod limits;

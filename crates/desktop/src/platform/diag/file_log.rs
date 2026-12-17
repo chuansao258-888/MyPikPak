@@ -14,7 +14,7 @@ use mypikpak_domain::error::DomainError;
 const LOG_FILE_NAME: &str = "mypikpak.log";
 const DEBUG_MARKER_FILE: &str = ".debug_enabled";
 const DEBUG_CHOICE_MARKER_FILE: &str = ".debug_choice";
-use crate::platform::limits::{DIAG_MAX_BACKUP_FILES, DIAG_MAX_LOG_BYTES, DIAG_MAX_MESSAGE_BYTES};
+use crate::limits::{DIAG_MAX_BACKUP_FILES, DIAG_MAX_LOG_BYTES, DIAG_MAX_MESSAGE_BYTES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogLevel {

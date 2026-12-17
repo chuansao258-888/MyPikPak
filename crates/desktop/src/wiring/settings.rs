@@ -21,8 +21,8 @@ use mypikpak_core::{
 };
 use mypikpak_domain::{error::DomainError, transfers::PrivatePath};
 
-use super::limits::SETTINGS_DIRECTORY_USABLE_TIMEOUT;
 use super::notifications::NotificationBridge;
+use crate::limits::SETTINGS_DIRECTORY_USABLE_TIMEOUT;
 use crate::platform::pickers::DestinationRegistry;
 
 pub struct SettingsAssembly {

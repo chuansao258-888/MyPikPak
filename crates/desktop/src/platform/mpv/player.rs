@@ -13,7 +13,7 @@ use super::ffi::{
 };
 use super::reveal::RevealHook;
 
-pub use crate::platform::limits::MPV_CLOSE_JOIN_TIMEOUT;
+pub use crate::limits::MPV_CLOSE_JOIN_TIMEOUT;
 
 type EventThreadDone = Arc<(Mutex<bool>, Condvar)>;
 

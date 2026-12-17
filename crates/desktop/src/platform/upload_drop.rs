@@ -5,7 +5,7 @@ use std::{
 
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 
-use crate::platform::limits::{UPLOAD_DROP_INBOX_CAPACITY, UPLOAD_DROP_TTL_MS};
+use crate::limits::{UPLOAD_DROP_INBOX_CAPACITY, UPLOAD_DROP_TTL_MS};
 
 pub(crate) type DroppedSources = Vec<(UploadCandidate, u32)>;
 

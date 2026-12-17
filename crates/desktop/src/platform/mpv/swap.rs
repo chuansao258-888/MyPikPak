@@ -243,8 +243,8 @@ pub(crate) fn handoff_older_sync(
     }
 }
 
-use crate::platform::limits::MPV_SWITCH_SEEK_SKIP_DRIFT_MS;
-pub(crate) use crate::platform::limits::{
+use crate::limits::MPV_SWITCH_SEEK_SKIP_DRIFT_MS;
+pub(crate) use crate::limits::{
     MPV_COMMAND_TIMEOUT, MPV_PAUSE_SILENCE_TIMEOUT, MPV_SWITCH_READY_TIMEOUT,
     MPV_SWITCH_SEEK_TIMEOUT,
 };

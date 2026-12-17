@@ -14,7 +14,7 @@ fn clipboard_lock() -> MutexGuard<'static, ()> {
 }
 
 #[cfg(windows)]
-use crate::platform::limits::{CLIPBOARD_MARSHAL_TIMEOUT, MAX_CLIPBOARD_TEXT_CHARS};
+use crate::limits::{CLIPBOARD_MARSHAL_TIMEOUT, MAX_CLIPBOARD_TEXT_CHARS};
 
 #[cfg(windows)]
 const CF_UNICODETEXT: u32 = 13;

@@ -8,12 +8,12 @@ use super::super::{
     streams::WindowStreams,
 };
 use super::*;
+use crate::limits::TRANSFER_DOWNLOAD_RATE_BYTES_PER_SEC;
 use crate::platform::{
     notifications::WindowsNotificationPort,
     pickers::{CloudGrants, DestinationRegistry},
     upload_fs::NativeSources,
 };
-use crate::wiring::limits::TRANSFER_DOWNLOAD_RATE_BYTES_PER_SEC;
 use mypikpak_core::{
     capability::{AdapterKind, CatalogError},
     cloud::CloudService,

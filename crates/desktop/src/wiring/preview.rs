@@ -15,7 +15,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use crate::platform::pickers::CLOUD_GRANT_TTL_MS;
 
-use super::limits::LINK_PREVIEW_CACHE_CAP as CACHE_CAP;
+use crate::limits::LINK_PREVIEW_CACHE_CAP as CACHE_CAP;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LinkPreviewResult {

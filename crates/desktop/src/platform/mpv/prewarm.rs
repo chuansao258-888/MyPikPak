@@ -44,7 +44,7 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
 
     use super::player::Player;
     use super::player::fixed_options;
-    use crate::platform::limits::{
+    use crate::limits::{
         MPV_PREWARM_PUMP_INTERVAL, MPV_PREWARM_SURFACE_SIZE as SIZE,
         MPV_PREWARM_WARM_WINDOW as WARM_WINDOW,
     };

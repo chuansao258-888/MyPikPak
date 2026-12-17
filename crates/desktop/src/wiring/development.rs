@@ -99,7 +99,7 @@ pub(super) fn development_state<R: Runtime>(
     let auth = Arc::new(FakeAuth::with_browser_return(|| {
         // Gives the development window a chance to exercise cancel with synthetic authorization.
         Box::pin(async {
-            mypikpak_core::retry::sleep_ms(super::limits::DEVELOPMENT_AUTH_DELAY_MS).await
+            mypikpak_core::retry::sleep_ms(crate::limits::DEVELOPMENT_AUTH_DELAY_MS).await
         })
     }));
     if scenario == "lgn-qr-denied" {

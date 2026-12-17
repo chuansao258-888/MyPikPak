@@ -33,7 +33,6 @@ use tauri::Runtime;
 
 use super::{
     assemblies::UploadPicker,
-    limits,
     media_handles::MediaHandleRegistry,
     notifications::NotificationBridge,
     playback::WorkspaceFeedbackHub,
@@ -43,6 +42,7 @@ use super::{
 };
 use crate::{
     ipc::{dto::CapabilitySnapshotDto, error::IpcError},
+    limits,
     platform::{
         diag,
         pickers::{CloudGrants, DestinationRegistry, DirectoryPicker, ResolvedCloudGrant},
@@ -61,7 +61,7 @@ type ClipboardSequenceSource = Arc<dyn Fn() -> Option<u32> + Send + Sync>;
 /// MAG-1b: memory-only cap for magnets handed over by the OS before the UI is
 /// ready; the oldest entry is dropped on overflow. Never persisted, never
 /// logged.
-pub use super::limits::MAGNET_MAX_PENDING_EXTERNAL as MAX_PENDING_EXTERNAL_MAGNETS;
+pub use crate::limits::MAGNET_MAX_PENDING_EXTERNAL as MAX_PENDING_EXTERNAL_MAGNETS;
 
 /// CLIP-2b / MAG-1c: a magnet the workspace may add, already converted into a
 /// one-shot grant. The raw URI deliberately does not leave this type.
