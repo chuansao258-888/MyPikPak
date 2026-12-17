@@ -1464,6 +1464,7 @@ test('run_all_merge_runs_migrations_append_only', () => {
     writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
     writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/tests/clippy_gate_fixtures.rs', 'fn placeholder() {}\n');
     const migrationsRel = 'crates/storage-sqlite/tests/migrations_append_only.rs';
     writeFixtureFile(dir, migrationsRel, 'fn placeholder() {}\n');
     initFixtureGit(dir);
@@ -1863,6 +1864,7 @@ test('run_all_merge_runs_clippy_gate', () => {
     writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
     writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/tests/clippy_gate_fixtures.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
     initFixtureGit(dir);
     commitFixtureAll(dir);
@@ -1891,6 +1893,7 @@ function mergeRunnerFixture(prefix) {
   writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
   writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+  writeFixtureFile(dir, 'crates/desktop/tests/clippy_gate_fixtures.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
   initFixtureGit(dir);
   commitFixtureAll(dir);
@@ -1964,6 +1967,7 @@ test('run_all_merge_runs_bindings_are_current', () => {
     writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
     writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/tests/clippy_gate_fixtures.rs', 'fn placeholder() {}\n');
     writeFixtureFile(
       dir,
       'crates/storage-sqlite/tests/migrations_append_only.rs',

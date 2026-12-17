@@ -75,6 +75,7 @@ function initFixtureRepo(dir, { trackLocal = false } = {}) {
   writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
   writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+  writeFixtureFile(dir, 'crates/desktop/tests/clippy_gate_fixtures.rs', 'fn placeholder() {}\n');
   writeFixtureFile(
     dir,
     'crates/storage-sqlite/tests/migrations_append_only.rs',

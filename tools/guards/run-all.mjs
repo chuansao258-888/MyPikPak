@@ -434,6 +434,12 @@ async function main() {
         testRel: 'crates/desktop/tests/ipc_permissions.rs',
         filter: 'bindings_are_current',
       },
+      {
+        name: 'clippy_gate_fixtures',
+        packageName: 'mypikpak-desktop',
+        test: 'clippy_gate_fixtures',
+        testRel: 'crates/desktop/tests/clippy_gate_fixtures.rs',
+      },
     ];
     for (const gate of cargoGates) {
       if (!runCargoTest(root, gate)) ok = false;
