@@ -22570,10 +22570,10 @@
     },
     {
       "kind": "rust-fn",
-      "name": "random_tag",
+      "name": "format_tag",
       "path": "crates/domain/src/ids.rs",
       "line": 20,
-      "signature": "pub fn random_tag(bytes: &[u8], parts: &[&str]) -> String",
+      "signature": "pub fn format_tag(bytes: &[u8], parts: &[&str]) -> String",
       "doc": "Deterministic tag derived from injected entropy `bytes` and string `parts`,"
     },
     {
@@ -22935,6 +22935,190 @@
       "line": 72,
       "signature": "pub const WHATSLINK_TIMEOUT_MS: u64 = 6_000",
       "doc": "Per-request timeout for whatslink lookups (`6 s`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SEARCH_KEYWORD_MAX_CHARS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 75,
+      "signature": "pub const SEARCH_KEYWORD_MAX_CHARS: usize = 128",
+      "doc": "Maximum submitted search keyword length (`128` chars)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "COLLECTION_ENTRY_MEMBERSHIPS_CHUNK_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 78,
+      "signature": "pub const COLLECTION_ENTRY_MEMBERSHIPS_CHUNK_ROWS: usize = 500",
+      "doc": "Collection membership id chunk for `IN (...)` reads (`500`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "FOLDER_DISPLAY_MODE_CAP_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 81,
+      "signature": "pub const FOLDER_DISPLAY_MODE_CAP_ROWS: i64 = 2_000",
+      "doc": "Per-account folder display-mode cap (`2 000`) and trim target (`1 000`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "FOLDER_DISPLAY_MODE_KEEP_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 82,
+      "signature": "pub const FOLDER_DISPLAY_MODE_KEEP_ROWS: i64 = 1_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "FACET_PAGE_SNAPSHOT_MAX_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 85,
+      "signature": "pub const FACET_PAGE_SNAPSHOT_MAX_ROWS: usize = 100",
+      "doc": "Facet page snapshot row cap (`100`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "LIBRARY_DISCOVERY_BATCH_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 88,
+      "signature": "pub const LIBRARY_DISCOVERY_BATCH_ROWS: usize = 500",
+      "doc": "Library discovery batch rows, subtree depth and ancestor-chain rounds."
+    },
+    {
+      "kind": "rust-const",
+      "name": "LIBRARY_DISCOVERY_MAX_DEPTH",
+      "path": "crates/domain/src/limits.rs",
+      "line": 89,
+      "signature": "pub const LIBRARY_DISCOVERY_MAX_DEPTH: i64 = 8",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 90,
+      "signature": "pub const LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS: usize = 10",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_BUSY_TIMEOUT_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 93,
+      "signature": "pub const STORE_BUSY_TIMEOUT_MS: u64 = 5_000",
+      "doc": "SQLite writer/read-pool configuration."
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_READ_POOL_SIZE",
+      "path": "crates/domain/src/limits.rs",
+      "line": 94,
+      "signature": "pub const STORE_READ_POOL_SIZE: usize = 3",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_WAL_SIZE_LIMIT_BYTES",
+      "path": "crates/domain/src/limits.rs",
+      "line": 95,
+      "signature": "pub const STORE_WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_IDLE_CHECKPOINT_DELAY_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 96,
+      "signature": "pub const STORE_IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_IDLE_CHECKPOINT_MIN_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 97,
+      "signature": "pub const STORE_IDLE_CHECKPOINT_MIN_MS: u64 = 1",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_PURGE_CHUNK_YIELD_MS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 99,
+      "signature": "pub const STORE_PURGE_CHUNK_YIELD_MS: u64 = 1",
+      "doc": "Yield between background purge chunks (`1 ms`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "STORE_GATE_WRITE_TIMEOUT_SECS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 101,
+      "signature": "pub const STORE_GATE_WRITE_TIMEOUT_SECS: u64 = 60",
+      "doc": "Gate helper timeout for a held write transaction (`60 s`)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SEARCH_PURGE_CHUNK_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 104,
+      "signature": "pub const SEARCH_PURGE_CHUNK_ROWS: i64 = 1_000",
+      "doc": "Search index purge chunk rows, location walk depth cap and FTS candidate cap."
+    },
+    {
+      "kind": "rust-const",
+      "name": "SEARCH_LOCATION_WALK_DEPTH_CAP",
+      "path": "crates/domain/src/limits.rs",
+      "line": 105,
+      "signature": "pub const SEARCH_LOCATION_WALK_DEPTH_CAP: usize = 64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "SEARCH_FTS_CANDIDATE_LIMIT",
+      "path": "crates/domain/src/limits.rs",
+      "line": 106,
+      "signature": "pub const SEARCH_FTS_CANDIDATE_LIMIT: usize = 5_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "SEARCH_SIBLING_NAMES_MAX_IDS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 108,
+      "signature": "pub const SEARCH_SIBLING_NAMES_MAX_IDS: usize = 500",
+      "doc": "Upper bound for one sibling-name lookup batch (`500` ids)."
+    },
+    {
+      "kind": "rust-const",
+      "name": "THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 111,
+      "signature": "pub const THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS: usize = 200",
+      "doc": "Thumbnail-link store chunk sizes and URL length cap."
+    },
+    {
+      "kind": "rust-const",
+      "name": "THUMBNAIL_LINK_PURGE_CHUNK_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 112,
+      "signature": "pub const THUMBNAIL_LINK_PURGE_CHUNK_ROWS: usize = 1_000",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "THUMBNAIL_LINK_PUT_CHUNK_ROWS",
+      "path": "crates/domain/src/limits.rs",
+      "line": 113,
+      "signature": "pub const THUMBNAIL_LINK_PUT_CHUNK_ROWS: usize = 500",
+      "doc": ""
+    },
+    {
+      "kind": "rust-const",
+      "name": "THUMBNAIL_LINK_MAX_URL_LEN",
+      "path": "crates/domain/src/limits.rs",
+      "line": 114,
+      "signature": "pub const THUMBNAIL_LINK_MAX_URL_LEN: usize = 4_096",
+      "doc": ""
     },
     {
       "kind": "rust-struct",
@@ -23385,18 +23569,10 @@
       "doc": "Whether the class may be retried automatically. `AmbiguousWrite` never is:"
     },
     {
-      "kind": "rust-const",
-      "name": "SEARCH_KEYWORD_MAX_CHARS",
-      "path": "crates/domain/src/search.rs",
-      "line": 8,
-      "signature": "pub const SEARCH_KEYWORD_MAX_CHARS: usize = 128",
-      "doc": "Upper bound for a submitted keyword; registered here because the plan"
-    },
-    {
       "kind": "rust-struct",
       "name": "SearchKeyword",
       "path": "crates/domain/src/search.rs",
-      "line": 12,
+      "line": 11,
       "signature": "pub struct SearchKeyword(String)",
       "doc": "A submitted, already-trimmed non-empty search keyword."
     },
@@ -23404,7 +23580,7 @@
       "kind": "rust-fn",
       "name": "parse",
       "path": "crates/domain/src/search.rs",
-      "line": 15,
+      "line": 14,
       "signature": "pub fn parse(raw: &str) -> Option<Self>",
       "doc": ""
     },
@@ -23412,7 +23588,7 @@
       "kind": "rust-fn",
       "name": "as_str",
       "path": "crates/domain/src/search.rs",
-      "line": 22,
+      "line": 21,
       "signature": "pub fn as_str(&self) -> &str",
       "doc": ""
     },
@@ -23420,7 +23596,7 @@
       "kind": "rust-fn",
       "name": "fmt",
       "path": "crates/domain/src/search.rs",
-      "line": 29,
+      "line": 28,
       "signature": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result",
       "doc": ""
     },
@@ -23428,7 +23604,7 @@
       "kind": "rust-enum",
       "name": "SearchFilter",
       "path": "crates/domain/src/search.rs",
-      "line": 36,
+      "line": 35,
       "signature": "pub enum SearchFilter",
       "doc": ""
     },
@@ -23436,7 +23612,7 @@
       "kind": "rust-enum",
       "name": "CoverageSource",
       "path": "crates/domain/src/search.rs",
-      "line": 48,
+      "line": 47,
       "signature": "pub enum CoverageSource",
       "doc": ""
     },
@@ -23444,7 +23620,7 @@
       "kind": "rust-enum",
       "name": "CoverageCompleteness",
       "path": "crates/domain/src/search.rs",
-      "line": 56,
+      "line": 55,
       "signature": "pub enum CoverageCompleteness",
       "doc": ""
     },
@@ -23452,7 +23628,7 @@
       "kind": "rust-enum",
       "name": "CoverageReason",
       "path": "crates/domain/src/search.rs",
-      "line": 64,
+      "line": 63,
       "signature": "pub enum CoverageReason",
       "doc": ""
     },
@@ -23460,7 +23636,7 @@
       "kind": "rust-struct",
       "name": "SearchCoverage",
       "path": "crates/domain/src/search.rs",
-      "line": 70,
+      "line": 69,
       "signature": "pub struct SearchCoverage",
       "doc": ""
     },
@@ -23468,7 +23644,7 @@
       "kind": "rust-const",
       "name": "NOT_BUILT",
       "path": "crates/domain/src/search.rs",
-      "line": 77,
+      "line": 76,
       "signature": "pub const NOT_BUILT: Self = Self",
       "doc": ""
     },
@@ -23476,7 +23652,7 @@
       "kind": "rust-struct",
       "name": "TextRange",
       "path": "crates/domain/src/search.rs",
-      "line": 88,
+      "line": 87,
       "signature": "pub struct TextRange",
       "doc": "Character offsets into the hit's display name; empty when the folded and"
     },
@@ -23484,7 +23660,7 @@
       "kind": "rust-struct",
       "name": "DriveEntrySummary",
       "path": "crates/domain/src/search.rs",
-      "line": 94,
+      "line": 93,
       "signature": "pub struct DriveEntrySummary",
       "doc": ""
     },
@@ -23492,7 +23668,7 @@
       "kind": "rust-struct",
       "name": "SearchHit",
       "path": "crates/domain/src/search.rs",
-      "line": 105,
+      "line": 104,
       "signature": "pub struct SearchHit",
       "doc": ""
     },
@@ -23500,7 +23676,7 @@
       "kind": "rust-struct",
       "name": "SearchSortSpec",
       "path": "crates/domain/src/search.rs",
-      "line": 113,
+      "line": 112,
       "signature": "pub struct SearchSortSpec",
       "doc": ""
     },
@@ -23508,7 +23684,7 @@
       "kind": "rust-fn",
       "name": "default",
       "path": "crates/domain/src/search.rs",
-      "line": 120,
+      "line": 119,
       "signature": "fn default() -> Self",
       "doc": ""
     },
@@ -23516,7 +23692,7 @@
       "kind": "rust-fn",
       "name": "is_sql_default",
       "path": "crates/domain/src/search.rs",
-      "line": 130,
+      "line": 129,
       "signature": "pub fn is_sql_default(self) -> bool",
       "doc": ""
     },
@@ -23524,7 +23700,7 @@
       "kind": "rust-struct",
       "name": "SearchSortKey",
       "path": "crates/domain/src/search.rs",
-      "line": 138,
+      "line": 137,
       "signature": "pub struct SearchSortKey",
       "doc": ""
     },
@@ -23532,7 +23708,7 @@
       "kind": "rust-struct",
       "name": "SearchPage",
       "path": "crates/domain/src/search.rs",
-      "line": 148,
+      "line": 147,
       "signature": "pub struct SearchPage",
       "doc": ""
     },
@@ -23540,7 +23716,7 @@
       "kind": "rust-enum",
       "name": "SearchIndexPhase",
       "path": "crates/domain/src/search.rs",
-      "line": 157,
+      "line": 156,
       "signature": "pub enum SearchIndexPhase",
       "doc": ""
     },
@@ -23548,7 +23724,7 @@
       "kind": "rust-struct",
       "name": "SearchIndexState",
       "path": "crates/domain/src/search.rs",
-      "line": 165,
+      "line": 164,
       "signature": "pub struct SearchIndexState",
       "doc": ""
     },
@@ -23556,7 +23732,7 @@
       "kind": "rust-struct",
       "name": "SearchHistoryEntry",
       "path": "crates/domain/src/search.rs",
-      "line": 176,
+      "line": 175,
       "signature": "pub struct SearchHistoryEntry",
       "doc": ""
     },

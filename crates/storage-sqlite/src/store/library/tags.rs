@@ -8,10 +8,7 @@ use mypikpak_domain::{
     },
 };
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
-use std::{
-    collections::BTreeSet,
-    hash::{DefaultHasher, Hash, Hasher},
-};
+use std::collections::BTreeSet;
 
 const TAG_BY_FOLD_SQL: &str = "SELECT entity_id,name FROM library_entities WHERE account_scope=?1 AND kind='tag' AND folded_name=?2";
 const TAG_BY_ID_SQL: &str = "SELECT entity_id,name,folded_name FROM library_entities WHERE account_scope=?1 AND kind='tag' AND entity_id=?2";
@@ -119,9 +116,8 @@ fn affected_folders(
 }
 
 fn nfo_op_id(folder: &str, now: i64) -> String {
-    let mut hasher = DefaultHasher::new();
-    folder.hash(&mut hasher);
-    format!("nfo-{:016x}-{now}", hasher.finish())
+    let digest = mypikpak_domain::ids::random_tag(folder.as_bytes(), &[]);
+    format!("nfo-{digest}-{now}")
 }
 
 /// LIB-B20: coalesce every tag edit in the same per-work rewrite. The payload
@@ -387,4 +383,24 @@ pub(super) fn tag_delete(
             op_ids,
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nfo_op_id;
+
+    #[test]
+    fn nfo_op_id_keeps_shape_and_coalesces_same_folder_and_timestamp() {
+        let first = nfo_op_id("folder-a", 1_700_000_000_000);
+        assert_eq!(first, nfo_op_id("folder-a", 1_700_000_000_000));
+        assert_ne!(first, nfo_op_id("folder-b", 1_700_000_000_000));
+        assert_eq!(first.len(), 34);
+        assert!(first.starts_with("nfo-"));
+        assert!(
+            first[4..20]
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        );
+        assert_eq!(&first[20..], "-1700000000000");
+    }
 }

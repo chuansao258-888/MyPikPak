@@ -2,13 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{OptionalExtension, params};
 
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, limits};
 
 use super::rows::storage_error;
 
 const ROOT_LABEL: &str = "全部文件";
-const LOCATION_WALK_DEPTH_CAP: usize = 64;
-
 type NodeEntry = Option<(String, Option<String>)>;
 
 fn lookup_node(
@@ -64,7 +62,7 @@ pub(in crate::store) fn resolve_location_labels(
         let mut current = Some(pid.to_owned());
         let mut hit_cycle = false;
 
-        for _ in 0..LOCATION_WALK_DEPTH_CAP {
+        for _ in 0..limits::SEARCH_LOCATION_WALK_DEPTH_CAP {
             let Some(id) = current.take() else {
                 break;
             };

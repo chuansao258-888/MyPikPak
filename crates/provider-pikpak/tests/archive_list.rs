@@ -435,3 +435,47 @@ async fn expired_archive_token_twice_is_invalid_response() {
     assert_eq!(error, DomainError::DriveInvalidResponse);
     assert_eq!(fake.count(), 4);
 }
+
+#[tokio::test]
+async fn retry_policy_archive_list_token_renew() {
+    // BE-R2 parity: TokenExpired is retried exactly once (2 attempts, no
+    // sleep) after dropping the chain; a second expiry is terminal after 2
+    // attempts, and any other error is not retried.
+    let (fake, archive) = build(vec![
+        meta(),
+        resp(400, json!({"error": "global_file_token_invalid"})),
+        meta_with_token("gtok-renewed-2"),
+        page(vec![file("f1", "a.bin", "1", "")], ""),
+    ]);
+    let listing = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap();
+    assert_eq!(listing.entries.len(), 1);
+    assert_eq!(
+        fake.count(),
+        4,
+        "two attempts: meta+page, then renewed meta+page"
+    );
+
+    let (fake, archive) = build(vec![
+        meta(),
+        resp(400, json!({"error": "global_file_token_invalid"})),
+        meta_with_token("gtok-renewed-2"),
+        resp(400, json!({"error": "global_file_token_invalid"})),
+    ]);
+    let error = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::DriveInvalidResponse);
+    assert_eq!(fake.count(), 4, "the retry budget is one renewal");
+
+    let (fake, archive) = build(vec![
+        meta(),
+        resp(400, json!({"error": "invalid_argument"})),
+    ]);
+    let error = timed(archive.list_entries(&"acct".into(), list_request("", None, false)))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::InvalidInput);
+    assert_eq!(fake.count(), 2, "a non-renewal error stops at once");
+}

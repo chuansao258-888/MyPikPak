@@ -1,5 +1,6 @@
 use std::sync::{Arc, RwLock};
 
+use mypikpak_core::sync::{read, write};
 use mypikpak_domain::http::ClientPolicy;
 
 use crate::transport::{
@@ -43,7 +44,17 @@ impl Planes {
         Self::from_policies(rule, &tuning::plane_policies())
     }
     pub fn system() -> Arc<Self> {
-        Self::new(&ProxyRule::System).expect("system clients build")
+        Self::from_policies(&ProxyRule::System, &tuning::plane_policies()).unwrap_or_else(|_| {
+            Arc::new(Self {
+                current: RwLock::new(Arc::new(ClientSet {
+                    json: reqwest::Client::new(),
+                    content: reqwest::Client::new(),
+                    oss: reqwest::Client::new(),
+                    web_config: reqwest::Client::new(),
+                })),
+                policies: tuning::plane_policies(),
+            })
+        })
     }
     pub fn client(&self, plane: Plane) -> reqwest::Client {
         let set = self.snapshot();
@@ -55,14 +66,11 @@ impl Planes {
         }
     }
     pub fn snapshot(&self) -> Arc<ClientSet> {
-        self.current
-            .read()
-            .expect("proxy client lock poisoned")
-            .clone()
+        read(&self.current).clone()
     }
     pub fn rebuild(&self, rule: &ProxyRule) -> Result<(), ProxyBuildError> {
         let next = Arc::new(Self::build(rule, &self.policies)?);
-        *self.current.write().expect("proxy client lock poisoned") = next;
+        *write(&self.current) = next;
         Ok(())
     }
     fn build(rule: &ProxyRule, policies: &PlanePolicies) -> Result<ClientSet, ProxyBuildError> {
@@ -79,7 +87,7 @@ impl Planes {
         build: impl FnOnce() -> Result<ClientSet, ProxyBuildError>,
     ) -> Result<(), ProxyBuildError> {
         let next = Arc::new(build()?);
-        *self.current.write().expect("proxy client lock poisoned") = next;
+        *write(&self.current) = next;
         Ok(())
     }
 }
