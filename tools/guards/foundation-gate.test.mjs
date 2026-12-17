@@ -16,6 +16,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BACKEND_ENTRY_PATHS, BACKEND_RULES } from './foundation-gate.mjs';
 
+// Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
+// run from a hook they would write to the real repository (2026-12-17 incident).
+for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(here, 'foundation-gate.mjs');
 const runner = path.join(here, 'run-all.mjs');
@@ -1845,8 +1849,12 @@ function mergeRunnerFixture(prefix) {
   writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
-  const run = () =>
-    spawnSync(process.execPath, [path.join(dir, 'tools/guards/run-all.mjs'), '--merge'], { cwd: dir, encoding: 'utf8' });
+  const run = (extraEnv = {}) =>
+    spawnSync(process.execPath, [path.join(dir, 'tools/guards/run-all.mjs'), '--merge'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...extraEnv },
+    });
   return { dir, run };
 }
 
@@ -1879,6 +1887,15 @@ test('run_all_merge_runs_guard_selftests', () => {
     const fixed = run();
     assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
     assert.match(fixed.stdout, /GATE OK guard-selftests/);
+    // Run as from a git hook: the self-tests must not inherit git's repository variables.
+    writeFixtureFile(
+      dir,
+      'tools/guards/demo.test.mjs',
+      "import test from 'node:test';\nimport assert from 'node:assert/strict';\n" +
+        "test('no git env', () => { assert.equal(process.env.GIT_DIR, undefined); assert.equal(process.env.GIT_INDEX_FILE, undefined); });\n"
+    );
+    const hooked = run({ GIT_DIR: path.join(dir, 'not-a-repo'), GIT_INDEX_FILE: path.join(dir, 'not-an-index') });
+    assert.match(hooked.stdout + hooked.stderr, /GATE OK guard-selftests/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -221,8 +221,14 @@ function runCargoClippy(root) {
 function runNodeGate(root, name, args, cwd, fix) {
   // A nested `node --test` under a parent test runner reports to the parent and
   // exits 0 when NODE_TEST_CONTEXT is inherited; the gate needs its own exit code.
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
+  // Inside a git hook, git exports GIT_DIR / GIT_INDEX_FILE / …: fixture repos
+  // created by the guard self-tests would then write to the real repository
+  // (2026-12-17 incident: shared config set bare, worktree HEAD moved). Strip them.
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/^GIT_/i.test(key) || key === 'NODE_TEST_CONTEXT') continue;
+    env[key] = value;
+  }
   const res = spawnSync(process.execPath, args, {
     env,
     cwd,
