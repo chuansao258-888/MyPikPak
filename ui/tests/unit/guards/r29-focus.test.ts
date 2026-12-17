@@ -5,7 +5,7 @@ import {
   evaluateSiteAllowlist,
   lineNumberAt,
   lineSnippetAt,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   parseCssTrees,
   readSources,
   SRC_ROOT,
@@ -18,14 +18,14 @@ import {
 // UIF R29 / UIF-10: focus rings come from the shared components / `--focus-ring`
 // (feature CSS declares no `outline`), and global keydown listeners live in the
 // shortcut registry (future `components/shortcuts/**`); existing bootstrap,
-// Escape-dismiss and drag listeners are frozen in r29-focus-allowlist.json.
+// Escape-dismiss and drag listeners are frozen in allowlists/r29-focus/<folder>.json.
 
-export const R29_ALLOWLIST = path.join(import.meta.dirname, "r29-focus-allowlist.json");
+export const R29_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r29-focus");
 const SHORTCUTS_PREFIX = "components/shortcuts/";
 const KEYDOWN_LISTENER = /(?:window|document)\.addEventListener\(\s*["']key(?:down|up|press)["']/g;
 
 function isFeatureCss(file: string): boolean {
-  return file.startsWith("features/") || file.startsWith("components/styles/features/");
+  return file.startsWith("features/");
 }
 
 export function findR29Violations(sources: SourceMap): SiteViolation[] {
@@ -67,7 +67,6 @@ describe("uif_r29_focus", () => {
   it("r29_seeded_violation_feature_outline_and_global_keydown_fail", () => {
     const sample: SourceMap = new Map([
       ["features/demo/demo.css", ".mp-demo:focus-visible { outline: 2px solid var(--color-accent-ring); }"],
-      ["components/styles/features/demo.css", ".mp-shared:focus-visible { outline: 2px solid Highlight; }"],
       ["features/demo/Demo.tsx", 'window.addEventListener("keydown", onKey);'],
       ["features/demo/drag.ts", 'document.addEventListener("keydown", handle, true);'],
       ["components/shortcuts/registry.ts", 'window.addEventListener("keydown", handle);'],
@@ -75,7 +74,6 @@ describe("uif_r29_focus", () => {
     ]);
     const violations = findR29Violations(sample);
     expect(violations.filter((v) => v.file.endsWith(".css")).map((v) => v.file)).toEqual([
-      "components/styles/features/demo.css",
       "features/demo/demo.css",
     ]);
     expect(violations.filter((v) => v.file.endsWith(".ts") || v.file.endsWith(".tsx")).map((v) => v.file)).toEqual([
@@ -83,7 +81,7 @@ describe("uif_r29_focus", () => {
       "features/demo/drag.ts",
     ]);
     expect(violations.some((v) => v.file.startsWith("components/shortcuts/"))).toBe(false);
-    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(4);
+    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(3);
   });
 
   it("r29_allowlist_rejects_stale_entries", () => {
@@ -94,6 +92,6 @@ describe("uif_r29_focus", () => {
   });
 
   it("r29_focus_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR29Violations(), loadSiteAllowlist(R29_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR29Violations(), loadSiteAllowlistDir(R29_ALLOWLIST))).toEqual([]);
   });
 });

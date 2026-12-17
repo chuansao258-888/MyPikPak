@@ -2,15 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import postcss, { type Declaration, type Root, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
-import { classNameTokens, parseOpeningTags, readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
+import { classNameTokens, loadJsonArrayDir, parseOpeningTags, readSources, SRC_ROOT, walkFiles, type SourceMap } from "./guard-helpers";
 
 // CONS-R16: shared control geometry belongs to the components. Page/feature
 // stylesheets may only change layout (margin, gap, flex, alignment, container
 // width, display); the guarded properties must live in the component sheets.
-// Exceptions live in cons-r16-allowlist.json with a reason and the user's
-// agreement date.
+// Exceptions live in allowlists/cons-r16/<folder>.json with a reason and the
+// user's agreement date.
 
-const ALLOWLIST_PATH = path.join(import.meta.dirname, "cons-r16-allowlist.json");
+const ALLOWLIST_DIR = path.join(import.meta.dirname, "allowlists", "cons-r16");
 
 const SHARED_CONTROL_CLASSES: readonly RegExp[] = [
   /\.mp-select-trigger(?![\w])/,
@@ -119,7 +119,7 @@ export function findGeometryOverrides(
 }
 
 function loadAllowlist(): GeometryAllowlistEntry[] {
-  const entries = JSON.parse(fs.readFileSync(ALLOWLIST_PATH, "utf8")) as GeometryAllowlistEntry[];
+  const entries = loadJsonArrayDir<GeometryAllowlistEntry>(ALLOWLIST_DIR);
   const errors: string[] = [];
   for (const entry of entries) {
     if (!entry.reason || !entry.ruling) errors.push(`allowlist entry ${entry.file} ${entry.selector} ${entry.property} lacks reason/ruling`);
@@ -129,8 +129,7 @@ function loadAllowlist(): GeometryAllowlistEntry[] {
 }
 
 function featureSources(): SourceMap {
-  const files = walkFiles(SRC_ROOT, [".css"]).filter((file) =>
-    file.startsWith("features/") || file.startsWith("components/styles/features/"));
+  const files = walkFiles(SRC_ROOT, [".css"]).filter((file) => file.startsWith("features/"));
   return readSources(SRC_ROOT, files);
 }
 

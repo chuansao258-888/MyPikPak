@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   classNameTokens,
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
   parseCssTrees,
@@ -17,9 +17,9 @@ import {
 
 // UIF R25 / UIF-06: raw <dialog> renders only in the shared Dialog shell and
 // `mp-btn--danger-tint` is owned by ConfirmDialog/Button (shared component
-// stylesheets). Frozen stock sites are in r25-confirm-allowlist.json.
+// stylesheets). Frozen stock sites are in allowlists/r25-confirm/<folder>.json.
 
-export const R25_ALLOWLIST = path.join(import.meta.dirname, "r25-confirm-allowlist.json");
+export const R25_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r25-confirm");
 const NATIVE_DIALOG_FILE = "components/Dialog.tsx";
 const DANGER_TINT_FILES = new Set(["components/ConfirmDialog.tsx", "components/Button.tsx"]);
 const SHARED_STYLES_PREFIX = "components/styles/components/";
@@ -99,6 +99,6 @@ describe("uif_r25_confirm", () => {
   });
 
   it("r25_confirm_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR25Violations(), loadSiteAllowlist(R25_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR25Violations(), loadSiteAllowlistDir(R25_ALLOWLIST))).toEqual([]);
   });
 });

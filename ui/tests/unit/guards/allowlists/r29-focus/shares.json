@@ -1,0 +1,12 @@
+[
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-breadcrumb:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table tbody tr:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

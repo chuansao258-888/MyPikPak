@@ -1,0 +1,37 @@
+[
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-failed-name { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-grid td { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-progress-current { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-group li { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-item-name { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-result-text { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-keyword span { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

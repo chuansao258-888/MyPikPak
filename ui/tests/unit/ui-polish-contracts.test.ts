@@ -45,7 +45,7 @@ it("ru_02_dialogs_single_close_button", () => {
 });
 
 it("ux_06_no_always_visible_destructive_row_actions", async () => {
-  const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
+  const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
   const shareCss = readFileSync(path.join(sourceRoot, "features/shares/shares.css"), "utf8");
   const transfers = readFileSync(path.join(sourceRoot, "features/transfers/TransfersPage.tsx"), "utf8");
   const trash = readFileSync(path.join(sourceRoot, "features/trash/TrashPage.tsx"), "utf8");
@@ -84,14 +84,14 @@ it("ux_06_no_always_visible_destructive_row_actions", async () => {
 
 it("ux_13_transfer_error_under_name", () => {
   const taskRow = readFileSync(path.join(sourceRoot, "components/TaskRow.tsx"), "utf8");
-  const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
+  const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
   expect(taskRow).toMatch(/mp-task-info[\s\S]*mp-task-name[\s\S]*mp-task-failure[\s\S]*mp-task-meta/);
   expect(transferCss).toMatch(/\.mp-task-failure\s*\{[^}]*color:\s*var\(--color-danger-text\)[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/s);
 });
 
 it("ux_19_logout_not_destructive_style", () => {
   const account = readFileSync(path.join(sourceRoot, "features/account/AccountDialog.tsx"), "utf8");
-  const accountCss = readFileSync(path.join(sourceRoot, "components/styles/features/account.css"), "utf8");
+  const accountCss = readFileSync(path.join(sourceRoot, "features/account/account.css"), "utf8");
   expect(account).toMatch(/<Button variant="secondary" disabled=\{logoutPending\}/);
   expect(account).not.toContain("mp-account-logout-btn");
   expect(accountCss).not.toContain("mp-account-logout-btn");
@@ -100,7 +100,7 @@ it("ux_19_logout_not_destructive_style", () => {
 it("ux_20_native_transfer_dialogs", () => {
   const download = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/DownloadConfirmDialog.tsx"), "utf8");
   const removal = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/TransferDeleteDialog.tsx"), "utf8");
-  const transferCss = readFileSync(path.join(sourceRoot, "components/styles/features/transfers.css"), "utf8");
+  const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
   expect(download).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-download-dialog"');
   expect(download).toContain('aria-label="关闭"');
   expect(removal).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog"');
@@ -120,7 +120,7 @@ it("mo_01_css_uses_motion_tokens", () => {
     const context = `${path.relative(sourceRoot, file)}:${index + 1}: ${line}`;
     const isInfiniteLoader = /\banimation\s*:/.test(line) && /\binfinite\b/.test(line) && /\blinear\b/.test(line);
     const relativeFile = path.relative(sourceRoot, file).replaceAll("\\", "/");
-    const isVwrB04CrossFade = relativeFile === "components/styles/features/viewer.css" &&
+    const isVwrB04CrossFade = relativeFile === "features/viewer/viewer.css" &&
       (line.trim() === "transition: opacity 120ms var(--motion-ease-standard);" ||
         line.trim() === "animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;");
     const durations = line.match(/(?<![\w-])(?:\d+(?:\.\d+)?|\.\d+)(?:ms|s)\b/g) ?? [];
@@ -131,7 +131,7 @@ it("mo_01_css_uses_motion_tokens", () => {
       expect(line, context).not.toMatch(/(?<![\w-])ease(?:-in|-out|-in-out)?(?![\w-])/);
     }
   }
-  const viewerCss = readFileSync(path.join(sourceRoot, "components/styles/features/viewer.css"), "utf8");
+  const viewerCss = readFileSync(path.join(sourceRoot, "features/viewer/viewer.css"), "utf8");
   expect(viewerCss).toMatch(/\/\* VWR-B04 requires an exact 120 ms cross-fade and image entrance\. \*\/\r?\n  transition: opacity 120ms var\(--motion-ease-standard\);/);
   expect(viewerCss).toContain("animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;");
 });
@@ -164,7 +164,7 @@ it("ui_r67_audited_feature_css_uses_theme_tokens", () => {
   // never hardcoded #hex / rgb() / rgba() colors.
   const auditedCssFiles = [
     "features/duplicates/duplicates.css",
-    "components/styles/features/batch-rename.css",
+    "features/batch-rename/batch-rename.css",
   ];
   const rawColorPattern = /#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(/;
   const violations: string[] = [];

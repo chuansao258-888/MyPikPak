@@ -32,21 +32,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/drive/write/create.rs",
-        "start": 32,
-        "end": 48
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 26,
-        "end": 50
-      },
-      "tokens": 209,
-      "hash": "bc79c5c3040a2a07",
-      "key": "0100882b69cc047d|bc79c5c3040a2a07"
-    },
-    {
-      "first": {
         "file": "crates/provider-fake/src/drive/state.rs",
         "start": 100,
         "end": 109
@@ -68,8 +53,8 @@
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 298,
-        "end": 308
+        "start": 302,
+        "end": 312
       },
       "tokens": 83,
       "hash": "01e589951a4ced68",
@@ -107,14 +92,14 @@
     },
     {
       "first": {
-        "file": "ui/src/components/styles/features/player.css",
-        "start": 252,
-        "end": 258
+        "file": "ui/src/features/player/player.css",
+        "start": 250,
+        "end": 256
       },
       "second": {
-        "file": "ui/src/components/styles/features/viewer.css",
-        "start": 478,
-        "end": 484
+        "file": "ui/src/features/viewer/viewer.css",
+        "start": 473,
+        "end": 479
       },
       "tokens": 94,
       "hash": "ceed0248a10e42d4",
@@ -209,21 +194,6 @@
       "tokens": 107,
       "hash": "0596031e13bd568d",
       "key": "0596031e13bd568d|adbc82db9563fb30"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/mod.rs",
-        "start": 71,
-        "end": 82
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/transfers.rs",
-        "start": 175,
-        "end": 186
-      },
-      "tokens": 146,
-      "hash": "059d95199d84049a",
-      "key": "059d95199d84049a|899c69dff054652b"
     },
     {
       "first": {
@@ -338,8 +308,8 @@
       },
       "second": {
         "file": "crates/core/src/trash/service.rs",
-        "start": 358,
-        "end": 369
+        "start": 342,
+        "end": 353
       },
       "tokens": 186,
       "hash": "3f0e129e0363aacc",
@@ -368,8 +338,8 @@
       },
       "second": {
         "file": "crates/provider-pikpak/src/auth/tokens.rs",
-        "start": 95,
-        "end": 109
+        "start": 89,
+        "end": 103
       },
       "tokens": 133,
       "hash": "089486a45e2067a8",
@@ -398,8 +368,8 @@
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 392,
-        "end": 402
+        "start": 396,
+        "end": 406
       },
       "tokens": 121,
       "hash": "801bc02bc1b2a863",
@@ -452,21 +422,6 @@
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/collections/items.rs",
-        "start": 22,
-        "end": 34
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/collections/tree.rs",
-        "start": 18,
-        "end": 30
-      },
-      "tokens": 93,
-      "hash": "3a85f39d67e0ce61",
-      "key": "0a73dca13be66cf7|3a85f39d67e0ce61"
-    },
-    {
-      "first": {
         "file": "crates/desktop/src/wiring/thumbnail_handles.rs",
         "start": 392,
         "end": 402
@@ -483,8 +438,8 @@
     {
       "first": {
         "file": "crates/core/src/trash/purge.rs",
-        "start": 177,
-        "end": 192
+        "start": 174,
+        "end": 189
       },
       "second": {
         "file": "crates/core/src/trash/restore.rs",
@@ -518,8 +473,8 @@
       },
       "second": {
         "file": "crates/core/src/trash/service.rs",
-        "start": 351,
-        "end": 358
+        "start": 335,
+        "end": 342
       },
       "tokens": 92,
       "hash": "0c43e56a1581fc6a",
@@ -578,8 +533,8 @@
       },
       "second": {
         "file": "crates/core/src/session/login.rs",
-        "start": 86,
-        "end": 99
+        "start": 92,
+        "end": 105
       },
       "tokens": 122,
       "hash": "0dc57bd6f0fbc35f",
@@ -599,21 +554,6 @@
       "tokens": 81,
       "hash": "48f1b691e8b5452b",
       "key": "0e300736176b7973|48f1b691e8b5452b"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/archive.rs",
-        "start": 62,
-        "end": 67
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 82,
-      "hash": "d66256972dc5f16e",
-      "key": "0e8486e054167161|d66256972dc5f16e"
     },
     {
       "first": {
@@ -663,8 +603,8 @@
     {
       "first": {
         "file": "crates/provider-pikpak/src/auth/captcha.rs",
-        "start": 394,
-        "end": 403
+        "start": 382,
+        "end": 391
       },
       "second": {
         "file": "crates/provider-pikpak/src/auth/provider_oauth/service.rs",
@@ -674,21 +614,6 @@
       "tokens": 92,
       "hash": "0f1e3f223d46c051",
       "key": "0f1e3f223d46c051|d3f235f08c501e3b"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/library/roots.rs",
-        "start": 12,
-        "end": 21
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/library/works.rs",
-        "start": 52,
-        "end": 61
-      },
-      "tokens": 89,
-      "hash": "3d745b0e758a6446",
-      "key": "0f2524861b980786|3d745b0e758a6446"
     },
     {
       "first": {
@@ -788,8 +713,8 @@
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 535,
-        "end": 552
+        "start": 542,
+        "end": 559
       },
       "tokens": 210,
       "hash": "77c0ff1220ff65da",
@@ -863,27 +788,12 @@
       },
       "second": {
         "file": "crates/scrape/src/subtitle/subtitlecat.rs",
-        "start": 25,
-        "end": 31
+        "start": 24,
+        "end": 30
       },
       "tokens": 98,
       "hash": "7a6af6703cc3e92d",
       "key": "13af771fb7b18a51|7a6af6703cc3e92d"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 31,
-        "end": 49
-      },
-      "second": {
-        "file": "crates/core/src/trash/service.rs",
-        "start": 198,
-        "end": 209
-      },
-      "tokens": 140,
-      "hash": "9ec308d9a0e160c1",
-      "key": "13d4081d85b3e94a|9ec308d9a0e160c1"
     },
     {
       "first": {
@@ -944,21 +854,6 @@
       "tokens": 332,
       "hash": "922f33c984a09a02",
       "key": "14cfb7fcd5ee552f|922f33c984a09a02"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/host_actions.rs",
-        "start": 21,
-        "end": 27
-      },
-      "second": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 26,
-        "end": 28
-      },
-      "tokens": 91,
-      "hash": "7541acd5c966c6ad",
-      "key": "14f9148a8cc007d3|7541acd5c966c6ad"
     },
     {
       "first": {
@@ -1023,8 +918,8 @@
     {
       "first": {
         "file": "crates/core/src/drive/write/reconcile.rs",
-        "start": 222,
-        "end": 231
+        "start": 215,
+        "end": 224
       },
       "second": {
         "file": "crates/core/src/trash/restore.rs",
@@ -1187,21 +1082,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/server_subtitle.rs",
-        "start": 116,
-        "end": 121
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/explicit.rs",
-        "start": 19,
-        "end": 24
-      },
-      "tokens": 85,
-      "hash": "1bd3819cb226033b",
-      "key": "1bd3819cb226033b|931f09718af0b12a"
-    },
-    {
-      "first": {
         "file": "crates/desktop/examples/mpv_surface/ffi.rs",
         "start": 349,
         "end": 361
@@ -1278,8 +1158,8 @@
     {
       "first": {
         "file": "crates/core/src/search/local/facet.rs",
-        "start": 183,
-        "end": 196
+        "start": 187,
+        "end": 200
       },
       "second": {
         "file": "crates/core/src/search/local/folder.rs",
@@ -1337,21 +1217,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/seek_rate.rs",
-        "start": 47,
-        "end": 55
-      },
-      "second": {
-        "file": "crates/core/src/playback/tracks.rs",
-        "start": 30,
-        "end": 29
-      },
-      "tokens": 126,
-      "hash": "206d5c58e10e7697",
-      "key": "206d5c58e10e7697|206d5c58e10e7697"
-    },
-    {
-      "first": {
         "file": "crates/core/src/drive/display.rs",
         "start": 53,
         "end": 72
@@ -1379,36 +1244,6 @@
       "tokens": 172,
       "hash": "21d10f491f533174",
       "key": "21d10f491f533174|56416c5a69d670d7"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/transfer.rs",
-        "start": 108,
-        "end": 115
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/trash.rs",
-        "start": 329,
-        "end": 336
-      },
-      "tokens": 84,
-      "hash": "443a5b6ae82e4b2f",
-      "key": "2237e954c8274cbe|443a5b6ae82e4b2f"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/transfer.rs",
-        "start": 108,
-        "end": 115
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/share.rs",
-        "start": 296,
-        "end": 303
-      },
-      "tokens": 84,
-      "hash": "578a6ea34e5cf465",
-      "key": "2237e954c8274cbe|578a6ea34e5cf465"
     },
     {
       "first": {
@@ -1488,13 +1323,13 @@
     {
       "first": {
         "file": "crates/core/src/session/login.rs",
-        "start": 179,
-        "end": 186
+        "start": 185,
+        "end": 192
       },
       "second": {
         "file": "crates/core/src/session/service.rs",
-        "start": 288,
-        "end": 295
+        "start": 314,
+        "end": 321
       },
       "tokens": 82,
       "hash": "2341df8fbbdd1fdc",
@@ -1529,36 +1364,6 @@
       "tokens": 118,
       "hash": "3aa57db9312b4d62",
       "key": "25417b0efa59f659|3aa57db9312b4d62"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/common.rs",
-        "start": 237,
-        "end": 258
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 28,
-        "end": 48
-      },
-      "tokens": 239,
-      "hash": "25894484df25fdaa",
-      "key": "25894484df25fdaa|4c6ab3e4d4900a0f"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/subtitle_auto/explicit.rs",
-        "start": 18,
-        "end": 24
-      },
-      "second": {
-        "file": "crates/core/src/playback/tracks.rs",
-        "start": 113,
-        "end": 119
-      },
-      "tokens": 94,
-      "hash": "27b1812345e90467",
-      "key": "27b1812345e90467|557541f806388e20"
     },
     {
       "first": {
@@ -1667,9 +1472,9 @@
     },
     {
       "first": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 60,
-        "end": 65
+        "file": "crates/core/src/drive/write/move_copy.rs",
+        "start": 51,
+        "end": 56
       },
       "second": {
         "file": "crates/core/src/trash/move_to_trash.rs",
@@ -1718,8 +1523,8 @@
       },
       "second": {
         "file": "crates/desktop/src/commands/trash.rs",
-        "start": 158,
-        "end": 171
+        "start": 152,
+        "end": 165
       },
       "tokens": 123,
       "hash": "b668a8353c61a885",
@@ -1739,21 +1544,6 @@
       "tokens": 113,
       "hash": "4bf6b2859d9ac1f6",
       "key": "2e9b2cca733741c6|4bf6b2859d9ac1f6"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/common.rs",
-        "start": 190,
-        "end": 196
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 73,
-        "end": 79
-      },
-      "tokens": 79,
-      "hash": "2ede8edbe12f9c86",
-      "key": "2ede8edbe12f9c86|53dfea72fbef38fd"
     },
     {
       "first": {
@@ -1808,27 +1598,12 @@
       },
       "second": {
         "file": "crates/core/src/search/incremental/changes_since.rs",
-        "start": 552,
-        "end": 571
+        "start": 627,
+        "end": 646
       },
       "tokens": 244,
       "hash": "9262516e4d943bb6",
       "key": "32877d2d0e4d43c3|9262516e4d943bb6"
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/auth/password.rs",
-        "start": 73,
-        "end": 85
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/auth/verification.rs",
-        "start": 49,
-        "end": 61
-      },
-      "tokens": 137,
-      "hash": "3314ad4fbdad6b50",
-      "key": "3314ad4fbdad6b50|4344175580a8e3ba"
     },
     {
       "first": {
@@ -1848,8 +1623,8 @@
     {
       "first": {
         "file": "crates/core/src/search/query.rs",
-        "start": 393,
-        "end": 411
+        "start": 391,
+        "end": 409
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
@@ -1878,8 +1653,8 @@
     {
       "first": {
         "file": "crates/provider-pikpak/src/proxy_probe.rs",
-        "start": 179,
-        "end": 186
+        "start": 168,
+        "end": 175
       },
       "second": {
         "file": "crates/provider-pikpak/src/transport/planes/runtime_tests.rs",
@@ -1952,21 +1727,6 @@
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/archive.rs",
-        "start": 94,
-        "end": 99
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78,
-      "hash": "37719c6739e4fe93",
-      "key": "37719c6739e4fe93|3d16d26c33c08b45"
-    },
-    {
-      "first": {
         "file": "crates/storage-sqlite/src/store/search/browse/entries.rs",
         "start": 58,
         "end": 65
@@ -1998,13 +1758,13 @@
     {
       "first": {
         "file": "crates/provider-pikpak/src/api_diag.rs",
-        "start": 101,
-        "end": 115
+        "start": 87,
+        "end": 101
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/client.rs",
-        "start": 603,
-        "end": 617
+        "start": 643,
+        "end": 657
       },
       "tokens": 122,
       "hash": "3a18f6359009e414",
@@ -2017,19 +1777,19 @@
         "end": 14
       },
       "second": {
-        "file": "ui/src/components/styles/features/upload-drop.css",
+        "file": "ui/src/features/uploads/upload-drop.css",
         "start": 26,
         "end": 36
       },
       "tokens": 94,
-      "hash": "79640b71085c189c",
+      "hash": "3a46c7b4dcb745ef",
       "key": "3a46c7b4dcb745ef|79640b71085c189c"
     },
     {
       "first": {
         "file": "crates/core/src/search/builder/pass.rs",
-        "start": 123,
-        "end": 131
+        "start": 120,
+        "end": 128
       },
       "second": {
         "file": "crates/core/src/search/incremental/write_through.rs",
@@ -2057,21 +1817,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 50,
-        "end": 58
-      },
-      "second": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 147,
-        "end": 155
-      },
-      "tokens": 122,
-      "hash": "3be420b50b8851b4",
-      "key": "3b72bb3d1476a4e6|3be420b50b8851b4"
-    },
-    {
-      "first": {
         "file": "crates/storage-sqlite/src/store/library/discover.rs",
         "start": 636,
         "end": 645
@@ -2088,8 +1833,8 @@
     {
       "first": {
         "file": "crates/provider-pikpak/src/auth/captcha.rs",
-        "start": 160,
-        "end": 171
+        "start": 158,
+        "end": 169
       },
       "second": {
         "file": "crates/provider-pikpak/src/auth/provider_oauth/oauth.rs",
@@ -2132,81 +1877,6 @@
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/archive.rs",
-        "start": 130,
-        "end": 135
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78,
-      "hash": "9b6ca4b9bbb841b3",
-      "key": "3d16d26c33c08b45|9b6ca4b9bbb841b3"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/transfer.rs",
-        "start": 154,
-        "end": 159
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78,
-      "hash": "b3acb2eb589f693e",
-      "key": "3d16d26c33c08b45|b3acb2eb589f693e"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/transfer.rs",
-        "start": 103,
-        "end": 108
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78,
-      "hash": "d066ae939ce84d4c",
-      "key": "3d16d26c33c08b45|d066ae939ce84d4c"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/archive.rs",
-        "start": 31,
-        "end": 36
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 78,
-      "hash": "ea7a9081a52067e5",
-      "key": "3d16d26c33c08b45|ea7a9081a52067e5"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/transfers.rs",
-        "start": 196,
-        "end": 201
-      },
-      "tokens": 78,
-      "hash": "fee2ba3b0efa5acd",
-      "key": "3d16d26c33c08b45|fee2ba3b0efa5acd"
-    },
-    {
-      "first": {
         "file": "crates/storage-sqlite/src/store/search/browse/coverage.rs",
         "start": 1,
         "end": 8
@@ -2234,21 +1904,6 @@
       "tokens": 95,
       "hash": "6f500644e7fe6ce7",
       "key": "3d3a5f1e17bec60f|6f500644e7fe6ce7"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/library/entities.rs",
-        "start": 77,
-        "end": 86
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/library/works.rs",
-        "start": 53,
-        "end": 61
-      },
-      "tokens": 79,
-      "hash": "5e8bf1116fe1df48",
-      "key": "3d81ecf83b84ebca|5e8bf1116fe1df48"
     },
     {
       "first": {
@@ -2313,8 +1968,8 @@
     {
       "first": {
         "file": "crates/core/src/library/service.rs",
-        "start": 64,
-        "end": 71
+        "start": 66,
+        "end": 73
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/library/roots.rs",
@@ -2363,8 +2018,8 @@
       },
       "second": {
         "file": "crates/core/src/trash/service.rs",
-        "start": 237,
-        "end": 246
+        "start": 220,
+        "end": 229
       },
       "tokens": 103,
       "hash": "6ec15f160a89e8c9",
@@ -2522,21 +2177,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 358,
-        "end": 365
-      },
-      "second": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 148,
-        "end": 155
-      },
-      "tokens": 106,
-      "hash": "47024bacb39295a4",
-      "key": "47024bacb39295a4|7ec099db43d39952"
-    },
-    {
-      "first": {
         "file": "ui/src/features/clipboard/components/ClipboardMagnetDialog.tsx",
         "start": 158,
         "end": 183
@@ -2558,8 +2198,8 @@
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/client.rs",
-        "start": 115,
-        "end": 121
+        "start": 117,
+        "end": 123
       },
       "tokens": 80,
       "hash": "480a3792c2cca41f",
@@ -2612,54 +2252,9 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/events.rs",
-        "start": 326,
-        "end": 335
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 22,
-        "end": 30
-      },
-      "tokens": 141,
-      "hash": "ae14743e73362e63",
-      "key": "4a50466c0a2169b3|ae14743e73362e63"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 330,
-        "end": 339
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 22,
-        "end": 30
-      },
-      "tokens": 141,
-      "hash": "ebbf1d697bb48022",
-      "key": "4a50466c0a2169b3|ebbf1d697bb48022"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 33,
-        "end": 40
-      },
-      "second": {
-        "file": "crates/core/src/playback/variant.rs",
-        "start": 24,
-        "end": 27
-      },
-      "tokens": 115,
-      "hash": "92ceba4065c32464",
-      "key": "4acc2dfe2bb7fa26|92ceba4065c32464"
-    },
-    {
-      "first": {
         "file": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
-        "start": 613,
-        "end": 634
+        "start": 614,
+        "end": 635
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/media_content.rs",
@@ -2688,8 +2283,8 @@
     {
       "first": {
         "file": "crates/provider-pikpak/src/proxy_probe.rs",
-        "start": 120,
-        "end": 127
+        "start": 109,
+        "end": 116
       },
       "second": {
         "file": "crates/provider-pikpak/src/transport/planes/runtime_tests.rs",
@@ -2744,21 +2339,6 @@
       "tokens": 120,
       "hash": "546c21216b3b1d0f",
       "key": "4cde71e73289998a|546c21216b3b1d0f"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 94,
-        "end": 103
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 48,
-        "end": 57
-      },
-      "tokens": 96,
-      "hash": "4d0fd8058fe1fd23",
-      "key": "4d0fd8058fe1fd23|dcd64a25ffcf8d0c"
     },
     {
       "first": {
@@ -2843,8 +2423,8 @@
       },
       "second": {
         "file": "crates/core/src/trash/purge.rs",
-        "start": 134,
-        "end": 141
+        "start": 131,
+        "end": 138
       },
       "tokens": 91,
       "hash": "eaa5d5d11b335dc1",
@@ -2853,13 +2433,13 @@
     {
       "first": {
         "file": "crates/provider-pikpak/src/ops/upload/multipart.rs",
-        "start": 306,
-        "end": 316
+        "start": 307,
+        "end": 317
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/upload/service.rs",
-        "start": 586,
-        "end": 596
+        "start": 593,
+        "end": 603
       },
       "tokens": 137,
       "hash": "b01795f8a6db5fec",
@@ -2897,23 +2477,8 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/seek_rate.rs",
-        "start": 72,
-        "end": 78
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 23,
-        "end": 55
-      },
-      "tokens": 108,
-      "hash": "5194b702a54b075f",
-      "key": "5194b702a54b075f|5a6d65baa9796d1c"
-    },
-    {
-      "first": {
         "file": "crates/core/src/search/query.rs",
-        "start": 451,
+        "start": 449,
         "end": 270
       },
       "second": {
@@ -2928,13 +2493,13 @@
     {
       "first": {
         "file": "crates/core/src/session/login.rs",
-        "start": 161,
-        "end": 169
+        "start": 167,
+        "end": 175
       },
       "second": {
         "file": "crates/core/src/session/service.rs",
-        "start": 448,
-        "end": 456
+        "start": 478,
+        "end": 486
       },
       "tokens": 95,
       "hash": "529b4c85d0bd4ab2",
@@ -3078,8 +2643,8 @@
     {
       "first": {
         "file": "crates/core/src/search/query.rs",
-        "start": 455,
-        "end": 466
+        "start": 453,
+        "end": 464
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
@@ -3152,48 +2717,18 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 27,
-        "end": 33
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 23,
-        "end": 24
-      },
-      "tokens": 106,
-      "hash": "934308b93d47a7d0",
-      "key": "5bad107e30ae6a24|934308b93d47a7d0"
-    },
-    {
-      "first": {
         "file": "crates/desktop/src/platform/mpv/swap.rs",
         "start": 64,
         "end": 77
       },
       "second": {
         "file": "crates/provider-pikpak/src/transport/mod.rs",
-        "start": 23,
-        "end": 35
+        "start": 24,
+        "end": 36
       },
       "tokens": 100,
       "hash": "ba83f1ed1564fcde",
       "key": "5db8cf315aa1d724|ba83f1ed1564fcde"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/create.rs",
-        "start": 55,
-        "end": 61
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 57,
-        "end": 63
-      },
-      "tokens": 84,
-      "hash": "b50eb4704a3fb9b9",
-      "key": "5f288a3b3e3c9f4c|b50eb4704a3fb9b9"
     },
     {
       "first": {
@@ -3258,8 +2793,8 @@
     {
       "first": {
         "file": "crates/core/src/search/builder/pass.rs",
-        "start": 250,
-        "end": 258
+        "start": 247,
+        "end": 255
       },
       "second": {
         "file": "crates/core/src/search/incremental/write_through.rs",
@@ -3543,8 +3078,8 @@
     {
       "first": {
         "file": "crates/core/src/playback/media.rs",
-        "start": 464,
-        "end": 484
+        "start": 454,
+        "end": 474
       },
       "second": {
         "file": "crates/provider-pikpak/src/ops/media_content.rs",
@@ -3557,44 +3092,14 @@
     },
     {
       "first": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 34,
-        "end": 45
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 26,
-        "end": 37
-      },
-      "tokens": 141,
-      "hash": "7453ba86cf70155b",
-      "key": "7453ba86cf70155b|ac39b9ab23a3ad70"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/create.rs",
-        "start": 61,
-        "end": 82
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 63,
-        "end": 84
-      },
-      "tokens": 220,
-      "hash": "757a3adb331eb6dc",
-      "key": "757a3adb331eb6dc|9875054d01d2fff6"
-    },
-    {
-      "first": {
         "file": "crates/core/src/drive/write/common.rs",
         "start": 81,
         "end": 100
       },
       "second": {
         "file": "crates/core/src/trash/service.rs",
-        "start": 325,
-        "end": 344
+        "start": 309,
+        "end": 328
       },
       "tokens": 174,
       "hash": "d8991389eb9a9ba9",
@@ -3632,21 +3137,6 @@
     },
     {
       "first": {
-        "file": "crates/provider-pikpak/src/api_diag.rs",
-        "start": 34,
-        "end": 44
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/thumb_diag.rs",
-        "start": 26,
-        "end": 36
-      },
-      "tokens": 94,
-      "hash": "7846e15451172e45",
-      "key": "7846e15451172e45|faabddc8ef3c25ba"
-    },
-    {
-      "first": {
         "file": "crates/desktop/src/platform/credentials.rs",
         "start": 225,
         "end": 231
@@ -3677,21 +3167,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/cloud/state.rs",
-        "start": 79,
-        "end": 86
-      },
-      "second": {
-        "file": "crates/core/src/transfers/state.rs",
-        "start": 184,
-        "end": 191
-      },
-      "tokens": 97,
-      "hash": "79448b4f301cf596",
-      "key": "79448b4f301cf596|79448b4f301cf596"
-    },
-    {
-      "first": {
         "file": "crates/desktop/src/wiring/subtitle_link.rs",
         "start": 40,
         "end": 46
@@ -3704,21 +3179,6 @@
       "tokens": 105,
       "hash": "ae4deed2298bb24b",
       "key": "79d7475a7d2d63e0|ae4deed2298bb24b"
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/api_diag.rs",
-        "start": 17,
-        "end": 25
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/thumb_diag.rs",
-        "start": 18,
-        "end": 26
-      },
-      "tokens": 101,
-      "hash": "7d48aca4b8b0b546",
-      "key": "7d48aca4b8b0b546|894e9672887b8075"
     },
     {
       "first": {
@@ -3752,21 +3212,6 @@
     },
     {
       "first": {
-        "file": "crates/scrape/src/subtitle/subtitlecat.rs",
-        "start": 164,
-        "end": 176
-      },
-      "second": {
-        "file": "crates/scrape/src/subtitle/xunlei.rs",
-        "start": 143,
-        "end": 155
-      },
-      "tokens": 121,
-      "hash": "beb73058f78c5a6c",
-      "key": "7fa34834a7ae56c9|beb73058f78c5a6c"
-    },
-    {
-      "first": {
         "file": "ui/src/features/files/state/reducer/requests.ts",
         "start": 48,
         "end": 69
@@ -3782,21 +3227,6 @@
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/cloud/transfer.rs",
-        "start": 126,
-        "end": 131
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 197
-      },
-      "tokens": 76,
-      "hash": "aad77adfcf0475b7",
-      "key": "81756f1e7eecbbe2|aad77adfcf0475b7"
-    },
-    {
-      "first": {
         "file": "crates/desktop/src/platform/mpv/lib.rs",
         "start": 279,
         "end": 290
@@ -3809,21 +3239,6 @@
       "tokens": 228,
       "hash": "b0e00076c9066fef",
       "key": "81fe4f4759b73c8a|b0e00076c9066fef"
-    },
-    {
-      "first": {
-        "file": "crates/provider-pikpak/src/http_port.rs",
-        "start": 108,
-        "end": 117
-      },
-      "second": {
-        "file": "crates/provider-pikpak/src/transport/oss_http.rs",
-        "start": 40,
-        "end": 49
-      },
-      "tokens": 151,
-      "hash": "8290af8f27caab3b",
-      "key": "8290af8f27caab3b|bf56eef820cb71de"
     },
     {
       "first": {
@@ -3947,21 +3362,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 49,
-        "end": 55
-      },
-      "second": {
-        "file": "crates/core/src/playback/subtitle_auto/explicit.rs",
-        "start": 17,
-        "end": 23
-      },
-      "tokens": 87,
-      "hash": "8b58d4525aa6e830",
-      "key": "89b48136ead9ce96|8b58d4525aa6e830"
-    },
-    {
-      "first": {
         "file": "ui/src/features/player/PlayerPage.tsx",
         "start": 336,
         "end": 372
@@ -4034,21 +3434,6 @@
       "tokens": 80,
       "hash": "c3f2c9cac3c8a7ff",
       "key": "8c7deeae924d5fd7|c3f2c9cac3c8a7ff"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/control.rs",
-        "start": 326,
-        "end": 335
-      },
-      "second": {
-        "file": "crates/core/src/playback/media.rs",
-        "start": 46,
-        "end": 23
-      },
-      "tokens": 111,
-      "hash": "8cd5a9d7ee0652f2",
-      "key": "8cd5a9d7ee0652f2|8cd5a9d7ee0652f2"
     },
     {
       "first": {
@@ -4128,13 +3513,13 @@
     {
       "first": {
         "file": "crates/core/src/drive/ledger.rs",
-        "start": 80,
-        "end": 90
+        "start": 82,
+        "end": 92
       },
       "second": {
         "file": "crates/core/src/trash/ledger.rs",
-        "start": 68,
-        "end": 78
+        "start": 70,
+        "end": 80
       },
       "tokens": 121,
       "hash": "9215738f8565e1e2",
@@ -4187,21 +3572,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/playback/refresh.rs",
-        "start": 168,
-        "end": 177
-      },
-      "second": {
-        "file": "crates/core/src/playback/variant.rs",
-        "start": 21,
-        "end": 30
-      },
-      "tokens": 142,
-      "hash": "962d77f5e7149323",
-      "key": "962d77f5e7149323|f6d8ead04119d3fa"
-    },
-    {
-      "first": {
         "file": "ui/src/features/shares/dialogs/ShareCreateDialog.tsx",
         "start": 73,
         "end": 83
@@ -4244,21 +3614,6 @@
       "tokens": 74,
       "hash": "a8de49af0cbb3e2d",
       "key": "975f9091ad4584a4|a8de49af0cbb3e2d"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/collections/items.rs",
-        "start": 1,
-        "end": 11
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/collections/tree.rs",
-        "start": 1,
-        "end": 11
-      },
-      "tokens": 102,
-      "hash": "ce5fb4e8e5cbe435",
-      "key": "98c003707ca5397c|ce5fb4e8e5cbe435"
     },
     {
       "first": {
@@ -4308,47 +3663,17 @@
     {
       "first": {
         "file": "crates/scrape/src/subtitle/subtitlecat.rs",
-        "start": 104,
-        "end": 118
+        "start": 103,
+        "end": 117
       },
       "second": {
         "file": "crates/scrape/src/subtitle/xunlei.rs",
-        "start": 76,
-        "end": 90
+        "start": 74,
+        "end": 88
       },
       "tokens": 149,
       "hash": "9d9320cb67e6e884",
       "key": "9d9320cb67e6e884|aff510ca514a8f05"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/drive/read.rs",
-        "start": 23,
-        "end": 31
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/trash.rs",
-        "start": 142,
-        "end": 150
-      },
-      "tokens": 97,
-      "hash": "9de13585b6b0e693",
-      "key": "9de13585b6b0e693|fa1a8f237d02e7b7"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/drive/write/move_copy.rs",
-        "start": 55,
-        "end": 72
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/star.rs",
-        "start": 60,
-        "end": 77
-      },
-      "tokens": 173,
-      "hash": "a211ec2d609f71a2",
-      "key": "a211ec2d609f71a2|f5e48bec51a5aadf"
     },
     {
       "first": {
@@ -4368,13 +3693,13 @@
     {
       "first": {
         "file": "crates/core/src/drive/ledger.rs",
-        "start": 103,
-        "end": 112
+        "start": 105,
+        "end": 114
       },
       "second": {
         "file": "crates/core/src/trash/ledger.rs",
-        "start": 91,
-        "end": 100
+        "start": 93,
+        "end": 102
       },
       "tokens": 95,
       "hash": "a6674d6a861ed4ab",
@@ -4383,8 +3708,8 @@
     {
       "first": {
         "file": "crates/core/src/playback/server_subtitle.rs",
-        "start": 139,
-        "end": 146
+        "start": 136,
+        "end": 143
       },
       "second": {
         "file": "crates/core/src/playback/subtitle_auto/server.rs",
@@ -4403,8 +3728,8 @@
       },
       "second": {
         "file": "crates/scrape/src/subtitle/subtitlecat.rs",
-        "start": 43,
-        "end": 52
+        "start": 42,
+        "end": 51
       },
       "tokens": 110,
       "hash": "a988366d1e020257",
@@ -4532,17 +3857,17 @@
     },
     {
       "first": {
-        "file": "crates/core/src/duplicates/service.rs",
-        "start": 226,
-        "end": 234
+        "file": "crates/core/src/session/test_support.rs",
+        "start": 94,
+        "end": 102
       },
       "second": {
         "file": "crates/core/src/session/tests.rs",
         "start": 35,
         "end": 44
       },
-      "tokens": 110,
-      "hash": "edf213b24de85618",
+      "tokens": 112,
+      "hash": "b7677bbc7e6c8686",
       "key": "b7677bbc7e6c8686|edf213b24de85618"
     },
     {
@@ -4562,36 +3887,6 @@
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 29,
-        "end": 34
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 132
-      },
-      "tokens": 78,
-      "hash": "b9cd714a500148a2",
-      "key": "b9cd714a500148a2|b9cd714a500148a2"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/seek_rate.rs",
-        "start": 16,
-        "end": 24
-      },
-      "second": {
-        "file": "crates/core/src/playback/tracks.rs",
-        "start": 30,
-        "end": 29
-      },
-      "tokens": 124,
-      "hash": "bd89cc501f83ec4d",
-      "key": "bd89cc501f83ec4d|bd89cc501f83ec4d"
-    },
-    {
-      "first": {
         "file": "crates/desktop/examples/mpv_surface/player.rs",
         "start": 283,
         "end": 293
@@ -4608,13 +3903,13 @@
     {
       "first": {
         "file": "crates/core/src/drive/ledger.rs",
-        "start": 59,
-        "end": 69
+        "start": 61,
+        "end": 71
       },
       "second": {
         "file": "crates/core/src/trash/ledger.rs",
-        "start": 47,
-        "end": 57
+        "start": 49,
+        "end": 59
       },
       "tokens": 115,
       "hash": "c0036e786d868115",
@@ -4637,21 +3932,6 @@
     },
     {
       "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 104,
-        "end": 109
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 34
-      },
-      "tokens": 80,
-      "hash": "c0d7f869f29648da",
-      "key": "c0d7f869f29648da|c0d7f869f29648da"
-    },
-    {
-      "first": {
         "file": "crates/storage-sqlite/src/store/library/entity_pages.rs",
         "start": 165,
         "end": 172
@@ -4664,21 +3944,6 @@
       "tokens": 134,
       "hash": "c1cc24f51cf52f85",
       "key": "c1cc24f51cf52f85|c1cc24f51cf52f85"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 23,
-        "end": 28
-      },
-      "second": {
-        "file": "crates/core/src/playback/variant.rs",
-        "start": 24,
-        "end": 29
-      },
-      "tokens": 78,
-      "hash": "c1f82f7a5cd1c292",
-      "key": "c1f82f7a5cd1c292|d8b78bd00ad620ed"
     },
     {
       "first": {
@@ -4733,8 +3998,8 @@
       },
       "second": {
         "file": "crates/core/src/search/builder/pass.rs",
-        "start": 221,
-        "end": 231
+        "start": 218,
+        "end": 228
       },
       "tokens": 105,
       "hash": "c9f847ebfaafd9a1",
@@ -4754,21 +4019,6 @@
       "tokens": 102,
       "hash": "cb1d4132f3a2d9bd",
       "key": "cb1d4132f3a2d9bd|ebca9b7b7b83122b"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/subtitle_auto/menu.rs",
-        "start": 22,
-        "end": 30
-      },
-      "second": {
-        "file": "crates/core/src/playback/tracks.rs",
-        "start": 31,
-        "end": 39
-      },
-      "tokens": 126,
-      "hash": "cb6a6fe432768639",
-      "key": "cb6a6fe432768639|da29d4475c0bc2b2"
     },
     {
       "first": {
@@ -4832,21 +4082,6 @@
     },
     {
       "first": {
-        "file": "crates/core/src/drive/write/create.rs",
-        "start": 84,
-        "end": 95
-      },
-      "second": {
-        "file": "crates/core/src/drive/write/rename.rs",
-        "start": 86,
-        "end": 97
-      },
-      "tokens": 90,
-      "hash": "dd9e42c240b86da1",
-      "key": "dd9e42c240b86da1|dd9e42c240b86da1"
-    },
-    {
-      "first": {
         "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
         "start": 359,
         "end": 369
@@ -4859,36 +4094,6 @@
       "tokens": 102,
       "hash": "e782bfd8792a0192",
       "key": "e782bfd8792a0192|fcb35108c4bc7226"
-    },
-    {
-      "first": {
-        "file": "crates/core/src/playback/history/record.rs",
-        "start": 115,
-        "end": 125
-      },
-      "second": {
-        "file": "crates/core/src/playback/service.rs",
-        "start": 268,
-        "end": 278
-      },
-      "tokens": 124,
-      "hash": "e7e7797b1e5819d3",
-      "key": "e7e7797b1e5819d3|ea519020742a85ec"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/library/roots.rs",
-        "start": 88,
-        "end": 95
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/library/works.rs",
-        "start": 88,
-        "end": 95
-      },
-      "tokens": 83,
-      "hash": "eaacf4ef8c5cfee7",
-      "key": "eaacf4ef8c5cfee7|eaacf4ef8c5cfee7"
     },
     {
       "first": {
@@ -4923,8 +4128,8 @@
     {
       "first": {
         "file": "crates/core/src/search/query.rs",
-        "start": 202,
-        "end": 208
+        "start": 200,
+        "end": 206
       },
       "second": {
         "file": "crates/storage-sqlite/src/store/search/sorted_page.rs",
@@ -5009,21 +4214,6 @@
       "tokens": 158,
       "hash": "fe68bc9af5f4a9b0",
       "key": "fe68bc9af5f4a9b0|fe68bc9af5f4a9b0"
-    },
-    {
-      "first": {
-        "file": "crates/desktop/src/commands/cloud/read.rs",
-        "start": 66,
-        "end": 72
-      },
-      "second": {
-        "file": "crates/desktop/src/commands/cloud/write.rs",
-        "start": 192,
-        "end": 35
-      },
-      "tokens": 91,
-      "hash": "feb1290b340fd413",
-      "key": "feb1290b340fd413|feb1290b340fd413"
     }
   ]
 }

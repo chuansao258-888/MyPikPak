@@ -1,0 +1,12 @@
+[
+  {
+    "file": "features/archive/ArchivePreviewPage.tsx",
+    "snippet": "<EmptyState icon=\"clock\" title={labels.loadingTitle} description={labels.loadingDesc} />",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/TrashPage.tsx",
+    "snippet": "<EmptyState icon=\"clock\" title={zhCN.files.loadingTitle} description={zhCN.files.loadingDesc} />",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

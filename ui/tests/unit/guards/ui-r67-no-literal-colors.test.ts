@@ -1,17 +1,15 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { SRC_ROOT, findLiteralColors, readSources, walkFiles, type SourceMap } from "./guard-helpers";
+import { SRC_ROOT, allowlistDir, allowlistFolderFor, findLiteralColors, loadJsonArrayDir, readSources, walkFiles, writeJsonArrayDir, type SourceMap } from "./guard-helpers";
 
 // UI-R67a / UI-R73a guard: no palette literals in page CSS. Hex colours, rgb()/rgba()/
 // hsl() literals and fixed-px blur() are banned outside tokens.css (the token source).
-// Exceptions live in ui-r67-allowlist.json as {file, pattern, count, reason, ruling}.
+// Exceptions live in allowlists/ui-r67/<folder>.json as {file, pattern, count, reason, ruling}.
 // The allowlist is count-keyed and subtract-only (UI-GUARD-R1): a new occurrence of a
 // listed literal fails, a vanished occurrence fails until the count is lowered, and a
 // wholly absent entry fails.
 // Regenerate the baseline counts (subtract-only maintenance aid): UI_GUARDS_UPDATE=1 npx vitest run tests/unit/guards/ui-r67-no-literal-colors.test.ts
 
-const ALLOWLIST_PATH = path.join(import.meta.dirname, "ui-r67-allowlist.json");
+const ALLOWLIST_DIR = allowlistDir("ui-r67");
 const TOKENS_FILE = "components/styles/tokens.css";
 
 interface AllowlistEntry {
@@ -72,7 +70,7 @@ function baselineSources(): SourceMap {
 }
 
 function loadAllowlist(): AllowlistEntry[] {
-  return JSON.parse(fs.readFileSync(ALLOWLIST_PATH, "utf8")) as AllowlistEntry[];
+  return loadJsonArrayDir<AllowlistEntry>(ALLOWLIST_DIR);
 }
 
 describe("ui_r67_no_literal_colors", () => {
@@ -134,7 +132,7 @@ describe("ui_r67_no_literal_colors", () => {
       const next: AllowlistEntry[] = allowlist
         .map((e) => ({ ...e, count: Math.min(e.count, found.get(`${e.file}::${e.pattern}`) ?? 0) }))
         .filter((e) => e.count > 0);
-      fs.writeFileSync(ALLOWLIST_PATH, `${JSON.stringify(next, null, 2)}\n`);
+      writeJsonArrayDir(ALLOWLIST_DIR, next, (entry) => allowlistFolderFor(entry.file));
       return;
     }
     const errors = evaluate(sources, allowlist);

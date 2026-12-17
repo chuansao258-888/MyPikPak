@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateSiteAllowlist,
   lineNumberAt,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   readSources,
   SRC_ROOT,
   stripTsComments,
@@ -15,9 +15,9 @@ import {
 // UIF R18: floating layers (menus, popovers, selects) clamp/flip through
 // `useFloatingPlacement`; feature/component call sites must not hand-clamp against
 // window.innerWidth/innerHeight or position elements with getBoundingClientRect +
-// style.left/top. Frozen stock sites are in r18-floating-allowlist.json.
+// style.left/top. Frozen stock sites are in allowlists/r18-floating/<folder>.json.
 
-export const R18_ALLOWLIST = path.join(import.meta.dirname, "r18-floating-allowlist.json");
+export const R18_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r18-floating");
 
 const WINDOW_CLAMP = /window\.innerWidth\s*-|window\.innerHeight\s*-|Math\.(?:min|max)\([^\n;]*window\.inner(?:Width|Height)/g;
 const RECT_POSITION = /style\.(?:left|top)\b|left:\s*\w+\.(?:left|right|x)\b/;
@@ -87,6 +87,6 @@ describe("uif_r18_floating", () => {
   });
 
   it("r18_floating_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR18Violations(), loadSiteAllowlist(R18_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR18Violations(), loadSiteAllowlistDir(R18_ALLOWLIST))).toEqual([]);
   });
 });

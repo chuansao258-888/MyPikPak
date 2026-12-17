@@ -1,0 +1,87 @@
+[
+  {
+    "file": "features/archive/ArchivePreviewPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={append === \"loading\"} onClick={() => void loadMore()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/ArchivePreviewPage.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" onClick={() => void loadMore()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/components/ArchiveConfirmPanel.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={busy} onClick={() => void confirmExtract()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/archive/components/ArchiveExtractPanel.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={busy} onClick={() => void checkStatus()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/DuplicatesView.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={cleanup.pending} onClick={() => void cleanup.cleanup(groups, keepIds, cleanup.notice!.retryIds)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/DuplicatesView.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" disabled={cleanup.pending} onClick={() => void cleanup.undo()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareCreateDialog.tsx",
+    "snippet": "<Button variant=\"primary\" disabled={pending || !expiration || Boolean(receipt.current)} onClick={() => void submit()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareCreateDialog.tsx",
+    "snippet": "<Button variant=\"primary\" onClick={() => void copy(created.passcode ? \"both\" : \"link\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<Button variant=\"primary\" ref={primary} disabled={pending} onClick={() => void copy(hasPasscode ? \"both\" : \"link\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<IconButton size=\"sm\" label=\"复制链接\" onClick={() => void copy(\"link\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<IconButton size=\"sm\" label=\"复制密码\" onClick={() => void copy(\"password\")}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={pending} onClick={() => void revoke()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<Button variant=\"secondary\" onClick={() => void fetch(load.page?.nextCursor ?? null)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<HeaderActionButton disabled={pending || !port.get} onClick={() => void batchCopy()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<HeaderActionButton tone=\"danger\" disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<IconButton size=\"sm\" className=\"mp-glass mp-lit mp-press\" label=\"刷新\" disabled={refreshing} onClick={() => void refresh()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<IconButton size=\"sm\" className=\"mp-share-row-action\" label={shareTexts.revokeRowAction(record.name)} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

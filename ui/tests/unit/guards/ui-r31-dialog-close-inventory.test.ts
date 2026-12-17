@@ -1,16 +1,14 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { SRC_ROOT, detectCloseInstances, readSources, walkFiles, type CloseInstance, type SourceMap } from "./guard-helpers";
+import { SRC_ROOT, allowlistDir, allowlistFolderFor, detectCloseInstances, loadJsonArrayDir, readSources, walkFiles, writeJsonArrayDir, type CloseInstance, type SourceMap } from "./guard-helpers";
 
 // UI-R31 / UI-R73a guard: dialog close policy is frozen per instance. Every dialog that
 // renders a header ✕ (shared <Dialog title=…> or a native <dialog> with .mp-detail-close)
-// must appear in ui-r31-close-inventory.json; an ✕ outside the inventory fails, and an
+// must appear in allowlists/ui-r31/<folder>.json; an ✕ outside the inventory fails, and an
 // inventoried ✕ that disappeared also fails. §2.5 instances carry their plan-§2.5 ruling;
 // dialogs added after UI-R31 are baseline-frozen and only ever allowed to lose the ✕.
 // Regenerate: UI_GUARDS_UPDATE=1 npx vitest run tests/unit/guards/ui-r31-dialog-close-inventory.test.ts
 
-const INVENTORY_PATH = path.join(import.meta.dirname, "ui-r31-close-inventory.json");
+const INVENTORY_DIR = allowlistDir("ui-r31");
 
 interface InventoryEntry {
   file: string;
@@ -46,7 +44,7 @@ function baselineSources(): SourceMap {
 }
 
 function loadInventory(): InventoryEntry[] {
-  return JSON.parse(fs.readFileSync(INVENTORY_PATH, "utf8")) as InventoryEntry[];
+  return loadJsonArrayDir<InventoryEntry>(INVENTORY_DIR);
 }
 
 describe("ui_r31_dialog_close_inventory", () => {
@@ -103,7 +101,7 @@ export function PlainConfirm() {
           ruling: "outside §2.5 table; baseline 2026-12-10",
         })
         .sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
-      fs.writeFileSync(INVENTORY_PATH, `${JSON.stringify(next, null, 2)}\n`);
+      writeJsonArrayDir(INVENTORY_DIR, next, (entry) => allowlistFolderFor(entry.file));
       return;
     }
     expect(evaluate(sources, inventory)).toEqual([]);

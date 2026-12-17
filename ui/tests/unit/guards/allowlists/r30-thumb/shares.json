@@ -1,0 +1,7 @@
+[
+  {
+    "file": "features/duplicates/components/GroupCard.tsx",
+    "snippet": "<img className=\"mp-duplicate-thumb\" width=\"44\" height=\"32\" src={thumbnailUrl} alt=\"\" />",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

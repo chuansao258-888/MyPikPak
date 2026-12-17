@@ -1,0 +1,283 @@
+/* Transfers page-only rules: task rows, download and delete dialogs, upload menu, queue tabs (REF-1c).
+   TD-UI-01: .mp-task-row border-top-color and .mp-task-tile border-radius merged into their base rules. */
+
+/* `.mp-transfers-actions` stays for the archive/cloud toolbars that reuse this class;
+   the transfers page itself now uses `.mp-header-actions` (TOP-R2). */
+.mp-transfers-actions,
+.mp-selection-header,
+.mp-task-actions,
+.mp-task-status-text,
+.mp-download-field,
+.mp-download-footer,
+.mp-delete-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-transfers-actions { flex-wrap: wrap; }
+
+/* TOP-1 (revises TRF-UI-02): the selection summary moved to the title row; the filter
+   row keeps its reserved height so selecting still never moves the list. */
+.mp-transfers-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 60px;
+}
+.mp-transfers-filter-row .mp-filter-chips { margin: 0; }
+
+/* TRF-UI-03: per-row speed hugs the right end of its status line. */
+.mp-task-speed {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* TRF-UI-03: the current queue's aggregate speed, right after the filter chips.
+   Quiet read-out, not a control: no border, no background, not focusable. */
+.mp-transfer-total-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mp-transfer-total-speed-icon { color: var(--color-accent-text); }
+.mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
+.mp-task-list { overflow: hidden; border-radius: 14px; }
+.mp-task-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(100px, 200px) minmax(0, 242px);
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px;
+  border-top: 1px solid var(--surface-row-separator);
+  border-top-color: var(--surface-row-separator);
+}
+.mp-task-row[aria-selected="true"] { background: var(--color-accent-tint-row); }
+.mp-task-row:focus-visible { outline-offset: -3px; }
+.mp-task-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+}
+.mp-task-info, .mp-download-summary-text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.mp-task-failure {
+  overflow: hidden;
+  color: var(--color-danger-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-task-name, .mp-delete-item-name { font-size: 14px; font-weight: 500; }
+.mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }
+.mp-task-meta, .mp-download-meta { opacity: .75; }
+.mp-task-status { display: grid; gap: 8px; }
+.mp-task-status--error, .mp-task-status-text--error { color: var(--color-danger-text); }
+.mp-task-check { color: var(--color-success); animation: mp-transfer-check var(--motion-duration-slow) var(--motion-ease-standard) both; }
+.mp-task-actions { position: relative; z-index: 1; justify-content: flex-end; }
+.mp-task-icon-action { opacity: 0; }
+.mp-task-row:hover .mp-task-icon-action,
+.mp-task-row:focus-within .mp-task-icon-action,
+.mp-task-row[aria-selected="true"] .mp-task-icon-action { opacity: 1; }
+.mp-task-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--color-accent-tint);
+  color: var(--color-primary-bg);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mp-task-btn:disabled { opacity: .5; }
+.mp-task-btn--reveal { min-width: 163px; }
+
+/* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations; this member must stay after .mp-task-btn. */
+.mp-task-btn--danger {
+  background: var(--color-danger-tint);
+  color: var(--color-danger-text);
+}
+
+.mp-dialog.mp-download-dialog, .mp-dialog.mp-delete-dialog,
+.mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog {
+  /* CHK-1: a modal <dialog> is inset:0 + margin:auto; height:auto would stretch it to max-height. */
+  height: fit-content;
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border-radius: 20px;
+  max-width: calc(100vw - 32px);
+}
+.mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { width: min(520px, calc(100vw - 32px)); height: fit-content; }
+.mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { width: min(620px, calc(100vw - 32px)); height: fit-content; }
+.mp-dialog.mp-download-dialog .mp-dialog-body,
+.mp-dialog.mp-delete-dialog .mp-dialog-body { flex: 1 1 auto; overflow-y: auto; }
+.mp-dialog.mp-download-dialog,
+.mp-dialog.mp-delete-dialog {
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--surface-elevated-shadow);
+}
+.mp-download-summary {
+  display: flex;
+  padding: 0;
+  align-items: center;
+  gap: 16px;
+}
+.mp-download-thumb {
+  flex: 0 0 128px;
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border-radius: 16px;
+  background: var(--color-accent-tint);
+}
+.mp-download-name { font-size: 15px; font-weight: 500; }
+.mp-download-form { display: grid; gap: 10px; padding: 16px 0 0; }
+.mp-download-caption, .mp-download-change { font-size: 14px; }
+.mp-download-dest {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: 10px;
+  background: var(--surface-card-bg);
+  overflow-wrap: anywhere;
+}
+.mp-download-change {
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-link);
+}
+.mp-delete-body { display: grid; gap: 12px; }
+.mp-delete-desc { margin: 0; font-size: 14px; }
+.mp-delete-items { padding: 0; margin: 0; overflow: auto; max-height: 176px; }
+.mp-delete-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+@media (max-width: 1100px) {
+  .mp-task-row { grid-template-columns: 30px minmax(0, 1fr) minmax(88px, 160px) minmax(0, 210px); }
+  .mp-task-btn--reveal { min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-task-check {
+    animation: none;
+    transition: none;
+  }
+}
+
+:root[data-reduced-motion="true"] .mp-task-check {
+  animation: none;
+  transition: none;
+}
+
+.mp-upload-source-name small,
+.mp-upload-target small,
+.mp-upload-hint {
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+}
+
+.mp-upload-source-name small,
+.mp-upload-target small {
+  display: block;
+}
+
+.mp-queue-tabs {
+  margin-bottom: 4px;
+}
+
+/* Inset blocks inside dialogs (.dest / .flist) */
+.mp-upload-target,
+.mp-upload-draft-list {
+  background: var(--surface-inset-bg);
+  box-shadow: var(--surface-inset-ring);
+  border: 0;
+  border-radius: 14px;
+}
+
+/* Upload draft row: tile | name+size | remove (prototype .fl-row) */
+.mp-upload-draft-list .mp-batch-item {
+  grid-template-columns: 28px minmax(0, 1fr) 32px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 0;
+}
+
+.mp-upload-draft-list .mp-batch-item + .mp-batch-item {
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.mp-upload-draft-list .mp-task-tile {
+  width: 28px;
+  height: 28px;
+}
+
+.mp-upload-source-name {
+  justify-self: start;
+  text-align: left;
+}
+
+.mp-task-row .mp-task-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.mp-task-row .mp-task-btn:hover:not(:disabled) {
+  background: rgba(0, 122, 255, 0.08);
+}
+
+.mp-task-row .mp-task-btn--danger {
+  color: var(--color-danger);
+  background: transparent;
+}
+
+.mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
+  background: rgba(204, 51, 48, 0.08);
+}
