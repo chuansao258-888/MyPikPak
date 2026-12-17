@@ -26,7 +26,7 @@ import { toTrashCollectionEntry } from "./state/format";
 import { beginTrashLoadMore } from "./state/reducer";
 import type { DrivePortError } from "../../domain/drive";
 import type { TrashPort } from "./state/types";
-import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
+import { useOptionalFeedback } from "../../components";
 import { useTrashListControls } from "./hooks/useTrashListControls";
 import { useTrashMutations } from "./hooks/useTrashMutations";
 import { useTrashViewState } from "./hooks/useTrashViewState";

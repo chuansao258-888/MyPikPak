@@ -220,11 +220,6 @@
   width: 28px;
 }
 
-.mp-archive-load-more {
-  display: flex;
-  justify-content: center;
-}
-
 .mp-archive-loaded-count {
   margin: 0;
   text-align: right;

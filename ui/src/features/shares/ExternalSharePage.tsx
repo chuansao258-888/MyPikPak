@@ -6,7 +6,7 @@ import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import { shares as copy } from "../../locales/zh-CN/shares";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
-import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
+import { useOptionalFeedback } from "../../components";
 import type { ResolveShare, SessionChanged, ShareFolderList, SharePort } from "./state/types";
 
 interface ExternalShareProps {

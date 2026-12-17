@@ -11,7 +11,7 @@ import { shareTexts, shares } from "../../locales/zh-CN/shares";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
-import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
+import { useOptionalFeedback } from "../../components";
 import { useSharePages } from "./hooks/useSharePages";
 import { emptySelection, selectSharesEntry, type SharesSelection } from "./state/selection";
 import { shareStatusLabel } from "./state/shareStatus";

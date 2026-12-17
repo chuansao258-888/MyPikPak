@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { IconName } from "../../../components";
 import type { ArchivePortError } from "../state/types";
-import { useOptionalFeedback } from "./useOptionalFeedback";
+import { useOptionalFeedback } from "../../../components";
 
 export function useArchiveFeedback({ sessionId, onPublishFeedback, onSessionChanged }: {
   sessionId: string;

@@ -9,6 +9,7 @@ import {
   Icon,
   InlineNotice,
   LoadingState,
+  PagedListFooter,
   PageHeader,
   type FolderPickerDialogProps,
   type IconName,
@@ -195,22 +196,14 @@ export function ArchivePreviewPage({
         />
       )}
 
-      {status === "ready" && nextCursor !== null ? (
-        <div className="mp-archive-load-more">
-          <Button variant="secondary" size="sm" pending={appending}
-            onClick={() => void loadMore()}>
-            {append === "loading" ? labels.loadingMore : labels.loadMore}
-          </Button>
-        </div>
-      ) : null}
-      {append === "error" ? (
-        <ErrorState variant="inline" title={labels.appendError} description={labels.appendError}
-          retryLabel={labels.appendRetry} onRetry={() => void loadMore()} retrying={appending} />
-      ) : null}
-      {append === "stopped" ? (
-        <InlineNotice tone="warning" message={labels.appendStopped}
-          action={<Button variant="secondary" size="sm" onClick={() => navigate(innerPath)}>{labels.reload}</Button>} />
-      ) : null}
+      <PagedListFooter
+        hasMore={status === "ready" && nextCursor !== null}
+        append={append}
+        onLoadMore={() => void loadMore()}
+        onReload={() => navigate(innerPath)}
+        retrying={appending}
+        labels={labels}
+      />
       {status === "ready" ? <p className="mp-archive-loaded-count">{labels.loadedCount(entries.length)}</p> : null}
 
       <ArchivePasswordDialog

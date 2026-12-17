@@ -331,11 +331,6 @@
   margin-left: auto;
 }
 
-.mp-cloud-load-more {
-  display: flex;
-  justify-content: center;
-}
-
 .mp-cloud-loaded-count {
   margin: 0;
   text-align: right;
