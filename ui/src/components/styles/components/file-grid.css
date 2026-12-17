@@ -270,15 +270,3 @@
 .mp-folder-preview-tile.is-cached {
   transition: none;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-file-card-thumb-img,
-  .mp-folder-preview-tile {
-    transition: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-file-card-thumb-img,
-:root[data-reduced-motion="true"] .mp-folder-preview-tile {
-  transition: none;
-}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 export interface ToastAction {
   label: string;
@@ -51,7 +51,6 @@ export function FeedbackToastHost({ item, onDone }: FeedbackToastHostProps) {
 
 /** OQ-01 (user 2026-11-24): transient success stays 4 s and pauses while hovered or focused. */
 export const TOAST_VISIBLE_MS = 4000;
-const EXIT_MS = 154;
 
 /**
  * §9 T2 capsule: one line, ✓ + result + optional action, bottom-centre, role="status".
@@ -77,7 +76,7 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
         { opacity: 1, transform: "translateY(0)" },
       ],
       [{ opacity: 0.9 }, { opacity: 1 }],
-      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.normal, easing: EASE.standard },
     );
     return () => anim.current?.cancel();
   }, []);
@@ -96,7 +95,7 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
         reduced
           ? [{ opacity: 0 }]
           : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(8px)" }],
-        { duration: reduced ? 120 : EXIT_MS, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+        { duration: reduced ? DURATION.reduced : DURATION.exit, easing: EASE.exit, fill: "both" },
       );
       exitAnim.current = exit ?? null;
       if (!exit) {

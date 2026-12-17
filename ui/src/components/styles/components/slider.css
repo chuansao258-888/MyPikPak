@@ -69,16 +69,6 @@
   box-shadow: var(--shadow-slider-thumb);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-slider::-webkit-slider-thumb {
-    transition: none;
-  }
-}
-
-[data-reduced-motion="true"] .mp-slider::-webkit-slider-thumb {
-  transition: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
   .mp-slider::-webkit-slider-runnable-track {
     background: linear-gradient(

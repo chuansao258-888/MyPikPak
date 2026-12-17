@@ -88,16 +88,6 @@
   flex: 0 0 auto;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-wallpaper-tile {
-    transition: none;
-  }
-}
-
-[data-reduced-motion="true"] .mp-wallpaper-tile {
-  transition: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
   .mp-wallpaper-tile {
     background: var(--color-primary-fg);

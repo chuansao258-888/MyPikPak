@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 export interface BatchNoticeItem {
   entryId: string;
@@ -59,7 +59,7 @@ export function BatchResultNotice({
       motion,
       [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.normal, easing: EASE.standard },
     );
     return () => motion.current?.cancel();
   }, []);
@@ -71,7 +71,7 @@ export function BatchResultNotice({
       isReducedMotionActive()
         ? [{ opacity: 1 }, { opacity: 0 }]
         : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(8px)" }],
-      { duration: isReducedMotionActive() ? 120 : 154, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+      { duration: isReducedMotionActive() ? DURATION.reduced : DURATION.exit, easing: EASE.exit, fill: "both" },
     );
     if (!exit) {
       onClose();

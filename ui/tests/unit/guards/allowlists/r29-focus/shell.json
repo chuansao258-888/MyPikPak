@@ -5,23 +5,8 @@
     "reason": "stock-freeze 2026-12-16"
   },
   {
-    "file": "features/settings/settings.css",
-    "snippet": ".mp-settings-nav-item--active { outline: 2px solid Highlight; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
     "file": "components/useDismissOnOutsideClick.ts",
     "snippet": "document.addEventListener(\"keydown\", handleKeyDown, capture);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/login/LoginPage.css",
-    "snippet": ".mp-login-card { outline: var(--surface-border-width) solid var(--surface-border-color); }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/login/LoginPage.css",
-    "snippet": ".mp-login-tab:focus-visible { outline: 2px solid var(--color-accent-ring); }",
     "reason": "stock-freeze 2026-12-16"
   }
 ]

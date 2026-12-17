@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 import { useFloatingPlacement, type FloatingPlacement, type FloatingPoint } from "./floating";
 
@@ -96,7 +96,7 @@ export function DriveMenu({
     motion.current?.commitStyles?.();
     motion.current?.cancel();
     const exit = menu.current.animate([{ opacity: getComputedStyle(menu.current).opacity }, { opacity: 0 }], {
-      duration: isReducedMotionActive() ? 120 : 100, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards",
+      duration: isReducedMotionActive() ? DURATION.reduced : DURATION.popoverExit, easing: EASE.standard, fill: "forwards",
     });
     exitMotion.current = exit;
     exit.finished.then(() => {
@@ -116,7 +116,7 @@ export function DriveMenu({
     runInterruptibleAnimation(menu.current, motion,
       [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      { duration: DURATION.fast, easing: EASE.standard });
     menu.current?.querySelector("button")?.focus({ preventScroll: true });
     const resize = () => close.current(true);
     window.addEventListener("resize", resize);

@@ -71,9 +71,3 @@
 .mp-segmented--tabs .mp-segmented-item {
   gap: var(--space-4);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-segmented-item { transition: none; }
-}
-
-:root[data-reduced-motion="true"] .mp-segmented-item { transition: none; }

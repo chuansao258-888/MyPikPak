@@ -374,7 +374,7 @@
   display: block;
   border-radius: var(--radius-6);
   background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
-  animation: mp-settings-skeleton-pulse 1.35s linear infinite;
+  animation: mp-settings-skeleton-pulse var(--motion-duration-skeleton) linear infinite;
 }
 
 .mp-settings-skeleton-group {
@@ -414,22 +414,6 @@
   border-radius: var(--radius-999);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-settings-category-heading--enter,
-  .mp-settings-skeleton-group,
-  .mp-settings-skeleton-bar,
-  .mp-settings-skeleton-pill {
-    animation: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-settings-category-heading--enter,
-:root[data-reduced-motion="true"] .mp-settings-skeleton-group,
-:root[data-reduced-motion="true"] .mp-settings-skeleton-bar,
-:root[data-reduced-motion="true"] .mp-settings-skeleton-pill {
-  animation: none;
-}
-
 @media (max-width: 720px) {
   .mp-settings-layout {
     flex-direction: column;
@@ -455,7 +439,9 @@
 
 @media (forced-colors: active) {
   .mp-settings-nav-item--active {
-    outline: 2px solid Highlight;
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: Highlight;
     outline-offset: -2px;
   }
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
-import { isReducedMotionActive, runInterruptibleAnimation, SPRING_GLASS_EASING } from "./motion";
+import { DURATION, isReducedMotionActive, runInterruptibleAnimation, SPRING_GLASS_EASING } from "./motion";
 
 export interface DialogProps {
   open: boolean;
@@ -129,7 +129,7 @@ export function Dialog({
     }
     closedRef.current = true;
     const reduced = isReducedMotionActive();
-    const duration = reduced ? 120 : 160;
+    const duration = reduced ? DURATION.reduced : DURATION.coverCrossfade;
     maskRef.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
       duration,
       easing: MASK_EASING,
@@ -158,7 +158,7 @@ export function Dialog({
       if (!isReducedMotionActive()) {
         panelRef.current?.animate?.(
           [{ transform: "scale(1)" }, { transform: "scale(1.015)" }, { transform: "scale(1)" }],
-          { duration: 120, easing: MASK_EASING },
+          { duration: DURATION.reduced, easing: MASK_EASING },
         );
       }
       panelRef.current?.focus({ preventScroll: true });
@@ -197,7 +197,7 @@ export function Dialog({
       maskAnim,
       [{ opacity: 0 }, { opacity: 1 }],
       [{ opacity: 0.85 }, { opacity: 1 }],
-      { duration: 220, easing: MASK_EASING },
+      { duration: DURATION.normal, easing: MASK_EASING },
     );
     runInterruptibleAnimation(
       panelRef.current,
@@ -207,7 +207,7 @@ export function Dialog({
         { opacity: 1, transform: "scale(1) translateY(0)" },
       ],
       [{ opacity: 0.8 }, { opacity: 1 }],
-      { duration: reduced ? 120 : 220, easing: SPRING_GLASS_EASING },
+      { duration: reduced ? DURATION.reduced : DURATION.normal, easing: SPRING_GLASS_EASING },
     );
     const first = panelRef.current?.querySelector<HTMLElement>(FOCUSABLE);
     first?.focus({ preventScroll: true });

@@ -41,22 +41,7 @@
 }
 
 .mp-selection-bar > button { opacity: 0; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
-.mp-selection-bar[data-open="true"] > button { opacity: 1; transition-delay: 40ms; }
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-selection-bar,
-  .mp-selection-bar[data-open="true"] {
-    clip-path: none;
-    translate: none;
-    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-selection-bar {
-  clip-path: none;
-  translate: none;
-  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
-}
+.mp-selection-bar[data-open="true"] > button { opacity: 1; transition-delay: var(--motion-delay-selection-bar); }
 
 .mp-selection-caption {
   overflow: hidden;
@@ -72,12 +57,6 @@
   from { transform: translateY(100%); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-selection-count { animation: none; }
-}
-
-:root[data-reduced-motion="true"] .mp-selection-count { animation: none; }
 .mp-selection-bar .mp-detail-action {
   width: 40px;
   height: 40px;

@@ -10,6 +10,8 @@ import { FileCard, type CollectionEntry, type CollectionPreviewChild } from "./F
 import { FileRow } from "./FileRow";
 import type { CollectionViewMode } from "./ContentHeader";
 import {
+  DURATION,
+  EASE,
   isReducedMotionActive,
   runInterruptibleAnimation,
   VIEW_SWITCH_KEYFRAMES,
@@ -284,7 +286,7 @@ export function FileList({
       if (!firstContentPaintedRef.current && items.length > 0) {
         if (!suppressArrivalFade) {
           containerRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
-            duration: 140, easing: "ease-out",
+            duration: DURATION.fast, easing: EASE.reduced,
           });
         }
         firstContentPaintedRef.current = true;
@@ -292,7 +294,7 @@ export function FileList({
         for (const [id, node] of itemRefs.current) {
           if (!paintedIdsRef.current.has(id)) {
             node.animate?.([{ opacity: 0 }, { opacity: 1 }], {
-              duration: 120, easing: "ease-out",
+              duration: DURATION.reduced, easing: EASE.reduced,
             });
           }
         }

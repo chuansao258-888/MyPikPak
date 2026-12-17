@@ -70,18 +70,6 @@
   color: var(--color-ink-secondary);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-radio-input,
-  .mp-radio-input::after {
-    transition: none;
-  }
-}
-
-[data-reduced-motion="true"] .mp-radio-input,
-[data-reduced-motion="true"] .mp-radio-input::after {
-  transition: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
   .mp-radio-input {
     border-color: var(--surface-border-color);

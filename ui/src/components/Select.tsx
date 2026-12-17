@@ -1,7 +1,7 @@
 import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 import { useDismissOnOutsideClick } from "./useDismissOnOutsideClick";
 import { useFloatingPlacement } from "./floating";
 
@@ -89,7 +89,7 @@ export function Select({ id, value, onChange, size = "md", children }: {
       runInterruptibleAnimation(panel, motion,
         [{ transform: "scale(0.96)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
         [{ opacity: 0 }, { opacity: 1 }],
-        { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+        { duration: DURATION.fast, easing: EASE.standard });
       return;
     }
     if (typeof panel.animate !== "function") {
@@ -100,8 +100,8 @@ export function Select({ id, value, onChange, size = "md", children }: {
     motion.current?.commitStyles?.();
     motion.current?.cancel();
     const exit = panel.animate([{ opacity: getComputedStyle(panel).opacity }, { opacity: 0 }], {
-      duration: isReducedMotionActive() ? 120 : 100,
-      easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards",
+      duration: isReducedMotionActive() ? DURATION.reduced : DURATION.popoverExit,
+      easing: EASE.standard, fill: "forwards",
     });
     exit.finished.then(() => {
       setMounted(false);

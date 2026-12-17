@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
 
 const DAY_MS = 86_400_000;
 export function civilDay(date: Date): number {
@@ -34,7 +34,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
       motion,
       [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.fast, easing: EASE.standard },
     );
     return () => motion.current?.cancel();
   }, []);
@@ -45,7 +45,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
     const panel = popover.current;
     const exit = panel?.animate?.(
       isReducedMotionActive() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }],
-      { duration: isReducedMotionActive() ? 120 : 100, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both" },
+      { duration: isReducedMotionActive() ? DURATION.reduced : DURATION.popoverExit, easing: EASE.standard, fill: "both" },
     );
     if (!exit) {
       onClose();

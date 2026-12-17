@@ -178,18 +178,10 @@
   border-radius: var(--radius-6);
   vertical-align: middle;
   background: color-mix(in srgb, var(--color-ink-primary) 9%, transparent);
-  animation: mp-detail-skeleton-pulse 1.35s linear infinite;
+  animation: mp-detail-skeleton-pulse var(--motion-duration-skeleton) linear infinite;
 }
 
 @keyframes mp-detail-skeleton-pulse {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 0.9; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-detail-skeleton { animation: none; }
-}
-
-:root[data-reduced-motion="true"] .mp-detail-skeleton {
-  animation: none;
 }

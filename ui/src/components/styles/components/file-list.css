@@ -226,13 +226,3 @@
   transition: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-file-row-thumb-img {
-    transition: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-file-row-thumb-img {
-  transition: none;
-}
-

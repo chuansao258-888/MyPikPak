@@ -45,7 +45,9 @@
   background: var(--surface-login-bg);
   padding: var(--space-28) var(--space-32) var(--space-32);
   border: 0;
-  outline: var(--surface-border-width) solid var(--surface-border-color);
+  outline-width: var(--surface-border-width);
+  outline-style: solid;
+  outline-color: var(--surface-border-color);
   outline-offset: calc(-1 * var(--surface-border-width));
   display: flex;
   flex-direction: column;
@@ -234,7 +236,9 @@
 }
 
 .mp-login-tab:focus-visible {
-  outline: 2px solid var(--color-accent-ring);
+  outline-width: 2px;
+  outline-style: solid;
+  outline-color: var(--color-accent-ring);
   outline-offset: 1px;
 }
 

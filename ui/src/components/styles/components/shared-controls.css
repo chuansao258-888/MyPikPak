@@ -17,8 +17,3 @@
 /* TOP-PR-6: tone="danger" must stay red on secondary buttons — .mp-btn--secondary (shell.css)
    re-declares the ink color, so the tone needs both classes to win the cascade. */
 .mp-btn.mp-btn--danger-tone, .mp-btn.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-icon-button { transition: none; }
-}
-:root[data-reduced-motion="true"] .mp-icon-button { transition: none; }

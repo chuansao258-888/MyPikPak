@@ -44,18 +44,6 @@
   transform: translateX(18px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-switch,
-  .mp-switch-thumb {
-    transition: none;
-  }
-}
-
-[data-reduced-motion="true"] .mp-switch,
-[data-reduced-motion="true"] .mp-switch-thumb {
-  transition: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
   .mp-switch {
     background: var(--color-switch-off);

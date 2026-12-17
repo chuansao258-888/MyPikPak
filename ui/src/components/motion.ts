@@ -111,8 +111,8 @@ export const VIEW_SWITCH_KEYFRAMES: Keyframe[] = [
 ];
 export const VIEW_SWITCH_REDUCED_KEYFRAMES: Keyframe[] = [{ opacity: 0.78 }, { opacity: 1 }];
 export const VIEW_SWITCH_OPTIONS: KeyframeAnimationOptions = {
-  duration: 200,
-  easing: "cubic-bezier(0.2, 0, 0, 1)",
+  duration: DURATION.viewSwitch,
+  easing: EASE.standard,
 };
 
 type NativeDialogExit = {
@@ -198,7 +198,7 @@ export function closeNativeDialogAnimated(
   const reduced = isReducedMotionActive();
   const exit = dialog.animate?.(
     reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.98)" }],
-    { duration: reduced ? 120 : 160, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+    { duration: reduced ? DURATION.reduced : DURATION.coverCrossfade, easing: EASE.exit, fill: "both" },
   );
   state.animation = exit;
   const finish = () => {
@@ -263,7 +263,7 @@ export function runInterruptibleAnimation(
   }
 
   const anim = element.animate(selectedFrames, {
-    duration: reduced ? 120 : options.duration,
+    duration: reduced ? DURATION.reduced : options.duration,
     easing: reduced ? "ease-out" : options.easing,
     fill: "both",
   });
