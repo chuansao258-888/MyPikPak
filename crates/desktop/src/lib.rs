@@ -262,7 +262,7 @@ pub fn run() {
     let boot_proxy = boot_preferences.proxy.clone();
     bootstrap::apply_webview2_args(boot_preferences.render_flags, &boot_proxy);
     let commands = ipc::export::builder();
-    tauri::Builder::default()
+    let built = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // MAG-1b: a second launch — typically a browser `magnet:` click —
             // hands its arguments to the running instance before focusing.
@@ -283,17 +283,21 @@ pub fn run() {
             |ctx, request, responder| {
                 let app = ctx.app_handle().clone();
                 let uri = request.uri().clone();
-                tauri::async_runtime::spawn(async move {
-                    let state = app.state::<wiring::AppState>();
-                    responder.respond(wallpaper_http_response_async(&state, &uri).await);
-                });
+                wiring::registry().spawn(
+                    "protocol.wallpaper",
+                    wiring::TaskScope::Global,
+                    async move {
+                        let state = app.state::<wiring::AppState>();
+                        responder.respond(wallpaper_http_response_async(&state, &uri).await);
+                    },
+                );
             },
         )
         .register_asynchronous_uri_scheme_protocol("mypikpak-media", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let requester_window = ctx.webview_label().to_owned();
             let uri = request.uri().clone();
-            tauri::async_runtime::spawn(async move {
+            wiring::registry().spawn("protocol.media", wiring::TaskScope::Global, async move {
                 let state = app.state::<wiring::AppState>();
                 responder.respond(media_http_response(&state, &requester_window, &uri));
             });
@@ -302,7 +306,11 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             let requester_window = ctx.webview_label().to_owned();
             let uri = request.uri().clone();
-            tauri::async_runtime::spawn(async move {
+            let scope = app
+                .try_state::<wiring::AppState>()
+                .map(|state| state.account_scope())
+                .unwrap_or(wiring::TaskScope::Global);
+            wiring::registry().spawn("protocol.thumb", scope, async move {
                 let state = app.state::<wiring::AppState>();
                 responder.respond(thumb_http_response_async(&state, &requester_window, &uri).await);
             });
@@ -358,16 +366,26 @@ pub fn run() {
                     .state::<wiring::AppState>()
                     .cloud
                     .clone();
-                tauri::async_runtime::spawn(async move {
-                    cloud.set_window_active(active).await;
-                });
+                wiring::registry().spawn(
+                    "workspace.window_active",
+                    wiring::TaskScope::Global,
+                    async move {
+                        cloud.set_window_active(active).await;
+                    },
+                );
                 if *focused {
                     let search = window
                         .app_handle()
                         .state::<wiring::AppState>()
                         .search
                         .clone();
-                    tauri::async_runtime::spawn(async move { search.on_app_focused().await });
+                    wiring::registry().spawn(
+                        "workspace.search_focus",
+                        wiring::TaskScope::Global,
+                        async move {
+                            search.on_app_focused().await;
+                        },
+                    );
                 }
             }
             // CLD-POP-2: a popup is always-on-top until it loses focus.
@@ -378,6 +396,13 @@ pub fn run() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!());
+    #[rustfmt::skip]
+    let app = built
         .expect("desktop host startup failed");
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            wiring::shutdown_on_exit(app_handle);
+        }
+    });
 }

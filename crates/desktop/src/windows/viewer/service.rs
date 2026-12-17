@@ -189,7 +189,15 @@ pub fn on_window_close_requested<R: Runtime>(
     // M8-R83 + PERF-F05: release_once -> clear media handles/streams -> hide warm window (or destroy extra).
     api.prevent_close();
     let app = window.app_handle().clone();
-    tauri::async_runtime::spawn(async move {
+    let scope = app
+        .try_state::<AppState>()
+        .map(|state| state.account_scope())
+        .unwrap_or(crate::wiring::TaskScope::Global);
+    let tasks = app
+        .try_state::<AppState>()
+        .map(|state| state.tasks.clone())
+        .unwrap_or_else(|| crate::wiring::registry().clone());
+    tasks.spawn("viewer.close_requested", scope, async move {
         let state = app.state::<AppState>();
         state.playback.close_window(&label).await;
         state.media_handles.remove_window(&label);
@@ -221,9 +229,12 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
         state.viewer_windows.close(label);
         let playback = state.playback.clone();
         let owned_label = label.to_owned();
-        tauri::async_runtime::spawn(async move {
-            playback.close_window(&owned_label).await;
-        });
+        let scope = state.account_scope();
+        state
+            .tasks
+            .spawn("viewer.destroyed_close", scope, async move {
+                playback.close_window(&owned_label).await;
+            });
     }
 }
 

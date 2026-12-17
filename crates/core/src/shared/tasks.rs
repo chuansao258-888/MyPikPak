@@ -3,29 +3,36 @@
 //! here so cancellation, shutdown ordering and account-switch fencing stay in
 //! one place.
 
-use std::{future::Future, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    future::Future,
+    io,
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration,
+};
 
 use tokio::{
+    runtime::Handle,
     sync::watch,
     task::{AbortHandle, JoinHandle},
 };
 
 use crate::shared::sync::lock;
 
+/// Grace period a cancelled task gets to stop cooperatively before the
+/// registry falls back to aborting it.
+const CANCEL_GRACE_WAIT: u64 = 250;
+
 /// Cancellation group for a registered task. `Account` is the unit cancelled
 /// on an account switch.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TaskScope {
     Global,
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     Account(String),
     Named(String),
 }
 
 impl TaskScope {
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     pub fn account(account: impl Into<String>) -> Self {
         Self::Account(account.into())
     }
@@ -35,19 +42,25 @@ impl TaskScope {
     }
 }
 
-// TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-#[allow(dead_code)]
+/// Abortable, typed handle returned by `TaskRegistry::spawn`. The future's
+/// output is preserved and `abort()`/`abort_handle()` stop the registered task.
+pub type TaskHandle<T> = JoinHandle<T>;
+
+type StopCallback = Box<dyn Fn() + Send + Sync>;
+
 enum TaskEntry {
     Async {
         name: String,
         scope: TaskScope,
         cancel: watch::Sender<bool>,
+        stopped: watch::Receiver<bool>,
         done: watch::Receiver<bool>,
         abort: AbortHandle,
     },
     Os {
         name: String,
         scope: TaskScope,
+        stop: Option<StopCallback>,
         handle: std::thread::JoinHandle<()>,
     },
 }
@@ -65,84 +78,232 @@ impl TaskEntry {
             Self::Async { scope: own, .. } | Self::Os { scope: own, .. } => own == scope,
         }
     }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Async { name, .. } | Self::Os { name, .. } => name,
+        }
+    }
+}
+
+#[derive(Default)]
+struct RegistryState {
+    tasks: Vec<TaskEntry>,
+    closed_accounts: HashSet<String>,
+    account_generations: HashMap<String, u64>,
+}
+
+impl RegistryState {
+    fn is_account_closed(&self, scope: &TaskScope) -> bool {
+        match scope {
+            TaskScope::Account(account) => self.closed_accounts.contains(account),
+            TaskScope::Global | TaskScope::Named(_) => false,
+        }
+    }
 }
 
 #[derive(Default)]
 struct RegistryInner {
-    tasks: Vec<TaskEntry>,
+    runtime: OnceLock<Handle>,
+    state: Mutex<RegistryState>,
 }
 
 /// Owns cancellation handles for spawned core tasks. `shutdown` cancels in
-/// reverse registration order and waits for each task to stop.
-#[derive(Clone, Default)]
+/// reverse registration order and waits for each task to stop. The runtime
+/// handle is captured at construction (or on first spawn from a runtime
+/// thread), so `spawn` also works from a plain OS thread.
+#[derive(Clone)]
 pub struct TaskRegistry {
-    inner: Arc<std::sync::Mutex<RegistryInner>>,
+    inner: Arc<RegistryInner>,
+}
+
+impl Default for TaskRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 struct DoneSignal(watch::Sender<bool>);
 
 impl Drop for DoneSignal {
     fn drop(&mut self) {
-        let _ = self.0.send(true);
+        self.0.send_replace(true);
     }
 }
 
-async fn run_registered<F>(fut: F, mut cancel: watch::Receiver<bool>, done: watch::Sender<bool>)
+async fn wait_cancelled(cancel: &mut watch::Receiver<bool>) {
+    if cancel.wait_for(|cancelled| *cancelled).await.is_err() {
+        // Only an explicit cancel cancels; dropping the registry/sender
+        // detaches the task like the pre-BEF bare spawn did.
+        std::future::pending::<()>().await;
+    }
+}
+
+async fn run_registered<F>(
+    fut: F,
+    mut cancel: watch::Receiver<bool>,
+    stopped: watch::Sender<bool>,
+    done: watch::Sender<bool>,
+) -> F::Output
 where
-    F: Future<Output = ()>,
+    F: Future,
 {
     let _done = DoneSignal(done);
-    tokio::select! {
-        _ = fut => {}
-        _ = async {
-            // Only an explicit cancel cancels; dropping the registry/sender
-            // detaches the task like the pre-BEF bare spawn did.
-            if cancel.wait_for(|cancelled| *cancelled).await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        } => {}
+    let out = {
+        let mut fut = std::pin::pin!(fut);
+        tokio::select! {
+            biased;
+            _ = wait_cancelled(&mut cancel) => None,
+            out = &mut fut => Some(out),
+        }
+    };
+    stopped.send_replace(true);
+    match out {
+        Some(out) => out,
+        None => std::future::pending::<F::Output>().await,
     }
 }
 
 impl TaskRegistry {
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     pub fn new() -> Self {
-        Self::default()
+        let registry = Self {
+            inner: Arc::new(RegistryInner::default()),
+        };
+        if let Ok(handle) = Handle::try_current() {
+            let _ = registry.inner.runtime.set(handle);
+        }
+        registry
     }
 
-    /// Registers `fut` under `name` and `scope`; dropping the returned handle
-    /// detaches the task, while `cancel_scope`/`shutdown` cancel it through the
-    /// registry.
-    pub fn spawn<F>(&self, name: impl Into<String>, scope: TaskScope, fut: F) -> JoinHandle<()>
+    /// Creates a registry bound to an explicit host runtime handle.
+    pub fn with_runtime(runtime: &Handle) -> Self {
+        let registry = Self::new();
+        let _ = registry.inner.runtime.set(runtime.clone());
+        registry
+    }
+
+    /// Binds an explicit runtime handle when the registry was created outside
+    /// a runtime context.
+    pub fn bind_runtime(&self, runtime: &Handle) {
+        let _ = self.inner.runtime.set(runtime.clone());
+    }
+
+    fn resolve_runtime(&self) -> Handle {
+        if let Some(handle) = self.inner.runtime.get() {
+            return handle.clone();
+        }
+        if let Ok(handle) = Handle::try_current() {
+            let _ = self.inner.runtime.set(handle.clone());
+            return handle;
+        }
+        Handle::current()
+    }
+
+    #[cfg(test)]
+    fn runtime_handle(&self) -> Option<Handle> {
+        self.inner.runtime.get().cloned()
+    }
+
+    /// Registers `fut` under `name` and `scope` on the stored runtime handle.
+    /// Dropping the returned handle detaches the task, while
+    /// `cancel_scope`/`shutdown` cancel it through the registry.
+    pub fn spawn<F>(
+        &self,
+        name: impl Into<String>,
+        scope: TaskScope,
+        fut: F,
+    ) -> TaskHandle<F::Output>
     where
-        F: Future<Output = ()> + Send + 'static,
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
     {
+        let runtime = self.resolve_runtime();
+        self.spawn_on(&runtime, name, scope, fut)
+    }
+
+    /// Registers `fut` under `name` and `scope` on an explicit runtime handle
+    /// (for callers that already hold one).
+    pub fn spawn_on<F>(
+        &self,
+        runtime: &Handle,
+        name: impl Into<String>,
+        scope: TaskScope,
+        fut: F,
+    ) -> TaskHandle<F::Output>
+    where
+        F: Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        let name = name.into();
+        let mut state = lock(&self.inner.state);
+        if state.is_account_closed(&scope) {
+            drop(state);
+            // Late spawn for a closed account: the future is dropped unpolled
+            // and the handle is already cancelled.
+            let handle = runtime.spawn(async move { std::future::pending::<F::Output>().await });
+            handle.abort();
+            return handle;
+        }
         let (cancel_tx, cancel_rx) = watch::channel(false);
+        let (stopped_tx, stopped_rx) = watch::channel(false);
         let (done_tx, done_rx) = watch::channel(false);
-        let handle = tokio::spawn(run_registered(fut, cancel_rx, done_tx));
+        let handle = runtime.spawn(run_registered(fut, cancel_rx, stopped_tx, done_tx));
         let entry = TaskEntry::Async {
-            name: name.into(),
+            name,
             scope,
             cancel: cancel_tx,
+            stopped: stopped_rx,
             done: done_rx,
             abort: handle.abort_handle(),
         };
-        let mut inner = lock(&self.inner);
-        inner.tasks.retain(|existing| !existing.is_done());
-        inner.tasks.push(entry);
+        state.tasks.retain(|existing| !existing.is_done());
+        state.tasks.push(entry);
         handle
     }
 
     /// Spawns an OS thread through the one thread launcher and registers its
-    /// handle. OS threads keep their own stop flags; `shutdown` never blocks
-    /// on them.
+    /// handle. OS entries without a stop callback are Global-only.
     pub fn spawn_os_thread<F>(
         &self,
         name: impl Into<String>,
         scope: TaskScope,
         f: F,
-    ) -> std::io::Result<()>
+    ) -> io::Result<()>
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        if scope != TaskScope::Global {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "OS thread without a stop callback must be Global",
+            ));
+        }
+        self.spawn_os_thread_inner(name, scope, None, f)
+    }
+
+    /// Spawns an OS thread with a stop callback invoked by `cancel_scope` and
+    /// `shutdown`; the callback must make the thread exit.
+    pub fn spawn_os_thread_with_stop<F, S>(
+        &self,
+        name: impl Into<String>,
+        scope: TaskScope,
+        stop: S,
+        f: F,
+    ) -> io::Result<()>
+    where
+        F: FnOnce() + Send + 'static,
+        S: Fn() + Send + Sync + 'static,
+    {
+        self.spawn_os_thread_inner(name, scope, Some(Box::new(stop)), f)
+    }
+
+    fn spawn_os_thread_inner<F>(
+        &self,
+        name: impl Into<String>,
+        scope: TaskScope,
+        stop: Option<StopCallback>,
+        f: F,
+    ) -> io::Result<()>
     where
         F: FnOnce() + Send + 'static,
     {
@@ -151,11 +312,12 @@ impl TaskRegistry {
         let entry = TaskEntry::Os {
             name,
             scope,
+            stop,
             handle,
         };
-        let mut inner = lock(&self.inner);
-        inner.tasks.retain(|existing| !existing.is_done());
-        inner.tasks.push(entry);
+        let mut state = lock(&self.inner.state);
+        state.tasks.retain(|existing| !existing.is_done());
+        state.tasks.push(entry);
         Ok(())
     }
 
@@ -167,7 +329,7 @@ impl TaskRegistry {
         scope: TaskScope,
         spec: PollSpec,
         tick: F,
-    ) -> JoinHandle<()>
+    ) -> TaskHandle<()>
     where
         F: FnMut(PollState) -> Fut + Send + 'static,
         Fut: Future<Output = PollTick> + Send + 'static,
@@ -177,61 +339,129 @@ impl TaskRegistry {
         })
     }
 
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     pub fn active_count(&self) -> usize {
-        let mut inner = lock(&self.inner);
-        inner.tasks.retain(|entry| !entry.is_done());
-        inner.tasks.len()
+        let mut state = lock(&self.inner.state);
+        state.tasks.retain(|entry| !entry.is_done());
+        state.tasks.len()
     }
 
-    /// Cancels every task registered under `scope` (account switch fence).
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
-    pub fn cancel_scope(&self, scope: &TaskScope) -> usize {
-        let mut inner = lock(&self.inner);
+    /// Names of the registered tasks that have not finished yet.
+    pub fn active_names(&self) -> Vec<String> {
+        let mut state = lock(&self.inner.state);
+        state.tasks.retain(|entry| !entry.is_done());
+        state
+            .tasks
+            .iter()
+            .map(|entry| entry.name().to_owned())
+            .collect()
+    }
+
+    fn take_scope(&self, scope: &TaskScope) -> Vec<TaskEntry> {
+        let mut state = lock(&self.inner.state);
         let mut cancelled = Vec::new();
-        let mut kept = Vec::with_capacity(inner.tasks.len());
-        for entry in inner.tasks.drain(..) {
+        let mut kept = Vec::with_capacity(state.tasks.len());
+        for entry in state.tasks.drain(..) {
             if entry.matches_scope(scope) {
                 cancelled.push(entry);
             } else if !entry.is_done() {
                 kept.push(entry);
             }
         }
-        inner.tasks = kept;
-        let count = cancelled.len();
-        for entry in cancelled.into_iter().rev() {
-            if let TaskEntry::Async { cancel, abort, .. } = entry {
-                cancel.send_replace(true);
-                abort.abort();
-            }
+        state.tasks = kept;
+        cancelled
+    }
+
+    /// Cancels every task registered under `scope` (account switch fence):
+    /// signal, await cooperative stop with a grace timeout, then abort as the
+    /// fallback. Returns the number of matching entries.
+    pub async fn cancel_scope(&self, scope: &TaskScope) -> usize {
+        let entries = self.take_scope(scope);
+        let count = entries.len();
+        for entry in entries.into_iter().rev() {
+            stop_entry(entry).await;
         }
         count
     }
 
+    /// Marks `account` closed for the per-account generation fence and cancels
+    /// its scoped tasks. Late spawns for the closed account are rejected until
+    /// `open_account` is called.
+    pub async fn close_account(&self, account: &str) -> usize {
+        {
+            let mut state = lock(&self.inner.state);
+            let generation = state
+                .account_generations
+                .entry(account.to_owned())
+                .or_insert(0);
+            *generation = generation.saturating_add(1);
+            state.closed_accounts.insert(account.to_owned());
+        }
+        self.cancel_scope(&TaskScope::account(account)).await
+    }
+
+    /// Reopens `account` with a fresh generation so new scoped tasks spawn
+    /// again. Returns the new generation.
+    pub fn open_account(&self, account: &str) -> u64 {
+        let mut state = lock(&self.inner.state);
+        state.closed_accounts.remove(account);
+        let generation = state
+            .account_generations
+            .entry(account.to_owned())
+            .or_insert(0);
+        *generation = generation.saturating_add(1);
+        *generation
+    }
+
+    pub fn account_generation(&self, account: &str) -> u64 {
+        let state = lock(&self.inner.state);
+        state.account_generations.get(account).copied().unwrap_or(0)
+    }
+
     /// Cancels all tasks in reverse registration order and waits for each to
-    /// finish, so teardown order is deterministic.
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
+    /// stop, so teardown order is deterministic. OS entries with a stop
+    /// callback are stopped and joined.
     pub async fn shutdown(&self) {
         let entries = {
-            let mut inner = lock(&self.inner);
-            std::mem::take(&mut inner.tasks)
+            let mut state = lock(&self.inner.state);
+            std::mem::take(&mut state.tasks)
         };
         for entry in entries.into_iter().rev() {
-            if let TaskEntry::Async {
-                name,
-                cancel,
-                mut done,
-                abort,
-                ..
-            } = entry
-            {
-                let _ = &name;
-                cancel.send_replace(true);
+            stop_entry(entry).await;
+        }
+    }
+}
+
+async fn stop_entry(entry: TaskEntry) {
+    match entry {
+        TaskEntry::Async {
+            cancel,
+            mut stopped,
+            mut done,
+            abort,
+            ..
+        } => {
+            cancel.send_replace(true);
+            let grace = Duration::from_millis(CANCEL_GRACE_WAIT);
+            let cooperative = tokio::time::timeout(grace, async {
+                let _ = stopped.wait_for(|stopped| *stopped).await;
+            })
+            .await
+            .is_ok();
+            if !cooperative {
                 abort.abort();
-                let _ = done.wait_for(|finished| *finished).await;
+            }
+            // The cooperative branch parks after dropping the user future;
+            // release that husk (an already finished task ignores this).
+            abort.abort();
+            let _ = tokio::time::timeout(grace, async {
+                let _ = done.wait_for(|done| *done).await;
+            })
+            .await;
+        }
+        TaskEntry::Os { stop, handle, .. } => {
+            if let Some(stop) = stop {
+                stop();
+                let _ = handle.join();
             }
         }
     }
@@ -240,8 +470,6 @@ impl TaskRegistry {
 /// Outcome of one poller tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PollTick {
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     Active,
     Idle,
     Stop,
@@ -262,8 +490,6 @@ pub type NextDelay = Box<dyn Fn(PollState) -> Option<u64> + Send + Sync>;
 /// Poller configuration: base interval, idle stop, external stop predicate and
 /// next-delay callback (`None` stops the poller).
 pub struct PollSpec {
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     pub interval_ms: u64,
     pub idle_stop: Option<u32>,
     pub stop: StopPredicate,
@@ -280,8 +506,6 @@ impl PollSpec {
         }
     }
 
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
     pub fn with_idle_stop(mut self, after_idle_ticks: u32) -> Self {
         self.idle_stop = Some(after_idle_ticks);
         self
@@ -398,7 +622,10 @@ where
 mod tests {
     use super::*;
     use std::{
-        sync::{Arc, Mutex},
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+        },
         time::Duration,
     };
 
@@ -465,24 +692,13 @@ mod tests {
         );
         tokio::task::yield_now().await;
         assert_eq!(registry.active_count(), 3);
-        let cancelled = registry.cancel_scope(&TaskScope::account("acc-a"));
+        let cancelled = registry.cancel_scope(&TaskScope::account("acc-a")).await;
         assert_eq!(cancelled, 1);
-        tokio::time::timeout(Duration::from_secs(1), async {
-            loop {
-                if lock(&order).contains(&"a") {
-                    break;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("cancelled account task must stop");
         let recorded = lock(&order).clone();
         assert!(recorded.contains(&"a"));
         assert!(!recorded.contains(&"b"));
         assert!(!recorded.contains(&"global"));
         assert_eq!(registry.active_count(), 2);
-        registry.cancel_scope(&TaskScope::Global);
         registry.shutdown().await;
     }
 
@@ -490,11 +706,11 @@ mod tests {
     async fn task_registry_drop_does_not_cancel_detached_tasks() {
         let registry = TaskRegistry::default();
         let (proceed, wait) = tokio::sync::oneshot::channel::<()>();
-        let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let finished = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&finished);
         let handle = registry.spawn("detached", TaskScope::Global, async move {
             let _ = wait.await;
-            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            flag.store(true, Ordering::SeqCst);
         });
         drop(registry);
         tokio::task::yield_now().await;
@@ -503,7 +719,191 @@ mod tests {
             .await
             .expect("task was cancelled by registry drop")
             .unwrap();
-        assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(finished.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn task_registry_spawn_from_os_thread() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("test runtime");
+        let registry = TaskRegistry::with_runtime(runtime.handle());
+        let ran = Arc::new(AtomicBool::new(false));
+        let ran_in_os = Arc::clone(&ran);
+        let spawning = std::thread::spawn(move || {
+            assert!(
+                Handle::try_current().is_err(),
+                "plain OS thread has no tokio context"
+            );
+            let handle = registry.spawn("os-spawned", TaskScope::Global, async move {
+                ran_in_os.store(true, Ordering::SeqCst);
+                7_u32
+            });
+            runtime.block_on(async move {
+                let value = tokio::time::timeout(Duration::from_secs(2), handle)
+                    .await
+                    .expect("task spawned from OS thread finishes")
+                    .expect("task completes");
+                assert_eq!(value, 7);
+            });
+        });
+        spawning.join().expect("OS thread finishes");
+        assert!(ran.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn task_registry_abort_handle_stops_entry() {
+        let registry = TaskRegistry::default();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&stopped);
+        let handle = registry.spawn("abortable", TaskScope::Global, async move {
+            struct Mark(Arc<AtomicBool>);
+            impl Drop for Mark {
+                fn drop(&mut self) {
+                    self.0.store(true, Ordering::SeqCst);
+                }
+            }
+            let _mark = Mark(flag);
+            std::future::pending::<()>().await;
+        });
+        tokio::task::yield_now().await;
+        assert_eq!(registry.active_count(), 1);
+        let abort = handle.abort_handle();
+        abort.abort();
+        let result = tokio::time::timeout(Duration::from_secs(1), handle)
+            .await
+            .expect("aborted entry resolves");
+        assert!(result.is_err(), "entry must be cancelled");
+        assert!(stopped.load(Ordering::SeqCst));
+        assert_eq!(registry.active_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn account_switch_cancels_scoped_and_keeps_global() {
+        let registry = TaskRegistry::default();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let _old = registry.spawn(
+            "old-account",
+            TaskScope::account("acc-old"),
+            pending_task(Arc::clone(&order), "old"),
+        );
+        let _new = registry.spawn(
+            "new-account",
+            TaskScope::account("acc-new"),
+            pending_task(Arc::clone(&order), "new"),
+        );
+        let _global = registry.spawn(
+            "global",
+            TaskScope::Global,
+            pending_task(Arc::clone(&order), "global"),
+        );
+        registry.open_account("acc-new");
+        tokio::task::yield_now().await;
+        let cancelled = registry.close_account("acc-old").await;
+        assert_eq!(cancelled, 1);
+        let recorded = lock(&order).clone();
+        assert_eq!(
+            recorded,
+            vec!["old"],
+            "the old account task is awaited to a stop before close_account returns"
+        );
+        assert_eq!(registry.active_count(), 2);
+        assert_eq!(lock(&order).len(), 1, "global and new account stay alive");
+        registry.shutdown().await;
+        let recorded = lock(&order).clone();
+        assert!(recorded.contains(&"global"));
+        assert!(recorded.contains(&"new"));
+    }
+
+    #[tokio::test]
+    async fn late_spawn_for_closed_account_rejected() {
+        let registry = TaskRegistry::default();
+        registry.open_account("acc-closed");
+        registry.close_account("acc-closed").await;
+        let ran = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&ran);
+        let handle = registry.spawn("late", TaskScope::account("acc-closed"), async move {
+            flag.store(true, Ordering::SeqCst);
+        });
+        let outcome = tokio::time::timeout(Duration::from_secs(1), handle)
+            .await
+            .expect("rejected spawn resolves");
+        assert!(outcome.is_err(), "late spawn is rejected");
+        assert!(!ran.load(Ordering::SeqCst), "rejected future never runs");
+        assert_eq!(registry.active_count(), 0);
+
+        registry.open_account("acc-closed");
+        let reopened = Arc::new(AtomicBool::new(false));
+        let reopened_flag = Arc::clone(&reopened);
+        let accepted = registry.spawn("reopened", TaskScope::account("acc-closed"), async move {
+            reopened_flag.store(true, Ordering::SeqCst);
+        });
+        accepted.await.expect("reopened account spawn completes");
+        assert!(reopened.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn inflight_transfer_survives_account_switch() {
+        let registry = TaskRegistry::default();
+        let (engine_tx, engine_rx) = tokio::sync::oneshot::channel::<()>();
+        let (worker_tx, worker_rx) = tokio::sync::oneshot::channel::<()>();
+        let (retry_tx, retry_rx) = tokio::sync::oneshot::channel::<()>();
+        let finished = Arc::new(AtomicUsize::new(0));
+        let done = Arc::clone(&finished);
+        let _engine = registry.spawn("transfer.engine", TaskScope::Global, async move {
+            let _ = engine_rx.await;
+            done.fetch_add(1, Ordering::SeqCst);
+        });
+        let done_worker = Arc::clone(&finished);
+        let _worker = registry.spawn("transfer.worker", TaskScope::Global, async move {
+            let _ = worker_rx.await;
+            done_worker.fetch_add(1, Ordering::SeqCst);
+        });
+        let retry_sent = Arc::new(AtomicBool::new(false));
+        let retry_flag = Arc::clone(&retry_sent);
+        let _requeue = registry.spawn(
+            "transfer.upload-auto-retry",
+            TaskScope::Global,
+            async move {
+                let _ = retry_rx.await;
+                retry_flag.store(true, Ordering::SeqCst);
+            },
+        );
+        let _scoped = registry.spawn(
+            "viewer.old-account",
+            TaskScope::account("acc-transfer"),
+            std::future::pending::<()>(),
+        );
+        registry.open_account("acc-transfer");
+        tokio::task::yield_now().await;
+        registry.close_account("acc-transfer").await;
+        // The scoped viewer task is gone, while the in-flight transfer
+        // engine/worker/requeue tasks (Global, epoch-fenced) are still live.
+        let names = registry.active_names();
+        assert!(names.iter().any(|name| name == "transfer.engine"));
+        assert!(names.iter().any(|name| name == "transfer.worker"));
+        assert!(
+            names
+                .iter()
+                .any(|name| name == "transfer.upload-auto-retry")
+        );
+        assert!(!names.iter().any(|name| name == "viewer.old-account"));
+        assert_eq!(finished.load(Ordering::SeqCst), 0);
+        assert!(!retry_sent.load(Ordering::SeqCst));
+        let _ = engine_tx.send(());
+        let _ = worker_tx.send(());
+        let _ = retry_tx.send(());
+        for _ in 0..10 {
+            if finished.load(Ordering::SeqCst) == 2 && retry_sent.load(Ordering::SeqCst) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(finished.load(Ordering::SeqCst), 2);
+        assert!(retry_sent.load(Ordering::SeqCst));
+        registry.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -538,10 +938,10 @@ mod tests {
         assert_eq!(stamps[1], Duration::from_millis(50));
 
         let stops = Arc::new(Mutex::new(0u32));
-        let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let stop_flag = Arc::new(AtomicBool::new(true));
         let spec = PollSpec::new(10).with_stop({
             let flag = Arc::clone(&stop_flag);
-            move || flag.load(std::sync::atomic::Ordering::SeqCst)
+            move || flag.load(Ordering::SeqCst)
         });
         let stop_counter = Arc::clone(&stops);
         let outcome = run_poller(spec, move |_| {
@@ -554,5 +954,108 @@ mod tests {
         .await;
         assert_eq!(outcome, PollOutcome::Stopped);
         assert_eq!(*lock(&stops), 0);
+    }
+
+    #[test]
+    #[ignore = "release-profile micro benchmark; run with --release -- --ignored --nocapture"]
+    fn bef_overhead_tasks() {
+        const SPAWN_ITERS: u32 = 200;
+        const SHUTDOWN_ITERS: u32 = 50;
+        const SPAWN_BUDGET_NS: f64 = 50_000.0;
+        const SHUTDOWN_BUDGET_NS: f64 = 500_000.0;
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("benchmark runtime");
+        let registry = TaskRegistry::with_runtime(runtime.handle());
+        let mut best_spawn = Duration::MAX;
+        for _ in 0..5 {
+            let started = tokio::time::Instant::now();
+            let handles: Vec<_> = (0..SPAWN_ITERS)
+                .map(|_| registry.spawn("bef.spawn", TaskScope::Global, async {}))
+                .collect();
+            best_spawn = best_spawn.min(started.elapsed());
+            runtime.block_on(async move {
+                for handle in handles {
+                    let _ = handle.await;
+                }
+            });
+        }
+        let spawn_ns = best_spawn.as_nanos() as f64 / f64::from(SPAWN_ITERS);
+        println!("bef_overhead_tasks spawn: {spawn_ns:.1} ns/call best-of-5 ({SPAWN_ITERS}/batch)");
+        assert!(
+            spawn_ns < SPAWN_BUDGET_NS,
+            "TaskRegistry::spawn exceeds {SPAWN_BUDGET_NS} ns budget: {spawn_ns:.1} ns"
+        );
+
+        let mut best_shutdown = Duration::MAX;
+        for _ in 0..5 {
+            let mut handles = Vec::with_capacity(SHUTDOWN_ITERS as usize);
+            for _ in 0..SHUTDOWN_ITERS {
+                handles.push(registry.spawn(
+                    "bef.shutdown",
+                    TaskScope::Global,
+                    std::future::pending::<()>(),
+                ));
+            }
+            runtime.block_on(async {
+                tokio::task::yield_now().await;
+            });
+            let started = tokio::time::Instant::now();
+            runtime.block_on(registry.shutdown());
+            best_shutdown = best_shutdown.min(started.elapsed());
+            for handle in handles {
+                handle.abort();
+            }
+        }
+        let shutdown_ns = best_shutdown.as_nanos() as f64 / f64::from(SHUTDOWN_ITERS);
+        println!(
+            "bef_overhead_tasks shutdown: {shutdown_ns:.1} ns/task best-of-5 ({SHUTDOWN_ITERS}/batch)"
+        );
+        assert!(
+            shutdown_ns < SHUTDOWN_BUDGET_NS,
+            "TaskRegistry::shutdown exceeds {SHUTDOWN_BUDGET_NS} ns/task budget: {shutdown_ns:.1} ns"
+        );
+    }
+
+    #[test]
+    fn task_registry_os_entry_stop_callback_and_scope_rule() {
+        let registry = TaskRegistry::default();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let observed = Arc::clone(&stopped);
+        let _ = registry.spawn_os_thread("global-os", TaskScope::Global, || {});
+        assert!(
+            registry
+                .spawn_os_thread("scoped-without-stop", TaskScope::account("a"), || {})
+                .is_err(),
+            "OS entry without a stop callback must be Global"
+        );
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        registry
+            .spawn_os_thread_with_stop(
+                "stoppable-os",
+                TaskScope::account("a"),
+                move || {
+                    let _ = tx.send(());
+                },
+                move || {
+                    let _ = rx.recv();
+                    observed.store(true, Ordering::SeqCst);
+                },
+            )
+            .expect("stoppable OS thread starts");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            registry.shutdown().await;
+        });
+        assert!(stopped.load(Ordering::SeqCst));
+        assert!(
+            registry.runtime_handle().is_none(),
+            "shutdown does not invent a runtime binding"
+        );
     }
 }

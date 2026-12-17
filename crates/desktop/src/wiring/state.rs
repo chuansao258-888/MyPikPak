@@ -126,6 +126,7 @@ pub struct AppState {
     pub(super) pending_external_magnets: Mutex<VecDeque<mypikpak_core::clipboard::MagnetLink>>,
     pub(super) clipboard_fail_once: AtomicBool,
     pub streams: WindowStreams,
+    pub(crate) tasks: mypikpak_core::tasks::TaskRegistry,
     pub transfer: Arc<TransferService>,
     pub cloud: Arc<CloudService>,
     pub cloud_grants: Arc<CloudGrants>,
@@ -171,6 +172,19 @@ pub struct AppState {
 impl AppState {
     pub fn set_post_logout(&mut self, hook: PostLogoutHook) {
         self.post_logout = Some(hook);
+    }
+
+    /// Account of the currently committed session, if any.
+    pub(crate) fn current_account(&self) -> Option<String> {
+        self.session.current_account()
+    }
+
+    /// Task scope for work tied to the active account (viewer, playback
+    /// reconnect, preview, thumbnail fetch); Global when signed out.
+    pub(crate) fn account_scope(&self) -> mypikpak_core::tasks::TaskScope {
+        self.current_account()
+            .map(mypikpak_core::tasks::TaskScope::account)
+            .unwrap_or(mypikpak_core::tasks::TaskScope::Global)
     }
 
     /// TRF-U06 (UPL-PR-2): with a selected session the completion slot points

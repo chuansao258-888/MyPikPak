@@ -53,6 +53,15 @@ impl SessionService {
         crate::shared::sync::lock(&self.state)
     }
 
+    /// Account of the currently committed session, if any.
+    pub fn current_account(&self) -> Option<String> {
+        let state = self.state();
+        state
+            .active
+            .as_ref()
+            .map(|active| active.snapshot.account_scope.clone())
+    }
+
     /// Runs a short, synchronous read against an authenticated commit.
     pub fn committed_account(&self, expected_id: &str) -> Result<String, DomainError> {
         self.with_committed_account(expected_id, None, |_, account| Ok(account.clone()))
@@ -228,7 +237,7 @@ impl SessionService {
             });
         self.tasks.spawn_poller(
             "session.restore-refresh",
-            crate::shared::tasks::TaskScope::named(format!("session-restore:{epoch}")),
+            crate::shared::tasks::TaskScope::Global,
             spec,
             move |_poll| {
                 let service = Arc::clone(&service);

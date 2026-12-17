@@ -4,7 +4,10 @@ use mypikpak_domain::error::DomainError;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::{Arc, Condvar, Mutex},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -133,16 +136,29 @@ impl LibrarySyncQueue {
         let state = Arc::new((Mutex::new(QueueState::default()), Condvar::new()));
         let tasks = crate::shared::tasks::TaskRegistry::default();
         let worker_state = state.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        let signal_stop = Arc::clone(&stop);
+        let worker_stop = Arc::clone(&stop);
+        let stop_state = state.clone();
         tasks
-            .spawn_os_thread(
+            .spawn_os_thread_with_stop(
                 "library-index-sync",
                 crate::shared::tasks::TaskScope::Global,
+                move || {
+                    signal_stop.store(true, Ordering::SeqCst);
+                    let (lock, wake) = &*stop_state;
+                    let _guard = crate::shared::sync::lock(lock);
+                    wake.notify_all();
+                },
                 move || {
                     loop {
                         let batch = {
                             let (lock, wake) = &*worker_state;
                             let mut queue = crate::shared::sync::lock(lock);
                             loop {
+                                if worker_stop.load(Ordering::SeqCst) {
+                                    return;
+                                }
                                 if queue.pending.is_empty() {
                                     queue = wake
                                         .wait(queue)

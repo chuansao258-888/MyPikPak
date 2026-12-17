@@ -14,20 +14,24 @@ pub(super) fn writes<R: Runtime>(
         .as_ref()
         .ok_or(DomainError::UnsupportedCapability)?;
     let (tx, mut rx) = unbounded_channel();
-    tokio::spawn(async move {
-        while let Some(event) = rx.recv().await {
-            if window
-                .emit_to(
-                    window.label(),
-                    "library://write-progress",
-                    LibraryWriteProgressDto::from(event),
-                )
-                .is_err()
-            {
-                break;
+    state.tasks.spawn(
+        "library.write_progress",
+        mypikpak_core::tasks::TaskScope::Global,
+        async move {
+            while let Some(event) = rx.recv().await {
+                if window
+                    .emit_to(
+                        window.label(),
+                        "library://write-progress",
+                        LibraryWriteProgressDto::from(event),
+                    )
+                    .is_err()
+                {
+                    break;
+                }
             }
-        }
-    });
+        },
+    );
     Ok(runtime.ports(tx))
 }
 
@@ -66,21 +70,28 @@ pub async fn library_scrape_preview<R: Runtime>(
     *slot = Some((s.clone(), input.request_id, job_id.clone()));
     let session = s.clone();
     let job = job_id.clone();
-    tokio::spawn(async move {
-        while let Some(event) = rx.recv().await {
-            if window
-                .emit_to(
-                    window.label(),
-                    "library://scrape-progress",
-                    LibraryScrapeProgressDto::from(event),
-                )
-                .is_err()
-            {
-                svc.cancel(&session, &job);
-                break;
+    let scope = state
+        .session
+        .committed_account(s)
+        .map(mypikpak_core::tasks::TaskScope::account)
+        .unwrap_or(mypikpak_core::tasks::TaskScope::Global);
+    state
+        .tasks
+        .spawn("library.preview_progress", scope, async move {
+            while let Some(event) = rx.recv().await {
+                if window
+                    .emit_to(
+                        window.label(),
+                        "library://scrape-progress",
+                        LibraryScrapeProgressDto::from(event),
+                    )
+                    .is_err()
+                {
+                    svc.cancel(&session, &job);
+                    break;
+                }
             }
-        }
-    });
+        });
     Ok(LibraryPreviewDto { job_id })
 }
 

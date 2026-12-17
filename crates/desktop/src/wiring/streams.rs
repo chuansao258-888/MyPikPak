@@ -19,15 +19,29 @@ pub enum StreamKind {
 }
 
 type StreamKey = (String, StreamKind);
-type StreamEntry = (u64, tauri::async_runtime::JoinHandle<()>);
+type StreamEntry = (u64, crate::platform::tasks::TaskHandle<()>);
 
-#[derive(Default)]
 pub struct WindowStreams {
     slots: Arc<Mutex<HashMap<StreamKey, StreamEntry>>>,
     generation: AtomicU64,
+    tasks: crate::platform::tasks::TaskRegistry,
+}
+
+impl Default for WindowStreams {
+    fn default() -> Self {
+        Self::new(crate::platform::tasks::TaskRegistry::new())
+    }
 }
 
 impl WindowStreams {
+    pub fn new(tasks: crate::platform::tasks::TaskRegistry) -> Self {
+        Self {
+            slots: Arc::default(),
+            generation: AtomicU64::default(),
+            tasks,
+        }
+    }
+
     pub fn next_generation(&self) -> u64 {
         self.generation.fetch_add(1, Ordering::Relaxed)
     }
@@ -46,8 +60,9 @@ impl WindowStreams {
         if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
             return;
         }
-        let handle = crate::platform::tasks::spawn_tauri(
-            crate::platform::tasks::streams_replace_site(),
+        let handle = self.tasks.spawn(
+            "stream.replace",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 forward.await;
                 let mut slots = slots.lock().unwrap();
@@ -105,8 +120,9 @@ impl WindowStreams {
         if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
             return wait;
         }
-        let handle = crate::platform::tasks::spawn_tauri(
-            crate::platform::tasks::streams_replace_ready_site(),
+        let handle = self.tasks.spawn(
+            "stream.replace_ready",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 forward(ready).await;
                 let mut slots = slots.lock().unwrap();
