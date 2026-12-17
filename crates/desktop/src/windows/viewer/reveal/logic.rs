@@ -167,7 +167,7 @@ impl ViewerReveal {
     /// so the caller schedules the fallback (the token also reaches the page
     /// via the window URL / `viewer:reopen`).
     pub fn arm(&self, label: &str, player: bool) -> (u64, Duration) {
-        let mut gate = self.gate.lock().unwrap();
+        let mut gate = mypikpak_core::sync::lock(&self.gate);
         let token = gate.arm(label, player);
         (token, self.page_fallback_after)
     }
@@ -175,11 +175,11 @@ impl ViewerReveal {
     /// Makes sure this attempt's token is pending (idempotent while armed).
     /// Returns `true` when the fallback must be (re-)scheduled.
     pub fn ensure_armed(&self, label: &str, player: bool, token: u64) -> bool {
-        self.gate.lock().unwrap().ensure(label, player, token)
+        mypikpak_core::sync::lock(&self.gate).ensure(label, player, token)
     }
 
     pub fn reveal(&self, label: &str, trigger: RevealTrigger) {
-        let pending = self.gate.lock().unwrap().take_reveal(label, trigger);
+        let pending = mypikpak_core::sync::lock(&self.gate).take_reveal(label, trigger);
         if let Some(pending) = pending {
             self.deliver(&pending, label);
         }
@@ -188,14 +188,14 @@ impl ViewerReveal {
     /// The page's paint signal carrying an attempt token: a stale token
     /// (older attempt) reveals nothing (PV2-P02).
     pub fn reveal_from_page(&self, label: &str, attempt: u64) {
-        let pending = self.gate.lock().unwrap().take_page_paint(label, attempt);
+        let pending = mypikpak_core::sync::lock(&self.gate).take_page_paint(label, attempt);
         if let Some(pending) = pending {
             self.deliver(&pending, label);
         }
     }
 
     pub fn cancel(&self, label: &str) {
-        self.gate.lock().unwrap().cancel(label);
+        mypikpak_core::sync::lock(&self.gate).cancel(label);
     }
 
     /// Reveals after the fallback timeout unless this token was already
@@ -208,7 +208,7 @@ impl ViewerReveal {
         fallback_after: Duration,
     ) {
         tokio::time::sleep(fallback_after).await;
-        let pending = self.gate.lock().unwrap().fallback_pending(&label, token);
+        let pending = mypikpak_core::sync::lock(&self.gate).fallback_pending(&label, token);
         if let Some(pending) = pending {
             self.deliver(&pending, &label);
         }

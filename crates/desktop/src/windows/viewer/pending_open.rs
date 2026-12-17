@@ -51,16 +51,14 @@ impl PendingViewerOpens {
         // cancelled (its bootstrap receives `stale`) before the new one.
         let _ = self.cancel(label);
         let (tx, _rx) = watch::channel(None);
-        self.pending.lock().unwrap().insert(label.to_owned(), tx);
+        mypikpak_core::sync::lock(&self.pending).insert(label.to_owned(), tx);
     }
 
     /// The barrier a `playback_bootstrap` call should await, if one is pending.
     /// `None` means the open already settled (or no early window exists), so
     /// bootstrap proceeds directly to the committed core session.
     pub fn subscribe(&self, label: &str) -> Option<watch::Receiver<Outcome>> {
-        self.pending
-            .lock()
-            .unwrap()
+        mypikpak_core::sync::lock(&self.pending)
             .get(label)
             .map(watch::Sender::subscribe)
     }
@@ -70,7 +68,7 @@ impl PendingViewerOpens {
     /// park it warm, so `playback_open`'s post-open guard sees the label gone
     /// and tears down the late-committed core session (VWR-B22b).
     pub fn cancel(&self, label: &str) -> bool {
-        if let Some(tx) = self.pending.lock().unwrap().remove(label) {
+        if let Some(tx) = mypikpak_core::sync::lock(&self.pending).remove(label) {
             // Wake a waiting bootstrap; the window is closing or superseded.
             let _ = tx.send(Some(Err(PendingOpenFailure::Stale)));
             true
@@ -83,7 +81,7 @@ impl PendingViewerOpens {
     /// same outcome once, then falls through to the core session (`Ok`) or
     /// surfaces the error card (`Err`).
     pub fn resolve(&self, label: &str, result: Result<(), PendingOpenFailure>) {
-        if let Some(tx) = self.pending.lock().unwrap().remove(label) {
+        if let Some(tx) = mypikpak_core::sync::lock(&self.pending).remove(label) {
             let _ = tx.send(Some(result));
         }
     }
