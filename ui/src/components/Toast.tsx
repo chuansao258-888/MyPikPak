@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
-import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
 export interface ToastAction {
   label: string;
@@ -68,15 +68,15 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
   const lastRenewal = useRef(renewal);
 
   useEffect(() => {
-    runInterruptibleAnimation(
+    runSurfaceEnterAnimation(
       host.current,
       anim,
       [
         { opacity: 0, transform: "translateY(8px)" },
         { opacity: 1, transform: "translateY(0)" },
       ],
+      "normal",
       [{ opacity: 0.9 }, { opacity: 1 }],
-      { duration: DURATION.normal, easing: EASE.standard },
     );
     return () => anim.current?.cancel();
   }, []);

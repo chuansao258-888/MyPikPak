@@ -37,7 +37,7 @@
   border-radius: inherit;
   padding: var(--surface-card-border-width);
   background: var(--surface-card-stroke);
-  mask: linear-gradient(var(--color-ink-strong) 0 0) content-box, linear-gradient(var(--color-ink-strong) 0 0);
+  mask: linear-gradient(var(--color-black) 0 0) content-box, linear-gradient(var(--color-black) 0 0);
   mask-composite: exclude;
   pointer-events: none;
 }

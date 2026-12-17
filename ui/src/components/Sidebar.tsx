@@ -50,7 +50,7 @@ export function Sidebar({
     <aside className="mp-sidebar mp-glass" aria-label={navAriaLabel}>
       <div className="mp-brand-lockup">
         <span className="mp-sidebar-logo">
-          <Thumb className="mp-thumb-contents" src={brandLogoSrc} alt="" fade={false} loading="eager" style={{ width: 44, height: 44, opacity: undefined }} />
+          <Thumb className="mp-thumb-contents" src={brandLogoSrc} alt="" fade={false} loading="eager" style={{ opacity: undefined }} />
         </span>
         <p className="mp-brand-name">{brandName}</p>
       </div>

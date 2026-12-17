@@ -227,13 +227,15 @@ function clearAnimatedInlineStyles(element: HTMLElement): void {
 }
 
 /** Entry motion for notice/popover surfaces: transform+fade in, opacity-only under reduced motion. */
+// reuse-ignore: UIF R20 shared surface-entry helper consumed by Toast, BatchResultNotice and DatePickerPopover; not a duplicate of Toast
 export function runSurfaceEnterAnimation(
   element: HTMLElement | null,
   activeRef: { current: Animation | null },
   keyframes: Keyframe[],
   duration: MotionDuration,
+  reducedKeyframes: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }],
 ): void {
-  runInterruptibleAnimation(element, activeRef, keyframes, [{ opacity: 0 }, { opacity: 1 }], {
+  runInterruptibleAnimation(element, activeRef, keyframes, reducedKeyframes, {
     duration: DURATION[duration],
     easing: EASE.standard,
   });

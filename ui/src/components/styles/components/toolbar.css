@@ -20,8 +20,8 @@
 .mp-toolbar.mp-glass::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 var(--surface-border-width) var(--surface-border-color);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, var(--color-ink-strong) calc(100% - var(--radius-shell)));
-  mask-image: linear-gradient(to bottom, transparent, var(--color-ink-strong) calc(100% - var(--radius-shell)));
+  -webkit-mask-image: linear-gradient(to bottom, transparent, var(--color-black) calc(100% - var(--radius-shell)));
+  mask-image: linear-gradient(to bottom, transparent, var(--color-black) calc(100% - var(--radius-shell)));
 }
 
 .mp-toolbar-leading {
@@ -80,7 +80,7 @@
 }
 
 .mp-toolbar .mp-toolbar-action:hover:not(:disabled) {
-  background: var(--surface-secondary-btn-hover);
+  background: var(--surface-toolbar-action-hover);
 }
 
 .mp-toolbar .mp-toolbar-action.mp-btn--primary {
@@ -109,6 +109,6 @@
 .mp-toolbar.mp-glass::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 var(--surface-border-width) var(--surface-border-color);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, var(--color-ink-strong) calc(100% - var(--radius-shell)));
-  mask-image: linear-gradient(to bottom, transparent, var(--color-ink-strong) calc(100% - var(--radius-shell)));
+  -webkit-mask-image: linear-gradient(to bottom, transparent, var(--color-black) calc(100% - var(--radius-shell)));
+  mask-image: linear-gradient(to bottom, transparent, var(--color-black) calc(100% - var(--radius-shell)));
 }

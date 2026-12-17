@@ -25,8 +25,8 @@
   background: var(--surface-scroll-edge-bg);
   -webkit-backdrop-filter: var(--surface-scroll-edge-filter);
   backdrop-filter: var(--surface-scroll-edge-filter);
-  -webkit-mask-image: linear-gradient(var(--color-ink-strong), transparent);
-  mask-image: linear-gradient(var(--color-ink-strong), transparent);
+  -webkit-mask-image: linear-gradient(var(--color-black), transparent);
+  mask-image: linear-gradient(var(--color-black), transparent);
   transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
@@ -62,8 +62,8 @@
 
 /* Soft Liquid Glass top edge fade when scrolled under the pinned title row. */
 .mp-scroll-wrap--pinned .mp-content-scroll[data-scrolled="true"] {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, var(--color-ink-strong) 24px, var(--color-ink-strong) 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, var(--color-ink-strong) 24px, var(--color-ink-strong) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, var(--color-black) 24px, var(--color-black) 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, var(--color-black) 24px, var(--color-black) 100%);
 }
 
 .mp-scroll-wrap--pinned .mp-scroll-edge {
