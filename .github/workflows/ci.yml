@@ -1,0 +1,233 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - 'int/**'
+  workflow_call:
+    inputs:
+      base:
+        description: Base commit SHA for change-scoped gates (release callers pass the prior release tag, not HEAD)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base commit SHA for change-scoped gates (required for manual release callers invoking CI; pass the prior release tag, not HEAD)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  CI: '1'
+
+jobs:
+  fast:
+    name: Fast gates
+    runs-on: windows-2025
+    timeout-minutes: 15
+    outputs:
+      base_sha: ${{ steps.base.outputs.base_sha }}
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install UI dependencies
+        run: npm --prefix ui ci --no-audit --no-fund
+
+      - name: Resolve base SHA
+        id: base
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          INPUT_BASE: ${{ inputs.base }}
+        run: |
+          $base = node tools/ci/ci-base.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $base = "$base".Trim()
+          if (-not $base) { throw 'base SHA resolution returned empty output' }
+          "base_sha=$base" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Foundation gates (base-scoped)
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base_sha }}
+        run: node tools/guards/run-all.mjs --check --base $env:BASE_SHA
+
+      - name: Guard self-tests
+        run: node --test tools/guards/*.test.mjs
+
+      - name: CI contract tests
+        run: node --test tools/ci/*.test.mjs
+
+  ui:
+    name: UI full
+    needs: fast
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      BASE_SHA: ${{ needs.fast.outputs.base_sha }}
+      MYPIKPAK_PREVIEW_PORT: '5173'
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install UI dependencies
+        run: npm --prefix ui ci --no-audit --no-fund
+
+      - name: UI typecheck
+        run: npm --prefix ui run typecheck
+
+      - name: UI unit tests
+        run: npm --prefix ui run test
+
+      - name: UI preview build
+        run: npm --prefix ui run build:preview
+
+      - name: Install Playwright Chromium
+        run: npx --prefix ui playwright install chromium
+
+      - name: Playwright full e2e (includes smoke and control-size matrix)
+        run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=2
+
+      - name: Visual compare against base SHA
+        run: node tools/visual/compare.mjs $env:BASE_SHA
+
+      - name: Upload UI failure artifacts and visual shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-e2e-${{ github.run_attempt }}
+          path: |
+            ui/dist/playwright
+            .shots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  rust:
+    name: Rust full
+    needs: fast
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Shared Windows setup
+        uses: ./.github/actions/setup
+
+      - name: Build UI app bundle
+        run: npm --prefix ui run build
+
+      - name: Rust format check
+        run: cargo fmt --all --check
+
+      - name: Rust clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust workspace tests
+        run: cargo test --workspace --no-fail-fast
+
+      - name: Backend foundation and IPC permissions gates
+        run: cargo test -p mypikpak-desktop --test backend_foundation --test ipc_permissions
+
+  app:
+    name: Windows app build
+    needs: fast
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Shared Windows setup
+        uses: ./.github/actions/setup
+
+      - name: Build UI app bundle
+        run: npm --prefix ui run build
+
+      - name: Build Tauri release installer
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1
+
+      - name: Scan release installer and binary for fake markers
+        run: |
+          $installers = @(Get-ChildItem -Path 'target/release/bundle/nsis' -Filter '*-setup.exe' -File -ErrorAction SilentlyContinue)
+          if ($installers.Count -ne 1) { throw "expected one NSIS installer, found $($installers.Count)" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path $installers[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path 'target/release/mypikpak-desktop.exe'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload installer artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-${{ github.run_attempt }}
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ci-required:
+    name: ci-required
+    if: always()
+    needs: [fast, ui, rust, app]
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every CI lane succeeded
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          $needs = $env:NEEDS_JSON | ConvertFrom-Json
+          $bad = @()
+          foreach ($lane in @('fast', 'ui', 'rust', 'app')) {
+            $result = $needs.$lane.result
+            if ($result -ne 'success') { $bad += "$lane=$result" }
+          }
+          if ($bad.Count -gt 0) {
+            Write-Host "CI FAILED: $($bad -join ', ')"
+            exit 1
+          }
+          Write-Host 'ci-required: all lanes succeeded'
