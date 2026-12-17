@@ -51,17 +51,9 @@
     ]
   },
   "BE-R4": {
-    "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
-      "tokio::spawn(async move {"
-    ],
     "crates/storage-sqlite/src/store/mod.rs": [
       "let purge_handle = match std::thread::Builder::new()",
       "let writer_handle = std::thread::Builder::new()"
-    ]
-  },
-  "BE-R7": {
-    "crates/storage-sqlite/src/store/mod.rs": [
-      "std::time::SystemTime::now()"
     ]
   },
   "BE-R8": {
