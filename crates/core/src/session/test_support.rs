@@ -2,9 +2,7 @@
 
 use mypikpak_domain::session::{AccountScope, AttemptId};
 
-use super::{
-    AuthLaunchTicket, AuthRemote, CredentialStore, PortResult, StoredCredential,
-};
+use super::{AuthLaunchTicket, AuthRemote, CredentialStore, PortResult, StoredCredential};
 
 pub(crate) struct StubAuth {
     verified: StoredCredential,

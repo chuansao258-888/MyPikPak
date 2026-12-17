@@ -17,8 +17,8 @@ mod playback_timeline {
         time::{Duration, Instant},
     };
 
-    use super::PlaybackTimelineOnce;
     use super::super::{DiagEvent, LogLevel, log_event};
+    use super::PlaybackTimelineOnce;
 
     const UI_MARK_EVENT: &str = "diag:playback-mark";
     const CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);

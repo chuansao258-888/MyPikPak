@@ -182,7 +182,12 @@ async fn poller_restore_refresh_timing() {
     assert_eq!(fixture.refresh_poll_at_ms(), expected);
 
     // Next attempt after the capped 30 s delay succeeds and stops the poller.
-    fixture.0.lock().unwrap().repeat_faults.remove(&Step::Refresh);
+    fixture
+        .0
+        .lock()
+        .unwrap()
+        .repeat_faults
+        .remove(&Step::Refresh);
     tokio::time::advance(Duration::from_secs(30)).await;
     wait_refreshes(&fixture, expected.len() + 1).await;
     expected.push(91_000);

@@ -92,9 +92,7 @@ pub fn client_from_policy(
     rule: &ProxyRule,
     policy: &ClientPolicy,
 ) -> Result<reqwest::Client, ProxyBuildError> {
-    let builder = mypikpak_domain::apply_client_policy!(
-        tuning::apply(reqwest::Client::builder()),
-        policy
-    );
+    let builder =
+        mypikpak_domain::apply_client_policy!(tuning::apply(reqwest::Client::builder()), policy);
     proxied(builder, rule)?.build().map_err(|_| ProxyBuildError)
 }

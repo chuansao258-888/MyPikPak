@@ -7,8 +7,8 @@ mod file_log;
 mod report;
 mod timeline;
 
-pub use event::{DiagEvent, log_event};
 pub(crate) use event::diag_event;
+pub use event::{DiagEvent, log_event};
 pub use export::{
     ExportMeta, export_bundle, export_bundle_to, write_export_bundle, write_export_bundle_with,
 };

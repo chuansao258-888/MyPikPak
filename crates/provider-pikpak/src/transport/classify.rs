@@ -63,10 +63,7 @@ pub fn signal_from_body(status: u16, body: &Value) -> ErrorSignal {
             .and_then(Value::as_str)
             .or_else(|| body.get("error_code").and_then(Value::as_str))
             .map(str::to_owned),
-        error: body
-            .get("error")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        error: body.get("error").and_then(Value::as_str).map(str::to_owned),
         description: description_of(body),
         details,
     }
@@ -93,9 +90,7 @@ fn first_detail(value: Option<&Value>) -> Option<&str> {
 fn collect_reasons(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::String(text) => out.push(text.clone()),
-        Value::Array(items) => items
-            .iter()
-            .for_each(|item| collect_reasons(item, out)),
+        Value::Array(items) => items.iter().for_each(|item| collect_reasons(item, out)),
         Value::Object(map) => {
             for key in [
                 "error",
@@ -133,11 +128,7 @@ pub fn is_success(signal: &ErrorSignal) -> bool {
 }
 
 /// Requires a successful response, mapping non-2xx answers through `policy`.
-pub fn require_success(
-    status: u16,
-    body: &Value,
-    policy: ErrorPolicy,
-) -> Result<(), DomainError> {
+pub fn require_success(status: u16, body: &Value, policy: ErrorPolicy) -> Result<(), DomainError> {
     let signal = signal_from_body(status, body);
     if is_success(&signal) {
         Ok(())
@@ -267,9 +258,7 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
                 DomainError::AuthDenied
             } else if matches!(
                 class,
-                HttpClass::Retryable { .. }
-                    | HttpClass::ServerError
-                    | HttpClass::AmbiguousWrite
+                HttpClass::Retryable { .. } | HttpClass::ServerError | HttpClass::AmbiguousWrite
             ) || (500..=599).contains(&signal.status)
             {
                 DomainError::NetworkFailed
@@ -284,9 +273,7 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
                 DomainError::RateLimited
             } else if matches!(
                 class,
-                HttpClass::Retryable { .. }
-                    | HttpClass::ServerError
-                    | HttpClass::AmbiguousWrite
+                HttpClass::Retryable { .. } | HttpClass::ServerError | HttpClass::AmbiguousWrite
             ) || (500..=599).contains(&signal.status)
             {
                 DomainError::NetworkFailed
@@ -301,9 +288,7 @@ pub fn map_signal(signal: &ErrorSignal, write: bool, policy: ErrorPolicy) -> Dom
                 DomainError::LaunchFailed
             } else if matches!(
                 class,
-                HttpClass::Retryable { .. }
-                    | HttpClass::ServerError
-                    | HttpClass::AmbiguousWrite
+                HttpClass::Retryable { .. } | HttpClass::ServerError | HttpClass::AmbiguousWrite
             ) || (500..=599).contains(&signal.status)
             {
                 DomainError::NetworkFailed

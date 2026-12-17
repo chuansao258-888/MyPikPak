@@ -68,7 +68,11 @@ pub struct PlanePolicies {
 }
 
 // reuse-ignore: builds domain::http::ClientPolicy values for the per-plane policies (BE-R9)
-fn policy(connect_timeout_ms: u64, request_timeout_ms: Option<u64>, read_timeout_ms: Option<u64>) -> ClientPolicy {
+fn policy(
+    connect_timeout_ms: u64,
+    request_timeout_ms: Option<u64>,
+    read_timeout_ms: Option<u64>,
+) -> ClientPolicy {
     ClientPolicy {
         connect_timeout_ms,
         request_timeout_ms,
@@ -80,11 +84,7 @@ fn policy(connect_timeout_ms: u64, request_timeout_ms: Option<u64>, read_timeout
 
 pub fn plane_policies() -> PlanePolicies {
     PlanePolicies {
-        json: policy(
-            JSON_CONNECT_TIMEOUT_MS,
-            Some(JSON_REQUEST_TIMEOUT_MS),
-            None,
-        ),
+        json: policy(JSON_CONNECT_TIMEOUT_MS, Some(JSON_REQUEST_TIMEOUT_MS), None),
         content: policy(
             CONTENT_CONNECT_TIMEOUT_MS,
             None,

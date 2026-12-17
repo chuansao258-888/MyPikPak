@@ -45,8 +45,7 @@ const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = crate::transport::tuning::THUMB_TRA
 const DEAD_LINK_PROBE_TIMEOUT: Duration = crate::transport::tuning::DEAD_LINK_PROBE_TIMEOUT;
 /// THC-S15: at most 20 probes per account per minute; excess probes are
 /// skipped and counted into the next recorded line (`skipped=N`).
-const DEAD_LINK_PROBES_PER_WINDOW: usize =
-    crate::transport::tuning::DEAD_LINK_PROBES_PER_WINDOW;
+const DEAD_LINK_PROBES_PER_WINDOW: usize = crate::transport::tuning::DEAD_LINK_PROBES_PER_WINDOW;
 const DEAD_LINK_PROBE_WINDOW_SECS: u64 = crate::transport::tuning::DEAD_LINK_PROBE_WINDOW_SECS;
 
 /// THC-S15: one account's dead-link probe rate window (per-account state in

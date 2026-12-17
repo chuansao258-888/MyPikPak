@@ -474,10 +474,10 @@ pub(super) fn validate_receipt(receipt: UploadReceipt) -> Result<UploadReceipt, 
 mod tests {
     use super::*;
     use crate::capability::{AdapterKind, CapabilityService};
-    use crate::shared::retry::Sleeper;
     use crate::session::{
         LOGIN_OPERATION, LogoutInput, SessionService, test_support::StubAuth as TestAuth,
     };
+    use crate::shared::retry::Sleeper;
 
     fn capability() -> Arc<CapabilityService> {
         Arc::new(

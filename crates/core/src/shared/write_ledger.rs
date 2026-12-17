@@ -3,11 +3,7 @@
 
 use std::sync::Mutex;
 
-use mypikpak_domain::{
-    drive::MutationReceiptId,
-    error::DomainError,
-    session::AccountScope,
-};
+use mypikpak_domain::{drive::MutationReceiptId, error::DomainError, session::AccountScope};
 
 use crate::session::SessionService;
 
@@ -29,13 +25,15 @@ pub(crate) trait SessionLedger {
     fn lookup(&self, key: &str) -> Option<&Self::Entry>;
 }
 
+pub(crate) type ReplayOutcome<T> = (u64, AccountScope, Option<T>);
+
 pub(crate) fn replay<L: SessionLedger>(
     session: &SessionService,
     expected_session_id: &str,
     ledger: &Mutex<L>,
     request_id: &str,
     digest: &str,
-) -> Result<(u64, AccountScope, Option<<L::Entry as ReplayEntry>::Outcome>), DomainError> {
+) -> Result<ReplayOutcome<<L::Entry as ReplayEntry>::Outcome>, DomainError> {
     session.with_committed_account(expected_session_id, None, |epoch, account| {
         let mut ledger = crate::shared::sync::lock(ledger);
         ledger.select_session(expected_session_id);

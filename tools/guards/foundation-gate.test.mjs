@@ -1689,6 +1689,47 @@ test('run_all_pre_commit_wip_env_downgrades_subgates_on_lane', () => {
   }
 });
 
+test('run_all_merge_runs_clippy_gate', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-merge-clippy-'));
+  const logPath = path.join(dir, 'heavy-test.log');
+  try {
+    writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
+    writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+    writeStubGates(dir);
+    writeFixtureFile(dir, 'tools/guards/foundation-gate.mjs', stubGateContent('foundation-gate.mjs'));
+    const heavyStub = [
+      '$log = $env:GATE_TEST_LOG',
+      'if ($log) { Add-Content -Path $log -Value (@("heavy") + $args -join " ") }',
+      'exit 0',
+      '',
+    ].join('\r\n');
+    writeFixtureFile(dir, 'heavy-stub.ps1', heavyStub);
+    const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
+    const runnerSrc = readFileSync(runner, 'utf8');
+    const patched = runnerSrc.replace(
+      /const HEAVY_PS1 = '[^']*';/,
+      `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`
+    );
+    assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+    writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
+    const env = { ...process.env, GATE_TEST_LOG: logPath };
+    const runnerPath = path.join(dir, 'tools/guards/run-all.mjs');
+    const res = spawnSync(process.execPath, [runnerPath, '--merge'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const log = readFileSync(logPath, 'utf8');
+    assert.match(log, /cargo clippy --workspace --all-targets -- -D warnings/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('run_all_merge_runs_bindings_are_current', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-merge-bindings-'));
   const logPath = path.join(dir, 'heavy-test.log');

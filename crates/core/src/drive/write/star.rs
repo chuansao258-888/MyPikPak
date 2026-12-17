@@ -29,11 +29,10 @@ pub(in crate::drive) async fn set_starred(
     };
     fence_epoch(service, expected_session_id, epoch)?;
     let result = remote.set_starred(&account, &ids, starred).await;
-    let (results, timed_out) =
-        match fenced_response(service, expected_session_id, epoch, result)? {
-            Some(results) => (results, false),
-            None => (unknown_items(&ids, &captures), true),
-        };
+    let (results, timed_out) = match fenced_response(service, expected_session_id, epoch, result)? {
+        Some(results) => (results, false),
+        None => (unknown_items(&ids, &captures), true),
+    };
     settle_batch(
         service,
         expected_session_id,
