@@ -41,11 +41,11 @@ impl Engine {
         let spawns = self.spawns.clone();
         let handle = self.spawns.spawn(
             "transfer.supervisor",
-            crate::shared::tasks::TaskScope::named(format!("transfer-attempt:{attempt}")),
+            crate::shared::tasks::TaskScope::Global,
             async move {
                 let worker = spawns.spawn(
                     "transfer.worker",
-                    crate::shared::tasks::TaskScope::named(format!("transfer-attempt:{attempt}")),
+                    crate::shared::tasks::TaskScope::Global,
                     worker,
                 );
                 let _guard = WorkerAbort(worker.abort_handle());

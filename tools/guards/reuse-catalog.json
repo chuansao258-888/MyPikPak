@@ -3524,7 +3524,7 @@
       "kind": "rust-trait",
       "name": "SyncNotifier",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 14,
+      "line": 17,
       "signature": "pub trait SyncNotifier: Send + Sync",
       "doc": ""
     },
@@ -3532,7 +3532,7 @@
       "kind": "rust-fn",
       "name": "merge",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 35,
+      "line": 38,
       "signature": "fn merge(&mut self, incoming: Self)",
       "doc": ""
     },
@@ -3540,7 +3540,7 @@
       "kind": "rust-fn",
       "name": "has_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 67,
+      "line": 70,
       "signature": "fn has_full(&self) -> bool",
       "doc": ""
     },
@@ -3548,7 +3548,7 @@
       "kind": "rust-fn",
       "name": "debounce_remaining",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 74,
+      "line": 77,
       "signature": "fn debounce_remaining(&self, now: tokio::time::Instant) -> Option<Duration>",
       "doc": "How long the worker still has to wait before running parents-only work."
     },
@@ -3556,7 +3556,7 @@
       "kind": "rust-struct",
       "name": "LibrarySyncQueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 124,
+      "line": 127,
       "signature": "pub struct LibrarySyncQueue",
       "doc": ""
     },
@@ -3564,15 +3564,23 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 132,
+      "line": 135,
       "signature": "pub fn new(store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>) -> Arc<Self>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "with_tasks",
+      "path": "crates/core/src/library/sync_queue.rs",
+      "line": 145,
+      "signature": "pub fn with_tasks( store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>, tasks: crate::shared::tasks::TaskRegistry, ) -> Arc<Self>",
+      "doc": "Builds the queue with a shared host-wide task registry so its index"
+    },
+    {
+      "kind": "rust-fn",
       "name": "enqueue_full",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 188,
+      "line": 217,
       "signature": "pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>)",
       "doc": ""
     },
@@ -3580,7 +3588,7 @@
       "kind": "rust-fn",
       "name": "enqueue_parents",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 197,
+      "line": 226,
       "signature": "pub fn enqueue_parents(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -3588,7 +3596,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 210,
+      "line": 239,
       "signature": "fn enqueue(&self, account: &str, incoming: PendingSync)",
       "doc": ""
     },
@@ -3596,7 +3604,7 @@
       "kind": "rust-fn",
       "name": "generation_activated",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 219,
+      "line": 248,
       "signature": "fn generation_activated(&self, account: &str)",
       "doc": ""
     },
@@ -3604,7 +3612,7 @@
       "kind": "rust-fn",
       "name": "patches_applied",
       "path": "crates/core/src/library/sync_queue.rs",
-      "line": 222,
+      "line": 251,
       "signature": "fn patches_applied(&self, account: &str, parent_ids: &[String])",
       "doc": ""
     },
@@ -4498,9 +4506,33 @@
     },
     {
       "kind": "rust-const",
+      "name": "CANCEL_GRACE_WAIT_MS",
+      "path": "crates/core/src/limits.rs",
+      "line": 117,
+      "signature": "pub const CANCEL_GRACE_WAIT_MS: u64 = 250",
+      "doc": "Grace period a cancelled task gets to stop cooperatively before the"
+    },
+    {
+      "kind": "rust-const",
+      "name": "SHUTDOWN_DEADLINE_MS",
+      "path": "crates/core/src/limits.rs",
+      "line": 120,
+      "signature": "pub const SHUTDOWN_DEADLINE_MS: u64 = 2_000",
+      "doc": "Global deadline for shutting down or cancelling a scope: exit never waits"
+    },
+    {
+      "kind": "rust-const",
+      "name": "OS_STOP_POLL_INTERVAL_MS",
+      "path": "crates/core/src/limits.rs",
+      "line": 122,
+      "signature": "pub const OS_STOP_POLL_INTERVAL_MS: u64 = 10",
+      "doc": "Poll interval for waiting on a stoppable OS thread after `stop()`."
+    },
+    {
+      "kind": "rust-const",
       "name": "DEFAULT_THUMBNAIL_DISK_CAP_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 115,
+      "line": 125,
       "signature": "pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024",
       "doc": ""
     },
@@ -4508,7 +4540,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_THUMBNAIL_MEM_CAP_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 116,
+      "line": 126,
       "signature": "pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -4516,7 +4548,7 @@
       "kind": "rust-const",
       "name": "DEFAULT_THUMBNAIL_MEM_CAP_ITEMS",
       "path": "crates/core/src/limits.rs",
-      "line": 117,
+      "line": 127,
       "signature": "pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048",
       "doc": ""
     },
@@ -4524,7 +4556,7 @@
       "kind": "rust-const",
       "name": "DIRECT_CLASSIFY_BUDGET_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 118,
+      "line": 128,
       "signature": "pub const DIRECT_CLASSIFY_BUDGET_MS: u64 = 30",
       "doc": ""
     },
@@ -4532,7 +4564,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_CONCURRENCY",
       "path": "crates/core/src/limits.rs",
-      "line": 119,
+      "line": 129,
       "signature": "pub const THUMBNAIL_CONCURRENCY: usize = 32",
       "doc": ""
     },
@@ -4540,7 +4572,7 @@
       "kind": "rust-const",
       "name": "THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 120,
+      "line": 130,
       "signature": "pub const THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES: usize = 4 * 1024 * 1024",
       "doc": ""
     },
@@ -4548,7 +4580,7 @@
       "kind": "rust-const",
       "name": "DIRECT_BREAKER_PAUSE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 123,
+      "line": 133,
       "signature": "pub const DIRECT_BREAKER_PAUSE_MS: u64 = 300_000",
       "doc": ""
     },
@@ -4556,7 +4588,7 @@
       "kind": "rust-const",
       "name": "DIRECT_BREAKER_WINDOW_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 124,
+      "line": 134,
       "signature": "pub const DIRECT_BREAKER_WINDOW_MS: u64 = 30_000",
       "doc": ""
     },
@@ -4564,7 +4596,7 @@
       "kind": "rust-const",
       "name": "FOREGROUND_YIELD_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 125,
+      "line": 135,
       "signature": "pub const FOREGROUND_YIELD_MS: u64 = 250",
       "doc": ""
     },
@@ -4572,7 +4604,7 @@
       "kind": "rust-const",
       "name": "OPEN_GATE_PERMITS",
       "path": "crates/core/src/limits.rs",
-      "line": 126,
+      "line": 136,
       "signature": "pub const OPEN_GATE_PERMITS: usize = 1",
       "doc": ""
     },
@@ -4580,7 +4612,7 @@
       "kind": "rust-const",
       "name": "PLAYBACK_DESCRIPTOR_TTL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 127,
+      "line": 137,
       "signature": "pub const PLAYBACK_DESCRIPTOR_TTL_MS: u64 = 60_000",
       "doc": ""
     },
@@ -4588,7 +4620,7 @@
       "kind": "rust-const",
       "name": "PREPARE_WAIT_MAX_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 128,
+      "line": 138,
       "signature": "pub const PREPARE_WAIT_MAX_MS: u64 = 10_000",
       "doc": ""
     },
@@ -4596,7 +4628,7 @@
       "kind": "rust-const",
       "name": "SCOPE_GATE_PERMITS",
       "path": "crates/core/src/limits.rs",
-      "line": 129,
+      "line": 139,
       "signature": "pub const SCOPE_GATE_PERMITS: usize = 1",
       "doc": ""
     },
@@ -4604,7 +4636,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_BACKOFF_BASE_SECS",
       "path": "crates/core/src/limits.rs",
-      "line": 130,
+      "line": 140,
       "signature": "pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3",
       "doc": ""
     },
@@ -4612,7 +4644,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 131,
+      "line": 141,
       "signature": "pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4",
       "doc": ""
     },
@@ -4620,7 +4652,7 @@
       "kind": "rust-const",
       "name": "SCRAPE_THROTTLE_SPACING_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 132,
+      "line": 142,
       "signature": "pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500",
       "doc": ""
     },
@@ -4628,7 +4660,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_INITIAL_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 133,
+      "line": 143,
       "signature": "pub const SUBTITLE_RETRY_INITIAL_DELAY_MS: u64 = 500",
       "doc": ""
     },
@@ -4636,7 +4668,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_MAX_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 134,
+      "line": 144,
       "signature": "pub const SUBTITLE_RETRY_MAX_DELAY_MS: u64 = 1_000",
       "doc": ""
     },
@@ -4644,7 +4676,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_RETRY_POLICY",
       "path": "crates/core/src/limits.rs",
-      "line": 135,
+      "line": 145,
       "signature": "pub const SUBTITLE_RETRY_POLICY: RetryPolicy = RetryPolicy",
       "doc": ""
     },
@@ -4652,7 +4684,7 @@
       "kind": "rust-const",
       "name": "SUBTITLE_SERVER_DWELL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 143,
+      "line": 153,
       "signature": "pub const SUBTITLE_SERVER_DWELL_MS: u64 = 800",
       "doc": ""
     },
@@ -4660,7 +4692,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_OUTCOME_WAIT_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 144,
+      "line": 154,
       "signature": "pub const UPLOAD_OUTCOME_WAIT_MS: u64 = 300_000",
       "doc": ""
     },
@@ -4668,7 +4700,7 @@
       "kind": "rust-const",
       "name": "VOLUME_WRITE_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 145,
+      "line": 155,
       "signature": "pub const VOLUME_WRITE_DELAY_MS: u64 = 300",
       "doc": ""
     },
@@ -4676,7 +4708,7 @@
       "kind": "rust-const",
       "name": "CHECKPOINT_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 148,
+      "line": 158,
       "signature": "pub const CHECKPOINT_BYTES: u64 = 16 * 1024 * 1024",
       "doc": ""
     },
@@ -4684,7 +4716,7 @@
       "kind": "rust-const",
       "name": "CHECKPOINT_INTERVAL_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 149,
+      "line": 159,
       "signature": "pub const CHECKPOINT_INTERVAL_MS: u64 = 5_000",
       "doc": ""
     },
@@ -4692,7 +4724,7 @@
       "kind": "rust-const",
       "name": "MAX_ACTIVE_DOWNLOADS",
       "path": "crates/core/src/limits.rs",
-      "line": 150,
+      "line": 160,
       "signature": "pub const MAX_ACTIVE_DOWNLOADS: usize = 3",
       "doc": ""
     },
@@ -4700,7 +4732,7 @@
       "kind": "rust-const",
       "name": "MAX_BURST_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 151,
+      "line": 161,
       "signature": "pub const MAX_BURST_BYTES: u64 = 8 * 1024 * 1024",
       "doc": ""
     },
@@ -4708,7 +4740,7 @@
       "kind": "rust-const",
       "name": "MAX_CANDIDATE_ATTEMPTS",
       "path": "crates/core/src/limits.rs",
-      "line": 152,
+      "line": 162,
       "signature": "pub const MAX_CANDIDATE_ATTEMPTS: u32 = 100",
       "doc": ""
     },
@@ -4716,7 +4748,7 @@
       "kind": "rust-const",
       "name": "MAX_CHUNK_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 153,
+      "line": 163,
       "signature": "pub const MAX_CHUNK_BYTES: u64 = 64 * 1024",
       "doc": ""
     },
@@ -4724,7 +4756,7 @@
       "kind": "rust-const",
       "name": "MAX_FOLDER_FILES",
       "path": "crates/core/src/limits.rs",
-      "line": 154,
+      "line": 164,
       "signature": "pub const MAX_FOLDER_FILES: usize = 5_000",
       "doc": ""
     },
@@ -4732,7 +4764,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_DOWNLOAD_CONNECTIONS",
       "path": "crates/core/src/limits.rs",
-      "line": 155,
+      "line": 165,
       "signature": "pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12",
       "doc": ""
     },
@@ -4740,7 +4772,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_UPLOAD_CONNECTIONS",
       "path": "crates/core/src/limits.rs",
-      "line": 156,
+      "line": 166,
       "signature": "pub const MAX_GLOBAL_UPLOAD_CONNECTIONS: usize = 8",
       "doc": ""
     },
@@ -4748,7 +4780,7 @@
       "kind": "rust-const",
       "name": "MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 157,
+      "line": 167,
       "signature": "pub const MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES: usize = 96 * 1024 * 1024",
       "doc": ""
     },
@@ -4756,7 +4788,7 @@
       "kind": "rust-const",
       "name": "MAX_SEGMENT_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 158,
+      "line": 168,
       "signature": "pub const MAX_SEGMENT_RETRIES: u32 = 3",
       "doc": ""
     },
@@ -4764,7 +4796,7 @@
       "kind": "rust-const",
       "name": "MAX_SESSION_RESTARTS",
       "path": "crates/core/src/limits.rs",
-      "line": 159,
+      "line": 169,
       "signature": "pub const MAX_SESSION_RESTARTS: u32 = 2",
       "doc": ""
     },
@@ -4772,7 +4804,7 @@
       "kind": "rust-const",
       "name": "MAX_SOURCE_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 160,
+      "line": 170,
       "signature": "pub const MAX_SOURCE_BYTES: u64 = 1 << 40",
       "doc": ""
     },
@@ -4780,7 +4812,7 @@
       "kind": "rust-const",
       "name": "MAX_UPLOAD_PART_PARALLELISM",
       "path": "crates/core/src/limits.rs",
-      "line": 161,
+      "line": 171,
       "signature": "pub const MAX_UPLOAD_PART_PARALLELISM: usize = 5",
       "doc": ""
     },
@@ -4788,7 +4820,7 @@
       "kind": "rust-const",
       "name": "MIN_BURST_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 162,
+      "line": 172,
       "signature": "pub const MIN_BURST_BYTES: u64 = 64 * 1024",
       "doc": ""
     },
@@ -4796,7 +4828,7 @@
       "kind": "rust-const",
       "name": "OSS_PART_MAX_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 163,
+      "line": 173,
       "signature": "pub const OSS_PART_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024",
       "doc": ""
     },
@@ -4804,7 +4836,7 @@
       "kind": "rust-const",
       "name": "PART_RETRY_BASE_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 164,
+      "line": 174,
       "signature": "pub const PART_RETRY_BASE_MS: u64 = 1_000",
       "doc": ""
     },
@@ -4812,7 +4844,7 @@
       "kind": "rust-const",
       "name": "PART_RETRY_CAP_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 165,
+      "line": 175,
       "signature": "pub const PART_RETRY_CAP_MS: u64 = 16_000",
       "doc": ""
     },
@@ -4820,7 +4852,7 @@
       "kind": "rust-const",
       "name": "PROGRESS_TICK_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 166,
+      "line": 176,
       "signature": "pub const PROGRESS_TICK_MS: u64 = 250",
       "doc": ""
     },
@@ -4828,7 +4860,7 @@
       "kind": "rust-const",
       "name": "SEGMENT_THRESHOLD_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 167,
+      "line": 177,
       "signature": "pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024",
       "doc": ""
     },
@@ -4836,7 +4868,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_AUTO_RECONCILE_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 168,
+      "line": 178,
       "signature": "pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000",
       "doc": ""
     },
@@ -4844,7 +4876,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_AUTO_RETRY_DELAY_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 169,
+      "line": 179,
       "signature": "pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000]",
       "doc": ""
     },
@@ -4852,7 +4884,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_PART_MAX_RETRIES",
       "path": "crates/core/src/limits.rs",
-      "line": 170,
+      "line": 180,
       "signature": "pub const UPLOAD_PART_MAX_RETRIES: u32 = 5",
       "doc": ""
     },
@@ -4860,7 +4892,7 @@
       "kind": "rust-const",
       "name": "UPLOAD_RETRY_BACKOFF_MS",
       "path": "crates/core/src/limits.rs",
-      "line": 171,
+      "line": 181,
       "signature": "pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000]",
       "doc": ""
     },
@@ -4868,7 +4900,7 @@
       "kind": "rust-const",
       "name": "WRITE_BUFFER_BYTES",
       "path": "crates/core/src/limits.rs",
-      "line": 172,
+      "line": 182,
       "signature": "pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024",
       "doc": ""
     },
@@ -4876,7 +4908,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_ITEMS",
       "path": "crates/core/src/limits.rs",
-      "line": 175,
+      "line": 185,
       "signature": "pub const DISCOVERY_MAX_ITEMS: usize = 100_000",
       "doc": ""
     },
@@ -4884,7 +4916,7 @@
       "kind": "rust-const",
       "name": "DISCOVERY_MAX_PAGES",
       "path": "crates/core/src/limits.rs",
-      "line": 176,
+      "line": 186,
       "signature": "pub const DISCOVERY_MAX_PAGES: usize = 64",
       "doc": ""
     },
@@ -4892,7 +4924,7 @@
       "kind": "rust-const",
       "name": "MAX_TOKENS",
       "path": "crates/core/src/limits.rs",
-      "line": 177,
+      "line": 187,
       "signature": "pub const MAX_TOKENS: usize = 128",
       "doc": ""
     },
@@ -4900,7 +4932,7 @@
       "kind": "rust-const",
       "name": "TRASH_BATCH_MAX",
       "path": "crates/core/src/limits.rs",
-      "line": 178,
+      "line": 188,
       "signature": "pub const TRASH_BATCH_MAX: usize = 128",
       "doc": ""
     },
@@ -5330,9 +5362,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "new",
+      "name": "task_registry_mut",
       "path": "crates/core/src/playback/history/record.rs",
       "line": 42,
+      "signature": "fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/playback/history/record.rs",
+      "line": 48,
       "signature": "pub fn new( clock: Arc<dyn PlaybackClock>, token_source: TokenSource, session: Arc<SessionService>, ) -> Self",
       "doc": ""
     },
@@ -5340,7 +5380,7 @@
       "kind": "rust-fn",
       "name": "with_subtitle_choice_store",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 62,
+      "line": 68,
       "signature": "pub fn with_subtitle_choice_store( mut self, store: Option<Arc<dyn SubtitleChoiceStore>>, ) -> Self",
       "doc": "§10.9: remembered subtitle choices are purged by the history-clear path."
     },
@@ -5348,7 +5388,7 @@
       "kind": "rust-fn",
       "name": "with_remote",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 70,
+      "line": 76,
       "signature": "pub fn with_remote(mut self, remote: Arc<dyn PlayHistoryRemote>) -> Self",
       "doc": ""
     },
@@ -5356,7 +5396,7 @@
       "kind": "rust-fn",
       "name": "with_remote_opt",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 75,
+      "line": 81,
       "signature": "pub fn with_remote_opt(mut self, remote: Option<Arc<dyn PlayHistoryRemote>>) -> Self",
       "doc": ""
     },
@@ -5364,7 +5404,7 @@
       "kind": "rust-fn",
       "name": "progress_snapshot",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 83,
+      "line": 89,
       "signature": "pub fn progress_snapshot( &self, account: &str, entry_ids: &[EntryId], ) -> HashMap<EntryId, (u64, u64, i64)>",
       "doc": "Narrow read accessor over the HS-03 server resume cache. Mirrors the"
     },
@@ -5372,7 +5412,7 @@
       "kind": "rust-fn",
       "name": "fence",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 113,
+      "line": 119,
       "signature": "pub(super) fn fence(&self, expected_session_id: &str) -> Result<(String, u64), DomainError>",
       "doc": "Resolves the login session to its committed account and epoch so server"
     },
@@ -5380,7 +5420,7 @@
       "kind": "rust-fn",
       "name": "refence",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 117,
+      "line": 123,
       "signature": "pub(super) fn refence(&self, expected_session_id: &str, epoch: u64) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -5388,7 +5428,7 @@
       "kind": "rust-fn",
       "name": "begin_session",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 123,
+      "line": 129,
       "signature": "pub fn begin_session( &self, key: SessionKey, account: &str, entry_id: &str, ) -> Result<(), DomainError>",
       "doc": "Registers the playback session used to throttle server progress reports."
     },
@@ -5396,7 +5436,7 @@
       "kind": "rust-fn",
       "name": "end_session",
       "path": "crates/core/src/playback/history/record.rs",
-      "line": 149,
+      "line": 155,
       "signature": "pub fn end_session(&self, key: &SessionKey)",
       "doc": ""
     },
@@ -5474,9 +5514,33 @@
     },
     {
       "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/playback/history/server.rs",
+      "line": 31,
+      "signature": "fn new(history: Arc<HistoryService>, key: SessionKey) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "disarm",
+      "path": "crates/core/src/playback/history/server.rs",
+      "line": 39,
+      "signature": "fn disarm(mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "drop",
+      "path": "crates/core/src/playback/history/server.rs",
+      "line": 45,
+      "signature": "fn drop(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "has_remote",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 23,
+      "line": 57,
       "signature": "pub fn has_remote(&self) -> bool",
       "doc": ""
     },
@@ -5484,7 +5548,7 @@
       "kind": "rust-fn",
       "name": "clear_epoch_value",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 32,
+      "line": 66,
       "signature": "pub fn clear_epoch_value(&self) -> u64",
       "doc": "TOP-PR-4: monotonic history-change barrier; delete and clear both advance it so"
     },
@@ -5492,7 +5556,7 @@
       "kind": "rust-fn",
       "name": "mark_sessions_stale",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 36,
+      "line": 70,
       "signature": "fn mark_sessions_stale(&self, account: &str, matches_entry: impl Fn(&str) -> bool)",
       "doc": ""
     },
@@ -5500,7 +5564,7 @@
       "kind": "rust-fn",
       "name": "list_server_page",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 44,
+      "line": 78,
       "signature": "pub async fn list_server_page( &self, expected_session_id: &str, page_token: Option<&str>, ) -> Result<ServerPlayPage, DomainError>",
       "doc": ""
     },
@@ -5508,7 +5572,7 @@
       "kind": "rust-fn",
       "name": "all_server_events",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 63,
+      "line": 97,
       "signature": "async fn all_server_events( &self, expected_session_id: &str, ) -> Result<(String, u64, Vec<ServerPlayEvent>), DomainError>",
       "doc": ""
     },
@@ -5516,7 +5580,7 @@
       "kind": "rust-fn",
       "name": "issue_server_clear_token",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 103,
+      "line": 137,
       "signature": "pub async fn issue_server_clear_token( &self, expected_session_id: &str, scope: HistoryClearScope, ) -> Result<(HistoryClearToken, u64), DomainError>",
       "doc": ""
     },
@@ -5524,7 +5588,7 @@
       "kind": "rust-fn",
       "name": "clear_server",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 163,
+      "line": 197,
       "signature": "pub async fn clear_server( &self, expected_session_id: &str, scope: HistoryClearScope, token: &HistoryClearToken, ) -> Result<(u64, u64), DomainError>",
       "doc": ""
     },
@@ -5532,7 +5596,7 @@
       "kind": "rust-fn",
       "name": "delete_server_entries",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 236,
+      "line": 270,
       "signature": "pub async fn delete_server_entries( &self, expected_session_id: &str, entry_ids: &[String], ) -> Result<(u64, u64), DomainError>",
       "doc": "TOP-PR-3 (one file = one row, but the server may hold several TYPE_PLAY events per"
     },
@@ -5540,7 +5604,7 @@
       "kind": "rust-fn",
       "name": "delete_server_events",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 283,
+      "line": 317,
       "signature": "pub async fn delete_server_events( &self, expected_session_id: &str, ids: &[String], ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -5548,7 +5612,7 @@
       "kind": "rust-fn",
       "name": "resume_position_ms",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 306,
+      "line": 340,
       "signature": "pub async fn resume_position_ms( &self, expected_session_id: &str, entry_id: &str, ) -> Option<u64>",
       "doc": ""
     },
@@ -5556,7 +5620,7 @@
       "kind": "rust-fn",
       "name": "report_server_progress",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 349,
+      "line": 383,
       "signature": "pub async fn report_server_progress( self: &std::sync::Arc<Self>, key: &SessionKey, category: MediaCategory, position_ms: u64, duration_ms: u64, reason: ProgressReason, )",
       "doc": ""
     },
@@ -5564,7 +5628,7 @@
       "kind": "rust-fn",
       "name": "flush_pending_server_progress",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 424,
+      "line": 461,
       "signature": "async fn flush_pending_server_progress(&self, key: &SessionKey)",
       "doc": ""
     },
@@ -5572,7 +5636,7 @@
       "kind": "rust-fn",
       "name": "remember_page",
       "path": "crates/core/src/playback/history/server.rs",
-      "line": 465,
+      "line": 502,
       "signature": "fn remember_page(&self, account: &str, events: &[ServerPlayEvent], expected_epoch: u64)",
       "doc": "AUD-R09: one row per file, keeping the newest valid `updated_time`; equal times keep"
     },
@@ -7138,9 +7202,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "window_account",
+      "path": "crates/core/src/playback/session.rs",
+      "line": 402,
+      "signature": "pub fn window_account(&self, window: &str) -> Option<String>",
+      "doc": "Account that owns the window's live playback session, if any."
+    },
+    {
+      "kind": "rust-fn",
       "name": "window_entry_id",
       "path": "crates/core/src/playback/session.rs",
-      "line": 405,
+      "line": 411,
       "signature": "pub fn window_entry_id(&self, window: &str) -> Option<String>",
       "doc": "M8-R98b-2: the entry the window's live session is opening/playing."
     },
@@ -7148,7 +7220,7 @@
       "kind": "rust-fn",
       "name": "slot",
       "path": "crates/core/src/playback/session.rs",
-      "line": 417,
+      "line": 423,
       "signature": "pub(super) fn slot(&self, window: &str) -> Option<Arc<SessionRecord>>",
       "doc": ""
     },
@@ -7156,7 +7228,7 @@
       "kind": "rust-fn",
       "name": "owns",
       "path": "crates/core/src/playback/session.rs",
-      "line": 425,
+      "line": 431,
       "signature": "pub(super) fn owns(record: &SessionRecord, account: &str) -> bool",
       "doc": "True when the caller's login session still controls the account that"
     },
@@ -7164,7 +7236,7 @@
       "kind": "rust-fn",
       "name": "still_owned",
       "path": "crates/core/src/playback/session.rs",
-      "line": 432,
+      "line": 438,
       "signature": "pub(super) fn still_owned(&self, record: &SessionRecord) -> Result<(), DomainErrorKind>",
       "doc": "Fence that must still hold after every controller start (M8-R24): the"
     },
@@ -7172,7 +7244,7 @@
       "kind": "rust-fn",
       "name": "claim_and_release",
       "path": "crates/core/src/playback/session.rs",
-      "line": 453,
+      "line": 459,
       "signature": "pub(super) async fn claim_and_release(&self, record: &Arc<SessionRecord>)",
       "doc": "M8-R24 close protocol: claim `released` outside the command lock so an"
     },
@@ -7180,7 +7252,7 @@
       "kind": "rust-fn",
       "name": "finish_claimed_release",
       "path": "crates/core/src/playback/session.rs",
-      "line": 459,
+      "line": 465,
       "signature": "async fn finish_claimed_release(&self, record: &Arc<SessionRecord>)",
       "doc": ""
     },
@@ -7188,7 +7260,7 @@
       "kind": "rust-fn",
       "name": "release_controller_locked",
       "path": "crates/core/src/playback/session.rs",
-      "line": 465,
+      "line": 471,
       "signature": "pub(super) async fn release_controller_locked(&self, record: &Arc<SessionRecord>)",
       "doc": "Caller holds `record.command_lock` and has set `released`."
     },
@@ -7196,7 +7268,7 @@
       "kind": "rust-fn",
       "name": "close_window",
       "path": "crates/core/src/playback/session.rs",
-      "line": 492,
+      "line": 498,
       "signature": "pub async fn close_window(&self, window: &str)",
       "doc": "Viewer window closed: deterministic close without the caller's key."
     },
@@ -7204,7 +7276,7 @@
       "kind": "rust-fn",
       "name": "close_account",
       "path": "crates/core/src/playback/session.rs",
-      "line": 504,
+      "line": 510,
       "signature": "pub async fn close_account(&self, account: &str)",
       "doc": "Composition-root hook for account switch and logout (M8A-14): every"
     },
@@ -7212,7 +7284,7 @@
       "kind": "rust-fn",
       "name": "retain_login_session",
       "path": "crates/core/src/playback/session.rs",
-      "line": 531,
+      "line": 537,
       "signature": "pub async fn retain_login_session(&self, active_login_session: Option<&str>) -> Vec<String>",
       "doc": "Closes every active viewer session not owned by `active_login_session`"
     },
@@ -7220,7 +7292,7 @@
       "kind": "rust-fn",
       "name": "active_window_count",
       "path": "crates/core/src/playback/session.rs",
-      "line": 560,
+      "line": 566,
       "signature": "pub fn active_window_count(&self) -> usize",
       "doc": ""
     },
@@ -7228,7 +7300,7 @@
       "kind": "rust-enum",
       "name": "DomainErrorKind",
       "path": "crates/core/src/playback/session.rs",
-      "line": 565,
+      "line": 571,
       "signature": "pub(super) enum DomainErrorKind",
       "doc": ""
     },
@@ -7236,7 +7308,7 @@
       "kind": "rust-fn",
       "name": "into_error",
       "path": "crates/core/src/playback/session.rs",
-      "line": 573,
+      "line": 579,
       "signature": "pub(super) fn into_error(self) -> mypikpak_domain::error::DomainError",
       "doc": ""
     },
@@ -8100,7 +8172,7 @@
       "kind": "rust-enum",
       "name": "ApplySideEffects",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 24,
+      "line": 27,
       "signature": "pub(in crate::search) enum ApplySideEffects",
       "doc": "Whether an apply fires the cache/mutation invalidation and drive-change"
     },
@@ -8108,15 +8180,55 @@
       "kind": "rust-struct",
       "name": "L3AccountState",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 30,
+      "line": 33,
       "signature": "pub(in crate::search) struct L3AccountState",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 50,
+      "signature": "fn new( state: Arc<Mutex<crate::search::service::ServiceState>>, account: &AccountScope, ) -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_in_flight",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 62,
+      "signature": "fn set_in_flight(&mut self, armed: bool)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "set_trailing_scheduled",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 66,
+      "signature": "fn set_trailing_scheduled(&mut self, armed: bool)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "disarm",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 70,
+      "signature": "fn disarm(mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "drop",
+      "path": "crates/core/src/search/incremental/changes_since.rs",
+      "line": 77,
+      "signature": "fn drop(&mut self)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "apply_changes",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 41,
+      "line": 97,
       "signature": "pub fn apply_changes(&self, account: &AccountScope, patches: Vec<IndexPatch>) -> PatchOutcome",
       "doc": "Applies write-through or browse-diff patches to the active generation"
     },
@@ -8124,7 +8236,7 @@
       "kind": "rust-fn",
       "name": "apply_changes_with_sync",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 46,
+      "line": 102,
       "signature": "pub(crate) fn apply_changes_with_sync( &self, account: &AccountScope, patches: Vec<IndexPatch>, new_sync_time: Option<&str>, ) -> Result<PatchOutcome, DomainError>",
       "doc": ""
     },
@@ -8132,7 +8244,7 @@
       "kind": "rust-fn",
       "name": "apply_changes_chunk_gated",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 60,
+      "line": 116,
       "signature": "pub(in crate::search) fn apply_changes_chunk_gated( &self, account: &AccountScope, patches: Vec<IndexPatch>, new_sync_time: Option<&str>, side_effects: ApplySideEffects, ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError>",
       "doc": "Locks the mutation gate for exactly one chunk apply, then applies with the"
     },
@@ -8140,7 +8252,7 @@
       "kind": "rust-fn",
       "name": "try_lock_mutation_gate_for_test",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 72,
+      "line": 128,
       "signature": "pub fn try_lock_mutation_gate_for_test(&self) -> bool",
       "doc": ""
     },
@@ -8148,7 +8260,7 @@
       "kind": "rust-fn",
       "name": "apply_changes_gated",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 79,
+      "line": 135,
       "signature": "pub(in crate::search) fn apply_changes_gated( &self, account: &AccountScope, patches: Vec<IndexPatch>, new_sync_time: Option<&str>, side_effects: ApplySideEffects, ) -> Result<(PatchOutcome, Option<DriveChange>), DomainError>",
       "doc": "Locked apply. `Deferred` still writes data (patch log, L2, store and"
     },
@@ -8156,7 +8268,7 @@
       "kind": "rust-fn",
       "name": "flush_l3_side_effects",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 147,
+      "line": 203,
       "signature": "fn flush_l3_side_effects( &self, account: &AccountScope, dirty: bool, applied: bool, change: Option<DriveChange>, )",
       "doc": "Fires the coalesced side effects collected by an L3 run (PR-3): a single"
     },
@@ -8164,7 +8276,7 @@
       "kind": "rust-fn",
       "name": "on_app_focused",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 171,
+      "line": 227,
       "signature": "pub async fn on_app_focused(self: &Arc<Self>)",
       "doc": "Triggered when the desktop workspace window gains focus (M7-R4):"
     },
@@ -8172,7 +8284,7 @@
       "kind": "rust-fn",
       "name": "on_app_focused_for_session",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 180,
+      "line": 236,
       "signature": "pub fn on_app_focused_for_session(self: &Arc<Self>, expected_session_id: &str)",
       "doc": ""
     },
@@ -8180,7 +8292,7 @@
       "kind": "rust-fn",
       "name": "force_l3_for_account",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 202,
+      "line": 258,
       "signature": "pub fn force_l3_for_account(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Forced scene sync uses the official ten-minute look-back and never"
     },
@@ -8188,7 +8300,7 @@
       "kind": "rust-fn",
       "name": "force_l3_for_session",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 230,
+      "line": 286,
       "signature": "pub fn force_l3_for_session( self: &Arc<Self>, expected_session_id: &str, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -8196,7 +8308,7 @@
       "kind": "rust-fn",
       "name": "mark_dirty_and_trigger_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 241,
+      "line": 297,
       "signature": "pub fn mark_dirty_and_trigger_l3(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Marks the account pending-dirty after a write operation and triggers L3"
     },
@@ -8204,7 +8316,7 @@
       "kind": "rust-fn",
       "name": "trigger_l3_for_account",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 257,
+      "line": 313,
       "signature": "pub fn trigger_l3_for_account(self: &Arc<Self>, account: &AccountScope)",
       "doc": "Triggers L3 incremental sync for `account` if an active generation with"
     },
@@ -8212,7 +8324,7 @@
       "kind": "rust-fn",
       "name": "spawn_immediate_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 308,
+      "line": 364,
       "signature": "fn spawn_immediate_l3( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, )",
       "doc": ""
     },
@@ -8220,7 +8332,7 @@
       "kind": "rust-fn",
       "name": "spawn_trailing_l3",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 343,
+      "line": 403,
       "signature": "fn spawn_trailing_l3( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, delay_ms: u32, )",
       "doc": ""
     },
@@ -8228,7 +8340,7 @@
       "kind": "rust-fn",
       "name": "finish_l3_run",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 400,
+      "line": 467,
       "signature": "fn finish_l3_run( self: &Arc<Self>, source: Arc<dyn SearchIndexSource>, store: Arc<dyn SearchIndexStore>, account: AccountScope, succeeded: bool, )",
       "doc": ""
     },
@@ -8236,7 +8348,7 @@
       "kind": "rust-fn",
       "name": "current_session_for",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 428,
+      "line": 495,
       "signature": "pub(super) async fn current_session_for( &self, account: &AccountScope, ) -> Option<(String, u64)>",
       "doc": ""
     },
@@ -8244,7 +8356,7 @@
       "kind": "rust-fn",
       "name": "is_session_live",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 449,
+      "line": 516,
       "signature": "pub(super) fn is_session_live( &self, session_id: &str, epoch: u64, account: &AccountScope, ) -> bool",
       "doc": ""
     },
@@ -8252,7 +8364,7 @@
       "kind": "rust-fn",
       "name": "run_l3_with_retries",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 464,
+      "line": 531,
       "signature": "async fn run_l3_with_retries( &self, source: &Arc<dyn SearchIndexSource>, store: &Arc<dyn SearchIndexStore>, session_id: &str, epoch: u64, account: &AccountScope, initial_sync_time: &str, ) -> bool",
       "doc": ""
     },
@@ -8260,7 +8372,7 @@
       "kind": "rust-fn",
       "name": "l3_sync_once",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 572,
+      "line": 639,
       "signature": "async fn l3_sync_once( &self, source: &Arc<dyn SearchIndexSource>, _store: &Arc<dyn SearchIndexStore>, session: (&str, u64, &AccountScope), sync_time: &str, advance_watermark: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -8268,7 +8380,7 @@
       "kind": "rust-fn",
       "name": "apply_l2_patches",
       "path": "crates/core/src/search/incremental/changes_since.rs",
-      "line": 777,
+      "line": 844,
       "signature": "pub(in crate::search) fn apply_l2_patches( l2: &mut std::collections::HashMap<String, IndexedEntry>, patches: &[IndexPatch], )",
       "doc": ""
     },
@@ -9090,9 +9202,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "new",
+      "name": "task_registry_mut",
       "path": "crates/core/src/search/service.rs",
       "line": 122,
+      "signature": "fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/search/service.rs",
+      "line": 128,
       "signature": "pub fn new( capability: Arc<CapabilityService>, session: Arc<SessionService>, source: Option<Arc<dyn SearchIndexSource>>, store: Option<Arc<dyn SearchIndexStore>>, remote: Option<Arc<dyn SearchRemote>>, clock: Arc<dyn SearchClock>, ) -> Self",
       "doc": ""
     },
@@ -9100,7 +9220,7 @@
       "kind": "rust-fn",
       "name": "with_diag",
       "path": "crates/core/src/search/service.rs",
-      "line": 153,
+      "line": 159,
       "signature": "pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self",
       "doc": "BRW-B19b: installs the optional diagnostics sink (reconcile / L3 debug"
     },
@@ -9108,7 +9228,7 @@
       "kind": "rust-fn",
       "name": "with_index_change_observer",
       "path": "crates/core/src/search/service.rs",
-      "line": 158,
+      "line": 164,
       "signature": "pub fn with_index_change_observer(mut self, observer: Arc<dyn IndexChangeObserver>) -> Self",
       "doc": ""
     },
@@ -9116,7 +9236,7 @@
       "kind": "rust-fn",
       "name": "diag_line",
       "path": "crates/core/src/search/service.rs",
-      "line": 163,
+      "line": 169,
       "signature": "pub(super) fn diag_line(&self, message: impl Into<std::borrow::Cow<'static, str>>)",
       "doc": ""
     },
@@ -9124,7 +9244,7 @@
       "kind": "rust-fn",
       "name": "with_foreground_gate",
       "path": "crates/core/src/search/service.rs",
-      "line": 169,
+      "line": 175,
       "signature": "pub fn with_foreground_gate(mut self, gate: Arc<crate::drive::ForegroundActivityGate>) -> Self",
       "doc": ""
     },
@@ -9132,7 +9252,7 @@
       "kind": "rust-fn",
       "name": "with_display_store",
       "path": "crates/core/src/search/service.rs",
-      "line": 174,
+      "line": 180,
       "signature": "pub fn with_display_store( mut self, display_store: Arc<dyn crate::drive::FolderDisplayStore>, ) -> Self",
       "doc": ""
     },
@@ -9140,7 +9260,7 @@
       "kind": "rust-fn",
       "name": "invalidate_mutation",
       "path": "crates/core/src/search/service.rs",
-      "line": 182,
+      "line": 188,
       "signature": "pub(super) fn invalidate_mutation(&self, account: &AccountScope)",
       "doc": ""
     },
@@ -9148,7 +9268,7 @@
       "kind": "rust-fn",
       "name": "monotonic_ms",
       "path": "crates/core/src/search/service.rs",
-      "line": 193,
+      "line": 199,
       "signature": "pub(super) fn monotonic_ms(&self) -> i64",
       "doc": ""
     },
@@ -9156,7 +9276,7 @@
       "kind": "rust-fn",
       "name": "entry_limit",
       "path": "crates/core/src/search/service.rs",
-      "line": 197,
+      "line": 203,
       "signature": "pub(super) fn entry_limit(&self) -> u64",
       "doc": ""
     },
@@ -9164,7 +9284,7 @@
       "kind": "rust-fn",
       "name": "set_entry_limit_for_test",
       "path": "crates/core/src/search/service.rs",
-      "line": 202,
+      "line": 208,
       "signature": "pub fn set_entry_limit_for_test(&self, limit: u64)",
       "doc": "Overrides the entry limit for fast deterministic boundary tests."
     },
@@ -9172,7 +9292,7 @@
       "kind": "rust-fn",
       "name": "reconcile_cooldown_for_test",
       "path": "crates/core/src/search/service.rs",
-      "line": 208,
+      "line": 214,
       "signature": "pub fn reconcile_cooldown_for_test( &self, account: &AccountScope, parent_id: Option<&str>, ) -> Option<i64>",
       "doc": "TRF-U06 test seam: the recorded reconcile-cooldown stamp for a folder"
     },
@@ -9180,7 +9300,7 @@
       "kind": "rust-fn",
       "name": "skipped_entries_for_account",
       "path": "crates/core/src/search/service.rs",
-      "line": 219,
+      "line": 225,
       "signature": "pub fn skipped_entries_for_account(&self, account: &str) -> u64",
       "doc": ""
     },
@@ -9188,7 +9308,7 @@
       "kind": "rust-fn",
       "name": "with_account",
       "path": "crates/core/src/search/service.rs",
-      "line": 227,
+      "line": 233,
       "signature": "pub(super) fn with_account<T>( &self, expected_session_id: &str, read: impl FnOnce(u64, &AccountScope) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -9196,7 +9316,7 @@
       "kind": "rust-fn",
       "name": "store_ref",
       "path": "crates/core/src/search/service.rs",
-      "line": 239,
+      "line": 245,
       "signature": "pub(super) fn store_ref(&self) -> Result<&Arc<dyn SearchIndexStore>, DomainError>",
       "doc": ""
     },
@@ -9204,7 +9324,7 @@
       "kind": "rust-fn",
       "name": "local_supported_filters",
       "path": "crates/core/src/search/service.rs",
-      "line": 243,
+      "line": 249,
       "signature": "fn local_supported_filters(&self) -> Vec<SearchFilter>",
       "doc": ""
     },
@@ -9212,7 +9332,7 @@
       "kind": "rust-fn",
       "name": "on_sign_in",
       "path": "crates/core/src/search/service.rs",
-      "line": 270,
+      "line": 276,
       "signature": "pub fn on_sign_in(self: &Arc<Self>, expected_session_id: &str)",
       "doc": "Called after sign-in (M7-R4): automatically starts the first full build"
     },
@@ -9220,7 +9340,7 @@
       "kind": "rust-fn",
       "name": "status",
       "path": "crates/core/src/search/service.rs",
-      "line": 320,
+      "line": 326,
       "signature": "pub fn status( self: &Arc<Self>, expected_session_id: &str, ) -> Result<SearchIndexState, DomainError>",
       "doc": ""
     },
@@ -9228,7 +9348,7 @@
       "kind": "rust-fn",
       "name": "clear_account",
       "path": "crates/core/src/search/service.rs",
-      "line": 374,
+      "line": 380,
       "signature": "pub fn clear_account(&self, expected_session_id: &str) -> Result<u64, DomainError>",
       "doc": "Cancels any in-flight build for this account, fences late batches,"
     },
@@ -9236,7 +9356,7 @@
       "kind": "rust-fn",
       "name": "is_auto_build_suppressed",
       "path": "crates/core/src/search/service.rs",
-      "line": 402,
+      "line": 408,
       "signature": "pub(super) fn is_auto_build_suppressed(&self, account: &str) -> bool",
       "doc": ""
     },
@@ -9244,7 +9364,7 @@
       "kind": "rust-fn",
       "name": "status_snapshot",
       "path": "crates/core/src/search/service.rs",
-      "line": 408,
+      "line": 414,
       "signature": "pub(super) fn status_snapshot( &self, expected_session_id: &str, ) -> Result<SearchIndexState, DomainError>",
       "doc": ""
     },
@@ -9498,9 +9618,17 @@
     },
     {
       "kind": "rust-fn",
-      "name": "new",
+      "name": "task_registry_mut",
       "path": "crates/core/src/session/service.rs",
       "line": 34,
+      "signature": "fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/core/src/session/service.rs",
+      "line": 40,
       "signature": "pub fn new( instance: String, capability: Arc<CapabilityService>, remote: Option<Arc<dyn AuthRemote>>, store: Arc<dyn CredentialStore>, ) -> Self",
       "doc": ""
     },
@@ -9508,15 +9636,23 @@
       "kind": "rust-fn",
       "name": "state",
       "path": "crates/core/src/session/service.rs",
-      "line": 52,
+      "line": 58,
       "signature": "pub(in crate::session) fn state(&self) -> MutexGuard<'_, State>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "current_account",
+      "path": "crates/core/src/session/service.rs",
+      "line": 63,
+      "signature": "pub fn current_account(&self) -> Option<String>",
+      "doc": "Account of the currently committed session, if any."
+    },
+    {
+      "kind": "rust-fn",
       "name": "committed_account",
       "path": "crates/core/src/session/service.rs",
-      "line": 57,
+      "line": 72,
       "signature": "pub fn committed_account(&self, expected_id: &str) -> Result<String, DomainError>",
       "doc": "Runs a short, synchronous read against an authenticated commit."
     },
@@ -9524,7 +9660,7 @@
       "kind": "rust-fn",
       "name": "with_committed_account",
       "path": "crates/core/src/session/service.rs",
-      "line": 61,
+      "line": 76,
       "signature": "pub(crate) fn with_committed_account<T>( &self, expected_id: &str, expected_epoch: Option<u64>, read: impl FnOnce(u64, &AccountScope) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -9532,7 +9668,7 @@
       "kind": "rust-fn",
       "name": "with_committed_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 72,
+      "line": 87,
       "signature": "pub(crate) fn with_committed_session<T>( &self, expected_id: &str, expected_epoch: Option<u64>, read: impl FnOnce(u64, &mypikpak_domain::session::SessionSnapshot) -> Result<T, DomainError>, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -9540,7 +9676,7 @@
       "kind": "rust-fn",
       "name": "wait_authenticated",
       "path": "crates/core/src/session/service.rs",
-      "line": 94,
+      "line": 109,
       "signature": "pub async fn wait_authenticated(&self, expected_id: &str) -> Result<(), DomainError>",
       "doc": "Waits for any in-flight startup restore to reach `Authenticated` for `expected_id`."
     },
@@ -9548,7 +9684,7 @@
       "kind": "rust-fn",
       "name": "wait_restored",
       "path": "crates/core/src/session/service.rs",
-      "line": 123,
+      "line": 138,
       "signature": "pub async fn wait_restored(&self) -> Result<(), DomainError>",
       "doc": "Waits for any in-flight startup restore to finish regardless of session id"
     },
@@ -9556,7 +9692,7 @@
       "kind": "rust-fn",
       "name": "auth_remote",
       "path": "crates/core/src/session/service.rs",
-      "line": 146,
+      "line": 161,
       "signature": "pub(in crate::session) fn auth_remote(&self) -> Result<&dyn AuthRemote, DomainError>",
       "doc": ""
     },
@@ -9564,7 +9700,7 @@
       "kind": "rust-fn",
       "name": "initialized",
       "path": "crates/core/src/session/service.rs",
-      "line": 153,
+      "line": 168,
       "signature": "pub(in crate::session) async fn initialized(self: &Arc<Self>) -> InitResult",
       "doc": ""
     },
@@ -9572,7 +9708,7 @@
       "kind": "rust-fn",
       "name": "initialize",
       "path": "crates/core/src/session/service.rs",
-      "line": 182,
+      "line": 197,
       "signature": "pub(in crate::session) async fn initialize(self: &Arc<Self>) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -9580,7 +9716,7 @@
       "kind": "rust-fn",
       "name": "run_restore_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 208,
+      "line": 223,
       "signature": "pub(in crate::session) fn run_restore_refresh( self: &Arc<Self>, epoch: u64, credential: StoredCredential, )",
       "doc": ""
     },
@@ -9588,7 +9724,7 @@
       "kind": "rust-fn",
       "name": "restore_refresh_tick",
       "path": "crates/core/src/session/service.rs",
-      "line": 241,
+      "line": 256,
       "signature": "async fn restore_refresh_tick( &self, epoch: u64, credential: StoredCredential, ) -> crate::shared::tasks::PollTick",
       "doc": ""
     },
@@ -9596,7 +9732,7 @@
       "kind": "rust-fn",
       "name": "commit_restore",
       "path": "crates/core/src/session/service.rs",
-      "line": 290,
+      "line": 305,
       "signature": "pub(in crate::session) async fn commit_restore( &self, epoch: u64, verified: StoredCredential, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -9604,7 +9740,7 @@
       "kind": "rust-fn",
       "name": "initialize_cleanup",
       "path": "crates/core/src/session/service.rs",
-      "line": 324,
+      "line": 339,
       "signature": "pub(in crate::session) async fn initialize_cleanup( &self, epoch: u64, scope: AccountScope, marked: bool, ) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -9612,7 +9748,7 @@
       "kind": "rust-fn",
       "name": "restore_or_get_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 341,
+      "line": 356,
       "signature": "pub async fn restore_or_get_session(self: &Arc<Self>) -> Result<Projection, DomainError>",
       "doc": ""
     },
@@ -9620,7 +9756,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/session/service.rs",
-      "line": 352,
+      "line": 367,
       "signature": "pub async fn subscribe(self: &Arc<Self>) -> SessionSubscription",
       "doc": ""
     },
@@ -9628,7 +9764,7 @@
       "kind": "rust-fn",
       "name": "observe_commits",
       "path": "crates/core/src/session/service.rs",
-      "line": 357,
+      "line": 372,
       "signature": "pub fn observe_commits(&self) -> SessionSubscription",
       "doc": ""
     },
@@ -9636,7 +9772,7 @@
       "kind": "rust-fn",
       "name": "refresh_active_session",
       "path": "crates/core/src/session/service.rs",
-      "line": 375,
+      "line": 390,
       "signature": "pub async fn refresh_active_session(self: &Arc<Self>, session_id: &str) -> RefreshResult",
       "doc": ""
     },
@@ -9644,7 +9780,7 @@
       "kind": "rust-fn",
       "name": "run_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 414,
+      "line": 429,
       "signature": "pub(in crate::session) async fn run_refresh( &self, id: String, epoch: u64, current: StoredCredential, done: RefreshSender, )",
       "doc": ""
     },
@@ -9652,7 +9788,7 @@
       "kind": "rust-fn",
       "name": "commit_refresh",
       "path": "crates/core/src/session/service.rs",
-      "line": 437,
+      "line": 452,
       "signature": "pub(in crate::session) async fn commit_refresh( &self, id: &str, epoch: u64, result: Result<StoredCredential, DomainError>, ) -> RefreshResult",
       "doc": ""
     },
@@ -9834,81 +9970,33 @@
     },
     {
       "kind": "rust-struct",
-      "name": "StubAuth",
+      "name": "StubCredentialStore",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 7,
-      "signature": "pub(crate) struct StubAuth",
-      "doc": ""
+      "line": 91,
+      "signature": "pub struct StubCredentialStore",
+      "doc": "No-op credential store for tests: reads are empty and writes are discarded."
     },
     {
       "kind": "rust-fn",
-      "name": "synthetic",
+      "name": "with_on_drop",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 13,
-      "signature": "pub(crate) fn synthetic() -> Self",
-      "doc": ""
+      "line": 97,
+      "signature": "pub fn with_on_drop(mut self, on_drop: impl Fn() + Send + Sync + 'static) -> Self",
+      "doc": "Runs `on_drop` when the store is dropped."
     },
     {
       "kind": "rust-fn",
-      "name": "runner",
+      "name": "drop",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 25,
-      "signature": "pub(crate) fn runner() -> Self",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "refreshed",
-      "path": "crates/core/src/session/test_support.rs",
-      "line": 37,
-      "signature": "fn refreshed(&self, scope: &AccountScope) -> StoredCredential",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "begin_login",
-      "path": "crates/core/src/session/test_support.rs",
-      "line": 52,
-      "signature": "fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "verify_login",
-      "path": "crates/core/src/session/test_support.rs",
-      "line": 60,
-      "signature": "fn verify_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, StoredCredential>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "cancel_login",
-      "path": "crates/core/src/session/test_support.rs",
-      "line": 64,
-      "signature": "fn cancel_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, ()>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "refresh_tokens",
-      "path": "crates/core/src/session/test_support.rs",
-      "line": 68,
-      "signature": "fn refresh_tokens<'a>( &'a self, scope: &'a AccountScope, _: &'a str, ) -> PortResult<'a, StoredCredential>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "revoke_tokens",
-      "path": "crates/core/src/session/test_support.rs",
-      "line": 77,
-      "signature": "fn revoke_tokens<'a>(&'a self, _: &'a AccountScope, _: &'a str) -> PortResult<'a, ()>",
+      "line": 104,
+      "signature": "fn drop(&mut self)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "load",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 83,
+      "line": 112,
       "signature": "fn load(&self) -> PortResult<'_, Option<StoredCredential>>",
       "doc": ""
     },
@@ -9916,7 +10004,7 @@
       "kind": "rust-fn",
       "name": "save",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 87,
+      "line": 116,
       "signature": "fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()>",
       "doc": ""
     },
@@ -9924,7 +10012,7 @@
       "kind": "rust-fn",
       "name": "clear",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 91,
+      "line": 120,
       "signature": "fn clear(&self) -> PortResult<'_, ()>",
       "doc": ""
     },
@@ -9932,7 +10020,7 @@
       "kind": "rust-fn",
       "name": "read_revocation",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 95,
+      "line": 124,
       "signature": "fn read_revocation(&self) -> PortResult<'_, Option<AccountScope>>",
       "doc": ""
     },
@@ -9940,7 +10028,7 @@
       "kind": "rust-fn",
       "name": "write_revocation",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 99,
+      "line": 128,
       "signature": "fn write_revocation<'a>(&'a self, _: &'a AccountScope) -> PortResult<'a, ()>",
       "doc": ""
     },
@@ -9948,7 +10036,7 @@
       "kind": "rust-fn",
       "name": "remove_revocation",
       "path": "crates/core/src/session/test_support.rs",
-      "line": 103,
+      "line": 132,
       "signature": "fn remove_revocation(&self) -> PortResult<'_, ()>",
       "doc": ""
     },
@@ -11241,26 +11329,50 @@
       "doc": ""
     },
     {
-      "kind": "rust-enum",
-      "name": "TaskScope",
+      "kind": "rust-struct",
+      "name": "AccountFence",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 18,
-      "signature": "pub enum TaskScope",
-      "doc": "Cancellation group for a registered task. `Account` is the unit cancelled"
+      "line": 27,
+      "signature": "pub struct AccountFence",
+      "doc": "Fenced identity captured for an account operation. A spawn carrying a"
     },
     {
       "kind": "rust-fn",
       "name": "account",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 29,
-      "signature": "pub fn account(account: impl Into<String>) -> Self",
+      "line": 33,
+      "signature": "pub fn account(&self) -> &str",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "generation",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 37,
+      "signature": "pub fn generation(&self) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-enum",
+      "name": "TaskScope",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 46,
+      "signature": "pub enum TaskScope",
+      "doc": "Cancellation group for a registered task. `Account` carries the fence"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 53,
+      "signature": "pub fn account(fence: AccountFence) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "named",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 33,
+      "line": 57,
       "signature": "pub fn named(name: impl Into<String>) -> Self",
       "doc": ""
     },
@@ -11268,7 +11380,7 @@
       "kind": "rust-fn",
       "name": "is_done",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 56,
+      "line": 86,
       "signature": "fn is_done(&self) -> bool",
       "doc": ""
     },
@@ -11276,23 +11388,111 @@
       "kind": "rust-fn",
       "name": "matches_scope",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 63,
+      "line": 93,
       "signature": "fn matches_scope(&self, scope: &TaskScope) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "name",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 99,
+      "signature": "fn name(&self) -> &str",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "scope_account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 105,
+      "signature": "fn scope_account(&self) -> Option<&str>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "generation",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 125,
+      "signature": "fn generation(&self, account: &str) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "accepts",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 129,
+      "signature": "fn accepts(&self, scope: &TaskScope) -> bool",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "open_locked",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 139,
+      "signature": "fn open_locked(&mut self, account: &str) -> AccountFence",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "close_locked",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 149,
+      "signature": "fn close_locked(&mut self, account: &str) -> Vec<TaskEntry>",
+      "doc": "Marks `account` closed and advances its generation under the caller's"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "take_account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 166,
+      "signature": "fn take_account(&mut self, account: &str) -> Vec<TaskEntry>",
       "doc": ""
     },
     {
       "kind": "rust-struct",
       "name": "TaskRegistry",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 78,
+      "line": 192,
       "signature": "pub struct TaskRegistry",
-      "doc": "Owns cancellation handles for spawned core tasks. `shutdown` cancels in"
+      "doc": "Owns cancellation handles for spawned core tasks. `shutdown` signals every"
+    },
+    {
+      "kind": "rust-struct",
+      "name": "AccountTransition",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 199,
+      "signature": "pub struct AccountTransition",
+      "doc": "Result of an atomic account transition: the new active fence and the"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "active",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 205,
+      "signature": "pub fn active(&self) -> Option<&AccountFence>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "cancel_previous",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 210,
+      "signature": "pub async fn cancel_previous(self) -> usize",
+      "doc": "Cancels and awaits the previous account's taken entries."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "default",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 222,
+      "signature": "fn default() -> Self",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 85,
+      "line": 230,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -11300,63 +11500,215 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 110,
+      "line": 269,
       "signature": "pub fn new() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "with_runtime",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 280,
+      "signature": "pub fn with_runtime(runtime: &Handle) -> Self",
+      "doc": "Creates a registry bound to an explicit host runtime handle."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "bind_runtime",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 288,
+      "signature": "pub fn bind_runtime(&self, runtime: &Handle)",
+      "doc": "Binds an explicit runtime handle when the registry was created outside"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "resolve_runtime",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 292,
+      "signature": "fn resolve_runtime(&self) -> Handle",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "spawn",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 117,
-      "signature": "pub fn spawn<F>(&self, name: impl Into<String>, scope: TaskScope, fut: F) -> JoinHandle<()> where F: Future<Output = ()> + Send + 'static,",
-      "doc": "Registers `fut` under `name` and `scope`; dropping the returned handle"
+      "line": 311,
+      "signature": "pub fn spawn<F>( &self, name: impl Into<String>, scope: TaskScope, fut: F, ) -> TaskHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
+      "doc": "Registers `fut` under `name` and `scope` on the stored runtime handle."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "spawn_on",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 327,
+      "signature": "pub fn spawn_on<F>( &self, runtime: &Handle, name: impl Into<String>, scope: TaskScope, fut: F, ) -> TaskHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
+      "doc": "Registers `fut` under `name` and `scope` on an explicit runtime handle"
     },
     {
       "kind": "rust-fn",
       "name": "spawn_os_thread",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 140,
-      "signature": "pub fn spawn_os_thread<F>( &self, name: impl Into<String>, scope: TaskScope, f: F, ) -> std::io::Result<()> where F: FnOnce() + Send + 'static,",
+      "line": 367,
+      "signature": "pub fn spawn_os_thread<F>( &self, name: impl Into<String>, scope: TaskScope, f: F, ) -> io::Result<()> where F: FnOnce() + Send + 'static,",
       "doc": "Spawns an OS thread through the one thread launcher and registers its"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "spawn_os_thread_with_stop",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 387,
+      "signature": "pub fn spawn_os_thread_with_stop<F, S>( &self, name: impl Into<String>, scope: TaskScope, stop: S, f: F, ) -> io::Result<()> where F: FnOnce() + Send + 'static, S: Fn() + Send + Sync + 'static,",
+      "doc": "Spawns an OS thread with a stop callback invoked by `cancel_scope` and"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "spawn_os_thread_inner",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 401,
+      "signature": "fn spawn_os_thread_inner<F>( &self, name: impl Into<String>, scope: TaskScope, stop: Option<StopCallback>, f: F, ) -> io::Result<()> where F: FnOnce() + Send + 'static,",
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "spawn_poller",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 164,
-      "signature": "pub fn spawn_poller<F, Fut>( &self, name: impl Into<String>, scope: TaskScope, spec: PollSpec, tick: F, ) -> JoinHandle<()> where F: FnMut(PollState) -> Fut + Send + 'static, Fut: Future<Output = PollTick> + Send + 'static,",
+      "line": 433,
+      "signature": "pub fn spawn_poller<F, Fut>( &self, name: impl Into<String>, scope: TaskScope, spec: PollSpec, tick: F, ) -> TaskHandle<()> where F: FnMut(PollState) -> Fut + Send + 'static, Fut: Future<Output = PollTick> + Send + 'static,",
       "doc": "Registers a named poller driven by `PollSpec` (idle stop, external stop"
     },
     {
       "kind": "rust-fn",
       "name": "active_count",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 182,
+      "line": 449,
       "signature": "pub fn active_count(&self) -> usize",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "active_names",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 456,
+      "signature": "pub fn active_names(&self) -> Vec<String>",
+      "doc": "Names of the registered tasks that have not finished yet."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "take_scope",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 466,
+      "signature": "fn take_scope(&self, scope: &TaskScope) -> Vec<TaskEntry>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "cancel_scope",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 191,
-      "signature": "pub fn cancel_scope(&self, scope: &TaskScope) -> usize",
+      "line": 485,
+      "signature": "pub async fn cancel_scope(&self, scope: &TaskScope) -> usize",
+      "doc": "Cancels every task registered under `scope` (account switch fence):"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "close_account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 499,
+      "signature": "pub async fn close_account(&self, account: &str) -> usize",
+      "doc": "Marks `account` closed and cancels its scoped tasks atomically under"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "transition_account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 516,
+      "signature": "pub fn transition_account( &self, previous: Option<&str>, next: Option<&str>, ) -> AccountTransition",
+      "doc": "Atomically marks `previous` closed, opens `next` and points the active"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "switch_account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 552,
+      "signature": "pub async fn switch_account(&self, previous: Option<&str>, next: Option<&str>) -> usize",
+      "doc": "Closes `previous`, opens `next`, sets the active account and then"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "open_account",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 558,
+      "signature": "pub fn open_account(&self, account: &str) -> AccountFence",
+      "doc": "Reopens `account` and returns the fence new scoped tasks must carry."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "account_generation",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 563,
+      "signature": "pub fn account_generation(&self, account: &str) -> u64",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "account_scope",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 569,
+      "signature": "pub fn account_scope(&self, account: &str) -> TaskScope",
+      "doc": "Fence for an operation that started for `account`, captured now."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "active_scope",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 578,
+      "signature": "pub fn active_scope(&self) -> TaskScope",
+      "doc": "Scope for the currently active account, or `Global` when signed out."
+    },
+    {
+      "kind": "rust-fn",
+      "name": "active_fence",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 586,
+      "signature": "pub fn active_fence(&self) -> Option<AccountFence>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "shutdown",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 217,
+      "line": 595,
       "signature": "pub async fn shutdown(&self)",
+      "doc": "Cancels every entry concurrently and waits until the global shutdown"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "abort",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 611,
+      "signature": "fn abort(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "drop",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 619,
+      "signature": "fn drop(&mut self)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "poll",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 669,
+      "signature": "fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()>",
       "doc": ""
     },
     {
       "kind": "rust-enum",
       "name": "PollTick",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 242,
+      "line": 723,
       "signature": "pub enum PollTick",
       "doc": "Outcome of one poller tick."
     },
@@ -11364,7 +11716,7 @@
       "kind": "rust-struct",
       "name": "PollState",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 252,
+      "line": 731,
       "signature": "pub struct PollState",
       "doc": "Tick progress passed to the next-delay callback."
     },
@@ -11372,7 +11724,7 @@
       "kind": "rust-struct",
       "name": "PollSpec",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 264,
+      "line": 743,
       "signature": "pub struct PollSpec",
       "doc": "Poller configuration: base interval, idle stop, external stop predicate and"
     },
@@ -11380,7 +11732,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 274,
+      "line": 751,
       "signature": "pub fn new(interval_ms: u64) -> Self",
       "doc": ""
     },
@@ -11388,7 +11740,7 @@
       "kind": "rust-fn",
       "name": "with_idle_stop",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 285,
+      "line": 760,
       "signature": "pub fn with_idle_stop(mut self, after_idle_ticks: u32) -> Self",
       "doc": ""
     },
@@ -11396,7 +11748,7 @@
       "kind": "rust-fn",
       "name": "with_stop",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 290,
+      "line": 765,
       "signature": "pub fn with_stop(mut self, stop: impl Fn() -> bool + Send + Sync + 'static) -> Self",
       "doc": ""
     },
@@ -11404,7 +11756,7 @@
       "kind": "rust-fn",
       "name": "with_next_delay",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 295,
+      "line": 770,
       "signature": "pub fn with_next_delay( mut self, next_delay: impl Fn(PollState) -> Option<u64> + Send + Sync + 'static, ) -> Self",
       "doc": ""
     },
@@ -11412,7 +11764,7 @@
       "kind": "rust-enum",
       "name": "PollOutcome",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 306,
+      "line": 781,
       "signature": "pub enum PollOutcome",
       "doc": "Outcome of `run_poller`."
     },
@@ -11420,7 +11772,7 @@
       "kind": "rust-fn",
       "name": "run_poller",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 314,
+      "line": 789,
       "signature": "pub async fn run_poller<F, Fut>(spec: PollSpec, mut tick: F) -> PollOutcome where F: FnMut(PollState) -> Fut, Fut: Future<Output = PollTick>,",
       "doc": "Named-poller driver: checks the stop predicate before each tick, honors"
     },
@@ -11428,7 +11780,7 @@
       "kind": "rust-fn",
       "name": "run_poller_with_state",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 352,
+      "line": 827,
       "signature": "pub async fn run_poller_with_state<S, F>(state: &mut S, spec: PollSpec, mut tick: F) -> PollOutcome where S: Send, F: for<'a> FnMut(&'a mut S, PollState) -> PollFuture<'a>,",
       "doc": "Named-poller driver for steps that must borrow loop-local state (for"
     },
@@ -11436,9 +11788,17 @@
       "kind": "rust-fn",
       "name": "join_spawn",
       "path": "crates/core/src/shared/tasks.rs",
-      "line": 387,
+      "line": 862,
       "signature": "pub fn join_spawn<T>( set: &mut tokio::task::JoinSet<T>, fut: impl Future<Output = T> + Send + 'static, ) -> AbortHandle where T: Send + 'static,",
       "doc": "The single entry point for spawning into a `JoinSet` (BE-R4)."
+    },
+    {
+      "kind": "rust-trait",
+      "name": "WithTasks",
+      "path": "crates/core/src/shared/tasks.rs",
+      "line": 874,
+      "signature": "pub trait WithTasks: Sized",
+      "doc": "Services that own a task registry slot and accept a shared host-wide"
     },
     {
       "kind": "rust-trait",
@@ -13082,9 +13442,17 @@
     },
     {
       "kind": "rust-fn",
+      "name": "with_uploads_and_tasks",
+      "path": "crates/core/src/transfers/service/facade.rs",
+      "line": 170,
+      "signature": "pub fn with_uploads_and_tasks( tasks: crate::shared::tasks::TaskRegistry, capability: Arc<CapabilityService>, session: Arc<SessionService>, remote: Option<Arc<dyn TransferRemote>>, store: Option<Arc<dyn TransferStore>>, files: Arc<dyn TransferFileSystem>, clock: Arc<dyn Clock>, rate_bytes_per_sec:…",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
       "name": "store",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 229,
+      "line": 259,
       "signature": "pub(in crate::transfers) fn store(&self) -> Result<Arc<dyn TransferStore>, DomainError>",
       "doc": ""
     },
@@ -13092,7 +13460,7 @@
       "kind": "rust-fn",
       "name": "remote",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 233,
+      "line": 263,
       "signature": "pub(in crate::transfers) fn remote(&self) -> Result<Arc<dyn TransferRemote>, DomainError>",
       "doc": ""
     },
@@ -13100,7 +13468,7 @@
       "kind": "rust-fn",
       "name": "request",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 240,
+      "line": 270,
       "signature": "pub(in crate::transfers) async fn request<T>( &self, make: impl FnOnce(oneshot::Sender<Result<T, DomainError>>) -> EngineCommand, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -13108,7 +13476,7 @@
       "kind": "rust-fn",
       "name": "set_download_rate",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 251,
+      "line": 281,
       "signature": "pub fn set_download_rate(&self, rate_bytes_per_sec: u64)",
       "doc": ""
     },
@@ -13116,7 +13484,7 @@
       "kind": "rust-fn",
       "name": "set_max_concurrent",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 257,
+      "line": 287,
       "signature": "pub async fn set_max_concurrent(&self, max: usize) -> Result<(), DomainError>",
       "doc": "Updates the running scheduler concurrency limit. Raising admits queued"
     },
@@ -13124,7 +13492,7 @@
       "kind": "rust-fn",
       "name": "set_prevent_sleep",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 265,
+      "line": 295,
       "signature": "pub fn set_prevent_sleep(&self, enabled: bool)",
       "doc": ""
     },
@@ -13132,7 +13500,7 @@
       "kind": "rust-fn",
       "name": "queue_counts",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 269,
+      "line": 299,
       "signature": "pub fn queue_counts(&self) -> (usize, usize)",
       "doc": ""
     },
@@ -13140,7 +13508,7 @@
       "kind": "rust-fn",
       "name": "observe_power",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 276,
+      "line": 306,
       "signature": "pub fn observe_power(&self) -> watch::Receiver<bool>",
       "doc": ""
     },
@@ -13148,7 +13516,7 @@
       "kind": "rust-fn",
       "name": "observe_terminal",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 280,
+      "line": 310,
       "signature": "pub async fn observe_terminal( &self, ) -> Result< ( Vec<mypikpak_domain::settings::TerminalEvent>, mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>, ), DomainError, >",
       "doc": ""
     },
@@ -13156,7 +13524,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 293,
+      "line": 323,
       "signature": "pub async fn snapshot(&self, expected: &str) -> Result<TransferSnapshot, DomainError>",
       "doc": ""
     },
@@ -13164,7 +13532,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 303,
+      "line": 333,
       "signature": "pub async fn subscribe( &self, expected: &str, ) -> Result<mpsc::Receiver<TransferEvent>, DomainError>",
       "doc": ""
     },
@@ -13172,7 +13540,7 @@
       "kind": "rust-fn",
       "name": "control",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 316,
+      "line": 346,
       "signature": "pub async fn control( &self, expected: &str, action: ControlAction, ids: Vec<TransferId>, ) -> Result<ControlOutcome, DomainError>",
       "doc": ""
     },
@@ -13180,7 +13548,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 346,
+      "line": 376,
       "signature": "pub async fn remove( &self, expected: &str, ids: Vec<TransferId>, delete_local_files: bool, ) -> Result<RemoveOutcome, DomainError>",
       "doc": ""
     },
@@ -13188,7 +13556,7 @@
       "kind": "rust-fn",
       "name": "reveal",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 366,
+      "line": 396,
       "signature": "pub async fn reveal( &self, expected: &str, id: &TransferId, ) -> Result<RevealResult, DomainError>",
       "doc": ""
     },
@@ -17972,7 +18340,7 @@
       "kind": "rust-struct",
       "name": "TaskSite",
       "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 13,
+      "line": 11,
       "signature": "pub(crate) struct TaskSite",
       "doc": ""
     },
@@ -17980,7 +18348,7 @@
       "kind": "rust-fn",
       "name": "mpv_prewarm_site",
       "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 19,
+      "line": 15,
       "signature": "pub(crate) const fn mpv_prewarm_site() -> TaskSite",
       "doc": ""
     },
@@ -17988,217 +18356,33 @@
       "kind": "rust-fn",
       "name": "mpv_timer_site",
       "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 25,
+      "line": 21,
       "signature": "pub(crate) const fn mpv_timer_site() -> TaskSite",
       "doc": ""
     },
     {
       "kind": "rust-fn",
-      "name": "clip_popup_update_site",
+      "name": "registry",
       "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 31,
-      "signature": "pub(crate) const fn clip_popup_update_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "library_import_nfos_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 37,
-      "signature": "pub(crate) const fn library_import_nfos_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "diag_pump_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 43,
-      "signature": "pub(crate) const fn diag_pump_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "notification_stream_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 49,
-      "signature": "pub(crate) const fn notification_stream_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "notification_transfer_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 55,
-      "signature": "pub(crate) const fn notification_transfer_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "playback_reconnect_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 61,
-      "signature": "pub(crate) const fn playback_reconnect_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "playback_event_pump_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 67,
-      "signature": "pub(crate) const fn playback_event_pump_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "power_wired_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 73,
-      "signature": "pub(crate) const fn power_wired_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "setup_settings_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 79,
-      "signature": "pub(crate) const fn setup_settings_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "setup_session_restore_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 85,
-      "signature": "pub(crate) const fn setup_session_restore_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "setup_commit_watcher_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 91,
-      "signature": "pub(crate) const fn setup_commit_watcher_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "setup_prewarm_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 97,
-      "signature": "pub(crate) const fn setup_prewarm_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "setup_present_fallback_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 103,
-      "signature": "pub(crate) const fn setup_present_fallback_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "streams_replace_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 109,
-      "signature": "pub(crate) const fn streams_replace_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "streams_replace_ready_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 115,
-      "signature": "pub(crate) const fn streams_replace_ready_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "stream_proxy_accept_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 121,
-      "signature": "pub(crate) const fn stream_proxy_accept_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "stream_proxy_chunk_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 127,
-      "signature": "pub(crate) const fn stream_proxy_chunk_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "stream_proxy_connection_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 133,
-      "signature": "pub(crate) const fn stream_proxy_connection_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "clipboard_listener_thread_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 139,
-      "signature": "pub(crate) const fn clipboard_listener_thread_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "mpv_event_thread_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 145,
-      "signature": "pub(crate) const fn mpv_event_thread_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "power_thread_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 151,
-      "signature": "pub(crate) const fn power_thread_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "thumbnail_evict_thread_site",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 157,
-      "signature": "pub(crate) const fn thumbnail_evict_thread_site() -> TaskSite",
-      "doc": ""
-    },
-    {
-      "kind": "rust-const",
-      "name": "SITES",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 164,
-      "signature": "pub(crate) const SITES: &[TaskSite] = &[ mpv_prewarm_site(), mpv_timer_site(), clip_popup_update_site(), library_import_nfos_site(), diag_pump_site(), notification_stream_site(), notification_transfer_site(), playback_reconnect_site(), playback_event_pump_site(), power_wired_site(), setup_settings_…",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "spawn_tauri",
-      "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 202,
-      "signature": "pub(crate) fn spawn_tauri<F>( site: TaskSite, future: F, ) -> tauri::async_runtime::JoinHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
-      "doc": "Spawns onto Tauri's global async runtime (safe from any thread)."
+      "line": 32,
+      "signature": "pub(crate) fn registry() -> &'static TaskRegistry",
+      "doc": "The desktop-wide registry bound to Tauri's runtime handle, so spawning is"
     },
     {
       "kind": "rust-fn",
       "name": "spawn_tokio",
       "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 215,
-      "signature": "pub(crate) fn spawn_tokio<F>(site: TaskSite, future: F) -> tokio::task::JoinHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
-      "doc": "Spawns onto the current Tokio runtime (`tokio::spawn` equivalent)."
+      "line": 37,
+      "signature": "pub(crate) fn spawn_tokio<F>(site: TaskSite, future: F) -> TaskHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
+      "doc": "Spawns onto the stored Tauri runtime handle (`platform/mpv/controller.rs`)."
     },
     {
       "kind": "rust-fn",
       "name": "spawn_on",
       "path": "crates/desktop/src/platform/tasks.rs",
-      "line": 225,
-      "signature": "pub(crate) fn spawn_on<F>( executor: &tokio::runtime::Handle, site: TaskSite, future: F, ) -> tokio::task::JoinHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
-      "doc": "Spawns onto an already-captured Tokio runtime handle."
+      "line": 46,
+      "signature": "pub(crate) fn spawn_on<F>( executor: &tokio::runtime::Handle, site: TaskSite, future: F, ) -> TaskHandle<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static,",
+      "doc": "Spawns onto an already-captured runtime handle (`platform/mpv/controller.rs`)."
     },
     {
       "kind": "rust-fn",
@@ -19252,7 +19436,7 @@
       "kind": "rust-fn",
       "name": "with_all_services_with_catalog",
       "path": "crates/desktop/src/wiring/assembly/services.rs",
-      "line": 43,
+      "line": 44,
       "signature": "pub(in crate::wiring) fn with_all_services_with_catalog( instance: String, remote: Option<Arc<dyn AuthRemote>>, store: Arc<dyn CredentialStore>, login_enabled: bool, drive: Option<Arc<dyn DriveRemote>>, transfers: TransferAssembly, services: ServiceAssemblies, catalog: &str, ) -> Result<Self, Catal…",
       "doc": ""
     },
@@ -19516,7 +19700,7 @@
       "kind": "rust-fn",
       "name": "main_presence",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 86,
+      "line": 88,
       "signature": "fn main_presence(&self) -> Option<MainPresence>",
       "doc": ""
     },
@@ -19524,7 +19708,7 @@
       "kind": "rust-fn",
       "name": "emit_link_hit",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 95,
+      "line": 97,
       "signature": "fn emit_link_hit(&self, hit: ClipboardMagnetHit)",
       "doc": ""
     },
@@ -19532,7 +19716,7 @@
       "kind": "rust-fn",
       "name": "emit_open_create",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 102,
+      "line": 104,
       "signature": "fn emit_open_create(&self, hits: Vec<ClipboardMagnetHit>)",
       "doc": ""
     },
@@ -19540,7 +19724,7 @@
       "kind": "rust-fn",
       "name": "open_popup",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 110,
+      "line": 112,
       "signature": "fn open_popup(&self, label: String, summary: bool) -> bool",
       "doc": ""
     },
@@ -19548,7 +19732,7 @@
       "kind": "rust-fn",
       "name": "popup_exists",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 165,
+      "line": 167,
       "signature": "fn popup_exists(&self, label: &str) -> bool",
       "doc": ""
     },
@@ -19556,7 +19740,7 @@
       "kind": "rust-fn",
       "name": "notify_payload_updated",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 169,
+      "line": 171,
       "signature": "fn notify_payload_updated(&self, label: &str)",
       "doc": ""
     },
@@ -19564,7 +19748,7 @@
       "kind": "rust-fn",
       "name": "close_popup",
       "path": "crates/desktop/src/wiring/clip_popup/windows.rs",
-      "line": 180,
+      "line": 182,
       "signature": "fn close_popup(&self, label: &str)",
       "doc": ""
     },
@@ -19772,7 +19956,7 @@
       "kind": "rust-fn",
       "name": "set_subtitle_server",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 236,
+      "line": 237,
       "signature": "pub(crate) fn set_subtitle_server( &mut self, remote: Arc<dyn PlaybackRemote>, links: Arc<dyn crate::platform::server_subtitle::SubtitleLinkReader>, )",
       "doc": "SCRX R5: install the playback remote + content link reader the server"
     },
@@ -19780,7 +19964,7 @@
       "kind": "rust-fn",
       "name": "reconcile_subtitle_worker",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 246,
+      "line": 247,
       "signature": "pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>)",
       "doc": "SCRX R2: start the per-account subtitle worker on a session change and"
     },
@@ -19788,7 +19972,7 @@
       "kind": "rust-fn",
       "name": "list",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 301,
+      "line": 302,
       "signature": "fn list<'a>(&'a self, session: &'a str, folder: &'a str) -> LibraryFuture<'a, Vec<CloudEntry>>",
       "doc": ""
     },
@@ -19796,7 +19980,7 @@
       "kind": "rust-fn",
       "name": "create_folder",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 345,
+      "line": 346,
       "signature": "fn create_folder<'a>( &'a self, session: &'a str, parent: &'a str, name: &'a str, ) -> LibraryFuture<'a, String>",
       "doc": ""
     },
@@ -19804,7 +19988,7 @@
       "kind": "rust-fn",
       "name": "move_video",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 367,
+      "line": 368,
       "signature": "fn move_video<'a>( &'a self, session: &'a str, entry: &'a str, folder: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -19812,7 +19996,7 @@
       "kind": "rust-fn",
       "name": "enqueue",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 386,
+      "line": 387,
       "signature": "fn enqueue<'a>( &'a self, session: &'a str, folder: &'a str, request: &'a str, grant: SourceGrantId, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -19820,7 +20004,7 @@
       "kind": "rust-fn",
       "name": "upload_outcome",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 417,
+      "line": 418,
       "signature": "fn upload_outcome<'a>( &'a self, account: &'a str, request: &'a str, ) -> LibraryFuture<'a, UploadOutcome>",
       "doc": ""
     },
@@ -19828,7 +20012,7 @@
       "kind": "rust-fn",
       "name": "trash",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 428,
+      "line": 429,
       "signature": "fn trash<'a>(&'a self, session: &'a str, entry: &'a str) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -19836,7 +20020,7 @@
       "kind": "rust-fn",
       "name": "rename",
       "path": "crates/desktop/src/wiring/library.rs",
-      "line": 437,
+      "line": 438,
       "signature": "fn rename<'a>( &'a self, session: &'a str, entry: &'a str, name: &'a str, ) -> LibraryFuture<'a, ()>",
       "doc": ""
     },
@@ -20116,7 +20300,7 @@
       "kind": "rust-fn",
       "name": "diag_set_debug_enabled",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 142,
+      "line": 146,
       "signature": "pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool",
       "doc": ""
     },
@@ -20124,7 +20308,7 @@
       "kind": "rust-fn",
       "name": "diag_logs_dir_label",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 146,
+      "line": 150,
       "signature": "pub(crate) fn diag_logs_dir_label() -> String",
       "doc": ""
     },
@@ -20132,7 +20316,7 @@
       "kind": "rust-fn",
       "name": "diag_open_logs_dir",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 152,
+      "line": 156,
       "signature": "pub(crate) fn diag_open_logs_dir() -> Result<(), mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -20140,7 +20324,7 @@
       "kind": "rust-fn",
       "name": "diag_export_bundle",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 156,
+      "line": 160,
       "signature": "pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::DomainError>",
       "doc": ""
     },
@@ -20148,7 +20332,7 @@
       "kind": "rust-fn",
       "name": "qr_svg",
       "path": "crates/desktop/src/wiring/mod.rs",
-      "line": 162,
+      "line": 166,
       "signature": "pub(crate) fn qr_svg(value: &str) -> Result<String, ()>",
       "doc": "Layer bridge (code-layout): `ipc`/`commands` may not touch `platform`, so"
     },
@@ -20237,22 +20421,22 @@
       "name": "spawn_stream",
       "path": "crates/desktop/src/wiring/notifications.rs",
       "line": 104,
-      "signature": "pub fn spawn_stream( self: &Arc<Self>, baseline: Vec<TerminalEvent>, mut rx: mpsc::UnboundedReceiver<TerminalEvent>, ) -> tauri::async_runtime::JoinHandle<()>",
+      "signature": "pub fn spawn_stream( self: &Arc<Self>, tasks: &crate::platform::tasks::TaskRegistry, baseline: Vec<TerminalEvent>, mut rx: mpsc::UnboundedReceiver<TerminalEvent>, ) -> crate::platform::tasks::TaskHandle<()>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "start_observers",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 121,
-      "signature": "pub fn start_observers( self: &Arc<Self>, transfer: Arc<TransferService>, cloud: Arc<CloudService>, )",
+      "line": 123,
+      "signature": "pub fn start_observers( self: &Arc<Self>, tasks: &crate::platform::tasks::TaskRegistry, transfer: Arc<TransferService>, cloud: Arc<CloudService>, )",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "focus_workspace",
       "path": "crates/desktop/src/wiring/notifications.rs",
-      "line": 144,
+      "line": 149,
       "signature": "pub fn focus_workspace<R: tauri::Runtime>(app: &tauri::AppHandle<R>)",
       "doc": "Notification click handler: focuses the workspace window only."
     },
@@ -20364,7 +20548,7 @@
       "kind": "rust-struct",
       "name": "PlaybackAssembly",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 28,
+      "line": 29,
       "signature": "pub struct PlaybackAssembly",
       "doc": ""
     },
@@ -20372,7 +20556,7 @@
       "kind": "rust-fn",
       "name": "disabled",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 53,
+      "line": 54,
       "signature": "pub fn disabled(viewer_windows: Option<Arc<dyn ViewerWindows>>) -> Self",
       "doc": ""
     },
@@ -20380,7 +20564,7 @@
       "kind": "rust-struct",
       "name": "WorkspaceFeedbackHub",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 84,
+      "line": 85,
       "signature": "pub struct WorkspaceFeedbackHub",
       "doc": ""
     },
@@ -20388,7 +20572,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 89,
+      "line": 90,
       "signature": "pub fn subscribe( &self, window_label: &str, expected_session_id: &str, account: &str, generation: u64, ) -> mpsc::UnboundedReceiver<WorkspaceFeedbackDto>",
       "doc": ""
     },
@@ -20396,7 +20580,7 @@
       "kind": "rust-fn",
       "name": "emit_host_action",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 108,
+      "line": 109,
       "signature": "pub fn emit_host_action( &self, session_service: &SessionService, action: &ViewerHostAction, entry: &MediaEntryRef, session: &SessionKey, ) -> bool",
       "doc": ""
     },
@@ -20404,7 +20588,7 @@
       "kind": "rust-fn",
       "name": "emit_open_outcome",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 147,
+      "line": 148,
       "signature": "pub fn emit_open_outcome( &self, session_service: &SessionService, viewer_window_id: &str, entry_id: Option<&str>, outcome: &str, )",
       "doc": "M8-R98b-2: announce that this player window's open reached a terminal"
     },
@@ -20412,7 +20596,7 @@
       "kind": "rust-fn",
       "name": "emit_default_app",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 180,
+      "line": 181,
       "signature": "pub fn emit_default_app(&self, expected_session_id: &str, account: &str)",
       "doc": ""
     },
@@ -20420,7 +20604,7 @@
       "kind": "rust-fn",
       "name": "retain_login_session",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 204,
+      "line": 205,
       "signature": "pub fn retain_login_session(&self, active_login_session: Option<&str>)",
       "doc": ""
     },
@@ -20428,7 +20612,7 @@
       "kind": "rust-fn",
       "name": "clear_window",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 214,
+      "line": 215,
       "signature": "pub fn clear_window(&self, window_label: &str)",
       "doc": ""
     },
@@ -20436,7 +20620,7 @@
       "kind": "rust-fn",
       "name": "clear_generation",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 224,
+      "line": 225,
       "signature": "pub fn clear_generation(&self, window_label: &str, generation: u64)",
       "doc": ""
     },
@@ -20444,7 +20628,7 @@
       "kind": "rust-fn",
       "name": "clear_all",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 234,
+      "line": 235,
       "signature": "pub fn clear_all(&self)",
       "doc": ""
     },
@@ -20452,7 +20636,7 @@
       "kind": "rust-fn",
       "name": "request",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 260,
+      "line": 261,
       "signature": "fn request<'a>( &'a self, action: &'a ViewerHostAction, entry: &'a MediaEntryRef, session: &'a SessionKey, ) -> PinFuture<'a, Result<bool, DomainError>>",
       "doc": ""
     },
@@ -20460,7 +20644,7 @@
       "kind": "rust-fn",
       "name": "run_event_pump",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 273,
+      "line": 274,
       "signature": "pub async fn run_event_pump( svc: Arc<PlaybackService>, mut rx: mpsc::UnboundedReceiver<mypikpak_domain::playback::PlaybackEvent>, )",
       "doc": ""
     },
@@ -20468,7 +20652,7 @@
       "kind": "rust-fn",
       "name": "build_playback_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 291,
+      "line": 293,
       "signature": "pub fn build_playback_services( capability: Arc<CapabilityService>, session: Arc<SessionService>, token_source: TokenSource, viewer_windows: Arc<dyn ViewerWindows>, mut assembly: PlaybackAssembly, display_store: Option<Arc<dyn mypikpak_core::drive::FolderDisplayStore>>, local_index: Option<Arc<dyn…",
       "doc": ""
     },
@@ -20476,7 +20660,7 @@
       "kind": "rust-fn",
       "name": "default_viewer_windows",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 423,
+      "line": 427,
       "signature": "pub fn default_viewer_windows( viewer_windows: Option<Arc<dyn ViewerWindows>>, ) -> Arc<dyn ViewerWindows>",
       "doc": ""
     },
@@ -20484,7 +20668,7 @@
       "kind": "rust-fn",
       "name": "folder_film",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 432,
+      "line": 436,
       "signature": "fn folder_film( &self, account: &str, parent_id: Option<&mypikpak_domain::drive::EntryId>, category: mypikpak_domain::playback::MediaCategory, ) -> Option<mypikpak_core::playback::ports::LocalFolderFilm>",
       "doc": ""
     },
@@ -20492,7 +20676,7 @@
       "kind": "rust-fn",
       "name": "sync_playback_login_session",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 487,
+      "line": 491,
       "signature": "pub async fn sync_playback_login_session(&self, active_login_session: Option<&str>)",
       "doc": "Single cleanup entry point for logout and login-session changes (M8-R40)."
     },
@@ -20500,7 +20684,7 @@
       "kind": "rust-fn",
       "name": "with_playback_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 504,
+      "line": 508,
       "signature": "pub fn with_playback_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, playback: PlaybackAssembly, ) -> Result<Self, mypikpak_core::capability::…",
       "doc": ""
     },
@@ -20508,7 +20692,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_search_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 556,
+      "line": 560,
       "signature": "pub fn with_playback_and_search_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, search: super::assemblies::SearchAssembly, playback: PlaybackA…",
       "doc": "Test/assembly constructor: playback ports plus a real search store, so"
     },
@@ -20516,7 +20700,7 @@
       "kind": "rust-fn",
       "name": "with_playback_and_host_services",
       "path": "crates/desktop/src/wiring/playback.rs",
-      "line": 606,
+      "line": 610,
       "signature": "pub fn with_playback_and_host_services( instance: String, remote: Option<Arc<dyn mypikpak_core::session::AuthRemote>>, store: Arc<dyn mypikpak_core::session::CredentialStore>, drive: Option<Arc<dyn mypikpak_core::drive::DriveRemote>>, share: Option<Arc<dyn mypikpak_core::share::ShareRemote>>, trash…",
       "doc": ""
     },
@@ -20677,7 +20861,7 @@
       "name": "wire_power",
       "path": "crates/desktop/src/wiring/power.rs",
       "line": 3,
-      "signature": "pub fn wire_power<F>( mut signal: watch::Receiver<bool>, on_active_changed: F, ) -> tauri::async_runtime::JoinHandle<()> where F: Fn(bool) + Send + Sync + 'static,",
+      "signature": "pub fn wire_power<F>( mut signal: watch::Receiver<bool>, on_active_changed: F, ) -> crate::platform::tasks::TaskHandle<()> where F: Fn(bool) + Send + Sync + 'static,",
       "doc": ""
     },
     {
@@ -21274,9 +21458,25 @@
     },
     {
       "kind": "rust-fn",
+      "name": "shutdown_state",
+      "path": "crates/desktop/src/wiring/setup.rs",
+      "line": 621,
+      "signature": "pub(crate) async fn shutdown_state(state: &AppState)",
+      "doc": "Shuts down every task registered on the shared host registry (desktop and"
+    },
+    {
+      "kind": "rust-fn",
+      "name": "shutdown_on_exit",
+      "path": "crates/desktop/src/wiring/setup.rs",
+      "line": 627,
+      "signature": "pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>)",
+      "doc": "Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every"
+    },
+    {
+      "kind": "rust-fn",
       "name": "prune_wallpapers",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 603,
+      "line": 633,
       "signature": "pub async fn prune_wallpapers( settings: &mypikpak_core::settings::SettingsService, wallpaper: &Arc<crate::platform::wallpaper::WindowsWallpaperStore>, )",
       "doc": ""
     },
@@ -21284,7 +21484,7 @@
       "kind": "rust-fn",
       "name": "open_transfer_store",
       "path": "crates/desktop/src/wiring/setup.rs",
-      "line": 613,
+      "line": 643,
       "signature": "pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores>",
       "doc": ""
     },
@@ -21412,15 +21612,23 @@
       "kind": "rust-fn",
       "name": "set_post_logout",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 172,
+      "line": 173,
       "signature": "pub fn set_post_logout(&mut self, hook: PostLogoutHook)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "account_scope",
+      "path": "crates/desktop/src/wiring/state.rs",
+      "line": 180,
+      "signature": "pub(crate) fn account_scope(&self) -> mypikpak_core::tasks::TaskScope",
+      "doc": "Task scope for work tied to the active account (viewer reveal,"
+    },
+    {
+      "kind": "rust-fn",
       "name": "select_upload_observer",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 179,
+      "line": 187,
       "signature": "pub(super) fn select_upload_observer(&self, has_session: bool)",
       "doc": "TRF-U06 (UPL-PR-2): with a selected session the completion slot points"
     },
@@ -21428,7 +21636,7 @@
       "kind": "rust-fn",
       "name": "set_page_snapshots",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 193,
+      "line": 201,
       "signature": "pub fn set_page_snapshots( &mut self, store: Arc<dyn mypikpak_core::page_snapshot::PageSnapshotStore>, )",
       "doc": "STU-B04: installs the persisted first-page snapshot store (the same"
     },
@@ -21436,7 +21644,7 @@
       "kind": "rust-fn",
       "name": "set_preview_images",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 201,
+      "line": 209,
       "signature": "pub fn set_preview_images(&mut self, source: Arc<dyn PreviewImageSource>)",
       "doc": "CLIP-3b: installs the content-plane preview source on the real path."
     },
@@ -21444,7 +21652,7 @@
       "kind": "rust-fn",
       "name": "read_preview_image",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 207,
+      "line": 215,
       "signature": "pub fn read_preview_image<'a>( &'a self, url: &'a mypikpak_domain::settings::SecretText, ) -> Option<PreviewFuture<'a>>",
       "doc": "Reads a preview handle's bytes. `None` when no content plane is wired,"
     },
@@ -21452,7 +21660,7 @@
       "kind": "rust-fn",
       "name": "take_post_logout",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 216,
+      "line": 224,
       "signature": "pub fn take_post_logout( &self, ) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>",
       "doc": ""
     },
@@ -21460,7 +21668,7 @@
       "kind": "rust-fn",
       "name": "copy_share_text",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 222,
+      "line": 230,
       "signature": "pub fn copy_share_text<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, value: &str, ) -> bool",
       "doc": ""
     },
@@ -21468,7 +21676,7 @@
       "kind": "rust-fn",
       "name": "capability_snapshot",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 233,
+      "line": 241,
       "signature": "pub fn capability_snapshot(&self) -> CapabilitySnapshotDto",
       "doc": ""
     },
@@ -21476,7 +21684,7 @@
       "kind": "rust-fn",
       "name": "capability_reads",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 244,
+      "line": 252,
       "signature": "pub fn capability_reads(&self) -> usize",
       "doc": ""
     },
@@ -21484,7 +21692,7 @@
       "kind": "rust-fn",
       "name": "require_capability",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 248,
+      "line": 256,
       "signature": "pub fn require_capability(&self, operation: &str) -> Result<(), DomainError>",
       "doc": ""
     },
@@ -21492,7 +21700,7 @@
       "kind": "rust-fn",
       "name": "pick_directory",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 252,
+      "line": 260,
       "signature": "pub async fn pick_directory(&self) -> Result<Option<PathBuf>, DomainError>",
       "doc": ""
     },
@@ -21500,7 +21708,7 @@
       "kind": "rust-fn",
       "name": "pick_upload_sources",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 256,
+      "line": 264,
       "signature": "pub async fn pick_upload_sources( &self, expected: &str, folder: bool, ) -> Result<Vec<(UploadCandidate, u32)>, DomainError>",
       "doc": ""
     },
@@ -21508,7 +21716,7 @@
       "kind": "rust-fn",
       "name": "issue_upload_selections",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 277,
+      "line": 285,
       "signature": "fn issue_upload_selections( &self, expected: &str, selections: Vec<Selection>, ) -> Result<Vec<(UploadCandidate, u32)>, DomainError>",
       "doc": "TRF-DD02: the shared tail for picker and native-drop selections: gate on"
     },
@@ -21516,7 +21724,7 @@
       "kind": "rust-fn",
       "name": "allow_upload_drag_over",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 292,
+      "line": 300,
       "signature": "pub(crate) fn allow_upload_drag_over(&self) -> bool",
       "doc": "TRF-DD01: `DragDropEvent::Over` arrives in a stream; the UI event is"
     },
@@ -21524,7 +21732,7 @@
       "kind": "rust-fn",
       "name": "reset_upload_drag_throttle",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 302,
+      "line": 310,
       "signature": "pub(crate) fn reset_upload_drag_throttle(&self)",
       "doc": ""
     },
@@ -21532,7 +21740,7 @@
       "kind": "rust-fn",
       "name": "accept_workspace_drop",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 310,
+      "line": 318,
       "signature": "pub(crate) async fn accept_workspace_drop( &self, window: &str, paths: Vec<PathBuf>, ) -> Option<Result<String, IpcError>>",
       "doc": "TRF-DD02 (UPL-PR-9): process one native drop on the workspace window."
     },
@@ -21540,7 +21748,7 @@
       "kind": "rust-fn",
       "name": "take_dropped_sources",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 324,
+      "line": 332,
       "signature": "pub(crate) fn take_dropped_sources( &self, window: &str, session: &str, drop_id: &str, ) -> Result<Vec<(UploadCandidate, u32)>, DomainError>",
       "doc": ""
     },
@@ -21548,7 +21756,7 @@
       "kind": "rust-fn",
       "name": "issue_destination",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 337,
+      "line": 345,
       "signature": "pub fn issue_destination( &self, window: &str, session: &str, path: PathBuf, label: String, ) -> String",
       "doc": ""
     },
@@ -21556,7 +21764,7 @@
       "kind": "rust-fn",
       "name": "resolve_destination",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 347,
+      "line": 355,
       "signature": "pub fn resolve_destination( &self, token: &str, window: &str, session: &str, ) -> Result<Destination, DomainError>",
       "doc": ""
     },
@@ -21564,7 +21772,7 @@
       "kind": "rust-fn",
       "name": "default_destination",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 356,
+      "line": 364,
       "signature": "pub async fn default_destination( &self, expected_session_id: &str, ) -> Result<(PathBuf, String, bool), DomainError>",
       "doc": ""
     },
@@ -21572,7 +21780,7 @@
       "kind": "rust-fn",
       "name": "pick_torrent_display",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 371,
+      "line": 379,
       "signature": "pub async fn pick_torrent_display<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, ) -> Result<Option<String>, DomainError>",
       "doc": ""
     },
@@ -21580,7 +21788,7 @@
       "kind": "rust-fn",
       "name": "issue_torrent_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 385,
+      "line": 393,
       "signature": "pub fn issue_torrent_grant(&self, window: &str, session: &str, display_name: String) -> String",
       "doc": ""
     },
@@ -21588,7 +21796,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 391,
+      "line": 399,
       "signature": "pub fn clipboard_magnet_grant( &self, window: &str, session: &str, ) -> Option<ClipboardMagnetHit>",
       "doc": "Explicit 「读取剪贴板磁力」 action (CLIP-2a): preference-gated, unthrottled."
     },
@@ -21596,7 +21804,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_grant_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 405,
+      "line": 413,
       "signature": "pub async fn clipboard_magnet_grant_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, window_label: &str, session: &str, ) -> Option<ClipboardMagnetHit>",
       "doc": "CLIP-WIN-1: explicit magnet read marshalled to the window's UI/STA"
     },
@@ -21604,7 +21812,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 425,
+      "line": 433,
       "signature": "pub fn clipboard_magnet_hit( &self, window: &str, session: &str, now_ms: i64, ) -> Option<ClipboardMagnetHit>",
       "doc": "CLIP-2b: focus-triggered magnet detection. Preference off performs zero"
     },
@@ -21612,7 +21820,7 @@
       "kind": "rust-fn",
       "name": "clipboard_magnet_hit_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 459,
+      "line": 467,
       "signature": "pub async fn clipboard_magnet_hit_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, window_label: &str, session: &str, now_ms: i64, ) -> Option<ClipboardMagnetHit>",
       "doc": "CLIP-WIN-1/3: window-backed focus magnet detection on the UI/STA thread"
     },
@@ -21620,7 +21828,7 @@
       "kind": "rust-fn",
       "name": "magnet_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 494,
+      "line": 502,
       "signature": "fn magnet_hit( &self, window: &str, session: &str, link: Option<mypikpak_core::clipboard::MagnetLink>, ) -> Option<ClipboardMagnetHit>",
       "doc": ""
     },
@@ -21628,7 +21836,7 @@
       "kind": "rust-fn",
       "name": "clipboard_link_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 511,
+      "line": 519,
       "signature": "pub(super) fn clipboard_link_hit( &self, window: &str, session: &str, link: Option<mypikpak_core::clipboard::ClipboardDownloadLink>, ) -> Option<ClipboardMagnetHit>",
       "doc": ""
     },
@@ -21636,7 +21844,7 @@
       "kind": "rust-fn",
       "name": "read_clipboard_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 543,
+      "line": 551,
       "signature": "fn read_clipboard_magnet(&self) -> Option<mypikpak_core::clipboard::MagnetLink>",
       "doc": ""
     },
@@ -21644,7 +21852,7 @@
       "kind": "rust-fn",
       "name": "queue_external_magnets",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 558,
+      "line": 566,
       "signature": "pub fn queue_external_magnets<I, S>(&self, args: I) -> usize where I: IntoIterator<Item = S>, S: AsRef<str>,",
       "doc": "MAG-1b: enqueue the first magnet found in a launch argument list"
     },
@@ -21652,7 +21860,7 @@
       "kind": "rust-fn",
       "name": "take_pending_magnet",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 575,
+      "line": 583,
       "signature": "pub fn take_pending_magnet(&self, window: &str, session: &str) -> Option<ClipboardMagnetHit>",
       "doc": "MAG-1c: pop one pending external magnet and turn it into a grant."
     },
@@ -21660,7 +21868,7 @@
       "kind": "rust-fn",
       "name": "clipboard_share_hit",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 582,
+      "line": 590,
       "signature": "pub fn clipboard_share_hit(&self, now_ms: i64) -> Option<mypikpak_core::clipboard::ShareLink>",
       "doc": "CLIP-1b/1d: preference-off performs zero clipboard reads; each read is"
     },
@@ -21668,7 +21876,7 @@
       "kind": "rust-fn",
       "name": "clipboard_share_hit_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 607,
+      "line": 615,
       "signature": "pub async fn clipboard_share_hit_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, now_ms: i64, ) -> Option<mypikpak_core::clipboard::ShareLink>",
       "doc": "CLIP-WIN-1/3: window-backed focus share detection on the UI/STA thread"
     },
@@ -21676,7 +21884,7 @@
       "kind": "rust-fn",
       "name": "read_clipboard_text",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 634,
+      "line": 642,
       "signature": "pub(super) fn read_clipboard_text(&self) -> Option<String>",
       "doc": ""
     },
@@ -21684,7 +21892,7 @@
       "kind": "rust-fn",
       "name": "read_clipboard_text_on_window",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 644,
+      "line": 652,
       "signature": "async fn read_clipboard_text_on_window<R: Runtime>( &self, window: &tauri::WebviewWindow<R>, ) -> Option<String>",
       "doc": ""
     },
@@ -21692,7 +21900,7 @@
       "kind": "rust-fn",
       "name": "clipboard_sequence_gate",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 660,
+      "line": 668,
       "signature": "fn clipboard_sequence_gate(&self) -> Option<Option<u32>>",
       "doc": "CLIP-WIN-3: `None` disables the sequence check (a test injected"
     },
@@ -21700,7 +21908,7 @@
       "kind": "rust-fn",
       "name": "current_clipboard_sequence",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 672,
+      "line": 680,
       "signature": "fn current_clipboard_sequence(&self) -> Option<u32>",
       "doc": ""
     },
@@ -21708,7 +21916,7 @@
       "kind": "rust-fn",
       "name": "set_clipboard_share_source",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 686,
+      "line": 694,
       "signature": "pub fn set_clipboard_share_source( &self, source: impl Fn() -> Option<String> + Send + Sync + 'static, )",
       "doc": "Debug-only test seam (mirrors `clipboard_fail_once`): substitutes the"
     },
@@ -21716,7 +21924,7 @@
       "kind": "rust-fn",
       "name": "set_clipboard_sequence_source",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 696,
+      "line": 704,
       "signature": "pub fn set_clipboard_sequence_source( &self, source: impl Fn() -> Option<u32> + Send + Sync + 'static, )",
       "doc": "Debug-only test seam for CLIP-WIN-3: injects the clipboard change"
     },
@@ -21724,7 +21932,7 @@
       "kind": "rust-fn",
       "name": "read_wallpaper_token",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 703,
+      "line": 711,
       "signature": "pub fn read_wallpaper_token( &self, token: &str, ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError>",
       "doc": ""
     },
@@ -21732,7 +21940,7 @@
       "kind": "rust-fn",
       "name": "read_wallpaper_token_async",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 713,
+      "line": 721,
       "signature": "pub async fn read_wallpaper_token_async( &self, token: &str, ) -> Result<Option<(Vec<u8>, &'static str)>, DomainError>",
       "doc": ""
     },
@@ -21740,7 +21948,7 @@
       "kind": "rust-fn",
       "name": "mark_wallpaper_committed",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 723,
+      "line": 731,
       "signature": "pub fn mark_wallpaper_committed(&self, token: &str)",
       "doc": ""
     },
@@ -21748,7 +21956,7 @@
       "kind": "rust-fn",
       "name": "resolve_torrent_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 729,
+      "line": 737,
       "signature": "pub fn resolve_torrent_grant( &self, token: &str, window: &str, session: &str, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -21756,7 +21964,7 @@
       "kind": "rust-fn",
       "name": "resolve_magnet_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 743,
+      "line": 751,
       "signature": "pub fn resolve_magnet_grant( &self, token: &str, window: &str, session: &str, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -21764,7 +21972,7 @@
       "kind": "rust-fn",
       "name": "resolve_cloud_link_grant",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 757,
+      "line": 765,
       "signature": "pub fn resolve_cloud_link_grant( &self, token: &str, window: &str, session: &str, expected_kind: mypikpak_domain::cloud::CloudTaskKind, ) -> Result<String, DomainError>",
       "doc": ""
     },
@@ -21772,7 +21980,7 @@
       "kind": "rust-fn",
       "name": "install_link_preview",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 789,
+      "line": 797,
       "signature": "pub(super) fn install_link_preview(&mut self, source: Arc<dyn LinkPreviewSource>)",
       "doc": "CLD-PV (R11): production installs the converter over the scrape client;"
     },
@@ -21780,7 +21988,7 @@
       "kind": "rust-fn",
       "name": "set_link_preview_source",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 794,
+      "line": 802,
       "signature": "pub fn set_link_preview_source(&self, source: Arc<dyn LinkPreviewSource>)",
       "doc": ""
     },
@@ -21788,7 +21996,7 @@
       "kind": "rust-fn",
       "name": "set_link_preview_enabled",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 799,
+      "line": 807,
       "signature": "pub fn set_link_preview_enabled(&self, enabled: bool)",
       "doc": ""
     },
@@ -21796,7 +22004,7 @@
       "kind": "rust-fn",
       "name": "clear_link_preview_cache",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 805,
+      "line": 813,
       "signature": "pub(crate) fn clear_link_preview_cache(&self)",
       "doc": "CLD-PV (PV-CR-9): the session commit loop drops every preview cached for"
     },
@@ -21804,7 +22012,7 @@
       "kind": "rust-fn",
       "name": "preview_link",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 809,
+      "line": 817,
       "signature": "fn preview_link(&self) -> Option<Arc<dyn LinkPreviewSource>>",
       "doc": ""
     },
@@ -21812,7 +22020,7 @@
       "kind": "rust-fn",
       "name": "link_preview",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 816,
+      "line": 824,
       "signature": "pub(crate) async fn link_preview( &self, window: &str, session: &str, grant_id: &str, ) -> Result<crate::wiring::preview::LinkPreviewResult, DomainError>",
       "doc": "CLD-PV-2/3 (R6/R10): resolve the grant (never consumed), join the"
     },
@@ -21820,7 +22028,7 @@
       "kind": "rust-fn",
       "name": "resource_status_within_budget",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 874,
+      "line": 882,
       "signature": "async fn resource_status_within_budget(&self, session: &str, link: &str) -> ResourceStatus",
       "doc": ""
     },
@@ -21828,7 +22036,7 @@
       "kind": "rust-fn",
       "name": "diag_report",
       "path": "crates/desktop/src/wiring/state.rs",
-      "line": 888,
+      "line": 896,
       "signature": "pub fn diag_report<T>( &self, operation: &'static str, started: Instant, result: &Result<T, IpcError>, )",
       "doc": ""
     },
@@ -21844,7 +22052,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 52,
+      "line": 53,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -21852,7 +22060,7 @@
       "kind": "rust-fn",
       "name": "start",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 61,
+      "line": 62,
       "signature": "pub fn start(content: Arc<dyn ContentTransport>) -> Option<Arc<Self>>",
       "doc": "Starts the loopback listener on the active Tokio runtime. Returns `None`"
     },
@@ -21860,7 +22068,7 @@
       "kind": "rust-fn",
       "name": "should_proxy",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 99,
+      "line": 102,
       "signature": "pub fn should_proxy(url: &str) -> bool",
       "doc": "True for HTTP(S) direct media files; false for playlists/manifests,"
     },
@@ -21868,7 +22076,7 @@
       "kind": "rust-fn",
       "name": "register",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 113,
+      "line": 116,
       "signature": "pub fn register(&self, upstream: SecretText) -> Option<String>",
       "doc": "Registers an upstream URL under an opaque token and returns the loopback"
     },
@@ -21876,7 +22084,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 151,
+      "line": 155,
       "signature": "fn new(is_prefetch: bool) -> Self",
       "doc": ""
     },
@@ -21884,7 +22092,7 @@
       "kind": "rust-fn",
       "name": "set_abort",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 160,
+      "line": 164,
       "signature": "fn set_abort(&self, handle: AbortHandle)",
       "doc": ""
     },
@@ -21892,7 +22100,7 @@
       "kind": "rust-fn",
       "name": "abort",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 164,
+      "line": 168,
       "signature": "fn abort(&self)",
       "doc": ""
     },
@@ -21900,7 +22108,7 @@
       "kind": "rust-fn",
       "name": "finish",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 171,
+      "line": 175,
       "signature": "fn finish(&self, outcome: Result<Arc<[u8]>, ()>)",
       "doc": ""
     },
@@ -21908,7 +22116,7 @@
       "kind": "rust-fn",
       "name": "wait",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 180,
+      "line": 184,
       "signature": "async fn wait(&self) -> Result<Arc<[u8]>, ()>",
       "doc": ""
     },
@@ -21916,7 +22124,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 202,
+      "line": 206,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -21924,7 +22132,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 221,
+      "line": 225,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -21932,15 +22140,15 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 246,
-      "signature": "fn new(upstream: SecretText, content: Arc<dyn ContentTransport>, chunk_size: u64) -> Self",
+      "line": 251,
+      "signature": "fn new( upstream: SecretText, content: Arc<dyn ContentTransport>, chunk_size: u64, runtime: tokio::runtime::Handle, ) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "known_total_size",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 261,
+      "line": 272,
       "signature": "fn known_total_size(&self) -> Option<u64>",
       "doc": ""
     },
@@ -21948,7 +22156,7 @@
       "kind": "rust-fn",
       "name": "ensure_total_size",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 267,
+      "line": 278,
       "signature": "async fn ensure_total_size(self: &Arc<Self>) -> Result<u64, ()>",
       "doc": "Fast 1-byte probe (`bytes=0-0`) so `libmpv` receives `Content-Length`"
     },
@@ -21956,7 +22164,7 @@
       "kind": "rust-fn",
       "name": "insert_ready_locked",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 316,
+      "line": 327,
       "signature": "fn insert_ready_locked(&self, cache: &mut ChunkCache, idx: u64, bytes: Arc<[u8]>)",
       "doc": ""
     },
@@ -21964,7 +22172,7 @@
       "kind": "rust-fn",
       "name": "abort_all_in_flight",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 328,
+      "line": 339,
       "signature": "fn abort_all_in_flight(&self)",
       "doc": ""
     },
@@ -21972,7 +22180,7 @@
       "kind": "rust-fn",
       "name": "abort_stale_prefetches",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 340,
+      "line": 351,
       "signature": "fn abort_stale_prefetches(&self, window_start: u64, window_end: u64)",
       "doc": "Aborts background prefetch tasks far from the current playback window so"
     },
@@ -21980,7 +22188,7 @@
       "kind": "rust-fn",
       "name": "ensure_chunk_started",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 358,
+      "line": 369,
       "signature": "fn ensure_chunk_started( self: &Arc<Self>, idx: u64, total_size: u64, is_prefetch: bool, ) -> Option<Arc<InFlightChunk>>",
       "doc": ""
     },
@@ -21988,7 +22196,7 @@
       "kind": "rust-fn",
       "name": "fetch_chunk_with_retry",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 413,
+      "line": 426,
       "signature": "async fn fetch_chunk_with_retry( &self, offset: u64, len: u64, is_prefetch: bool, ) -> Result<Arc<[u8]>, ()>",
       "doc": ""
     },
@@ -21996,7 +22204,7 @@
       "kind": "rust-fn",
       "name": "fetch_chunk_once",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 453,
+      "line": 466,
       "signature": "async fn fetch_chunk_once(&self, offset: u64, len: u64) -> Result<Vec<u8>, &'static str>",
       "doc": ""
     },
@@ -22004,7 +22212,7 @@
       "kind": "rust-fn",
       "name": "get_chunk",
       "path": "crates/desktop/src/wiring/stream_proxy.rs",
-      "line": 474,
+      "line": 487,
       "signature": "async fn get_chunk(self: &Arc<Self>, idx: u64, total_size: u64) -> Result<Arc<[u8]>, ()>",
       "doc": ""
     },
@@ -22020,15 +22228,31 @@
       "kind": "rust-struct",
       "name": "WindowStreams",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 25,
+      "line": 24,
       "signature": "pub struct WindowStreams",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "default",
+      "path": "crates/desktop/src/wiring/streams.rs",
+      "line": 31,
+      "signature": "fn default() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "new",
+      "path": "crates/desktop/src/wiring/streams.rs",
+      "line": 37,
+      "signature": "pub fn new(tasks: crate::platform::tasks::TaskRegistry) -> Self",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "next_generation",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 31,
+      "line": 45,
       "signature": "pub fn next_generation(&self) -> u64",
       "doc": ""
     },
@@ -22036,7 +22260,7 @@
       "kind": "rust-fn",
       "name": "replace",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 35,
+      "line": 49,
       "signature": "pub fn replace( &self, label: &str, kind: StreamKind, generation: u64, forward: impl Future<Output = ()> + Send + 'static, )",
       "doc": ""
     },
@@ -22044,7 +22268,7 @@
       "kind": "rust-fn",
       "name": "abort",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 69,
+      "line": 84,
       "signature": "pub fn abort(&self, label: &str, kind: StreamKind)",
       "doc": "Stops a window-owned forwarder before its replacement subscribes to an"
     },
@@ -22052,7 +22276,7 @@
       "kind": "rust-fn",
       "name": "remove_window",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 75,
+      "line": 90,
       "signature": "pub fn remove_window(&self, label: &str)",
       "doc": ""
     },
@@ -22060,7 +22284,7 @@
       "kind": "rust-fn",
       "name": "replace_ready",
       "path": "crates/desktop/src/wiring/streams.rs",
-      "line": 89,
+      "line": 104,
       "signature": "pub fn replace_ready<F, Fut>( &self, label: &str, kind: StreamKind, generation: u64, forward: F, ) -> tokio::sync::oneshot::Receiver<()> where F: FnOnce(tokio::sync::oneshot::Sender<()>) -> Fut + Send + 'static, Fut: Future<Output = ()> + Send + 'static,",
       "doc": ""
     },

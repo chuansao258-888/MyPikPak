@@ -46,6 +46,7 @@ pub struct StreamProxy {
     streams: StreamTable,
     alive: Arc<AtomicBool>,
     shutdown: Arc<Notify>,
+    runtime: tokio::runtime::Handle,
 }
 
 impl Drop for StreamProxy {
@@ -74,6 +75,7 @@ impl StreamProxy {
             streams: Arc::clone(&streams),
             alive: Arc::clone(&alive),
             shutdown: Arc::clone(&shutdown),
+            runtime: handle.clone(),
         });
         let port_text = port.to_string();
         log_event(
@@ -86,10 +88,11 @@ impl StreamProxy {
                 fields: &[("port", &port_text)],
             },
         );
-        crate::platform::tasks::spawn_on(
+        crate::platform::tasks::registry().spawn_on(
             &handle,
-            crate::platform::tasks::stream_proxy_accept_site(),
-            accept_loop(listener, streams, alive, shutdown),
+            "stream_proxy.accept_loop",
+            crate::platform::tasks::TaskScope::Global,
+            accept_loop(listener, streams, alive, shutdown, handle.clone()),
         );
         Some(proxy)
     }
@@ -134,6 +137,7 @@ impl StreamProxy {
             upstream,
             Arc::clone(&self.content),
             CHUNK_SIZE,
+            self.runtime.clone(),
         ));
         guard.push_back((token.clone(), entry));
         Some(format!("http://127.0.0.1:{}/s/{token}", self.port))
@@ -240,10 +244,16 @@ struct StreamEntry {
     active_conns: AtomicUsize,
     prefetch_sem: Arc<Semaphore>,
     demand_sem: Arc<Semaphore>,
+    runtime: tokio::runtime::Handle,
 }
 
 impl StreamEntry {
-    fn new(upstream: SecretText, content: Arc<dyn ContentTransport>, chunk_size: u64) -> Self {
+    fn new(
+        upstream: SecretText,
+        content: Arc<dyn ContentTransport>,
+        chunk_size: u64,
+        runtime: tokio::runtime::Handle,
+    ) -> Self {
         Self {
             upstream,
             content,
@@ -255,6 +265,7 @@ impl StreamEntry {
             active_conns: AtomicUsize::new(0),
             prefetch_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_PREFETCH)),
             demand_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_DEMAND)),
+            runtime,
         }
     }
 
@@ -379,8 +390,10 @@ impl StreamEntry {
 
         let entry = Arc::clone(self);
         let flight_task = Arc::clone(&flight);
-        let join = crate::platform::tasks::spawn_tokio(
-            crate::platform::tasks::stream_proxy_chunk_site(),
+        let join = crate::platform::tasks::registry().spawn_on(
+            &self.runtime,
+            "stream_proxy.chunk_fetch",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 let mut guard = FlightGuard {
                     entry: Arc::clone(&entry),
@@ -494,6 +507,7 @@ async fn accept_loop(
     streams: StreamTable,
     alive: Arc<AtomicBool>,
     shutdown: Arc<Notify>,
+    runtime: tokio::runtime::Handle,
 ) {
     let conn_sem = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
     loop {
@@ -526,8 +540,10 @@ async fn accept_loop(
             continue;
         };
         let streams = Arc::clone(&streams);
-        crate::platform::tasks::spawn_tokio(
-            crate::platform::tasks::stream_proxy_connection_site(),
+        crate::platform::tasks::registry().spawn_on(
+            &runtime,
+            "stream_proxy.connection",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 let _permit = permit;
                 let _ = handle_connection(socket, streams).await;

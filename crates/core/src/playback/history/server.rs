@@ -19,6 +19,40 @@ const MAX_LIST_PAGES: usize = 1_000;
 /// TOP-PR-3: `events:delete` has no documented server-side cap, so ids are removed in batches.
 const DELETE_EVENT_BATCH: usize = 100;
 
+/// Resets the trailing-report flag when the spawned trailing task is cancelled
+/// or dropped during its delay, so the next progress tick can schedule again.
+struct HistoryTrailingGuard {
+    history: Arc<HistoryService>,
+    key: SessionKey,
+    armed: bool,
+}
+
+impl HistoryTrailingGuard {
+    fn new(history: Arc<HistoryService>, key: SessionKey) -> Self {
+        Self {
+            history,
+            key,
+            armed: true,
+        }
+    }
+
+    fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for HistoryTrailingGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut sessions = crate::shared::sync::lock(&self.history.sessions);
+        if let Some(state) = sessions.get_mut(&self.key) {
+            state.trailing_scheduled = false;
+        }
+    }
+}
+
 impl HistoryService {
     pub fn has_remote(&self) -> bool {
         self.remote.is_some()
@@ -390,12 +424,15 @@ impl HistoryService {
         if let Some(delay_ms) = schedule_delay_ms {
             let history = std::sync::Arc::clone(self);
             let key = key.clone();
+            let guard = HistoryTrailingGuard::new(std::sync::Arc::clone(self), key.clone());
             self.tasks.spawn(
                 "playback.history-trailing",
                 crate::shared::tasks::TaskScope::Global,
                 async move {
+                    let guard = guard;
                     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                     history.flush_pending_server_progress(&key).await;
+                    guard.disarm();
                 },
             );
         }
@@ -486,5 +523,68 @@ impl HistoryService {
             return;
         }
         cache.insert(account.to_owned(), progress);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::capability::CapabilityService;
+    use crate::playback::ports::PlaybackClock;
+    use crate::session::{SessionService, test_support::StubCredentialStore};
+    use crate::share::TokenSource;
+    use crate::shared::tasks::test_support::cancel_pending_task;
+
+    struct FixedClock(i64);
+
+    impl PlaybackClock for FixedClock {
+        fn now_ms(&self) -> i64 {
+            self.0
+        }
+    }
+
+    #[tokio::test]
+    async fn history_trailing_flag_reset_on_cancel() {
+        let capability = Arc::new(
+            CapabilityService::new(
+                include_str!("../../../../../specs/providers/pikpak/catalog.json"),
+                &[],
+            )
+            .expect("catalog"),
+        );
+        let session = Arc::new(SessionService::new(
+            "history-trailing-test".into(),
+            capability,
+            None,
+            Arc::new(StubCredentialStore::default()),
+        ));
+        let clock: Arc<dyn PlaybackClock> = Arc::new(FixedClock(1_000));
+        let token_source: TokenSource = Arc::new(|| Some("token".into()));
+        let history = Arc::new(HistoryService::new(clock, token_source, session));
+        let key = SessionKey {
+            playback_id: mypikpak_domain::playback::PlaybackId("p".into()),
+            window_label: mypikpak_domain::playback::WindowLabel("viewer-1".into()),
+            generation: 0,
+        };
+        history
+            .begin_session(key.clone(), "acc-trailing", "entry-1")
+            .expect("session begins");
+        {
+            let mut sessions = crate::shared::sync::lock(&history.sessions);
+            sessions
+                .get_mut(&key)
+                .expect("session state")
+                .trailing_scheduled = true;
+        }
+        let guard = HistoryTrailingGuard::new(Arc::clone(&history), key.clone());
+        cancel_pending_task("history-trailing", guard).await;
+        let sessions = crate::shared::sync::lock(&history.sessions);
+        assert!(
+            !sessions
+                .get(&key)
+                .expect("session state")
+                .trailing_scheduled,
+            "cancelled history trailing task resets trailing_scheduled"
+        );
     }
 }

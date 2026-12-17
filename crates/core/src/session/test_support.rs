@@ -1,14 +1,20 @@
 //! Shared test double for the session auth and credential ports.
 
-use mypikpak_domain::session::{AccountScope, AttemptId};
+use mypikpak_domain::session::AccountScope;
 
-use super::{AuthLaunchTicket, AuthRemote, CredentialStore, PortResult, StoredCredential};
+#[cfg(test)]
+use super::{AuthLaunchTicket, AuthRemote};
+use super::{CredentialStore, PortResult, StoredCredential};
+#[cfg(test)]
+use mypikpak_domain::session::AttemptId;
 
+#[cfg(test)]
 pub(crate) struct StubAuth {
     verified: StoredCredential,
     refresh_uses_scope: bool,
 }
 
+#[cfg(test)]
 impl StubAuth {
     pub(crate) fn synthetic() -> Self {
         Self {
@@ -48,6 +54,7 @@ impl StubAuth {
     }
 }
 
+#[cfg(test)]
 impl AuthRemote for StubAuth {
     fn begin_login<'a>(&'a self, _: &'a AttemptId) -> PortResult<'a, AuthLaunchTicket> {
         Box::pin(async {
@@ -79,7 +86,29 @@ impl AuthRemote for StubAuth {
     }
 }
 
-impl CredentialStore for StubAuth {
+/// No-op credential store for tests: reads are empty and writes are discarded.
+#[derive(Default)]
+pub struct StubCredentialStore {
+    on_drop: Option<Box<dyn Fn() + Send + Sync>>,
+}
+
+impl StubCredentialStore {
+    /// Runs `on_drop` when the store is dropped.
+    pub fn with_on_drop(mut self, on_drop: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_drop = Some(Box::new(on_drop));
+        self
+    }
+}
+
+impl Drop for StubCredentialStore {
+    fn drop(&mut self) {
+        if let Some(on_drop) = &self.on_drop {
+            on_drop();
+        }
+    }
+}
+
+impl CredentialStore for StubCredentialStore {
     fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
         Box::pin(async { Ok(None) })
     }

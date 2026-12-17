@@ -111,6 +111,16 @@ pub const MAX_CURSORS: usize = 4096;
 pub const MAX_UPSTREAM_BYTES: usize = 4096;
 pub const PAGE_SNAPSHOT_MAX_BYTES: usize = 512 * 1024;
 
+// tasks
+/// Grace period a cancelled task gets to stop cooperatively before the
+/// registry falls back to aborting it.
+pub const CANCEL_GRACE_WAIT_MS: u64 = 250;
+/// Global deadline for shutting down or cancelling a scope: exit never waits
+/// longer than this for misbehaving tasks or OS threads.
+pub const SHUTDOWN_DEADLINE_MS: u64 = 2_000;
+/// Poll interval for waiting on a stoppable OS thread after `stop()`.
+pub const OS_STOP_POLL_INTERVAL_MS: u64 = 10;
+
 // thumbnails
 pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
 pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;

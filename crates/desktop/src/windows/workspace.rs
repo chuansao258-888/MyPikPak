@@ -46,25 +46,29 @@ pub fn on_drag_drop<R: Runtime>(window: &tauri::Window<R>, event: &DragDropEvent
             let handle = window.app_handle().clone();
             let label = window.label().to_string();
             let paths = paths.clone();
-            tauri::async_runtime::spawn(async move {
-                let payload = {
-                    let state = handle.state::<AppState>();
-                    match state.accept_workspace_drop(&label, paths).await {
-                        Some(Ok(drop_id)) => Some(UploadDroppedEventDto {
-                            drop_id,
-                            error: None,
-                        }),
-                        Some(Err(error)) => Some(UploadDroppedEventDto {
-                            drop_id: String::new(),
-                            error: Some(error),
-                        }),
-                        None => None,
+            state.tasks.spawn(
+                "workspace.drop",
+                crate::wiring::TaskScope::Global,
+                async move {
+                    let payload = {
+                        let state = handle.state::<AppState>();
+                        match state.accept_workspace_drop(&label, paths).await {
+                            Some(Ok(drop_id)) => Some(UploadDroppedEventDto {
+                                drop_id,
+                                error: None,
+                            }),
+                            Some(Err(error)) => Some(UploadDroppedEventDto {
+                                drop_id: String::new(),
+                                error: Some(error),
+                            }),
+                            None => None,
+                        }
+                    };
+                    if let Some(payload) = payload {
+                        let _ = handle.emit_to(&label, UPLOAD_DROPPED_EVENT, &payload);
                     }
-                };
-                if let Some(payload) = payload {
-                    let _ = handle.emit_to(&label, UPLOAD_DROPPED_EVENT, &payload);
-                }
-            });
+                },
+            );
         }
         // `DragDropEvent` is non-exhaustive; unknown phases are ignored.
         &_ => {}
@@ -159,12 +163,16 @@ pub fn evaluate_close_request<R: Runtime>(
             },
         );
         let handle = app.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            handle
-                .state::<AppState>()
-                .mark_close_ui_unavailable(generation, attempt);
-        });
+        state.tasks.spawn(
+            "workspace.close_timeout",
+            crate::wiring::TaskScope::Global,
+            async move {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                handle
+                    .state::<AppState>()
+                    .mark_close_ui_unavailable(generation, attempt);
+            },
+        );
     }
     Some(decision)
 }

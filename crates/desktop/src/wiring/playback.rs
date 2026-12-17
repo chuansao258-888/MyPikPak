@@ -9,6 +9,7 @@ use mypikpak_core::{
     },
     session::SessionService,
     settings::SettingsClock,
+    tasks::WithTasks,
     thumbnails::ThumbnailService,
     trash::TokenSource,
 };
@@ -276,13 +277,14 @@ pub async fn run_event_pump(
 ) {
     while let Some(event) = rx.recv().await {
         if let Some(key) = svc.dispatch_media_event(event) {
+            let Some(account) = svc.window_account(&key.window_label.0) else {
+                continue;
+            };
+            let scope = crate::platform::tasks::registry().account_scope(&account);
             let svc = svc.clone();
-            crate::platform::tasks::spawn_tokio(
-                crate::platform::tasks::playback_reconnect_site(),
-                async move {
-                    svc.run_reconnect(key).await;
-                },
-            );
+            crate::platform::tasks::registry().spawn("playback.reconnect", scope, async move {
+                svc.run_reconnect(key).await;
+            });
         }
     }
 }
@@ -310,6 +312,7 @@ pub fn build_playback_services(
     let clock: Arc<dyn PlaybackClock> = Arc::new(WallPlaybackClock);
     let history = Arc::new(
         HistoryService::new(clock, token_source, session.clone())
+            .with_tasks(crate::platform::tasks::registry().clone())
             .with_remote_opt(assembly.history_remote.take())
             .with_subtitle_choice_store(assembly.subtitle_choice_store.clone()),
     );
@@ -411,9 +414,10 @@ pub fn build_playback_services(
     if let Some(rx) = mpv_rx
         && let Ok(handle) = tokio::runtime::Handle::try_current()
     {
-        crate::platform::tasks::spawn_on(
+        crate::platform::tasks::registry().spawn_on(
             &handle,
-            crate::platform::tasks::playback_event_pump_site(),
+            "playback.event_pump",
+            crate::platform::tasks::TaskScope::Global,
             run_event_pump(service.clone(), rx),
         );
     }
