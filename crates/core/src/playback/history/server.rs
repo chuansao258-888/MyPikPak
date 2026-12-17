@@ -207,7 +207,9 @@ impl HistoryService {
                 .iter()
                 .position(|record| record.token == *token)
                 .ok_or(DomainError::ConfirmationInvalidated)?;
-            let record = tokens.remove(index);
+            let record = tokens
+                .remove(index)
+                .ok_or(DomainError::ConfirmationInvalidated)?;
             record.session_id == expected_session_id
                 && record.account == account
                 && record.scope == scope
@@ -362,9 +364,9 @@ impl HistoryService {
                 Duration::from_millis(crate::limits::HISTORY_RESUME_TIMEOUT_MS),
                 remote.list_play(None),
             )
-                .await
-                .ok()?
-                .ok()?;
+            .await
+            .ok()?
+            .ok()?;
             self.refence(expected_session_id, epoch).ok()?;
             // AUD-R02: the resume-miss read is fenced like every other read, so a page
             // that resolves after a clear/delete cannot restore a stale resume point.

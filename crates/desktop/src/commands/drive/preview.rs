@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    limits::HANDLES_MAX_ENTRIES,
-    platform::diag::{DiagEvent, LogLevel, log_event},
-};
+use crate::limits::HANDLES_MAX_ENTRIES;
 
 #[tauri::command]
 #[specta::specta]
@@ -82,20 +79,10 @@ pub async fn issue_thumbnail_handles(
     let dropped = input.entries.len().saturating_sub(HANDLES_MAX_ENTRIES);
     let taken = &input.entries[..input.entries.len().min(HANDLES_MAX_ENTRIES)];
     if dropped > 0 {
-        let dropped_value = dropped.to_string();
-        let max_value = HANDLES_MAX_ENTRIES.to_string();
-        log_event(
-            LogLevel::Warn,
+        crate::wiring::diag_log(
+            crate::wiring::DiagLogLevel::Warn,
             "thumb",
-            &DiagEvent {
-                op: "thumb.handles",
-                code: "capped",
-                elapsed_ms: None,
-                fields: &[
-                    ("dropped", dropped_value.as_str()),
-                    ("max", max_value.as_str()),
-                ],
-            },
+            &format!("handles_capped dropped={dropped} max={HANDLES_MAX_ENTRIES}"),
         );
     }
     let requested = taken.len();
@@ -219,22 +206,10 @@ pub async fn issue_thumbnail_handles(
         }
     }
     let issued = out.iter().filter(|slot| slot.is_some()).count();
-    let requested_value = requested.to_string();
-    let issued_value = issued.to_string();
-    let direct_value = direct.to_string();
-    log_event(
-        LogLevel::Debug,
+    crate::wiring::diag_log(
+        crate::wiring::DiagLogLevel::Debug,
         "thumb",
-        &DiagEvent {
-            op: "thumb.handles",
-            code: "issued",
-            elapsed_ms: None,
-            fields: &[
-                ("requested", requested_value.as_str()),
-                ("issued", issued_value.as_str()),
-                ("direct", direct_value.as_str()),
-            ],
-        },
+        &format!("handles_issued requested={requested} issued={issued} direct={direct}"),
     );
     Ok(out.into_iter().flatten().collect())
 }
@@ -242,17 +217,10 @@ pub async fn issue_thumbnail_handles(
 /// THC-B13 error mapping kept for the background prepare (and, on the grid
 /// path, the classify that replaces its first half): counters-only diag.
 fn prepare_failed(error: mypikpak_domain::error::DomainError, requested: usize) -> IpcError {
-    let count = requested.to_string();
-    let err = format!("{error:?}");
-    log_event(
-        LogLevel::Warn,
+    crate::wiring::diag_log(
+        crate::wiring::DiagLogLevel::Warn,
         "thumb",
-        &DiagEvent {
-            op: "thumb.prepare_batch",
-            code: "err",
-            elapsed_ms: None,
-            fields: &[("count", count.as_str()), ("err", err.as_str())],
-        },
+        &format!("prepare_batch_err count={requested} err={error:?}"),
     );
     IpcError::drive(error, DriveContext::Initial, LIST_OPERATION)
 }
@@ -282,16 +250,10 @@ pub async fn drive_cancel_thumbnails<R: Runtime>(
     let count = input.entry_ids.len();
     let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
     state.thumbnail_handles.cancel_entries(window.label(), &ids);
-    let count_value = count.to_string();
-    log_event(
-        LogLevel::Debug,
+    crate::wiring::diag_log(
+        crate::wiring::DiagLogLevel::Debug,
         "thumb",
-        &DiagEvent {
-            op: "thumb.handles",
-            code: "cancelled",
-            elapsed_ms: None,
-            fields: &[("count", count_value.as_str())],
-        },
+        &format!("handles_cancelled count={count}"),
     );
     state
         .thumbnails

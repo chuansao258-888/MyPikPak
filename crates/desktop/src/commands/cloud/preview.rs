@@ -8,8 +8,7 @@ use crate::{
         dto::{CloudLinkPreviewDto, CloudLinkPreviewInput, LinkPreviewDto, ResourceStatusDto},
         error::IpcError,
     },
-    platform::diag::{DiagEvent, log_event},
-    wiring::{AppState, DiagLogLevel},
+    wiring::{AppState, DiagLogLevel, diag_log},
 };
 
 use super::*;
@@ -45,20 +44,14 @@ pub async fn cloud_link_preview<R: Runtime>(
     .await;
     match computed {
         Ok(result) => {
-            let elapsed_ms = started.elapsed().as_millis() as u64;
-            let message = format!(
-                "link_preview outcome={} elapsed_ms={elapsed_ms}",
-                result.outcome
-            );
-            log_event(
+            diag_log(
                 DiagLogLevel::Info,
                 "link_preview",
-                &DiagEvent {
-                    op: "cloud.link.preview",
-                    code: result.outcome,
-                    elapsed_ms: Some(elapsed_ms),
-                    fields: &[("msg", message.as_str())],
-                },
+                &format!(
+                    "link_preview outcome={} elapsed_ms={}",
+                    result.outcome,
+                    started.elapsed().as_millis()
+                ),
             );
             Ok(CloudLinkPreviewDto {
                 preview: result.preview.map(LinkPreviewDto::from),
@@ -66,17 +59,13 @@ pub async fn cloud_link_preview<R: Runtime>(
             })
         }
         Err(error) => {
-            let elapsed_ms = started.elapsed().as_millis() as u64;
-            let message = format!("link_preview outcome=failed elapsed_ms={elapsed_ms}");
-            log_event(
+            diag_log(
                 DiagLogLevel::Warn,
                 "link_preview",
-                &DiagEvent {
-                    op: "cloud.link.preview",
-                    code: "failed",
-                    elapsed_ms: Some(elapsed_ms),
-                    fields: &[("msg", message.as_str())],
-                },
+                &format!(
+                    "link_preview outcome=failed elapsed_ms={}",
+                    started.elapsed().as_millis()
+                ),
             );
             Err(IpcError::cloud(error, LINK_PREVIEW_OPERATION))
         }

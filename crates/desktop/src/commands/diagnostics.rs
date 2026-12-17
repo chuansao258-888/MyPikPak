@@ -10,10 +10,9 @@ use crate::{
         },
         error::IpcError,
     },
-    platform::diag::{DiagEvent, log_event},
     wiring::{
-        self, DiagLogLevel, diag_export_bundle, diag_is_debug_enabled, diag_logs_dir_label,
-        diag_open_logs_dir, diag_set_debug_enabled,
+        self, DiagLogLevel, diag_export_bundle, diag_is_debug_enabled, diag_log,
+        diag_logs_dir_label, diag_open_logs_dir, diag_set_debug_enabled,
     },
 };
 
@@ -28,23 +27,14 @@ pub async fn diagnostics_log_ui<R: Runtime>(
     input: DiagnosticsLogUiInputDto,
 ) -> Result<(), IpcError> {
     allow_any_app_window(&window)?;
-    let (level, code) = match input.level {
-        DiagnosticsLogLevelDto::Debug => (DiagLogLevel::Debug, "debug"),
-        DiagnosticsLogLevelDto::Info => (DiagLogLevel::Info, "info"),
-        DiagnosticsLogLevelDto::Warn => (DiagLogLevel::Warn, "warn"),
-        DiagnosticsLogLevelDto::Error => (DiagLogLevel::Error, "error"),
+    let level = match input.level {
+        DiagnosticsLogLevelDto::Debug => DiagLogLevel::Debug,
+        DiagnosticsLogLevelDto::Info => DiagLogLevel::Info,
+        DiagnosticsLogLevelDto::Warn => DiagLogLevel::Warn,
+        DiagnosticsLogLevelDto::Error => DiagLogLevel::Error,
     };
     let target = format!("ui:{}", input.source);
-    log_event(
-        level,
-        &target,
-        &DiagEvent {
-            op: "ui.log",
-            code,
-            elapsed_ms: None,
-            fields: &[("msg", input.message.as_str())],
-        },
-    );
+    diag_log(level, &target, &input.message);
     Ok(())
 }
 
@@ -88,16 +78,7 @@ pub async fn diagnostics_open_logs_dir<R: Runtime>(
     run_blocking_or(diag_open_logs_dir, DomainError::FileFailed)
         .await
         .map_err(IpcError::from)?;
-    log_event(
-        DiagLogLevel::Info,
-        "diag",
-        &DiagEvent {
-            op: "diagnostics.open_logs_dir",
-            code: "ok",
-            elapsed_ms: None,
-            fields: &[],
-        },
-    );
+    wiring::diag_log(DiagLogLevel::Info, "diag", "opened logs directory");
     Ok(())
 }
 
@@ -110,15 +91,6 @@ pub async fn diagnostics_export_bundle<R: Runtime>(
     let folder_label = run_blocking_or(diag_export_bundle, DomainError::FileFailed)
         .await
         .map_err(IpcError::from)?;
-    log_event(
-        DiagLogLevel::Info,
-        "diag",
-        &DiagEvent {
-            op: "diagnostics.export_bundle",
-            code: "ok",
-            elapsed_ms: None,
-            fields: &[],
-        },
-    );
+    wiring::diag_log(DiagLogLevel::Info, "diag", "exported diagnostics bundle");
     Ok(DiagnosticsExportResultDto { folder_label })
 }

@@ -8,7 +8,6 @@ use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
-    limits::HISTORY_DELETE_MAX_ENTRIES,
     ipc::{
         command::{WindowScope, require_scope, timed_command},
         dto::{
@@ -19,6 +18,7 @@ use crate::{
         },
         error::IpcError,
     },
+    limits::HISTORY_DELETE_MAX_ENTRIES,
     wiring::AppState,
 };
 

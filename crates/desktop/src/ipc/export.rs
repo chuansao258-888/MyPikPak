@@ -204,10 +204,10 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .error_handling(ErrorHandlingMode::Throw)
 }
 
-pub fn export(path: &Path) -> Result<(), std::io::Error> {
+pub fn export(path: &Path) -> Result<(), IpcError> {
     builder::<tauri::Wry>()
         .export(Typescript::default(), path)
-        .map_err(std::io::Error::other)?;
+        .map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?;
     let content = std::fs::read_to_string(path)?;
     if content.contains("\r\n") {
         std::fs::write(path, content.replace("\r\n", "\n"))?;

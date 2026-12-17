@@ -9,11 +9,11 @@ use std::{
 };
 use tauri::{AppHandle, Manager, Runtime};
 
-pub use crate::limits::{LANDSCAPE_SIZE, MIN_VIEWER_DIM, VIEWER_MAX_WINDOWS};
 /// M8-R95: a viewer reveals at the latest this long after the page was armed.
 /// VWR-B17 supersedes M8-R98b-1's separate 5 s player wait: the page-paint
 /// fallback (this value) applies to every window kind, players included.
 pub use crate::limits::VIEWER_READY_FALLBACK;
+pub use crate::limits::{LANDSCAPE_SIZE, MIN_VIEWER_DIM, VIEWER_MAX_WINDOWS};
 const VIEWER_STAGE_BACKGROUND_RGBA: (u8, u8, u8, u8) = (20, 24, 32, 255);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

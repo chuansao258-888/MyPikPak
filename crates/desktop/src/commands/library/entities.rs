@@ -1,6 +1,6 @@
 use super::*;
-use crate::{ipc::command::run_blocking, ipc::dto::library::*};
 use crate::limits::NFO_REWRITE_DELAY;
+use crate::{ipc::command::run_blocking, ipc::dto::library::*};
 use mypikpak_core::library::write::WritePorts;
 
 fn schedule_nfo_writes(

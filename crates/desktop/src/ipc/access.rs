@@ -1,7 +1,5 @@
 use mypikpak_domain::error::DomainError;
 
-use crate::platform::diag::{DiagEvent, LogLevel, log_event};
-
 use super::error::IpcError;
 
 /// Denials log the calling command's source location (WIN-1c: a Rust-side
@@ -12,16 +10,14 @@ pub fn require_window(label: &str, allowed: &[&str]) -> Result<(), IpcError> {
         Ok(())
     } else {
         let caller = std::panic::Location::caller();
-        let at = format!("{}:{}", caller.file(), caller.line());
-        log_event(
-            LogLevel::Warn,
+        crate::wiring::diag_log(
+            crate::wiring::DiagLogLevel::Warn,
             "acl",
-            &DiagEvent {
-                op: "acl.require_window",
-                code: "window_denied",
-                elapsed_ms: None,
-                fields: &[("window", label), ("at", at.as_str())],
-            },
+            &format!(
+                "window_denied window={label} at={}:{}",
+                caller.file(),
+                caller.line()
+            ),
         );
         Err(DomainError::PermissionDenied.into())
     }

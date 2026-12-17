@@ -216,7 +216,9 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             .map(|_| ())
             .map_err(|_| {
                 self.reveal.cancel(label);
-                mypikpak_core::sync::lock(&self.warm).active_kinds.remove(label);
+                mypikpak_core::sync::lock(&self.warm)
+                    .active_kinds
+                    .remove(label);
                 IpcError::window_failed()
             })
     }
@@ -247,7 +249,9 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
         if self.is_alive(&candidate) {
             Some(candidate)
         } else {
-            mypikpak_core::sync::lock(&self.warm).active_kinds.remove(&candidate);
+            mypikpak_core::sync::lock(&self.warm)
+                .active_kinds
+                .remove(&candidate);
             None
         }
     }

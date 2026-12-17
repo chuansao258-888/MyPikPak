@@ -1,5 +1,4 @@
 use super::*;
-use crate::platform::diag::{DiagEvent, LogLevel, log_event};
 
 #[tauri::command]
 #[specta::specta]
@@ -76,21 +75,14 @@ pub async fn cloud_create_tasks<R: Runtime>(
                                 kind,
                             )?,
                             (text, grant) => {
-                                let text_flag = if text.is_some() { "true" } else { "false" };
-                                let grant_flag = if grant.is_some() { "true" } else { "false" };
-                                log_event(
-                                    LogLevel::Warn,
+                                crate::wiring::diag_log(
+                                    crate::wiring::DiagLogLevel::Warn,
                                     "cloud",
-                                    &DiagEvent {
-                                        op: "cloud.create_tasks",
-                                        code: "create_rejected",
-                                        elapsed_ms: None,
-                                        fields: &[
-                                            ("reason", "line_shape"),
-                                            ("text", text_flag),
-                                            ("grant", grant_flag),
-                                        ],
-                                    },
+                                    &format!(
+                                        "create_rejected reason=line_shape text={} grant={}",
+                                        text.is_some(),
+                                        grant.is_some()
+                                    ),
                                 );
                                 return Err(DomainError::InvalidInput);
                             }
@@ -145,19 +137,12 @@ pub async fn cloud_create_tasks<R: Runtime>(
                 .await
                 .inspect_err(|error| {
                     if matches!(error, DomainError::InvalidInput) {
-                        log_event(
-                            LogLevel::Warn,
+                        crate::wiring::diag_log(
+                            crate::wiring::DiagLogLevel::Warn,
                             "cloud",
-                            &DiagEvent {
-                                op: "cloud.create_tasks",
-                                code: "create_rejected",
-                                elapsed_ms: None,
-                                fields: &[
-                                    ("reason", "core_validate"),
-                                    ("request_shape", request_shape.as_str()),
-                                    ("shape", shape.as_str()),
-                                ],
-                            },
+                            &format!(
+                                "create_rejected reason=core_validate {request_shape} {shape}"
+                            ),
                         );
                     }
                 })?;
