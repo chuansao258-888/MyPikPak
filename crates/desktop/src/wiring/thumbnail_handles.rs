@@ -220,7 +220,7 @@ impl ThumbnailHandleRegistry {
                 && entry.modified_at == modified_at
                 && entry.size == size
         }) {
-            let mut entry = entries.remove(pos).expect("position from iter");
+            let mut entry = entries.remove(pos)?;
             // Re-arm only a cancelled registration. An alive token is already
             // held by every in-flight fetch that took the target, so replacing
             // it would orphan them and cancel_entries could no longer stop
@@ -273,7 +273,7 @@ impl ThumbnailHandleRegistry {
                 && entry.entry_id == entry_id
                 && entry.remote_url.as_ref().map(SecretText::expose) == Some(remote_url.expose())
         }) {
-            let entry = entries.remove(pos).expect("position from iter");
+            let entry = entries.remove(pos)?;
             let handle = entry.handle.clone();
             entries.push_back(entry);
             return Some(handle);
