@@ -1,0 +1,79 @@
+[
+  {
+    "file": "features/history/history.css",
+    "pattern": "rgb(0 0 0 / 35%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/history/history.css",
+    "pattern": "rgb(0 0 0 / 6%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/history/history.css",
+    "pattern": "rgb(0 0 0 / 62%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/history/history.css",
+    "pattern": "rgb(250 250 250 / 96%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/history/history.css",
+    "pattern": "rgb(255 255 255 / 82%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "pattern": "rgba(0, 122, 255, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "pattern": "rgba(15, 23, 42, 0.07)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "pattern": "rgba(204, 51, 48, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "pattern": "rgba(255, 255, 255, 0.35)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  }
+]

@@ -1,0 +1,543 @@
+/* M8a Viewer shell, image stage, collapsible filmstrip, and more menu (29/323). */
+
+.mp-viewer-root {
+  --v-glass-bg: rgba(20, 24, 32, 0.55);
+  --v-glass-filter: blur(28px) saturate(1.4);
+  --v-glass-fg: var(--color-primary-fg);
+  --v-glass-fg-muted: var(--color-primary-fg);
+  --v-glass-border: rgba(255, 255, 255, 0.16);
+  --v-elevated-bg: rgba(246, 248, 251, 0.8);
+  --v-elevated-filter: blur(44px) saturate(1.5);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  width: 100%;
+  height: 100vh;
+  background: var(--color-ink-strong);
+  color: var(--v-glass-fg);
+  overflow: hidden;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.mp-viewer-root *,
+.mp-viewer-root *::before,
+.mp-viewer-root *::after {
+  box-sizing: border-box;
+}
+
+.mp-viewer-topbar {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  height: 56px;
+  padding: 7px 14px;
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  border-bottom: 1px solid var(--v-glass-border);
+  color: var(--v-glass-fg);
+}
+
+.mp-viewer-topbar--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mp-viewer-window-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.mp-viewer-window-btn--close:hover,
+.mp-viewer-window-btn--close:focus-visible { color: var(--color-primary-fg); }
+
+.mp-viewer-top-reveal {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+
+.mp-image-viewer-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--color-ink-strong);
+}
+.mp-image-viewer-root > .mp-viewer-topbar {
+  position: relative;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.mp-image-viewer-root > .mp-viewer-stage {
+  position: relative;
+  border: 0;
+  background: var(--color-ink-strong);
+}
+.mp-image-viewer-root > .mp-viewer-filmstrip {
+  position: relative;
+}
+
+.mp-viewer-title {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: 91px;
+  max-width: none;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-viewer-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.mp-viewer-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mp-viewer-stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--color-ink-strong);
+}
+
+.mp-viewer-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.mp-viewer-canvas--dragging { cursor: grabbing; }
+
+.mp-viewer-image {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  max-height: none;
+  transform-origin: center center;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.mp-viewer-image--preview {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  opacity: 1;
+  /* VWR-B04 requires an exact 120 ms cross-fade and image entrance. */
+  transition: opacity 120ms var(--motion-ease-standard);
+}
+
+.mp-viewer-image--preview-fading {
+  opacity: 0;
+}
+
+.mp-viewer-image--entering {
+  animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;
+}
+
+.mp-viewer-side-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--v-glass-border);
+  border-radius: 50%;
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  color: var(--v-glass-fg);
+  cursor: pointer;
+}
+
+.mp-viewer-side-nav--prev { left: 16px; }
+.mp-viewer-side-nav--next { right: 16px; }
+.mp-viewer-side-nav:hover,
+.mp-viewer-side-nav:focus-visible { background: rgba(20, 24, 32, 0.78); }
+
+/* UI-R65: image-viewer edge nav uses the shared .mp-viewer-side-nav base visuals (same as the
+   player stage edges) and is always visible while available; no image-only override. */
+
+/* MU-24: >= 86% dark surface over bright images without backdrop dependence */
+.mp-viewer-overlay-card {
+  position: absolute;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 360px;
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: rgba(12, 16, 22, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--color-primary-fg);
+  text-align: center;
+}
+
+.mp-viewer-overlay-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 22px; }
+.mp-viewer-overlay-desc { margin: 0; font-size: 13px; line-height: 19px; color: rgba(255, 255, 255, 0.85); }
+
+.mp-viewer-overlay-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.mp-viewer-overlay-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--color-primary-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mp-viewer-overlay-btn--primary {
+  border-color: transparent;
+  background: var(--color-primary-bg);
+  color: var(--color-primary-fg);
+}
+
+.mp-viewer-recovered-pill {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--v-elevated-bg);
+  -webkit-backdrop-filter: var(--v-elevated-filter);
+  backdrop-filter: var(--v-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  color: var(--color-ink-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mp-viewer-bottom-bar {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  height: 52px;
+  padding: 4px 16px;
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  border-top: 1px solid var(--v-glass-border);
+  color: var(--v-glass-fg);
+}
+
+/* UI-R58-E2: single bottom chrome band (row 1 centred toolbar + right counter/toggle, row 2 filmstrip). */
+.mp-viewer-bottom-band {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 3px 22px 8px;
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  border-top: 1px solid var(--v-glass-border);
+  color: var(--v-glass-fg);
+}
+
+.mp-viewer-bottom-band--collapsed {
+  padding: 3px 22px 4px;
+}
+
+.mp-viewer-bottom-band-row1 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.mp-viewer-bottom-band-row1 > .mp-viewer-floating-toolbar {
+  grid-column: 2;
+  justify-self: center;
+  width: auto;
+  padding: 0;
+  border-top: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.mp-viewer-bottom-band .mp-viewer-icon-btn,
+.mp-viewer-bottom-band .mp-viewer-rotate-btn {
+  width: 36px;
+}
+
+.mp-viewer-bottom-band .mp-viewer-zoom-label,
+.mp-viewer-bottom-band .mp-viewer-fit-btn {
+  height: 36px;
+}
+
+.mp-viewer-bottom-counter {
+  grid-column: 3;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.mp-viewer-bottom-band .mp-viewer-filmstrip-track-row {
+  height: 56px;
+}
+
+.mp-viewer-floating-toolbar {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 16px;
+  border-top: 1px solid var(--v-glass-border);
+  background: var(--v-glass-bg);
+  -webkit-backdrop-filter: var(--v-glass-filter);
+  backdrop-filter: var(--v-glass-filter);
+  color: var(--v-glass-fg);
+}
+
+.mp-text-reader-root {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-ink-strong);
+  user-select: text;
+}
+.mp-text-reader-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(20, 24, 32, 0.92);
+  border-bottom: 1px solid var(--v-glass-border);
+}
+.mp-text-reader-toolbar button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--v-glass-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+}
+.mp-text-reader-toolbar button[aria-pressed="true"] { background: rgba(0, 122, 255, 0.36); }
+.mp-text-reader-encoding { margin-left: auto; color: var(--v-glass-fg-muted); font-size: 12px; }
+.mp-text-reader-truncated { color: var(--color-warning); font-size: 12px; }
+.mp-text-reader-stage { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 36px; }
+.mp-text-reader-stage pre { margin: 0; white-space: pre; font: 14px/1.65 var(--font-sans); }
+.mp-text-reader-chunk { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+.mp-text-reader-stage .mp-text-reader-content--wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-text-reader-stage .mp-text-reader-content--mono { font-family: var(--font-mono); }
+
+.mp-viewer-bottom-group { display: flex; align-items: center; gap: 8px; }
+
+.mp-viewer-zoom-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mp-viewer-fit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 82px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mp-viewer-rotate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mp-viewer-zoom-label:hover:not(:disabled), .mp-viewer-fit-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
+
+.mp-viewer-zoom-label:disabled,
+.mp-viewer-rotate-btn:disabled,
+.mp-viewer-fit-btn:disabled { opacity: 0.4; cursor: default; }
+
+.mp-viewer-resolution {
+  min-width: 85px;
+  height: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: right;
+  color: var(--v-glass-fg-muted);
+}
+
+/* 29 / 323 More Menu (glass-el) */
+.mp-viewer-more-menu {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 242px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--v-elevated-bg);
+  -webkit-backdrop-filter: var(--v-elevated-filter);
+  backdrop-filter: var(--v-elevated-filter);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  color: var(--color-ink-primary);
+}
+
+.mp-viewer-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mp-viewer-more-item:hover,
+.mp-viewer-more-item:focus-visible { background: var(--color-accent-tint); }
+.mp-viewer-more-item--danger { color: var(--color-danger); }
+.mp-viewer-more-sep { height: 1px; margin: 4px 8px; background: rgba(15, 23, 42, 0.08); }
+
+/* Reduced transparency & forced colors */
+@media (prefers-reduced-transparency: reduce) {
+  .mp-viewer-root {
+    --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none;
+    --v-elevated-bg: var(--surface-elevated-bg); --v-elevated-filter: none;
+  }
+}
+:root[data-reduced-transparency="true"] .mp-viewer-root {
+  --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none;
+  --v-elevated-bg: var(--surface-elevated-bg); --v-elevated-filter: none;
+}
+@media (forced-colors: active) {
+  .mp-viewer-root {
+    --v-glass-bg: Canvas; --v-glass-filter: none; --v-glass-fg: CanvasText; --v-glass-fg-muted: CanvasText;
+    --v-elevated-bg: Canvas; --v-elevated-filter: none;
+  }
+  .mp-viewer-topbar, .mp-viewer-bottom-bar, .mp-viewer-bottom-band, .mp-viewer-filmstrip, .mp-viewer-side-nav, .mp-viewer-more-menu, .mp-viewer-overlay-card {
+    border-color: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-viewer-topbar { transition-duration: var(--motion-duration-normal); }
+  .mp-viewer-image--preview { transition: none; }
+  .mp-viewer-image--entering { animation: none; }
+}
+:root[data-reduced-motion="true"] .mp-viewer-topbar { transition-duration: var(--motion-duration-normal); }
+:root[data-reduced-motion="true"] .mp-viewer-image--preview { transition: none; }
+:root[data-reduced-motion="true"] .mp-viewer-image--entering { animation: none; }
+@media (prefers-contrast: more) {
+  .mp-viewer-root {
+    --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none; --v-glass-fg: var(--color-primary-fg); --v-glass-fg-muted: var(--color-primary-fg);
+    --v-glass-border: var(--color-primary-fg); --v-elevated-bg: var(--color-primary-fg); --v-elevated-filter: none;
+  }
+}
+:root[data-high-contrast="true"] .mp-viewer-root {
+  --v-glass-bg: var(--color-ink-strong); --v-glass-filter: none; --v-glass-fg: var(--color-primary-fg); --v-glass-fg-muted: var(--color-primary-fg);
+  --v-glass-border: var(--color-primary-fg); --v-elevated-bg: var(--color-primary-fg); --v-elevated-filter: none;
+}

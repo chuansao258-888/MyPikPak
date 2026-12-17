@@ -1,0 +1,822 @@
+[
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup { border-radius: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup { padding: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-error { border-radius: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-error { padding: 6px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-loading { padding: 24px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-summary { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-summary li { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-summary ul { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-summary ul::-webkit-scrollbar-thumb { border-radius: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clip-popup-titlebar { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog { border-radius: 22px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog { padding: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-actions { margin-top: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-badge { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-badge { padding: 2px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-head { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-dialog-head { margin-bottom: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview { border-radius: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-arrival { margin: 8px 0 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-blocked { border-radius: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-blocked { margin: 8px 0 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-blocked { padding: 6px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-busy { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-busy { padding: 3px 9px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-glyph { border-radius: 22px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-meta { gap: 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-meta code { border-radius: 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-meta code { padding: 1px 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-status { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-status { padding: 2px 7px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-veil { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-veil { padding: 22px 12px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-target { border-radius: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-target { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-target { margin-top: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-target { padding: 8px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-bottom-bar { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-bottom-bar { padding: 8px 16px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-bottom-bar { padding: 8px 28px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-controls-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-failure-actions { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-failure-card { border-radius: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-failure-card { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-failure-card { padding: 20px 24px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-field-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-left-group, .mp-player-transport-group, .mp-player-right-group { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-loading-cover--buffering .mp-player-loading-status { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-loading-cover--buffering .mp-player-loading-status { padding: 12px 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-loading-status { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-menu-item { border-radius: 9px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-menu-item { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-menu-item { padding: 0 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover { box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover { padding: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover--settings { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover--settings { padding: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover-title { padding: 4px 10px 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-progress-row { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-progress-slider::-webkit-slider-runnable-track { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-progress-slider::-webkit-slider-thumb { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-progress-slider::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-progress-slider::-webkit-slider-thumb { margin-top: -4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-progress-slider:focus-visible { border-radius: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-quality-btn, .mp-player-rate-btn { padding: 0 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-radio-group { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-resume-pill { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-resume-pill { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-resume-pill { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-resume-pill { padding: 8px 10px 8px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-server-subtitles { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-subtitle-notice { margin: 0 0 4px 28px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-subtitle-style, .mp-player-audio-tracks { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-subtitle-style, .mp-player-audio-tracks { padding-top: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-tab { border-radius: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-tab--active { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-tabpanel { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-tabs { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-tabs { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-tabs { padding: 3px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-text-btn { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-text-btn { padding: 0 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-volume-group { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-bottom-band { padding: 3px 12px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-bottom-band--collapsed { padding: 3px 12px 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip { padding: 8px 22px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip--collapsed { padding: 4px 22px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip-group-btn { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip-items { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip-toggle { margin-left: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip-track-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-thumb-btn { border-radius: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-text-reader-stage { padding: 20px 24px 36px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-text-reader-toolbar { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-text-reader-toolbar { padding: 8px 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-text-reader-toolbar button { border-radius: 9px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-text-reader-toolbar button { padding: 0 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-band { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-band { padding: 3px 22px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-band--collapsed { padding: 3px 22px 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-band-row1 { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-bar { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-bar { padding: 4px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-group { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-fit-btn { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-fit-btn { padding: 0 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-floating-toolbar { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-floating-toolbar { padding: 6px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-item { border-radius: 9px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-item { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-item { padding: 0 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-menu { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-menu { box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-menu { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-menu { padding: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-sep { margin: 4px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-actions { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-btn { border-radius: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-btn { padding: 0 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-card { border-radius: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-card { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-card { padding: 20px 24px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-recovered-pill { border-radius: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-recovered-pill { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-recovered-pill { padding: 0 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-topbar { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-topbar { padding: 7px 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-topbar-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-zoom-label { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-zoom-label { padding: 0 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-actions { padding: 5px 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-alert { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-alert { padding: 6px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-badge { padding: 0 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-body { margin-top: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-completed { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-confirm { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-confirm { padding: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-confirm-actions { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-empty { padding: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-list { padding-right: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-list::-webkit-scrollbar-thumb { border-radius: 3px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-metrics { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-metrics { padding: 0 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-panel { padding: 10px 10px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-recent { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-recent { padding: 0 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-recent-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-recent-row { padding: 5px 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-row-main { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-row-top { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-section { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-source { padding: 1px 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-tab-badge { padding: 0 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-tabs { margin-top: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-title-actions { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-titlebar { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-titlebar { padding: 0 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-unresolved { padding: 0 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

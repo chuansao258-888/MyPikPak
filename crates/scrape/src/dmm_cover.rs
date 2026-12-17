@@ -41,10 +41,7 @@ async fn fetch(
             no_redirect: true,
         })
         .await?;
-    Ok(
-        (crate::http::status_outcome(r.status) == crate::http::ScrapeStatus::Ok)
-            .then_some(r.body),
-    )
+    Ok((crate::http::status_outcome(r.status) == crate::http::ScrapeStatus::Ok).then_some(r.body))
 }
 async fn probe(
     http: &dyn ScrapeHttp,

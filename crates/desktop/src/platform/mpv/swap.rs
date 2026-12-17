@@ -181,7 +181,11 @@ pub(crate) fn apply_start_properties(
             op: "mpv.loadfile",
             code: "ok",
             elapsed_ms: None,
-            fields: &[("host", &host), ("start_ms", &start_ms), ("paused", pause_val)],
+            fields: &[
+                ("host", &host),
+                ("start_ms", &start_ms),
+                ("paused", pause_val),
+            ],
         },
     );
     player

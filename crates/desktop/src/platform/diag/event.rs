@@ -131,7 +131,14 @@ mod tests {
         );
 
         let (_outcome, captured) = capture_events(|| {
-            diag_event!(LogLevel::Warn, "mpv", "mpv.end_file", "error", reason = "2", err = "0");
+            diag_event!(
+                LogLevel::Warn,
+                "mpv",
+                "mpv.end_file",
+                "error",
+                reason = "2",
+                err = "0"
+            );
         });
         assert_eq!(captured.len(), 1);
         assert_eq!(captured[0].2, "op=mpv.end_file code=error reason=2 err=0");

@@ -16,7 +16,7 @@ const session = { sessionId: "session-1", accountLabel: "Synthetic" };
 
 // UPL-R2: the ring must never blur or glass over the files; assert the shipped rule itself.
 const DROP_CSS = readFileSync(
-  path.join(import.meta.dirname, "../../src/components/styles/features/upload-drop.css"), "utf8",
+  path.join(import.meta.dirname, "../../src/features/uploads/upload-drop.css"), "utf8",
 );
 function ringRule(): string {
   const start = DROP_CSS.indexOf(".mp-drop-ring {");

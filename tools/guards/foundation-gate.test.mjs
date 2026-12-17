@@ -1001,6 +1001,64 @@ test('commit_msg_blocks_unwaived_cpd_and_eslint_baseline_increases', () => {
   }
 });
 
+test('commit_msg_ui_allowlist_split_compares_rule_union', () => {
+  const oldRoot = 'ui/tests/unit/guards/r99-demo-allowlist.json';
+  const dirOf = (folder) => `ui/tests/unit/guards/allowlists/r99-demo/${folder}.json`;
+  const entry = (file, count = 1) => ({ file, pattern: '#000', reason: 'stock', count });
+  const body = (items) => `${JSON.stringify(items, null, 2)}\n`;
+  const dir = initHookRepo({
+    [oldRoot]: body([entry('features/files/a.css'), entry('components/styles/features/player.css', 2)]),
+    'ui/src/components/styles/features/player.css': '.a { color: #000; }\n',
+  });
+  try {
+    // Split + CSS move with the entry path rewritten: same union -> allowed.
+    assert.equal(runGit(dir, 'rm', '-q', oldRoot).status, 0);
+    writeFixtureFile(dir, 'ui/src/features/player/player.css', '.a { color: #000; }\n');
+    assert.equal(runGit(dir, 'rm', '-q', 'ui/src/components/styles/features/player.css').status, 0);
+    writeFixtureFile(dir, dirOf('files'), body([entry('features/files/a.css')]));
+    writeFixtureFile(dir, dirOf('player'), body([entry('features/player/player.css', 2)]));
+    writeFixtureFile(dir, dirOf('shell'), body([]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const split = gitCommit(dir, 'refactor: split allowlist per folder');
+    assert.equal(split.status, 0, split.stdout + split.stderr);
+    // Growing the union afterwards still needs a waiver.
+    writeFixtureFile(dir, dirOf('shell'), body([entry('main.tsx')]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const before = commitCount(dir);
+    const grown = gitCommit(dir, 'chore: grow split allowlist');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /allowlists\/r99-demo/);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commit_msg_path_keyed_baseline_follows_renames', () => {
+  const rel = 'tools/guards/ui-baseline.json';
+  const oldCss = 'ui/src/components/styles/features/player.css';
+  const newCss = 'ui/src/features/player/player.css';
+  const body = (map) => `${JSON.stringify({ 'UI-R20': map }, null, 2)}\n`;
+  const dir = initHookRepo({ [rel]: body({ [oldCss]: ['@keyframes a'] }), [oldCss]: '.a { color: red; }\n' });
+  try {
+    writeFixtureFile(dir, newCss, '.a { color: red; }\n');
+    assert.equal(runGit(dir, 'rm', '-q', oldCss).status, 0);
+    writeFixtureFile(dir, rel, body({ [newCss]: ['@keyframes a'] }));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const moved = gitCommit(dir, 'refactor: move player css');
+    assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+    writeFixtureFile(dir, rel, body({ [newCss]: ['@keyframes a'], 'ui/src/main.tsx': ['@keyframes b'] }));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const before = commitCount(dir);
+    const grown = gitCommit(dir, 'chore: grow ui baseline');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /ui-baseline\.json/);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('commit_msg_cpd_baseline_guards_pair_count_only', () => {
   const rel = 'tools/guards/cpd-baseline.json';
   const pair = (file, hash) => ({
@@ -1626,6 +1684,47 @@ test('run_all_pre_commit_wip_env_downgrades_subgates_on_lane', () => {
       res.stdout + res.stderr,
       /GATE WARN: wip\( snapshot on lane branch; cpd-diff failed \(downgraded\)/
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run_all_merge_runs_clippy_gate', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'foundation-gate-merge-clippy-'));
+  const logPath = path.join(dir, 'heavy-test.log');
+  try {
+    writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
+    writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+    writeStubGates(dir);
+    writeFixtureFile(dir, 'tools/guards/foundation-gate.mjs', stubGateContent('foundation-gate.mjs'));
+    const heavyStub = [
+      '$log = $env:GATE_TEST_LOG',
+      'if ($log) { Add-Content -Path $log -Value (@("heavy") + $args -join " ") }',
+      'exit 0',
+      '',
+    ].join('\r\n');
+    writeFixtureFile(dir, 'heavy-stub.ps1', heavyStub);
+    const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
+    const runnerSrc = readFileSync(runner, 'utf8');
+    const patched = runnerSrc.replace(
+      /const HEAVY_PS1 = '[^']*';/,
+      `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`
+    );
+    assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+    writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+    writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
+    const env = { ...process.env, GATE_TEST_LOG: logPath };
+    const runnerPath = path.join(dir, 'tools/guards/run-all.mjs');
+    const res = spawnSync(process.execPath, [runnerPath, '--merge'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const log = readFileSync(logPath, 'utf8');
+    assert.match(log, /cargo clippy --workspace --all-targets -- -D warnings/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

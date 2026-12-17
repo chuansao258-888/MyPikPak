@@ -1,0 +1,345 @@
+[
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "blur(15px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "blur(6px)",
+    "reason": "pre-UI-R67b hardcoded blur; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(0, 113, 227, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(15, 23, 42, 0.045)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(16, 19, 31, 0.66)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(24, 32, 54, 0)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(245, 246, 248, 0.72)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(245, 246, 248, 0.82)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.10)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.14)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.18)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(255, 255, 255, 0.92)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(39, 132, 72, 0.90)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(8, 10, 18, 0.55)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(8, 10, 18, 0.92)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(8, 10, 18, 0)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "pattern": "rgba(88, 148, 255, 0.34)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "blur(8px)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgb(255 255 255 / 28%)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(0, 0, 0, 0.35)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(12, 16, 22, 0.62)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(15, 23, 42, 0.06)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(15, 23, 42, 0.1)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(15, 23, 42, 0.2)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(15, 23, 42, 0.58)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(255, 255, 255, 0.16)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(255, 255, 255, 0.18)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(255, 255, 255, 0.28)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "features/player/player.css",
+    "pattern": "rgba(255, 255, 255, 0.9)",
+    "reason": "player always-dark surface (M8b)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.1)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.12)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "pattern": "rgba(255, 255, 255, 0.72)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "blur(28px)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "blur(44px)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(0, 122, 255, 0.36)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(12, 16, 22, 0.86)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(15, 23, 42, 0.08)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(15, 23, 42, 0.16)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(20, 24, 32, 0.55)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(20, 24, 32, 0.78)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(20, 24, 32, 0.92)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(246, 248, 251, 0.8)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.1)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.14)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.16)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 2
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.22)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.3)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 1
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "pattern": "rgba(255, 255, 255, 0.85)",
+    "reason": "image viewer always-dark surface (MU-24)",
+    "ruling": "UI-R67a exception",
+    "count": 3
+  }
+]

@@ -1,0 +1,114 @@
+[
+  {
+    "file": "features/shares/shares-page.css",
+    "pattern": "#ffffff",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 2
+  },
+  {
+    "file": "features/shares/shares-page.css",
+    "pattern": "rgb(19 51 79 / 7.733%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares-page.css",
+    "pattern": "rgba(204, 51, 48, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/trash/trash.css",
+    "pattern": "rgb(64 84 98 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/trash/trash.css",
+    "pattern": "rgba(0, 122, 255, 0.16)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/trash/trash.css",
+    "pattern": "rgba(204, 51, 48, 0.08)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/archive/archive.css",
+    "pattern": "rgba(15, 23, 42, 0.035)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/archive/archive.css",
+    "pattern": "rgba(39, 132, 72, 0.12)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(0 122 255 / 12%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(0 122 255 / 18%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(0 122 255 / 8%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(127 127 127 / 25%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(127 127 127 / 40%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(255 255 255 / 50%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgb(255 255 255 / 9.41%)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  },
+  {
+    "file": "features/shares/shares.css",
+    "pattern": "rgba(15, 23, 42, 0.04)",
+    "reason": "pre-UI-R67 literal; to tokenise",
+    "ruling": "baseline 2026-12-10",
+    "count": 1
+  }
+]

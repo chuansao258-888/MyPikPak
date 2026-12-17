@@ -1,0 +1,72 @@
+[
+  {
+    "file": "components/styles/components/chips.css",
+    "snippet": ".mp-filter-chip { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-crumb-popover { z-index: 20; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/content.css",
+    "snippet": ".mp-scroll-edge { z-index: 3; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "snippet": ".mp-file-card-thumb .mp-file-card-status-badge { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-grid.css",
+    "snippet": ".mp-file-card-thumb .mp-file-card-status-badge { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/file-list.css",
+    "snippet": ".mp-type-check-badge { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/select.css",
+    "snippet": ".mp-select-list { z-index: 60; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-circle.css",
+    "snippet": ".mp-file-card .mp-select-circle { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/selection-circle.css",
+    "snippet": ".mp-select-circle--badge { z-index: 3; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "snippet": ".mp-lit::after { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/shell.css",
+    "snippet": ".mp-shell-layout { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/styles/components/toolbar.css",
+    "snippet": ".mp-toolbar { z-index: 4; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-card { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/login/LoginPage.css",
+    "snippet": ".mp-login-topbar { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

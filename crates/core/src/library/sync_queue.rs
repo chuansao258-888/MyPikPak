@@ -141,7 +141,7 @@ impl LibrarySyncQueue {
                     loop {
                         let batch = {
                             let (lock, wake) = &*worker_state;
-                            let mut queue = crate::shared::sync::lock(&lock);
+                            let mut queue = crate::shared::sync::lock(lock);
                             loop {
                                 if queue.pending.is_empty() {
                                     queue = wake
@@ -209,7 +209,7 @@ impl LibrarySyncQueue {
 
     fn enqueue(&self, account: &str, incoming: PendingSync) {
         let (lock, wake) = &*self.state;
-        let mut queue = crate::shared::sync::lock(&lock);
+        let mut queue = crate::shared::sync::lock(lock);
         merge_pending(&mut queue, account, incoming);
         wake.notify_one();
     }

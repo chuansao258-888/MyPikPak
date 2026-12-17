@@ -32,7 +32,6 @@ pub(crate) async fn query<T: ApiTransport, S: Sleeper>(
         .read(request("GET", SUBTITLE_PATH, query, None))
         .await?;
     let signal = classify::signal_from_body(response.status, &response.body);
-    decode_subtitles(&response.body).map_err(|_| {
-        classify::map_signal(&signal, false, classify::ErrorPolicy::Api)
-    })
+    decode_subtitles(&response.body)
+        .map_err(|_| classify::map_signal(&signal, false, classify::ErrorPolicy::Api))
 }

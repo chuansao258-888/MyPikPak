@@ -1,0 +1,72 @@
+[
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-clipboard-preview-glyph, :root[data-reduced-motion=\"true\"] .mp-clipboard-preview[data-phase=\"result\"] .mp-clipboard-preview-glyph",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-loading-ring { animation: mp-player-loading-spin 900ms linear infinite; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-viewer-image--entering",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-viewer-image--preview",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-viewer-topbar",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-image--entering { animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-image--preview { transition: opacity 120ms var(--motion-ease-standard); }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-bubble-ball, :root[data-reduced-motion=\"true\"] .mp-bubble-row-remove",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-bubble-ball:hover",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-bubble-panel",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/hooks/usePlayerActions.ts",
+    "snippet": "Math.min(Math.round(rawTargetMs), duration > 0 ? duration : Math.max(0, Math.round(rawTargetMs))),",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

@@ -32,8 +32,7 @@ pub fn next_delay_ms(
     }
     if policy.jitter && delay > 0 {
         let spread = delay / 5;
-        let mixed = u64::from(attempt)
-            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mixed = u64::from(attempt).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         delay = delay
             .saturating_sub(spread)
             .saturating_add(mixed % (spread + 1))

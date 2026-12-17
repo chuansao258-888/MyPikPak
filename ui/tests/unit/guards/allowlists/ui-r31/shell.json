@@ -1,0 +1,23 @@
+[
+  {
+    "file": "features/account/AccountDialog.tsx",
+    "instance": "AccountDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/account/dialogs/QuotaDialog.tsx",
+    "instance": "QuotaDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  },
+  {
+    "file": "features/settings/SettingsModal.tsx",
+    "instance": "SettingsModal",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "outside §2.5 table; baseline 2026-12-10"
+  }
+]

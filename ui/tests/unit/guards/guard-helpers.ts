@@ -403,8 +403,9 @@ export function collectPanelClasses(sources: SourceMap): Set<string> {
 
 // ---------------------------------------------------------------------------
 // UIF (0.12.0) site-identity allowlist helpers. Every R17..R30 guard freezes
-// today's tree in `<rule>-allowlist.json`; entries are shrink-only. A new site
-// fails and a stale entry (no longer present in the tree) also fails.
+// today's tree in per-feature-folder files `allowlists/<rule>/<folder>.json`;
+// entries are shrink-only. A new site fails and a stale entry (no longer
+// present in the tree) also fails.
 // ---------------------------------------------------------------------------
 
 export interface SiteAllowlistEntry {
@@ -599,6 +600,110 @@ export function loadSiteAllowlist(filePath: string): SiteAllowlistEntry[] {
   }
   if (errors.length > 0) throw new Error(errors.join("\n"));
   return raw as SiteAllowlistEntry[];
+}
+
+export const ALLOWLISTS_DIR = path.join(import.meta.dirname, "allowlists");
+export const FEATURE_FOLDERS = ["files", "transfers", "library", "shares", "player", "shell"] as const;
+export type FeatureFolder = (typeof FEATURE_FOLDERS)[number];
+
+// UIF-03 Phase 2 partition: each feature folder file holds the frozen sites of
+// one lane, so parallel lanes only edit their own allowlist file.
+const FEATURE_FOLDER_BY_NAME: Record<string, FeatureFolder> = {
+  files: "files",
+  search: "files",
+  uploads: "files",
+  "batch-rename": "files",
+  transfers: "transfers",
+  "cloud-downloads": "transfers",
+  history: "transfers",
+  library: "library",
+  collections: "library",
+  shares: "shares",
+  trash: "shares",
+  duplicates: "shares",
+  archive: "shares",
+  player: "player",
+  viewer: "player",
+  "floating-bubble": "player",
+  clipboard: "player",
+  account: "shell",
+  settings: "shell",
+  login: "shell",
+};
+
+export function allowlistFolderFor(file: string): FeatureFolder {
+  const rel = file.replaceAll("\\", "/").replace(/^ui\/src\//, "").replace(/^src\//, "");
+  if (rel.startsWith("features/")) {
+    const feature = rel.split("/")[1] ?? "";
+    const folder = FEATURE_FOLDER_BY_NAME[feature];
+    if (!folder) throw new Error(`unknown feature folder for allowlist file ${file}`);
+    return folder;
+  }
+  if (rel === "locales/zh-CN/library.ts") return "library";
+  if (rel === "domain/clipboard.ts") return "player";
+  if (rel === "domain/keepPolicy.ts") return "shares";
+  if (rel === "ViewerBootstrapShell.tsx") return "player";
+  return "shell";
+}
+
+export function allowlistDir(rule: string): string {
+  return path.join(ALLOWLISTS_DIR, rule);
+}
+
+export function listAllowlistFiles(dirPath: string): string[] {
+  if (!fs.existsSync(dirPath)) throw new Error(`missing allowlist directory ${dirPath}`);
+  const expected = FEATURE_FOLDERS.map((folder) => `${folder}.json`);
+  const actual = fs.readdirSync(dirPath, { withFileTypes: true }).map((entry) => entry.name);
+  const missing = expected.filter((name) => !actual.includes(name));
+  const unexpected = actual.filter((name) => !expected.includes(name));
+  if (missing.length > 0) throw new Error(`missing allowlist file(s) in ${dirPath}: ${missing.join(", ")}`);
+  if (unexpected.length > 0) throw new Error(`unexpected allowlist file(s) in ${dirPath}: ${unexpected.join(", ")}`);
+  return expected.map((name) => path.join(dirPath, name)).sort();
+}
+
+function assertEntriesInFolder(folder: FeatureFolder, file: string, entries: readonly unknown[]): void {
+  for (const entry of entries) {
+    const entryFile = (entry as { file?: unknown }).file;
+    if (typeof entryFile !== "string") throw new Error(`${file} entry missing file: ${JSON.stringify(entry)}`);
+    const actual = allowlistFolderFor(entryFile);
+    if (actual !== folder) {
+      throw new Error(`${file} contains entry for ${entryFile} (folder ${actual}), expected folder ${folder}`);
+    }
+  }
+}
+
+export function loadSiteAllowlistDir(dirPath: string): SiteAllowlistEntry[] {
+  return listAllowlistFiles(dirPath).flatMap((file) => {
+    const folder = path.basename(file, ".json") as FeatureFolder;
+    const entries = loadSiteAllowlist(file);
+    assertEntriesInFolder(folder, file, entries);
+    return entries;
+  });
+}
+
+export function loadJsonArrayDir<T>(dirPath: string): T[] {
+  return listAllowlistFiles(dirPath).flatMap((file) => {
+    const folder = path.basename(file, ".json") as FeatureFolder;
+    const raw: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!Array.isArray(raw)) throw new Error(`${file} must be a JSON array`);
+    assertEntriesInFolder(folder, file, raw);
+    return raw as T[];
+  });
+}
+
+export function writeJsonArrayDir<T>(
+  dirPath: string,
+  entries: readonly T[],
+  folderOf: (entry: T) => FeatureFolder,
+): void {
+  for (const folder of FEATURE_FOLDERS) {
+    const list = entries.filter((entry) => folderOf(entry) === folder);
+    fs.writeFileSync(
+      path.join(dirPath, `${folder}.json`),
+      `${JSON.stringify(list, null, 2).replace(/\n/g, "\r\n")}\r\n`,
+      "utf8",
+    );
+  }
 }
 
 export function evaluateSiteAllowlist(

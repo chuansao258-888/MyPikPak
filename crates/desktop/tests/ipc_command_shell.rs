@@ -304,11 +304,7 @@ fn scope_helpers(records: &[FnRecord<'_>]) -> BTreeSet<(String, String)> {
     helpers
 }
 
-fn record_in<'a>(
-    records: &'a [FnRecord<'a>],
-    path_suffix: &str,
-    name: &str,
-) -> &'a FnRecord<'a> {
+fn record_in<'a>(records: &'a [FnRecord<'a>], path_suffix: &str, name: &str) -> &'a FnRecord<'a> {
     records
         .iter()
         .find(|record| record.path.ends_with(path_suffix) && record.name == name)
@@ -322,8 +318,7 @@ fn command_shell_scope_first() {
     let helpers = scope_helpers(&records);
     let definitions = helper_definitions(&records);
     let is_scope = |name: &str| {
-        name == "require_scope"
-            || name_is_scoped_helper(name, &helpers, &definitions, &records)
+        name == "require_scope" || name_is_scoped_helper(name, &helpers, &definitions, &records)
     };
     for record in &records {
         let probe = probe(record.block);
@@ -335,8 +330,7 @@ fn command_shell_scope_first() {
         assert!(
             !probe.start_instant,
             "{}::{} must not call the removed start_instant helper",
-            record.path,
-            record.name
+            record.path, record.name
         );
         if record.is_command {
             match probe.calls.first().map(String::as_str) {
@@ -445,10 +439,9 @@ fn seeded(state: State) {
 fn command_shell_rejects_helper_without_scope_with_duplicate_name() {
     let scoped = syn::parse_file("fn service(window: &Window) { require_scope(window); }").unwrap();
     let unscoped = syn::parse_file("fn service(window: &Window) { drop(window); }").unwrap();
-    let command = syn::parse_file(
-        "#[tauri::command]\nfn command(window: Window) { service(&window); }",
-    )
-    .unwrap();
+    let command =
+        syn::parse_file("#[tauri::command]\nfn command(window: Window) { service(&window); }")
+            .unwrap();
     let mut all: Vec<FnRecord<'_>> = Vec::new();
     collect_records("a.rs", &scoped.items, &mut all);
     collect_records("b.rs", &unscoped.items, &mut all);
@@ -468,8 +461,8 @@ fn command_shell_rejects_helper_without_scope_with_duplicate_name() {
         "a call to service must not count as a scope check while one definition lacks scope"
     );
 
-    let unscoped_now = syn::parse_file("fn service(window: &Window) { require_scope(window); }")
-        .unwrap();
+    let unscoped_now =
+        syn::parse_file("fn service(window: &Window) { require_scope(window); }").unwrap();
     let mut both: Vec<FnRecord<'_>> = Vec::new();
     collect_records("a.rs", &scoped.items, &mut both);
     collect_records("b.rs", &unscoped_now.items, &mut both);
@@ -541,10 +534,9 @@ async fn diagnostics_join_error_preserves_file_failed() {
     .await;
     assert!(matches!(inner, Err(DomainError::UnsupportedCapability)));
 
-    let source = fs::read_to_string(
-        support::root().join("crates/desktop/src/commands/diagnostics.rs"),
-    )
-    .unwrap();
+    let source =
+        fs::read_to_string(support::root().join("crates/desktop/src/commands/diagnostics.rs"))
+            .unwrap();
     let ast = syn::parse_file(&source).unwrap();
     let mut diagnostics = Vec::new();
     collect_records("diagnostics.rs", &ast.items, &mut diagnostics);

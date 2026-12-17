@@ -632,7 +632,7 @@ impl ThumbnailService {
         candidates: &[(String, Option<String>)],
         size: ThumbnailSize,
     ) -> Vec<(String, Option<String>)> {
-        let mut mem_cache = crate::shared::sync::lock(&mem_cache);
+        let mut mem_cache = crate::shared::sync::lock(mem_cache);
         candidates
             .iter()
             .filter(|(entry_id, modified_at)| {
@@ -1363,7 +1363,7 @@ async fn wait_for_prepare(
                 match &*state.rx.borrow_and_update() {
                     None => {}
                     Some(misses) => {
-                        released = !crate::shared::sync::lock(&misses).contains(&state.entry)
+                        released = !crate::shared::sync::lock(misses).contains(&state.entry)
                     }
                 }
                 if released {

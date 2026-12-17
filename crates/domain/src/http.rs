@@ -116,10 +116,8 @@ fn has_captcha(signal: &ErrorSignal) -> bool {
 fn is_not_found(signal: &ErrorSignal) -> bool {
     signal.status == 404
         || fields(signal).any(|field| {
-            matches!(
-                field,
-                "file_not_found" | "phrase_not_exists_in_share"
-            ) || field.to_ascii_lowercase().contains("already in recycler")
+            matches!(field, "file_not_found" | "phrase_not_exists_in_share")
+                || field.to_ascii_lowercase().contains("already in recycler")
         })
 }
 

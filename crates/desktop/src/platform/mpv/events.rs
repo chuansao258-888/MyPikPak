@@ -174,12 +174,7 @@ pub(crate) fn event_loop(
                 // precedes the core's `switch_started`.
                 diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FirstRestart);
                 diag::playback_switch_native_mark(shared.instance_id, "first_frame");
-                diag::diag_event!(
-                    diag::LogLevel::Debug,
-                    "mpv",
-                    "mpv.playback_restart",
-                    "ok"
-                );
+                diag::diag_event!(diag::LogLevel::Debug, "mpv", "mpv.playback_restart", "ok");
                 shared.reveal.fire(true);
                 let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
                 for tx in waiters {

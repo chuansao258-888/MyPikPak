@@ -55,7 +55,10 @@ fn classify_http_reads_every_reason_field() {
         HttpClass::Captcha
     );
     assert_eq!(
-        classify_http(&signal(403, None, None, Some("plain"), &["unauthenticated"]), false),
+        classify_http(
+            &signal(403, None, None, Some("plain"), &["unauthenticated"]),
+            false
+        ),
         HttpClass::AuthExpired
     );
     assert_eq!(
@@ -94,13 +97,7 @@ fn classify_captcha_behind_plain_description() {
     );
     assert_eq!(
         classify_http(
-            &signal(
-                400,
-                None,
-                Some("file_not_found"),
-                Some("Not found"),
-                &[]
-            ),
+            &signal(400, None, Some("file_not_found"), Some("Not found"), &[]),
             false
         ),
         HttpClass::NotFound
@@ -118,7 +115,9 @@ fn classify_write_5xx_is_ambiguous() {
     }
     assert_eq!(
         classify_http(&signal(503, None, None, None, &[]), false),
-        HttpClass::Retryable { retry_after_ms: None }
+        HttpClass::Retryable {
+            retry_after_ms: None
+        }
     );
     assert_eq!(
         classify_http(&signal(501, None, None, None, &[]), false),
@@ -131,15 +130,21 @@ fn classify_429_rate_limited_with_retry_after() {
     let rate_limited = signal(429, None, None, None, &[]);
     assert_eq!(
         classify_http(&rate_limited, false),
-        HttpClass::RateLimited { retry_after_ms: None }
+        HttpClass::RateLimited {
+            retry_after_ms: None
+        }
     );
     assert_eq!(
         classify_http_with_retry_after(&rate_limited, false, Some(1_500)),
-        HttpClass::RateLimited { retry_after_ms: Some(1_500) }
+        HttpClass::RateLimited {
+            retry_after_ms: Some(1_500)
+        }
     );
     assert_eq!(
         classify_http_with_retry_after(&rate_limited, true, Some(1_500)),
-        HttpClass::RateLimited { retry_after_ms: Some(1_500) }
+        HttpClass::RateLimited {
+            retry_after_ms: Some(1_500)
+        }
     );
 }
 
@@ -198,15 +203,21 @@ fn ambiguous_write_never_retries() {
     assert!(!should_retry(&ambiguous, true));
     assert!(!should_retry(&ambiguous, false));
     assert!(should_retry(
-        &HttpClass::Retryable { retry_after_ms: None },
+        &HttpClass::Retryable {
+            retry_after_ms: None
+        },
         false
     ));
     assert!(!should_retry(
-        &HttpClass::Retryable { retry_after_ms: None },
+        &HttpClass::Retryable {
+            retry_after_ms: None
+        },
         true
     ));
     assert!(should_retry(
-        &HttpClass::RateLimited { retry_after_ms: None },
+        &HttpClass::RateLimited {
+            retry_after_ms: None
+        },
         true
     ));
     assert!(!should_retry(&HttpClass::Captcha, true));
@@ -224,7 +235,10 @@ fn random_tag_matches_legacy_format() {
 
     let tag = random_tag(b"entropy", &["part"]);
     assert_eq!(tag.len(), 16);
-    assert!(tag.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+    assert!(
+        tag.bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    );
     assert_eq!(tag, random_tag(b"entropy", &["part"]));
     assert_ne!(tag, random_tag(b"other", &["part"]));
     assert_ne!(tag, random_tag(b"entropy", &["other"]));

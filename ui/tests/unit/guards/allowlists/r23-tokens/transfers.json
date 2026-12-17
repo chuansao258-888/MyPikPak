@@ -1,0 +1,437 @@
+[
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-chips { margin: 0 0 0 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-dialog-notice { margin-top: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-error { margin-top: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-group-title { padding: 0 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-header .mp-content-title-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-list-panel { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-list-panel { margin-top: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row { gap: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row { padding: 8px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row-actions { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row-meta { margin-top: 3px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-thumb { border-radius: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-thumb-duration { border-radius: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-thumb-duration { padding: 0 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-title-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-unavailable-tag { border-radius: 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-unavailable-tag { margin-left: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-unavailable-tag { padding: 1px 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-delete-body { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-delete-item { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-dialog.mp-download-dialog, .mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-download-dialog, .mp-dialog-panel.mp-delete-dialog { border-radius: 20px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-change { padding: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-dest { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-dest { padding: 0 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-form { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-form { padding: 16px 0 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-summary { gap: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-thumb { border-radius: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-queue-tabs { margin-bottom: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-btn { border-radius: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-btn { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-btn { padding: 0 9px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-info, .mp-download-summary-text { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-list { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-row .mp-task-btn { border-radius: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-row .mp-task-btn { padding: 0 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-row { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-row { padding: 0 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-status { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-tile { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-transfer-total-speed { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-transfers-actions, .mp-selection-header, .mp-task-actions, .mp-task-status-text, .mp-download-field, .mp-download-footer, .mp-delete-footer { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-transfers-filter-row { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-upload-draft-list .mp-batch-item { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-upload-draft-list .mp-batch-item { padding: 8px 10px 8px 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-upload-target, .mp-upload-draft-list { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-clipboard { border-radius: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-clipboard { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-clipboard { padding: 10px 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-clipboard > div:first-child { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-clipboard-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-dialog { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-dialog > :not(.mp-dialog-header):not(.mp-dialog-footer) { margin-inline: 29px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-dialog > .mp-dialog-footer { padding: 12px 29px 20px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-dialog > .mp-dialog-header { padding-inline: 29px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-dialog, .mp-cloud-confirm { border-radius: 20px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-dialog, .mp-cloud-confirm { padding: 24px 29px 20px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-lines { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-page .mp-page-canvas { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-page { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending { padding: 12px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending header { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending ul { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result { padding: 6px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-results { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-results { padding-top: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-results ul { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row { padding: 4px 6px 4px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row-text { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-rows { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-target { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-target { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-target { padding: 8px 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-target > div { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task { padding: 10px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-info { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

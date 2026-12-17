@@ -1,0 +1,37 @@
+[
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-collection-count[data-pulse=\"true\"], :root[data-reduced-motion=\"true\"] .mp-collection-tree-group, :root[data-reduced-motion=\"true\"] .mp-collection-row-remove",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-collection-tree-row, :root[data-reduced-motion=\"true\"] .mp-collections-sidebar, :root[data-reduced-motion=\"true\"] .mp-collection-collapse-button, :root[data-reduced-motion=\"true\"] .mp-collection-resize-hit::after",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/CollectionsPage.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

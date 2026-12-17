@@ -17,8 +17,7 @@ const WHATSLINK_IMAGE_HOST: &str = "whatslink.link";
 const REQUEST_TIMEOUT: Duration =
     Duration::from_millis(mypikpak_domain::limits::WHATSLINK_TIMEOUT_MS);
 const JSON_MAX_BYTES: usize = mypikpak_domain::limits::WHATSLINK_JSON_MAX_BYTES;
-const IMAGE_MAX_BYTES: usize =
-    mypikpak_domain::limits::THUMBNAIL_MAX_BYTES as usize;
+const IMAGE_MAX_BYTES: usize = mypikpak_domain::limits::THUMBNAIL_MAX_BYTES as usize;
 
 pub struct WhatsLinkPreview {
     http: Arc<ReqwestScrapeHttp>,

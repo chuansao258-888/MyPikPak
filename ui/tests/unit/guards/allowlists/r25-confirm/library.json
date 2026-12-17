@@ -1,0 +1,22 @@
+[
+  {
+    "file": "features/collections/components/CollectionDeleteDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" onClick={onConfirm}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/components/CollectionTrashDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" onClick={onConfirm}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/LibraryManageDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" size=\"sm\" className=\"mp-btn--danger-tint\" title={text.removeHint} onClick={() => onRemove(root)} >",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/components/TagDialogs.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={pending} onClick={() => void remove()}>",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

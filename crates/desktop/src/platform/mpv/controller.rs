@@ -202,15 +202,18 @@ impl MpvController {
         }
         let api = self.api.clone();
         let proxy_option = self.proxy_option.read().unwrap().0.clone();
-        crate::platform::tasks::spawn_tokio(crate::platform::tasks::mpv_prewarm_site(), async move {
-            let ran = tokio::task::spawn_blocking(move || {
-                super::prewarm::run_dummy_player(api, &proxy_option);
-            })
-            .await;
-            // Failures are silent by ruling; a cancelled blocking task only
-            // means the app is shutting down.
-            let _ = ran;
-        });
+        crate::platform::tasks::spawn_tokio(
+            crate::platform::tasks::mpv_prewarm_site(),
+            async move {
+                let ran = tokio::task::spawn_blocking(move || {
+                    super::prewarm::run_dummy_player(api, &proxy_option);
+                })
+                .await;
+                // Failures are silent by ruling; a cancelled blocking task only
+                // means the app is shutting down.
+                let _ = ran;
+            },
+        );
     }
 
     #[doc(hidden)]
@@ -273,37 +276,37 @@ impl MpvController {
                 rt,
                 crate::platform::tasks::mpv_timer_site(),
                 async move {
-                let _drop_guard = drop_guard;
-                tokio::select! {
-                    _ = cancel_rx => return,
-                    _ = c2.sleep(PAUSE_SILENCE_TIMEOUT) => {}
-                }
-                let (player, slock) = {
-                    let mut g = s2.lock().unwrap();
-                    let Some(sl) = g.get_mut(&map_key) else {
-                        return;
-                    };
-                    if sl.timer_handle.take().is_none() || sl.released || !sl.silence_active {
-                        return;
+                    let _drop_guard = drop_guard;
+                    tokio::select! {
+                        _ = cancel_rx => return,
+                        _ = c2.sleep(PAUSE_SILENCE_TIMEOUT) => {}
                     }
-                    sl.silence_active = false;
-                    (sl.player.clone(), sl.silence_lock.clone())
-                };
-                if let Some(p) = player {
-                    let _ = rt2
-                        .spawn_blocking(move || {
-                            let _guard = slock.lock().unwrap();
-                            let still_disabled = s2
-                                .lock()
-                                .unwrap()
-                                .get(&map_key)
-                                .is_some_and(|sl| !sl.released && !sl.silence_active);
-                            if still_disabled {
-                                set_audio_silence(&p, false);
-                            }
-                        })
-                        .await;
-                }
+                    let (player, slock) = {
+                        let mut g = s2.lock().unwrap();
+                        let Some(sl) = g.get_mut(&map_key) else {
+                            return;
+                        };
+                        if sl.timer_handle.take().is_none() || sl.released || !sl.silence_active {
+                            return;
+                        }
+                        sl.silence_active = false;
+                        (sl.player.clone(), sl.silence_lock.clone())
+                    };
+                    if let Some(p) = player {
+                        let _ = rt2
+                            .spawn_blocking(move || {
+                                let _guard = slock.lock().unwrap();
+                                let still_disabled = s2
+                                    .lock()
+                                    .unwrap()
+                                    .get(&map_key)
+                                    .is_some_and(|sl| !sl.released && !sl.silence_active);
+                                if still_disabled {
+                                    set_audio_silence(&p, false);
+                                }
+                            })
+                            .await;
+                    }
                 },
             );
             slot.timer_handle = Some(TimerHandle::new(cancel_tx, join));

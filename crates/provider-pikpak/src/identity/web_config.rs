@@ -42,9 +42,8 @@ impl WebConfigSource for ReqwestWebConfigSource {
                     .planes
                     .client(crate::transport::planes::Plane::WebConfig);
                 let response = client.get(url).send().await.ok()?;
-                if !classify::is_success(&classify::signal_from_status(
-                    response.status().as_u16(),
-                )) {
+                if !classify::is_success(&classify::signal_from_status(response.status().as_u16()))
+                {
                     return None;
                 }
                 let html = response.text().await.ok()?;

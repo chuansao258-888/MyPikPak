@@ -4,7 +4,7 @@ import {
   evaluateSiteAllowlist,
   lineNumberAt,
   lineSnippetAt,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   readSources,
   SRC_ROOT,
   stripTsComments,
@@ -15,9 +15,9 @@ import {
 
 // UIF R26 / UIF-08: display formatting lives in `domain/format.ts`; numeric
 // precision (`Intl.Collator`, spring/CSS math) is not display formatting and
-// is not matched. Frozen stock sites are in r26-format-allowlist.json.
+// is not matched. Frozen stock sites are in allowlists/r26-format/<folder>.json.
 
-export const R26_ALLOWLIST = path.join(import.meta.dirname, "r26-format-allowlist.json");
+export const R26_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r26-format");
 const FORMAT_ENTRY_PREFIX = "domain/format";
 const DISPLAY_FORMAT = /\.toLocaleString\s*\(|\.toFixed\s*\(|\bIntl\.(?:DateTimeFormat|NumberFormat)\b/g;
 
@@ -71,6 +71,6 @@ describe("uif_r26_format", () => {
   });
 
   it("r26_format_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR26Violations(), loadSiteAllowlist(R26_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR26Violations(), loadSiteAllowlistDir(R26_ALLOWLIST))).toEqual([]);
   });
 });

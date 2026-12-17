@@ -51,10 +51,7 @@ impl AuthInner {
         let response = self
             .post_json_captcha(path, body.clone(), None, Some(&token))
             .await?;
-        if classify::is_success(&classify::signal_from_body(
-            response.status,
-            &response.body,
-        )) {
+        if classify::is_success(&classify::signal_from_body(response.status, &response.body)) {
             return Ok(Some(response));
         }
         if !*resent

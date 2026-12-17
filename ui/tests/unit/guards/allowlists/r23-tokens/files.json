@@ -1,0 +1,427 @@
+[
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-add-btn { gap: 3px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-add-row { gap: 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-add-row { margin-bottom: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-check-row { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-columns { gap: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-desc { margin: 0 0 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-diff-add { border-radius: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-diff-add { padding: 0 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-diff-del { border-radius: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-diff-del { padding: 0 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-empty-rules { margin: 4px 0 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-empty-rules { padding: 18px 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-failed-list { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-failed-list li { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-failed-list li { padding: 6px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-field { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-footer { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-grid td { padding: 8px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-grid th { padding: 9px 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-inline-fields { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-inline-input { border-radius: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-inline-input { padding: 3px 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-order-cell { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-presets { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-presets { margin-bottom: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-presets { padding-bottom: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-presets-list { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-progress { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-progress { padding: 8px 0 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rename .mp-dialog-body { padding: 12px 20px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rename-status { padding: 12px 18px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-editor { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-editor { padding: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-error { margin: 4px 0 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-list { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-row { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-row { padding: 3px 4px 3px 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-title { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rule-title { padding: 6px 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rules-head { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-rules-head { margin-bottom: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/batch-rename/batch-rename.css",
+    "snippet": ".mp-batch-segment-field { gap: 5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-group h3 { gap: 6px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-group ul { margin: 2px 0 0; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-group ul { padding-left: 22px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-groups { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-item { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-item { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-item { padding: 0 0 0 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-list { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-list { padding: 0 21px 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-result { border-radius: 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-result { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-result { padding: 14px 16px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-result-actions { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ".mp-batch-result.mp-glass { border-radius: 18px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/uploads/upload-drop.css",
+    "snippet": ".mp-drop-pill { border-radius: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/uploads/upload-drop.css",
+    "snippet": ".mp-drop-pill { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/uploads/upload-drop.css",
+    "snippet": ".mp-drop-pill { padding: 0 16px 0 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-chips { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-clear-confirm { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-coverage-tag { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-coverage-tag { padding-inline: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field { border-radius: 999px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field { gap: 8px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field { padding-inline: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-field:focus-within, .mp-search-field[data-active=\"true\"] { box-shadow: 0 0 0 2px Highlight; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-keyword { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-row { border-radius: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-row { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-row { padding-inline: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-history-rows { gap: 4px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-index-building { gap: 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-overlay { border-radius: 24px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-overlay-body { gap: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-overlay-body { padding: 20px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-results-meta { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-results-meta { margin: 2px 0 10px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-section-header { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-share-footer { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-share-footer { padding: 6px 4px 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-search-share-text { gap: 2px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": ".mp-share-code .mp-dialog-body { gap: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": "mark.mp-search-mark { border-radius: 3px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/search.css",
+    "snippet": "mark.mp-search-mark { padding: 0 1px; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

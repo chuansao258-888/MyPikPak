@@ -148,12 +148,13 @@ impl CloudWritePort for FakeCloud {
     ) -> LibraryFuture<'a, UploadOutcome> {
         let outcome = {
             let mut state = self.state.lock().unwrap();
-            state.outcomes.pop_front().unwrap_or_else(|| {
-                UploadOutcome::Completed {
+            state
+                .outcomes
+                .pop_front()
+                .unwrap_or_else(|| UploadOutcome::Completed {
                     entry_id: "sub-1".into(),
                     final_name: state.uploaded_name.clone().unwrap_or_default(),
-                }
-            })
+                })
         };
         Box::pin(async move { Ok(outcome) })
     }

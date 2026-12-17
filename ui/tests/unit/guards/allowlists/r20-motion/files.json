@@ -1,0 +1,32 @@
+[
+  {
+    "file": "features/files/files-page.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-files-loading-placeholder .mp-empty-region",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/files-page.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/uploads/upload-drop.css",
+    "snippet": ":root[data-reduced-motion=\"true\"] .mp-drop-ring, :root[data-reduced-motion=\"true\"] .mp-drop-pill",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/uploads/upload-drop.css",
+    "snippet": "@media (prefers-reduced-motion: reduce)",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/files/FilesPage.tsx",
+    "snippet": "{ duration: 220, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/search/components/SearchResultsPage/page.tsx",
+    "snippet": "{ duration: 140, easing: \"cubic-bezier(0.2, 0, 0, 1)\" },",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]
