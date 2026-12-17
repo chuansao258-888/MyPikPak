@@ -26,10 +26,10 @@ use crate::transfers::{
     },
 };
 
-const MAX_SESSION_RESTARTS: u32 = 2;
+use crate::limits::MAX_SESSION_RESTARTS;
 /// TRF-U05 (b): upload parts back off 1/2/4/8/16 s (capped), not 100 ms.
-const PART_RETRY_BASE_MS: u64 = 1_000;
-const PART_RETRY_CAP_MS: u64 = 16_000;
+use crate::limits::PART_RETRY_BASE_MS;
+use crate::limits::PART_RETRY_CAP_MS;
 
 /// TRF-U08: per-file part parallelism follows the official `getParallel`:
 /// 5 up to 1 MiB parts, 3 up to 3 MiB parts, else 1.
@@ -356,7 +356,7 @@ async fn upload_one_part(
                 // TRF-U05 (b): release the connection and byte permits for the
                 // sleep, then the next attempt re-acquires them after its fence.
                 drop(crate::shared::sync::lock(&self.permits).take());
-                tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                crate::shared::retry::sleep_for(Duration::from_millis(backoff_ms)).await;
             })
         }
     }

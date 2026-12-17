@@ -1,12 +1,1 @@
-[
-  {
-    "file": "features/files/FilesPage.tsx",
-    "snippet": "<IconButton size=\"sm\" className=\"mp-glass mp-lit mp-press\" label={zhCN.files.refreshLabel} disabled={state.loadStatus === \"loading\"} onClick={() => { void drivePort.forceSync?.({ expectedSessionId: sessionId }); listing.handleRetryInitial(); }} >",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/search/dialogs/ShareCodeDialog.tsx",
-    "snippet": "<Button variant=\"primary\" disabled={busy} onClick={() => { void submit(); }}>",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

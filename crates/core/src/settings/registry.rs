@@ -9,9 +9,9 @@ use mypikpak_domain::{
 use super::ports::StoredPreferenceValue;
 
 pub const PREFERENCE_VERSION: u32 = 1;
-pub const MAX_VALUE_JSON_BYTES: usize = 16_384;
-pub const MAX_RATE_LIMIT_KIB: i64 = 1_048_576;
-pub const DEFAULT_MAX_CONCURRENT_TRANSFERS: i64 = 3;
+pub use crate::limits::DEFAULT_MAX_CONCURRENT_TRANSFERS;
+pub use crate::limits::MAX_RATE_LIMIT_KIB;
+pub use crate::limits::MAX_VALUE_JSON_BYTES;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApplyKind {

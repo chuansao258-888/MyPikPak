@@ -38,13 +38,13 @@ export function createSelectionActionGroups({
   onFindDuplicates,
 }: SelectionBarProps): SelectionAction[][] {
   const group1: SelectionAction[] = [];
-  if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="collection" />, label: "加入合集", onSelect: onAddToCollections });
-  if (onTogglePin) group1.push({ id: "pin", icon: <Icon name="pin" />, label: allSelectedPinned ? "取消固定" : "固定", onSelect: onTogglePin });
+  if (onAddToCollections) group1.push({ id: "collections", icon: <Icon name="collection" />, label: zhCN.files.addToCollections, onSelect: onAddToCollections });
+  if (onTogglePin) group1.push({ id: "pin", icon: <Icon name="pin" />, label: allSelectedPinned ? zhCN.files.unpin : zhCN.files.pin, onSelect: onTogglePin });
   if (onShare) group1.push({ id: "share", icon: <Icon name="share" />, label: zhCN.files.share, onSelect: () => onShare(selectedEntries, activeElement()) });
   if (drivePort.setStarred) group1.push({ id: "star", icon: <Icon name="star" />, label: allSelectedStarred ? zhCN.files.unstar : zhCN.files.star, onSelect: onRunStar });
   if (drivePort.getEntry && selectedIds.length === 1) group1.push({ id: "details", icon: <Icon name="info" />, label: zhCN.files.details, onSelect: () => onRequestDetails(selectedIds[0]!, activeElement() ?? document.body) });
   const group2: SelectionAction[] = [];
-  if (onFindDuplicates) group2.push({ id: "duplicates", icon: <Icon name="search" />, label: "查找重复", onSelect: () => onFindDuplicates(selectedIds) });
+  if (onFindDuplicates) group2.push({ id: "duplicates", icon: <Icon name="search" />, label: zhCN.files.findDuplicates, onSelect: () => onFindDuplicates(selectedIds) });
   if (onDownload) group2.push({ id: "download", icon: <Icon name="download" />, label: zhCN.files.download, onSelect: () => onDownload(selectedEntries) });
   if (hasCreateTarPack) group2.push({ id: "archive", icon: <Icon name="archive" />, label: zhCN.files.tarPack, onSelect: () => onOpenTarDialog(activeElement()) });
   if (drivePort.listFolders && drivePort.moveEntries) group2.push({ id: "move", icon: <Icon name="move" />, label: zhCN.files.moveTo, onSelect: () => onOpenPicker("move", activeElement()) });

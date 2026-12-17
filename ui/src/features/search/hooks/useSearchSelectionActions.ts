@@ -43,7 +43,7 @@ export interface UseSearchSelectionOptions {
  * A synthetic FilesState mirror keeps the shared reducers untouched; only items and
  * selection are mapped back, and a mirror reload signal re-issues the search query. */
 export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
-  const { announcement, announce, showToast } = useFilesAnnouncements({ onPublishFeedback: o.onPublishFeedback });
+  const { announcement, announce, showToast, showError } = useFilesAnnouncements({ onPublishFeedback: o.onPublishFeedback });
 
   const toMirror = (s: SearchPageState): FilesState => ({
     ...createInitialFilesState(s.sessionId),
@@ -112,6 +112,7 @@ export function useSearchSelectionActions(o: UseSearchSelectionOptions) {
     onUndoTrash: o.onUndoTrash,
     announce,
     showToast,
+    showError,
     navigateToFolder: (targetId) => o.onOpenFolderById?.(targetId),
   });
   const nameDlg = useNameDialog({

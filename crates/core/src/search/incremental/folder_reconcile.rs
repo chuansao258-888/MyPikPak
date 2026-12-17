@@ -24,7 +24,7 @@ use crate::{
 use super::reconcile_scope::ScopeEpochs;
 
 /// BRW-B19a: the initial crawl plus at most two retries.
-const MAX_ATTEMPTS: u32 = 3;
+use crate::limits::FOLDER_RECONCILE_MAX_ATTEMPTS as MAX_ATTEMPTS;
 
 /// GAP-BRW-2: a failing local read surfaces as an error (the UI keeps the
 /// open list and offers retry) instead of an empty page that wipes it.

@@ -126,7 +126,7 @@ pub fn clipboard_group_digest(links: &[ClipboardDownloadLink]) -> String {
     opaque_fingerprint(&fingerprints.join("\u{1f}"))
 }
 
-const MAX_CLIPBOARD_LINKS: usize = 20;
+use crate::limits::MAX_CLIPBOARD_LINKS;
 
 fn next_scheme(lowered: &str, from: usize) -> Option<(usize, usize, ClipboardLinkKind)> {
     [

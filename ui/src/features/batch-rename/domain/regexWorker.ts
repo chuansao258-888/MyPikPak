@@ -16,6 +16,6 @@ workerScope.onmessage = ({ data }: MessageEvent<RegexRequest>) => {
     const pattern = new RegExp(rule.find, rule.caseSensitive ? "g" : "gi");
     workerScope.postMessage({ names: names.map((name) => name.replace(pattern, rule.replacement)) });
   } catch {
-    workerScope.postMessage({ issue: "正则表达式无效" });
+    workerScope.postMessage({ issue: "invalid" });
   }
 };

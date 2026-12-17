@@ -320,11 +320,12 @@ impl super::core::Engine {
             let _ = reply.send(false);
             self.fail_runtime(&id, error).await;
             self.pump().await;
-        } else {
-            let runtime = self.tasks.get_mut(&id).unwrap();
+        } else if let Some(runtime) = self.tasks.get_mut(&id) {
             runtime.task.source_identity = identity;
             runtime.task.total_bytes = Some(total);
             let _ = reply.send(true);
+        } else {
+            let _ = reply.send(false);
         }
     }
 
@@ -351,8 +352,7 @@ impl super::core::Engine {
                 self.fail_runtime(&id, error).await;
                 self.pump().await;
                 return;
-            } else {
-                let runtime = self.tasks.get_mut(&id).unwrap();
+            } else if let Some(runtime) = self.tasks.get_mut(&id) {
                 runtime.task.state = TransferState::Paused;
                 let view = runtime.view();
                 self.emit(TransferUpdate::Task(view));
@@ -378,7 +378,11 @@ impl super::core::Engine {
             self.pump().await;
             return;
         }
-        let runtime = self.tasks.get_mut(&id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(&id) else {
+            self.scheduler.release_slot();
+            self.pump().await;
+            return;
+        };
         runtime.task.state = TransferState::Queued;
         runtime.stop = None;
         let view = runtime.view();
@@ -432,7 +436,10 @@ impl super::core::Engine {
             let _ = reply.send(false);
             return;
         }
-        let runtime = self.tasks.get_mut(&id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(&id) else {
+            let _ = reply.send(false);
+            return;
+        };
         let intent = CommitIntent {
             candidate: candidate_name(&runtime.disk_name, runtime.candidate_attempt),
             expected_size: runtime
@@ -450,7 +457,10 @@ impl super::core::Engine {
         .await;
         match recorded {
             Ok(()) => {
-                let runtime = self.tasks.get_mut(&id).unwrap();
+                let Some(runtime) = self.tasks.get_mut(&id) else {
+                    let _ = reply.send(false);
+                    return;
+                };
                 runtime.committing = true;
                 runtime.task.commit = Some(intent);
                 runtime.task.staging_state = StagingState::Committing;
@@ -520,7 +530,9 @@ impl super::core::Engine {
         let view = runtime.view();
         self.emit(TransferUpdate::Task(view));
         self.cleanup_staging(&mut task).await;
-        self.tasks.get_mut(&id).unwrap().task = task;
+        if let Some(runtime) = self.tasks.get_mut(&id) {
+            runtime.task = task;
+        }
         self.scheduler.release_slot();
         self.pump().await;
     }

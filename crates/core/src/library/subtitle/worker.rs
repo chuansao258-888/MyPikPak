@@ -9,12 +9,10 @@ use super::super::ports::{
 use super::sources::{PickedSubtitle, SubtitleQuery, SubtitleSourcePort};
 use crate::library::write::upload_one::upload_one;
 use mypikpak_domain::error::DomainError;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use tokio::sync::{Notify, watch};
 
 const SUBTITLE_EXTENSIONS: [&str; 4] = ["srt", "ass", "ssa", "vtt"];
-/// SCRX R2: give up after three attempts.
-const MAX_ATTEMPTS: u32 = 3;
 
 fn is_subtitle(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -27,11 +25,6 @@ fn has_subtitle(entries: &[CloudEntry]) -> Option<&CloudEntry> {
     entries
         .iter()
         .find(|entry| !entry.folder && is_subtitle(&entry.name))
-}
-
-fn backoff(attempts: u32) -> Duration {
-    // 0.5 s, 1 s before the final attempt; short because it runs per work.
-    Duration::from_millis(500 * (1 << attempts.saturating_sub(1)))
 }
 
 pub struct SubtitleWorker {
@@ -216,28 +209,32 @@ impl SubtitleWorker {
     async fn fail(&self, job: &SubtitleJob, error: DomainError) -> Result<(), DomainError> {
         let attempts = job.attempts.saturating_add(1);
         let code = crate::transfers::stable_code(error);
-        if attempts >= MAX_ATTEMPTS {
-            self.set(
+        let delay_ms = crate::retry::next_delay_ms(
+            &crate::limits::SUBTITLE_RETRY_POLICY,
+            attempts.saturating_sub(1),
+            None,
+        );
+        let Some(delay_ms) = delay_ms else {
+            return self.set(
                 &job.folder_id,
                 SubtitleJobState::Failed,
                 None,
                 None,
                 attempts,
                 Some(code),
-            )
-        } else {
-            // Re-queue at the tail with backoff before its next turn (R2).
-            self.set(
-                &job.folder_id,
-                SubtitleJobState::Pending,
-                None,
-                None,
-                attempts,
-                Some(code),
-            )?;
-            tokio::time::sleep(backoff(attempts)).await;
-            Ok(())
-        }
+            );
+        };
+        // Re-queue at the tail with backoff before its next turn (R2).
+        self.set(
+            &job.folder_id,
+            SubtitleJobState::Pending,
+            None,
+            None,
+            attempts,
+            Some(code),
+        )?;
+        crate::shared::retry::sleep_ms(delay_ms).await;
+        Ok(())
     }
 
     fn set(
@@ -294,5 +291,14 @@ mod tests {
         assert!(is_subtitle("a.vtt"));
         assert!(!is_subtitle("movie.srt.txt"));
         assert!(!is_subtitle("movie.mp4"));
+    }
+
+    #[test]
+    fn retry_policy_subtitle_worker() {
+        // Parity with the legacy fail(): 0.5 s then 1 s backoff; attempt 3 fails.
+        let policy = &crate::limits::SUBTITLE_RETRY_POLICY;
+        assert_eq!(crate::retry::next_delay_ms(policy, 0, None), Some(500));
+        assert_eq!(crate::retry::next_delay_ms(policy, 1, None), Some(1_000));
+        assert_eq!(crate::retry::next_delay_ms(policy, 2, None), None);
     }
 }

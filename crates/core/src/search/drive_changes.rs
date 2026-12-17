@@ -16,7 +16,7 @@ use super::{
     ports::{IndexPatch, IndexedEntry, IndexedRow},
 };
 
-const DRIVE_CHANGE_CHANNEL_CAPACITY: usize = 16;
+use crate::limits::DRIVE_CHANGE_CHANNEL_CAPACITY;
 
 /// Minimal local-index invalidation. Deliberately contains no row metadata.
 #[derive(Clone, Debug, PartialEq, Eq)]

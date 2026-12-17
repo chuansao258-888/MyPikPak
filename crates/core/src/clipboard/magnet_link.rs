@@ -13,7 +13,7 @@ pub struct MagnetLink {
 
 const SCHEME: &str = "magnet:?";
 const TOKEN_BREAK_CHARS: [char; 6] = ['"', '\'', '<', '>', '`', '\u{3000}'];
-const DISPLAY_NAME_MAX_CHARS: usize = 80;
+use crate::limits::DISPLAY_NAME_MAX_CHARS;
 const DISPLAY_NAME_PREFIX_CHARS: usize = 8;
 
 /// CLIP-2c label fallback (also the `dn`-less form prefix).

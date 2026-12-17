@@ -1,4 +1,4 @@
-import { Button, Checkbox, Icon } from "../../../components";
+import { Button, Checkbox, EmptyState, Icon } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import { ruleSummary, type RenameRule, type RenameRuleKind } from "../domain/rules";
 import { RuleEditor } from "./RuleEditor";
@@ -49,7 +49,7 @@ export function RuleList({
         ))}
       </div>
       {rules.length === 0 ? (
-        <p className="mp-batch-empty-rules">{t.noRules}</p>
+        <EmptyState icon="list" title={t.noRules} description="" />
       ) : (
         <ol className="mp-batch-rule-list">
           {rules.map((rule, index) => {

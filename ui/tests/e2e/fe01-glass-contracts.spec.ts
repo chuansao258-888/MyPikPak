@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  elevatedGlass, glass, open, settle, signIn,
+  elevatedGlass, open, settle, signIn,
 } from "./fe01-geometry-helpers";
 
 test.use({ locale: "zh-CN", timezoneId: "Asia/Singapore", deviceScaleFactor: 1 });
@@ -103,17 +103,18 @@ test("shared dialog surfaces match their §2.4 tier triplet", async ({ page }) =
   await settle(page);
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const detail = page.locator("dialog[data-dialog='file-detail']");
+  const detail = page.locator("[data-dialog='file-detail']");
   await expect(detail).toBeVisible({ timeout: 5000 });
   const detailStyle = await detail.evaluate((el) => {
     const s = getComputedStyle(el);
     return { bg: s.backgroundColor, bf: s.backdropFilter, border: s.borderTopColor, bw: s.borderTopWidth };
   });
-  expect(detailStyle.bg).toBe(glass.backgroundColor);
-  expect(detailStyle.bf).toBe(glass.backdropFilter);
-  expect(detailStyle.border).toBe(glass.borderTopColor);
+  expect(detailStyle.bg).toBe(elevatedGlass.backgroundColor);
+  expect(detailStyle.bf).toBe(elevatedGlass.backdropFilter);
+  expect(detailStyle.border).toBe(elevatedGlass.borderTopColor);
   expect(detailStyle.bw).toBe("1px");
   await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
   await settle(page);
 
   await page.getByRole("option").first().click();

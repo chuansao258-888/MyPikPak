@@ -95,7 +95,10 @@ impl super::core::Engine {
                         to_start = true;
                     }
                     let (view, stop) = {
-                        let runtime = self.tasks.get_mut(&id).expect("validated download task");
+                        let Some(runtime) = self.tasks.get_mut(&id) else {
+                            skipped += 1;
+                            continue;
+                        };
                         runtime.task.state = state;
                         if matches!(action, ControlAction::Resume | ControlAction::Retry) {
                             runtime.task.error_code = None;
@@ -453,7 +456,9 @@ impl super::core::Engine {
         &mut self,
         id: &TransferId,
     ) -> Result<(), DomainError> {
-        let runtime = self.tasks.get_mut(id).expect("worker report has a task");
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            return Err(DomainError::TransferNotFound);
+        };
         if let Some(staging) = runtime.task.staging.as_ref() {
             // TRF-D02a: an un-removed staging file keeps its record and identity;
             // the reset is refused and startup recovery retries the cleanup.

@@ -16,7 +16,7 @@ export const BACKEND_ENTRY_PATHS = {
   'BE-R4': ['crates/core/src/shared/tasks.rs', 'crates/core/src/tasks.rs', 'crates/desktop/src/platform/tasks.rs'],
   'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs'],
   'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
-  'BE-R10': ['crates/domain/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
+  'BE-R10': ['crates/domain/src/limits.rs', 'crates/core/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
 
 // UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
@@ -1935,6 +1935,15 @@ function stagedRenameMap(root) {
   return map;
 }
 
+const UI_ALLOWLIST_PROSE_FIELDS = ['reason', 'ruling', 'via'];
+
+function stripUiAllowlistProse(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const copy = { ...item };
+  for (const field of UI_ALLOWLIST_PROSE_FIELDS) delete copy[field];
+  return copy;
+}
+
 function remapAllowlistItem(item, renames) {
   if (!item || typeof item !== 'object') return item;
   const copy = { ...item };
@@ -1973,7 +1982,11 @@ function findUiAllowlistGroupIncreases(root, entries) {
     const oldItems = oldFiles
       .flatMap((rel) => parseAllowlistItems(headContent(root, rel)))
       .map((item) => remapAllowlistItem(item, renames));
-    if (entryListHasIncrease(oldItems, newItems)) increases.push(dir);
+    // Growth = a new identity or a higher count. Prose fields (reason, ruling)
+    // and `via`, which the rule's own guard checks against the code, may be
+    // updated in place when the code migrates.
+    const identity = (item) => stripUiAllowlistProse(item);
+    if (entryListHasIncrease(oldItems.map(identity), newItems.map(identity))) increases.push(dir);
   }
   return increases;
 }

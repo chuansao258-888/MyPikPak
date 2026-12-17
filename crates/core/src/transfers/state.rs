@@ -2,36 +2,36 @@ use mypikpak_domain::{error::DomainError, transfers::TransferState};
 
 use crate::transfers::ports::StorageError;
 
-pub const MAX_ACTIVE_DOWNLOADS: usize = 3;
-pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
+pub use crate::limits::MAX_ACTIVE_DOWNLOADS;
+pub use crate::limits::SEGMENT_THRESHOLD_BYTES;
 pub const SEGMENTS_PER_FILE: usize = 4;
-pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12;
-pub const MAX_UPLOAD_PART_PARALLELISM: usize = 5;
-pub const MAX_GLOBAL_UPLOAD_CONNECTIONS: usize = 8;
-pub const MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES: usize = 96 * 1024 * 1024;
-pub const OSS_PART_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024;
-pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
+pub use crate::limits::MAX_FOLDER_FILES;
+pub use crate::limits::MAX_GLOBAL_DOWNLOAD_CONNECTIONS;
+pub use crate::limits::MAX_GLOBAL_UPLOAD_CONNECTIONS;
+pub use crate::limits::MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES;
 /// Download segment retries stay at 3 (UPL-PR-3); uploads have their own ceiling.
-pub const MAX_SEGMENT_RETRIES: u32 = 3;
-/// TRF-U05 (b): upload-only part retry ceiling (1/2/4/8/16 s backoff).
-pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
-/// TRF-U05 (a): in-worker backoff for a retryable whole PUT, capped at 8 s.
-pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];
-/// TRF-U05 (f): task-level automatic re-queue delays (UPL-PR-4).
-pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000];
+pub use crate::limits::MAX_SEGMENT_RETRIES;
+pub use crate::limits::MAX_UPLOAD_PART_PARALLELISM;
+pub use crate::limits::OSS_PART_MAX_BYTES;
 /// TRF-U05 (f): one automatic reconcile of an ambiguous upload settles after 10 s.
-pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000;
-pub const MAX_FOLDER_FILES: usize = 5_000;
-pub const MAX_FOLDER_DEPTH: usize = 32;
-pub const MAX_CHUNK_BYTES: u64 = 64 * 1024;
-pub const MIN_BURST_BYTES: u64 = 64 * 1024;
-pub const MAX_BURST_BYTES: u64 = 8 * 1024 * 1024;
-pub const PROGRESS_TICK_MS: u64 = 250;
-pub const CHECKPOINT_INTERVAL_MS: u64 = 5_000;
-pub const CHECKPOINT_BYTES: u64 = 16 * 1024 * 1024;
+pub use crate::limits::UPLOAD_AUTO_RECONCILE_DELAY_MS;
+/// TRF-U05 (f): task-level automatic re-queue delays (UPL-PR-4).
+pub use crate::limits::UPLOAD_AUTO_RETRY_DELAY_MS;
+/// TRF-U05 (b): upload-only part retry ceiling (1/2/4/8/16 s backoff).
+pub use crate::limits::UPLOAD_PART_MAX_RETRIES;
+/// TRF-U05 (a): in-worker backoff for a retryable whole PUT, capped at 8 s.
+pub use crate::limits::UPLOAD_RETRY_BACKOFF_MS;
+pub use crate::limits::WRITE_BUFFER_BYTES;
+pub const MAX_FOLDER_DEPTH: usize = mypikpak_domain::limits::FOLDER_MAX_DEPTH;
+pub use crate::limits::CHECKPOINT_BYTES;
+pub use crate::limits::CHECKPOINT_INTERVAL_MS;
+pub use crate::limits::MAX_BURST_BYTES;
+pub use crate::limits::MAX_CHUNK_BYTES;
+pub use crate::limits::MIN_BURST_BYTES;
+pub use crate::limits::PROGRESS_TICK_MS;
 pub const SUBSCRIPTION_BUFFER: usize = 256;
-pub const MAX_CANDIDATE_ATTEMPTS: u32 = 100;
-pub const MAX_NAME_CHARS: usize = 200;
+pub use crate::limits::MAX_CANDIDATE_ATTEMPTS;
+pub const MAX_NAME_CHARS: usize = mypikpak_domain::limits::NAME_MAX_UTF16;
 
 pub fn transition_allowed(from: TransferState, to: TransferState) -> bool {
     use TransferState::{Completed, Failed, Paused, Pausing, Queued, Removed, Running};

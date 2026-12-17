@@ -13,9 +13,9 @@ use mypikpak_domain::{error::DomainError, session::AccountScope};
 
 use crate::session::SessionService;
 
-pub(crate) const MAX_CHAINS: usize = 16;
-pub(crate) const MAX_CURSORS: usize = 4096;
-pub(crate) const MAX_UPSTREAM_BYTES: usize = 4096;
+pub(crate) use crate::limits::MAX_CHAINS;
+pub(crate) use crate::limits::MAX_CURSORS;
+pub(crate) use crate::limits::MAX_UPSTREAM_BYTES;
 
 struct Chain<Q> {
     id: u64,
@@ -75,7 +75,9 @@ impl<Q: PartialEq + Clone> CursorChains<Q> {
                     .map(|cursor| (index, cursor.to_string()))
             })
             .ok_or(DomainError::InvalidInput)?;
-        let chain = self.chains.remove(index).unwrap();
+        let Some(chain) = self.chains.remove(index) else {
+            return Err(DomainError::InvalidInput);
+        };
         let (id, limit_reached) = (chain.id, chain.limit_reached);
         self.chains.push_back(chain);
         if limit_reached {
@@ -130,7 +132,9 @@ impl<Q: PartialEq + Clone> CursorChains<Q> {
             }
         };
 
-        let mut chain = self.chains.remove(index).unwrap();
+        let Some(mut chain) = self.chains.remove(index) else {
+            return Err(DomainError::InvalidInput);
+        };
         let result = if let Some(reference) = chain.references.get(upstream.as_str()) {
             // PV2-08: an upstream token already issued earlier in this chain
             // that points back before the page just read is a paging cycle
@@ -150,10 +154,11 @@ impl<Q: PartialEq + Clone> CursorChains<Q> {
             Err(DomainError::DrivePaginationLimit)
         } else {
             let reference = self.sequence;
-            self.sequence = self
-                .sequence
-                .checked_add(1)
-                .expect("cursor chain sequence exhausted");
+            let Some(next_sequence) = self.sequence.checked_add(1) else {
+                self.chains.push_back(chain);
+                return Err(DomainError::DrivePaginationLimit);
+            };
+            self.sequence = next_sequence;
             let upstream: Arc<str> = upstream.into();
             chain
                 .positions
@@ -269,5 +274,16 @@ mod tests {
             .issue(base, Some(chain), Some(&up1), "T1".into())
             .unwrap();
         assert_eq!(same, k1);
+    }
+
+    #[test]
+    fn cursor_sequence_overflow_returns_pagination_limit() {
+        let mut chains: CursorChains<u32> = CursorChains::default();
+        chains.select_session("s");
+        chains.sequence = u64::MAX;
+        assert!(matches!(
+            chains.issue(1, None, None, "T1".into()),
+            Err(DomainError::DrivePaginationLimit)
+        ));
     }
 }

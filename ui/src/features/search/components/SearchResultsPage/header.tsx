@@ -106,7 +106,7 @@ export function SearchResultsHeader({
       {coverageLabel || building || failed || showSortFallbackNotice ? (
         <div className="mp-search-results-meta">
           {coverageLabel ? <span className="mp-search-coverage-tag" data-coverage={state.coverage.completeness}>{coverageLabel}</span> : null}
-          {showSortFallbackNotice ? <p className="mp-search-history-empty">结果较多，已按修改时间排列</p> : null}
+          {showSortFallbackNotice ? <p className="mp-search-sort-fallback">{zhCN.search.sortFallbackNotice}</p> : null}
           {building ? (
             <InlineNotice
               tone="info"

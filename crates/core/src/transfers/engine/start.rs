@@ -29,17 +29,25 @@ impl super::core::Engine {
             self.start_upload(id).await;
             return;
         }
-        if runtime.task.staging_state == StagingState::Committing {
-            let mut task = runtime.task.clone();
+        let commit_task =
+            (runtime.task.staging_state == StagingState::Committing).then(|| runtime.task.clone());
+        if let Some(mut task) = commit_task {
             if self.recover_commit(&mut task).await.is_err() {
-                self.tasks.get_mut(id).unwrap().task = task;
+                if let Some(runtime) = self.tasks.get_mut(id) {
+                    runtime.task = task;
+                }
                 self.scheduler.release_slot();
                 return;
             }
-            let paused = {
-                let runtime = self.tasks.get_mut(id).unwrap();
-                runtime.task = task;
-                runtime.task.state == TransferState::Paused
+            let paused = match self.tasks.get_mut(id) {
+                Some(runtime) => {
+                    runtime.task = task;
+                    runtime.task.state == TransferState::Paused
+                }
+                None => {
+                    self.scheduler.release_slot();
+                    return;
+                }
             };
             if paused {
                 let queued = store_call(&self.store, {
@@ -51,9 +59,14 @@ impl super::core::Engine {
                     self.fail_runtime(id, error).await;
                     return;
                 }
-                self.tasks.get_mut(id).unwrap().task.state = TransferState::Queued;
+                if let Some(runtime) = self.tasks.get_mut(id) {
+                    runtime.task.state = TransferState::Queued;
+                }
             }
-            let runtime = self.tasks.get_mut(id).unwrap();
+            let Some(runtime) = self.tasks.get_mut(id) else {
+                self.scheduler.release_slot();
+                return;
+            };
             if runtime.task.state != TransferState::Queued {
                 let view = runtime.view();
                 let completed = runtime.task.state == TransferState::Completed;
@@ -66,13 +79,23 @@ impl super::core::Engine {
             }
         }
         let now = self.clock.now_ms();
-        let mut task = self.tasks.get(id).unwrap().task.clone();
+        let Some(runtime) = self.tasks.get(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        let mut task = runtime.task.clone();
         if let Err(error) = self.ensure_staging(&mut task).await {
-            self.tasks.get_mut(id).unwrap().task = task;
+            if let Some(runtime) = self.tasks.get_mut(id) {
+                runtime.task = task;
+            }
             self.fail_runtime(id, error).await;
             return;
         }
-        self.tasks.get_mut(id).unwrap().task = task;
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        runtime.task = task;
         let persisted = store_call(&self.store, {
             let id = id.clone();
             move |store| store.save_task_state(&id, TransferState::Running, None, None)
@@ -97,7 +120,10 @@ impl super::core::Engine {
         let attempt = self.attempts.fetch_add(1, Ordering::Relaxed) + 1;
         let (stop_tx, stop_rx) = mpsc::channel(1);
         let context = {
-            let runtime = self.tasks.get_mut(id).unwrap();
+            let Some(runtime) = self.tasks.get_mut(id) else {
+                self.scheduler.release_slot();
+                return;
+            };
             runtime.task.state = TransferState::Running;
             runtime.task.error_code = None;
             runtime.attempt = attempt;
@@ -121,7 +147,11 @@ impl super::core::Engine {
                 segments,
             }
         };
-        let view = self.tasks.get(id).unwrap().view();
+        let Some(runtime) = self.tasks.get(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        let view = runtime.view();
         self.emit(TransferUpdate::Task(view));
         // TRF-D06: supervised, so a panic inside the provider or the staging
         // layer still reports the task out of the active states.
@@ -149,7 +179,9 @@ impl super::core::Engine {
                 (None, _) => false,
             };
             if identity_ok {
-                let len = len.unwrap();
+                let Some(len) = len else {
+                    return Err(DomainError::StorageFailed);
+                };
                 let segments = store_call(&self.store, {
                     let id = task.transfer_id.clone();
                     move |store| store.load_segments(&id)
@@ -252,7 +284,11 @@ impl super::core::Engine {
             })
             .await
         };
-        let runtime = self.tasks.get_mut(id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            self.scheduler.release_slot();
+            self.update_counts();
+            return;
+        };
         let code = if persisted.is_ok() {
             code
         } else {

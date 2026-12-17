@@ -168,7 +168,9 @@ impl SearchService {
                 };
                 if let Some(after_key) = &after {
                     if sort_applied {
-                        let after_ref = after_entry.as_ref().expect("after_entry");
+                        let Some(after_ref) = after_entry.as_ref() else {
+                            continue;
+                        };
                         let entry_cmp = row_to_drive_entry(&candidate);
                         if compare_entries(
                             &entry_cmp,
@@ -223,7 +225,7 @@ impl SearchService {
                     modified_at_ms: row.modified_at_ms,
                     entry_id: row.entry_id.clone(),
                 },
-            )),
+            )?),
             _ => None,
         };
         let hits = rows
@@ -534,10 +536,16 @@ fn decode_hex(hex: &str) -> Option<Vec<u8>> {
 /// Opaque page cursor: generation + query/sort digest + effective sort mode +
 /// keyset tail. Clients may only reload the first page when any of them changes
 /// (M7-D01, SRC-B07, SRC-B07a).
-fn encode_cursor(generation: i64, digest: &str, sort_applied: bool, key: &SearchSortKey) -> String {
-    let encoded =
-        encode_hex(&serde_json::to_vec(&(key, sort_applied)).expect("serialize sort key"));
-    format!("sc2:{generation}:{digest}:{encoded}")
+fn encode_cursor(
+    generation: i64,
+    digest: &str,
+    sort_applied: bool,
+    key: &SearchSortKey,
+) -> Result<String, DomainError> {
+    let encoded = encode_hex(
+        &serde_json::to_vec(&(key, sort_applied)).map_err(|_| DomainError::StorageFailed)?,
+    );
+    Ok(format!("sc2:{generation}:{digest}:{encoded}"))
 }
 
 /// Returns the keyset tail together with the sort mode the page was produced in.

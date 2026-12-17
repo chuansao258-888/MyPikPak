@@ -2,13 +2,13 @@ import {
   Button,
   EmptyState,
   FileList,
+  LoadingState,
   Icon,
   InlineNotice,
   type CollectionEntry,
   type CollectionViewMode,
 } from "../../../../components";
 import type { DragEvent, Dispatch, RefObject, SetStateAction } from "react";
-import { LOADING_COPY } from "../../../../domain/format";
 import { zhCN } from "../../../../locales/zh-CN";
 import { beginLoadMore, beginRetryInitial, isMatchingSearchRequest, selectSearchHit } from "../../state/reducer";
 import type { SearchIndexStatus, SearchPageState } from "../../state/types";
@@ -89,7 +89,7 @@ export function SearchResultsCanvas({
           action={<Button variant="primary" onClick={onRebuild}><Icon name="refresh" size={16} /><span>{zhCN.search.buildIndex}</span></Button>}
         />
       ) : state.loadStatus === "loading" ? (
-        <EmptyState icon="clock" title={LOADING_COPY} description={zhCN.search.loadingDesc} />
+        active ? <LoadingState delayMs={0} /> : null
       ) : state.loadStatus === "error" ? (
         <EmptyState
           icon="alert"

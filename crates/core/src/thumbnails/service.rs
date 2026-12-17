@@ -35,24 +35,26 @@ pub fn normalize_modified_at(value: Option<&str>) -> Option<String> {
     })
 }
 
-pub const THUMBNAIL_CONCURRENCY: usize = 32;
-pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;
-pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048;
-pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
+pub use crate::limits::DEFAULT_THUMBNAIL_DISK_CAP_BYTES;
+pub use crate::limits::DEFAULT_THUMBNAIL_MEM_CAP_BYTES;
+pub use crate::limits::DEFAULT_THUMBNAIL_MEM_CAP_ITEMS;
+pub use crate::limits::THUMBNAIL_CONCURRENCY;
 
 /// THC-B13 (TL-PR-7): the longest a fetch waits on a background link prepare
 /// before falling back to the provider's own single-id self-refresh.
-const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);
+const PREPARE_WAIT_MAX: Duration = Duration::from_millis(crate::limits::PREPARE_WAIT_MAX_MS);
 
 /// THC-S14 (PR-1): total budget for the bounded local reads of
 /// `classify_direct_sized`; ids not classified within it are served by the
 /// normal handle path (Remote).
-const DIRECT_CLASSIFY_BUDGET_MS: u64 = 30;
+use crate::limits::DIRECT_CLASSIFY_BUDGET_MS;
 /// THC-S14 (PR-3b): ≥ 8 retry entries per account within 30 s pause direct
 /// load for that account for 5 min.
 const DIRECT_BREAKER_THRESHOLD: usize = 8;
-const DIRECT_BREAKER_WINDOW: Duration = Duration::from_secs(30);
-const DIRECT_BREAKER_PAUSE: Duration = Duration::from_secs(300);
+const DIRECT_BREAKER_WINDOW: Duration =
+    Duration::from_millis(crate::limits::DIRECT_BREAKER_WINDOW_MS);
+const DIRECT_BREAKER_PAUSE: Duration =
+    Duration::from_millis(crate::limits::DIRECT_BREAKER_PAUSE_MS);
 
 /// THC-S14 (PR-5): a signed grid CDN link travelling core→desktop. `Debug` and
 /// `Display` print `<redacted>`; only the handles-DTO edge may call
@@ -1246,11 +1248,11 @@ impl ThumbnailService {
     }
 
     /// Test hook (TL-PR-6): wait until every live prepare ticket has settled
-    /// (its task finished and dropped the sender). Panics after 10 s so a
-    /// test can never hang (PK-008).
+    /// (its task finished and dropped the sender). Returns a timeout error
+    /// after 10 s so a test can never hang (PK-008).
     #[doc(hidden)]
-    pub async fn wait_prepares_idle_for_test(&self) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    pub async fn wait_prepares_idle_for_test(&self) -> Result<(), DomainError> {
+        let deadline = tokio::time::Instant::now() + PREPARE_WAIT_MAX;
         loop {
             let pending: Vec<watch::Receiver<Option<PrepareMisses>>> =
                 crate::shared::sync::lock(&self.link_prepares)
@@ -1258,12 +1260,12 @@ impl ThumbnailService {
                     .map(|(_, rx)| rx.clone())
                     .collect();
             if pending.is_empty() {
-                return;
+                return Ok(());
             }
             for mut rx in pending {
                 loop {
                     match tokio::time::timeout_at(deadline, rx.changed()).await {
-                        Err(_) => panic!("timed out waiting for background thumbnail prepares"),
+                        Err(_) => return Err(DomainError::DriveTimeout),
                         Ok(Err(_)) => break,
                         Ok(Ok(())) => {}
                     }
