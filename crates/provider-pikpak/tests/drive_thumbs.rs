@@ -299,6 +299,19 @@ impl Sleeper for NoWait {
     }
 }
 
+#[derive(Clone)]
+struct RecordingWait(Arc<Mutex<Vec<u64>>>);
+
+impl Sleeper for RecordingWait {
+    fn sleep<'a>(
+        &'a self,
+        millis: u64,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        self.0.lock().unwrap().push(millis);
+        Box::pin(async {})
+    }
+}
+
 /// Content transport that fails the first `fail_first` `get_range` calls with
 /// a transport error (`NetworkFailed`), then serves a 200 body.
 struct FlakyContent {
@@ -332,7 +345,10 @@ impl ContentTransport for FlakyContent {
 
 /// Seeds one drive entry with a valid (unexpired) thumbnail link so a fetch
 /// uses the cached link and only the content transport is under test.
-async fn list_with_valid_link(api: &Arc<RecordingApi>, drive: &PikPakDrive<ApiHandle, NoWait>) {
+async fn list_with_valid_link<S: Sleeper>(
+    api: &Arc<RecordingApi>,
+    drive: &PikPakDrive<ApiHandle, S>,
+) {
     api.push(json!({
         "files": [
             {
@@ -404,6 +420,54 @@ async fn a_persistent_network_failure_retries_a_bounded_number_of_times() {
     // initial attempt + THUMB_TRANSIENT_RETRY_MAX (2) retries.
     assert_eq!(content.calls.load(Ordering::SeqCst), 3);
     assert_eq!(api.requests().len(), api_before, "retries cost no API call");
+}
+
+#[tokio::test]
+async fn retry_policy_drive_thumbs_thumbnail_bytes_sized() {
+    // BE-R2 parity: run_retry over the adopted policy makes 3 attempts
+    // (initial + 2) with delays [200, 600], retrying NetworkFailed only.
+    let api = Arc::new(RecordingApi::default());
+    let content = Arc::new(FlakyContent {
+        calls: AtomicUsize::new(0),
+        fail_first: usize::MAX,
+    });
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        RecordingWait(delays.clone()),
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(content.clone());
+    list_with_valid_link(&api, &drive).await;
+    let error = drive
+        .thumbnail_bytes(&AccountScope::from("acct-1"), &EntryId("f1".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::NetworkFailed);
+    assert_eq!(content.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(*delays.lock().unwrap(), vec![200, 600]);
+
+    // A non-NetworkFailed content answer is not retried by the predicate.
+    let api = Arc::new(RecordingApi::default());
+    let unreadable = Arc::new(FixedStatusContent {
+        status: 500,
+        calls: AtomicUsize::new(0),
+    });
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper_and_clock(
+        ApiHandle(api.clone()),
+        RecordingWait(delays.clone()),
+        Arc::new(FixedClock(1_000)),
+    )
+    .with_content(unreadable.clone());
+    list_with_valid_link(&api, &drive).await;
+    let error = drive
+        .thumbnail_bytes(&AccountScope::from("acct-1"), &EntryId("f1".into()))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::SourceUnreadable);
+    assert_eq!(unreadable.calls.load(Ordering::SeqCst), 1);
+    assert!(delays.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

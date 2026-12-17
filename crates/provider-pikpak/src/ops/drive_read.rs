@@ -6,6 +6,7 @@ use std::{
 use mypikpak_core::{
     drive::DriveRemote,
     search::{AllPage, ChildPage, IndexedChild, ListedEntry, SearchFuture, SearchIndexSource},
+    sync::lock,
     thumbnails::{StoredThumbnailLink, ThumbnailLinkStore, ThumbnailSize},
 };
 use mypikpak_domain::{
@@ -222,7 +223,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let mut ttls: Vec<u64> = Vec::new();
         {
             // D8b: the lock is taken only by the memory-writing sites.
-            let mut cache = memory.then(|| self.thumbnail_links.lock().unwrap());
+            let mut cache = memory.then(|| lock(&self.thumbnail_links));
             for file in files {
                 let (Some(id), Some(url)) = (
                     file.id.as_ref().filter(|id| !id.trim().is_empty()),
@@ -309,7 +310,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             }));
         }
         let purge_now = {
-            let mut last = self.last_purge.lock().unwrap();
+            let mut last = lock(&self.last_purge);
             if now.saturating_sub(last.get(account).copied().unwrap_or(0))
                 >= LINK_PURGE_INTERVAL_SECS
             {
@@ -329,9 +330,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
 
     #[doc(hidden)]
     pub fn harvested_thumbnail_for_test(&self, entry_id: &str) -> Option<Option<String>> {
-        self.thumbnail_links
-            .lock()
-            .unwrap()
+        lock(&self.thumbnail_links)
             .iter()
             .find(|((_, id, size), _)| id == entry_id && *size == ThumbnailSize::Grid)
             .map(|(_, link)| link.expires_at.clone())

@@ -1,3 +1,4 @@
+mod common;
 mod drive_read_common;
 
 use drive_read_common::{Clock, Fake, file, page};
@@ -140,6 +141,79 @@ async fn retries_only_retryable_reads_with_injected_delays() {
     .unwrap();
     assert!(result.is_ok());
     assert_eq!(&*delays.lock().unwrap(), &[100]);
+}
+
+#[tokio::test]
+async fn retry_policy_read_detailed() {
+    // BE-R2 protocol parity (documented exception: Retry-After from the body,
+    // ReadDiag timing and the jitter sequence have no run_retry attempt hook).
+    // Pins the 3-attempt budget, retryable-only predicate and delays:
+    // exponential 100/200 ms for retryable statuses, Retry-After as a floor,
+    // and jittered 80/184 ms for transport errors.
+    let fake = Fake::make(vec![
+        ApiResponse {
+            status: 503,
+            body: json!({"error": "temporary"}),
+        },
+        ApiResponse {
+            status: 503,
+            body: json!({"error": "temporary"}),
+        },
+        page(vec![], None),
+    ]);
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper(fake.clone(), Clock(delays.clone()));
+    drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 3);
+    assert_eq!(&*delays.lock().unwrap(), &[100, 200]);
+
+    let fake = Fake::make(vec![
+        ApiResponse {
+            status: 429,
+            body: json!({"_mypikpak_retry_after_ms": 750}),
+        },
+        page(vec![], None),
+    ]);
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper(fake.clone(), Clock(delays.clone()));
+    drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 2);
+    assert_eq!(&*delays.lock().unwrap(), &[750]);
+
+    let fake = Fake::make(vec![ApiResponse {
+        status: 404,
+        body: json!({"error": "file_not_found"}),
+    }]);
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper(fake.clone(), Clock(delays.clone()));
+    let error = drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::DriveNotFound);
+    assert_eq!(fake.0.requests.lock().unwrap().len(), 1);
+    assert!(delays.lock().unwrap().is_empty());
+
+    let fake = common::Fake::make(vec![
+        Err(mypikpak_provider_pikpak::TransportError),
+        Err(mypikpak_provider_pikpak::TransportError),
+        Err(mypikpak_provider_pikpak::TransportError),
+    ]);
+    let delays = Arc::new(Mutex::new(Vec::new()));
+    let drive = PikPakDrive::with_sleeper(fake.clone(), common::Clock(delays.clone()));
+    let error = drive
+        .list_directory(&"acct".into(), &Default::default())
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::NetworkFailed);
+    assert_eq!(fake.count(), 3);
+    assert_eq!(*delays.lock().unwrap(), vec![80, 184]);
 }
 
 #[test]

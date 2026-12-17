@@ -339,3 +339,51 @@ async fn extract_with_expired_token_is_sent_once() {
         1
     );
 }
+
+#[tokio::test]
+async fn retry_policy_archive_extract_token_renew() {
+    // BE-R2 parity: TokenExpired on a pre-write read drops the chain and
+    // retries exactly once (2 attempts, no sleep); a second expiry aborts the
+    // whole extraction as invalid without sending the write.
+    let (fake, archive) = build(vec![
+        meta(),
+        resp(400, json!({"error": "global_file_token_invalid"})),
+        meta_with_token("gtok-renewed-2"),
+        page(vec![file("f1", "a.bin", "1", "")], ""),
+        batch("copy-renewed"),
+    ]);
+    let receipt =
+        timed(archive.start_extract(&"acct".into(), extract_request("op-r", &["a.bin"], false)))
+            .await
+            .unwrap();
+    assert_eq!(receipt.extract_id, "copy-renewed");
+    assert_eq!(fake.count(), 5);
+    assert_eq!(
+        fake.requests()
+            .iter()
+            .filter(|request| request.method == "POST")
+            .count(),
+        1
+    );
+
+    let (fake, archive) = build(vec![
+        meta(),
+        resp(400, json!({"error": "global_file_token_invalid"})),
+        meta_with_token("gtok-renewed-2"),
+        resp(400, json!({"error": "global_file_token_invalid"})),
+    ]);
+    let error =
+        timed(archive.start_extract(&"acct".into(), extract_request("op-r2", &["a.bin"], false)))
+            .await
+            .unwrap_err();
+    assert_eq!(error, DomainError::DriveInvalidResponse);
+    assert_eq!(fake.count(), 4);
+    assert_eq!(
+        fake.requests()
+            .iter()
+            .filter(|request| request.method == "POST")
+            .count(),
+        0,
+        "the write is never sent"
+    );
+}

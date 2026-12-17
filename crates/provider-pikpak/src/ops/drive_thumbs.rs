@@ -7,10 +7,13 @@ use std::{
 use futures_util::StreamExt as _;
 use mypikpak_core::{
     drive::{DriveFuture, LinkProgress, ThumbnailContentRemote},
+    retry::run_retry,
+    sync::lock,
     thumbnails::{ThumbnailLinkStore, ThumbnailSize},
 };
 use mypikpak_domain::{
-    drive::EntryId, error::DomainError, session::AccountScope, settings::SecretText as DomainSecret,
+    drive::EntryId, error::DomainError, http::HttpClass, session::AccountScope,
+    settings::SecretText as DomainSecret,
 };
 
 use crate::auth::ClockSec;
@@ -18,7 +21,7 @@ use crate::ops::download::expired_status;
 use crate::ops::drive_read::{HarvestSource, OP_BATCH_GET, PikPakDrive};
 use crate::ops::link_cache::LinkCache;
 use crate::thumb_diag;
-use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper};
+use crate::transport::{ApiTransport, ContentBody, SecretText, Sleeper, sleeper::CoreRetrySleeper};
 
 /// THC-B14 (amended 2026-12-10, live log evidence): batchGet requests carrying
 /// ≥33 ids were reset at the network level 12/12 times (3 attempts, 4-10 s)
@@ -36,9 +39,10 @@ pub(crate) const EXPIRY_SKEW_SECS: u64 = crate::transport::tuning::EXPIRY_SKEW_S
 // diag/thumb-fetch: a transient content-plane fetch (connection reset / read
 // timeout under a load burst) surfaces as `NetworkFailed`. Unlike an expired
 // link, the same signed URL usually succeeds on a short delay, so retry it a
-// bounded number of times before giving up and showing a placeholder.
-const THUMB_TRANSIENT_RETRY_MAX: u32 = crate::transport::tuning::THUMB_TRANSIENT_RETRY_MAX;
-const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = crate::transport::tuning::THUMB_TRANSIENT_BACKOFF_MS;
+// bounded number of times before giving up and showing a placeholder; the
+// policy lives in `transport::tuning::THUMB_TRANSIENT_RETRY_POLICY` (BE-R2).
+const THUMB_TRANSIENT_RETRY_POLICY: mypikpak_domain::retry::RetryPolicy =
+    crate::transport::tuning::THUMB_TRANSIENT_RETRY_POLICY;
 
 /// THC-S15: one `bytes=0-0` probe of a reported-dead direct link answers in
 /// well under 5 s; a hung CDN socket must not hold the detached task.
@@ -87,10 +91,7 @@ fn drop_memory_link(
     entry_id: &str,
     size: ThumbnailSize,
 ) {
-    links
-        .lock()
-        .unwrap()
-        .remove(&(account.clone(), entry_id.to_owned(), size));
+    lock(links).remove(&(account.clone(), entry_id.to_owned(), size));
 }
 
 /// S8b (PR-6): the conditional retire behind one background writer job, so a
@@ -165,7 +166,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         size: ThumbnailSize,
     ) -> Option<SecretText> {
         let now = self.clock.now_secs();
-        let cache = self.thumbnail_links.lock().unwrap();
+        let cache = lock(&self.thumbnail_links);
         Self::cached_valid_url(&cache, account, entry_id, size, now, EXPIRY_SKEW_SECS)
     }
 
@@ -205,7 +206,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let mut missing: Vec<EntryId> = Vec::new();
         let mut memory_expired_ids: HashSet<String> = HashSet::new();
         {
-            let cache = self.thumbnail_links.lock().unwrap();
+            let cache = lock(&self.thumbnail_links);
             for id in entry_ids {
                 if id.0.trim().is_empty() {
                     continue;
@@ -249,7 +250,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 let satisfied: HashSet<String> =
                     rows.iter().map(|row| row.entry_id.clone()).collect();
                 {
-                    let mut cache = self.thumbnail_links.lock().unwrap();
+                    let mut cache = lock(&self.thumbnail_links);
                     for row in &rows {
                         self.remember_link(
                             &mut cache,
@@ -360,7 +361,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         // read them back for the requested ids under ONE lock (PR-4).
         let now = self.clock.now_secs();
         {
-            let cache = self.thumbnail_links.lock().unwrap();
+            let cache = lock(&self.thumbnail_links);
             for id in &missing {
                 if let Some(url) =
                     Self::cached_valid_url(&cache, account, &id.0, size, now, EXPIRY_SKEW_SECS)
@@ -458,7 +459,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
     /// `None` = the window is spent.
     fn take_probe_slot(&self, account: &AccountScope) -> Option<usize> {
         let now = self.clock.now_secs();
-        let mut windows = self.dead_link_probes.lock().unwrap();
+        let mut windows = lock(&self.dead_link_probes);
         let window = windows
             .entry(account.clone())
             .or_insert(DeadLinkProbeWindow {
@@ -650,20 +651,43 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
             // The signed thumbnail link is kept across transient failures (only
             // an expired link is invalidated), so a retry re-GETs the same URL
             // and costs no extra batchGet — it just rides out a load-burst reset.
-            let mut attempt = 0u32;
-            loop {
-                match self
-                    .fetch_with_expiry_fallback(account, entry_id, size)
-                    .await
-                {
-                    Err(DomainError::NetworkFailed) if attempt < THUMB_TRANSIENT_RETRY_MAX => {
-                        let backoff = THUMB_TRANSIENT_BACKOFF_MS[attempt as usize];
-                        attempt += 1;
-                        self.client.sleeper().sleep(backoff).await;
-                    }
-                    other => return other,
-                }
+            struct ThumbRetry<'a, T: ApiTransport, S: Sleeper> {
+                drive: &'a PikPakDrive<T, S>,
+                account: &'a AccountScope,
+                entry_id: &'a EntryId,
+                size: ThumbnailSize,
             }
+            let mut retry = ThumbRetry {
+                drive: self,
+                account,
+                entry_id,
+                size,
+            };
+            let sleeper = CoreRetrySleeper::new(self.client.sleeper());
+            run_retry(
+                &THUMB_TRANSIENT_RETRY_POLICY,
+                false,
+                &sleeper,
+                &mut retry,
+                |state: &mut ThumbRetry<'_, T, S>| {
+                    let drive = state.drive;
+                    let account = state.account;
+                    let entry_id = state.entry_id;
+                    let size = state.size;
+                    Box::pin(async move {
+                        drive
+                            .fetch_with_expiry_fallback(account, entry_id, size)
+                            .await
+                    })
+                },
+                |error| match error {
+                    DomainError::NetworkFailed => HttpClass::Retryable {
+                        retry_after_ms: None,
+                    },
+                    _ => HttpClass::InvalidInput,
+                },
+            )
+            .await
         })
     }
 
@@ -720,7 +744,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
             let mut known: Vec<(EntryId, DomainSecret)> = Vec::new();
             let mut rest: Vec<EntryId> = Vec::new();
             {
-                let cache = self.thumbnail_links.lock().unwrap();
+                let cache = lock(&self.thumbnail_links);
                 for id in entry_ids {
                     if id.0.trim().is_empty() {
                         continue;
@@ -747,7 +771,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
                         .await
                 {
                     {
-                        let mut cache = self.thumbnail_links.lock().unwrap();
+                        let mut cache = lock(&self.thumbnail_links);
                         for row in &rows {
                             self.remember_link(
                                 &mut cache,
@@ -796,10 +820,7 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
     /// THC-B12 (TL-PR-10): logout / cache clear drops the account's harvested
     /// links in memory and on disk (the store bumps its write epoch first).
     fn clear_links(&self, account: &AccountScope) {
-        self.thumbnail_links
-            .lock()
-            .unwrap()
-            .retain_account(|scope| scope != account);
+        lock(&self.thumbnail_links).retain_account(|scope| scope != account);
         if let Some(store) = &self.link_store {
             let _ = store.clear_account(account);
         }

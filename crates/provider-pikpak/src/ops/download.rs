@@ -1,7 +1,10 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use mypikpak_core::transfers::ports::{Clock, TransferFuture, TransferRemote};
+use mypikpak_core::{
+    sync::lock,
+    transfers::ports::{Clock, TransferFuture, TransferRemote},
+};
 use mypikpak_domain::{
     drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
     error::DomainError,
@@ -93,11 +96,11 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakDownload<
     }
 
     pub fn handle_count(&self) -> usize {
-        self.handles.lock().unwrap().0.len()
+        lock(&self.handles).0.len()
     }
 
     fn take_handle(&self, token: &str) -> Option<(SecretText, String, Option<u64>)> {
-        let handles = self.handles.lock().unwrap();
+        let handles = lock(&self.handles);
         handles
             .0
             .get(token)
@@ -105,7 +108,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakDownload<
     }
 
     fn drop_handle(&self, token: &str) {
-        let mut handles = self.handles.lock().unwrap();
+        let mut handles = lock(&self.handles);
         handles.0.remove(token);
         handles.1.retain(|known| known != token);
     }
@@ -119,7 +122,7 @@ impl<T: ApiTransport, CT: ContentTransport + ?Sized, S: Sleeper> PikPakDownload<
         // PV-19: the token handed to core is a random in-memory handle;
         // it contains no link material.
         let handle = (self.handle_source)().ok_or(DomainError::OutcomeUnknown)?;
-        let mut handles = self.handles.lock().unwrap();
+        let mut handles = lock(&self.handles);
         let (map, order) = &mut *handles;
         insert_bounded(
             map,
