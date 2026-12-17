@@ -1,71 +1,15 @@
 [
   {
-    "file": "features/files/files-page.css",
-    "pattern": "#1f8a5b",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/files/files-page.css",
-    "pattern": "rgba(15, 23, 42, 0.045)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgb(142 142 147 / 90%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
     "file": "features/search/search.css",
     "pattern": "rgb(170 179 190 / 60%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
+    "reason": "no exact colour token in tokens.css; awaiting orchestrator token ruling",
     "ruling": "baseline 2026-12-10",
     "count": 1
   },
   {
     "file": "features/search/search.css",
     "pattern": "rgb(244 246 248 / 90%)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgba(0, 122, 255, 0.16)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgba(0, 122, 255, 0.18)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgba(15, 23, 42, 0.08)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgba(255, 255, 255, 0.75)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/search/search.css",
-    "pattern": "rgba(255, 255, 255, 0.84)",
-    "reason": "pre-UI-R67 literal; to tokenise",
+    "reason": "no exact colour token in tokens.css; awaiting orchestrator token ruling",
     "ruling": "baseline 2026-12-10",
     "count": 1
   }

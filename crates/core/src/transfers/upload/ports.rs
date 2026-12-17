@@ -15,7 +15,7 @@ use crate::{drive::DriveService, transfers::ports::TransferFuture};
 
 pub const UPLOAD_ENQUEUE_OPERATION: &str = "transfer.upload.enqueue";
 pub const UPLOAD_RESULT_OPERATION: &str = "transfer.upload.result";
-pub(super) const MAX_SOURCE_BYTES: u64 = 1 << 40;
+pub(super) use crate::limits::MAX_SOURCE_BYTES;
 
 pub struct UploadInput {
     pub request_id: String,

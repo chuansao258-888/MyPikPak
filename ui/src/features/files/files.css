@@ -1,4 +1,12 @@
 /* B13 pending folders are visual confirmation only; actions wait for the real entry. */
+.mp-detail-thumb-img .mp-thumb-img,
+.mp-detail-folder-preview .mp-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 .mp-files-root [data-entry-id^="pending:"] {
   opacity: 0.58;
   pointer-events: none;

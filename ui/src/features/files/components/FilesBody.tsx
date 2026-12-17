@@ -3,13 +3,13 @@ import {
   Button,
   EmptyState,
   FileList,
+  LoadingState,
   Icon,
   InlineNotice,
   type BreadcrumbItem,
   type CollectionEntry,
 } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
-import { LOADING_COPY } from "../../../domain/format";
 import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
 import type { FilesState } from "../state/types";
 
@@ -90,13 +90,7 @@ export function FilesBody({
   if (loading) {
     return (
       <div className="mp-files-loading-placeholder">
-        {showLoadingNotice ? (
-          <EmptyState
-            icon="clock"
-            title={LOADING_COPY}
-            description={zhCN.files.loadingDesc}
-          />
-        ) : null}
+        {showLoadingNotice && active ? <LoadingState delayMs={0} /> : null}
       </div>
     );
   }

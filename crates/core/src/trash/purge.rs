@@ -154,7 +154,7 @@ impl TrashService {
                     },
                 )?;
                 let TrashOutcome::Purge { results } = settled else {
-                    unreachable!("purge settlement returns its own outcome");
+                    return Err(DomainError::StorageFailed);
                 };
                 let snapshot = crate::shared::sync::lock(&self.scope).snapshot();
                 Ok(DeleteOutcome {

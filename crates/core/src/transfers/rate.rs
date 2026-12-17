@@ -135,14 +135,22 @@ impl RateLimiter {
                 }
             };
             // Every wake-up rechecks the current budget before granting.
-            if let Some(deadline) = deadline {
-                tokio::select! {
-                    _ = self.clock.sleep_until(deadline) => {}
-                    _ = &mut notified => {}
-                }
-            } else {
-                notified.await;
+            self.wait_for_budget(deadline, &mut notified).await;
+        }
+    }
+
+    async fn wait_for_budget(
+        &self,
+        deadline: Option<u64>,
+        notified: &mut std::pin::Pin<&mut tokio::sync::futures::Notified<'_>>,
+    ) {
+        if let Some(deadline) = deadline {
+            tokio::select! {
+                _ = self.clock.sleep_until(deadline) => {}
+                _ = notified.as_mut() => {}
             }
+        } else {
+            notified.as_mut().await;
         }
     }
 }

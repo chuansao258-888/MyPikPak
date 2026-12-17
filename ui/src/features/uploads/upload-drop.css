@@ -13,7 +13,7 @@
   bottom: 8px;
   left: -8px;
   right: max(8px, calc(var(--shell-right) - 20px));
-  z-index: 6;
+  z-index: calc(var(--z-sticky) + 1);
   border-radius: var(--radius-card);
   box-shadow: inset 0 0 0 2px var(--color-accent-ring);
   background: color-mix(in srgb, var(--color-accent) 8%, transparent);
@@ -31,16 +31,16 @@
   z-index: var(--z-toast);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: 44px;
-  padding: 0 16px 0 12px;
-  border-radius: 14px;
+  padding: 0 var(--space-16) 0 var(--space-12);
+  border-radius: var(--radius-14);
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
   box-shadow: var(--surface-elevated-shadow), inset 0 0 0 1px var(--color-accent-tint-strong);
   color: var(--color-ink-strong);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 20px;
   font-weight: 600;
   white-space: nowrap;
@@ -58,12 +58,3 @@
   color: var(--color-accent-text);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-drop-ring,
-  .mp-drop-pill { animation: mp-drop-fade var(--motion-duration-fast) var(--motion-ease-standard) both; }
-}
-
-:root[data-reduced-motion="true"] .mp-drop-ring,
-:root[data-reduced-motion="true"] .mp-drop-pill {
-  animation: mp-drop-fade var(--motion-duration-fast) var(--motion-ease-standard) both;
-}

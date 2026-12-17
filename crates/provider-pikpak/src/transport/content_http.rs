@@ -202,7 +202,7 @@ impl ContentBody for StreamBody {
             if take <= self.pending[0].len() {
                 // Zero-copy fast path: hand out a slice (or the whole head
                 // segment) of the already-owned buffer.
-                let head = self.pop_front().expect("pending_len > 0");
+                let head = self.pop_front().ok_or(TransportError)?;
                 if head.len() == take {
                     return Ok(Some(self.emit(head, None)));
                 }
@@ -214,7 +214,7 @@ impl ContentBody for StreamBody {
             // PERF-F18b: buffer-extend plus per-read re-slice).
             let mut out: Vec<u8> = Vec::with_capacity(take);
             while out.len() < take {
-                let head = self.pop_front().expect("pending_len > 0");
+                let head = self.pop_front().ok_or(TransportError)?;
                 let need = take - out.len();
                 if head.len() <= need {
                     out.extend_from_slice(&head);

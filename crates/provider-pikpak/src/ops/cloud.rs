@@ -7,9 +7,12 @@
 
 use std::sync::Mutex;
 
-use mypikpak_core::cloud::ports::{
-    CloudClearRequest, CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope,
-    CloudPage, CloudReceipt, CloudRemote, CloudTaskResult, ResourceStatus,
+use mypikpak_core::{
+    cloud::ports::{
+        CloudClearRequest, CloudCreateRequest, CloudFuture, CloudListRequest, CloudListScope,
+        CloudPage, CloudReceipt, CloudRemote, CloudTaskResult, ResourceStatus,
+    },
+    sync::lock,
 };
 use mypikpak_domain::{
     cloud::{
@@ -62,7 +65,7 @@ impl<T: ApiTransport> std::fmt::Debug for PikPakCloud<T> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("PikPakCloud")
-            .field("mapped_operations", &self.operations.lock().unwrap().len())
+            .field("mapped_operations", &lock(&self.operations).len())
             .finish()
     }
 }
@@ -240,10 +243,7 @@ impl<T: ApiTransport> PikPakCloud<T> {
             .id()
             .map(str::to_owned)
             .ok_or(DomainError::MutationUnknown)?;
-        self.operations
-            .lock()
-            .unwrap()
-            .insert(submit.operation.0.clone(), task_id.clone());
+        lock(&self.operations).insert(submit.operation.0.clone(), task_id.clone());
         Ok(CloudReceipt {
             task_id: CloudTaskId(task_id),
             preview,
@@ -278,12 +278,7 @@ impl<T: ApiTransport> PikPakCloud<T> {
     }
 
     async fn result(&self, operation: &OperationId) -> Result<CloudTaskResult, DomainError> {
-        let known = self
-            .operations
-            .lock()
-            .unwrap()
-            .get(&operation.0)
-            .map(str::to_owned);
+        let known = lock(&self.operations).get(&operation.0).map(str::to_owned);
         let Some(task_id) = known else {
             // No idempotency key exists server-side: an unmapped operation
             // can never be proven Absent, only Unknown.
@@ -333,10 +328,7 @@ impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
         Box::pin(async move {
             let run = tar::pack(&self.client, request).await;
             if run.traceable {
-                self.tar_operations
-                    .lock()
-                    .unwrap()
-                    .insert(operation.0.clone(), request.entry_ids.clone());
+                lock(&self.tar_operations).insert(operation.0.clone(), request.entry_ids.clone());
             }
             run.result
         })
@@ -349,10 +341,7 @@ impl<T: ApiTransport> CloudRemote for PikPakCloud<T> {
     ) -> CloudFuture<'a, TarTaskSnapshot> {
         Box::pin(async move {
             // The guard is dropped before the read-back awaits.
-            let known = self
-                .tar_operations
-                .lock()
-                .unwrap()
+            let known = lock(&self.tar_operations)
                 .get(&operation.0)
                 .map(<[String]>::to_vec);
             Ok(match known {

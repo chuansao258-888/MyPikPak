@@ -72,10 +72,10 @@ impl Registry {
 pub struct ScopeGuard {
     key: ScopeKey,
     epoch: Arc<AtomicU64>,
-    _permit: OwnedSemaphorePermit,
+    _permit: Option<OwnedSemaphorePermit>,
 }
 
-const SCOPE_CAPACITY: usize = 256;
+use crate::limits::SCOPE_CAPACITY;
 
 impl ScopeEpochs {
     pub fn new() -> Self {
@@ -110,7 +110,7 @@ impl ScopeEpochs {
             // Reuse the live gate whenever one exists, so concurrent same-folder
             // sequences share it; only an idle/evicted slot mints a fresh gate.
             let gate = state.gate.upgrade().unwrap_or_else(|| {
-                let fresh = Arc::new(Semaphore::new(1));
+                let fresh = Arc::new(Semaphore::new(crate::limits::SCOPE_GATE_PERMITS));
                 state.gate = Arc::downgrade(&fresh);
                 fresh
             });
@@ -118,10 +118,7 @@ impl ScopeEpochs {
             registry.touch(&key);
             (epoch, gate)
         };
-        let permit = Arc::clone(&gate)
-            .acquire_owned()
-            .await
-            .expect("a scope gate is never closed");
+        let permit = Arc::clone(&gate).acquire_owned().await.ok();
         ScopeGuard {
             key,
             epoch,

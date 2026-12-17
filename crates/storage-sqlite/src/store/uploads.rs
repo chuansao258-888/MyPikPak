@@ -181,7 +181,7 @@ impl SqliteTransferStore {
             let updated_at = now_ms();
             let new_status = match record.state {
                 State::Running if previous == State::Queued => {
-                    operation.attempts += 1;
+                    operation.attempts = operation.attempts.saturating_add(1);
                     Some(Pending)
                 }
                 State::Completed | State::Removed if previous != State::Completed && record.receipt.is_some() && status != Confirmed => {

@@ -290,28 +290,21 @@ pub(super) fn works_page(
         let subtitle_count = fill_generation(SUBTITLE_COUNT_SQL, generation);
         let sql = format!("SELECT w.folder_id,w.root_id,w.state,w.visible,w.code,w.manual_code,w.title,w.release_date,w.discovered_at,{key_expr},{subtitle_count} FROM library_works AS w WHERE {where_sql} ORDER BY {order} LIMIT ?");
         values.push(Value::Integer(i64::from(limit) + 1));
-        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
-        let rows = stmt
-            .query_map(params_from_iter(values.iter()), |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, bool>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<String>>(5)?,
-                    row.get::<_, Option<String>>(6)?,
-                    row.get::<_, Option<String>>(7)?,
-                    row.get::<_, i64>(8)?,
-                    row.get::<_, String>(9)?,
-                    row.get::<_, i64>(10)?,
-                ))
-            })
-            .map_err(|_| DomainError::StorageFailed)?;
-        let mut keyed = rows
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| DomainError::StorageFailed)?;
-        drop(stmt);
+        let mut keyed = super::query_rows(conn, &sql, &values, |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, bool>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, Option<String>>(7)?,
+                row.get::<_, i64>(8)?,
+                row.get::<_, String>(9)?,
+                row.get::<_, i64>(10)?,
+            ))
+        })?;
         let has_more = keyed.len() > limit as usize;
         if has_more {
             keyed.pop();

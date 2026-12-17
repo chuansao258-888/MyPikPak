@@ -2,6 +2,8 @@ export const transfers = {
   title: "传输",
   subtitle: "PC 上的下载",
   filterGroupLabel: "筛选传输任务",
+  queueSwitchAriaLabel: "传输队列",
+  menuLabel: "传输操作",
   filter: { active: "未完成", completed: "已完成" },
   collectionAriaLabel: "下载任务列表",
   pauseAll: "全部暂停",
@@ -45,6 +47,7 @@ export const transfers = {
   partialFailed: (names: string) => `部分条目未能加入下载队列：${names}`,
   enqueuedToast: (count: number) => (count <= 1 ? "已加入下载队列" : `已将 ${count} 项加入下载队列`),
   liveSummary: (active: number, completed: number) => `${active} 项未完成下载，${completed} 项已完成`,
+  liveSummaryUpload: (active: number, completed: number) => `${active} 项未完成上传，${completed} 项已完成`,
   downloadDialog: {
     title: "下载到 PC",
     summaryMany: (first: string, count: number) => `${first} 等 ${count} 个项目`,

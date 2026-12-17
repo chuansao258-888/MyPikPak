@@ -4,7 +4,7 @@ use mypikpak_domain::error::DomainError;
 
 use super::{SearchService, service::ServiceState};
 
-const MAX_BACKGROUND_ATTEMPTS: u8 = 2;
+use crate::limits::MAX_BACKGROUND_ATTEMPTS;
 
 /// PERF-R5b's per-account cache state. `last_value` intentionally survives an
 /// invalidation: this is an estimate shown in settings, not an index authority.
@@ -85,7 +85,7 @@ impl SearchService {
                     }
                     let version = service.cache_bytes_version(&account);
                     tokio::select! {
-                        _ = tokio::time::sleep(Duration::from_millis(
+                        _ = crate::shared::retry::sleep_for(Duration::from_millis(
                             service
                                 .cache_bytes_debounce_ms
                                 .load(std::sync::atomic::Ordering::Relaxed),

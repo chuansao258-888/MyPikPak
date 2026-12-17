@@ -14,8 +14,8 @@ use super::{
     session::{SessionCore, SessionRecord},
 };
 
-pub const TICK_THROTTLE_MS: i64 = 250;
-const MAX_PENDING_EVENTS: usize = 64;
+use crate::limits::MAX_PENDING_EVENTS;
+pub use crate::limits::TICK_THROTTLE_MS;
 
 pub(super) struct PendingKeyGuard<'a>(&'a SessionRecord);
 

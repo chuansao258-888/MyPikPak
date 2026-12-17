@@ -185,7 +185,10 @@ impl Engine {
         }
         let multipart_checkpoint = self.load_multipart_checkpoint(id).await;
         let (tx, stop) = mpsc::channel(1);
-        let runtime = self.tasks.get_mut(id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
         runtime.attempt = attempt;
         runtime.stop = Some(tx);
         runtime.speed = None;
@@ -240,8 +243,13 @@ impl Engine {
     ) -> Result<bool, DomainError> {
         use ControlAction::{Cancel, Pause, Resume, Retry};
         use TransferState::{Failed, Paused, Pausing, Queued, Removed, Running};
-        let runtime = &self.tasks[id];
-        let mut next = runtime.upload.clone().unwrap();
+        let Some(mut next) = self
+            .tasks
+            .get(id)
+            .and_then(|runtime| runtime.upload.clone())
+        else {
+            return Ok(false);
+        };
         let mut reset_checkpoint = false;
         let mut user_requeue = false;
         match (action, next.state) {
@@ -249,7 +257,10 @@ impl Engine {
             (Cancel, Queued) => next.state = Removed,
             (Pause | Cancel, Running) => next.state = Pausing,
             (Cancel, Pausing) => {
-                self.tasks.get_mut(id).unwrap().cancel_pending = true;
+                let Some(runtime) = self.tasks.get_mut(id) else {
+                    return Ok(false);
+                };
+                runtime.cancel_pending = true;
                 return Ok(true);
             }
             (Resume, Paused)
@@ -264,7 +275,9 @@ impl Engine {
             // answer arrives).
             (Retry, Failed) if next.error.as_deref() == Some("outcome_unknown") => {
                 let (attempt, operation) = (next.attempt, next.operation.clone());
-                let runtime = self.tasks.get_mut(id).unwrap();
+                let Some(runtime) = self.tasks.get_mut(id) else {
+                    return Ok(false);
+                };
                 runtime.auto_retries = 0;
                 runtime.auto_reconciled_attempt = 0;
                 self.spawn_upload_reconcile(id.clone(), attempt, operation);
@@ -288,7 +301,10 @@ impl Engine {
                 let rejected = next.error.as_deref() == Some("checkpoint_rejected");
                 next.state = Queued;
                 next.error = None;
-                let resumable = self.tasks[id].upload_checkpoint.is_some()
+                let resumable = self
+                    .tasks
+                    .get(id)
+                    .is_some_and(|runtime| runtime.upload_checkpoint.is_some())
                     || self.load_multipart_checkpoint(id).await.is_some();
                 if rejected || !resumable {
                     next.bytes = 0;
@@ -300,7 +316,9 @@ impl Engine {
         }
         let state = next.state;
         self.save_upload(next).await?;
-        let runtime = self.tasks.get_mut(id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            return Ok(false);
+        };
         if user_requeue {
             // TRF-U05 (f): the automatic budget restarts with a user action.
             runtime.auto_retries = 0;
@@ -339,7 +357,11 @@ impl Engine {
         &mut self,
         id: &TransferId,
     ) -> Result<(), DomainError> {
-        let mut next = self.tasks[id].upload.clone().unwrap();
+        let mut next = self
+            .tasks
+            .get(id)
+            .and_then(|runtime| runtime.upload.clone())
+            .ok_or(DomainError::TransferNotFound)?;
         next.state = TransferState::Removed;
         self.save_upload(next).await?;
         self.tasks.remove(id);
@@ -352,11 +374,17 @@ impl Engine {
         id: &TransferId,
         checkpoint: UploadCheckpoint,
     ) -> Result<(), DomainError> {
-        let mut next = self.tasks[id].upload.clone().unwrap();
+        let mut next = self
+            .tasks
+            .get(id)
+            .and_then(|runtime| runtime.upload.clone())
+            .ok_or(DomainError::TransferNotFound)?;
         next.bytes = checkpoint.next_offset;
         next.needs_reprobe = false;
         self.save_upload(next).await?;
-        let runtime = self.tasks.get_mut(id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            return Err(DomainError::TransferNotFound);
+        };
         runtime.upload_checkpoint = Some(checkpoint);
         let now = self.clock.now_ms();
         let (from, bytes) = runtime.speed_window;
@@ -386,7 +414,11 @@ impl Engine {
         &mut self,
         id: &TransferId,
     ) -> Result<(), DomainError> {
-        let mut next = self.tasks[id].upload.clone().unwrap();
+        let mut next = self
+            .tasks
+            .get(id)
+            .and_then(|runtime| runtime.upload.clone())
+            .ok_or(DomainError::TransferNotFound)?;
         if next.create_issued && next.remote_file_id.is_none() && next.remote_task_id.is_none() {
             return Ok(());
         }
@@ -402,7 +434,11 @@ impl Engine {
         id: &TransferId,
         remote: UploadRemoteRef,
     ) -> Result<(), DomainError> {
-        let mut next = self.tasks[id].upload.clone().unwrap();
+        let mut next = self
+            .tasks
+            .get(id)
+            .and_then(|runtime| runtime.upload.clone())
+            .ok_or(DomainError::TransferNotFound)?;
         if remote.remote_file_id.is_none() && remote.task_id.is_none() && remote.receipt.is_none() {
             return Ok(());
         }
@@ -424,8 +460,14 @@ impl Engine {
         id: &TransferId,
         outcome: WorkerOutcome,
     ) {
-        let runtime = &self.tasks[id];
-        let mut next = runtime.upload.clone().unwrap();
+        let Some(runtime) = self.tasks.get(id) else {
+            self.scheduler.release_slot();
+            return;
+        };
+        let Some(mut next) = runtime.upload.clone() else {
+            self.scheduler.release_slot();
+            return;
+        };
         match outcome {
             WorkerOutcome::Completed(receipt) => {
                 next.state = if runtime.cancel_pending {
@@ -483,10 +525,12 @@ impl Engine {
         {
             assembly.completion.notify(&account, target.as_ref());
         }
-        let clear_multipart = matches!(
-            self.tasks[id].task.state,
-            TransferState::Completed | TransferState::Removed
-        );
+        let clear_multipart = self.tasks.get(id).is_some_and(|runtime| {
+            matches!(
+                runtime.task.state,
+                TransferState::Completed | TransferState::Removed
+            )
+        });
         if clear_multipart {
             let _ = store_call(&self.store, {
                 let id = id.clone();
@@ -494,7 +538,11 @@ impl Engine {
             })
             .await;
         }
-        let runtime = self.tasks.get_mut(id).unwrap();
+        let Some(runtime) = self.tasks.get_mut(id) else {
+            self.scheduler.release_slot();
+            self.pump().await;
+            return;
+        };
         runtime.attempt = 0;
         runtime.stop = None;
         runtime.speed = None;

@@ -7,7 +7,7 @@ fn tag(out: &mut String, key: &str, value: &str) {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&apos;");
-    let end = key.split_whitespace().next().unwrap();
+    let end = key.split_whitespace().next().unwrap_or(key);
     out.push_str(&format!("<{key}>{text}</{end}>\n"));
 }
 pub fn encode(m: &NfoMetadata) -> Vec<u8> {

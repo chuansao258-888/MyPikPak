@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
+  ErrorState,
+  FeedbackRegion,
   FilterChips,
   HeaderActionButton,
   Icon,
   IconButton,
   InlineNotice,
+  LoadingState,
   PageHeader,
   SelectAllButton,
   SelectionActionBar,
@@ -22,11 +25,14 @@ import { handleListShortcut } from "../../components/listShortcuts";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { useThumbnails } from "../../components/useThumbnails";
 import { zhCN } from "../../locales/zh-CN";
+import { Truncate } from "../../components/Truncate";
+import { Thumb } from "../../components/Thumb";
 import { entryVisual } from "../../domain/entryVisual";
 import { formatListTime, LOADING_COPY } from "../../domain/format";
 import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
 import { HistoryDeleteDialog } from "./dialogs/HistoryDeleteDialog";
 import { useHistory, HISTORY_DELETE_MAX_ENTRIES } from "./hooks/useHistory";
+import { useOptionalFeedback } from "../../components";
 import { formatDurationMs, groupHistoryEntries } from "./state/grouping";
 import type {
   HistoryEntry,
@@ -85,6 +91,18 @@ export function HistoryPage({
   onPublishFeedback,
   prefetchedSnapshot,
 }: HistoryPageProps) {
+  const feedback = useOptionalFeedback();
+  const publishFeedback = useCallback((message: string, icon?: "check" | "alert") => {
+    if (!feedback) {
+      onPublishFeedback?.(message, icon);
+      return;
+    }
+    if (icon === "alert") {
+      feedback.publish({ kind: "state", tone: "error", message, region: "history", replaceKey: "history-view" });
+      return;
+    }
+    feedback.publish({ kind: "success", message });
+  }, [feedback, onPublishFeedback]);
   const {
     entries,
     filter,
@@ -115,7 +133,7 @@ export function HistoryPage({
     active,
     reloadToken,
     onSessionChanged,
-    onPublishFeedback,
+    onPublishFeedback: publishFeedback,
     initialSnapshot: prefetchedSnapshot,
   });
   const { thumbnailUrls, onVisibleEntriesChange, onThumbnailError } = useThumbnails({
@@ -374,15 +392,19 @@ export function HistoryPage({
         }
       />
 
+      <FeedbackRegion id="history" />
+
       {/* CONS-R10: a refresh failure with data already shown keeps the rows and
           shows the inline notice; the first-load failure (no data) uses the shared
           failure state below. */}
       {error && entries.length > 0 ? (
         <div className="mp-history-error">
-          <InlineNotice
-            tone="error"
-            message={zhCN.history.loadErrorDesc}
-            action={<Button variant="secondary" size="sm" onClick={retryLoad}>{zhCN.history.retryLoad}</Button>}
+          <ErrorState
+            variant="inline"
+            title={zhCN.history.loadErrorTitle}
+            description={zhCN.history.loadErrorDesc}
+            retryLabel={zhCN.history.retryLoad}
+            onRetry={retryLoad}
           />
         </div>
       ) : null}
@@ -395,10 +417,12 @@ export function HistoryPage({
 
       {!error && fillHalted === "error" && hasMore ? (
         <div className="mp-history-error">
-          <InlineNotice
-            tone="error"
-            message={zhCN.history.appendFailedNotice}
-            action={<Button variant="secondary" size="sm" onClick={continueFill}>{zhCN.history.appendRetryAction}</Button>}
+          <ErrorState
+            variant="inline"
+            title={zhCN.history.appendFailedNotice}
+            description={zhCN.history.appendFailedNotice}
+            retryLabel={zhCN.history.appendRetryAction}
+            onRetry={continueFill}
           />
         </div>
       ) : null}
@@ -422,17 +446,23 @@ export function HistoryPage({
       ) : null}
 
       {error && entries.length === 0 ? (
-        <EmptyState
-          icon="alert"
+        <ErrorState
           title={zhCN.history.loadErrorTitle}
           description={zhCN.history.loadErrorDesc}
-          action={<Button variant="primary" onClick={retryLoad}><Icon name="retry" size={16} /><span>{zhCN.history.retryLoad}</span></Button>}
+          retryLabel={zhCN.history.retryLoad}
+          onRetry={retryLoad}
+          retrying={loadStatus === "loading"}
         />
       ) : null}
 
       {entries.length === 0 && (loadStatus === "loading"
         || (loadStatus === "ready" && !error && hasMore && fillHalted === null)) ? (
-        <EmptyState icon="clock" title={LOADING_COPY} description={zhCN.files.loadingDesc} />
+        <div className="mp-empty-region">
+          <div className="mp-history-loading">
+            <LoadingState label={LOADING_COPY} />
+            <p className="mp-history-loading-label">{LOADING_COPY}</p>
+          </div>
+        </div>
       ) : null}
 
       {loadStatus === "ready" && entries.length > 0 ? (
@@ -480,12 +510,9 @@ export function HistoryPage({
                   >
                     <div className={`mp-history-thumb${unavailable ? " mp-history-thumb--unavailable" : ""}`}>
                       {imageUrl && !unavailable ? (
-                        <img
-                          className="mp-history-thumb-img mp-thumb-fade-in"
+                        <Thumb
+                          className="mp-history-thumb-img"
                           src={imageUrl}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
                           onError={() => onThumbnailError(entry.entryId, imageUrl)}
                         />
                       ) : <Icon name={entryVisual("file", entry.category).icon} size={20} />}
@@ -503,11 +530,11 @@ export function HistoryPage({
                       ) : null}
                     </div>
                     <div className="mp-history-row-copy">
-                      <div className="mp-history-row-name" title={entry.name}>
+                      <Truncate as="div" className="mp-history-row-name" title={entry.name}>
                         {entry.name}
                         {unavailable ? <span className="mp-history-unavailable-tag">{zhCN.history.unavailableLabel}</span> : null}
-                      </div>
-                      <div className="mp-history-row-meta">{renderProgressMeta(entry)}</div>
+                      </Truncate>
+                      <Truncate as="div" className="mp-history-row-meta" text={renderProgressMeta(entry)} />
                     </div>
                     <div className="mp-history-row-actions">
                       {!unavailable ? (
@@ -556,8 +583,8 @@ export function HistoryPage({
       <SelectionActionBar open={showDeleteActions} groups={deleteGroups} />
       {rowContext ? (
         <DriveMenu className="mp-context-menu" label={zhCN.history.rowMenuLabel} anchor={rowContext.anchor}
+          point={{ x: rowContext.x, y: rowContext.y }}
           dismissOnAnchorClick
-          position={{ left: Math.max(8, Math.min(rowContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(rowContext.y, window.innerHeight - 110)) }}
           onClose={(restore) => {
             // CONS-R5: Esc closes the menu and restores focus to the row that opened it.
             if (restore) rowContext.anchor.focus({ preventScroll: true });
@@ -579,7 +606,7 @@ export function HistoryPage({
       />
       {blankContext ? (
         <DriveMenu className="mp-context-menu" label={zhCN.history.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
-          position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}
+          point={{ x: blankContext.x, y: blankContext.y }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
           <button type="button" role="menuitem" onClick={() => { setBlankContext(null); retryLoad(); }}>
             <Icon name="refresh" size={16} />{zhCN.files.refreshLabel}

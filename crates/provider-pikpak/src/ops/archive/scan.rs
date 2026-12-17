@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
+use mypikpak_core::sync::lock;
 use mypikpak_domain::error::DomainError;
 
 use crate::ops::archive::chain::{
@@ -123,19 +124,19 @@ impl ChainScanner {
             if pending.is_empty() {
                 return Ok(found);
             }
-            let (next, exhausted) = {
-                let index = self.indexes.get(&key).expect("created above");
-                (
+            let (next, exhausted) = match self.indexes.get(&key) {
+                Some(index) => (
                     index.next.clone(),
                     index.done || index.pages >= WALK_PAGE_CAP,
-                )
+                ),
+                None => return Ok(found),
             };
             if exhausted {
                 return Ok(found);
             }
             let (rows, following) =
                 list_children(client, &key, &self.token, &self.password, next.as_deref()).await?;
-            let index = self.indexes.get_mut(&key).expect("created above");
+            let index = self.indexes.entry(key.clone()).or_default();
             index.rows.extend(rows);
             index.pages += 1;
             index.done = following.is_none();
@@ -209,10 +210,7 @@ pub(crate) async fn resolve_folder_path<T: ApiTransport, S: Sleeper>(
     }
     let (folder, discovered) = walk_to_folder(client, scanner, snapshot, inner_path).await?;
     if !discovered.is_empty() {
-        cache
-            .lock()
-            .unwrap()
-            .remember_folders(archive_id, token, discovered);
+        lock(cache).remember_folders(archive_id, token, discovered);
     }
     Ok(folder)
 }

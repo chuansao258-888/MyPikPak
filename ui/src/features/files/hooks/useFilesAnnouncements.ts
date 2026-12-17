@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { useOptionalFeedback } from "../../../components/feedback";
 
 interface UseFilesAnnouncementsOptions {
   onPublishFeedback?: (
@@ -9,20 +10,42 @@ interface UseFilesAnnouncementsOptions {
 }
 
 export function useFilesAnnouncements({ onPublishFeedback }: UseFilesAnnouncementsOptions) {
+  const feedback = useOptionalFeedback();
   const [announcement, setAnnouncement] = useState<{ key: number; text: string } | null>(null);
   const announceSeq = useRef(0);
 
   // STI-14: keyed payload so identical consecutive messages still re-announce.
   const announce = useCallback((text: string) => {
+    if (feedback) {
+      feedback.announce(text);
+      return;
+    }
     setAnnouncement({ key: ++announceSeq.current, text });
-  }, []);
+  }, [feedback]);
 
   const showToast = useCallback(
     (message: string, icon: "check" | "alert" = "check", action?: { label: string; onClick: () => void }) => {
-      onPublishFeedback?.(message, icon, action);
+      if (icon === "alert") {
+        if (feedback) feedback.publish({ kind: "error", tone: "error", message });
+        else onPublishFeedback?.(message, icon, action);
+        return;
+      }
+      if (onPublishFeedback) onPublishFeedback(message, icon, action);
+      else if (feedback) feedback.publish({ kind: "success", tone: "success", message, action });
     },
-    [onPublishFeedback],
+    [feedback, onPublishFeedback],
   );
 
-  return { announcement, announce, showToast };
+  const showError = useCallback(
+    (message: string) => {
+      if (feedback) {
+        feedback.publish({ kind: "error", tone: "error", message });
+        return;
+      }
+      onPublishFeedback?.(message, "alert", undefined);
+    },
+    [feedback, onPublishFeedback],
+  );
+
+  return { announcement, announce, showToast, showError };
 }

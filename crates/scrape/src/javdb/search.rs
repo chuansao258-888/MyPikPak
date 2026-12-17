@@ -1,8 +1,13 @@
-use super::{selector, text};
+use crate::dom::{selector, text};
 pub fn parse(html: &str, code: &str) -> Vec<String> {
+    let Ok(title) = selector(".video-title strong") else {
+        return Vec::new();
+    };
+    let Ok(list) = selector(".movie-list a.box") else {
+        return Vec::new();
+    };
     let doc = scraper::Html::parse_document(html);
-    let title = selector(".video-title strong");
-    doc.select(&selector(".movie-list a.box"))
+    doc.select(&list)
         .filter_map(|a| {
             let id = a.attr("href")?.strip_prefix("/v/")?;
             (text(a.select(&title).next()?).eq_ignore_ascii_case(code)

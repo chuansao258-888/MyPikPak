@@ -127,7 +127,9 @@ impl Runner<'_> {
                     let rows = self.list(&dir).await?;
                     actors = Some((dir, rows));
                 }
-                let (dir, rows) = actors.as_ref().unwrap();
+                let Some((dir, rows)) = actors.as_ref() else {
+                    return Err(DomainError::StorageFailed);
+                };
                 let mut file = if let Some(existing) = named(rows, &name) {
                     if existing.folder {
                         return Err(DomainError::RequestConflict);

@@ -186,7 +186,10 @@ impl SqliteTransferStore {
                     });
                 }
                 let parent_id: Option<String> = row.get(1).map_err(|_| storage_error())?;
-                result_groups.last_mut().expect("group was just created").entries.push(
+                let Some(group) = result_groups.last_mut() else {
+                    return Err(storage_error());
+                };
+                group.entries.push(
                     DuplicateEntry {
                         id: EntryId(row.get(0).map_err(|_| storage_error())?),
                         parent_id: parent_id.map(EntryId),
@@ -209,7 +212,9 @@ impl SqliteTransferStore {
             let labels = resolve_location_labels(conn, &account, generation, &parent_ids)?;
             let mut labels = labels.into_iter();
             for entry in result_groups.iter_mut().flat_map(|group| &mut group.entries) {
-                let label = labels.next().expect("one label per duplicate entry");
+                let Some(label) = labels.next() else {
+                    return Err(storage_error());
+                };
                 entry.parent_path = label
                     .strip_prefix("全部文件/")
                     .unwrap_or_default()

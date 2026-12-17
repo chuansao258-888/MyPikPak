@@ -55,6 +55,7 @@ pub fn mgstage(code: &str) -> Option<String> {
         "https://image.mgstage.com/images/{dir}/{label}/{num}/pb_e_{label}-{num}.jpg"
     ))
 }
+#[cfg(test)]
 #[test]
 fn lib_b19_cid_candidates_table() {
     let c = candidates("START-100", None);

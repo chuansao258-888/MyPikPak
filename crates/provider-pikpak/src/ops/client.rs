@@ -3,6 +3,7 @@ use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
+use mypikpak_core::sync::lock;
 use mypikpak_domain::{
     drive::{BatchItemResult, DriveFacet, EntryId, MutationOutcome},
     error::DomainError,
@@ -89,7 +90,7 @@ pub(crate) fn filters_with_created(
     sync_time: Option<&str>,
     created_after: Option<&str>,
 ) -> String {
-    serde_json::to_string(&FileFilters {
+    match serde_json::to_string(&FileFilters {
         trashed: trashed.map(|value| Eq { eq: value }),
         phase: Eq {
             eq: "PHASE_TYPE_COMPLETE",
@@ -97,8 +98,10 @@ pub(crate) fn filters_with_created(
         system_tag: (facet == Some(DriveFacet::Starred)).then_some(In { r#in: "STAR" }),
         modified_time: sync_time.map(|value| Gt { gt: value }),
         created_time: created_after.map(|value| Gt { gt: value }),
-    })
-    .expect("filter DTO is serializable")
+    }) {
+        Ok(json) => json,
+        Err(_) => "{}".to_owned(),
+    }
 }
 
 pub(crate) fn succeeded_item(id: &EntryId) -> BatchItemResult {
@@ -350,10 +353,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         // binds the stable parent/filter pair, not the intentionally changing limit.
         let scope = format!("{}:{}:{}", parent.len(), parent, filter_json);
         if let Some(token) = cursor
-            && self
-                .token_scopes
-                .lock()
-                .unwrap()
+            && lock(&self.token_scopes)
                 .iter()
                 .find(|(known, _)| known == token)
                 .is_some_and(|(_, expected)| expected != &scope)
@@ -370,7 +370,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
         }
         let rows = self.page_rows(query).await?;
         if let Some(token) = &rows.next {
-            let mut scopes = self.token_scopes.lock().unwrap();
+            let mut scopes = lock(&self.token_scopes);
             if !scopes.iter().any(|(known, _)| known == token) {
                 if scopes.len() == TOKEN_SCOPE_CAP {
                     scopes.pop_front();

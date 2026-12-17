@@ -8,6 +8,7 @@ import {
   FeedbackProvider,
   FeedbackRegion,
   useFeedback,
+  useOptionalFeedback,
   type FeedbackPublishInput,
 } from "../../src/components";
 
@@ -170,5 +171,22 @@ describe("UIF R17 feedback entry point", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "pageB" }));
     expect(document.querySelector('[data-feedback-region="page-b"]')).toHaveTextContent("部分完成");
+  });
+});
+
+describe("useOptionalFeedback", () => {
+  function Probe() {
+    const feedback = useOptionalFeedback();
+    return <span data-testid="probe">{feedback ? "provider" : "none"}</span>;
+  }
+
+  it("feedback_optional_returns_null_without_provider", () => {
+    render(<Probe />);
+    expect(screen.getByTestId("probe")).toHaveTextContent("none");
+  });
+
+  it("feedback_optional_returns_actions_inside_provider", () => {
+    render(<FeedbackProvider><Probe /></FeedbackProvider>);
+    expect(screen.getByTestId("probe")).toHaveTextContent("provider");
   });
 });
