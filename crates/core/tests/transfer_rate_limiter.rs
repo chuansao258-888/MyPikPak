@@ -267,3 +267,22 @@ fn disk_names_are_sanitized_reserved_names_rejected_and_candidates_numbered() {
 
     assert_eq!(item_key("entry-1", "旅行/海岸"), "entry-1\u{1f}旅行/海岸");
 }
+
+#[tokio::test]
+async fn retry_policy_protocol_transfer_rate_acquire() {
+    // Protocol parity: a waiter sleeps until the token deficit clears at the
+    // configured rate; the loop rechecks budget and the wait seam stays intact.
+    let clock = TestClock::manual();
+    let limiter = Arc::new(RateLimiter::new(clock.clone(), 1_000));
+    assert_eq!(limiter.acquire(MIN_BURST_BYTES).await, MIN_BURST_BYTES);
+    let waiter = limiter.clone();
+    let pending = tokio::spawn(async move { waiter.acquire(1_000).await });
+    settle().await;
+    assert_eq!(clock.waiter_count(), 1);
+    clock.advance(999);
+    settle().await;
+    assert!(!pending.is_finished());
+    clock.advance(1);
+    assert_eq!(pending.await.unwrap(), 1_000);
+    assert_eq!(clock.waiter_count(), 0);
+}

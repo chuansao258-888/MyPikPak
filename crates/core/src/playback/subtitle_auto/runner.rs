@@ -13,7 +13,7 @@ use crate::playback::{
 };
 
 /// SUB-PR-3: the server-library query only runs after the video has dwelled.
-const SERVER_DWELL: Duration = Duration::from_millis(800);
+const SERVER_DWELL: Duration = Duration::from_millis(crate::limits::SUBTITLE_SERVER_DWELL_MS);
 
 impl PlaybackService {
     pub(in crate::playback) fn schedule_subtitle_auto(self: &Arc<Self>, key: SessionKey) {

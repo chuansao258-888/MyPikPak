@@ -11,10 +11,10 @@ pub const TRASH_RESTORE_OPERATION: &str = "trash.entry.restore";
 pub const TRASH_PURGE_OPERATION: &str = "trash.entry.purge";
 pub const TRASH_EMPTY_OPERATION: &str = "trash.empty";
 
-pub const TRASH_BATCH_MAX: usize = 128;
-pub(in crate::trash) const DISCOVERY_MAX_PAGES: usize = 64;
-pub(in crate::trash) const DISCOVERY_MAX_ITEMS: usize = 100_000;
-pub(in crate::trash) const MAX_TOKENS: usize = 128;
+pub(in crate::trash) use crate::limits::DISCOVERY_MAX_ITEMS;
+pub(in crate::trash) use crate::limits::DISCOVERY_MAX_PAGES;
+pub(in crate::trash) use crate::limits::MAX_TOKENS;
+pub use crate::limits::TRASH_BATCH_MAX;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrashListOutcome {

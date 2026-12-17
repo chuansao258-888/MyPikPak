@@ -21,10 +21,10 @@ use super::{
     session::SessionRecord,
 };
 
-pub const FILM_QUEUE_LIMIT: usize = 5_000;
 /// M8-R14 / M8A-41: hard bound on sibling page fetches; beyond it the collected
 /// prefix is kept (when it contains the current item) and marked truncated.
-pub const FILM_PAGE_CAP: usize = 200;
+pub use crate::limits::FILM_PAGE_CAP;
+pub use crate::limits::FILM_QUEUE_LIMIT;
 
 pub(super) fn single_item_queue(current: &MediaEntryRef) -> FilmQueue {
     FilmQueue {

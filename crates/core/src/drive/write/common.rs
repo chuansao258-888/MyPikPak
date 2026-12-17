@@ -14,8 +14,8 @@ use crate::drive::{
     ledger::{BatchKind, LedgerEntry, LedgerOutcome},
 };
 
-pub const WRITE_BATCH_MAX: usize = 128;
-const RECONCILE_WALK_MAX: usize = 10_000;
+use crate::limits::RECONCILE_WALK_MAX;
+pub use crate::limits::WRITE_BATCH_MAX;
 
 #[derive(Clone, Debug)]
 pub(in crate::drive) struct Capture {

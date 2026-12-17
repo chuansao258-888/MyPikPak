@@ -8,12 +8,12 @@ use mypikpak_domain::{
 };
 use std::{fmt, future::Future, pin::Pin, sync::Arc};
 
-pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
-pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
-pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub use crate::limits::IMAGE_MAX_BYTES;
+pub use crate::limits::TEXT_MAX_BYTES;
+pub use crate::limits::THUMB_MAX_BYTES;
 /// COL-3g-3: the work-page hero shows an image's original bytes only up to
 /// this cap; anything larger falls back to the SIZE_LARGE rendition.
-pub const WORK_COVER_ORIGINAL_MAX_BYTES: usize = 32 * 1024 * 1024;
+pub use crate::limits::WORK_COVER_ORIGINAL_MAX_BYTES;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MediaBytes {
@@ -272,8 +272,8 @@ impl SiblingSource for FilmSourceSiblings {
     }
 }
 
-pub const SUBTITLE_MAX_BYTES: usize = 4 * 1024 * 1024;
-pub const SUBTITLE_GRANT_LIMIT: usize = 16;
+pub use crate::limits::SUBTITLE_GRANT_LIMIT;
+pub use crate::limits::SUBTITLE_MAX_BYTES;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum SubtitleStart {

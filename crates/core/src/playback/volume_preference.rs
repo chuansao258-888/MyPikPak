@@ -7,7 +7,7 @@ use mypikpak_domain::settings::{PreferenceKey, PreferenceScope};
 
 use crate::settings::{PreferenceStore, SettingsClock, StoredPreferenceValue};
 
-const WRITE_DELAY: Duration = Duration::from_millis(300);
+const WRITE_DELAY: Duration = Duration::from_millis(crate::limits::VOLUME_WRITE_DELAY_MS);
 
 struct State {
     value: (u8, bool),
@@ -80,7 +80,7 @@ impl VolumePreference {
             return crate::shared::tasks::PollTick::Stop;
         };
         let revision = crate::shared::sync::lock(&self.state).revision;
-        tokio::time::sleep(WRITE_DELAY).await;
+        crate::shared::retry::sleep_for(WRITE_DELAY).await;
         let value = {
             let state = crate::shared::sync::lock(&self.state);
             if state.revision != revision {

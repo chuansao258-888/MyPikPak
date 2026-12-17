@@ -48,46 +48,11 @@
     ]
   },
   "BE-R10": {
-    "crates/core/src/library/scrape/throttle.rs": [
-      "*next = start + Duration::from_millis(1500);",
-      "*next = tokio::time::Instant::now() + Duration::from_secs(3 << retry);"
-    ],
-    "crates/core/src/library/subtitle/worker.rs": [
-      "Duration::from_millis(500 * (1 << attempts.saturating_sub(1)))"
-    ],
     "crates/core/src/library/sync_queue.rs": [
       "const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);"
     ],
-    "crates/core/src/playback/descriptor_cache.rs": [
-      ".is_some_and(|value| value.cached_at.elapsed() >= Duration::from_secs(60))"
-    ],
     "crates/core/src/playback/history/server.rs": [
       "let page = tokio::time::timeout(Duration::from_millis(1_500), remote.list_play(None))"
-    ],
-    "crates/core/src/playback/neighbor_prefetch.rs": [
-      ".yield_if_busy(Duration::from_millis(250))"
-    ],
-    "crates/core/src/playback/open.rs": [
-      "pub const PLAYBACK_OPEN_TIMEOUT: Duration = Duration::from_secs(15);"
-    ],
-    "crates/core/src/playback/subtitle_auto/runner.rs": [
-      "const SERVER_DWELL: Duration = Duration::from_millis(800);"
-    ],
-    "crates/core/src/playback/volume_preference.rs": [
-      "const WRITE_DELAY: Duration = Duration::from_millis(300);"
-    ],
-    "crates/core/src/search/builder/pass.rs": [
-      ".yield_if_busy(std::time::Duration::from_millis(250))",
-      ".yield_if_busy(std::time::Duration::from_millis(250))"
-    ],
-    "crates/core/src/thumbnails/service.rs": [
-      "const DIRECT_BREAKER_PAUSE: Duration = Duration::from_secs(300);",
-      "const DIRECT_BREAKER_WINDOW: Duration = Duration::from_secs(30);",
-      "const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);",
-      "let deadline = tokio::time::Instant::now() + Duration::from_secs(10);"
-    ],
-    "crates/core/src/transfers/service/facade.rs": [
-      "tokio::time::timeout(std::time::Duration::from_secs(300), wait)"
     ],
     "crates/desktop/src/commands/library/entities.rs": [
       "const NFO_REWRITE_DELAY: Duration = Duration::from_secs(2);"
@@ -162,43 +127,12 @@
     ]
   },
   "BE-R2": {
-    "crates/core/src/library/subtitle/worker.rs": [
-      "if attempts >= MAX_ATTEMPTS {",
-      "tokio::time::sleep(backoff(attempts)).await;"
-    ],
-    "crates/core/src/playback/control.rs": [
-      "let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);"
-    ],
     "crates/core/src/playback/history/server.rs": [
       "tokio::time::sleep(Duration::from_millis(delay_ms)).await;"
-    ],
-    "crates/core/src/playback/open.rs": [
-      "let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);"
-    ],
-    "crates/core/src/playback/volume_preference.rs": [
-      "tokio::time::sleep(WRITE_DELAY).await;"
-    ],
-    "crates/core/src/search/cache_bytes.rs": [
-      "_ = tokio::time::sleep(Duration::from_millis("
-    ],
-    "crates/core/src/search/ports/clock.rs": [
-      "tokio::time::sleep(std::time::Duration::from_millis(u64::from(ms))).await;"
-    ],
-    "crates/core/src/session/login_methods.rs": [
-      "_ = tokio::time::sleep(Duration::from_secs(interval_secs)) => {"
-    ],
-    "crates/core/src/shared/qos.rs": [
-      "let deadline = tokio::time::sleep(max_wait);"
-    ],
-    "crates/core/src/transfers/upload/multipart.rs": [
-      "tokio::time::sleep(Duration::from_millis(backoff_ms)).await;"
     ],
     "crates/core/src/transfers/upload/requeue.rs": [
       "tokio::time::sleep(Duration::from_millis(UPLOAD_AUTO_RECONCILE_DELAY_MS)).await;",
       "tokio::time::sleep(Duration::from_millis(delay)).await;"
-    ],
-    "crates/core/src/transfers/upload/runner.rs": [
-      "_ = tokio::time::sleep(Duration::from_millis(wait)) => {}"
     ],
     "crates/desktop/src/commands/library/entities.rs": [
       "tokio::time::sleep(NFO_REWRITE_DELAY).await;"
@@ -323,49 +257,12 @@
     ]
   },
   "BE-R8": {
-    "crates/core/src/cloud/links/ed2k.rs": [
-      "let ch = text[index..].chars().next().expect(\"valid UTF-8 boundary\");",
-      "size: size.unwrap(),"
-    ],
-    "crates/core/src/cloud/runtime.rs": [
-      "inner.runtime.as_mut().unwrap()"
-    ],
-    "crates/core/src/drive/ledger.rs": [
-      ".expect(\"write receipt sequence exhausted\");"
-    ],
-    "crates/core/src/library/cover/cid.rs": [
-      ".unwrap()"
-    ],
-    "crates/core/src/library/nfo/write.rs": [
-      "let end = key.split_whitespace().next().unwrap();"
-    ],
     "crates/core/src/library/sync_queue.rs": [
       ".expect(\"library sync worker thread\");",
       "Self::Full { .. } => unreachable!(),"
     ],
-    "crates/core/src/library/write/steps.rs": [
-      "let (dir, rows) = actors.as_ref().unwrap();"
-    ],
-    "crates/core/src/playback/gate.rs": [
-      "let _permit = lock.acquire_owned().await.expect(\"open gate never closed\");"
-    ],
     "crates/core/src/playback/history/server.rs": [
       "let record = tokens.remove(index).expect(\"position just found\");"
-    ],
-    "crates/core/src/search/incremental/reconcile_scope.rs": [
-      ".expect(\"a scope gate is never closed\");"
-    ],
-    "crates/core/src/search/query.rs": [
-      "encode_hex(&serde_json::to_vec(&(key, sort_applied)).expect(\"serialize sort key\"));",
-      "let after_ref = after_entry.as_ref().expect(\"after_entry\");"
-    ],
-    "crates/core/src/session/login.rs": [
-      ".unwrap()",
-      "state.attempt.as_mut().unwrap().send(step);",
-      "state.attempt.take().unwrap().send(LoginStep::Settled("
-    ],
-    "crates/core/src/session/logout.rs": [
-      "let cleanup = state.cleanup.as_mut().unwrap();"
     ],
     "crates/core/src/session/service.rs": [
       ".expect(\"initialization task closed\")",
@@ -379,93 +276,6 @@
       "match result.as_ref().unwrap() {",
       "state.active.as_mut().unwrap().credential = credential;",
       "state.cleanup.as_mut().unwrap().protected = marked;"
-    ],
-    "crates/core/src/share/create.rs": [
-      "_ => unreachable!(\"creation settles a created share\"),"
-    ],
-    "crates/core/src/share/external.rs": [
-      "_ => unreachable!(\"save settles item results\"),"
-    ],
-    "crates/core/src/share/manage.rs": [
-      "_ => unreachable!(\"update settles a share record\"),"
-    ],
-    "crates/core/src/share/resolve.rs": [
-      "&& !before.as_ref().unwrap().contains(&record.id)"
-    ],
-    "crates/core/src/share/state.rs": [
-      ".expect(\"write gate retains reserved share mutation\");",
-      "Ok(self.tickets.remove(index).unwrap().1)"
-    ],
-    "crates/core/src/shared/cursor_chain.rs": [
-      ".expect(\"cursor chain sequence exhausted\");",
-      "let chain = self.chains.remove(index).unwrap();",
-      "let mut chain = self.chains.remove(index).unwrap();"
-    ],
-    "crates/core/src/thumbnails/service.rs": [
-      "Err(_) => panic!(\"timed out waiting for background thumbnail prepares\"),"
-    ],
-    "crates/core/src/transfers/download/worker/run.rs": [
-      "Ok(src) => cur_token = src.token.unwrap(),",
-      "Ok(src) => cur_token = src.token.unwrap(),",
-      "let token = source.token.unwrap();"
-    ],
-    "crates/core/src/transfers/engine/control.rs": [
-      "let runtime = self.tasks.get_mut(&id).expect(\"validated download task\");",
-      "let runtime = self.tasks.get_mut(id).expect(\"worker report has a task\");"
-    ],
-    "crates/core/src/transfers/engine/projection.rs": [
-      "_ => unreachable!(),"
-    ],
-    "crates/core/src/transfers/engine/report.rs": [
-      "let runtime = self.tasks.get_mut(&id).unwrap();",
-      "let runtime = self.tasks.get_mut(&id).unwrap();",
-      "let runtime = self.tasks.get_mut(&id).unwrap();",
-      "let runtime = self.tasks.get_mut(&id).unwrap();",
-      "let runtime = self.tasks.get_mut(&id).unwrap();",
-      "self.tasks.get_mut(&id).unwrap().task = task;"
-    ],
-    "crates/core/src/transfers/engine/start.rs": [
-      "let len = len.unwrap();",
-      "let mut task = self.tasks.get(id).unwrap().task.clone();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let view = self.tasks.get(id).unwrap().view();",
-      "self.tasks.get_mut(id).unwrap().task = task;",
-      "self.tasks.get_mut(id).unwrap().task = task;",
-      "self.tasks.get_mut(id).unwrap().task = task;",
-      "self.tasks.get_mut(id).unwrap().task.state = TransferState::Queued;"
-    ],
-    "crates/core/src/transfers/upload/engine.rs": [
-      "let mut next = runtime.upload.clone().unwrap();",
-      "let mut next = runtime.upload.clone().unwrap();",
-      "let mut next = self.tasks[id].upload.clone().unwrap();",
-      "let mut next = self.tasks[id].upload.clone().unwrap();",
-      "let mut next = self.tasks[id].upload.clone().unwrap();",
-      "let mut next = self.tasks[id].upload.clone().unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();",
-      "self.tasks.get_mut(id).unwrap().cancel_pending = true;"
-    ],
-    "crates/core/src/transfers/upload/reconcile.rs": [
-      "let result = runtime.upload.clone().unwrap();",
-      "let runtime = self.tasks.get_mut(id).unwrap();"
-    ],
-    "crates/core/src/trash/ledger.rs": [
-      ".expect(\"trash write receipt sequence exhausted\");"
-    ],
-    "crates/core/src/trash/move_to_trash.rs": [
-      "_ => unreachable!(\"remove settlement returns its own outcome\"),"
-    ],
-    "crates/core/src/trash/purge.rs": [
-      "unreachable!(\"purge settlement returns its own outcome\");"
-    ],
-    "crates/core/src/trash/restore.rs": [
-      "_ => unreachable!(\"restore settlement returns its own outcome\"),"
     ],
     "crates/desktop/src/commands/library/scrape.rs": [
       "let mut slot = state.preview_job.lock().unwrap();",

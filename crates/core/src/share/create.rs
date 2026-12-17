@@ -80,7 +80,7 @@ impl ShareService {
             });
         match self.settle(session, epoch, request, result)? {
             Settlement::Created(created) => Ok(created),
-            _ => unreachable!("creation settles a created share"),
+            _ => Err(DomainError::StorageFailed),
         }
     }
 }

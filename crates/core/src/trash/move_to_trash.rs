@@ -85,7 +85,7 @@ impl TrashService {
                 timed_out: true, ..
             } => Err(DomainError::MutationUnknown),
             TrashOutcome::Remove { results, .. } => Ok(results),
-            _ => unreachable!("remove settlement returns its own outcome"),
+            _ => Err(DomainError::StorageFailed),
         }
     }
 }

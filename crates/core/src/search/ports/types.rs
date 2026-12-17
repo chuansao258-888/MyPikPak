@@ -169,7 +169,7 @@ pub struct FacetPageRows {
     pub generation: Option<i64>,
 }
 
-pub const LEGACY_EPOCH_THRESHOLD_MS: i64 = 1_000_000_000_000;
+pub use crate::limits::LEGACY_EPOCH_THRESHOLD_MS;
 
 /// Returns `true` when `ts_ms` is a wall-clock UTC epoch millisecond timestamp
 /// (`>= 10^12`); smaller values are legacy monotonic/test timestamps ("unknown").

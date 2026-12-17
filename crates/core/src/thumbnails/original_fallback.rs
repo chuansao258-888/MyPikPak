@@ -5,7 +5,7 @@ use crate::drive::DriveFuture;
 /// THC-B19: the largest original the thumbnail fallback will read. The cap is
 /// enforced before any body byte: the adapter refuses an over-budget declared
 /// size, and the provider caps the transfer.
-pub const THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES: usize = 4 * 1024 * 1024;
+pub use crate::limits::THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES;
 
 /// THC-B19: the narrow original-image read a thumbnail worker may take when a
 /// Grid or Large rendition comes back `SourceUnreadable`. Implementations answer

@@ -31,13 +31,19 @@ pub(super) async fn resolve_valid_source(
     identity: &mut String,
     total: &mut u64,
     has_progress: bool,
-) -> Result<mypikpak_domain::transfers::DownloadSource, WorkerReport> {
+) -> Result<
+    (
+        mypikpak_domain::transfers::DownloadSource,
+        mypikpak_domain::transfers::DownloadSourceToken,
+    ),
+    WorkerReport,
+> {
     let id = &context.task.transfer_id;
     let attempt = context.attempt;
     let account = &context.task.account_scope;
     let mut refreshed = false;
     loop {
-        let source = match remote
+        let mut source = match remote
             .resolve_source(account, &context.task.source_entry_id)
             .await
         {
@@ -104,14 +110,14 @@ pub(super) async fn resolve_valid_source(
             refreshed = true;
             continue;
         }
-        if source.token.is_none() {
+        let Some(token) = source.token.take() else {
             return Err(WorkerReport::Failed {
                 id: id.clone(),
                 attempt,
                 error: DomainError::DriveInvalidResponse,
             });
-        }
-        return Ok(source);
+        };
+        return Ok((source, token));
     }
 }
 

@@ -6,8 +6,8 @@ use mypikpak_domain::cloud::CloudTaskKind;
 
 use super::links::{self, ParseResult, sanitize_hint};
 
-pub const MAX_PRECHECK_LINES: usize = 128;
-const MAX_LINE_CHARS: usize = 2048;
+use crate::limits::MAX_LINE_CHARS;
+pub use crate::limits::MAX_PRECHECK_LINES;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkInput {
