@@ -15,15 +15,7 @@ const entry: DriveEntry = {
   id: "entry-1", name: "fixture.bin", kind: "file", category: "other", sizeBytes: 100, modifiedAt: null, starred: false,
 };
 
-function dialogNode() {
-  const dialog = document.querySelector<HTMLDialogElement>("dialog.mp-download-dialog")!;
-  const close = vi.fn(() => dialog.removeAttribute("open"));
-  const showModal = vi.fn(() => dialog.setAttribute("open", ""));
-  Object.assign(dialog, { close, showModal, show: vi.fn(() => dialog.setAttribute("open", "")) });
-  return { dialog, showModal };
-}
-
-it("fx_dlg_2_download_confirm_reopen interrupts the exit for a new request with unchanged entries", async () => {
+it("fx_dlg_2_download_confirm_reopen keeps one shared dialog for a new request with unchanged entries", async () => {
   let resolveExit!: (value: Animation) => void;
   const finished = new Promise<Animation>((resolve) => { resolveExit = resolve; });
   const cancel = vi.fn();
@@ -39,22 +31,22 @@ it("fx_dlg_2_download_confirm_reopen interrupts the exit for a new request with 
   const { rerender } = render(<DownloadConfirmDialog {...props} openRequest={{ request: 1 }} />);
   await screen.findByText("下载", { exact: true });
 
-  const { dialog, showModal } = dialogNode();
+  const dialog = screen.getByRole("dialog", { name: "下载到 PC" });
+  expect(document.querySelector("dialog")).toBeNull();
+  expect(screen.getAllByRole("dialog", { name: "下载到 PC" })).toHaveLength(1);
+  expect(document.activeElement).toBe(dialog.querySelector(".mp-detail-close"));
+
   fireEvent.keyDown(dialog, { key: "Escape" });
   expect(onClose).not.toHaveBeenCalled();
-  expect(dialog.inert).toBe(true);
 
-  // A second request for the same selection arrives while the exit is still running.
+  // A second request for the same selection arrives while the exit animation is still running.
   rerender(<DownloadConfirmDialog {...props} openRequest={{ request: 2 }} />);
 
-  expect(dialog.inert).toBe(false);
-  expect(dialog.style.pointerEvents).toBe("");
-  expect(showModal).toHaveBeenCalled();
+  expect(screen.getAllByRole("dialog", { name: "下载到 PC" })).toHaveLength(1);
+  expect(dialog.isConnected).toBe(true);
   expect(document.activeElement).toBe(dialog.querySelector(".mp-detail-close"));
-  expect(dialog).toHaveAttribute("open");
+  expect(transferPort.prepareDestination).toHaveBeenCalledOnce();
 
   await act(async () => { resolveExit({} as Animation); });
-
-  expect(onClose).not.toHaveBeenCalled();
-  expect(dialog).toHaveAttribute("open");
+  expect(onClose).toHaveBeenCalledOnce();
 });

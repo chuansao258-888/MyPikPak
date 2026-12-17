@@ -5,51 +5,51 @@
   width: min(620px, calc(100vw - 40px));
   max-width: none;
   box-sizing: border-box;
-  border-radius: 20px;
-  padding: 24px 29px 20px;
+  border-radius: var(--radius-20);
+  padding: var(--space-24) var(--space-29) var(--space-20);
 }
 
 .mp-cloud-dialog {
   max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   padding: 0;
 }
 
 /* The shared header owns the full-bleed separator; cloud body content keeps its 29px inset. */
-.mp-cloud-dialog > .mp-dialog-header { padding-inline: 29px; }
-.mp-cloud-dialog > :not(.mp-dialog-header):not(.mp-dialog-footer) { margin-inline: 29px; }
-.mp-cloud-dialog > .mp-dialog-footer { padding: 12px 29px 20px; }
+.mp-cloud-dialog > .mp-dialog-header { padding-inline: var(--space-29); }
+.mp-cloud-dialog > :not(.mp-dialog-header):not(.mp-dialog-footer) { margin-inline: var(--space-29); }
+.mp-cloud-dialog > .mp-dialog-footer { padding: var(--space-12) var(--space-29) var(--space-20); }
 
 
 .mp-cloud-target {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 60px;
-  padding: 8px 12px;
-  border-radius: 14px;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-14);
   background: var(--surface-card-bg);
 }
 
 .mp-cloud-target > div {
   flex: 1 1 auto;
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .mp-cloud-target small {
   display: block;
   color: var(--color-ink-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-12);
 }
 
 .mp-cloud-lines {
   display: grid;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--space-8);
+  font-size: var(--font-size-13);
 }
 
 .mp-cloud-textarea {
@@ -64,22 +64,22 @@
 .mp-cloud-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-cloud-clipboard {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-12);
   background: var(--color-accent-tint);
 }
 
 .mp-cloud-clipboard > div:first-child {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -90,7 +90,7 @@
 .mp-cloud-clipboard-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-cloud-rows {
@@ -101,42 +101,36 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .mp-cloud-row {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 26px;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: 44px;
-  padding: 4px 6px 4px 10px;
-  border-radius: 10px;
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-10);
+  border-radius: var(--radius-10);
 }
 
 .mp-cloud-row:hover {
-  background: rgba(15, 23, 42, 0.045);
+  background: color-mix(in srgb, var(--glass-surface-subtle) 90%, transparent);
 }
 
 .mp-cloud-row-text {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .mp-cloud-row-text > span {
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-size-14);
 }
 
 .mp-cloud-row-text small {
   color: var(--color-ink-secondary);
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-size-12);
 }
 
 .mp-cloud-row[data-status="invalid_format"] small,
@@ -155,19 +149,19 @@
 .mp-cloud-summary {
   margin: 0;
   color: var(--color-ink-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-12);
 }
 
 .mp-cloud-results {
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
   border-top: 1px solid var(--surface-row-separator);
-  padding-top: 10px;
+  padding-top: var(--space-10);
 }
 
 .mp-cloud-results h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-15);
 }
 
 .mp-cloud-results ul {
@@ -175,7 +169,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--space-6);
   max-height: 180px;
   overflow-y: auto;
 }
@@ -183,19 +177,16 @@
 .mp-cloud-result {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
+  gap: var(--space-8);
   align-items: center;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.35);
-  font-size: 12px;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-10);
+  background: color-mix(in srgb, var(--color-primary-fg) 35%, transparent);
+  font-size: var(--font-size-12);
 }
 
 .mp-cloud-result-name {
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-size-13);
 }
 
 .mp-cloud-result-outcome {
@@ -218,12 +209,12 @@
 .mp-cloud-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 /* Keep the page gap rhythm inside the canvas (chips → list spacing matches the pre-canvas flex gap). */
 .mp-cloud-page .mp-page-canvas {
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .mp-cloud-task-list {
@@ -240,9 +231,9 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) minmax(90px, 150px) auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 62px;
-  padding: 10px 16px;
+  padding: var(--space-10) var(--space-16);
   border-top: 1px solid var(--surface-row-separator);
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
@@ -259,63 +250,60 @@
 
 .mp-cloud-task-info {
   display: grid;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
 .mp-cloud-task-name {
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-cloud-task-meta {
-  font-size: 12px;
+  font-size: var(--font-size-12);
   opacity: 0.75;
 }
 
 .mp-cloud-task-error {
-  font-size: 12px;
+  font-size: var(--font-size-12);
   color: var(--color-danger);
 }
 
 .mp-cloud-task-status {
-  font-size: 12px;
+  font-size: var(--font-size-12);
   color: var(--color-ink-secondary);
 }
 
 .mp-cloud-task-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .mp-cloud-task-actions > .mp-icon-button { opacity: 0; pointer-events: none; }
 .mp-cloud-task:hover .mp-cloud-task-actions > .mp-icon-button,
 .mp-cloud-task:focus-within .mp-cloud-task-actions > .mp-icon-button { opacity: 1; pointer-events: auto; }
 
 .mp-cloud-pending {
-  border-radius: 14px;
-  padding: 12px 16px;
+  border-radius: var(--radius-14);
+  padding: var(--space-12) var(--space-16);
   display: grid;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-cloud-pending header {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .mp-cloud-pending h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-15);
 }
 
 .mp-cloud-pending small {
   color: var(--color-ink-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-12);
 }
 
 .mp-cloud-pending ul {
@@ -324,22 +312,19 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .mp-cloud-pending-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--space-8);
+  font-size: var(--font-size-13);
 }
 
 .mp-cloud-pending-name {
   flex: 1 1 auto;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-cloud-pending-row .mp-btn:last-child {
@@ -354,15 +339,12 @@
 .mp-cloud-loaded-count {
   margin: 0;
   text-align: right;
-  font-size: 12px;
+  font-size: var(--font-size-12);
   color: var(--color-ink-secondary);
 }
 
 .mp-cloud-remove-name {
   font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 @media (max-width: 900px) {

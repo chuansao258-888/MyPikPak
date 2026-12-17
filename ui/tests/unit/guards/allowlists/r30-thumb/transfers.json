@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/history/HistoryPage.tsx",
-    "snippet": "<img className=\"mp-history-thumb-img mp-thumb-fade-in\" src={imageUrl} alt=\"\" loading=\"lazy\" decoding=\"async\" onError={() => onThumbnailError(entry.entryId, imageUrl)} />",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

@@ -12,7 +12,7 @@
 .mp-delete-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-transfers-actions { flex-wrap: wrap; }
@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 60px;
 }
 .mp-transfers-filter-row .mp-filter-chips { margin: 0; }
@@ -40,11 +40,11 @@
 .mp-transfer-total-speed {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   border: 0;
   background: transparent;
   color: var(--color-ink-primary);
-  font-size: 15px;
+  font-size: var(--font-size-15);
   font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
@@ -52,15 +52,15 @@
 }
 .mp-transfer-total-speed-icon { color: var(--color-accent-text); }
 .mp-transfers-page .mp-content-header > .mp-page-meta { order: 0; }
-.mp-task-list { overflow: hidden; border-radius: 14px; }
+.mp-task-list { overflow: hidden; border-radius: var(--radius-14); }
 .mp-task-row {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) minmax(100px, 200px) minmax(0, 242px);
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   height: 56px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border-top: 1px solid var(--surface-row-separator);
   border-top-color: var(--surface-row-separator);
 }
@@ -72,17 +72,17 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
 }
 .mp-task-info, .mp-download-summary-text {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-2);
 }
 .mp-task-failure {
   overflow: hidden;
   color: var(--color-danger-text);
-  font-size: 12px;
+  font-size: var(--font-size-12);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -91,13 +91,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mp-task-name, .mp-delete-item-name { font-size: 14px; font-weight: 500; }
-.mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }
+.mp-task-name, .mp-delete-item-name { font-size: var(--font-size-14); font-weight: 500; }
+.mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: var(--font-size-12); }
 .mp-task-meta, .mp-download-meta { opacity: .75; }
-.mp-task-status { display: grid; gap: 8px; }
+.mp-task-status { display: grid; gap: var(--space-8); }
 .mp-task-status--error, .mp-task-status-text--error { color: var(--color-danger-text); }
 .mp-task-check { color: var(--color-success); animation: mp-transfer-check var(--motion-duration-slow) var(--motion-ease-standard) both; }
-.mp-task-actions { position: relative; z-index: 1; justify-content: flex-end; }
+.mp-task-actions { position: relative; z-index: var(--z-raised); justify-content: flex-end; }
 .mp-task-icon-action { opacity: 0; }
 .mp-task-row:hover .mp-task-icon-action,
 .mp-task-row:focus-within .mp-task-icon-action,
@@ -106,15 +106,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-4);
   height: 32px;
-  padding: 0 9px;
+  padding: 0 var(--space-9);
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--color-accent-tint);
   color: var(--color-primary-bg);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-12);
   white-space: nowrap;
 }
 .mp-task-btn:disabled { opacity: .5; }
@@ -132,63 +132,89 @@
   height: fit-content;
   max-height: calc(100vh - 32px);
   padding: 0;
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   max-width: calc(100vw - 32px);
 }
 .mp-dialog.mp-download-dialog, .mp-dialog-panel.mp-download-dialog { width: min(520px, calc(100vw - 32px)); height: fit-content; }
 .mp-dialog.mp-delete-dialog, .mp-dialog-panel.mp-delete-dialog { width: min(620px, calc(100vw - 32px)); height: fit-content; }
 .mp-dialog.mp-download-dialog .mp-dialog-body,
-.mp-dialog.mp-delete-dialog .mp-dialog-body { flex: 1 1 auto; overflow-y: auto; }
-.mp-dialog.mp-download-dialog,
-.mp-dialog.mp-delete-dialog {
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: var(--surface-elevated-shadow);
-}
+.mp-dialog.mp-delete-dialog .mp-dialog-body,
+.mp-dialog-panel.mp-download-dialog .mp-dialog-body,
+.mp-dialog-panel.mp-delete-dialog .mp-dialog-body { flex: 1 1 auto; overflow-y: auto; }
 .mp-download-summary {
   display: flex;
   padding: 0;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-16);
 }
 .mp-download-thumb {
   flex: 0 0 128px;
   display: grid;
   place-items: center;
   height: 88px;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--color-accent-tint);
 }
-.mp-download-name { font-size: 15px; font-weight: 500; }
-.mp-download-form { display: grid; gap: 10px; padding: 16px 0 0; }
-.mp-download-caption, .mp-download-change { font-size: 14px; }
+.mp-download-name { font-size: var(--font-size-15); font-weight: 500; }
+.mp-download-form { display: grid; gap: var(--space-10); padding: var(--space-16) 0 0; }
+.mp-download-caption, .mp-download-change { font-size: var(--font-size-14); }
 .mp-download-dest {
   flex: 1;
   display: flex;
   align-items: center;
   min-height: 42px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--surface-border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: var(--surface-card-bg);
   overflow-wrap: anywhere;
 }
 .mp-download-change {
-  padding: 8px;
+  padding: var(--space-8);
   border: 0;
   background: transparent;
   color: var(--color-accent-link);
 }
-.mp-delete-body { display: grid; gap: 12px; }
-.mp-delete-desc { margin: 0; font-size: 14px; }
+.mp-delete-body { display: grid; gap: var(--space-12); }
+.mp-delete-desc { margin: 0; font-size: var(--font-size-14); }
 .mp-delete-items { padding: 0; margin: 0; overflow: auto; max-height: 176px; }
+
+/* The transfer removal dialog keeps the full-width layout: its item list and
+   delete-files option need the wide dialog shell rather than the compact alert card. */
+.mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header {
+  height: 60px;
+  min-height: 60px;
+  padding: 0 var(--space-20);
+  border-bottom: 1px solid var(--glass-border-subtle);
+}
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-header h2 {
+  font-size: var(--font-size-17);
+  line-height: 24px;
+}
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-body {
+  flex: 1 1 auto;
+  padding: var(--space-16) var(--space-20) var(--space-18);
+}
+.mp-dialog-mask .mp-dialog-panel.mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-10);
+  min-height: auto;
+  padding: var(--space-12) var(--space-20) var(--space-18);
+  border-top: 1px solid var(--glass-border-subtle);
+}
+.mp-dialog-mask .mp-dialog-panel--alert.mp-delete-dialog .mp-dialog-footer .mp-btn {
+  width: auto;
+}
 .mp-delete-item {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-height: 44px;
 }
 
@@ -197,23 +223,11 @@
   .mp-task-btn--reveal { min-width: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-task-check {
-    animation: none;
-    transition: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-task-check {
-  animation: none;
-  transition: none;
-}
-
 .mp-upload-source-name small,
 .mp-upload-target small,
 .mp-upload-hint {
   color: var(--color-ink-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-12);
 }
 
 .mp-upload-source-name small,
@@ -222,7 +236,7 @@
 }
 
 .mp-queue-tabs {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-4);
 }
 
 /* Inset blocks inside dialogs (.dest / .flist) */
@@ -231,20 +245,20 @@
   background: var(--surface-inset-bg);
   box-shadow: var(--surface-inset-ring);
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-14);
 }
 
 /* Upload draft row: tile | name+size | remove (prototype .fl-row) */
 .mp-upload-draft-list .mp-batch-item {
   grid-template-columns: 28px minmax(0, 1fr) 32px;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 52px;
-  padding: 8px 10px 8px 14px;
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-14);
   border-radius: 0;
 }
 
 .mp-upload-draft-list .mp-batch-item + .mp-batch-item {
-  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  border-top: 1px solid var(--glass-border-subtle);
 }
 
 .mp-upload-draft-list .mp-task-tile {
@@ -259,18 +273,18 @@
 
 .mp-task-row .mp-task-btn {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: transparent;
   box-shadow: none;
   color: var(--color-accent-text);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 500;
 }
 
 .mp-task-row .mp-task-btn:hover:not(:disabled) {
-  background: rgba(0, 122, 255, 0.08);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 }
 
 .mp-task-row .mp-task-btn--danger {
@@ -279,5 +293,5 @@
 }
 
 .mp-task-row .mp-task-btn--danger:hover:not(:disabled) {
-  background: rgba(204, 51, 48, 0.08);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
 }

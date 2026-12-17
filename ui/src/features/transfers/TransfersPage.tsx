@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
-import { Button, EmptyState, HeaderActionButton, Icon, IconButton, InlineNotice, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
+import { Button, EmptyState, ErrorState, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SegmentedControl, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionSummary, TaskRow, type SelectionAction } from "../../components";
 import { useBlankClickClear } from "../../components/useBlankClickClear";
 import { handleListShortcut } from "../../components/listShortcuts";
 import { DriveMenu } from "../../components/DriveMenu";
@@ -85,7 +85,7 @@ export function TransfersPage({
   const deleteLabel = upload ? uploadLabels.remove : zhCN.transfers.remove;
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const [deleteSelection, setDeleteSelection] = useState<{ tasks: TransferTask[]; origin: HTMLElement | null } | null>(null);
-  const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ task: TransferTask; anchor: HTMLElement } | null>(null);
   const page = useRef<HTMLDivElement>(null);
 
   const {
@@ -115,7 +115,7 @@ export function TransfersPage({
     visible, currentTasks, selectedTasks, pauseCandidates, resumeCandidates,
     retryCandidates, activeCount, completedCount,
   } = useVisibleTransfers({ state, queueKind, upload, busyIds });
-  const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ task: TransferTask; anchor: HTMLElement; point: { x: number; y: number } } | null>(null);
   const selectionActions: SelectionAction[][] = [[{
     id: "delete", icon: <Icon name="trash" />, label: deleteLabel,
     tone: "danger", onSelect: () => requestDelete(selectedTasks, document.activeElement as HTMLElement),
@@ -142,8 +142,7 @@ export function TransfersPage({
         <IconButton size="sm" className="mp-task-icon-action"
           label={`${zhCN.files.more} ${task.name}`}
           onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+            setRowMenu({ task, anchor: event.currentTarget });
           }}><Icon name="ellipsis" size={16} /></IconButton>
       </>;
     }
@@ -191,8 +190,7 @@ export function TransfersPage({
         <IconButton size="sm" className="mp-task-icon-action"
           label={`${zhCN.files.more} ${task.name}`}
           onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setRowMenu({ task, anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+            setRowMenu({ task, anchor: event.currentTarget });
           }}><Icon name="ellipsis" size={16} /></IconButton>
       </>
     );
@@ -265,7 +263,7 @@ export function TransfersPage({
         title={zhCN.transfers.title}
         meta={undefined}
         controls={canUpload && onQueueChange ? (
-          <SegmentedControl className="mp-transfer-scope mp-lit" ariaLabel="传输队列"
+          <SegmentedControl className="mp-transfer-scope mp-lit" ariaLabel={zhCN.transfers.queueSwitchAriaLabel}
             value={queueKind} onChange={onQueueChange}
             options={[
               { value: "download", label: uploadLabels.downloadTab },
@@ -284,24 +282,25 @@ export function TransfersPage({
         <TransferTotalSpeed tasks={currentTasks} upload={upload} />
       </div>
 
-      {notice ? (
-        <InlineNotice tone={notice.tone} message={notice.message}
-          action={notice.retry ? (
-            <Button variant="secondary" size="sm" onClick={notice.retry}>{zhCN.transfers.retry}</Button>
-          ) : undefined} />
-      ) : null}
+      {notice ? (notice.tone === "error" && notice.retry ? (
+        <ErrorState
+          variant="inline"
+          title={notice.message}
+          description={notice.message}
+          retryLabel={zhCN.transfers.retry}
+          onRetry={notice.retry}
+        />
+      ) : (
+        <InlineNotice tone={notice.tone} message={notice.message} />
+      )) : null}
 
       {state.loadStatus === "loading" ? (
-        <EmptyState icon="clock" title={zhCN.transfers.loadingTitle} description={zhCN.transfers.loadingDesc} />
+        <div className="mp-empty-region"><LoadingState label={zhCN.transfers.loadingTitle} /></div>
       ) : state.loadStatus === "error" ? (
-        <EmptyState icon="alert" title={zhCN.transfers.loadErrorTitle}
+        <ErrorState title={zhCN.transfers.loadErrorTitle}
           description={resolveMessage(state.error?.messageKey ?? "ipc.failed")}
-          action={state.error?.retry === "manual" ? (
-            <Button variant="primary" onClick={handleRetryLoad}>
-              <Icon name="retry" size={16} />
-              <span>{zhCN.transfers.retryLoad}</span>
-            </Button>
-          ) : undefined} />
+          retryLabel={zhCN.transfers.retryLoad}
+          onRetry={handleRetryLoad} />
       ) : visible.length === 0 ? (
         upload ? (
           <EmptyState icon="doc" title={uploadLabels.empty} description={uploadLabels.emptyDescription}
@@ -354,7 +353,7 @@ export function TransfersPage({
               onSelect={(id, additive) => updateTransfers((prev) => selectTransferTask(prev, id, additive))}
               onContextMenu={(id, anchor, x, y) => {
                 if (!selectedIdSet.has(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));
-                setContextMenu({ task, anchor, position: { left: Math.max(8, Math.min(x, window.innerWidth - 223)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) } });
+                setContextMenu({ task, anchor, point: { x, y } });
               }}
               onArrowNav={handleArrowNav}
               itemRef={registerRef(task.transferId)}
@@ -366,15 +365,15 @@ export function TransfersPage({
       )}
       {/* CON-R-2 (CONS-R5): DriveMenu hands back restoreFocus; the page returns it to the
           anchor row — same contract as the files/trash pages. */}
-      {rowMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={rowMenu.anchor}
-        position={rowMenu.position} onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
+      {rowMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={rowMenu.anchor} placement="bottom-end"
+        onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
         <button type="button" role="menuitem" onClick={() => {
           requestDelete([rowMenu.task], rowMenu.anchor);
           setRowMenu(null);
         }}>{upload ? uploadLabels.remove : zhCN.transfers.remove}</button>
       </DriveMenu> : null}
-      {contextMenu ? <DriveMenu className="mp-context-menu" label="传输操作" anchor={contextMenu.anchor}
-        position={contextMenu.position} onClose={(restore) => { if (restore) contextMenu.anchor.focus({ preventScroll: true }); setContextMenu(null); }}>
+      {contextMenu ? <DriveMenu className="mp-context-menu" label={zhCN.transfers.menuLabel} anchor={contextMenu.anchor}
+        point={contextMenu.point} onClose={(restore) => { if (restore) contextMenu.anchor.focus({ preventScroll: true }); setContextMenu(null); }}>
         <SelectionActionMenuItems groups={selectionActions} onSelect={(action) => { setContextMenu(null); action.onSelect(); }} />
       </DriveMenu> : null}
       </div>
@@ -386,7 +385,7 @@ export function TransfersPage({
         </Button>
       ) : null}
       <div className="mp-sr-only" aria-live="polite">
-        {state.loadStatus === "ready" ? upload ? `${activeCount} 项未完成上传，${completedCount} 项已完成`
+        {state.loadStatus === "ready" ? upload ? zhCN.transfers.liveSummaryUpload(activeCount, completedCount)
           : zhCN.transfers.liveSummary(activeCount, completedCount) : ""}
       </div>
 

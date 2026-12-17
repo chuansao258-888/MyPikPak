@@ -134,10 +134,6 @@ describe("FE-P2-01 unified cursor pagination", () => {
 });
 
 describe("FE-P2-02 dialog dismissal contracts", () => {
-  function rect(): DOMRect {
-    return { x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100, toJSON: () => ({}) };
-  }
-
   it("shared Dialog closes on Escape and backdrop but ignores both while pending", () => {
     const pendingClose = vi.fn();
     const pendingView = render(
@@ -182,23 +178,38 @@ describe("FE-P2-02 dialog dismissal contracts", () => {
     const transferPort = port();
     const onClose = vi.fn();
     const onStartDownload = vi.fn();
-    render(<DownloadConfirmDialog entries={[entry]} sessionId="session-1" transferPort={transferPort}
+    const view = render(<DownloadConfirmDialog entries={[entry]} sessionId="session-1" transferPort={transferPort}
       onClose={onClose} onStartDownload={onStartDownload} onSessionChanged={vi.fn()} />);
     await screen.findByText("下载", { exact: true });
 
+    const dialog = screen.getByRole("dialog", { name: "下载到 PC" });
+    expect(dialog).toHaveClass("mp-download-dialog");
     fireEvent.click(screen.getByRole("button", { name: "确认下载" }));
     expect(onStartDownload).toHaveBeenCalledOnce();
     expect(transferPort.enqueueDownload).not.toHaveBeenCalled();
-
-    const dialog = document.querySelector<HTMLDialogElement>("dialog.mp-download-dialog")!;
-    dialog.querySelector<HTMLElement>(".mp-dialog-surface")!.getBoundingClientRect = rect;
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    fireEvent.pointerDown(dialog, { button: 0, clientX: 500, clientY: 500 });
-    fireEvent.pointerUp(dialog, { button: 0, clientX: 500, clientY: 500 });
     expect(onClose).toHaveBeenCalledOnce();
-
-    fireEvent.keyDown(dialog, { key: "Escape" });
+    // A repeat confirm click while closing never re-fires the command or close.
+    fireEvent.click(screen.getByRole("button", { name: "确认下载" }));
+    expect(onStartDownload).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+    view.unmount();
+
+    const escapeClose = vi.fn();
+    const escapeView = render(<DownloadConfirmDialog entries={[entry]} sessionId="session-1" transferPort={port()}
+      onClose={escapeClose} onStartDownload={vi.fn()} onSessionChanged={vi.fn()} />);
+    await screen.findByText("下载", { exact: true });
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "下载到 PC" }), { key: "Escape" });
+    expect(escapeClose).toHaveBeenCalledOnce();
+    escapeView.unmount();
+
+    const maskClose = vi.fn();
+    render(<DownloadConfirmDialog entries={[entry]} sessionId="session-1" transferPort={port()}
+      onClose={maskClose} onStartDownload={vi.fn()} onSessionChanged={vi.fn()} />);
+    await screen.findByText("下载", { exact: true });
+    const mask = document.querySelector<HTMLElement>(".mp-dialog-mask")!;
+    fireEvent.pointerDown(mask, { button: 0, clientX: 500, clientY: 500 });
+    fireEvent.pointerUp(mask, { button: 0, clientX: 500, clientY: 500 });
+    expect(maskClose).toHaveBeenCalledOnce();
   });
 
   // CON-P-2 supersedes the old "dialog stays open while the cancel request is in flight"
@@ -206,21 +217,35 @@ describe("FE-P2-02 dialog dismissal contracts", () => {
   it("TransferDeleteDialog confirming executes once, closes without waiting, and blocks re-close", async () => {
     const onExecute = vi.fn();
     const onClose = vi.fn();
-    render(<TransferDeleteDialog tasks={[task()]} onExecute={onExecute} onClose={onClose} />);
+    const view = render(<TransferDeleteDialog tasks={[task()]} onExecute={onExecute} onClose={onClose} />);
 
-    const dialog = document.querySelector<HTMLDialogElement>("dialog.mp-delete-dialog")!;
-    dialog.querySelector<HTMLElement>(".mp-dialog-surface")!.getBoundingClientRect = rect;
+    const dialog = screen.getByRole("dialog", { name: "取消下载" });
+    expect(dialog).toHaveClass("mp-delete-dialog");
+    expect(dialog).toHaveClass("mp-confirm-dialog--destructive");
+    // ConfirmDialog renders the shared header without a header close button.
+    expect(dialog.querySelector(".mp-detail-close")).toBeNull();
     const confirm = screen.getByRole("button", { name: "取消这项下载" });
     fireEvent.click(confirm);
     expect(onExecute).toHaveBeenCalledOnce();
     expect(onExecute).toHaveBeenCalledWith([expect.objectContaining({ transferId: "task-1" })], false);
+    expect(onClose).toHaveBeenCalledOnce();
     // CONS-R7: a repeat click while in flight never re-fires the command.
     fireEvent.click(confirm);
     expect(onExecute).toHaveBeenCalledOnce();
-
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    fireEvent.pointerDown(dialog, { button: 0, clientX: 500, clientY: 500 });
-    fireEvent.pointerUp(dialog, { button: 0, clientX: 500, clientY: 500 });
     expect(onClose).toHaveBeenCalledOnce();
+    view.unmount();
+
+    const escapeClose = vi.fn();
+    const escapeView = render(<TransferDeleteDialog tasks={[task()]} onExecute={vi.fn()} onClose={escapeClose} />);
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "取消下载" }), { key: "Escape" });
+    expect(escapeClose).toHaveBeenCalledOnce();
+    escapeView.unmount();
+
+    const maskClose = vi.fn();
+    render(<TransferDeleteDialog tasks={[task()]} onExecute={vi.fn()} onClose={maskClose} />);
+    const mask = document.querySelector<HTMLElement>(".mp-dialog-mask")!;
+    fireEvent.pointerDown(mask, { button: 0, clientX: 500, clientY: 500 });
+    fireEvent.pointerUp(mask, { button: 0, clientX: 500, clientY: 500 });
+    expect(maskClose).toHaveBeenCalledOnce();
   });
 });
