@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BACKEND_ENTRY_PATHS, BACKEND_RULES } from './foundation-gate.mjs';
+import { BACKEND_ENTRY_PATHS, BACKEND_RULES, UI_RULES } from './foundation-gate.mjs';
 
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
 // run from a hook they would write to the real repository (2026-12-17 incident).
@@ -388,14 +388,14 @@ function commitCount(dir) {
 test('g4_messages_name_entry_point', () => {
   const dir = makeUiFixture({
     'crates/core/src/a.rs': 'fn a() { println!("one"); }\n',
-    'ui/src/features/a/a.css': '.a { z-index: 4; }\n',
+    'ui/src/features/a/a.css': '.a { transition: opacity 120ms; }\n',
   });
   try {
     const res = runGate(dir, '--check');
     assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.match(res.stdout, /GATE FAIL BE-R6 crates\/core\/src\/a\.rs: baseline 0 → now 1/);
     assert.match(res.stdout, /fix: entry point crates\/desktop\/src\/wiring\/mod\.rs diag_log/);
-    assert.match(res.stdout, /GATE FAIL UI-R21 ui\/src\/features\/a\/a\.css: baseline 0 → now 1/);
+    assert.match(res.stdout, /GATE FAIL UI-R20 ui\/src\/features\/a\/a\.css: baseline 0 → now 1/);
     assert.match(res.stdout, /fix: entry point ui\/src\/components\/styles\/tokens\.css/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -428,16 +428,16 @@ test('g6_string_error_ratchet', () => {
   }
 });
 
-test('ui_gate_fails_on_new_literal_zindex', () => {
+test('ui_gate_fails_on_new_literal_motion', () => {
   const dir = makeUiFixture({
-    'ui/src/features/a/a.css': '.a { z-index: 3; }\n',
+    'ui/src/features/a/a.css': '.a { transition: opacity 120ms; }\n',
   });
   try {
     const res = runGate(dir, '--check');
     assert.equal(res.status, 1, res.stdout + res.stderr);
     assert.match(
       res.stdout,
-      /GATE FAIL UI-R21 ui\/src\/features\/a\/a\.css: baseline 0 → now 1/
+      /GATE FAIL UI-R20 ui\/src\/features\/a\/a\.css: baseline 0 → now 1/
     );
     assert.match(res.stdout, /fix: entry point ui\/src\/components\/styles\/tokens\.css/);
   } finally {
@@ -447,9 +447,9 @@ test('ui_gate_fails_on_new_literal_zindex', () => {
 
 test('ui_gate_skips_generated_and_tests', () => {
   const dir = makeUiFixture({
-    'ui/src/ipc/generated/styles.css': '.x { z-index: 9; }\n',
-    'ui/src/features/a/a.test.tsx': 'const style = { z: "z-index: 9" };\n',
-    'ui/src/features/a/b.spec.ts': 'const css = "z-index: 9";\n',
+    'ui/src/ipc/generated/styles.css': '.x { transition: opacity 120ms; }\n',
+    'ui/src/features/a/a.test.tsx': 'const style = { t: "transition: opacity 120ms" };\n',
+    'ui/src/features/a/b.spec.ts': 'const css = "transition: opacity 120ms";\n',
     'ui/src/features/a/ok.ts': 'export const ok = 1;\n',
   });
   try {
@@ -457,32 +457,66 @@ test('ui_gate_skips_generated_and_tests', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.match(res.stdout, /GATE OK/);
     assert.doesNotMatch(res.stdout, /GATE FAIL/);
-    assert.match(res.stdout, /GATE SUMMARY UI-R21: baseline 0 now 0 fail 0 shrink 0/);
+    assert.match(res.stdout, /GATE SUMMARY UI-R20: baseline 0 now 0 fail 0 shrink 0/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('ui_cjk_rule_skips_locales', () => {
-  const badDir = makeUiFixture({
-    'ui/src/features/a/Label.tsx': 'export const label = "你好";\n',
-  });
-  const okDir = makeUiFixture({
-    'ui/src/locales/zh-CN/common.ts': 'export const label = "你好";\n',
-  });
-  try {
-    const bad = runGate(badDir, '--check');
-    assert.equal(bad.status, 1, bad.stdout + bad.stderr);
-    assert.match(
-      bad.stdout,
-      /GATE FAIL UI-R27 ui\/src\/features\/a\/Label\.tsx: baseline 0 → now 1/
-    );
-    const ok = runGate(okDir, '--check');
-    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  } finally {
-    rmSync(badDir, { recursive: true, force: true });
-    rmSync(okDir, { recursive: true, force: true });
+test('retired_ui_g0_rules_owned_by_guard_tests', () => {
+  // UIF Phase 3: the R18/R19/R21/R22-R23/R25/R26/R27 regex rules were retired
+  // from the G0 ratchet; their owning vitest guards carry the seeded-proof and
+  // stock-tree allowlist tests and are run here so the replacement proof stays
+  // exercised from the node gate suite.
+  const owners = {
+    'UI-R18': 'r18-floating.test.ts',
+    'UI-R19': 'r19-truncation.test.ts',
+    'UI-R21': 'r21-zindex.test.ts',
+    'UI-R22/R23': 'r22-type.test.ts',
+    'UI-R25': 'r25-confirm.test.ts',
+    'UI-R26': 'r26-format.test.ts',
+    'UI-R27': 'r27-copy.test.ts',
+  };
+  const ids = UI_RULES.map((rule) => rule.id);
+  for (const rule of [...Object.keys(owners), 'UI-R22', 'UI-R23']) {
+    assert.ok(!ids.includes(rule), `retired rule ${rule} still in UI_RULES`);
   }
+  for (const kept of ['UI-R17', 'UI-R20', 'UI-G6']) {
+    assert.ok(ids.includes(kept), `kept rule ${kept} missing from UI_RULES`);
+  }
+  const repoRoot = path.join(here, '..', '..');
+  const eslintConfig = readFileSync(path.join(repoRoot, 'ui', 'eslint.config.js'), 'utf8');
+  assert.match(eslintConfig, /CallExpression\[callee\.name="confirm"\]/);
+  assert.match(eslintConfig, /callee\.property\.name="confirm"/);
+  const guardDir = path.join(repoRoot, 'ui', 'tests', 'unit', 'guards');
+  const guardFiles = [
+    'r18-floating.test.ts',
+    'r19-truncation.test.ts',
+    'r21-zindex.test.ts',
+    'r22-type.test.ts',
+    'r23-tokens.test.ts',
+    'r25-confirm.test.ts',
+    'r26-format.test.ts',
+    'r27-copy.test.ts',
+  ];
+  for (const file of guardFiles) {
+    const source = readFileSync(path.join(guardDir, file), 'utf8');
+    assert.match(source, /seeded_violation/, `${file} lacks a seeded-violation test`);
+    assert.match(source, /guard_passes_stock_tree_with_shrink_only_allowlist/, `${file} lacks the stock-tree allowlist test`);
+  }
+  const uiRoot = path.join(repoRoot, 'ui');
+  const res = spawnSync(
+    process.execPath,
+    [
+      path.join(uiRoot, 'node_modules', 'vitest', 'vitest.mjs'),
+      'run',
+      '--root',
+      uiRoot,
+      ...guardFiles.map((file) => `tests/unit/guards/${file}`),
+    ],
+    { cwd: repoRoot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
+  );
+  assert.equal(res.status, 0, res.stdout + res.stderr);
 });
 
 test('be_r5_finds_raw_string_sql', () => {
@@ -1706,7 +1740,7 @@ test('run_all_cargo_line_goes_through_cmd_c', () => {
 });
 
 test('ui_entry_paths_exempt_only_their_files', () => {
-  // UIF Phase 1: tokens.css / motion-reduced.css own literal motion and z-index;
+  // UIF Phase 1: tokens.css / motion-reduced.css own literal motion;
   // the same declarations anywhere else still fail.
   const dir = makeUiFixture({
     'ui/src/components/styles/tokens.css': ':root { --z-x: 3; } .t { z-index: 3; transition: opacity 120ms; }\n',

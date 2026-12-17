@@ -22,11 +22,7 @@ export const BACKEND_ENTRY_PATHS = {
 // UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
 // guards in ui/tests/unit/guards/). Only these files may hold their pattern.
 export const UI_ENTRY_PATHS = {
-  'UI-R18': ['ui/src/components/floating/'],
   'UI-R20': ['ui/src/components/styles/tokens.css', 'ui/src/components/styles/motion-reduced.css', 'ui/src/components/motion.ts'],
-  'UI-R21': ['ui/src/components/styles/tokens.css'],
-  'UI-R22/R23': ['ui/src/components/styles/tokens.css'],
-  'UI-R25': ['ui/src/components/ConfirmDialog.tsx', 'ui/src/components/Dialog.tsx'],
 };
 
 function isUiEntryPath(ruleId, rel) {
@@ -149,46 +145,9 @@ const UI_RULES = [
     fix: 'planned home ui/src/domain/reportOutcome.ts: call reportOutcome({ kind, messageKey }) instead of toast()/showToast(); do not write a parallel helper; ask the orchestrator',
   },
   {
-    id: 'UI-R18',
-    patterns: [],
-    fix: 'planned home ui/src/components/positioning.ts: use the shared anchored-positioning helper instead of getBoundingClientRect + manual style.left/top; do not write a parallel helper; ask the orchestrator',
-  },
-  {
-    id: 'UI-R19',
-    patterns: [String.raw`text-overflow:\s*ellipsis`, String.raw`-webkit-line-clamp`],
-    fix: 'planned home ui/src/components/TruncatedText.tsx: use the shared truncation component instead of ad-hoc ellipsis/line-clamp; do not write a parallel helper; ask the orchestrator',
-  },
-  {
     id: 'UI-R20',
     patterns: [],
     fix: 'entry point ui/src/components/styles/tokens.css (--motion-* tokens) and ui/src/components/motion.ts: use var(--motion-*); @keyframes live only in ui/src/components/styles/**',
-  },
-  {
-    id: 'UI-R21',
-    patterns: [String.raw`z-index:\s*-?\d+`],
-    fix: 'entry point ui/src/components/styles/tokens.css (--z-* layering tokens): use a token instead of a literal z-index',
-  },
-  {
-    id: 'UI-R22/R23',
-    patterns: [],
-    fix: 'entry point ui/src/components/styles/tokens.css (--font-size-*, --radius-*, --shadow-* tokens) and shared components: use tokens/components instead of literal font-size, border-radius or box-shadow',
-  },
-  {
-    id: 'UI-R25',
-    patterns: [String.raw`window\.confirm\(|\bconfirm\(`],
-    fix: 'entry point ui/src/components/Dialog.tsx (T4 confirmation dialog): show a shared Dialog instead of window.confirm/confirm(); do not write a parallel helper; ask the orchestrator',
-  },
-  {
-    id: 'UI-R26',
-    patterns: [String.raw`toLocaleString\(|toFixed\(|Intl\.(DateTimeFormat|NumberFormat)`],
-    scope: (rel) => !rel.startsWith('ui/src/domain/format'),
-    fix: 'entry point ui/src/domain/format.ts: use formatByteSize/formatMediaDuration/formatListTime/formatDetailTime instead of ad-hoc toFixed/toLocaleString/Intl',
-  },
-  {
-    id: 'UI-R27',
-    patterns: ['["\'`][^"\'`]*[一-鿿]'],
-    scope: (rel) => rel.endsWith('.tsx') && !rel.startsWith('ui/src/locales/'),
-    fix: 'entry point ui/src/locales/zh-CN/index.ts (zhCN.* keys): move hard-coded CJK copy into locales instead of .tsx string literals',
   },
   {
     id: 'UI-G6',
@@ -654,17 +613,6 @@ function scanBackendContent(rel, content, acc) {
   }
 }
 
-function scanUiR18(rel, content) {
-  if (!rel.endsWith('.tsx') || rel.startsWith('ui/src/components/')) {
-    return { total: 0, matchedLines: [], sites: [] };
-  }
-  const hasRect = /getBoundingClientRect\(/.test(content);
-  const hasPos =
-    /style\.(?:left|top)\b/.test(content) || /left:\s*\w+\.(?:left|right|x)\b/.test(content);
-  if (!hasRect || !hasPos) return { total: 0, matchedLines: [], sites: [] };
-  return scanContentPatterns(content, ['getBoundingClientRect\\(']);
-}
-
 function scanUiR20(rel, content) {
   if (!rel.endsWith('.css')) return { total: 0, matchedLines: [], sites: [] };
   const offsets = [];
@@ -687,27 +635,6 @@ function scanUiR20(rel, content) {
       offsets.push(match.index);
       match = keyframes.exec(content);
     }
-  }
-  return offsetsToResult(content, offsets);
-}
-
-function scanUiR22(rel, content) {
-  const offsets = [];
-  for (const pattern of ['font-size\\s*:\\s*\\d+px', 'border-radius\\s*:\\s*\\d+px']) {
-    const regex = new RegExp(pattern, 'g');
-    let match = regex.exec(content);
-    while (match !== null) {
-      offsets.push(match.index);
-      if (match.index === regex.lastIndex) regex.lastIndex += 1;
-      match = regex.exec(content);
-    }
-  }
-  const boxShadow = /box-shadow\s*:[^;}]*/g;
-  let match = boxShadow.exec(content);
-  while (match !== null) {
-    if (!match[0].includes('var(')) offsets.push(match.index);
-    if (match.index === boxShadow.lastIndex) boxShadow.lastIndex += 1;
-    match = boxShadow.exec(content);
   }
   return offsetsToResult(content, offsets);
 }
@@ -737,9 +664,7 @@ function scanUiContent(rel, content, acc) {
     if (rule.scope && !rule.scope(rel)) continue;
     if (isUiEntryPath(rule.id, rel)) continue;
     let result;
-    if (rule.id === 'UI-R18') result = scanUiR18(rel, content);
-    else if (rule.id === 'UI-R20') result = scanUiR20(rel, content);
-    else if (rule.id === 'UI-R22/R23') result = scanUiR22(rel, content);
+    if (rule.id === 'UI-R20') result = scanUiR20(rel, content);
     else if (rule.id === 'UI-G6') result = scanUiG6(rel, content);
     else result = scanRuleLines(rule, content.split(/\r?\n/));
     recordRule(acc, rule.id, rel, result);
