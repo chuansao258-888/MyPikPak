@@ -446,13 +446,23 @@ async fn read_entry<T: ApiTransport, S: Sleeper>(
 /// operation must not both send the TRN-10 write. The locks are per
 /// operation key and live only while a probe holds them (`Weak`
 /// registry), so the map is bounded by in-flight probes.
-#[derive(Default)]
-pub(crate) struct OperationLocks {
-    locks: Mutex<HashMap<SessionKey, Weak<tokio::sync::Mutex<()>>>>,
+/// The same `Weak` registry serves PV-27 per-path folder locks.
+pub(crate) struct KeyedLocks<K> {
+    locks: Mutex<HashMap<K, Weak<tokio::sync::Mutex<()>>>>,
 }
 
-impl OperationLocks {
-    pub(crate) fn get(&self, key: &SessionKey) -> Arc<tokio::sync::Mutex<()>> {
+pub(crate) type OperationLocks = KeyedLocks<SessionKey>;
+
+impl<K> Default for KeyedLocks<K> {
+    fn default() -> Self {
+        Self {
+            locks: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl<K: Eq + std::hash::Hash + Clone> KeyedLocks<K> {
+    pub(crate) fn get(&self, key: &K) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = lock(&self.locks);
         locks.retain(|_, weak| weak.strong_count() > 0);
         match locks.get(key).and_then(Weak::upgrade) {
