@@ -259,11 +259,53 @@ function isSignatureOnlyFragment(root, loc, cache) {
   return bodyLines.length <= 1;
 }
 
+// Two modules that implement the same port import the same types: a pair where
+// BOTH fragments lie entirely inside Rust `use` statements (blank and comment
+// lines aside) is an import list, not copied logic.
+const RUST_USE_START_RE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/;
+
+function rustUseLineMask(text) {
+  const lines = text.split(/\r?\n/);
+  const mask = new Array(lines.length).fill(false);
+  let inUse = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!inUse && RUST_USE_START_RE.test(lines[i])) inUse = true;
+    if (inUse) {
+      mask[i] = true;
+      if (/;\s*(?:\/\/.*)?$/.test(lines[i])) inUse = false;
+    }
+  }
+  return mask;
+}
+
+function isImportOnlyFragment(root, loc, cache) {
+  const info = fileInfo(root, loc.file, cache);
+  if (!info) return false;
+  info.useMask ??= rustUseLineMask(info.text);
+  const lines = info.text.split(/\r?\n/);
+  // jscpd token windows spill into the first token(s) after the imports: like
+  // the signature mirror, one trailing non-import line is tolerated.
+  let useLines = 0;
+  let tail = 0;
+  for (let i = Math.max(0, loc.start - 1); i < Math.min(loc.end, lines.length); i += 1) {
+    const trimmed = lines[i].trim();
+    if (trimmed === '' || trimmed.startsWith('//')) continue;
+    if (info.useMask[i]) {
+      if (tail > 0) return false;
+      useLines += 1;
+    } else {
+      tail += 1;
+    }
+  }
+  return useLines > 0 && tail <= 1;
+}
+
 function isTraitSignatureMirror(root, clone, cache) {
   if (!clone.first.file.endsWith('.rs') || !clone.second.file.endsWith('.rs')) return false;
   return (
-    isSignatureOnlyFragment(root, clone.first, cache) &&
-    isSignatureOnlyFragment(root, clone.second, cache)
+    (isSignatureOnlyFragment(root, clone.first, cache) &&
+      isSignatureOnlyFragment(root, clone.second, cache)) ||
+    (isImportOnlyFragment(root, clone.first, cache) && isImportOnlyFragment(root, clone.second, cache))
   );
 }
 
