@@ -37,7 +37,7 @@ impl Engine {
         let id = id.clone();
         self.spawns.spawn(
             "transfer.upload-auto-retry",
-            crate::shared::tasks::TaskScope::named(format!("upload-auto-retry:{attempt}")),
+            crate::shared::tasks::TaskScope::Global,
             async move {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
                 let _ = tx.send(EngineCommand::UploadAutoRetry { id, attempt, epoch });
@@ -57,7 +57,7 @@ impl Engine {
         let id = id.clone();
         self.spawns.spawn(
             "transfer.upload-auto-reconcile",
-            crate::shared::tasks::TaskScope::named(format!("upload-auto-reconcile:{attempt}")),
+            crate::shared::tasks::TaskScope::Global,
             async move {
                 tokio::time::sleep(Duration::from_millis(UPLOAD_AUTO_RECONCILE_DELAY_MS)).await;
                 let _ = tx.send(EngineCommand::UploadAutoReconcile { id, attempt, epoch });
@@ -98,7 +98,7 @@ impl Engine {
         let tx = self.commands.clone();
         self.spawns.spawn(
             "transfer.upload-query",
-            crate::shared::tasks::TaskScope::named(format!("upload-query:{attempt}")),
+            crate::shared::tasks::TaskScope::Global,
             async move {
                 let outcome = remote
                     .get_upload_result(&account, &operation)

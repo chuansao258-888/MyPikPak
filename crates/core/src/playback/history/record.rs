@@ -38,6 +38,12 @@ pub struct HistoryService {
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
+impl crate::shared::tasks::WithTasks for HistoryService {
+    fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry {
+        &mut self.tasks
+    }
+}
+
 impl HistoryService {
     pub fn new(
         clock: Arc<dyn PlaybackClock>,

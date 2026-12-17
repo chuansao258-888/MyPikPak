@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon, IconButton } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { zhCN } from "../../../locales/zh-CN";
 
 export interface ViewerWindowTopBarProps {
@@ -35,7 +36,7 @@ export function ViewerWindowTopBar({
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
     >
-      <h1 className="mp-viewer-title" title={title} data-tauri-drag-region>{title}</h1>
+      <Truncate as="h1" text={title} title={title} className="mp-viewer-title" />
       <div className="mp-viewer-topbar-actions">
         {extraActions}
         <IconButton appearance="overlay" label={zhCN.viewer.minimizeWindow} className="mp-viewer-window-btn"

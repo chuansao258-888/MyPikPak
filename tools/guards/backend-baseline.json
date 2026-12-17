@@ -101,9 +101,6 @@
     "crates/desktop/src/wiring/development.rs": [
       "Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })"
     ],
-    "crates/desktop/src/wiring/mod.rs": [
-      "let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));"
-    ],
     "crates/desktop/src/wiring/settings.rs": [
       "const DIRECTORY_USABLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);"
     ],
@@ -168,24 +165,6 @@
     ]
   },
   "BE-R4": {
-    "crates/desktop/src/commands/library/entities.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/desktop/src/commands/library/scrape.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
-    "crates/desktop/src/commands/session.rs": [
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/lib.rs": [
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move { search.on_app_focused().await });"
-    ],
     "crates/desktop/src/platform/clipboard_listener.rs": [
       "let spawned = std::thread::Builder::new()"
     ],
@@ -197,20 +176,6 @@
     ],
     "crates/desktop/src/platform/thumbnail_cache.rs": [
       "let spawned = std::thread::Builder::new()"
-    ],
-    "crates/desktop/src/windows/viewer/service.rs": [
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/windows/viewer/tauri.rs": [
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/windows/workspace.rs": [
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/mod.rs": [
-      "let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));"
     ],
     "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
       "tokio::spawn(async move {"

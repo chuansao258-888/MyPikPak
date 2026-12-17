@@ -181,7 +181,7 @@ describe("BUB-3-03 destructive confirmations", () => {
     await expectSelected(panel, "下载");
 
     fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
-    let dialog = screen.getByRole("alertdialog", { name: "清除下载任务？" });
+    let dialog = screen.getByRole("dialog", { name: "清除下载任务？" });
     const local = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件（2 个）/ });
     expect(local).not.toBeChecked();
     expect(within(dialog).queryByRole("checkbox", { name: "同时删除云盘文件" })).toBeNull();
@@ -193,7 +193,7 @@ describe("BUB-3-03 destructive confirmations", () => {
     expect(cloudPort.clearTasks).not.toHaveBeenCalled();
 
     fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
-    dialog = screen.getByRole("alertdialog", { name: "清除下载任务？" });
+    dialog = screen.getByRole("dialog", { name: "清除下载任务？" });
     const checked = within(dialog).getByRole("checkbox", { name: /同时删除已下载到本地的文件/ });
     fireEvent.click(checked);
     const destructive = within(dialog).getByRole("button", { name: "清除并删除文件" });
@@ -212,7 +212,7 @@ describe("BUB-3-03 destructive confirmations", () => {
     }));
     await expectSelected(panel, "上传");
     fireEvent.click(within(panel).getByRole("button", { name: "清除…" }));
-    const dialog = screen.getByRole("alertdialog", { name: "清除上传任务？" });
+    const dialog = screen.getByRole("dialog", { name: "清除上传任务？" });
     expect(within(dialog).queryAllByRole("checkbox")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
     await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledWith({
@@ -226,7 +226,7 @@ describe("BUB-3-03 destructive confirmations", () => {
       cloud: section({ activeCount: 1, recent: activeRows("cloud", 1) }),
     }));
     fireEvent.click(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" }));
-    const dialog = screen.getByRole("alertdialog", { name: "删除任务？" });
+    const dialog = screen.getByRole("dialog", { name: "删除任务？" });
     expect(within(dialog).queryByRole("checkbox", { name: /已下载到本地/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "同时删除云盘文件" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "删除并清理文件" }));
@@ -242,7 +242,7 @@ describe("BUB-3-03 destructive confirmations", () => {
     }));
     await expectSelected(panel, "完成");
     fireEvent.click(within(panel).getByRole("button", { name: "移除任务 已完成上传.pdf" }));
-    const dialog = screen.getByRole("alertdialog", { name: "删除任务？" });
+    const dialog = screen.getByRole("dialog", { name: "删除任务？" });
     expect(within(dialog).queryAllByRole("checkbox")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "确定" }));
     await waitFor(() => expect(transferPort.removeRecords).toHaveBeenCalledWith({
@@ -266,7 +266,7 @@ describe("BUB-3-03 destructive confirmations", () => {
       fireEvent.click(within(panel).getByRole("button", { name: "移除任务 cloud任务-0.bin" }));
       fireEvent.pointerLeave(anchor);
       vi.advanceTimersByTime(1_000);
-      expect(screen.getByRole("alertdialog", { name: "删除任务？" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "删除任务？" })).toBeInTheDocument();
       expect(screen.getByRole("region", { name: "传输摘要" })).toBe(panel);
       view.unmount();
     } finally {

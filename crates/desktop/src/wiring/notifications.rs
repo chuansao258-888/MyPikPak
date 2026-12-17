@@ -103,13 +103,15 @@ impl NotificationBridge {
 
     pub fn spawn_stream(
         self: &Arc<Self>,
+        tasks: &crate::platform::tasks::TaskRegistry,
         baseline: Vec<TerminalEvent>,
         mut rx: mpsc::UnboundedReceiver<TerminalEvent>,
-    ) -> tauri::async_runtime::JoinHandle<()> {
+    ) -> crate::platform::tasks::TaskHandle<()> {
         self.record_baseline(&baseline);
         let bridge = Arc::clone(self);
-        crate::platform::tasks::spawn_tauri(
-            crate::platform::tasks::notification_stream_site(),
+        tasks.spawn(
+            "notifications.stream",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 while let Some(event) = rx.recv().await {
                     let _ = bridge.handle_event(event).await;
@@ -120,15 +122,18 @@ impl NotificationBridge {
 
     pub fn start_observers(
         self: &Arc<Self>,
+        tasks: &crate::platform::tasks::TaskRegistry,
         transfer: Arc<TransferService>,
         cloud: Arc<CloudService>,
     ) {
         let (cloud_baseline, cloud_rx) = cloud.observe_terminal();
-        self.spawn_stream(cloud_baseline, cloud_rx);
+        self.spawn_stream(tasks, cloud_baseline, cloud_rx);
 
         let bridge = Arc::clone(self);
-        crate::platform::tasks::spawn_tauri(
-            crate::platform::tasks::notification_transfer_site(),
+        let tasks = tasks.clone();
+        tasks.spawn(
+            "notifications.transfer_observer",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 if let Ok((baseline, mut rx)) = transfer.observe_terminal().await {
                     bridge.record_baseline(&baseline);

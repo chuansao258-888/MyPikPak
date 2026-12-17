@@ -105,7 +105,17 @@ impl<R: Runtime> TauriViewerWindows<R> {
         let reveal = self.reveal.clone();
         let label = label.to_owned();
         let fallback_after = self.reveal.fallback_after();
-        tauri::async_runtime::spawn(async move {
+        let tasks = self
+            .app
+            .try_state::<AppState>()
+            .map(|state| state.tasks.clone())
+            .unwrap_or_else(|| crate::wiring::registry().clone());
+        let scope = self
+            .app
+            .try_state::<AppState>()
+            .map(|state| state.account_scope())
+            .unwrap_or(crate::wiring::TaskScope::Global);
+        tasks.spawn("viewer.reveal_fallback", scope, async move {
             reveal.run_fallback(label, token, fallback_after).await;
         });
     }

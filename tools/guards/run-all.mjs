@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -216,6 +216,63 @@ function runCargoClippy(root) {
   return true;
 }
 
+// Merge-only node gates (2026-12-17: a lane merged a test that broke `tsc`, and an
+// entry-path change broke a guard self-test, both unseen by the merge gate).
+function runNodeGate(root, name, args, cwd, fix) {
+  // A nested `node --test` under a parent test runner reports to the parent and
+  // exits 0 when NODE_TEST_CONTEXT is inherited; the gate needs its own exit code.
+  // Inside a git hook, git exports GIT_DIR / GIT_INDEX_FILE / …: fixture repos
+  // created by the guard self-tests would then write to the real repository
+  // (2026-12-17 incident: shared config set bare, worktree HEAD moved). Strip them.
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (/^GIT_/i.test(key) || key === 'NODE_TEST_CONTEXT') continue;
+    env[key] = value;
+  }
+  const res = spawnSync(process.execPath, args, {
+    env,
+    cwd,
+    encoding: 'utf8',
+    timeout: 1800000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (res.error || res.status !== 0) {
+    if (res.stdout) process.stdout.write(res.stdout.split(/\r?\n/).slice(-60).join('\n') + '\n');
+    if (res.stderr) process.stderr.write(res.stderr.split(/\r?\n/).slice(-30).join('\n') + '\n');
+    const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
+    console.error(`GATE FAIL: ${name} gate ${why}; fix: ${fix}`);
+    return false;
+  }
+  console.log(`GATE OK ${name}`);
+  return true;
+}
+
+function runUiTypecheck(root) {
+  const uiDir = path.join(root, 'ui');
+  if (!existsSync(path.join(uiDir, 'package.json'))) return true;
+  const tsc = path.join(uiDir, 'node_modules', 'typescript', 'bin', 'tsc');
+  if (!existsSync(tsc)) {
+    console.error('GATE FAIL: ui-typecheck gate needs ui/node_modules; fix: run npm --prefix ui ci');
+    return false;
+  }
+  return runNodeGate(root, 'ui-typecheck', [tsc, '--noEmit'], uiDir, 'run npm --prefix ui run typecheck and fix the type errors');
+}
+
+function runGuardSelfTests(root) {
+  const dir = path.join(root, 'tools', 'guards');
+  const files = existsSync(dir)
+    ? readdirSync(dir).filter((name) => name.endsWith('.test.mjs')).map((name) => path.join('tools', 'guards', name))
+    : [];
+  if (files.length === 0) return true;
+  return runNodeGate(
+    root,
+    'guard-selftests',
+    ['--test', '--test-reporter=dot', ...files],
+    root,
+    'run node --test tools/guards/*.test.mjs and fix the failing guard test (a gate change must keep its own tests green)'
+  );
+}
+
 function currentBranch(root) {
   const res = git(['symbolic-ref', '--short', 'HEAD'], root);
   return res.status === 0 ? res.stdout.trim() : '';
@@ -318,6 +375,8 @@ async function main() {
       if (!runCargoTest(root, gate)) ok = false;
     }
     if (!runCargoClippy(root)) ok = false;
+    if (!runUiTypecheck(root)) ok = false;
+    if (!runGuardSelfTests(root)) ok = false;
   }
   if (!ok) {
     console.error('GATE FAIL: run-all failed');

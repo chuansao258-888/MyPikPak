@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Icon, IconButton, MediaStepButton } from "../../components";
+import { isReducedMotionActive } from "../../components/motion";
+import { useShortcut } from "../../components/shortcuts";
 import { zhCN } from "../../locales/zh-CN";
 import { Filmstrip } from "./components/Filmstrip";
 import { ViewerClosedCard } from "./components/ViewerClosedCard";
@@ -67,6 +69,7 @@ export function ViewerPage({
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
   const chromeTimerRef = useRef<number | null>(null);
 
+  const reducedMotion = isReducedMotionActive();
   const items = opened?.film.items ?? [];
   const currentIndex = opened?.film.currentIndex ?? 0;
   const currentItem = items[currentIndex];
@@ -175,58 +178,46 @@ export function ViewerPage({
     [downloading, triggerHostAction, setActionNotice],
   );
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-
-      if (menuOpen) {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          setMenuOpen(false);
-          moreBtnRef.current?.focus();
-        }
-        return;
-      }
-
-      const dims = getDims();
-      const hasReadyImage = loadStatus === "ready" && Boolean(image);
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        stepPrev();
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        stepNext();
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        void closeViewer();
-      } else if ((event.key === "+" || event.key === "=") && hasReadyImage) {
-        event.preventDefault();
-        dispatchTransform({ type: "zoom_in", ...dims });
-      } else if ((event.key === "-" || event.key === "_") && hasReadyImage) {
-        event.preventDefault();
-        dispatchTransform({ type: "zoom_out", ...dims });
-      } else if (event.key === "0" && hasReadyImage) {
-        event.preventDefault();
-        dispatchTransform({ type: "set_fit" });
-      } else if ((event.key === "r" || event.key === "R") && hasReadyImage) {
-        event.preventDefault();
-        dispatchTransform({ type: "rotate_cw", ...dims });
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [stepPrev, stepNext, menuOpen, closeViewer, dispatchTransform, getDims, loadStatus, image]);
+  useShortcut("viewer.prev", "ArrowLeft", (context) => {
+    if (menuOpen) return;
+    context.event.preventDefault();
+    stepPrev();
+  }, { scope: "window", preventDefault: false });
+  useShortcut("viewer.next", "ArrowRight", (context) => {
+    if (menuOpen) return;
+    context.event.preventDefault();
+    stepNext();
+  }, { scope: "window", preventDefault: false });
+  useShortcut("viewer.close", "Escape", (context) => {
+    if (menuOpen) {
+      context.event.preventDefault();
+      setMenuOpen(false);
+      moreBtnRef.current?.focus();
+      return;
+    }
+    context.event.preventDefault();
+    void closeViewer();
+  }, { scope: "window", preventDefault: false });
+  useShortcut("viewer.zoom-in", "=", (context) => {
+    if (menuOpen || loadStatus !== "ready" || !image) return;
+    context.event.preventDefault();
+    dispatchTransform({ type: "zoom_in", ...getDims() });
+  }, { scope: "window", preventDefault: false });
+  useShortcut("viewer.zoom-out", ["-", "_"], (context) => {
+    if (menuOpen || loadStatus !== "ready" || !image) return;
+    context.event.preventDefault();
+    dispatchTransform({ type: "zoom_out", ...getDims() });
+  }, { scope: "window", preventDefault: false });
+  useShortcut("viewer.fit", "0", (context) => {
+    if (menuOpen || loadStatus !== "ready" || !image) return;
+    context.event.preventDefault();
+    dispatchTransform({ type: "set_fit" });
+  }, { scope: "window", preventDefault: false });
+  useShortcut("viewer.rotate", "r", (context) => {
+    if (menuOpen || loadStatus !== "ready" || !image) return;
+    context.event.preventDefault();
+    dispatchTransform({ type: "rotate_cw", ...getDims() });
+  }, { scope: "window", preventDefault: false });
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || loadStatus !== "ready") return;
@@ -263,11 +254,18 @@ export function ViewerPage({
     currentItem?.width && currentItem?.height ? { width: currentItem.width, height: currentItem.height } : null,
     thumbnailSize?.url === thumbPreviewUrl ? thumbnailSize : null,
   );
-  const imageStyle = image
+  const imageStyle: CSSProperties | undefined = image
     ? {
         width: `${image.width}px`,
         height: `${image.height}px`,
         transform: `translate(calc(-50% + ${transform.panX}px), calc(-50% + ${transform.panY}px)) scale(${effectiveScale}) rotate(${transform.rotation}deg)`,
+        ...(reducedMotion ? { animation: "none" } : {}),
+      }
+    : undefined;
+  const previewStyle: CSSProperties | undefined = placeholderSize || reducedMotion
+    ? {
+        ...(placeholderSize ? { width: placeholderSize.width, height: placeholderSize.height } : {}),
+        ...(reducedMotion ? { transition: "none" } : {}),
       }
     : undefined;
 
@@ -325,7 +323,7 @@ export function ViewerPage({
               className={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? " mp-viewer-image--preview-fading" : ""}`}
               draggable={false}
               onLoad={(event) => setThumbnailSize({ url: thumbPreviewUrl, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-              style={placeholderSize ? { width: placeholderSize.width, height: placeholderSize.height } : undefined}
+              style={previewStyle}
             />
           ) : null}
           {hasReadyImage && image ? (
@@ -453,6 +451,7 @@ export function ViewerPage({
               <Icon name="rotate-cw" size={18} />
             </IconButton>
             <IconButton appearance="overlay" label={zhCN.viewer.menuDownload} className="mp-viewer-icon-btn"
+              pending={downloading}
               disabled={mergedCapabilities?.download === false || downloading}
               onClick={() => void handleMoreSelect("download")}>
               <Icon name="download" size={18} />

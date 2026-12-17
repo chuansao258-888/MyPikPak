@@ -6,6 +6,7 @@ use std::time::Duration;
 const NFO_REWRITE_DELAY: Duration = Duration::from_secs(2);
 
 fn schedule_nfo_writes(
+    tasks: &mypikpak_core::tasks::TaskRegistry,
     session: String,
     svc: std::sync::Arc<LibraryService>,
     ports: WritePorts,
@@ -14,12 +15,16 @@ fn schedule_nfo_writes(
     if op_ids.is_empty() {
         return;
     }
-    tokio::spawn(async move {
-        tokio::time::sleep(NFO_REWRITE_DELAY).await;
-        for op_id in op_ids {
-            let _ = svc.write_retry(&session, &op_id, &ports).await;
-        }
-    });
+    tasks.spawn(
+        "library.nfo_writes",
+        mypikpak_core::tasks::TaskScope::Global,
+        async move {
+            tokio::time::sleep(NFO_REWRITE_DELAY).await;
+            for op_id in op_ids {
+                let _ = svc.write_retry(&session, &op_id, &ports).await;
+            }
+        },
+    );
 }
 
 #[tauri::command]
@@ -101,7 +106,7 @@ pub async fn library_tags_edit<R: Runtime>(
     .await
     .map_err(IpcError::from)?;
     let dto = LibraryTagsEditDto::from(result);
-    schedule_nfo_writes(session, svc, ports, dto.op_ids.clone());
+    schedule_nfo_writes(&state.tasks, session, svc, ports, dto.op_ids.clone());
     Ok(dto)
 }
 
@@ -127,7 +132,7 @@ pub async fn library_tag_rename<R: Runtime>(
     .await
     .map_err(IpcError::from)?;
     let dto = LibraryTagRenameDto::from(result);
-    schedule_nfo_writes(session, svc, ports, dto.op_ids.clone());
+    schedule_nfo_writes(&state.tasks, session, svc, ports, dto.op_ids.clone());
     Ok(dto)
 }
 
@@ -147,6 +152,6 @@ pub async fn library_tag_delete<R: Runtime>(
             .await
             .map_err(IpcError::from)?;
     let dto = LibraryTagDeleteDto::from(result);
-    schedule_nfo_writes(session, svc, ports, dto.op_ids.clone());
+    schedule_nfo_writes(&state.tasks, session, svc, ports, dto.op_ids.clone());
     Ok(dto)
 }

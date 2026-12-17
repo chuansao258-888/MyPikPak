@@ -42,6 +42,7 @@ pub async fn session_start_login<R: Runtime>(
     let attempt_id = started.attempt_id;
     let mut events = started.events;
     let session = state.session.clone();
+    let tasks = state.tasks.clone();
     state.streams.replace(
         window.label(),
         StreamKind::Login(attempt_id.0.clone()),
@@ -61,9 +62,13 @@ pub async fn session_start_login<R: Runtime>(
                             seq,
                             result: LoginResultDto::Failure { ok: false, error },
                         });
-                        tauri::async_runtime::spawn(async move {
-                            let _ = session.cancel_login(&AttemptId(attempt)).await;
-                        });
+                        tasks.spawn(
+                            "session.cancel_login",
+                            mypikpak_core::tasks::TaskScope::Global,
+                            async move {
+                                let _ = session.cancel_login(&AttemptId(attempt)).await;
+                            },
+                        );
                         break;
                     }
                 };
@@ -129,9 +134,13 @@ pub async fn session_logout<R: Runtime>(
     // Server-side revoke (AUTH-05) is the real provider's concern; never
     // delays the local logout result.
     if let Some(revoke) = state.take_post_logout() {
-        tauri::async_runtime::spawn(async move {
-            revoke.await;
-        });
+        state.tasks.spawn(
+            "session.post_logout",
+            mypikpak_core::tasks::TaskScope::Global,
+            async move {
+                revoke.await;
+            },
+        );
     }
     state.sync_playback_login_session(None).await;
     Ok(())

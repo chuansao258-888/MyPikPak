@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Thumb } from "../../../components/Thumb";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PlayerPhase } from "../state/types";
 
@@ -52,7 +53,7 @@ export function PlayerLoadingCover({ phase, forcedVisible = false, posterUrl = n
   return (
     <div className={`mp-player-loading-cover${loading ? " mp-player-loading-cover--loading" : " mp-player-loading-cover--buffering"}${leaving ? " mp-player-loading-cover--leaving" : ""}`}>
       {loading && posterUrl ? (
-        <img className="mp-player-loading-cover-poster" src={posterUrl} alt="" aria-hidden="true" />
+        <Thumb className="mp-player-loading-cover-poster" src={posterUrl} fade={false} loading="eager" />
       ) : null}
       <div className="mp-player-loading-status" role="status" aria-label={zhCN.player.loading}>
         <span className="mp-player-loading-ring" aria-hidden="true" />

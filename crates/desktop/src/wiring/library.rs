@@ -210,9 +210,10 @@ impl AppState {
     pub(crate) fn import_nfos(&self, session: String) {
         if let (Some(service), Some(reader)) = (self.library.clone(), self.nfo_reader.clone()) {
             // Called from the LibrarySyncQueue worker thread, which has no tokio
-            // reactor: tauri's runtime handle spawns from any thread.
-            crate::platform::tasks::spawn_tauri(
-                crate::platform::tasks::library_import_nfos_site(),
+            // reactor: the registry's stored runtime handle spawns from any thread.
+            self.tasks.spawn(
+                "library.import_nfos",
+                crate::platform::tasks::TaskScope::Global,
                 async move {
                     if service.nfo_import(&session, reader.as_ref()).await.is_err() {
                         crate::platform::diag::log_event(

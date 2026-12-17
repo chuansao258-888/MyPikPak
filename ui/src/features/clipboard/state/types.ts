@@ -1,6 +1,27 @@
 import type { ClipboardMagnetHit, ClipboardShareHit } from "../../../domain/clipboard";
+import type { CloudAdmissionItem } from "../../../domain/cloud";
+import type { LinkPreviewPort } from "../hooks/useLinkPreview";
 
 export type { ClipboardMagnetHit, ClipboardShareHit };
+
+export interface ClipboardCreateLine {
+  index: number;
+  kind: "magnet" | "url";
+  grantId: string;
+  operationId: string;
+}
+
+export interface ClipboardCreateRequest {
+  expectedSessionId: string;
+  requestId: string;
+  targetFolderId: string | null;
+  lines: ClipboardCreateLine[];
+}
+
+/** The create surface the magnet dialog and the popup window need (CLD-PV-2 adds preview). */
+export interface ClipboardCreatePort extends LinkPreviewPort {
+  createTasks(input: ClipboardCreateRequest): Promise<CloudAdmissionItem[]>;
+}
 
 export interface ClipboardPort {
   readShare(input: { expectedSessionId: string }): Promise<ClipboardShareHit | null>;

@@ -1,29 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Dialog, FolderPickerDialog } from "../../../components";
+import type { PickerFolder } from "../../../components";
+import { zhCN } from "../../../locales/zh-CN";
 import { newRequestId } from "../../../domain/id";
-import { clipPopupCreateKind } from "../../../domain/clipboard";
 import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
 import type { ClipboardMagnetHit } from "../../../domain/clipboard";
-import { zhCN } from "../../../locales/zh-CN";
-import type { PickerFolder } from "../../../components";
+import { clipPopupCreateKind } from "../../../domain/clipboard";
+import { useLinkPreview } from "../hooks/useLinkPreview";
+import type { ClipboardCreatePort } from "../state/types";
+import { ClipboardTargetRow } from "./ClipboardTargetRow";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
-import { useLinkPreview, type LinkPreviewPort } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
 const cloudLabels = zhCN.cloud;
 
-/**
- * CLIP-3b / R-CLD3: the create surface this dialog needs, a `CloudPort` slice.
- * CLD-PV-2 adds the optional preview call for single-link cards.
- */
-export interface MagnetCreatePort extends LinkPreviewPort {
-  createTasks(input: {
-    expectedSessionId: string;
-    requestId: string;
-    targetFolderId: string | null;
-    lines: { index: number; kind: "magnet" | "url"; grantId: string; operationId: string }[];
-  }): Promise<CloudAdmissionItem[]>;
-}
+/** CLIP-3b / R-CLD3: the create surface this dialog needs, a `CloudPort` slice. */
+export type MagnetCreatePort = ClipboardCreatePort;
 
 export interface ClipboardMagnetDialogProps {
   hit: ClipboardMagnetHit;
@@ -66,6 +58,7 @@ export function ClipboardMagnetDialog({
     submitted: phase !== "confirm",
   });
   const blocked = resourceStatus === "limited" || resourceStatus === "error";
+  const submitting = phase === "submitting";
   const requestId = useRef<string | null>(null);
   const operationId = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -122,22 +115,13 @@ export function ClipboardMagnetDialog({
         preview={preview} resourceStatus={resourceStatus} target={target} />
 
       {phase === "confirm" ? (
-        <div className="mp-clipboard-target">
-          <span className="mp-clipboard-target-label">{labels.targetFolder}</span>
-          <span className="mp-clipboard-target-name" title={target.name}>{target.name}</span>
-          {listFolders ? (
-            <Button variant="ghost" size="sm" className="mp-clipboard-target-pick"
-              onClick={() => setChoosingTarget(true)}>
-              {labels.chooseFolder}
-            </Button>
-          ) : null}
-        </div>
+        <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)} onChoose={() => setChoosingTarget(true)} />
       ) : null}
 
       <div className="mp-clipboard-dialog-actions">
         {phase === "confirm" ? (
           <>
-            <Button variant="primary" className="mp-clipboard-magnet-add" disabled={blocked}
+            <Button variant="primary" className="mp-clipboard-magnet-add" pending={submitting} disabled={blocked}
               onClick={() => { void addNow(); }}>
               {labels.addNow}
             </Button>

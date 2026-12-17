@@ -1298,6 +1298,35 @@ function testMetrics(rel, content) {
   };
 }
 
+// Rust: `#[ignore]` weakens coverage only when it lands on a test that already
+// existed un-ignored. A NEW test that is ignored by design (release-profile
+// benchmark, at-scale query-plan measurement) adds coverage and is allowed.
+function rustIgnoredFnNames(content) {
+  const names = new Set();
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!/#\[ignore\b/.test(lines[i])) continue;
+    for (let j = i; j < Math.min(lines.length, i + 12); j += 1) {
+      const fn = /\bfn\s+(\w+)/.exec(lines[j]);
+      if (fn) {
+        names.add(fn[1]);
+        break;
+      }
+    }
+  }
+  return names;
+}
+
+function rustFnNames(content) {
+  return new Set([...content.matchAll(/\bfn\s+(\w+)/g)].map((m) => m[1]));
+}
+
+function rustNewlyIgnoredExistingTests(oldContent, newContent) {
+  const before = rustIgnoredFnNames(oldContent);
+  const existed = rustFnNames(oldContent);
+  return [...rustIgnoredFnNames(newContent)].filter((name) => !before.has(name) && existed.has(name));
+}
+
 function scanTestWeakening(root, entries) {
   const findings = [];
   for (const entry of entries) {
@@ -1321,7 +1350,10 @@ function scanTestWeakening(root, entries) {
         always: true,
       });
     }
-    if (newMetrics.skips > oldMetrics.skips) {
+    const rustSkipWeakens = isRustSourcePath(rel)
+      ? rustNewlyIgnoredExistingTests(oldContent, newContent).length > 0
+      : true;
+    if (newMetrics.skips > oldMetrics.skips && rustSkipWeakens) {
       findings.push({
         rule: 'G13',
         file: rel,
@@ -1935,12 +1967,16 @@ function stagedRenameMap(root) {
   return map;
 }
 
-const UI_ALLOWLIST_PROSE_FIELDS = ['reason', 'ruling', 'via'];
+// Not part of an entry's identity: prose, `via` (checked against code by the
+// rule's guard) and the source snippet — an allowlisted line edited in place
+// keeps its slot; a second entry for the same file still counts (per-file
+// ratchet, as G0).
+const UI_ALLOWLIST_NON_IDENTITY_FIELDS = ['reason', 'ruling', 'via', 'snippet'];
 
 function stripUiAllowlistProse(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
   const copy = { ...item };
-  for (const field of UI_ALLOWLIST_PROSE_FIELDS) delete copy[field];
+  for (const field of UI_ALLOWLIST_NON_IDENTITY_FIELDS) delete copy[field];
   return copy;
 }
 
@@ -1982,9 +2018,7 @@ function findUiAllowlistGroupIncreases(root, entries) {
     const oldItems = oldFiles
       .flatMap((rel) => parseAllowlistItems(headContent(root, rel)))
       .map((item) => remapAllowlistItem(item, renames));
-    // Growth = a new identity or a higher count. Prose fields (reason, ruling)
-    // and `via`, which the rule's own guard checks against the code, may be
-    // updated in place when the code migrates.
+    // Growth = a new identity or a higher count (see UI_ALLOWLIST_NON_IDENTITY_FIELDS).
     const identity = (item) => stripUiAllowlistProse(item);
     if (entryListHasIncrease(oldItems.map(identity), newItems.map(identity))) increases.push(dir);
   }

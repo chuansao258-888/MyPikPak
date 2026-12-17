@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components";
+import { isReducedMotionActive } from "../../components/motion";
 import type { QueueSummary, QueueSummaryItem } from "../../domain/queues";
 import { zhCN } from "../../locales/zh-CN";
 import { BubblePanel } from "./components/BubblePanel";
@@ -99,6 +100,7 @@ export function FloatingBubble({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const effectiveBottom = insets.bottom;
+  const reducedMotion = isReducedMotionActive();
 
   useEffect(() => {
     const updateViewport = () => {
@@ -413,7 +415,7 @@ export function FloatingBubble({
               completedRows={completedRows}
               busy={busy}
               canMutate={Boolean(cloudPort || transferPort) && !confirm}
-              style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN) }}
+              style={{ right: panelRight - (insets.right - MARGIN), bottom: panelBottom - (effectiveBottom - MARGIN), ...(reducedMotion ? { animation: "none" } : {}) }}
               onTabKeyDown={handleTabKeyDown}
               onTabChange={changeTab}
               tabRefs={tabRefs}
@@ -440,7 +442,7 @@ export function FloatingBubble({
           ref={ballRef}
           type="button"
           className="mp-bubble-ball mp-press"
-          style={{ left: MARGIN, bottom: MARGIN }}
+          style={{ left: MARGIN, bottom: MARGIN, ...(reducedMotion ? { transform: "none" } : {}) }}
           aria-label={labels.ariaLabel(activeTotal)}
           title={labels.ariaLabel(activeTotal)}
           aria-expanded={open}

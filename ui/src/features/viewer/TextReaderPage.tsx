@@ -81,7 +81,7 @@ export function TextReaderPage({ port, opened, sessionId, onClose, onSessionChan
         <button type="button" disabled={!content}
           onClick={() => void navigator.clipboard?.writeText(display)}>{zhCN.viewer.copyText}</button>
         {content ? <span className="mp-text-reader-encoding">{content.encoding}</span> : null}
-        {content?.truncated ? <span className="mp-text-reader-truncated" role="status">仅显示前 2 MB</span> : null}
+        {content?.truncated ? <span className="mp-text-reader-truncated" role="status">{zhCN.viewer.textTruncatedNotice}</span> : null}
       </div>
       <section className="mp-text-reader-stage">
         {failed ? <p role="alert">{zhCN.viewer.textLoadFailed}</p> : null}

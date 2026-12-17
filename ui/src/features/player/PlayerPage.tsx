@@ -241,6 +241,7 @@ export function PlayerPage({
       className={`mp-viewer-root mp-player-root${controlsHidden ? " mp-player-root--controls-hidden" : ""}`}
       aria-label={regionLabel}
       tabIndex={-1}
+      style={{ outline: "none" }}
       onPointerMove={revealControls}
       onPointerUpCapture={handlePointerInteractionEnd}
       onPointerCancelCapture={handlePointerInteractionEnd}

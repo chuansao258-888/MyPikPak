@@ -30,6 +30,12 @@ pub struct SessionService {
     pub(in crate::session) tasks: crate::shared::tasks::TaskRegistry,
 }
 
+impl crate::shared::tasks::WithTasks for SessionService {
+    fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry {
+        &mut self.tasks
+    }
+}
+
 impl SessionService {
     pub fn new(
         instance: String,
@@ -51,6 +57,15 @@ impl SessionService {
 
     pub(in crate::session) fn state(&self) -> MutexGuard<'_, State> {
         crate::shared::sync::lock(&self.state)
+    }
+
+    /// Account of the currently committed session, if any.
+    pub fn current_account(&self) -> Option<String> {
+        let state = self.state();
+        state
+            .active
+            .as_ref()
+            .map(|active| active.snapshot.account_scope.clone())
     }
 
     /// Runs a short, synchronous read against an authenticated commit.
@@ -228,7 +243,7 @@ impl SessionService {
             });
         self.tasks.spawn_poller(
             "session.restore-refresh",
-            crate::shared::tasks::TaskScope::named(format!("session-restore:{epoch}")),
+            crate::shared::tasks::TaskScope::Global,
             spec,
             move |_poll| {
                 let service = Arc::clone(&service);

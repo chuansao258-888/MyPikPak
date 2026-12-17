@@ -118,6 +118,12 @@ pub struct SearchService {
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
+impl crate::shared::tasks::WithTasks for SearchService {
+    fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry {
+        &mut self.tasks
+    }
+}
+
 impl SearchService {
     pub fn new(
         capability: Arc<CapabilityService>,
