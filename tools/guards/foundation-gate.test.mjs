@@ -1034,6 +1034,31 @@ test('commit_msg_ui_allowlist_split_compares_rule_union', () => {
   }
 });
 
+test('commit_msg_path_keyed_baseline_follows_renames', () => {
+  const rel = 'tools/guards/ui-baseline.json';
+  const oldCss = 'ui/src/components/styles/features/player.css';
+  const newCss = 'ui/src/features/player/player.css';
+  const body = (map) => `${JSON.stringify({ 'UI-R20': map }, null, 2)}\n`;
+  const dir = initHookRepo({ [rel]: body({ [oldCss]: ['@keyframes a'] }), [oldCss]: '.a { color: red; }\n' });
+  try {
+    writeFixtureFile(dir, newCss, '.a { color: red; }\n');
+    assert.equal(runGit(dir, 'rm', '-q', oldCss).status, 0);
+    writeFixtureFile(dir, rel, body({ [newCss]: ['@keyframes a'] }));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const moved = gitCommit(dir, 'refactor: move player css');
+    assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+    writeFixtureFile(dir, rel, body({ [newCss]: ['@keyframes a'], 'ui/src/main.tsx': ['@keyframes b'] }));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const before = commitCount(dir);
+    const grown = gitCommit(dir, 'chore: grow ui baseline');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /ui-baseline\.json/);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('commit_msg_cpd_baseline_guards_pair_count_only', () => {
   const rel = 'tools/guards/cpd-baseline.json';
   const pair = (file, hash) => ({

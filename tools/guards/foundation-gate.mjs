@@ -1967,8 +1967,25 @@ function findUiAllowlistGroupIncreases(root, entries) {
   return increases;
 }
 
+// Baselines keyed by repo path (e.g. ui-baseline.json): staged file renames move their
+// keys, so the old baseline is compared under the new names (CPD-MOVE family).
+function remapBaselineKeys(value, renames) {
+  if (Array.isArray(value)) return value.map((item) => remapBaselineKeys(item, renames));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [key, inner] of Object.entries(value)) {
+      out[renames.get(key) ?? key] = remapBaselineKeys(inner, renames);
+    }
+    return out;
+  }
+  return value;
+}
+
 function findBaselineIncreases(root, entries) {
   const increases = findUiAllowlistGroupIncreases(root, entries);
+  const renames = entries.some((entry) => isGuardedBaselinePath(entry.path))
+    ? stagedRenameMap(root)
+    : new Map();
   for (const entry of entries) {
     const rel = entry.path;
     if (UI_ALLOWLIST_DIR_RE.test(rel)) continue;
@@ -1982,7 +1999,11 @@ function findBaselineIncreases(root, entries) {
       if (pairs(newText) > pairs(oldText)) increases.push(rel);
       continue;
     }
-    if (hasIncrease(oldText, newText)) increases.push(rel);
+    const comparableOld =
+      oldText && renames.size > 0
+        ? JSON.stringify(remapBaselineKeys(JSON.parse(oldText), renames))
+        : oldText;
+    if (hasIncrease(comparableOld, newText)) increases.push(rel);
   }
   return increases;
 }
