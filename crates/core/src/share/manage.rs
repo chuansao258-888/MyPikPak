@@ -97,7 +97,7 @@ impl ShareService {
             .map(|detail| Settlement::Updated(detail.record));
         match self.settle(session, epoch, request, result)? {
             Settlement::Updated(record) => Ok(record),
-            _ => unreachable!("update settles a share record"),
+            _ => Err(DomainError::StorageFailed),
         }
     }
 

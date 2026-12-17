@@ -30,7 +30,7 @@ impl ForegroundActivityGate {
         if self.active_count() == 0 {
             return;
         }
-        let deadline = tokio::time::sleep(max_wait);
+        let deadline = crate::shared::retry::sleep_for(max_wait);
         tokio::pin!(deadline);
         loop {
             let notified = self.idle.notified();

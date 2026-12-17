@@ -15,7 +15,7 @@ pub trait SearchClock: Send + Sync {
 
     fn sleep(&self, ms: u32) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(u64::from(ms))).await;
+            crate::shared::retry::sleep_for(std::time::Duration::from_millis(u64::from(ms))).await;
         })
     }
 }

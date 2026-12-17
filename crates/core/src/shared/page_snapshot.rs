@@ -7,7 +7,7 @@ use mypikpak_domain::error::DomainError;
 
 /// Upper bound for one stored snapshot. First pages are small; the cap keeps a
 /// malformed caller from bloating the database.
-pub const PAGE_SNAPSHOT_MAX_BYTES: usize = 512 * 1024;
+pub use crate::limits::PAGE_SNAPSHOT_MAX_BYTES;
 
 pub trait PageSnapshotStore: Send + Sync {
     fn load(&self, account: &str, key: &str) -> Result<Option<String>, DomainError>;

@@ -20,7 +20,7 @@ pub(crate) trait SessionLedger {
 
     fn select_session(&mut self, session_id: &str);
 
-    fn fresh_receipt(&mut self) -> MutationReceiptId;
+    fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>;
 
     fn lookup(&self, key: &str) -> Option<&Self::Entry>;
 }
@@ -61,7 +61,7 @@ where
     session.with_committed_account(expected_session_id, Some(epoch), |_, _| {
         let mut ledger = crate::shared::sync::lock(ledger);
         ledger.select_session(expected_session_id);
-        let receipt = ledger.fresh_receipt();
+        let receipt = ledger.fresh_receipt()?;
         write(&mut ledger, receipt)
     })
 }

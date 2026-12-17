@@ -18,10 +18,10 @@ use crate::search::{
     ports::{FolderCoverage, IndexPatch, IndexedEntry},
 };
 
-const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000;
-const DEFAULT_FOLDER_STATS_TIMEOUT_MS: u64 = 3_000;
-const LOCAL_FOLDER_FIRST_PAGE: usize = 200;
-const LOCAL_FOLDER_NEXT_PAGE: usize = 400;
+use crate::limits::DEFAULT_FOLDER_STATS_MAX_ROWS;
+use crate::limits::DEFAULT_FOLDER_STATS_TIMEOUT_MS;
+use crate::limits::LOCAL_FOLDER_FIRST_PAGE;
+use crate::limits::LOCAL_FOLDER_NEXT_PAGE;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FolderPreviewItem {
@@ -426,7 +426,7 @@ impl SearchService {
         expected_session_id: &str,
         folder_ids: &[EntryId],
     ) -> HashMap<String, Vec<FolderPreviewItem>> {
-        const MAX_PREVIEW_TILES: usize = 3;
+        use crate::limits::MAX_PREVIEW_TILES;
         let mut out = HashMap::new();
         if folder_ids.is_empty() {
             return out;

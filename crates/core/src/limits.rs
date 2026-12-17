@@ -1,0 +1,178 @@
+//! Named limits, durations and retry parameters for the core crate (BE-R10).
+//! Single source for every literal limit that core modules used inline; modules
+//! re-export or import these constants to keep their existing names and paths.
+
+use mypikpak_domain::retry::RetryPolicy;
+
+// clipboard
+pub const DISPLAY_NAME_MAX_CHARS: usize = 80;
+pub const FOCUS_READ_INTERVAL_MS: i64 = 2_000;
+pub const MAX_CLIPBOARD_CHARS: usize = 4096;
+pub const MAX_CLIPBOARD_LINKS: usize = 20;
+pub const MAX_POPUP_LINKS: usize = 5;
+pub const PASSCODE_MAX: usize = 10;
+pub const PASSCODE_MIN: usize = 4;
+pub const POPUP_DEDUP_WINDOW_MS: i64 = 43_200_000;
+
+// cloud
+pub const MAX_ARCHIVE_PATH_CHARS: usize = 1024;
+pub const MAX_ARCHIVE_PATHS: usize = 4096;
+pub const MAX_CLOUD_LINES: usize = 64;
+pub const MAX_CLOUD_TERMINAL_BASELINE: usize = 4096;
+pub const MAX_LINE_CHARS: usize = 2048;
+pub const MAX_LIST_PAGES: usize = 8;
+pub const MAX_PRECHECK_LINES: usize = 128;
+pub const MAX_TAR_ENTRIES: usize = 1000;
+pub const POLL_INTERVAL_MS: u64 = 15_000;
+pub const PREVIEW_MAX_FILE_COUNT: u64 = 1_000_000;
+pub const PREVIEW_MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_992;
+pub const PREVIEW_NAME_MAX_CHARS: usize = 160;
+pub const TAR_STATUS_CONCURRENCY: usize = 4;
+
+// collections
+pub const MAX_RECURSIVE_COVER_DEPTH: usize = 4;
+pub const MAX_SUBFOLDERS_PER_NODE: usize = 12;
+pub const SUMMARY_CHILD_LIMIT: usize = 200;
+
+// drive
+pub const DISPLAY_MODE_CAP: usize = 2_000;
+pub const RECONCILE_WALK_MAX: usize = 10_000;
+pub const WRITE_BATCH_MAX: usize = 128;
+pub const WRITE_LEDGER_CAPACITY: usize = 512;
+
+// duplicates
+pub const VERIFY_BATCH_SIZE: usize = 8;
+
+// library
+pub const SUBTITLE_MAX_ATTEMPTS: u32 = 3;
+
+// playback
+pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;
+pub const CLEAR_TOKEN_LIMIT: usize = 64;
+pub const FILM_PAGE_CAP: usize = 200;
+pub const FILM_QUEUE_LIMIT: usize = 5_000;
+pub const IMAGE_BYTE_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
+pub const IMAGE_BYTE_CACHE_MAX_ENTRIES: usize = 64;
+pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_PENDING_EVENTS: usize = 64;
+pub const REPORT_INTERVAL_MS: u64 = 5_000;
+pub const SERVER_SUBTITLE_MATCH_LIMIT: usize = 32;
+pub const SUBTITLE_GRANT_LIMIT: usize = 16;
+pub const SUBTITLE_MAX_BYTES: usize = 4 * 1024 * 1024;
+pub const TEXT_MAX_BYTES: usize = 2 * 1024 * 1024;
+pub const THUMB_MAX_BYTES: usize = 1024 * 1024;
+pub const TICK_THROTTLE_MS: i64 = 250;
+pub const WORK_COVER_ORIGINAL_MAX_BYTES: usize = 32 * 1024 * 1024;
+
+// search
+pub const DEFAULT_FOLDER_STATS_MAX_ROWS: u64 = 2_000_000;
+pub const DEFAULT_FOLDER_STATS_TIMEOUT_MS: u64 = 3_000;
+pub const DRIVE_CHANGE_CHANNEL_CAPACITY: usize = 16;
+pub const FOLDER_RECONCILE_MAX_ATTEMPTS: u32 = 3;
+pub const FOLDER_RECONCILE_SETTLE_MS: u32 = 250;
+pub const FULL_REBUILD_AFTER_MS: i64 = 3 * 24 * 60 * 60 * 1000;
+pub const INDEX_DIRECTORY_LIMIT: u64 = 1_000;
+pub const INDEX_ENTRY_LIMIT: u64 = 5_000_000;
+pub const L3_MAX_RETRIES: u8 = 10;
+pub const L3_RETRY_DELAY_MS: u32 = 2_000;
+pub const L3_SIDE_EFFECT_COALESCE_MS: i64 = 2_000;
+pub const L3_THROTTLE_MS: i64 = 1_000;
+pub const LEGACY_EPOCH_THRESHOLD_MS: i64 = 1_000_000_000_000;
+pub const LOCAL_FACET_FIRST_PAGE: usize = 100;
+pub const LOCAL_FOLDER_FIRST_PAGE: usize = 200;
+pub const LOCAL_FOLDER_NEXT_PAGE: usize = 400;
+pub const MAX_BACKGROUND_ATTEMPTS: u8 = 2;
+pub const MAX_PREVIEW_TILES: usize = 3;
+pub const MAX_RECENT_CHAIN_IDS: usize = 20_000;
+pub const MAX_RECENT_CHAINS: usize = 8;
+pub const RECENT_SERVER_CHAIN_MAX: usize = 20_000;
+pub const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
+pub const RECONCILE_COOLDOWN_MS: i64 = 30_000;
+pub const SCOPE_CAPACITY: usize = 256;
+pub const SEARCH_HISTORY_LIMIT: usize = 20;
+pub const SEARCH_PAGE_SIZE: u64 = 50;
+pub const UPLOAD_REFRESH_COALESCE_MS: u32 = 300;
+pub const UPLOAD_REFRESH_KEYS_MAX: usize = 256;
+
+// settings
+pub const DEFAULT_MAX_CONCURRENT_TRANSFERS: i64 = 3;
+pub const MAX_RATE_LIMIT_KIB: i64 = 1_048_576;
+pub const MAX_VALUE_JSON_BYTES: usize = 16_384;
+
+// share
+pub const MAX_LEDGER: usize = 512;
+pub const MAX_TICKETS: usize = 128;
+pub const OBSERVATION_MAX_PAGES: usize = 4097;
+pub const SHARE_BATCH_MAX: usize = 128;
+
+// shared
+pub const MAX_CHAINS: usize = 16;
+pub const MAX_CURSORS: usize = 4096;
+pub const MAX_UPSTREAM_BYTES: usize = 4096;
+pub const PAGE_SNAPSHOT_MAX_BYTES: usize = 512 * 1024;
+
+// thumbnails
+pub const DEFAULT_THUMBNAIL_DISK_CAP_BYTES: u64 = 512 * 1024 * 1024;
+pub const DEFAULT_THUMBNAIL_MEM_CAP_BYTES: usize = 64 * 1024 * 1024;
+pub const DEFAULT_THUMBNAIL_MEM_CAP_ITEMS: usize = 2_048;
+pub const DIRECT_CLASSIFY_BUDGET_MS: u64 = 30;
+pub const THUMBNAIL_CONCURRENCY: usize = 32;
+pub const THUMBNAIL_ORIGINAL_FALLBACK_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+// timing
+pub const DIRECT_BREAKER_PAUSE_MS: u64 = 300_000;
+pub const DIRECT_BREAKER_WINDOW_MS: u64 = 30_000;
+pub const FOREGROUND_YIELD_MS: u64 = 250;
+pub const OPEN_GATE_PERMITS: usize = 1;
+pub const PLAYBACK_DESCRIPTOR_TTL_MS: u64 = 60_000;
+pub const PREPARE_WAIT_MAX_MS: u64 = 10_000;
+pub const SCOPE_GATE_PERMITS: usize = 1;
+pub const SCRAPE_THROTTLE_BACKOFF_BASE_SECS: u64 = 3;
+pub const SCRAPE_THROTTLE_MAX_RETRIES: u32 = 4;
+pub const SCRAPE_THROTTLE_SPACING_MS: u64 = 1_500;
+pub const SUBTITLE_RETRY_INITIAL_DELAY_MS: u64 = 500;
+pub const SUBTITLE_RETRY_MAX_DELAY_MS: u64 = 1_000;
+pub const SUBTITLE_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: SUBTITLE_MAX_ATTEMPTS,
+    initial_delay_ms: SUBTITLE_RETRY_INITIAL_DELAY_MS,
+    max_delay_ms: SUBTITLE_RETRY_MAX_DELAY_MS,
+    multiplier_x10: 20,
+    jitter: false,
+    honor_retry_after: false,
+};
+pub const SUBTITLE_SERVER_DWELL_MS: u64 = 800;
+pub const UPLOAD_OUTCOME_WAIT_MS: u64 = 300_000;
+pub const VOLUME_WRITE_DELAY_MS: u64 = 300;
+
+// transfers
+pub const CHECKPOINT_BYTES: u64 = 16 * 1024 * 1024;
+pub const CHECKPOINT_INTERVAL_MS: u64 = 5_000;
+pub const MAX_ACTIVE_DOWNLOADS: usize = 3;
+pub const MAX_BURST_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_CANDIDATE_ATTEMPTS: u32 = 100;
+pub const MAX_CHUNK_BYTES: u64 = 64 * 1024;
+pub const MAX_FOLDER_FILES: usize = 5_000;
+pub const MAX_GLOBAL_DOWNLOAD_CONNECTIONS: usize = 12;
+pub const MAX_GLOBAL_UPLOAD_CONNECTIONS: usize = 8;
+pub const MAX_GLOBAL_UPLOAD_IN_FLIGHT_BYTES: usize = 96 * 1024 * 1024;
+pub const MAX_SEGMENT_RETRIES: u32 = 3;
+pub const MAX_SESSION_RESTARTS: u32 = 2;
+pub const MAX_SOURCE_BYTES: u64 = 1 << 40;
+pub const MAX_UPLOAD_PART_PARALLELISM: usize = 5;
+pub const MIN_BURST_BYTES: u64 = 64 * 1024;
+pub const OSS_PART_MAX_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+pub const PART_RETRY_BASE_MS: u64 = 1_000;
+pub const PART_RETRY_CAP_MS: u64 = 16_000;
+pub const PROGRESS_TICK_MS: u64 = 250;
+pub const SEGMENT_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
+pub const UPLOAD_AUTO_RECONCILE_DELAY_MS: u64 = 10_000;
+pub const UPLOAD_AUTO_RETRY_DELAY_MS: [u64; 3] = [5_000, 15_000, 45_000];
+pub const UPLOAD_PART_MAX_RETRIES: u32 = 5;
+pub const UPLOAD_RETRY_BACKOFF_MS: [u64; 4] = [1_000, 2_000, 4_000, 8_000];
+pub const WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
+
+// trash
+pub const DISCOVERY_MAX_ITEMS: usize = 100_000;
+pub const DISCOVERY_MAX_PAGES: usize = 64;
+pub const MAX_TOKENS: usize = 128;
+pub const TRASH_BATCH_MAX: usize = 128;

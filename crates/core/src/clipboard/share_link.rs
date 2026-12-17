@@ -12,11 +12,11 @@ pub struct ShareLink {
     pub passcode: Option<String>,
 }
 
-pub const MAX_CLIPBOARD_CHARS: usize = 4096;
+pub use crate::limits::MAX_CLIPBOARD_CHARS;
 
 const SCHEME: &str = "https://";
-const PASSCODE_MIN: usize = 4;
-const PASSCODE_MAX: usize = 10;
+use crate::limits::PASSCODE_MAX;
+use crate::limits::PASSCODE_MIN;
 const PASSCODE_SEPARATORS: [char; 6] = [' ', '\t', ':', '：', '=', '\u{3000}'];
 const URL_BREAK_CHARS: [char; 6] = ['"', '\'', '<', '>', '`', '\u{3000}'];
 const TRAILING_PUNCT: [char; 7] = ['.', ',', ';', ':', '!', '?', '：'];

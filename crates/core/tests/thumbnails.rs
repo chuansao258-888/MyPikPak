@@ -396,7 +396,9 @@ async fn same_instant_in_zulu_and_offset_spelling_shares_one_key_across_restart(
     svc3.prepare_batch(&sid3, &[(EntryId("f-n".into()), Some(offset.to_owned()))])
         .await
         .unwrap();
-    svc3.wait_prepares_idle_for_test().await;
+    svc3.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
     assert_eq!(
         remote3.refresh_calls.load(Ordering::SeqCst),
         0,
@@ -910,7 +912,9 @@ async fn thc_b09a_disk_get_and_prepare_batch_run_on_blocking_thread() {
     )
     .await
     .unwrap();
-    svc2.wait_prepares_idle_for_test().await;
+    svc2.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
     assert_eq!(
         store.threads("contains").len() - before_probe,
         1,
@@ -1173,7 +1177,9 @@ async fn thl_b_prepare_returns_while_refresh_blocked() {
     })
     .await;
     remote.release.store(true, Ordering::SeqCst);
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
     assert_eq!(
         remote.refresh_ids.lock().unwrap().len(),
         50,
@@ -1214,7 +1220,9 @@ async fn thl_b_prepare_retries_refresh_once_before_tiles_self_refresh() {
             .unwrap()
             .unwrap();
     }
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
     assert_eq!(
         remote.refresh_calls.load(Ordering::SeqCst),
         2,
@@ -1264,7 +1272,9 @@ async fn thl_b_disk_hit_not_blocked_by_pending_refresh() {
     assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 0);
 
     remote.release.store(true, Ordering::SeqCst);
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 }
 
 #[tokio::test]
@@ -1360,7 +1370,9 @@ async fn thl_b_prepare_wait_times_out() {
     assert_eq!(remote.bytes_calls.load(Ordering::SeqCst), 1);
 
     remote.release.store(true, Ordering::SeqCst);
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 }
 
 #[tokio::test]
@@ -1414,7 +1426,9 @@ async fn thl_b_cancel_while_waiting_for_prepare() {
     assert_eq!(svc.active_token_registrations("acct-1", "p-cancel"), 0);
 
     remote.release.store(true, Ordering::SeqCst);
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 }
 
 #[tokio::test]
@@ -1460,7 +1474,9 @@ async fn thl_b_registered_but_not_refreshed_id_self_refreshes() {
     assert_eq!(remote.self_refreshes.load(Ordering::SeqCst), 1);
 
     remote.release.store(true, Ordering::SeqCst);
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 }
 
 // --- THC-B17 (plan thumb-scroll S4): per-chunk release, no batch barrier ----
@@ -1616,7 +1632,9 @@ async fn thl_e_tile_released_before_last_chunk() {
         .unwrap();
     assert_eq!(late_bytes, b"png-c-3");
     assert_eq!(remote.progressed.lock().unwrap().len(), 2);
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 }
 
 /// THC-B13 + THC-B17: a refresh that reports no chunk leaves its ids in the
@@ -1679,7 +1697,9 @@ async fn thl_e_unreported_id_released_when_prepare_settles() {
         remote.resolved.lock().unwrap().contains("u-1"),
         "the settled refresh resolved the id"
     );
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 }
 /// one phase line; a memory hit emits nothing.
 #[tokio::test]
@@ -1712,7 +1732,9 @@ async fn diag2_prepare_and_remote_fetch_emit_phase_lines() {
     )
     .await
     .unwrap();
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
 
     let prepare = collected("thumb prepare ");
     assert_eq!(prepare.len(), 1, "{:?}", lines.lock().unwrap());
@@ -1889,7 +1911,9 @@ async fn col3g_large_and_grid_sizes_use_separate_cache_keys() {
     svc.prepare_batch_sized(&sid, &[(EntryId("s-2".into()), None)], ThumbnailSize::Large)
         .await
         .unwrap();
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
     let refreshes = remote.refreshes.lock().unwrap();
     assert!(
         refreshes

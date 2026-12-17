@@ -1,14 +1,15 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use mypikpak_domain::drive::{
-    BatchItemResult, EntryId, FolderCreateOutcome, MutationReceiptId, RenameOutcome,
+use mypikpak_domain::{
+    drive::{BatchItemResult, EntryId, FolderCreateOutcome, MutationReceiptId, RenameOutcome},
+    error::DomainError,
 };
 
 use crate::shared::write_ledger::{ReplayEntry, SessionLedger};
 
 use super::write::Capture;
 
-const LEDGER_CAPACITY: usize = 512;
+use crate::limits::WRITE_LEDGER_CAPACITY as LEDGER_CAPACITY;
 
 #[derive(Clone, Debug)]
 pub(super) enum BatchKind {
@@ -106,13 +107,13 @@ impl WriteLedger {
         }
     }
 
-    pub(super) fn fresh_receipt(&mut self) -> MutationReceiptId {
+    pub(super) fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError> {
         let receipt = MutationReceiptId(format!("{}:{}", self.session_id, self.sequence));
         self.sequence = self
             .sequence
             .checked_add(1)
-            .expect("write receipt sequence exhausted");
-        receipt
+            .ok_or(DomainError::StorageFailed)?;
+        Ok(receipt)
     }
 }
 
@@ -135,11 +136,27 @@ impl SessionLedger for WriteLedger {
         WriteLedger::select_session(self, session_id);
     }
 
-    fn fresh_receipt(&mut self) -> MutationReceiptId {
+    fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError> {
         WriteLedger::fresh_receipt(self)
     }
 
     fn lookup(&self, request_id: &str) -> Option<&LedgerEntry> {
         WriteLedger::lookup(self, request_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_receipt_overflow_returns_storage_failed() {
+        let mut ledger = WriteLedger::default();
+        assert!(ledger.fresh_receipt().is_ok());
+        ledger.sequence = u64::MAX;
+        assert!(matches!(
+            ledger.fresh_receipt(),
+            Err(DomainError::StorageFailed)
+        ));
     }
 }

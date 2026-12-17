@@ -26,7 +26,8 @@ use super::{
 };
 
 /// VWR-B01: every await while an open gate is held shares this deadline.
-pub const PLAYBACK_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
+pub const PLAYBACK_OPEN_TIMEOUT: Duration =
+    Duration::from_millis(mypikpak_domain::limits::HTTP_REQUEST_TIMEOUT_MS);
 
 /// M8-R56: pick the first selectable variant in Original -> 720p -> 480p order.
 /// Video/audio with no selectable variant returns `media_unavailable` (`DriveNotFound`).
@@ -109,7 +110,7 @@ impl PlaybackService {
         // blocks after `resolve_done`) may outlive `PLAYBACK_OPEN_TIMEOUT`.
         // Core owns no clock reads; Tokio's timer is also compatible with
         // paused time in the timeout regression tests.
-        let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
+        let deadline = crate::shared::retry::sleep_for(PLAYBACK_OPEN_TIMEOUT);
         tokio::pin!(deadline);
         let cached =
             crate::shared::sync::lock(&self.descriptor_cache).get(&account, epoch, &entry_id);

@@ -1,6 +1,6 @@
 use mypikpak_domain::playback::{HistoryClearScope, HistoryClearToken};
 
-pub const CLEAR_TOKEN_LIMIT: usize = 64;
+pub use crate::limits::CLEAR_TOKEN_LIMIT;
 
 pub(super) struct TokenRecord {
     pub(super) token: HistoryClearToken,

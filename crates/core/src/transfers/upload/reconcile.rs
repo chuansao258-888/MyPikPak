@@ -117,7 +117,9 @@ impl Engine {
                 UploadResult::Unknown | UploadResult::Absent => return Ok(current),
             }
             self.save_upload(current).await?;
-            let runtime = self.tasks.get_mut(id).unwrap();
+            let Some(runtime) = self.tasks.get_mut(id) else {
+                return Err(DomainError::TransferNotFound);
+            };
             runtime.upload_checkpoint = None;
             if runtime.task.state == TransferState::Completed {
                 let _ = store_call(&self.store, {
@@ -126,7 +128,9 @@ impl Engine {
                 })
                 .await;
             }
-            let result = runtime.upload.clone().unwrap();
+            let Some(result) = runtime.upload.clone() else {
+                return Err(DomainError::TransferNotFound);
+            };
             let view = runtime.view();
             self.emit(TransferUpdate::Task(view));
             return Ok(result);

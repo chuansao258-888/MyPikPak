@@ -19,9 +19,9 @@ use crate::{drive::DriveRemote, search::SearchService, transfers::UploadCompleti
 use super::{folder_reconcile, reconcile_scope::ScopeEpochs, write_through::ObservedDriveRemote};
 
 /// TRF-U06: completions for one folder within this window share one reconcile.
-const UPLOAD_REFRESH_COALESCE_MS: u32 = 300;
+use crate::limits::UPLOAD_REFRESH_COALESCE_MS;
 /// Registry bound: the oldest idle keys are dropped first beyond this.
-const UPLOAD_REFRESH_KEYS_MAX: usize = 256;
+use crate::limits::UPLOAD_REFRESH_KEYS_MAX;
 
 type RefreshKey = (AccountScope, Option<String>);
 

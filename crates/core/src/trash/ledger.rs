@@ -2,12 +2,13 @@ use std::collections::{HashMap, VecDeque};
 
 use mypikpak_domain::{
     drive::{BatchItemResult, EntryId, MutationReceiptId},
+    error::DomainError,
     trash::RestoreOutcome,
 };
 
 use crate::shared::write_ledger::{ReplayEntry, SessionLedger};
 
-const LEDGER_CAPACITY: usize = 512;
+use crate::limits::WRITE_LEDGER_CAPACITY as LEDGER_CAPACITY;
 
 #[derive(Clone, Debug)]
 pub(super) struct Capture {
@@ -94,13 +95,13 @@ impl TrashWriteLedger {
         }
     }
 
-    pub(super) fn fresh_receipt(&mut self) -> MutationReceiptId {
+    pub(super) fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError> {
         let receipt = MutationReceiptId(format!("{}:{}", self.session_id, self.sequence));
         self.sequence = self
             .sequence
             .checked_add(1)
-            .expect("trash write receipt sequence exhausted");
-        receipt
+            .ok_or(DomainError::StorageFailed)?;
+        Ok(receipt)
     }
 }
 
@@ -123,11 +124,27 @@ impl SessionLedger for TrashWriteLedger {
         TrashWriteLedger::select_session(self, session_id);
     }
 
-    fn fresh_receipt(&mut self) -> MutationReceiptId {
+    fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError> {
         TrashWriteLedger::fresh_receipt(self)
     }
 
     fn lookup(&self, key: &str) -> Option<&TrashLedgerEntry> {
         TrashWriteLedger::lookup(self, key)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_receipt_overflow_returns_storage_failed() {
+        let mut ledger = TrashWriteLedger::default();
+        assert!(ledger.fresh_receipt().is_ok());
+        ledger.sequence = u64::MAX;
+        assert!(matches!(
+            ledger.fresh_receipt(),
+            Err(DomainError::StorageFailed)
+        ));
     }
 }

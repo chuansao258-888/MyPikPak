@@ -20,11 +20,10 @@ pub(super) struct DescriptorCache {
 impl DescriptorCache {
     pub fn get(&mut self, account: &str, epoch: u64, entry: &EntryId) -> Option<CachedOpen> {
         let key = (account.to_owned(), epoch, entry.clone());
-        if self
-            .entries
-            .get(&key)
-            .is_some_and(|value| value.cached_at.elapsed() >= Duration::from_secs(60))
-        {
+        if self.entries.get(&key).is_some_and(|value| {
+            value.cached_at.elapsed()
+                >= Duration::from_millis(crate::limits::PLAYBACK_DESCRIPTOR_TTL_MS)
+        }) {
             self.entries.remove(&key);
         }
         self.entries.get(&key).cloned()
