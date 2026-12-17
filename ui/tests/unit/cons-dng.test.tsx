@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchConfirmDialog } from "../../src/components/BatchConfirmDialog";
 import { CloudTasksPage } from "../../src/features/cloud-downloads";
@@ -173,5 +173,9 @@ describe("CONS-R13 destructive confirm button style", () => {
     const [dismiss, btn] = Array.from(dialog.querySelectorAll<HTMLButtonElement>(".mp-dialog-footer button"));
     assertPlainDismiss(dismiss, "CloudTasksPage");
     assertDangerTintSecondary(btn, "CloudTasksPage");
+    expect(cloudPort.removeTask).not.toHaveBeenCalled();
+    fireEvent.click(btn);
+    await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledWith({ expectedSessionId: "session-1", taskId: "cloud-done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "移除云任务记录？" })).toBeNull());
   });
 });
