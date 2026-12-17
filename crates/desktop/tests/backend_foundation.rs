@@ -4616,3 +4616,236 @@ fn allowlist_site_identity_detects_removed_duplicate_and_policy_change() {
         "policy change leaves the old identity stale"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Clippy disallowed_* allow-scope guard (BEF P2R-08)
+// ---------------------------------------------------------------------------
+
+fn is_entry_path_file(path: &str) -> bool {
+    ENTRY_PATHS.iter().any(|(_, entry_path)| {
+        if entry_path.ends_with('/') {
+            path.starts_with(entry_path)
+        } else {
+            path == *entry_path
+        }
+    })
+}
+
+fn disallowed_lints_in_attr(attr: &Attribute) -> Vec<String> {
+    if !(attr.path().is_ident("allow") || attr.path().is_ident("expect")) {
+        return Vec::new();
+    }
+    let Ok(list) = attr.meta.require_list() else {
+        return Vec::new();
+    };
+    let compact: String = list
+        .tokens
+        .to_string()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    let mut found = Vec::new();
+    let mut rest = compact.as_str();
+    while let Some(index) = rest.find("clippy::disallowed_") {
+        let tail = &rest[index..];
+        let end = tail
+            .char_indices()
+            .find(|(_, character)| {
+                !(character.is_ascii_alphanumeric() || *character == '_' || *character == ':')
+            })
+            .map_or(tail.len(), |(index, _)| index);
+        let lint = &tail[..end];
+        if !found.iter().any(|existing| existing == lint) {
+            found.push(lint.to_owned());
+        }
+        rest = &tail[end..];
+    }
+    found
+}
+
+fn record_disallowed_allows(
+    path: &str,
+    source: &str,
+    attrs: &[Attribute],
+    entry: bool,
+    out: &mut Vec<String>,
+) {
+    if entry {
+        return;
+    }
+    for attr in attrs {
+        for lint in disallowed_lints_in_attr(attr) {
+            let line = source
+                .lines()
+                .position(|text| text.contains(&lint))
+                .map_or(1, |index| index + 1);
+            out.push(format!(
+                "{path}:{line}: {lint} outside ENTRY_PATHS; move the call to its BE entry point (BE-R4 mypikpak_core::tasks, BE-R6 desktop::platform::diag::log_event, BE-R7 platform clock entry, BE-R9 provider_pikpak::transport::planes::Planes::from_policies / scrape::http::client_from_policy); item-level allow/expect of clippy::disallowed_* is allowed only on entry items in ENTRY_PATHS files"
+            ));
+        }
+    }
+}
+
+fn item_attrs(item: &Item) -> &[Attribute] {
+    match item {
+        Item::Const(item) => &item.attrs,
+        Item::Enum(item) => &item.attrs,
+        Item::ExternCrate(item) => &item.attrs,
+        Item::Fn(item) => &item.attrs,
+        Item::ForeignMod(item) => &item.attrs,
+        Item::Impl(item) => &item.attrs,
+        Item::Macro(item) => &item.attrs,
+        Item::Mod(item) => &item.attrs,
+        Item::Static(item) => &item.attrs,
+        Item::Struct(item) => &item.attrs,
+        Item::Trait(item) => &item.attrs,
+        Item::TraitAlias(item) => &item.attrs,
+        Item::Type(item) => &item.attrs,
+        Item::Union(item) => &item.attrs,
+        Item::Use(item) => &item.attrs,
+        Item::Verbatim(_) => &[],
+        _ => &[],
+    }
+}
+
+fn impl_item_attrs(item: &syn::ImplItem) -> &[Attribute] {
+    match item {
+        syn::ImplItem::Const(item) => &item.attrs,
+        syn::ImplItem::Fn(item) => &item.attrs,
+        syn::ImplItem::Type(item) => &item.attrs,
+        syn::ImplItem::Macro(item) => &item.attrs,
+        syn::ImplItem::Verbatim(_) => &[],
+        _ => &[],
+    }
+}
+
+fn trait_item_attrs(item: &syn::TraitItem) -> &[Attribute] {
+    match item {
+        syn::TraitItem::Const(item) => &item.attrs,
+        syn::TraitItem::Fn(item) => &item.attrs,
+        syn::TraitItem::Type(item) => &item.attrs,
+        syn::TraitItem::Macro(item) => &item.attrs,
+        syn::TraitItem::Verbatim(_) => &[],
+        _ => &[],
+    }
+}
+
+struct ClippyAllowGuard<'a> {
+    path: &'a str,
+    source: &'a str,
+    entry: bool,
+    violations: Vec<String>,
+}
+
+impl<'ast> Visit<'ast> for ClippyAllowGuard<'_> {
+    fn visit_item(&mut self, item: &'ast Item) {
+        let attrs = item_attrs(item);
+        if attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        record_disallowed_allows(
+            self.path,
+            self.source,
+            attrs,
+            self.entry,
+            &mut self.violations,
+        );
+        visit::visit_item(self, item);
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        let attrs = impl_item_attrs(item);
+        if attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        record_disallowed_allows(
+            self.path,
+            self.source,
+            attrs,
+            self.entry,
+            &mut self.violations,
+        );
+        visit::visit_impl_item(self, item);
+    }
+
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        let attrs = trait_item_attrs(item);
+        if attrs.iter().any(is_cfg_test) {
+            return;
+        }
+        record_disallowed_allows(
+            self.path,
+            self.source,
+            attrs,
+            self.entry,
+            &mut self.violations,
+        );
+        visit::visit_trait_item(self, item);
+    }
+}
+
+fn clippy_allow_violations(path: &str, source: &str) -> Vec<String> {
+    let ast = syn::parse_file(source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+    let entry = is_entry_path_file(path);
+    let mut guard = ClippyAllowGuard {
+        path,
+        source,
+        entry,
+        violations: Vec::new(),
+    };
+    record_disallowed_allows(path, source, &ast.attrs, entry, &mut guard.violations);
+    guard.visit_file(&ast);
+    guard.violations
+}
+
+#[test]
+fn clippy_disallowed_allows_only_in_entry_paths() {
+    let mut violations = Vec::new();
+    for (path, source) in sources() {
+        let Some(_ast) = parse_non_test(path, source) else {
+            continue;
+        };
+        violations.extend(clippy_allow_violations(path, source));
+    }
+    assert!(
+        violations.is_empty(),
+        "allow/expect of clippy::disallowed_* in non-test src outside ENTRY_PATHS:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn seeded_clippy_disallow_allow_outside_entry_path_fails() {
+    let source = "fn outer() {\n    #[allow(clippy::disallowed_methods)]\n    fn helper() {}\n}\n";
+    let violations = clippy_allow_violations("crates/core/src/outside.rs", source);
+    assert!(
+        violations.iter().any(|violation| {
+            violation.contains("crates/core/src/outside.rs:2")
+                && violation.contains("clippy::disallowed_methods")
+                && violation.contains("entry point")
+        }),
+        "seeded non-entry allow must fail naming file:line and the entry point: {violations:?}"
+    );
+    let root_blanket = clippy_allow_violations(
+        "crates/core/src/lib.rs",
+        "#![allow(clippy::disallowed_macros)]\nfn f() {}\n",
+    );
+    assert_eq!(root_blanket.len(), 1, "{root_blanket:?}");
+    assert!(root_blanket[0].contains("crates/core/src/lib.rs:1"));
+    assert!(
+        clippy_allow_violations(
+            "crates/core/src/shared/tasks.rs",
+            "#[allow(clippy::disallowed_methods, reason = \"BE-R4 entry point\")]\npub fn f() {}\n"
+        )
+        .is_empty(),
+        "entry item inside ENTRY_PATHS stays allowed"
+    );
+    assert!(
+        clippy_allow_violations(
+            "crates/core/src/outside.rs",
+            "#[cfg(test)]\nmod tests {\n    #[allow(clippy::disallowed_macros)]\n    fn t() {}\n}\n"
+        )
+        .is_empty(),
+        "cfg(test) modules are test code, not non-test src"
+    );
+}
