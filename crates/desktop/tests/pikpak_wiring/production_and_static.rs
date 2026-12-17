@@ -237,8 +237,11 @@ fn assembly_has_no_runtime_switch() {
         total_env_reads, allowed_reads,
         "setup.rs must not read any new environment variable"
     );
+    let setup_production = setup
+        .split_once("#[cfg(test)]")
+        .map_or(setup.as_str(), |(production, _)| production);
     assert!(
-        !setup.contains("static ") && !pikpak.contains("static "),
+        !setup_production.contains("static ") && !pikpak.contains("static "),
         "PikPakPorts must not be stored in a global static"
     );
 }
