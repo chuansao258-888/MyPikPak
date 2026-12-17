@@ -1,11 +1,13 @@
 pub mod bootstrap;
 pub mod commands;
 pub mod ipc;
+pub(crate) mod limits;
 pub mod platform;
 pub mod windows;
 pub mod wiring;
 pub use wiring::power as wiring_power;
 
+use crate::platform::diag::{DiagEvent, LogLevel, log_event};
 use tauri::{Emitter, Manager};
 
 /// Cross-origin header carried by every wallpaper-protocol response (200, 404 and
@@ -136,10 +138,15 @@ pub async fn thumb_http_response_async(
 ) -> tauri::http::Response<Vec<u8>> {
     let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
     let Some(handle) = wiring::extract_thumb_handle(uri) else {
-        wiring::diag_log(
-            wiring::DiagLogLevel::Warn,
+        log_event(
+            LogLevel::Warn,
             "thumb",
-            &format!("status=400 reason=invalid_handle window={requester_window}"),
+            &DiagEvent {
+                op: "thumb.http",
+                code: "invalid_handle",
+                elapsed_ms: None,
+                fields: &[("status", "400"), ("window", requester_window)],
+            },
         );
         return builder
             .status(400)
@@ -151,10 +158,19 @@ pub async fn thumb_http_response_async(
         .get_for_window(handle, requester_window)
     else {
         let prefix: String = handle.chars().take(8).collect();
-        wiring::diag_log(
-            wiring::DiagLogLevel::Warn,
+        log_event(
+            LogLevel::Warn,
             "thumb",
-            &format!("status=404 reason=handle_missing handle={prefix} window={requester_window}"),
+            &DiagEvent {
+                op: "thumb.http",
+                code: "handle_missing",
+                elapsed_ms: None,
+                fields: &[
+                    ("status", "404"),
+                    ("handle", prefix.as_str()),
+                    ("window", requester_window),
+                ],
+            },
         );
         return builder
             .status(404)
@@ -171,10 +187,20 @@ pub async fn thumb_http_response_async(
         return match fetched {
             Ok(bytes) if !bytes.is_empty() => {
                 let mime = wiring::sniff_thumbnail_mime(&bytes);
-                wiring::diag_log(
-                    wiring::DiagLogLevel::Debug,
+                let bytes_len = bytes.len().to_string();
+                log_event(
+                    LogLevel::Debug,
                     "thumb",
-                    &format!("status=200 kind=preview bytes={} mime={mime}", bytes.len()),
+                    &DiagEvent {
+                        op: "thumb.http",
+                        code: "preview",
+                        elapsed_ms: None,
+                        fields: &[
+                            ("status", "200"),
+                            ("bytes", bytes_len.as_str()),
+                            ("mime", mime),
+                        ],
+                    },
                 );
                 tauri::http::Response::builder()
                     .status(200)
@@ -184,10 +210,15 @@ pub async fn thumb_http_response_async(
                     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
             }
             Ok(_) => {
-                wiring::diag_log(
-                    wiring::DiagLogLevel::Warn,
+                log_event(
+                    LogLevel::Warn,
                     "thumb",
-                    "status=404 kind=preview reason=empty_bytes",
+                    &DiagEvent {
+                        op: "thumb.http",
+                        code: "empty_bytes",
+                        elapsed_ms: None,
+                        fields: &[("status", "404"), ("kind", "preview")],
+                    },
                 );
                 builder
                     .status(404)
@@ -195,10 +226,20 @@ pub async fn thumb_http_response_async(
                     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
             }
             Err(error) => {
-                wiring::diag_log(
-                    wiring::DiagLogLevel::Warn,
+                let err = format!("{error:?}");
+                log_event(
+                    LogLevel::Warn,
                     "thumb",
-                    &format!("status=404 kind=preview err={error:?}"),
+                    &DiagEvent {
+                        op: "thumb.http",
+                        code: "preview_failed",
+                        elapsed_ms: None,
+                        fields: &[
+                            ("status", "404"),
+                            ("kind", "preview"),
+                            ("err", err.as_str()),
+                        ],
+                    },
                 );
                 builder
                     .status(404)
@@ -223,14 +264,21 @@ pub async fn thumb_http_response_async(
         // so WebView2 may reuse the cached/decoded image across visits.
         Ok(bytes) => {
             let mime = wiring::sniff_thumbnail_mime(&bytes);
-            wiring::diag_log(
-                wiring::DiagLogLevel::Debug,
+            let bytes_len = bytes.len().to_string();
+            log_event(
+                LogLevel::Debug,
                 "thumb",
-                &format!(
-                    "status=200 entry={} bytes={} mime={mime}",
-                    target.entry_id.0,
-                    bytes.len()
-                ),
+                &DiagEvent {
+                    op: "thumb.http",
+                    code: "served",
+                    elapsed_ms: None,
+                    fields: &[
+                        ("status", "200"),
+                        ("entry", target.entry_id.0.as_str()),
+                        ("bytes", bytes_len.as_str()),
+                        ("mime", mime),
+                    ],
+                },
             );
             tauri::http::Response::builder()
                 .status(200)
@@ -240,10 +288,20 @@ pub async fn thumb_http_response_async(
                 .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
         }
         Err(error) => {
-            wiring::diag_log(
-                wiring::DiagLogLevel::Warn,
+            let err = format!("{error:?}");
+            log_event(
+                LogLevel::Warn,
                 "thumb",
-                &format!("status=404 entry={} err={error:?}", target.entry_id.0),
+                &DiagEvent {
+                    op: "thumb.http",
+                    code: "thumb_failed",
+                    elapsed_ms: None,
+                    fields: &[
+                        ("status", "404"),
+                        ("entry", target.entry_id.0.as_str()),
+                        ("err", err.as_str()),
+                    ],
+                },
             );
             // diag/thumb-fetch: surface the redacted content-plane reason the
             // provider collapsed into a bare error (host + range + reqwest kind).
@@ -403,9 +461,20 @@ pub fn run() {
             _ => {}
         })
         .build(tauri::generate_context!());
-    #[rustfmt::skip]
-    let app = built
-        .expect("desktop host startup failed");
+    let app = built.unwrap_or_else(|error| {
+        let detail = error.to_string();
+        log_event(
+            LogLevel::Error,
+            "app",
+            &DiagEvent {
+                op: "app.startup",
+                code: "failed",
+                elapsed_ms: None,
+                fields: &[("err", detail.as_str())],
+            },
+        );
+        std::process::exit(1);
+    });
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
             wiring::shutdown_on_exit(app_handle);

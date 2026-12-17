@@ -6,17 +6,14 @@ use mypikpak_domain::playback::MediaCategory;
 use std::{
     collections::HashMap,
     sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
 };
 use tauri::{AppHandle, Manager, Runtime};
 
-pub const LANDSCAPE_SIZE: (f64, f64) = (1320.0, 860.0);
-pub const MIN_VIEWER_DIM: f64 = 480.0;
-pub const VIEWER_MAX_WINDOWS: usize = 16;
+pub use crate::limits::{LANDSCAPE_SIZE, MIN_VIEWER_DIM, VIEWER_MAX_WINDOWS};
 /// M8-R95: a viewer reveals at the latest this long after the page was armed.
 /// VWR-B17 supersedes M8-R98b-1's separate 5 s player wait: the page-paint
 /// fallback (this value) applies to every window kind, players included.
-pub const VIEWER_READY_FALLBACK: Duration = Duration::from_millis(1_500);
+pub use crate::limits::VIEWER_READY_FALLBACK;
 const VIEWER_STAGE_BACKGROUND_RGBA: (u8, u8, u8, u8) = (20, 24, 32, 255);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

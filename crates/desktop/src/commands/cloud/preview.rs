@@ -8,7 +8,8 @@ use crate::{
         dto::{CloudLinkPreviewDto, CloudLinkPreviewInput, LinkPreviewDto, ResourceStatusDto},
         error::IpcError,
     },
-    wiring::{AppState, DiagLogLevel, diag_log},
+    platform::diag::{DiagEvent, log_event},
+    wiring::{AppState, DiagLogLevel},
 };
 
 use super::*;
@@ -44,14 +45,20 @@ pub async fn cloud_link_preview<R: Runtime>(
     .await;
     match computed {
         Ok(result) => {
-            diag_log(
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            let message = format!(
+                "link_preview outcome={} elapsed_ms={elapsed_ms}",
+                result.outcome
+            );
+            log_event(
                 DiagLogLevel::Info,
                 "link_preview",
-                &format!(
-                    "link_preview outcome={} elapsed_ms={}",
-                    result.outcome,
-                    started.elapsed().as_millis()
-                ),
+                &DiagEvent {
+                    op: "cloud.link.preview",
+                    code: result.outcome,
+                    elapsed_ms: Some(elapsed_ms),
+                    fields: &[("msg", message.as_str())],
+                },
             );
             Ok(CloudLinkPreviewDto {
                 preview: result.preview.map(LinkPreviewDto::from),
@@ -59,13 +66,17 @@ pub async fn cloud_link_preview<R: Runtime>(
             })
         }
         Err(error) => {
-            diag_log(
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            let message = format!("link_preview outcome=failed elapsed_ms={elapsed_ms}");
+            log_event(
                 DiagLogLevel::Warn,
                 "link_preview",
-                &format!(
-                    "link_preview outcome=failed elapsed_ms={}",
-                    started.elapsed().as_millis()
-                ),
+                &DiagEvent {
+                    op: "cloud.link.preview",
+                    code: "failed",
+                    elapsed_ms: Some(elapsed_ms),
+                    fields: &[("msg", message.as_str())],
+                },
             );
             Err(IpcError::cloud(error, LINK_PREVIEW_OPERATION))
         }

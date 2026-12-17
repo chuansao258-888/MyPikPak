@@ -1,9 +1,7 @@
 use super::*;
 use crate::{ipc::command::run_blocking, ipc::dto::library::*};
+use crate::limits::NFO_REWRITE_DELAY;
 use mypikpak_core::library::write::WritePorts;
-use std::time::Duration;
-
-const NFO_REWRITE_DELAY: Duration = Duration::from_secs(2);
 
 fn schedule_nfo_writes(
     tasks: &mypikpak_core::tasks::TaskRegistry,
@@ -19,7 +17,7 @@ fn schedule_nfo_writes(
         "library.nfo_writes",
         mypikpak_core::tasks::TaskScope::Global,
         async move {
-            tokio::time::sleep(NFO_REWRITE_DELAY).await;
+            mypikpak_core::retry::sleep_for(NFO_REWRITE_DELAY).await;
             for op_id in op_ids {
                 let _ = svc.write_retry(&session, &op_id, &ports).await;
             }

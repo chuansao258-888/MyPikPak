@@ -18,7 +18,7 @@ use crate::search::{
     track_max_sync_time,
 };
 
-const L2_MAX_ENTRIES_PER_ACCOUNT: usize = 10_000;
+use crate::limits::L2_MAX_ENTRIES_PER_ACCOUNT;
 
 /// Whether an apply fires the cache/mutation invalidation and drive-change
 /// publish immediately, or leaves them to the caller (S9 / PR-3: one multi-page

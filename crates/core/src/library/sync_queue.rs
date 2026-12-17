@@ -12,7 +12,8 @@ use std::{
 };
 
 /// L10: a patch burst is coalesced for this long before one parents sync runs.
-const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);
+const PARENTS_DEBOUNCE: Duration =
+    Duration::from_millis(crate::limits::PARENTS_SYNC_DEBOUNCE_MS);
 
 pub trait SyncNotifier: Send + Sync {
     fn finished(
@@ -36,26 +37,38 @@ enum PendingSync {
 
 impl PendingSync {
     fn merge(&mut self, incoming: Self) {
-        let requested = match self {
-            Self::Full { requested } | Self::Parents { requested, .. } => requested,
-        };
-        let incoming_requested = match &incoming {
-            Self::Full { requested } | Self::Parents { requested, .. } => requested,
-        };
-        requested.extend(incoming_requested.iter().cloned());
-        match (self, incoming) {
-            (Self::Full { .. }, _) => {}
-            (pending @ Self::Parents { .. }, Self::Full { .. }) => {
-                let requested = match pending {
-                    Self::Parents { requested, .. } => requested.clone(),
-                    Self::Full { .. } => unreachable!(),
-                };
-                *pending = Self::Full { requested };
+        let current = std::mem::replace(
+            self,
+            Self::Parents {
+                parents: HashSet::new(),
+                requested: BTreeSet::new(),
+            },
+        );
+        *self = match (current, incoming) {
+            (Self::Full { mut requested }, Self::Full { requested: next })
+            | (Self::Full { mut requested }, Self::Parents { requested: next, .. }) => {
+                requested.extend(next);
+                Self::Full { requested }
             }
-            (Self::Parents { parents, .. }, Self::Parents { parents: next, .. }) => {
+            (Self::Parents { mut requested, .. }, Self::Full { requested: next }) => {
+                requested.extend(next);
+                Self::Full { requested }
+            }
+            (
+                Self::Parents {
+                    mut parents,
+                    mut requested,
+                },
+                Self::Parents {
+                    parents: next,
+                    requested: next_requested,
+                },
+            ) => {
                 parents.extend(next);
+                requested.extend(next_requested);
+                Self::Parents { parents, requested }
             }
-        }
+        };
     }
 }
 
@@ -153,7 +166,9 @@ impl LibrarySyncQueue {
         let signal_stop = Arc::clone(&stop);
         let worker_stop = Arc::clone(&stop);
         let stop_state = state.clone();
-        tasks
+        // A failed OS thread start leaves the queue without its worker; the
+        // constructor has no error channel.
+        let _ = tasks
             .spawn_os_thread_with_stop(
                 "library-index-sync",
                 crate::shared::tasks::TaskScope::Global,
@@ -209,8 +224,7 @@ impl LibrarySyncQueue {
                         }
                     }
                 },
-            )
-            .expect("library sync worker thread");
+            );
         Arc::new(Self { state, tasks })
     }
 

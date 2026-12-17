@@ -204,8 +204,10 @@ pub fn builder<R: Runtime>() -> Builder<R> {
         .error_handling(ErrorHandlingMode::Throw)
 }
 
-pub fn export(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    builder::<tauri::Wry>().export(Typescript::default(), path)?;
+pub fn export(path: &Path) -> Result<(), std::io::Error> {
+    builder::<tauri::Wry>()
+        .export(Typescript::default(), path)
+        .map_err(std::io::Error::other)?;
     let content = std::fs::read_to_string(path)?;
     if content.contains("\r\n") {
         std::fs::write(path, content.replace("\r\n", "\n"))?;

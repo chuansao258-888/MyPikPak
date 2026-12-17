@@ -44,6 +44,8 @@ pub const WRITE_LEDGER_CAPACITY: usize = 512;
 pub const VERIFY_BATCH_SIZE: usize = 8;
 
 // library
+/// L10: a patch burst is coalesced before one parents sync runs.
+pub const PARENTS_SYNC_DEBOUNCE_MS: u64 = 2_000;
 pub const SUBTITLE_MAX_ATTEMPTS: u32 = 3;
 
 // playback
@@ -51,6 +53,10 @@ pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;
 pub const CLEAR_TOKEN_LIMIT: usize = 64;
 pub const FILM_PAGE_CAP: usize = 200;
 pub const FILM_QUEUE_LIMIT: usize = 5_000;
+/// History server list cap and event deletion batch (TOP-PR-3).
+pub const HISTORY_DELETE_EVENT_BATCH: usize = 100;
+pub const HISTORY_MAX_LIST_PAGES: usize = 1_000;
+pub const HISTORY_RESUME_TIMEOUT_MS: u64 = 1_500;
 pub const IMAGE_BYTE_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
 pub const IMAGE_BYTE_CACHE_MAX_ENTRIES: usize = 64;
 pub const IMAGE_MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -78,6 +84,7 @@ pub const L3_RETRY_DELAY_MS: u32 = 2_000;
 pub const L3_SIDE_EFFECT_COALESCE_MS: i64 = 2_000;
 pub const L3_THROTTLE_MS: i64 = 1_000;
 pub const LEGACY_EPOCH_THRESHOLD_MS: i64 = 1_000_000_000_000;
+pub const L2_MAX_ENTRIES_PER_ACCOUNT: usize = 10_000;
 pub const LOCAL_FACET_FIRST_PAGE: usize = 100;
 pub const LOCAL_FOLDER_FIRST_PAGE: usize = 200;
 pub const LOCAL_FOLDER_NEXT_PAGE: usize = 400;
@@ -93,6 +100,10 @@ pub const SEARCH_HISTORY_LIMIT: usize = 20;
 pub const SEARCH_PAGE_SIZE: u64 = 50;
 pub const UPLOAD_REFRESH_COALESCE_MS: u32 = 300;
 pub const UPLOAD_REFRESH_KEYS_MAX: usize = 256;
+
+// session
+pub const SESSION_RESTORE_BASE_BACKOFF_MS: u64 = 1_000;
+pub const SESSION_RESTORE_MAX_BACKOFF_MS: u64 = 30_000;
 
 // settings
 pub const DEFAULT_MAX_CONCURRENT_TRANSFERS: i64 = 3;

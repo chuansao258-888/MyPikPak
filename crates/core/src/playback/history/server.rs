@@ -15,9 +15,9 @@ use mypikpak_domain::{
 use super::record::HistoryService;
 use super::report_throttle::PlayProgress;
 
-const MAX_LIST_PAGES: usize = 1_000;
-/// TOP-PR-3: `events:delete` has no documented server-side cap, so ids are removed in batches.
-const DELETE_EVENT_BATCH: usize = 100;
+use crate::limits::{
+    HISTORY_DELETE_EVENT_BATCH as DELETE_EVENT_BATCH, HISTORY_MAX_LIST_PAGES as MAX_LIST_PAGES,
+};
 
 /// Resets the trailing-report flag when the spawned trailing task is cancelled
 /// or dropped during its delay, so the next progress tick can schedule again.
@@ -207,7 +207,7 @@ impl HistoryService {
                 .iter()
                 .position(|record| record.token == *token)
                 .ok_or(DomainError::ConfirmationInvalidated)?;
-            let record = tokens.remove(index).expect("position just found");
+            let record = tokens.remove(index);
             record.session_id == expected_session_id
                 && record.account == account
                 && record.scope == scope
@@ -358,7 +358,10 @@ impl HistoryService {
         } else {
             let remote = self.remote.as_ref()?;
             let clear_epoch = self.clear_epoch_value();
-            let page = tokio::time::timeout(Duration::from_millis(1_500), remote.list_play(None))
+            let page = tokio::time::timeout(
+                Duration::from_millis(crate::limits::HISTORY_RESUME_TIMEOUT_MS),
+                remote.list_play(None),
+            )
                 .await
                 .ok()?
                 .ok()?;
@@ -430,7 +433,7 @@ impl HistoryService {
                 crate::shared::tasks::TaskScope::Global,
                 async move {
                     let guard = guard;
-                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    crate::shared::retry::sleep_ms(delay_ms).await;
                     history.flush_pending_server_progress(&key).await;
                     guard.disarm();
                 },

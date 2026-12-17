@@ -207,7 +207,7 @@ impl ViewerReveal {
         token: u64,
         fallback_after: Duration,
     ) {
-        tokio::time::sleep(fallback_after).await;
+        mypikpak_core::retry::sleep_for(fallback_after).await;
         let pending = mypikpak_core::sync::lock(&self.gate).fallback_pending(&label, token);
         if let Some(pending) = pending {
             self.deliver(&pending, &label);
