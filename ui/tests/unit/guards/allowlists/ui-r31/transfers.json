@@ -10,14 +10,7 @@
     "file": "features/transfers/dialogs/DownloadConfirmDialog.tsx",
     "instance": "DownloadConfirmDialog",
     "close": "header ✕",
-    "via": "native close button",
+    "via": "Dialog title",
     "ruling": "stage-i §2.5: download confirm keeps header ✕ and ✕ first focus"
-  },
-  {
-    "file": "features/transfers/dialogs/TransferDeleteDialog.tsx",
-    "instance": "TransferDeleteDialog",
-    "close": "header ✕",
-    "via": "native close button",
-    "ruling": "stage-i §2.5: upload and download transfer-delete keep header ✕"
   }
 ]

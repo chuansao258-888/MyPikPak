@@ -101,10 +101,18 @@ it("ux_20_native_transfer_dialogs", () => {
   const download = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/DownloadConfirmDialog.tsx"), "utf8");
   const removal = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/TransferDeleteDialog.tsx"), "utf8");
   const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
-  expect(download).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-download-dialog"');
-  expect(download).toContain('aria-label="关闭"');
-  expect(removal).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog"');
-  expect(removal).toContain('aria-label="关闭"');
+  // UIF-06: both transfer dialogs render through the shared shell — the destination
+  // picker on Dialog with a titled header (single shared close), removal on the
+  // destructive ConfirmDialog (no header close button).
+  expect(download).not.toContain("<dialog");
+  expect(download).toContain("<Dialog");
+  expect(download).toContain('className="mp-download-dialog"');
+  expect(download).toContain('title={<h2 id="download-confirm-title">');
+  expect(removal).not.toContain("<dialog");
+  expect(removal).toContain("<ConfirmDialog");
+  expect(removal).toContain('tier="destructive"');
+  expect(removal).toContain('className="mp-delete-dialog"');
+  expect(removal).not.toContain("mp-detail-close");
   // CHK-1 / TRF-D04: upload-only (and pure cancel) still render no delete-files option.
   expect(removal).toContain("if (uploadOnly || mode === \"cancel\") {");
   expect(transferCss).toContain("width: min(520px, calc(100vw - 32px))");

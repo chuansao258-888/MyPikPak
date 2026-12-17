@@ -3,17 +3,19 @@ import { FilterChips } from "../../components/FilterChips";
 import { useWindowedList } from "../../components/useWindowedList";
 import {
   Button,
-  Dialog,
   EmptyState,
+  ErrorState,
   Icon,
   IconButton,
   InlineNotice,
+  LoadingState,
   PageHeader,
   ProgressBar,
-  Toast,
   type IconName,
 } from "../../components";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DriveMenu } from "../../components/DriveMenu";
+import { Truncate } from "../../components/Truncate";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
 import type {
@@ -27,6 +29,7 @@ import { cloudProgress, isCloudTaskActive } from "./state/types";
 import { formatByteSize } from "../../domain/format";
 import { entryVisual } from "../../domain/entryVisual";
 import { useCloudTasks } from "./hooks/useCloudTasks";
+import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
 
 const labels = zhCN.cloud;
 
@@ -67,14 +70,14 @@ export function CloudTasksPage({
     tasks, setTasks, pending, setPending, nextCursor, status, append, error,
     notice, setNotice, handleFailure, loadFirst, loadMore,
   } = useCloudTasks({ sessionId, port, snapshot, refreshToken, onSessionChanged, initialPage: prefetchedPage });
+  const feedback = useOptionalFeedback();
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [removeTarget, setRemoveTarget] = useState<CloudTask | null>(null);
   const [removeOrigin, setRemoveOrigin] = useState<HTMLElement | null>(null);
-  const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
+  const [removeMenu, setRemoveMenu] = useState<{ task: CloudTask; anchor: HTMLElement } | null>(null);
   const [busyRemove, setBusyRemove] = useState(false);
   const [reconciling, setReconciling] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ id: number; message: string; icon: IconName } | null>(null);
-  const toastSeq = useRef(0);
+  const [resuming, setResuming] = useState(false);
 
   useEffect(() => {
     if (!snapshotError) return;
@@ -84,12 +87,16 @@ export function CloudTasksPage({
     });
   }, [snapshotError]);
 
-  const showToast = (message: string, icon: IconName = "check") => {
-    if (onPublishFeedback) onPublishFeedback(message, icon);
-    else {
-      toastSeq.current += 1;
-      setToast({ id: toastSeq.current, message, icon });
+  const publishSuccess = (message: string) => {
+    if (feedback) {
+      feedback.publish({ kind: "success", message });
+      return;
     }
+    if (onPublishFeedback) {
+      onPublishFeedback(message, "check");
+      return;
+    }
+    setNotice({ tone: "info", message });
   };
 
   const snapshotActive = useMemo(
@@ -117,11 +124,15 @@ export function CloudTasksPage({
   const unresolved = snapshot?.unresolved ?? liveTasks.filter((task) => task.state === "outcome_unknown");
 
   const resumeWatching = async () => {
+    if (resuming) return;
+    setResuming(true);
     try {
       await port.setPolling({ expectedSessionId: sessionId, enabled: true });
-      showToast(labels.watchResumed);
+      publishSuccess(labels.watchResumed);
     } catch (raw) {
       setNotice({ tone: "error", message: resolveMessage(handleFailure(raw).messageKey) });
+    } finally {
+      setResuming(false);
     }
   };
 
@@ -133,11 +144,11 @@ export function CloudTasksPage({
       const result = await port.reconcileSubmission({ expectedSessionId: sessionId, operationId: item.operationId });
       if (result.outcome === "confirmed") {
         setPending((prev) => prev.filter((entry) => entry.operationId !== item.operationId));
-        showToast(labels.reconcileConfirmedToast);
+        publishSuccess(labels.reconcileConfirmedToast);
         void loadFirst(true);
       } else if (result.outcome === "failed") {
         setPending((prev) => prev.filter((entry) => entry.operationId !== item.operationId));
-        showToast(labels.reconcileFailedToast, "alert");
+        setNotice({ tone: "warning", message: labels.reconcileFailedToast });
         void loadFirst(true);
       } else {
         setNotice({ tone: "warning", message: labels.reconcileUnknown });
@@ -157,7 +168,7 @@ export function CloudTasksPage({
       setRemoveTarget(null);
       if (removed) {
         setTasks((prev) => prev.filter((task) => task.taskId !== removeTarget.taskId));
-        showToast(labels.removedToast);
+        publishSuccess(labels.removedToast);
       } else {
         setNotice({ tone: "info", message: labels.removedAlready });
       }
@@ -194,7 +205,7 @@ export function CloudTasksPage({
                   <Icon name="plus" size={14} /><span>{labels.newTask}</span>
                 </Button>
               ) : null}
-              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} disabled={status === "loading"}
+              <IconButton size="sm" className="mp-glass mp-lit mp-press" label={labels.refresh} pending={status === "loading"}
                 onClick={() => void loadFirst()}>
                 <Icon name="refresh" size={15} />
               </IconButton>
@@ -203,11 +214,11 @@ export function CloudTasksPage({
 
       {snapshot?.unavailable ? (
         <InlineNotice tone="warning" message={labels.pollingUnavailable}
-          action={<Button variant="secondary" size="sm" onClick={() => void loadFirst()}>{labels.manualRefresh}</Button>} />
+          action={<Button variant="secondary" size="sm" pending={status === "loading"} onClick={() => void loadFirst()}>{labels.manualRefresh}</Button>} />
       ) : null}
       {snapshot && !snapshot.polling ? (
         <InlineNotice tone="warning" message={labels.watchingStopped}
-          action={<Button variant="secondary" size="sm" onClick={() => void resumeWatching()}>{labels.resumeWatching}</Button>} />
+          action={<Button variant="secondary" size="sm" pending={resuming} onClick={() => void resumeWatching()}>{labels.resumeWatching}</Button>} />
       ) : null}
       {notice ? (
         <InlineNotice tone={notice.tone} message={notice.message}
@@ -226,7 +237,7 @@ export function CloudTasksPage({
                 <Icon name="alert" size={16} />
                 <span>{labels.pendingLine(item.lineIndex)}</span>
                 {canReconcile ? (
-                  <Button variant="secondary" size="sm" disabled={reconciling === item.operationId}
+                  <Button variant="secondary" size="sm" pending={reconciling === item.operationId}
                     onClick={() => void reconcilePending(item)}>{labels.reconcile}</Button>
                 ) : null}
               </li>
@@ -245,8 +256,8 @@ export function CloudTasksPage({
             {unresolved.map((task) => (
               <li key={task.taskId} className="mp-cloud-pending-row">
                 <Icon name="alert" size={16} />
-                <span className="mp-cloud-pending-name" title={task.fileName}>{task.fileName}</span>
-                <Button variant="secondary" size="sm" onClick={() => void loadFirst()}>{labels.refresh}</Button>
+                <Truncate className="mp-cloud-pending-name" text={task.fileName} />
+                <Button variant="secondary" size="sm" pending={status === "loading"} onClick={() => void loadFirst()}>{labels.refresh}</Button>
               </li>
             ))}
           </ul>
@@ -264,13 +275,12 @@ export function CloudTasksPage({
       </FilterChips>
 
       {status === "hydrating" ? null : status === "loading" ? (
-        <EmptyState icon="clock" title={labels.loadingTitle} description={labels.loadingDesc} />
+        <div className="mp-empty-region"><LoadingState label={labels.loadingTitle} /></div>
       ) : status === "error" ? (
-        <EmptyState icon="alert" title={labels.loadErrorTitle}
+        <ErrorState title={labels.loadErrorTitle}
           description={resolveMessage(error?.messageKey ?? "ipc.failed")}
-          action={<Button variant="primary" onClick={() => void loadFirst()}>
-            <Icon name="retry" size={16} /><span>{labels.retryLoad}</span>
-          </Button>} />
+          retryLabel={labels.retryLoad}
+          onRetry={() => void loadFirst()} />
       ) : visible.length === 0 ? (
         <EmptyState icon={emptyFor(filter).icon} title={emptyFor(filter).title}
           description={emptyFor(filter).description}
@@ -286,7 +296,7 @@ export function CloudTasksPage({
                 <Icon name={entryVisual(task.kind).icon} size={16} />
               </span>
               <span className="mp-cloud-task-info">
-                <span className="mp-cloud-task-name" title={task.fileName}>{task.fileName}</span>
+                <Truncate className="mp-cloud-task-name" text={task.fileName} />
                 <span className="mp-cloud-task-meta">
                   {labels.kindLabel[task.kind]} · {formatByteSize(task.sizeBytes, "file", "—")}
                 </span>
@@ -310,10 +320,8 @@ export function CloudTasksPage({
                     onClick={(event) => onNewTask(event.currentTarget)}>{labels.resubmit}</Button>
                 ) : null}
                 {canRemove && !isCloudTaskActive(task.state) ? (
-                  <IconButton size="sm" label={`更多操作 ${task.fileName}`} onClick={(event) => {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    setRemoveMenu({ task, anchor: event.currentTarget,
-                      position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+                  <IconButton size="sm" label={labels.moreAction(task.fileName)} onClick={(event) => {
+                    setRemoveMenu({ task, anchor: event.currentTarget });
                   }}><Icon name="ellipsis" size={16} /></IconButton>
                 ) : null}
               </span>
@@ -321,8 +329,8 @@ export function CloudTasksPage({
           ))}
         </div>
       )}
-      {removeMenu ? <DriveMenu className="mp-context-menu" label="云下载记录操作" anchor={removeMenu.anchor}
-        position={removeMenu.position} onClose={() => setRemoveMenu(null)}>
+      {removeMenu ? <DriveMenu className="mp-context-menu" label={labels.removeMenuLabel} anchor={removeMenu.anchor} placement="bottom-end"
+        onClose={(restore) => { if (restore) removeMenu.anchor.focus({ preventScroll: true }); setRemoveMenu(null); }}>
         <button type="button" role="menuitem" onClick={() => {
           setRemoveOrigin(removeMenu.anchor);
           setRemoveTarget(removeMenu.task);
@@ -332,44 +340,46 @@ export function CloudTasksPage({
 
       {status === "ready" && nextCursor !== null ? (
         <div className="mp-cloud-load-more">
-          <Button variant="secondary" size="sm" disabled={append === "loading"}
+          <Button variant="secondary" size="sm" pending={append === "loading"}
             onClick={() => void loadMore()}>
             {append === "loading" ? labels.loadingMore : labels.loadMore}
           </Button>
         </div>
       ) : null}
       {append === "error" ? (
-        <InlineNotice tone="warning" message={labels.appendError}
-          action={<Button variant="secondary" size="sm" onClick={() => void loadMore()}>{labels.appendRetry}</Button>} />
+        <ErrorState variant="inline" title={labels.appendError} description={labels.appendError}
+          retryLabel={labels.appendRetry} onRetry={() => void loadMore()} />
       ) : null}
       {append === "stopped" ? (
         <InlineNotice tone="warning" message={labels.appendStopped}
-          action={<Button variant="secondary" size="sm" onClick={() => void loadFirst()}>{labels.reload}</Button>} />
+          action={<Button variant="secondary" size="sm" pending={status === "loading"} onClick={() => void loadFirst()}>{labels.reload}</Button>} />
       ) : null}
       {status === "ready" ? (
         <p className="mp-cloud-loaded-count">{labels.loadedCount(liveTasks.length)}</p>
       ) : null}
       </div>
 
-      <Dialog open={removeTarget !== null} closeDisabled={busyRemove} labelledBy="cloud-remove-title"
-        className="mp-cloud-confirm mp-dialog-panel--alert" originElement={removeOrigin} onClose={() => setRemoveTarget(null)}>
-        <header className="mp-dialog-header">
-          <h2 id="cloud-remove-title">{labels.removeTitle}</h2>
-        </header>
-        <div className="mp-dialog-body">
+      {removeTarget ? (
+        <ConfirmDialog
+          open
+          tier="destructive"
+          title={labels.removeTitle}
+          className="mp-cloud-confirm mp-dialog-panel--alert"
+          confirmLabel={labels.removeConfirm}
+          cancelLabel={labels.keep}
+          pending={busyRemove}
+          originElement={removeOrigin}
+          onClose={() => setRemoveTarget(null)}
+          onConfirm={() => { void confirmRemove(); }}
+        >
           <p className="mp-dialog-desc">{labels.removeBody}</p>
-          {removeTarget ? <p className="mp-cloud-remove-name" title={removeTarget.fileName}>{removeTarget.fileName}</p> : null}
-        </div>
-        <footer className="mp-dialog-footer">
-          <Button variant="secondary" data-dialog-cancel>{labels.keep}</Button>
-          {/* CONS-R13: 删除云下载任务 confirm is a danger-tint secondary. */}
-          <Button variant="secondary" className="mp-btn--danger-tint" disabled={busyRemove} onClick={() => void confirmRemove()}>{labels.removeConfirm}</Button>
-        </footer>
-      </Dialog>
+          <Truncate as="p" className="mp-cloud-remove-name" text={removeTarget.fileName} />
+        </ConfirmDialog>
+      ) : null}
 
       {blankContext ? (
-        <DriveMenu className="mp-context-menu" label="云任务空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
-          position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 110)) }}
+        <DriveMenu className="mp-context-menu" label={labels.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
+          point={{ x: blankContext.x, y: blankContext.y }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
           {canCreate ? (
             <button type="button" role="menuitem" onClick={() => { setBlankContext(null); onNewTask(blankContext.anchor); }}>
@@ -380,10 +390,6 @@ export function CloudTasksPage({
             <Icon name="refresh" size={16} />{labels.refresh}
           </button>
         </DriveMenu>
-      ) : null}
-
-      {!onPublishFeedback && toast ? (
-        <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />
       ) : null}
     </div>
   );

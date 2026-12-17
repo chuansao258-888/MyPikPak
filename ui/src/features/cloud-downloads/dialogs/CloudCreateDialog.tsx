@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, FolderPickerDialog, Icon, IconButton, InlineNotice } from "../../../components";
 import { useAutoGrowTextarea } from "../../../components/useAutoGrowTextarea";
+import { Truncate } from "../../../components/Truncate";
 import type { PickerFolder } from "../../../components";
 import { newRequestId } from "../../../domain/id";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
@@ -103,6 +104,8 @@ export function CloudCreateDialog({
   const [error, setError] = useState<CloudPortError | null>(null);
   const [admission, setAdmission] = useState<CloudAdmissionItem[] | null>(null);
   const [reconciling, setReconciling] = useState<string | null>(null);
+  const [pickingTorrent, setPickingTorrent] = useState(false);
+  const [readingClipboard, setReadingClipboard] = useState(false);
   const [reconcileNotes, setReconcileNotes] = useState<Record<string, string>>({});
   const [choosingTarget, setChoosingTarget] = useState(false);
   const requestId = useRef<string | null>(null);
@@ -200,7 +203,8 @@ export function CloudCreateDialog({
   const invalid = rows.filter((row) => ["invalid_format", "unsupported"].includes(row.status)).length;
 
   async function pickTorrent() {
-    if (locked) return;
+    if (locked || pickingTorrent) return;
+    setPickingTorrent(true);
     setError(null);
     try {
       const picked = await port.pickTorrent({ expectedSessionId: sessionId });
@@ -214,11 +218,14 @@ export function CloudCreateDialog({
       const failure = raw as CloudPortError;
       if (failure.code === "session_changed") onSessionChanged(failure, sessionId);
       else setError(failure);
+    } finally {
+      setPickingTorrent(false);
     }
   }
 
   async function readClipboard() {
-    if (locked) return;
+    if (locked || readingClipboard) return;
+    setReadingClipboard(true);
     setClipboardNotice(null);
     setError(null);
     try {
@@ -232,6 +239,8 @@ export function CloudCreateDialog({
       const failure = raw as CloudPortError;
       if (failure.code === "session_changed") onSessionChanged(failure, sessionId);
       else setError(failure);
+    } finally {
+      setReadingClipboard(false);
     }
   }
 
@@ -343,7 +352,7 @@ export function CloudCreateDialog({
           {confirmedCount > 0 ? <Button variant="primary" onClick={onOpenTasks}>{labels.viewTasks}</Button> : null}
         </> : <>
           <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
-          <Button variant="primary" disabled={busy || checking || submittable.length === 0} onClick={() => void submit()}>
+          <Button variant="primary" disabled={checking || submittable.length === 0} pending={busy} onClick={() => void submit()}>
             {labels.submit(submittable.length)}
           </Button>
         </>}
@@ -371,10 +380,10 @@ export function CloudCreateDialog({
           <small>{labels.supportedTypesHint}</small>
         </label>
         <div className="mp-cloud-actions">
-          <Button variant="secondary" size="sm" disabled={locked} onClick={() => void pickTorrent()}>
+          <Button variant="secondary" size="sm" disabled={locked} pending={pickingTorrent} onClick={() => void pickTorrent()}>
             <Icon name="plus" size={16} /><span>{labels.addTorrent}</span>
           </Button>
-          <Button variant="secondary" size="sm" disabled={locked} onClick={() => void readClipboard()}>
+          <Button variant="secondary" size="sm" disabled={locked} pending={readingClipboard} onClick={() => void readClipboard()}>
             <Icon name="copy" size={16} /><span>{labels.readClipboard}</span>
           </Button>
         </div>
@@ -396,10 +405,10 @@ export function CloudCreateDialog({
             {rows.map((row) => (
               <li key={row.key} className="mp-cloud-row" data-status={row.status}>
                 <Icon name={row.kind === "torrent" ? "archive" : row.kind === "magnet" ? "download" : "other"} size={16} />
-                <span className="mp-cloud-row-text" title={row.title}>
-                  <span>{row.title}</span>
-                  <small>{[labels.status[row.status], row.hint].filter(Boolean).join(" · ")}</small>
-                </span>
+                <Truncate as="span" className="mp-cloud-row-text" title={row.title}>
+                  <Truncate.Part as="span">{row.title}</Truncate.Part>
+                  <Truncate.Part as="small">{[labels.status[row.status], row.hint].filter(Boolean).join(" · ")}</Truncate.Part>
+                </Truncate>
                 {row.onRemove ? (
                   <IconButton size="sm" tone="danger" className="mp-press"
                     label={labels.removeRow(row.title)} onClick={row.onRemove}>
@@ -424,7 +433,7 @@ export function CloudCreateDialog({
                 if (!item) return null;
                 return (
                   <li key={row.key} className="mp-cloud-result" data-outcome={item.outcome}>
-                    <span className="mp-cloud-result-name" title={row.title}>{row.title}</span>
+                    <Truncate className="mp-cloud-result-name" text={row.title} />
                     <span className="mp-cloud-result-outcome">
                       {item.outcome === "confirmed" ? labels.outcomeConfirmed
                         : item.outcome === "failed" ? labels.outcomeFailed : labels.outcomeUnknown}
@@ -432,7 +441,7 @@ export function CloudCreateDialog({
                       {item.errorCode ? ` · ${resolveMessage(labels.errorKey(item.errorCode))}` : ""}
                     </span>
                     {item.outcome === "outcome_unknown" && canReconcile ? (
-                      <Button variant="secondary" size="sm" disabled={reconciling === item.operationId}
+                      <Button variant="secondary" size="sm" pending={reconciling === item.operationId}
                         onClick={() => void reconcile(item)}>{labels.reconcile}</Button>
                     ) : null}
                     {reconcileNotes[item.operationId] ? (
