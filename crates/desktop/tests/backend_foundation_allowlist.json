@@ -2315,24 +2315,6 @@
   {
     "category": "stock-freeze",
     "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/provider-pikpak/src/ops/drive_thumbs.rs",
-    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
-    "rule": "BE-R2",
-    "snippet": "thumbnail_bytes_sized: sleep-retry loop: loop + sleep(self.client.sleeper().sleep(backoff)) + policy(THUMB_TRANSIENT_BACKOFF_MS+THUMB_TRANSIENT_RETRY_MAX+attempt+backoff) + lits(1)",
-    "snippet_hash": "5b24a492d915187f"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/provider-pikpak/src/ops/task_wait.rs",
-    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
-    "rule": "BE-R2",
-    "snippet": "wait_for_task: sleep-retry loop: loop + sleep(client.sleeper().sleep(pause)) + policy(POLL_MAX_DELAY_MS+POLL_TOTAL_BUDGET_MS+delay+elapsed+pause) + lits(2)",
-    "snippet_hash": "c811464af00dd5cc"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/provider-pikpak/src/ops/upload/multipart.rs",
     "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
     "rule": "BE-R2",
@@ -2347,24 +2329,6 @@
     "rule": "BE-R2",
     "snippet": "send_create_body: sleep-retry loop: for + sleep(self.client.sleeper().sleep(wait_ms)) + policy(CREATE_RESEND_MS+resends+wait_ms) + lits(0,1)",
     "snippet_hash": "264856af7bd8bae5"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/provider-pikpak/src/ops/upload/session.rs",
-    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
-    "rule": "BE-R2",
-    "snippet": "wait_upload_task: sleep-retry loop: loop + sleep(client.sleeper().sleep(pause)) + policy(PollAnswer+UPLOAD_POLL_MAX_MS+UPLOAD_POLL_TOTAL_MS+delay+elapsed+pause+poll) + lits(1,2)",
-    "snippet_hash": "55c9f473dc310817"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
-    "path": "crates/provider-pikpak/src/ops/upload/session.rs",
-    "reason": "Stock sleep-retry loop; migrate to domain::retry::RetryPolicy + core::shared::retry::run_retry (BE-R2, F7)",
-    "rule": "BE-R2",
-    "snippet": "read_receipt: sleep-retry loop: loop + sleep(client.sleeper().sleep(*wait_ms)) + policy(retries+wait_ms) + lits(1)",
-    "snippet_hash": "dede6602d1474bb3"
   },
   {
     "category": "stock-freeze",

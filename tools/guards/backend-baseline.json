@@ -231,16 +231,6 @@
     ],
     "crates/desktop/src/wiring/stream_proxy.rs": [
       "tokio::time::sleep(Duration::from_millis(50)).await;"
-    ],
-    "crates/provider-pikpak/src/ops/archive/service.rs": [
-      "attempts += 1;",
-      "attempts += 1;",
-      "if attempts >= 2 {",
-      "if attempts >= 2 {"
-    ],
-    "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
-      "Err(DomainError::NetworkFailed) if attempt < THUMB_TRANSIENT_RETRY_MAX => {",
-      "attempt += 1;"
     ]
   },
   "BE-R4": {
@@ -1034,109 +1024,6 @@
     ],
     "crates/provider-fake/src/trash/state.rs": [
       "*self.late_gate.lock().unwrap() = Some((entered, resumed));"
-    ],
-    "crates/provider-pikpak/src/auth/provider_oauth/service.rs": [
-      "*self.inner.web_config.lock().unwrap() = Some(source);",
-      ".unwrap()"
-    ],
-    "crates/provider-pikpak/src/auth/tokens.rs": [
-      "Ok(inner.as_ref().unwrap().tokens.access.clone())",
-      "let stale = inner.as_ref().unwrap().tokens.access_expires_at <= now + REFRESH_MARGIN_SECS;"
-    ],
-    "crates/provider-pikpak/src/ops/archive/scan.rs": [
-      ".unwrap()",
-      "let index = self.indexes.get(&key).expect(\"created above\");",
-      "let index = self.indexes.get_mut(&key).expect(\"created above\");"
-    ],
-    "crates/provider-pikpak/src/ops/archive/service.rs": [
-      ".and_then(|_| self.chains.lock().unwrap().newest_for(&req.archive_file_id));",
-      ".field(\"chains\", &self.chains.lock().unwrap())",
-      ".field(\"mapped_operations\", &self.operations.lock().unwrap().len())",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let known = self.operations.lock().unwrap().get(account, &operation.0);",
-      "let mut chains = self.chains.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/ops/client.rs": [
-      ".expect(\"filter DTO is serializable\")",
-      ".unwrap()",
-      "let mut scopes = self.token_scopes.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/ops/cloud.rs": [
-      ".field(\"mapped_operations\", &self.operations.lock().unwrap().len())",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()"
-    ],
-    "crates/provider-pikpak/src/ops/download.rs": [
-      "let handles = self.handles.lock().unwrap();",
-      "let mut handles = self.handles.lock().unwrap();",
-      "let mut handles = self.handles.lock().unwrap();",
-      "self.handles.lock().unwrap().0.len()"
-    ],
-    "crates/provider-pikpak/src/ops/drive_read.rs": [
-      ".unwrap()",
-      "let mut cache = memory.then(|| self.thumbnail_links.lock().unwrap());",
-      "let mut last = self.last_purge.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      "let cache = self.thumbnail_links.lock().unwrap();",
-      "let cache = self.thumbnail_links.lock().unwrap();",
-      "let cache = self.thumbnail_links.lock().unwrap();",
-      "let cache = self.thumbnail_links.lock().unwrap();",
-      "let mut cache = self.thumbnail_links.lock().unwrap();",
-      "let mut cache = self.thumbnail_links.lock().unwrap();",
-      "let mut windows = self.dead_link_probes.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/ops/folder_path.rs": [
-      "let mut cache = self.cache.lock().unwrap();",
-      "let mut locks = self.locks.lock().unwrap();",
-      "self.cache.lock().unwrap().0.get(key).cloned()",
-      "self.cache.lock().unwrap().0.len()"
-    ],
-    "crates/provider-pikpak/src/ops/media_parallel.rs": [
-      "let (first_offset, first_len) = slices.next().expect(\"non-zero image has a first slice\");"
-    ],
-    "crates/provider-pikpak/src/ops/row_skip.rs": [
-      "let mut seen = self.inner.lock().unwrap();",
-      "let seen = self.inner.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/ops/upload/reference.rs": [
-      "let sessions = self.sessions.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/ops/upload/service.rs": [
-      "&& !self.ambiguous_creates.lock().unwrap().contains(&key)",
-      "let mut sessions = self.sessions.lock().unwrap();",
-      "let sessions = self.sessions.lock().unwrap();",
-      "let sessions = self.sessions.lock().unwrap();",
-      "let sessions = self.sessions.lock().unwrap();",
-      "let sessions = self.sessions.lock().unwrap();",
-      "let sessions = self.sessions.lock().unwrap();",
-      "self.ambiguous_creates.lock().unwrap().contains(key)",
-      "self.ambiguous_creates.lock().unwrap().insert(key.clone());",
-      "self.ambiguous_creates.lock().unwrap().insert(key.clone());",
-      "self.ambiguous_creates.lock().unwrap().remove(key);",
-      "self.sessions.lock().unwrap().get(&key).is_some()",
-      "self.sessions.lock().unwrap().len()",
-      "self.sessions.lock().unwrap().remove(key);"
-    ],
-    "crates/provider-pikpak/src/ops/upload/session.rs": [
-      "let mut locks = self.locks.lock().unwrap();"
-    ],
-    "crates/provider-pikpak/src/transport/content_http.rs": [
-      "let head = self.pop_front().expect(\"pending_len > 0\");",
-      "let head = self.pop_front().expect(\"pending_len > 0\");"
-    ],
-    "crates/provider-pikpak/src/transport/planes/client.rs": [
-      "*self.current.write().expect(\"proxy client lock poisoned\") = next;",
-      ".expect(\"proxy client lock poisoned\")",
-      "Self::new(&ProxyRule::System).expect(\"system clients build\")"
     ]
   }
 }
