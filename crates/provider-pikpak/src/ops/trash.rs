@@ -69,7 +69,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             .list_files(
                 "*",
                 TRASH_PAGE_SIZE,
-                filters(Some(true), None, None),
+                filters(Some(true), None, None)?,
                 query.cursor.as_deref(),
             )
             .await?;

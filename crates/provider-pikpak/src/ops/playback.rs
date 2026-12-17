@@ -395,7 +395,7 @@ impl<T: ApiTransport, S: Sleeper> FilmSource for PikPakPlayback<T, S> {
             let parent_id = parent.map_or("", |id| id.0.as_str());
             let (files, next, _) = self
                 .client
-                .list_files(parent_id, 100, filters(Some(false), None, None), cursor)
+                .list_files(parent_id, 100, filters(Some(false), None, None)?, cursor)
                 .await?;
             if cursor.is_some_and(|cursor| next.as_deref() == Some(cursor)) {
                 return Err(DomainError::DriveInvalidResponse);

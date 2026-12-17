@@ -4,8 +4,33 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[test]
+fn planes_system_error_surfaces_and_no_policy_less_client_is_built() {
+    let bad_rule = ProxyRule::Custom {
+        scheme: "http",
+        host: "bad host [".into(),
+        port: 0,
+        username: None,
+        password: None,
+    };
+    assert_eq!(
+        Planes::from_policies(&bad_rule, &crate::transport::tuning::plane_policies()).map(|_| ()),
+        Err(ProxyBuildError)
+    );
+    assert!(Planes::system().is_ok());
+    let source = include_str!("client.rs");
+    assert!(!source.contains("unwrap_or_else"));
+    assert_eq!(source.matches("reqwest::Client::new").count(), 0);
+    assert_eq!(source.matches("reqwest::Client::builder").count(), 1);
+    let factory = source
+        .split("pub fn client_from_policy")
+        .nth(1)
+        .expect("client_from_policy factory");
+    assert!(factory.contains("apply_client_policy!"));
+}
+
+#[test]
 fn px_03_apply_swaps_all_planes_atomically() {
-    let planes = Planes::system();
+    let planes = Planes::system().unwrap();
     let old = planes.snapshot();
     planes.rebuild(&ProxyRule::Direct).unwrap();
     let new = planes.snapshot();
@@ -15,7 +40,7 @@ fn px_03_apply_swaps_all_planes_atomically() {
 
 #[test]
 fn px_03_build_failure_keeps_old_clients() {
-    let planes = Planes::system();
+    let planes = Planes::system().unwrap();
     let old = planes.snapshot();
     assert!(planes.rebuild_with(|| Err(ProxyBuildError)).is_err());
     assert!(Arc::ptr_eq(&old, &planes.snapshot()));

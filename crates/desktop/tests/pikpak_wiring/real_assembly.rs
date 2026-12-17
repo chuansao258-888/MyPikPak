@@ -147,7 +147,8 @@ fn assembled_real_ports_pass_the_capability_gate() {
             Arc::new(DeadContent) as Arc<dyn ContentTransport>,
             Arc::new(UnavailableObjectStorage) as Arc<dyn ObjectStorage>,
             None,
-        );
+        )
+        .expect("planes");
         let ports: PikPakPorts = real.ports;
         let catalog = confirm_operations(&["auth.session.login", "drive.list.children"]);
         let state = build_pikpak_state_with_catalog(
@@ -224,7 +225,8 @@ fn real_wiring_wires_post_logout_and_clears_local_credentials_when_revoke_fails(
             Arc::new(DeadContent) as Arc<dyn ContentTransport>,
             Arc::new(UnavailableObjectStorage) as Arc<dyn ObjectStorage>,
             None,
-        );
+        )
+        .expect("planes");
         // Seed the TokenHub so revoke_and_clear attempts the server revoke call
         // before clearing local state.
         real.auth

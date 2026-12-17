@@ -43,18 +43,8 @@ impl Planes {
     pub fn new(rule: &ProxyRule) -> Result<Arc<Self>, ProxyBuildError> {
         Self::from_policies(rule, &tuning::plane_policies())
     }
-    pub fn system() -> Arc<Self> {
-        Self::from_policies(&ProxyRule::System, &tuning::plane_policies()).unwrap_or_else(|_| {
-            Arc::new(Self {
-                current: RwLock::new(Arc::new(ClientSet {
-                    json: reqwest::Client::new(),
-                    content: reqwest::Client::new(),
-                    oss: reqwest::Client::new(),
-                    web_config: reqwest::Client::new(),
-                })),
-                policies: tuning::plane_policies(),
-            })
-        })
+    pub fn system() -> Result<Arc<Self>, ProxyBuildError> {
+        Self::from_policies(&ProxyRule::System, &tuning::plane_policies())
     }
     pub fn client(&self, plane: Plane) -> reqwest::Client {
         let set = self.snapshot();

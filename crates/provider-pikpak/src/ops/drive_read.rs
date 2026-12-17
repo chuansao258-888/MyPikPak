@@ -358,7 +358,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                 } else {
                     DIRECTORY_CONTINUATION_PAGE_SIZE
                 },
-                filters(Some(false), None, None),
+                filters(Some(false), None, None)?,
                 query.cursor.as_deref(),
             )
             .await?;
@@ -405,7 +405,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             Some(query.facet),
             None,
             cutoff_ms.map(recent_cutoff_filter).as_deref(),
-        );
+        )?;
         let rows = self
             .client
             .list_files_rows(
@@ -548,7 +548,7 @@ impl<T: ApiTransport, S: Sleeper> DriveRemote for PikPakDrive<T, S> {
                 .list_files_rows(
                     parent,
                     DIRECTORY_CONTINUATION_PAGE_SIZE,
-                    filters(Some(false), None, None),
+                    filters(Some(false), None, None)?,
                     query.cursor.as_deref(),
                 )
                 .await?;
@@ -649,7 +649,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                 .list_files_rows(
                     parent,
                     DIRECTORY_CONTINUATION_PAGE_SIZE,
-                    filters(Some(false), None, None),
+                    filters(Some(false), None, None)?,
                     cursor,
                 )
                 .await?;
@@ -695,7 +695,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                 .list_files_rows(
                     "*",
                     FULL_SCAN_PAGE_SIZE,
-                    filters(Some(false), None, None),
+                    filters(Some(false), None, None)?,
                     token,
                 )
                 .await?;
@@ -743,7 +743,7 @@ impl<T: ApiTransport, S: Sleeper> SearchIndexSource for PikPakDrive<T, S> {
                 .list_files_rows(
                     "*",
                     FULL_SCAN_PAGE_SIZE,
-                    filters(None, None, Some(sync_time)),
+                    filters(None, None, Some(sync_time))?,
                     token,
                 )
                 .await?;

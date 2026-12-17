@@ -80,7 +80,7 @@ pub struct ReqwestHttpPort {
 impl ReqwestHttpPort {
     pub fn new() -> Result<Self, TransportError> {
         Ok(Self {
-            planes: crate::transport::planes::Planes::system(),
+            planes: crate::transport::planes::Planes::system().map_err(|_| TransportError)?,
         })
     }
 

@@ -80,7 +80,7 @@ pub(crate) fn filters(
     trashed: Option<bool>,
     facet: Option<DriveFacet>,
     sync_time: Option<&str>,
-) -> String {
+) -> Result<String, DomainError> {
     filters_with_created(trashed, facet, sync_time, None)
 }
 
@@ -89,8 +89,8 @@ pub(crate) fn filters_with_created(
     facet: Option<DriveFacet>,
     sync_time: Option<&str>,
     created_after: Option<&str>,
-) -> String {
-    match serde_json::to_string(&FileFilters {
+) -> Result<String, DomainError> {
+    serialize_filters(&FileFilters {
         trashed: trashed.map(|value| Eq { eq: value }),
         phase: Eq {
             eq: "PHASE_TYPE_COMPLETE",
@@ -98,10 +98,11 @@ pub(crate) fn filters_with_created(
         system_tag: (facet == Some(DriveFacet::Starred)).then_some(In { r#in: "STAR" }),
         modified_time: sync_time.map(|value| Gt { gt: value }),
         created_time: created_after.map(|value| Gt { gt: value }),
-    }) {
-        Ok(json) => json,
-        Err(_) => "{}".to_owned(),
-    }
+    })
+}
+
+fn serialize_filters(value: &impl Serialize) -> Result<String, DomainError> {
+    serde_json::to_string(value).map_err(|_| DomainError::DriveInvalidResponse)
 }
 
 pub(crate) fn succeeded_item(id: &EntryId) -> BatchItemResult {
@@ -588,6 +589,26 @@ mod ba18_tests {
     use crate::transport::{TransportError, TransportFuture};
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Unserializable;
+    impl Serialize for Unserializable {
+        fn serialize<S: serde::Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("unserializable"))
+        }
+    }
+
+    #[test]
+    fn filter_serialization_error_is_typed() {
+        assert_eq!(
+            serialize_filters(&Unserializable),
+            Err(DomainError::DriveInvalidResponse)
+        );
+        assert_eq!(
+            filters(Some(false), Some(DriveFacet::Starred), None),
+            Ok("{\"trashed\":{\"eq\":false},\"phase\":{\"eq\":\"PHASE_TYPE_COMPLETE\"},\"system_tag\":{\"in\":\"STAR\"}}"
+                .to_owned())
+        );
+    }
 
     struct CaptchaProseTransport;
     impl ApiTransport for CaptchaProseTransport {

@@ -111,7 +111,7 @@ pub(crate) async fn find_child<T: ApiTransport, S: Sleeper>(
     max_pages: usize,
     accept: &(dyn Fn(&DriveEntry, &crate::wire::FileWire) -> bool + Sync),
 ) -> Result<Option<(DriveEntry, Option<u64>)>, DomainError> {
-    let filter_json = filters(Some(false), None, None);
+    let filter_json = filters(Some(false), None, None)?;
     let mut token = None;
     let mut seen = BTreeSet::new();
     for _ in 0..max_pages {
