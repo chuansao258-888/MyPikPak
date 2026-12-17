@@ -79,14 +79,16 @@ function isGitHubHostedWindows(env = process.env) {
 }
 
 function localMainRoot(root) {
-  const res = git(['rev-parse', '--git-common-dir'], root);
+  const res = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root);
   if (res.status !== 0 || res.error) return root;
   const common = res.stdout.trim();
   if (!common) return root;
-  return path.dirname(path.resolve(root, common));
+  return path.dirname(path.resolve(common));
 }
 
-function heavyPs1Path(root) {
+function heavyPs1Path(root, env = process.env) {
+  const override = env.MYPIKPAK_HEAVY_PS1;
+  if (override && override.trim()) return path.resolve(root, override.trim());
   return path.join(localMainRoot(root), '.local', 'tools', 'heavy.ps1');
 }
 
@@ -225,7 +227,7 @@ function runCargo(root, name, cargoArgs, cargoLine) {
     const heavyPs1 = heavyPs1Path(root);
     if (!existsSync(heavyPs1)) {
       console.error(
-        `GATE FAIL: ${name} gate needs heavy.ps1 at ${heavyPs1}; fix: restore the heavy lock helper`
+        `GATE FAIL: ${name} gate needs heavy.ps1 at ${heavyPs1}; fix: restore ${heavyPs1} or set MYPIKPAK_HEAVY_PS1 to an existing heavy.ps1 (cargo gates are never skipped)`
       );
       return false;
     }
