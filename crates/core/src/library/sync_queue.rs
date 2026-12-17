@@ -12,7 +12,7 @@ use std::{
 };
 
 /// L10: a patch burst is coalesced for this long before one parents sync runs.
-const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);
+const PARENTS_DEBOUNCE: Duration = Duration::from_millis(crate::limits::PARENTS_SYNC_DEBOUNCE_MS);
 
 pub trait SyncNotifier: Send + Sync {
     fn finished(
@@ -36,26 +36,43 @@ enum PendingSync {
 
 impl PendingSync {
     fn merge(&mut self, incoming: Self) {
-        let requested = match self {
-            Self::Full { requested } | Self::Parents { requested, .. } => requested,
-        };
-        let incoming_requested = match &incoming {
-            Self::Full { requested } | Self::Parents { requested, .. } => requested,
-        };
-        requested.extend(incoming_requested.iter().cloned());
-        match (self, incoming) {
-            (Self::Full { .. }, _) => {}
-            (pending @ Self::Parents { .. }, Self::Full { .. }) => {
-                let requested = match pending {
-                    Self::Parents { requested, .. } => requested.clone(),
-                    Self::Full { .. } => unreachable!(),
-                };
-                *pending = Self::Full { requested };
+        let current = std::mem::replace(
+            self,
+            Self::Parents {
+                parents: HashSet::new(),
+                requested: BTreeSet::new(),
+            },
+        );
+        *self = match (current, incoming) {
+            (Self::Full { mut requested }, Self::Full { requested: next })
+            | (
+                Self::Full { mut requested },
+                Self::Parents {
+                    requested: next, ..
+                },
+            ) => {
+                requested.extend(next);
+                Self::Full { requested }
             }
-            (Self::Parents { parents, .. }, Self::Parents { parents: next, .. }) => {
+            (Self::Parents { mut requested, .. }, Self::Full { requested: next }) => {
+                requested.extend(next);
+                Self::Full { requested }
+            }
+            (
+                Self::Parents {
+                    mut parents,
+                    mut requested,
+                },
+                Self::Parents {
+                    parents: next,
+                    requested: next_requested,
+                },
+            ) => {
                 parents.extend(next);
+                requested.extend(next_requested);
+                Self::Parents { parents, requested }
             }
-        }
+        };
     }
 }
 
@@ -153,64 +170,63 @@ impl LibrarySyncQueue {
         let signal_stop = Arc::clone(&stop);
         let worker_stop = Arc::clone(&stop);
         let stop_state = state.clone();
-        tasks
-            .spawn_os_thread_with_stop(
-                "library-index-sync",
-                crate::shared::tasks::TaskScope::Global,
-                move || {
-                    signal_stop.store(true, Ordering::SeqCst);
-                    let (lock, wake) = &*stop_state;
-                    let _guard = crate::shared::sync::lock(lock);
-                    wake.notify_all();
-                },
-                move || {
-                    loop {
-                        let batch = {
-                            let (lock, wake) = &*worker_state;
-                            let mut queue = crate::shared::sync::lock(lock);
-                            loop {
-                                if worker_stop.load(Ordering::SeqCst) {
-                                    return;
-                                }
-                                if queue.pending.is_empty() {
-                                    queue = wake
-                                        .wait(queue)
-                                        .unwrap_or_else(|poison| poison.into_inner());
-                                    continue;
-                                }
-                                let Some(remaining) =
-                                    queue.debounce_remaining(tokio::time::Instant::now())
-                                else {
-                                    break;
-                                };
-                                let (next, _) = wake
-                                    .wait_timeout(queue, remaining)
-                                    .unwrap_or_else(|poison| poison.into_inner());
-                                queue = next;
+        // A failed OS thread start leaves the queue without its worker; the
+        // constructor has no error channel.
+        let _ = tasks.spawn_os_thread_with_stop(
+            "library-index-sync",
+            crate::shared::tasks::TaskScope::Global,
+            move || {
+                signal_stop.store(true, Ordering::SeqCst);
+                let (lock, wake) = &*stop_state;
+                let _guard = crate::shared::sync::lock(lock);
+                wake.notify_all();
+            },
+            move || {
+                loop {
+                    let batch = {
+                        let (lock, wake) = &*worker_state;
+                        let mut queue = crate::shared::sync::lock(lock);
+                        loop {
+                            if worker_stop.load(Ordering::SeqCst) {
+                                return;
                             }
-                            queue.parents_due = None;
-                            std::mem::take(&mut queue.pending)
-                        };
-                        for (account, sync) in batch {
-                            let (requested, outcome) = match sync {
-                                PendingSync::Full { requested } => {
-                                    let outcome = recover_store_call(|| store.sync_now(&account));
-                                    (requested, outcome)
-                                }
-                                PendingSync::Parents { parents, requested } => {
-                                    let parents = parents.into_iter().collect::<Vec<_>>();
-                                    let outcome = recover_store_call(|| {
-                                        store.sync_parents(&account, &parents)
-                                    });
-                                    (requested, outcome)
-                                }
+                            if queue.pending.is_empty() {
+                                queue = wake
+                                    .wait(queue)
+                                    .unwrap_or_else(|poison| poison.into_inner());
+                                continue;
+                            }
+                            let Some(remaining) =
+                                queue.debounce_remaining(tokio::time::Instant::now())
+                            else {
+                                break;
                             };
-                            notify_finished(notifier.as_ref(), &account, &requested, &outcome);
+                            let (next, _) = wake
+                                .wait_timeout(queue, remaining)
+                                .unwrap_or_else(|poison| poison.into_inner());
+                            queue = next;
                         }
+                        queue.parents_due = None;
+                        std::mem::take(&mut queue.pending)
+                    };
+                    for (account, sync) in batch {
+                        let (requested, outcome) = match sync {
+                            PendingSync::Full { requested } => {
+                                let outcome = recover_store_call(|| store.sync_now(&account));
+                                (requested, outcome)
+                            }
+                            PendingSync::Parents { parents, requested } => {
+                                let parents = parents.into_iter().collect::<Vec<_>>();
+                                let outcome =
+                                    recover_store_call(|| store.sync_parents(&account, &parents));
+                                (requested, outcome)
+                            }
+                        };
+                        notify_finished(notifier.as_ref(), &account, &requested, &outcome);
                     }
-                },
-            )
-            .expect("library sync worker thread");
+                }
+            },
+        );
         Arc::new(Self { state, tasks })
     }
 

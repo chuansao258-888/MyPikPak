@@ -18,11 +18,9 @@ use crate::{
         },
         error::IpcError,
     },
+    limits::HISTORY_DELETE_MAX_ENTRIES,
     wiring::AppState,
 };
-
-/// TOP-PR-8: one delete request covers at most this many file ids; more is `invalid_input`.
-const HISTORY_DELETE_MAX_ENTRIES: usize = 5_000;
 
 fn snapshot_key(filter: HistoryFilter) -> &'static str {
     match filter {

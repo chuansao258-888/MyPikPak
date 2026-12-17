@@ -1,4 +1,5 @@
 use super::*;
+use crate::limits::HANDLES_MAX_ENTRIES;
 
 #[tauri::command]
 #[specta::specta]
@@ -75,7 +76,6 @@ pub async fn issue_thumbnail_handles(
         return Ok(Vec::new());
     }
     // TL-PR-9: one call registers at most 500 tickets; the excess is ignored.
-    const HANDLES_MAX_ENTRIES: usize = 500;
     let dropped = input.entries.len().saturating_sub(HANDLES_MAX_ENTRIES);
     let taken = &input.entries[..input.entries.len().min(HANDLES_MAX_ENTRIES)];
     if dropped > 0 {

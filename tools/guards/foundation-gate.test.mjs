@@ -1542,6 +1542,7 @@ test('backend_gate_has_rule_for_every_be_r_id', () => {
     // N03 (backend-foundation.md R3): only the exact plan-named limits file is exempt.
     'crates/domain/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
     'crates/core/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
+    'crates/desktop/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
     'crates/scrape/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
   });
   try {
@@ -1553,6 +1554,7 @@ test('backend_gate_has_rule_for_every_be_r_id', () => {
     );
     assert.doesNotMatch(res.stdout, /BE-R10 crates\/domain\/src\/limits\.rs/);
     assert.doesNotMatch(res.stdout, /BE-R10 crates\/core\/src\/limits\.rs/);
+    assert.doesNotMatch(res.stdout, /BE-R10 crates\/desktop\/src\/limits\.rs/);
     assert.match(res.stdout, /GATE FAIL BE-R10 crates\/scrape\/src\/limits\.rs/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

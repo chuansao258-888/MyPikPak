@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use mypikpak_domain::{
     session::AccountScope,
     transfers::{OperationId, TransferId, TransferState},
@@ -39,7 +37,7 @@ impl Engine {
             "transfer.upload-auto-retry",
             crate::shared::tasks::TaskScope::Global,
             async move {
-                tokio::time::sleep(Duration::from_millis(delay)).await;
+                crate::shared::retry::sleep_ms(delay).await;
                 let _ = tx.send(EngineCommand::UploadAutoRetry { id, attempt, epoch });
             },
         );
@@ -59,7 +57,7 @@ impl Engine {
             "transfer.upload-auto-reconcile",
             crate::shared::tasks::TaskScope::Global,
             async move {
-                tokio::time::sleep(Duration::from_millis(UPLOAD_AUTO_RECONCILE_DELAY_MS)).await;
+                crate::shared::retry::sleep_ms(UPLOAD_AUTO_RECONCILE_DELAY_MS).await;
                 let _ = tx.send(EngineCommand::UploadAutoReconcile { id, attempt, epoch });
             },
         );
