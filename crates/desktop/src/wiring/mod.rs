@@ -197,12 +197,12 @@ pub(crate) fn registry() -> &'static mypikpak_core::tasks::TaskRegistry {
         mypikpak_core::tasks::TaskRegistry::with_runtime(tauri::async_runtime::handle().inner())
     })
 }
-pub(crate) use mypikpak_core::tasks::TaskScope;
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, MediaHandleRegistry, extract_media_handle,
     is_valid_media_handle, media_handle_url,
 };
+pub(crate) use mypikpak_core::tasks::TaskScope;
 pub use notifications::NotificationBridge;
 pub use pikpak::{PikPakPorts, build_pikpak_state, build_pikpak_state_with_catalog};
 #[doc(hidden)]

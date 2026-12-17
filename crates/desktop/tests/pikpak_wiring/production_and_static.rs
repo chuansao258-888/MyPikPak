@@ -241,7 +241,11 @@ fn assembly_has_no_runtime_switch() {
     // cfg(test) position keeps the whole file in scope (fails safe).
     let setup_production = setup
         .find("#[cfg(test)]")
-        .filter(|&at| setup[at + "#[cfg(test)]".len()..].trim_start().starts_with("mod "))
+        .filter(|&at| {
+            setup[at + "#[cfg(test)]".len()..]
+                .trim_start()
+                .starts_with("mod ")
+        })
         .map_or(setup.as_str(), |at| &setup[..at]);
     assert!(
         !setup_production.contains("static ") && !pikpak.contains("static "),
