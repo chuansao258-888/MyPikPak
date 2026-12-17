@@ -5,35 +5,6 @@
     "test": "crates/provider-pikpak/tests/drive_read.rs::retries_only_retryable_reads_with_injected_delays"
   },
   {
-    "site": "crates/provider-pikpak/src/ops/drive_thumbs.rs::thumbnail_bytes_sized",
-    "class": "run_retry",
-    "test": "retry_policy_drive_thumbs_thumbnail_bytes_sized",
-    "planned": true
-  },
-  {
-    "site": "crates/provider-pikpak/src/ops/archive/service.rs::list",
-    "class": "run_retry",
-    "test": "retry_policy_archive_list_token_renew",
-    "planned": true
-  },
-  {
-    "site": "crates/provider-pikpak/src/ops/archive/service.rs::extract",
-    "class": "run_retry",
-    "test": "retry_policy_archive_extract_token_renew",
-    "planned": true
-  },
-  {
-    "site": "crates/provider-pikpak/src/ops/upload/session.rs::wait_upload_task",
-    "class": "named_poller",
-    "test": "crates/provider-pikpak/tests/upload_reconcile.rs::poll_timeout_is_outcome_unknown_after_10_minutes"
-  },
-  {
-    "site": "crates/provider-pikpak/src/ops/upload/session.rs::read_receipt",
-    "class": "run_retry",
-    "test": "retry_policy_upload_read_receipt",
-    "planned": true
-  },
-  {
     "site": "crates/provider-pikpak/src/ops/upload/service.rs::send_create_body",
     "class": "run_retry",
     "test": "retry_policy_upload_send_create_body",
@@ -44,11 +15,6 @@
     "class": "run_retry",
     "test": "retry_policy_upload_complete_resend",
     "planned": true
-  },
-  {
-    "site": "crates/provider-pikpak/src/ops/task_wait.rs::wait_for_task",
-    "class": "named_poller",
-    "test": "crates/provider-pikpak/tests/task_wait.rs::task_phase_unknown_keeps_polling_until_the_limit"
   },
   {
     "site": "crates/provider-pikpak/src/auth/password.rs::post_signin_with_captcha",

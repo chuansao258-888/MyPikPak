@@ -2,11 +2,10 @@ use super::*;
 use mypikpak_domain::{
     collections::{CollectionItem, CollectionMembership},
     drive::{DriveEntry, EntryId, EntryKind},
+    limits,
     time::format_rfc3339_utc_ms,
 };
 use std::collections::{HashMap, HashSet};
-
-const ENTRY_MEMBERSHIPS_CHUNK_SIZE: usize = 500;
 
 impl mypikpak_core::collections::CollectionItemsStore for SqliteTransferStore {
     fn list_items(
@@ -185,7 +184,7 @@ fn entry_memberships_for_ids(
 ) -> Result<Vec<CollectionMembership>, DomainError> {
     let mut memberships = HashMap::<String, Vec<String>>::new();
 
-    for chunk in entry_ids.chunks(ENTRY_MEMBERSHIPS_CHUNK_SIZE) {
+    for chunk in entry_ids.chunks(limits::COLLECTION_ENTRY_MEMBERSHIPS_CHUNK_ROWS) {
         let mut seen = HashSet::with_capacity(chunk.len());
         let unique_ids = chunk
             .iter()

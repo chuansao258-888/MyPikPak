@@ -1267,8 +1267,19 @@ function isDedicatedRustTestPath(rel) {
 
 function rustTestRegion(rel, content) {
   if (isDedicatedRustTestPath(rel)) return content;
+  // The test region is a `#[cfg(test)] mod …` block; a `#[cfg(test)]` helper
+  // fn/impl in production code holds no assertions (its lock `.expect(` is not one).
   const lines = content.split(/\r?\n/);
-  const idx = lines.findIndex((line) => line.includes('#[cfg(test)]'));
+  const idx = lines.findIndex((line, i) => {
+    if (!line.includes('#[cfg(test)]')) return false;
+    if (/#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\b/.test(line)) return true;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const next = lines[j].trim();
+      if (next === '' || next.startsWith('#[') || next.startsWith('//')) continue;
+      return /^(?:pub(?:\([^)]*\))?\s+)?mod\b/.test(next);
+    }
+    return false;
+  });
   return idx === -1 ? '' : lines.slice(idx).join('\n');
 }
 

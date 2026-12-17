@@ -5,7 +5,7 @@ use mypikpak_domain::{
     limits,
 };
 use reqwest::{Client, ClientBuilder, Url};
-use std::sync::RwLock;
+use std::sync::{PoisonError, RwLock};
 
 /// Outcome of one scrape HTTP status (BE-R1 single mapper): 4xx (except 429)
 /// means "this source has no result", 5xx/429/redirects stay errors, only
@@ -103,7 +103,10 @@ impl ReqwestScrapeHttp {
     /// R1 (CLD-PV): a snapshot of the current (proxy-aware) client for callers
     /// that send their own requests. Existing requests keep their snapshot.
     pub fn client(&self) -> Client {
-        self.0.read().unwrap().clone()
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
     /// Block new scrape snapshots across the host's proxy publication.
     /// Existing requests keep their snapshot. A failed publication changes neither client.
@@ -112,7 +115,7 @@ impl ReqwestScrapeHttp {
         client: Client,
         publish: impl FnOnce() -> Result<(), DomainError>,
     ) -> Result<(), DomainError> {
-        let mut current = self.0.write().unwrap();
+        let mut current = self.0.write().unwrap_or_else(PoisonError::into_inner);
         publish()?;
         *current = client;
         Ok(())
@@ -201,7 +204,11 @@ impl ScrapeHttp for ReqwestScrapeHttp {
             if !allowed(r.site, &r.url) {
                 return Err(DomainError::InvalidInput);
             }
-            let client = self.0.read().unwrap().clone();
+            let client = self
+                .0
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
             let req = match r.json {
                 Some(body) if r.url == "https://api.video.dmm.co.jp/graphql" => client
                     .post(&r.url)

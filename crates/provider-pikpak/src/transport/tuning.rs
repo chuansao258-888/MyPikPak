@@ -10,7 +10,10 @@
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
-use mypikpak_domain::http::{ClientPolicy, RedirectMode};
+use mypikpak_domain::{
+    http::{ClientPolicy, RedirectMode},
+    retry::RetryPolicy,
+};
 
 /// The load-bearing knobs every plane's client must carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +175,38 @@ pub(crate) const UPLOAD_POLL_MAX_MS: u64 = 5_000;
 pub(crate) const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
 pub(crate) const MIN_CHUNK_BYTES: usize = 256 * 1024;
 pub(crate) const OSS_PART_CAP: u64 = 10_000;
+
+// --- Retry policies (BE-R2) ------------------------------------------------
+
+/// Thumbnail content retries: initial attempt + 2 retries, 200/600 ms.
+pub(crate) const THUMB_TRANSIENT_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: THUMB_TRANSIENT_RETRY_MAX + 1,
+    initial_delay_ms: THUMB_TRANSIENT_BACKOFF_MS[0],
+    max_delay_ms: THUMB_TRANSIENT_BACKOFF_MS[1],
+    multiplier_x10: 30,
+    jitter: false,
+    honor_retry_after: false,
+};
+
+/// Archive token renewal: one immediate retry after dropping the chain.
+pub(crate) const RENEW_ONCE_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: 2,
+    initial_delay_ms: 0,
+    max_delay_ms: 0,
+    multiplier_x10: 10,
+    jitter: false,
+    honor_retry_after: false,
+};
+
+/// Finished-upload entry read: initial attempt + 3 retries, 1/2/4 s.
+pub(crate) const RECEIPT_RETRY_POLICY: RetryPolicy = RetryPolicy {
+    max_attempts: RECEIPT_RETRY_MS.len() as u32 + 1,
+    initial_delay_ms: RECEIPT_RETRY_MS[0],
+    max_delay_ms: RECEIPT_RETRY_MS[2],
+    multiplier_x10: 20,
+    jitter: false,
+    honor_retry_after: false,
+};
 
 #[cfg(test)]
 mod tests {

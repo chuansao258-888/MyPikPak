@@ -527,6 +527,52 @@ test('g13_assertion_drop_needs_waiver', () => {
   }
 });
 
+const RUST_G13_SRC = (helperExpect, testAsserts) =>
+  'pub struct Planes { current: std::sync::RwLock<u8> }\n' +
+  'impl Planes {\n' +
+  '    #[cfg(test)]\n' +
+  '    pub fn replace(&self, v: u8) {\n' +
+  `        *self.current.write()${helperExpect} = v;\n` +
+  '    }\n' +
+  '}\n' +
+  '#[cfg(test)]\n' +
+  'mod tests {\n' +
+  '    #[test]\n' +
+  `    fn t() { ${testAsserts} }\n` +
+  '}\n';
+
+test('g13_rust_cfg_test_helper_expect_is_not_an_assertion', () => {
+  const rel = 'crates/core/src/planes.rs';
+  const dir = initHookRepo({
+    [rel]: RUST_G13_SRC('.expect("lock poisoned")', 'assert_eq!(1, 1); assert!(true);'),
+  });
+  try {
+    writeFixtureFile(dir, rel, RUST_G13_SRC('.unwrap_or_else(|e| e.into_inner())', 'assert_eq!(1, 1); assert!(true);'));
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const res = gitCommit(dir, 'refactor: lock helper');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(commitCount(dir), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('g13_rust_test_module_assertion_drop_still_fails', () => {
+  const rel = 'crates/core/src/planes.rs';
+  const dir = initHookRepo({
+    [rel]: RUST_G13_SRC('.expect("lock poisoned")', 'assert_eq!(1, 1); assert!(true);'),
+  });
+  try {
+    writeFixtureFile(dir, rel, RUST_G13_SRC('.expect("lock poisoned")', 'assert_eq!(1, 1);'));
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const res = gitCommit(dir, 'test: trim');
+    assert.notEqual(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout + res.stderr, /assertion count dropped 2 → 1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('g14_ipc_change_without_bindings_fails', () => {
   const dir = initHookRepo();
   try {
