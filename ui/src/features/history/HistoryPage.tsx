@@ -32,7 +32,7 @@ import { formatListTime, LOADING_COPY } from "../../domain/format";
 import { HistoryClearDialog } from "./dialogs/HistoryClearDialog";
 import { HistoryDeleteDialog } from "./dialogs/HistoryDeleteDialog";
 import { useHistory, HISTORY_DELETE_MAX_ENTRIES } from "./hooks/useHistory";
-import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
+import { useOptionalFeedback } from "../../components";
 import { formatDurationMs, groupHistoryEntries } from "./state/grouping";
 import type {
   HistoryEntry,

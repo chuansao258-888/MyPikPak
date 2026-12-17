@@ -29,7 +29,7 @@ import { cloudProgress, isCloudTaskActive } from "./state/types";
 import { formatByteSize } from "../../domain/format";
 import { entryVisual } from "../../domain/entryVisual";
 import { useCloudTasks } from "./hooks/useCloudTasks";
-import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
+import { useOptionalFeedback } from "../../components";
 
 const labels = zhCN.cloud;
 
