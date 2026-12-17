@@ -1,10 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use mypikpak_domain::drive::{
-    BatchItemResult, EntryId, FolderCreateOutcome, MutationReceiptId, RenameOutcome,
-};
+use mypikpak_domain::drive::{BatchItemResult, EntryId, FolderCreateOutcome, RenameOutcome};
 
-use crate::shared::write_ledger::{ReceiptLedger, ReplayEntry};
+use crate::shared::write_ledger::{ReceiptEntry, ReceiptLedger};
 
 use super::write::Capture;
 
@@ -41,32 +39,23 @@ pub(super) enum LedgerOutcome {
     },
 }
 
-pub(super) struct LedgerEntry {
-    pub(super) digest: String,
-    pub(super) receipt: MutationReceiptId,
-    pub(super) outcome: LedgerOutcome,
-    pub(super) captures: HashMap<EntryId, Capture>,
-}
+pub(super) type LedgerEntry = ReceiptEntry<LedgerOutcome, HashMap<EntryId, Capture>>;
 
 pub(super) type WriteLedger = ReceiptLedger<LedgerEntry>;
 
-impl ReplayEntry for LedgerEntry {
-    type Outcome = LedgerOutcome;
-    type Captures = HashMap<EntryId, Capture>;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    fn digest(&self) -> &str {
-        &self.digest
-    }
-
-    fn outcome(&self) -> &LedgerOutcome {
-        &self.outcome
-    }
-
-    fn receipt(&self) -> &MutationReceiptId {
-        &self.receipt
-    }
-
-    fn captures(&self) -> &HashMap<EntryId, Capture> {
-        &self.captures
+    #[test]
+    fn write_ledger_alias_formats_receipt_in_session() {
+        let mut ledger = WriteLedger::default();
+        ledger.select_session("drive-session");
+        let receipt = ledger.fresh_receipt();
+        assert_eq!(
+            receipt.map(|receipt| receipt.0).ok().as_deref(),
+            Some("drive-session:0")
+        );
+        assert!(ledger.lookup("missing").is_none());
     }
 }

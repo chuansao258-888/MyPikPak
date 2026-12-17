@@ -36,6 +36,34 @@ pub(crate) trait SessionLedger {
 
 pub(crate) type ReplayOutcome<T> = (u64, AccountScope, Option<T>);
 
+pub(crate) struct ReceiptEntry<O, C> {
+    pub(crate) digest: String,
+    pub(crate) receipt: MutationReceiptId,
+    pub(crate) outcome: O,
+    pub(crate) captures: C,
+}
+
+impl<O: Clone, C: Clone> ReplayEntry for ReceiptEntry<O, C> {
+    type Outcome = O;
+    type Captures = C;
+
+    fn digest(&self) -> &str {
+        &self.digest
+    }
+
+    fn outcome(&self) -> &O {
+        &self.outcome
+    }
+
+    fn receipt(&self) -> &MutationReceiptId {
+        &self.receipt
+    }
+
+    fn captures(&self) -> &C {
+        &self.captures
+    }
+}
+
 pub(crate) struct ReceiptLedger<E> {
     session_id: String,
     sequence: u64,
@@ -168,36 +196,10 @@ where
 mod tests {
     use super::*;
 
-    struct TestEntry {
-        digest: String,
-        receipt: MutationReceiptId,
-        outcome: u64,
-        captures: u64,
-    }
-
-    impl ReplayEntry for TestEntry {
-        type Outcome = u64;
-        type Captures = u64;
-
-        fn digest(&self) -> &str {
-            &self.digest
-        }
-
-        fn outcome(&self) -> &u64 {
-            &self.outcome
-        }
-
-        fn receipt(&self) -> &MutationReceiptId {
-            &self.receipt
-        }
-
-        fn captures(&self) -> &u64 {
-            &self.captures
-        }
-    }
+    type TestEntry = ReceiptEntry<u64, u64>;
 
     fn entry(sequence: u64) -> TestEntry {
-        TestEntry {
+        ReceiptEntry {
             digest: format!("digest-{sequence}"),
             receipt: MutationReceiptId(format!("session:{sequence}")),
             outcome: sequence,

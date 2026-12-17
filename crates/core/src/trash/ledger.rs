@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
 use mypikpak_domain::{
-    drive::{BatchItemResult, EntryId, MutationReceiptId},
+    drive::{BatchItemResult, EntryId},
     trash::RestoreOutcome,
 };
 
-use crate::shared::write_ledger::{ReceiptLedger, ReplayEntry};
+use crate::shared::write_ledger::{ReceiptEntry, ReceiptLedger};
 
 #[derive(Clone, Debug)]
 pub(super) struct Capture {
@@ -29,32 +29,31 @@ pub(super) enum TrashOutcome {
     Empty,
 }
 
-pub(super) struct TrashLedgerEntry {
-    pub(super) digest: String,
-    pub(super) receipt: MutationReceiptId,
-    pub(super) outcome: TrashOutcome,
-    pub(super) captures: HashMap<EntryId, Capture>,
-}
+pub(super) type TrashLedgerEntry = ReceiptEntry<TrashOutcome, HashMap<EntryId, Capture>>;
 
 pub(super) type TrashWriteLedger = ReceiptLedger<TrashLedgerEntry>;
 
-impl ReplayEntry for TrashLedgerEntry {
-    type Outcome = TrashOutcome;
-    type Captures = HashMap<EntryId, Capture>;
+#[cfg(test)]
+mod tests {
+    use mypikpak_domain::drive::MutationReceiptId;
 
-    fn digest(&self) -> &str {
-        &self.digest
-    }
+    use super::*;
 
-    fn outcome(&self) -> &TrashOutcome {
-        &self.outcome
-    }
-
-    fn receipt(&self) -> &MutationReceiptId {
-        &self.receipt
-    }
-
-    fn captures(&self) -> &HashMap<EntryId, Capture> {
-        &self.captures
+    #[test]
+    fn trash_write_ledger_alias_clears_on_session_switch() {
+        let mut ledger = TrashWriteLedger::default();
+        ledger.select_session("trash-session");
+        ledger.record(
+            "key",
+            TrashLedgerEntry {
+                digest: "digest".into(),
+                receipt: MutationReceiptId("trash-session:0".into()),
+                outcome: TrashOutcome::Empty,
+                captures: HashMap::new(),
+            },
+        );
+        ledger.select_session("other-session");
+        assert!(ledger.lookup("key").is_none());
+        assert!(ledger.receipt_for("key").is_none());
     }
 }
