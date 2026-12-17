@@ -58,6 +58,13 @@ impl HistoryService {
         }
     }
 
+    /// Shares a host-wide task registry so exit teardown stops this service's
+    /// background tasks with the rest of the app.
+    pub fn with_tasks(mut self, tasks: crate::shared::tasks::TaskRegistry) -> Self {
+        self.tasks = tasks;
+        self
+    }
+
     /// §10.9: remembered subtitle choices are purged by the history-clear path.
     pub fn with_subtitle_choice_store(
         mut self,

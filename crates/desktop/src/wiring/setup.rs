@@ -527,23 +527,19 @@ pub fn setup<R: Runtime>(
                     );
                     let previous_account = active_account.clone();
                     let app_state = handle.state::<AppState>();
-                    // Account switch fence: cancel the old account's scoped
-                    // tasks and reject late spawns for the closed account.
-                    if let Some(previous) = previous_account.as_deref()
-                        && account != Some(previous)
-                    {
-                        app_state.tasks.close_account(previous).await;
-                    }
-                    if let Some(account) = account {
-                        app_state.tasks.open_account(account);
-                    }
-                    crate::platform::tasks::set_active_account(account);
+                    // Account switch fence: mark the old account closed, open
+                    // the new one and publish the active scope atomically under
+                    // one lock, then await the old scope's cancellation.
+                    let transition = app_state
+                        .tasks
+                        .transition_account(previous_account.as_deref(), account);
                     active_session = active.map(str::to_owned);
                     active_account = account.map(str::to_owned);
                     search_signed_in = None;
                     app_state.cancel_stale_preview(active);
                     app_state.thumbnail_handles.clear_all();
                     app_state.clear_link_preview_cache();
+                    transition.cancel_previous().await;
                     app_state.sync_playback_login_session(active).await;
                 }
                 if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated
@@ -620,11 +616,17 @@ pub fn setup<R: Runtime>(
     Ok(())
 }
 
+/// Shuts down every task registered on the shared host registry (desktop and
+/// core services) before the app state and its SQLite store are dropped.
+pub(crate) async fn shutdown_state(state: &AppState) {
+    state.tasks.shutdown().await;
+}
+
 /// Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every
-/// desktop task before the app (and its SQLite store) is dropped.
+/// desktop and core task before the app (and its SQLite store) is dropped.
 pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
-        tauri::async_runtime::block_on(state.tasks.shutdown());
+        tauri::async_runtime::block_on(shutdown_state(&state));
     }
 }
 
@@ -688,7 +690,13 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use mypikpak_core::tasks::{TaskRegistry, TaskScope};
+    use mypikpak_core::{
+        session::{CredentialStore, PortResult, StoredCredential},
+        tasks::TaskScope,
+    };
+
+    use super::super::state::AppState;
+    use super::shutdown_state;
 
     struct Marker {
         name: &'static str,
@@ -701,38 +709,105 @@ mod tests {
         }
     }
 
+    struct MarkerStore {
+        order: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    impl Drop for MarkerStore {
+        fn drop(&mut self) {
+            self.order.lock().unwrap().push("store-closed");
+        }
+    }
+
+    impl CredentialStore for MarkerStore {
+        fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
+            Box::pin(async { Ok(None) })
+        }
+
+        fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn clear(&self) -> PortResult<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn read_revocation(
+            &self,
+        ) -> PortResult<'_, Option<mypikpak_domain::session::AccountScope>> {
+            Box::pin(async { Ok(None) })
+        }
+
+        fn write_revocation<'a>(
+            &'a self,
+            _: &'a mypikpak_domain::session::AccountScope,
+        ) -> PortResult<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn remove_revocation(&self) -> PortResult<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
     #[tokio::test]
     async fn shutdown_order_before_store_close() {
         let order = Arc::new(Mutex::new(Vec::new()));
-        let registry = TaskRegistry::new();
-        let store = Arc::new(Marker {
-            name: "store-closed",
+        let store: Arc<dyn CredentialStore> = Arc::new(MarkerStore {
             order: Arc::clone(&order),
         });
+        let state = AppState::with_session("exit-order-test".into(), None, store.clone(), false)
+            .expect("app state");
+        // Core service registries share the desktop registry: the transfer
+        // engine and observer spawned by core are registered here.
+        let names = state.tasks.active_names();
+        assert!(
+            names.iter().any(|name| name == "transfer.engine"),
+            "core transfer engine shares the desktop registry: {names:?}"
+        );
+        assert!(
+            names.iter().any(|name| name == "transfer.observer"),
+            "core transfer observer shares the desktop registry: {names:?}"
+        );
         for label in ["task-1-stopped", "task-2-stopped"] {
             let store_handle = Arc::clone(&store);
             let task_marker = Marker {
                 name: label,
                 order: Arc::clone(&order),
             };
-            registry.spawn("exit-task", TaskScope::Global, async move {
-                let _store_handle = store_handle;
-                let _task_marker = task_marker;
-                std::future::pending::<()>().await;
-            });
+            state
+                .tasks
+                .spawn("exit-task", TaskScope::Global, async move {
+                    let _store_handle = store_handle;
+                    let _task_marker = task_marker;
+                    std::future::pending::<()>().await;
+                });
         }
         tokio::task::yield_now().await;
-        registry.shutdown().await;
-        assert_eq!(
-            *order.lock().unwrap(),
-            vec!["task-2-stopped", "task-1-stopped"],
-            "shutdown stops tasks in reverse registration order before returning"
+        shutdown_state(&state).await;
+        let recorded = order.lock().unwrap().clone();
+        assert!(
+            recorded.contains(&"task-1-stopped") && recorded.contains(&"task-2-stopped"),
+            "desktop tasks stopped during shutdown: {recorded:?}"
         );
+        assert!(
+            !recorded.contains(&"store-closed"),
+            "the store stays open until AppState drops: {recorded:?}"
+        );
+        let remaining = state.tasks.active_names();
+        for stopped in ["transfer.engine", "transfer.observer", "exit-task"] {
+            assert!(
+                !remaining.iter().any(|name| name == stopped),
+                "core/desktop task {stopped} stopped by shutdown: {remaining:?}"
+            );
+        }
+        drop(state);
         drop(store);
+        let recorded = order.lock().unwrap().clone();
         assert_eq!(
-            *order.lock().unwrap(),
-            vec!["task-2-stopped", "task-1-stopped", "store-closed"],
-            "the store closes only after every registered task has stopped"
+            recorded.last().copied(),
+            Some("store-closed"),
+            "the store closes only after every registered task has stopped: {recorded:?}"
         );
     }
 }

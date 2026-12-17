@@ -308,7 +308,13 @@ pub fn run() {
             let uri = request.uri().clone();
             let scope = app
                 .try_state::<wiring::AppState>()
-                .map(|state| state.account_scope())
+                .and_then(|state| {
+                    let handle = wiring::extract_thumb_handle(&uri)?;
+                    let target = state
+                        .thumbnail_handles
+                        .get_for_window(handle, &requester_window)?;
+                    Some(state.tasks.account_scope(&target.account))
+                })
                 .unwrap_or(wiring::TaskScope::Global);
             wiring::registry().spawn("protocol.thumb", scope, async move {
                 let state = app.state::<wiring::AppState>();

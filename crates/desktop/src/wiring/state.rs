@@ -174,17 +174,11 @@ impl AppState {
         self.post_logout = Some(hook);
     }
 
-    /// Account of the currently committed session, if any.
-    pub(crate) fn current_account(&self) -> Option<String> {
-        self.session.current_account()
-    }
-
-    /// Task scope for work tied to the active account (viewer, playback
-    /// reconnect, preview, thumbnail fetch); Global when signed out.
+    /// Task scope for work tied to the active account (viewer reveal,
+    /// playback reconnect, preview, thumbnail fetch); Global when signed out.
+    /// The registry's active fence is the single source of truth.
     pub(crate) fn account_scope(&self) -> mypikpak_core::tasks::TaskScope {
-        self.current_account()
-            .map(mypikpak_core::tasks::TaskScope::account)
-            .unwrap_or(mypikpak_core::tasks::TaskScope::Global)
+        self.tasks.active_scope()
     }
 
     /// TRF-U06 (UPL-PR-2): with a selected session the completion slot points

@@ -148,6 +148,13 @@ impl SearchService {
         }
     }
 
+    /// Shares a host-wide task registry so exit teardown stops this service's
+    /// background tasks with the rest of the app.
+    pub fn with_tasks(mut self, tasks: crate::shared::tasks::TaskRegistry) -> Self {
+        self.tasks = tasks;
+        self
+    }
+
     /// BRW-B19b: installs the optional diagnostics sink (reconcile / L3 debug
     /// lines). Without it nothing is measured or emitted.
     pub fn with_diag(mut self, sink: Arc<dyn Fn(String) + Send + Sync>) -> Self {

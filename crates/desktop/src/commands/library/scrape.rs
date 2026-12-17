@@ -70,11 +70,8 @@ pub async fn library_scrape_preview<R: Runtime>(
     *slot = Some((s.clone(), input.request_id, job_id.clone()));
     let session = s.clone();
     let job = job_id.clone();
-    let scope = state
-        .session
-        .committed_account(s)
-        .map(mypikpak_core::tasks::TaskScope::account)
-        .unwrap_or(mypikpak_core::tasks::TaskScope::Global);
+    let account = state.session.committed_account(s).map_err(IpcError::from)?;
+    let scope = state.tasks.account_scope(&account);
     state
         .tasks
         .spawn("library.preview_progress", scope, async move {

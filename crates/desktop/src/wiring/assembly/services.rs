@@ -84,12 +84,11 @@ impl AppState {
             display_store.unwrap_or_else(|| Arc::new(InMemoryFolderDisplayStore::default()));
         let viewer_windows =
             super::super::playback::default_viewer_windows(playback.viewer_windows.take());
-        let session = Arc::new(SessionService::new(
-            instance,
-            capability.clone(),
-            remote,
-            store,
-        ));
+        let tasks = crate::platform::tasks::registry().clone();
+        let session = Arc::new(
+            SessionService::new(instance, capability.clone(), remote, store)
+                .with_tasks(tasks.clone()),
+        );
         let account = build_account_service(capability.clone(), session.clone(), account_remote);
         let foreground_gate = Arc::new(mypikpak_core::drive::ForegroundActivityGate::default());
         let search_store_for_playback = search.store.clone();
@@ -101,12 +100,14 @@ impl AppState {
             search.store,
             search.remote,
             search.clock,
-        );
+        )
+        .with_tasks(tasks.clone());
         let library_sync_notifier = super::super::library_sync::shared_notifier();
         let library_sync_queue = library_store.as_ref().map(|store| {
-            mypikpak_core::library::LibrarySyncQueue::new(
+            mypikpak_core::library::LibrarySyncQueue::with_tasks(
                 store.clone(),
                 library_sync_notifier.clone(),
+                tasks.clone(),
             )
         });
         if let Some(queue) = library_sync_queue.clone() {
@@ -154,7 +155,8 @@ impl AppState {
             source: upload_sources.clone(),
             completion: upload_completion.clone(),
         });
-        let transfer = TransferService::with_uploads(
+        let transfer = TransferService::with_uploads_and_tasks(
+            tasks.clone(),
             capability.clone(),
             session.clone(),
             transfers.remote,
@@ -357,8 +359,8 @@ impl AppState {
             account,
             capability,
             capability_reads: AtomicUsize::new(0),
-            streams: WindowStreams::new(crate::platform::tasks::registry().clone()),
-            tasks: crate::platform::tasks::registry().clone(),
+            streams: WindowStreams::new(tasks.clone()),
+            tasks,
             transfer,
             cloud,
             cloud_grants,

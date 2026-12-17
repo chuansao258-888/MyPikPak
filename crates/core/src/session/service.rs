@@ -49,6 +49,13 @@ impl SessionService {
         }
     }
 
+    /// Shares a host-wide task registry so exit teardown stops this service's
+    /// background tasks with the rest of the app.
+    pub fn with_tasks(mut self, tasks: crate::shared::tasks::TaskRegistry) -> Self {
+        self.tasks = tasks;
+        self
+    }
+
     pub(in crate::session) fn state(&self) -> MutexGuard<'_, State> {
         crate::shared::sync::lock(&self.state)
     }

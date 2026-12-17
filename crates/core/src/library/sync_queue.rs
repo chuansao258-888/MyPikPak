@@ -133,8 +133,21 @@ pub struct LibrarySyncQueue {
 
 impl LibrarySyncQueue {
     pub fn new(store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>) -> Arc<Self> {
+        Self::with_tasks(
+            store,
+            notifier,
+            crate::shared::tasks::TaskRegistry::default(),
+        )
+    }
+
+    /// Builds the queue with a shared host-wide task registry so its index
+    /// worker thread is stopped by exit teardown.
+    pub fn with_tasks(
+        store: Arc<dyn LibraryStore>,
+        notifier: Arc<dyn SyncNotifier>,
+        tasks: crate::shared::tasks::TaskRegistry,
+    ) -> Arc<Self> {
         let state = Arc::new((Mutex::new(QueueState::default()), Condvar::new()));
-        let tasks = crate::shared::tasks::TaskRegistry::default();
         let worker_state = state.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let signal_stop = Arc::clone(&stop);

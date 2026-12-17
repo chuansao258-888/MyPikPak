@@ -3,10 +3,7 @@
 //! remain only for `platform/mpv/controller.rs`, which is owned by a later
 //! migration lane.
 
-use std::{
-    future::Future,
-    sync::{Mutex, OnceLock},
-};
+use std::{future::Future, sync::OnceLock};
 
 pub(crate) use mypikpak_core::tasks::{PollSpec, PollTick, TaskHandle, TaskRegistry, TaskScope};
 
@@ -28,33 +25,12 @@ pub(crate) const fn mpv_timer_site() -> TaskSite {
 }
 
 static DESKTOP_TASKS: OnceLock<TaskRegistry> = OnceLock::new();
-static ACTIVE_ACCOUNT: Mutex<Option<String>> = Mutex::new(None);
 
 /// The desktop-wide registry bound to Tauri's runtime handle, so spawning is
 /// safe from setup, window events, protocol handlers and plain OS threads.
+/// It also owns the single source of truth for the active account scope.
 pub(crate) fn registry() -> &'static TaskRegistry {
     DESKTOP_TASKS.get_or_init(|| TaskRegistry::with_runtime(tauri::async_runtime::handle().inner()))
-}
-
-pub(crate) fn set_active_account(account: Option<&str>) {
-    let mut slot = ACTIVE_ACCOUNT
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
-    *slot = account.map(str::to_owned);
-}
-
-pub(crate) fn active_account() -> Option<String> {
-    ACTIVE_ACCOUNT
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .clone()
-}
-
-/// Scope for desktop tasks that belong to the currently active account.
-pub(crate) fn active_scope() -> TaskScope {
-    active_account()
-        .map(TaskScope::account)
-        .unwrap_or(TaskScope::Global)
 }
 
 /// Spawns onto the stored Tauri runtime handle (`platform/mpv/controller.rs`).
