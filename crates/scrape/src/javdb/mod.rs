@@ -2,14 +2,7 @@ pub mod detail;
 pub mod search;
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::ScrapeCandidate};
-use scraper::{ElementRef, Selector};
 pub struct JavDb;
-fn selector(css: &str) -> Result<Selector, DomainError> {
-    Selector::parse(css).map_err(|_| DomainError::DriveInvalidResponse)
-}
-fn text(node: ElementRef<'_>) -> String {
-    node.text().collect::<String>().trim().to_owned()
-}
 async fn get(http: &dyn ScrapeHttp, path: &str) -> Result<String, DomainError> {
     let r = http
         .send(HttpRequest {

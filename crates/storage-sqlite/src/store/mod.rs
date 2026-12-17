@@ -320,12 +320,11 @@ impl SqliteTransferStore {
                 let mut dirty = true;
                 let mut last_write = Instant::now();
                 loop {
-                    let idle_delay =
-                        Duration::from_millis(
-                            idle_checkpoint_ms_bg
-                                .load(Ordering::Relaxed)
-                                .max(limits::STORE_IDLE_CHECKPOINT_MIN_MS),
-                        );
+                    let idle_delay = Duration::from_millis(
+                        idle_checkpoint_ms_bg
+                            .load(Ordering::Relaxed)
+                            .max(limits::STORE_IDLE_CHECKPOINT_MIN_MS),
+                    );
                     let timeout = if dirty {
                         idle_delay.saturating_sub(last_write.elapsed())
                     } else {
@@ -479,8 +478,12 @@ impl SqliteTransferStore {
         // the last commit on sudden power loss (PERF-F02).
         conn.pragma_update(None, "synchronous", "NORMAL")
             .map_err(|_| StorageError::Failed)?;
-        conn.pragma_update(None, "journal_size_limit", limits::STORE_WAL_SIZE_LIMIT_BYTES)
-            .map_err(|_| StorageError::Failed)?;
+        conn.pragma_update(
+            None,
+            "journal_size_limit",
+            limits::STORE_WAL_SIZE_LIMIT_BYTES,
+        )
+        .map_err(|_| StorageError::Failed)?;
         conn.busy_timeout(Duration::from_millis(limits::STORE_BUSY_TIMEOUT_MS))
             .map_err(|_| StorageError::Failed)?;
         conn.pragma_update(None, "temp_store", "MEMORY")
@@ -609,14 +612,12 @@ impl SqliteTransferStore {
 
     #[doc(hidden)]
     pub fn set_idle_checkpoint_delay_for_test(&self, delay: Duration) {
-        self.idle_checkpoint_ms
-            .store(
-                delay
-                    .as_millis()
-                    .max(u128::from(limits::STORE_IDLE_CHECKPOINT_MIN_MS))
-                    as u64,
-                Ordering::Relaxed,
-            );
+        self.idle_checkpoint_ms.store(
+            delay
+                .as_millis()
+                .max(u128::from(limits::STORE_IDLE_CHECKPOINT_MIN_MS)) as u64,
+            Ordering::Relaxed,
+        );
         // Wake the writer loop so it picks up the new timeout immediately.
         let _ = self.call(|_| Ok(()));
     }

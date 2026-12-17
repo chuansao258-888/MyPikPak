@@ -1,19 +1,12 @@
 //! Tokyo-Hot official search + detail pages (SCRX-U2, R9/R10).
+use crate::dom::{selector, text};
 use mypikpak_core::library::ports::*;
 use mypikpak_domain::{error::DomainError, library::*};
-use scraper::{ElementRef, Html, Selector};
+use scraper::{ElementRef, Html};
 
 pub const HOST: &str = "www.tokyo-hot.com";
 
 pub struct TokyoHot;
-
-fn selector(css: &str) -> Result<Selector, DomainError> {
-    Selector::parse(css).map_err(|_| DomainError::DriveInvalidResponse)
-}
-
-fn text(node: ElementRef<'_>) -> String {
-    node.text().collect::<String>().trim().to_owned()
-}
 
 /// Find the product link whose `/product/<id>/` equals `code` (case-insensitive).
 /// `None` when the search page has no exact hit.

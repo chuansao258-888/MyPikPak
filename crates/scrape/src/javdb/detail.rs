@@ -1,22 +1,15 @@
-use super::{selector, text};
+use crate::dom::{first_text, selector, text};
 use mypikpak_core::library::ports::Site;
 use mypikpak_domain::{error::DomainError, library::*};
 pub fn parse(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, DomainError> {
     let doc = scraper::Html::parse_document(html);
-    let first = |css: &str| -> Result<String, DomainError> {
-        Ok(doc
-            .select(&selector(css)?)
-            .next()
-            .map(text)
-            .unwrap_or_default())
-    };
-    if !first("h2.title strong")?.eq_ignore_ascii_case(code) {
+    if !first_text(&doc, "h2.title strong")?.eq_ignore_ascii_case(code) {
         return Err(DomainError::DriveInvalidResponse);
     }
     let mut m = NfoMetadata {
         code: code.into(),
-        title: first(".current-title")?,
-        original_title: first(".origin-title")?,
+        title: first_text(&doc, ".current-title")?,
+        original_title: first_text(&doc, ".origin-title")?,
         javdb_id: id.into(),
         website: format!("https://javdb.com/v/{id}"),
         ..Default::default()

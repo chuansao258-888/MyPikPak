@@ -7,7 +7,7 @@ use crate::store::{SqliteTransferStore, category_from};
 
 use super::{
     labels::resolve_location_labels,
-    rows::{ROW_COLUMNS, filter_clause, kind_from, storage_error},
+    rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
 };
 
 pub(super) fn selected_generation(
@@ -409,12 +409,7 @@ impl SqliteTransferStore {
                 )?;
                 merged.extend(rows);
             }
-            merged.sort_by(|a, b| {
-                b.modified_at_ms
-                    .unwrap_or(-1)
-                    .cmp(&a.modified_at_ms.unwrap_or(-1))
-                    .then_with(|| a.entry_id.cmp(&b.entry_id))
-            });
+            merged.sort_by(|a, b| newest_first_key(a).cmp(&newest_first_key(b)));
             merged.truncate(limit as usize);
             Ok(merged)
         })

@@ -1,4 +1,4 @@
-use super::{selector, text};
+use crate::dom::{selector, text};
 pub fn parse(html: &str, code: &str) -> Vec<String> {
     let Ok(title) = selector(".video-title strong") else {
         return Vec::new();

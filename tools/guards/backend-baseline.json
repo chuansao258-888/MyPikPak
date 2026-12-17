@@ -159,14 +159,6 @@
     "crates/provider-fake/src/search/source.rs": [
       "clock.sleep(250).await;",
       "clock.sleep(250).await;"
-    ],
-    "crates/storage-sqlite/src/store/mod.rs": [
-      ".recv_timeout(Duration::from_secs(60))",
-      "std::thread::sleep(Duration::from_millis(1));"
-    ],
-    "crates/storage-sqlite/src/store/thumbnail_links.rs": [
-      "thread::sleep(Duration::from_millis(1));",
-      "thread::sleep(Duration::from_millis(1));"
     ]
   },
   "BE-R2": {
@@ -249,13 +241,6 @@
     "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
       "Err(DomainError::NetworkFailed) if attempt < THUMB_TRANSIENT_RETRY_MAX => {",
       "attempt += 1;"
-    ],
-    "crates/storage-sqlite/src/store/mod.rs": [
-      "std::thread::sleep(Duration::from_millis(1));",
-      "std::thread::sleep(duration);"
-    ],
-    "crates/storage-sqlite/src/store/uploads.rs": [
-      "operation.attempts += 1;"
     ]
   },
   "BE-R4": {
@@ -342,15 +327,6 @@
     ],
     "crates/desktop/src/wiring/setup.rs": [
       "let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();"
-    ],
-    "crates/storage-sqlite/src/migrations.rs": [
-      "std::time::SystemTime::now()"
-    ],
-    "crates/storage-sqlite/src/store/facet_snapshots.rs": [
-      "std::time::SystemTime::now()"
-    ],
-    "crates/storage-sqlite/src/store/library/discover.rs": [
-      "std::time::SystemTime::now()"
     ],
     "crates/storage-sqlite/src/store/mod.rs": [
       "std::time::SystemTime::now()"
@@ -1161,34 +1137,6 @@
       "*self.current.write().expect(\"proxy client lock poisoned\") = next;",
       ".expect(\"proxy client lock poisoned\")",
       "Self::new(&ProxyRule::System).expect(\"system clients build\")"
-    ],
-    "crates/scrape/src/http.rs": [
-      "let client = self.0.read().unwrap().clone();",
-      "let mut current = self.0.write().unwrap();",
-      "self.0.read().unwrap().clone()"
-    ],
-    "crates/scrape/src/javdb/mod.rs": [
-      "Selector::parse(css).expect(\"static selector\")"
-    ],
-    "crates/scrape/src/uncensored/carib.rs": [
-      "Selector::parse(css).expect(\"static selector\")"
-    ],
-    "crates/scrape/src/uncensored/tokyohot.rs": [
-      "Selector::parse(css).expect(\"static selector\")"
-    ],
-    "crates/scrape/src/whatslink.rs": [
-      "let mut url = Url::parse(WHATSLINK_API).expect(\"static whatslink api url\");"
-    ],
-    "crates/storage-sqlite/src/store/duplicates.rs": [
-      "let label = labels.next().expect(\"one label per duplicate entry\");",
-      "result_groups.last_mut().expect(\"group was just created\").entries.push("
-    ],
-    "crates/storage-sqlite/src/store/library/discover.rs": [
-      "let folder = folders.get_mut(&folder_id).expect(\"checked above\");",
-      "let folder = folders.get_mut(&folder_id).expect(\"checked above\");"
-    ],
-    "crates/storage-sqlite/src/store/search/sorted_page.rs": [
-      ".expect(\"bounded candidates\");"
     ]
   }
 }

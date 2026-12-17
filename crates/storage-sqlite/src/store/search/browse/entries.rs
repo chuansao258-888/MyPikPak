@@ -1,11 +1,9 @@
-use super::super::{
-    query::{RawEntryRow, raw_to_indexed, selected_generation},
-    rows::{ROW_COLUMNS, storage_error},
-};
+use super::super::rows::{account_generation_values, in_placeholders};
+use super::{ROW_COLUMNS, RawEntryRow, raw_to_indexed, selected_generation, storage_error};
 use crate::store::SqliteTransferStore;
 use mypikpak_core::search::ports::IndexedRow;
 use mypikpak_domain::{error::DomainError, limits};
-use rusqlite::{params, params_from_iter, types::Value};
+use rusqlite::{params, params_from_iter};
 
 impl SqliteTransferStore {
     pub(in crate::store::search) fn store_entry(
@@ -54,21 +52,15 @@ impl SqliteTransferStore {
             };
             let mut out = Vec::with_capacity(entry_ids.len());
             for chunk in entry_ids.chunks(limits::SQL_IN_CHUNK_ROWS) {
-                let placeholders = (0..chunk.len())
-                    .map(|index| format!("?{}", index + 3))
-                    .collect::<Vec<_>>()
-                    .join(",");
+                let placeholders = in_placeholders(3, chunk.len());
                 let sql = format!(
                     "SELECT {ROW_COLUMNS} FROM search_index_entries
                      WHERE account_scope = ?1 AND generation = ?2 AND entry_id IN ({placeholders})"
                 );
-                let mut values = Vec::with_capacity(chunk.len() + 2);
-                values.push(Value::Text(account.clone()));
-                values.push(Value::Integer(generation));
-                values.extend(chunk.iter().cloned().map(Value::Text));
+                let values = account_generation_values(&account, generation, chunk);
                 let mut statement = conn.prepare(&sql).map_err(|_| storage_error())?;
                 let rows = statement
-                    .query_map(params_from_iter(values), RawEntryRow::from_row)
+                    .query_map(params_from_iter(values.iter()), RawEntryRow::from_row)
                     .map_err(|_| storage_error())?;
                 for raw in rows {
                     let raw = raw.map_err(|_| storage_error())?;

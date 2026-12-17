@@ -396,7 +396,11 @@ mod tests {
         assert_ne!(first, nfo_op_id("folder-b", 1_700_000_000_000));
         assert_eq!(first.len(), 34);
         assert!(first.starts_with("nfo-"));
-        assert!(first[4..20].bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+        assert!(
+            first[4..20]
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        );
         assert_eq!(&first[20..], "-1700000000000");
     }
 }

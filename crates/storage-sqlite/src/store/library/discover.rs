@@ -633,14 +633,10 @@ fn observe_parents(
         }
         let sql = PARENT_ROWS_SQL.replace("__IDS__", &placeholders(missing.len()));
         let values = batch_params(account, generation, &missing);
-        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
-        let rows = stmt
-            .query_map(params_from_iter(values.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-            })
-            .map_err(|_| DomainError::StorageFailed)?;
-        for row in rows {
-            let (entry_id, parent_id) = row.map_err(|_| DomainError::StorageFailed)?;
+        let rows = super::query_rows(conn, &sql, &values, |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?;
+        for (entry_id, parent_id) in rows {
             known.insert(entry_id, parent_id);
         }
         for id in &missing {

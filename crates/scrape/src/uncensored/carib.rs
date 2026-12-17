@@ -1,20 +1,13 @@
 //! Caribbean official movie page (EUC-JP). SCRX-U2, R10.
+use crate::dom::{first_text, selector, text};
 use mypikpak_core::library::ports::*;
 use mypikpak_core::library::{CodeKind, extract_code};
 use mypikpak_domain::{error::DomainError, library::*};
-use scraper::{ElementRef, Html, Selector};
+use scraper::Html;
 
 pub const HOST: &str = "www.caribbeancom.com";
 
 pub struct Carib;
-
-fn selector(css: &str) -> Result<Selector, DomainError> {
-    Selector::parse(css).map_err(|_| DomainError::DriveInvalidResponse)
-}
-
-fn text(node: ElementRef<'_>) -> String {
-    node.text().collect::<String>().trim().to_owned()
-}
 
 /// Caribbean pages are `charset=EUC-JP` (SCRX-U2). R10 authorises the
 /// `encoding_rs` dependency for exactly this boundary.
@@ -54,14 +47,7 @@ pub fn parse(body: &[u8], code: &str) -> Result<ScrapeCandidate, DomainError> {
 
 pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError> {
     let doc = Html::parse_document(html);
-    let first = |css: &str| -> Result<String, DomainError> {
-        Ok(doc
-            .select(&selector(css)?)
-            .next()
-            .map(text)
-            .unwrap_or_default())
-    };
-    let title = first("h1[itemprop='name']")?;
+    let title = first_text(&doc, "h1[itemprop='name']")?;
     if title.is_empty() {
         return Err(DomainError::DriveInvalidResponse);
     }
@@ -132,7 +118,7 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
         metadata: NfoMetadata {
             code: code.into(),
             title,
-            plot: first("p[itemprop='description']")?,
+            plot: first_text(&doc, "p[itemprop='description']")?,
             release_date,
             runtime_min,
             series,

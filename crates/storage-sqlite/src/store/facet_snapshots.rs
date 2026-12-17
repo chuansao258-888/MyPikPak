@@ -7,8 +7,7 @@ use rusqlite::params;
 
 use mypikpak_domain::{
     drive::{
-        DriveEntry, DriveFacet, DriveFacetQuery, EntryId, EntryKind, FilterCategory, SortDirection,
-        SortField,
+        DriveEntry, DriveFacet, DriveFacetQuery, EntryId, FilterCategory, SortDirection, SortField,
     },
     error::DomainError,
     limits,
@@ -17,25 +16,10 @@ use mypikpak_domain::{
 
 use crate::store::SqliteTransferStore;
 
-use super::rows::{category_from, category_str};
+use super::rows::{category_from, category_str, kind_from, kind_str};
 
 fn storage_error() -> DomainError {
     DomainError::StorageFailed
-}
-
-fn kind_str(kind: EntryKind) -> &'static str {
-    match kind {
-        EntryKind::Folder => "folder",
-        EntryKind::File => "file",
-    }
-}
-
-fn kind_from(value: &str) -> Result<EntryKind, DomainError> {
-    match value {
-        "folder" => Ok(EntryKind::Folder),
-        "file" => Ok(EntryKind::File),
-        _ => Err(storage_error()),
-    }
 }
 
 struct SnapshotRow {

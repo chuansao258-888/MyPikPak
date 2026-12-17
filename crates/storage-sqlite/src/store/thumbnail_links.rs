@@ -246,7 +246,11 @@ impl ThumbnailLinkStore for SqliteTransferStore {
                                SELECT entry_id FROM thumbnail_links \
                                WHERE account_scope=?1 AND expires_at<?2 \
                                ORDER BY expires_at LIMIT ?3)",
-                            params![account_scope, now_secs as i64, limits::THUMBNAIL_LINK_PURGE_CHUNK_ROWS as i64],
+                            params![
+                                account_scope,
+                                now_secs as i64,
+                                limits::THUMBNAIL_LINK_PURGE_CHUNK_ROWS as i64
+                            ],
                         )
                         .map_err(|_| crate::transfers_storage_failed())?;
                     Ok(removed)

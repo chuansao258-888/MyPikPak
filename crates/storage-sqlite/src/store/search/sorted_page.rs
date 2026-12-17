@@ -18,8 +18,10 @@ use super::{
         RawEntryRow, build_query_sql, collect_candidate_rowids, exclude_generations_clause,
         execute_page_query, generation_is_live, raw_to_indexed,
     },
-    rows::{ROW_COLUMNS, filter_clause, kind_from, storage_error},
+    rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
 };
+
+pub(super) type SortedPageResult = (Vec<IndexedRow>, bool);
 
 pub(super) fn raw_to_drive_entry(raw: &RawEntryRow) -> Result<DriveEntry, DomainError> {
     Ok(DriveEntry {
@@ -309,12 +311,9 @@ fn compare_indexed(left: &IndexedRow, right: &IndexedRow, sort: SearchSortSpec) 
 fn merge_in_order(rows: &mut [IndexedRow], sort: SearchSortSpec, order: PageOrder) {
     match order {
         PageOrder::UserSort => rows.sort_by(|a, b| compare_indexed(a, b, sort)),
-        PageOrder::NewestFirst => rows.sort_by(|a, b| {
-            b.modified_at_ms
-                .unwrap_or(-1)
-                .cmp(&a.modified_at_ms.unwrap_or(-1))
-                .then_with(|| a.entry_id.cmp(&b.entry_id))
-        }),
+        PageOrder::NewestFirst => {
+            rows.sort_by(|a, b| newest_first_key(a).cmp(&newest_first_key(b)))
+        }
     }
 }
 
@@ -329,7 +328,7 @@ fn search_query_page_sorted(
     sort: SearchSortSpec,
     after: Option<&SearchSortKey>,
     limit: u64,
-) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+) -> Result<SortedPageResult, DomainError> {
     let escaped_pattern = escape_like_pattern(folded_keyword);
     let plan = GenerationPlan::read(conn, account, generation, folded_keyword, &escaped_pattern)?;
     let order = if plan.degrades(sort) {
@@ -364,7 +363,7 @@ impl SqliteTransferStore {
         sort: SearchSortSpec,
         after: Option<&SearchSortKey>,
         limit: u64,
-    ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+    ) -> Result<SortedPageResult, DomainError> {
         if generations.is_empty() {
             return Ok((Vec::new(), true));
         }
