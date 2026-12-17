@@ -1,42 +1,12 @@
 [
   {
-    "file": "features/player/player.css",
-    "snippet": ".mp-player-progress-slider:focus-visible { outline: 2px solid var(--color-accent-ring); }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/player/player.css",
-    "snippet": ".mp-viewer-root.mp-player-root:focus { outline: none; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/clipboard/components/ClipPopupView.tsx",
-    "snippet": "window.addEventListener(\"keydown\", onKey);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/floating-bubble/floating-bubble.css",
-    "snippet": ".mp-bubble-ball:focus-visible { outline: 3px solid var(--color-accent-ring); }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/player/hooks/usePlayerKeyboard.ts",
-    "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
     "file": "features/player/hooks/usePointerFocusReturn.ts",
     "snippet": "window.addEventListener(\"keydown\", handleKeyDown, true);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
-    "reason": "stock-freeze 2026-12-16"
+    "reason": "capture-phase key modality tracker (pointer vs keyboard) for VWR-B21; the shortcut registry has no capture-phase or wildcard-key listener — permanent unless the registry adds one"
   },
   {
     "file": "ViewerBootstrapShell.tsx",
     "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
-    "reason": "stock-freeze 2026-12-16"
+    "reason": "ViewerBootstrapShell.tsx is outside the player lane file set (allowlist-dir-partition maps it here); shell lane to migrate the loading-state Escape close to useShortcut"
   }
 ]

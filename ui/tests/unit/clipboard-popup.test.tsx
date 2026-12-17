@@ -38,7 +38,7 @@ describe("CLD-POP popup window", () => {
 
     // The cover card comes from CloudAdmissionDto.thumbnailPreviewUrl.
     await waitFor(() => {
-      expect(document.querySelector(".mp-clipboard-preview-image")).toHaveAttribute(
+      expect(document.querySelector(".mp-clipboard-preview-image img")).toHaveAttribute(
         "src", "http://mypikpak-thumb.localhost/abc",
       );
     });

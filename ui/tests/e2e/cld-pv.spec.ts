@@ -27,7 +27,7 @@ for (const viewport of VIEWPORTS) {
       const dialog = await openMagnetDialog(page, "cover");
       const card = dialog.locator(".mp-clipboard-preview");
       await expect(card).toHaveAttribute("data-phase", "confirm");
-      await expect(card.locator("img.mp-clipboard-preview-image")).toHaveAttribute(
+      await expect(card.locator(".mp-clipboard-preview-image img")).toHaveAttribute(
         "src",
         /^data:image\//,
       );
@@ -48,7 +48,7 @@ for (const viewport of VIEWPORTS) {
       const dialog = await openMagnetDialog(page, "off");
       const card = dialog.locator(".mp-clipboard-preview");
       await expect(card).toHaveAttribute("data-cover", "false");
-      await expect(card.locator("img.mp-clipboard-preview-image")).toHaveCount(0);
+      await expect(card.locator(".mp-clipboard-preview-image img")).toHaveCount(0);
       await expect(card).toContainText("演示磁力链接");
       await expect(card).not.toContainText("3 个文件");
     });

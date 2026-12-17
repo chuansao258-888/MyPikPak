@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Button, Icon, Radio, Select, Slider, Toggle, useDismissOnOutsideClick } from "../../../components";
+import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
 import { ServerSubtitleSection } from "./ServerSubtitleSection";
@@ -62,7 +63,6 @@ export function PlayerPopovers({
   onUpdateSubtitleStyle,
 }: PlayerPopoversProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [anchorPos, setAnchorPos] = useState<{ left: number; bottom: number } | null>(null);
 
   const getTriggerElement = (): HTMLButtonElement | null => {
     if (activeMenu === "quality") return qualityBtnRef.current;
@@ -75,24 +75,23 @@ export function PlayerPopovers({
     return null;
   };
 
-  useLayoutEffect(() => {
-    if (!activeMenu) {
-      setAnchorPos(null);
-      return;
-    }
-    const trigger = getTriggerElement();
-    const pop = popoverRef.current;
-    if (!trigger || !pop) return;
-    const tRect = trigger.getBoundingClientRect();
-    const pRect = pop.getBoundingClientRect();
-    const popWidth = pRect.width || (activeMenu === "settings" ? 300 : 180);
-    const vw = window.innerWidth || document.documentElement.clientWidth;
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-    const centeredLeft = tRect.left + tRect.width / 2 - popWidth / 2;
-    const clampedLeft = Math.max(8, Math.min(centeredLeft, vw - popWidth - 8));
-    const bottom = Math.max(8, vh - tRect.top + 8);
-    setAnchorPos({ left: Math.round(clampedLeft), bottom: Math.round(bottom) });
-  }, [activeMenu, settingsTab]);
+  const triggerElement = getTriggerElement();
+  const anchor = useMemo(() => triggerElement ? {
+    getBoundingClientRect: () => {
+      const rect = triggerElement.getBoundingClientRect();
+      const width = popoverRef.current?.offsetWidth ?? 0;
+      const centeredLeft = rect.left + rect.width / 2 - width / 2;
+      return { left: centeredLeft, right: centeredLeft + width, top: rect.top, bottom: rect.top, width, height: 0 };
+    },
+  } : null, [triggerElement]);
+  const floating = useFloatingPlacement({
+    anchor,
+    floatingRef: popoverRef,
+    placement: "top-start",
+    offset: 8,
+    margin: 8,
+    open: Boolean(activeMenu),
+  });
 
   useEffect(() => {
     if (!activeMenu) return;
@@ -120,10 +119,6 @@ export function PlayerPopovers({
 
   if (!activeMenu) return null;
 
-  const anchorStyle: CSSProperties | undefined = anchorPos
-    ? { left: `${anchorPos.left}px`, bottom: `${anchorPos.bottom}px`, right: "auto" }
-    : undefined;
-
   if (activeMenu === "quality") {
     return (
       <div
@@ -131,7 +126,7 @@ export function PlayerPopovers({
         role="menu"
         aria-label={zhCN.player.qualityTitle}
         className="mp-player-popover mp-player-popover--quality"
-        style={anchorStyle}
+        style={floating.style}
       >
         <div className="mp-player-popover-title">{zhCN.player.qualityTitle}</div>
         {playerState.variants.map((variant) => {
@@ -171,7 +166,7 @@ export function PlayerPopovers({
         role="menu"
         aria-label={zhCN.player.rateTitle}
         className="mp-player-popover mp-player-popover--rate"
-        style={anchorStyle}
+        style={floating.style}
       >
         <div className="mp-player-popover-title">{zhCN.player.rateTitle}</div>
         {PLAYBACK_RATES_DESC.map((rate) => {
@@ -211,7 +206,7 @@ export function PlayerPopovers({
       role="dialog"
       aria-label={zhCN.player.settingsTitle}
       className="mp-player-popover mp-player-popover--settings"
-      style={anchorStyle}
+      style={floating.style}
     >
       <div className="mp-player-tabs" role="tablist" aria-label={zhCN.player.settingsTitle}>
         <button
@@ -286,8 +281,8 @@ export function PlayerPopovers({
                   onUpdateSubtitleStyle({ ...subtitleStyle, position: val as SubtitleStyle["position"] })
                 }
               >
-                <option value="bottom">底部</option>
-                <option value="top">顶部</option>
+                <option value="bottom">{zhCN.player.subtitlePositionLabels.bottom}</option>
+                <option value="top">{zhCN.player.subtitlePositionLabels.top}</option>
               </Select>
               <label htmlFor="mp-sub-size" className="mp-player-field-label">
                 {zhCN.player.subtitleSizeLabel}
@@ -299,9 +294,9 @@ export function PlayerPopovers({
                   onUpdateSubtitleStyle({ ...subtitleStyle, size: val as SubtitleStyle["size"] })
                 }
               >
-                <option value="small">小</option>
-                <option value="medium">中</option>
-                <option value="large">大</option>
+                <option value="small">{zhCN.player.subtitleSizeLabels.small}</option>
+                <option value="medium">{zhCN.player.subtitleSizeLabels.medium}</option>
+                <option value="large">{zhCN.player.subtitleSizeLabels.large}</option>
               </Select>
               <div className="mp-player-field-row">
                 <span className="mp-player-field-label">{zhCN.player.subtitleTimingLabel}</span>

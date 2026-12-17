@@ -116,7 +116,7 @@ test("bubble removes one row with the 同时删除云盘文件 choice", async ({
   const row = panel.locator(".mp-bubble-recent-row").filter({ hasText: "滚动任务 1.mkv" });
   await row.hover();
   await panel.getByRole("button", { name: "移除任务 滚动任务 1.mkv" }).click();
-  const confirm = page.getByRole("alertdialog", { name: "删除任务？" });
+  const confirm = page.getByRole("dialog", { name: "删除任务？" });
   await expect(confirm).toBeVisible();
   const files = confirm.getByRole("checkbox", { name: "同时删除云盘文件" });
   await expect(files).not.toBeChecked();
@@ -133,7 +133,7 @@ test("bubble clears the whole tab", async ({ page }) => {
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel.getByRole("button", { name: "清除…", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "清除…", exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: "清除云端任务？" });
+  const confirm = page.getByRole("dialog", { name: "清除云端任务？" });
   await expect(confirm.getByRole("checkbox", { name: "同时删除云盘文件" })).not.toBeChecked();
   await confirm.getByRole("button", { name: "确定", exact: true }).click();
   await expect(confirm).toHaveCount(0);

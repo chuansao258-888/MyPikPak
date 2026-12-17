@@ -2,7 +2,7 @@ import { Button, Radio } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
 import type { SubtitleCandidates } from "../state/types";
 
-const labels = { embedded: "内嵌", cloud: "同目录", server: "字幕库", local: "本地文件" };
+const labels = zhCN.player.subtitleSourceLabels;
 
 interface Props {
   data: SubtitleCandidates;
@@ -19,7 +19,7 @@ export function SubtitleCandidateGroups({
   return (
     <>
       <div className="mp-player-radio-group" role="radiogroup" aria-label={zhCN.player.subtitleSelectLabel}>
-        <Radio name="player-subtitle-track" label="关闭字幕" checked={off} onChange={() => onSelect(null)} />
+        <Radio name="player-subtitle-track" label={zhCN.player.subtitleOff} checked={off} onChange={() => onSelect(null)} />
         {failedSelection && failedSelection.id === null ? <p role="status">{zhCN.player.subtitleFailedTitle}</p> : null}
         {data.groups.map(({ source, items }) => (
           <div key={source} role="group" aria-label={labels[source]}>
@@ -39,7 +39,7 @@ export function SubtitleCandidateGroups({
               </div>
             ))}
             {source === "server" ? (
-              <Button variant="secondary" size="sm" onClick={onRetryServerSubtitles}>刷新字幕库</Button>
+              <Button variant="secondary" size="sm" onClick={onRetryServerSubtitles}>{zhCN.player.refreshServerSubtitles}</Button>
             ) : null}
             {source === "local" ? (
               <Button variant="secondary" size="sm" onClick={onPickSubtitle}>

@@ -170,7 +170,7 @@ describe("CLIP-2c clipboard magnet detection", () => {
       lines: [{ index: 0, kind: "magnet", grantId: "grant-magnet-1" }],
     });
     // Only the proxied handle reaches the DOM.
-    expect(document.querySelector(".mp-clipboard-preview-image")).toHaveAttribute(
+    expect(document.querySelector(".mp-clipboard-preview-image img")).toHaveAttribute(
       "src", "http://mypikpak-thumb.localhost/abc",
     );
   });
@@ -207,7 +207,7 @@ describe("CLIP-2c clipboard magnet detection", () => {
     expect(document.querySelector(".mp-clipboard-preview-status")).toHaveTextContent("添加失败");
     expect(document.querySelector(".mp-clipboard-preview-status")).toHaveAttribute("data-failed", "true");
     // No thumbnail came back, so the card keeps its glyph fallback.
-    expect(document.querySelector(".mp-clipboard-preview-image")).toBeNull();
+    expect(document.querySelector(".mp-clipboard-preview-image img")).toBeNull();
     expect(document.querySelector(".mp-clipboard-preview-glyph")).not.toBeNull();
   });
 

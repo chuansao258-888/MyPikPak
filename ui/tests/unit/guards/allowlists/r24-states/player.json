@@ -1,12 +1,1 @@
-[
-  {
-    "file": "features/floating-bubble/components/BubblePanel.tsx",
-    "snippet": "mp-bubble-empty",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/floating-bubble/floating-bubble.css",
-    "snippet": "mp-bubble-empty",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

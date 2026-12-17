@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from "react";
+import type { RefObject } from "react";
+import { useShortcut } from "../../../components/shortcuts";
 import type { PlayerMenuKind, PlayerState } from "../state/types";
 
 export interface UsePlayerKeyboardOptions {
@@ -50,21 +51,14 @@ export function usePlayerKeyboard({
   setFullscreen,
   closeViewer,
 }: UsePlayerKeyboardOptions) {
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      revealControls();
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+  const menuOpen = moreMenuOpen || activeMenu !== null || externalDialogOpen;
+  const options = { scope: "player" as const, preventDefault: false };
 
-      if (moreMenuOpen || activeMenu !== null || externalDialogOpen) {
+  const bind = (keys: string | readonly string[], id: string, run: (event: KeyboardEvent) => void) => {
+    useShortcut(id, keys, (context) => {
+      const event = context.event;
+      revealControls();
+      if (menuOpen) {
         if (event.key === "Escape" && moreMenuOpen) {
           event.preventDefault();
           setMoreMenuOpen(false);
@@ -72,104 +66,66 @@ export function usePlayerKeyboard({
         }
         return;
       }
+      run(event);
+    }, options);
+  };
 
-      if ((event.key === " " || event.key === "Enter") && isFocusedInteractiveControl(target)) {
-        return;
-      }
-
-      switch (event.key) {
-        case " ":
-        case "k":
-        case "K":
-          event.preventDefault();
-          togglePlayPause();
-          break;
-        case "ArrowLeft":
-          event.preventDefault();
-          seekBy(-5000);
-          break;
-        case "ArrowRight":
-          event.preventDefault();
-          seekBy(5000);
-          break;
-        case "j":
-        case "J":
-          event.preventDefault();
-          seekBy(-10_000);
-          break;
-        case "l":
-        case "L":
-          event.preventDefault();
-          seekBy(10_000);
-          break;
-        case "ArrowUp":
-          if (playerState.volume !== null) {
-            event.preventDefault();
-            setVolume(playerState.volume + 5, playerState.muted);
-          }
-          break;
-        case "ArrowDown":
-          if (playerState.volume !== null) {
-            event.preventDefault();
-            setVolume(playerState.volume - 5, playerState.muted);
-          }
-          break;
-        case "m":
-        case "M":
-          if (playerState.volume !== null) {
-            event.preventDefault();
-            setVolume(playerState.volume, !playerState.muted);
-          }
-          break;
-        case "Home":
-          event.preventDefault();
-          seekTo(0);
-          break;
-        case "End":
-          event.preventDefault();
-          seekTo(playerState.durationMs);
-          break;
-        case "f":
-        case "F":
-          if (hasFullscreen) {
-            event.preventDefault();
-            setFullscreen(!playerState.fullscreen);
-          }
-          break;
-        case "Escape":
-          event.preventDefault();
-          if (playerState.fullscreen && hasFullscreen) {
-            setFullscreen(false);
-            fullscreenBtnRef.current?.focus();
-          } else {
-            closeViewer();
-          }
-          break;
-        default:
-          break;
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    revealControls,
-    moreMenuOpen,
-    activeMenu,
-    externalDialogOpen,
-    hasFullscreen,
-    moreBtnRef,
-    fullscreenBtnRef,
-    setMoreMenuOpen,
-    togglePlayPause,
-    seekTo,
-    seekBy,
-    setVolume,
-    setFullscreen,
-    closeViewer,
-    playerState.durationMs,
-    playerState.volume,
-    playerState.muted,
-    playerState.fullscreen,
-  ]);
+  bind([" ", "k"], "player.play-pause", (event) => {
+    if (event.key === " " && isFocusedInteractiveControl(event.target as HTMLElement | null)) return;
+    event.preventDefault();
+    togglePlayPause();
+  });
+  bind("ArrowLeft", "player.seek-left", (event) => {
+    event.preventDefault();
+    seekBy(-5000);
+  });
+  bind("ArrowRight", "player.seek-right", (event) => {
+    event.preventDefault();
+    seekBy(5000);
+  });
+  bind("j", "player.seek-back-10", (event) => {
+    event.preventDefault();
+    seekBy(-10_000);
+  });
+  bind("l", "player.seek-forward-10", (event) => {
+    event.preventDefault();
+    seekBy(10_000);
+  });
+  bind("ArrowUp", "player.volume-up", (event) => {
+    if (playerState.volume === null) return;
+    event.preventDefault();
+    setVolume(playerState.volume + 5, playerState.muted);
+  });
+  bind("ArrowDown", "player.volume-down", (event) => {
+    if (playerState.volume === null) return;
+    event.preventDefault();
+    setVolume(playerState.volume - 5, playerState.muted);
+  });
+  bind("m", "player.mute", (event) => {
+    if (playerState.volume === null) return;
+    event.preventDefault();
+    setVolume(playerState.volume, !playerState.muted);
+  });
+  bind("Home", "player.seek-start", (event) => {
+    event.preventDefault();
+    seekTo(0);
+  });
+  bind("End", "player.seek-end", (event) => {
+    event.preventDefault();
+    seekTo(playerState.durationMs);
+  });
+  bind("f", "player.fullscreen", (event) => {
+    if (!hasFullscreen) return;
+    event.preventDefault();
+    setFullscreen(!playerState.fullscreen);
+  });
+  bind("Escape", "player.escape", (event) => {
+    event.preventDefault();
+    if (playerState.fullscreen && hasFullscreen) {
+      setFullscreen(false);
+      fullscreenBtnRef.current?.focus();
+    } else {
+      closeViewer();
+    }
+  });
 }
