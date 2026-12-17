@@ -3,11 +3,11 @@
 .mp-trash-inline-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-10);
   border: none;
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--radius-999);
+  font-size: var(--font-size-12);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -23,22 +23,22 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 32px;
   flex: 0 1 auto;
 }
 
-.mp-content-header:has(.mp-trash-header-tools) { margin-bottom: 14px; }
+.mp-content-header:has(.mp-trash-header-tools) { margin-bottom: var(--space-14); }
 
 
 .mp-trash-header-tools-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-trash-count {
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 20px;
   color: var(--color-ink-secondary);
   margin-right: 0;
@@ -51,12 +51,12 @@
   width: 1px;
   height: 18px;
   flex: none;
-  background: rgb(64 84 98 / 18%);
+  background: color-mix(in srgb, var(--color-ink-secondary) 18%, transparent);
 }
 
 @media (width < 900px) {
   .mp-trash-inline-btn {
-    padding: 2px 8px;
+    padding: var(--space-2) var(--space-8);
   }
 }
 
@@ -68,18 +68,18 @@
    Single-member copies of the shared group rules; identical declarations. */
 .mp-trash-inline-btn {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-999);
   background: var(--color-accent-tint);
   box-shadow: none;
   color: var(--color-accent-text);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 500;
 }
 
 .mp-trash-inline-btn:hover {
-  background: rgba(0, 122, 255, 0.16);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
 }
 
 .mp-trash-inline-btn--danger {
@@ -88,5 +88,18 @@
 }
 
 .mp-trash-inline-btn--danger:hover {
-  background: rgba(204, 51, 48, 0.08);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+}
+
+.mp-trash-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.mp-trash-loading-label {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-14);
 }

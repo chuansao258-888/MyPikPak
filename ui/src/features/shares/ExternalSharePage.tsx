@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, PageHeader } from "../../components";
+import { BatchResultNotice, Button, EmptyState, FolderPickerDialog, FormField, Icon, LoadingState, PageHeader } from "../../components";
 import { formatByteSize } from "../../domain/format";
 import { newRequestId } from "../../domain/id";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { shares as copy } from "../../locales/zh-CN/shares";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
+import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
 import type { ResolveShare, SessionChanged, ShareFolderList, SharePort } from "./state/types";
-
-const unavailable = { expired: "分享已过期", revoked: "分享已撤销", not_found: "分享不存在" };
-const pickerLabels = {
-  title: "保存到网盘", rootLabel: "我的云盘", backLabel: "返回上一级",
-  currentLocationLabel: (name: string) => `当前位置：${name}`, loadingLabel: "正在读取文件夹…",
-  emptyLabel: "没有子文件夹", retryLabel: "重试", reloadLabel: "重新读取",
-  confirmLabel: "保存到此处", cancelLabel: "取消",
-};
 
 interface ExternalShareProps {
   shareCode: string;
@@ -48,6 +42,13 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
   const [resolveVersion, setResolveVersion] = useState(0);
   const running = useRef(false);
   const scope = useRef(0);
+  const feedback = useOptionalFeedback();
+
+  const publishSaved = (message: string) => {
+    const action = { label: zhCN.files.viewAction, onClick: onBack };
+    if (onPublishFeedback) onPublishFeedback(message, action);
+    else feedback?.publish({ kind: "success", tone: "success", message, action });
+  };
 
   useEffect(() => {
     const expected = ++scope.current;
@@ -82,7 +83,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       if (scope.current !== expected) return;
       setResolved(value);
       if (value.status === "ok") setAcceptedPasscode(passcode);
-      if (value.status === "passcode_required") setPasscodeError("请输入提取码。");
+      if (value.status === "passcode_required") setPasscodeError(copy.external.passcodeRequired);
     } catch (failure) {
       if (scope.current !== expected) return;
       const parsed = shareError(failure, sessionId, onSessionChanged);
@@ -110,7 +111,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       setBatch(results.some((item) => item.outcome !== "succeeded") ? { target, results, receipt } : null);
       if (result.savedCount > 0) onContentRevision();
       if (results.every((item) => item.outcome === "succeeded")) {
-        onPublishFeedback?.("已保存到网盘", { label: zhCN.files.viewAction, onClick: onBack });
+        publishSaved(copy.external.savedFeedback);
         setSelected([]);
       }
     } catch (failure) {
@@ -146,7 +147,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       setBatch(unresolved || hasFailures ? { ...batch, results, receipt: unresolved ? batch.receipt : null } : null);
       if (outcome.results.some((item) => item.outcome === "succeeded")) onContentRevision();
       if (!unresolved && !hasFailures) {
-        onPublishFeedback?.("已核对转存结果", { label: zhCN.files.viewAction, onClick: onBack });
+        publishSaved(copy.external.reconciledFeedback);
         setSelected([]);
       }
     } catch (failure) {
@@ -157,45 +158,45 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
   };
 
   return <div className="mp-external-share">
-    <Button variant="ghost" className="mp-share-back" onClick={onBack}><Icon name="chevron-left" size={16} />返回文件列表</Button>
+    <Button variant="ghost" className="mp-share-back" onClick={onBack}><Icon name="chevron-left" size={16} />{copy.external.backToFiles}</Button>
     <PageHeader
       className="mp-share-page-header"
-      title="来自分享的文件"
-      meta="分享链接 · 预览，不会自动转存"
+      title={copy.external.title}
+      meta={copy.external.meta}
       rightSlot={resolved?.status === "ok" && listFolders && port.save ? (
         <Button variant="primary" size="sm" className="mp-external-save"
           disabled={!selected.length || pending || Boolean(batch)}
-          onClick={(event) => setPicker({ origin: event.currentTarget })}>保存到网盘</Button>
+          onClick={(event) => setPicker({ origin: event.currentTarget })}>{copy.external.saveToDrive}</Button>
       ) : null}
     />
-    {!resolved && !error ? <p role="status">正在读取分享…</p> : null}
+    {!resolved && !error ? <LoadingState label={copy.external.loading} /> : null}
     {resolved?.status === "passcode_required" ? <form className="mp-external-passcode" onSubmit={(event) => {
       event.preventDefault(); void unlock();
     }}>
-      <FormField label="提取码" type="password" value={passcode} onChange={setPasscode} error={passcodeError} />
-      <Button type="submit" variant="primary" disabled={!passcode || pending}>查看文件</Button>
+      <FormField label={copy.external.passcodeLabel} type="password" value={passcode} onChange={setPasscode} error={passcodeError} />
+      <Button type="submit" variant="primary" pending={pending} disabled={!passcode || pending}>{copy.external.viewFiles}</Button>
     </form> : null}
-    {resolved?.status === "unavailable" ? <EmptyState icon="alert" title={unavailable[resolved.reason]} description="无法读取此分享的文件。" /> : null}
-    {resolved?.status === "ok" ? <ul className="mp-external-items" aria-label={resolved.snapshot.titleLabel ?? "分享文件"}>
+    {resolved?.status === "unavailable" ? <EmptyState icon="alert" title={copy.external.unavailable[resolved.reason]} description={copy.external.unavailableDesc} /> : null}
+    {resolved?.status === "ok" ? <ul className="mp-external-items" aria-label={resolved.snapshot.titleLabel ?? copy.external.filesAria}>
       {items.map((item) => <li key={item.id}>
         <button type="button" className="mp-share-row-name" aria-pressed={selected.includes(item.id)}
           onClick={() => setSelected((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])}>
           <Icon name={item.kind === "folder" ? "folder" : "doc"} />
-          <strong>{item.name}</strong><small className="mp-external-item-status">可预览</small>
+          <strong>{item.name}</strong><small className="mp-external-item-status">{copy.external.previewable}</small>
           <small>{formatByteSize(item.sizeBytes, item.kind === "folder" ? "folder" : "file", "—")}</small>
         </button>
       </li>)}
     </ul> : null}
     <ShareFeedback error={error} onReload={() => { onContentRevision(); onBack(); }} />
-    {!resolved && error?.retry === "manual" ? <Button variant="secondary" onClick={() => setResolveVersion((n) => n + 1)}>重试读取</Button> : null}
+    {!resolved && error?.retry === "manual" ? <Button variant="secondary" onClick={() => setResolveVersion((n) => n + 1)}>{copy.external.retryRead}</Button> : null}
     {picker && listFolders ? <FolderPickerDialog open mode="copy" sourceIds={selected} sessionId={sessionId}
-      labels={pickerLabels} listFolders={listFolders} originElement={picker.origin}
+      labels={copy.external.picker} listFolders={listFolders} originElement={picker.origin}
       onClose={() => setPicker(null)}
       onConfirm={(target) => void save(selected, target.id)} /> : null}
     {batch ? <BatchResultNotice results={batch.results}
       groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
-      reconcileLabel={zhCN.files.reconcileLabel} closeLabel="关闭"
+      reconcileLabel={zhCN.files.reconcileLabel} closeLabel={copy.external.close}
       onRetryFailed={!pending && !batch.receipt && !batch.results.some((item) => item.outcome === "unknown")
         ? (failed) => void save(failed.map((item) => item.entryId), batch.target, batch.results) : undefined}
       onReconcile={batch.receipt && !pending ? () => void reconcile() : undefined}

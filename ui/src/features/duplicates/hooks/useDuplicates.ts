@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { duplicates as t } from "../../../locales/zh-CN/duplicates";
 import type { DuplicateCategory, DuplicateScope, DuplicatesPort, DuplicatesResult } from "../../../domain/duplicates";
 
 export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: DuplicateScope, categories: DuplicateCategory[], minSizeBytes: number) {
@@ -13,7 +14,7 @@ export function useDuplicates(port: DuplicatesPort, sessionId: string, scope: Du
       const next = await port.find({ expectedSessionId: sessionId, scope, categories, minSizeBytes });
       setResult(next);
     } catch {
-      setError("查找重复文件失败");
+      setError(t.findFailed);
     } finally {
       setLoading(false);
     }

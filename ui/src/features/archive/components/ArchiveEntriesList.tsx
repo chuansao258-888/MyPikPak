@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import { Icon, IconButton, SelectionCircle } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { DriveMenu } from "../../../components/DriveMenu";
 import { useWindowedList } from "../../../components/useWindowedList";
 import { formatByteSize } from "../../../domain/format";
@@ -68,7 +69,7 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
                   navigate(entry.path);
                 }
               }}>
-              <span title={name}>{name}</span>
+              <Truncate as="span" text={name} />
               <small>
                 {entry.isDirectory ? labels.directory : formatByteSize(entry.sizeBytes, "file", "—")}
               </small>
@@ -85,7 +86,7 @@ export function ArchiveEntriesList({ entries, selected, navigate, selectEntry, s
       {menu ? (
         // CON-R-4 (CONS-R4): row menu mirrors the archive's existing buttons (打开 / 解压).
         <DriveMenu className="mp-context-menu" label={labels.entryMenuAria} anchor={menu.anchor}
-          position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }}
+          point={{ x: menu.x, y: menu.y }}
           onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>
           {menu.entry.isDirectory ? (
             <button type="button" role="menuitem" onClick={() => { const p = menu.entry.path; setMenu(null); navigate(p); }}>

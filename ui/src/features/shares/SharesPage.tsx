@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { FilterChips } from "../../components/FilterChips";
-import { BatchResultNotice, Button, Dialog, EmptyState, HeaderActionButton, Icon, IconButton, InlineNotice, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, Toast, type IconName, type SelectionAction } from "../../components";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { BatchResultNotice, Button, EmptyState, ErrorState, FeedbackRegion, FilterChips, HeaderActionButton, Icon, IconButton, InlineNotice, LoadingState, PageHeader, SelectAllButton, SelectionActionBar, SelectionActionMenuItems, SelectionCircle, SelectionSummary, type IconName, type SelectionAction } from "../../components";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankClickClear, useBlankContextMenu } from "../../components/useBlankClickClear";
 import { handleListShortcut } from "../../components/listShortcuts";
 import { formatByteSize, formatListTime } from "../../domain/format";
 import { shareEntryVisual } from "../../domain/entryVisual";
 import { resolveMessage, zhCN } from "../../locales/zh-CN";
-import { shareTexts } from "../../locales/zh-CN/shares";
+import { shareTexts, shares } from "../../locales/zh-CN/shares";
 import type { BatchItemResult, DrivePortError } from "../files";
 import { ShareDetailDialog } from "./dialogs/ShareDetailDialog";
 import { ShareFeedback, shareError } from "./components/ShareFeedback";
+import { useOptionalFeedback } from "./hooks/useOptionalFeedback";
 import { useSharePages } from "./hooks/useSharePages";
 import { emptySelection, selectSharesEntry, type SharesSelection } from "./state/selection";
 import { shareStatusLabel } from "./state/shareStatus";
 import type { SessionChanged, ShareFilter, SharePort, ShareRecord } from "./state/types";
 
-const filters = { all: "全部", active: "有效", expired: "已过期" } satisfies Record<ShareFilter, string>;
-const statistic = (value: number | null) => value ?? "—";
+const filters = shares.filters;
+const statistic = (value: number | null) => (value === null ? "—" : String(value));
 
 interface ShareColumn {
   heading: string;
@@ -33,6 +34,16 @@ function columnClassName(column: ShareColumn) {
   return `mp-share-table-align--${column.align}${column.numeric ? " mp-share-table-numeric" : ""}${column.compactHidden ? " mp-share-table-col--compact-hidden" : ""}`;
 }
 
+function columnElement(column: ShareColumn) {
+  const compactClass = column.compactHidden ? "mp-share-table-col--compact-hidden" : undefined;
+  const colStyle = column.width ? { width: column.width } : undefined;
+  return <col key={column.heading} className={compactClass} style={colStyle} />;
+}
+
+function headerCellElement(column: ShareColumn) {
+  const label = column.heading ? column.heading : <span className="mp-sr-only">{shares.columns.actions}</span>;
+  return <th key={column.heading} scope="col" className={columnClassName(column)}>{label}</th>;
+}
 interface Confirmation {
   records: ShareRecord[];
   token: string | null;
@@ -62,6 +73,16 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const [isCompactTable, setIsCompactTable] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 1180 : false,
   );
+  const feedback = useOptionalFeedback();
+  const publishSuccess = useCallback((message: string) => {
+    if (onPublishFeedback) onPublishFeedback(message);
+    else if (feedback) feedback.publish({ kind: "success", tone: "success", message });
+    else setNotice(message);
+  }, [feedback, onPublishFeedback]);
+  const publishError = useCallback((message: string) => {
+    if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "shares", replaceKey: "shares-page" });
+    else setNotice(message);
+  }, [feedback]);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(max-width: 1180px)");
@@ -133,8 +154,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     }));
     setRemoved((previous) => new Set([...previous, ...ids]));
     // CONS-R8: the one verb for this action is 取消分享; the copy lives in the locale.
-    if (onPublishFeedback) onPublishFeedback(shareTexts.revokeSuccess);
-    else setNotice(shareTexts.revokeSuccess);
+    publishSuccess(shareTexts.revokeSuccess);
   };
 
   // CONS-R2 (updated rule, table lists): the row body click only selects — plain single,
@@ -190,10 +210,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       const succeeded = new Set(results.filter((item) => item.outcome === "succeeded").map((item) => item.entryId));
       const rolledBack = ids.filter((id) => !succeeded.has(id));
       if (rolledBack.length) setRemoved((previous) => { const next = new Set(previous); rolledBack.forEach((id) => next.delete(id)); return next; });
-      if (succeeded.size) {
-        if (onPublishFeedback) onPublishFeedback(shareTexts.revokeSuccess);
-        else setNotice(shareTexts.revokeSuccess);
-      }
+      if (succeeded.size) publishSuccess(shareTexts.revokeSuccess);
       setBatchError(null);
       if (results.some((item) => item.outcome !== "succeeded")) setBatch(results);
       reload();
@@ -253,13 +270,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     try {
       const details = await Promise.all(selection.selectedIds
         .map((shareId) => port.get!({ shareId, expectedSessionId: sessionId })));
-      const text = details.map((item) => (item.passcode ? `${item.shareUrl} 密码:${item.passcode}` : item.shareUrl)).join("\n");
+      const text = details.map((item) => (item.passcode ? shares.shareUrlWithPasscode(item.shareUrl, item.passcode) : item.shareUrl)).join("\n");
       const { copied } = await port.copyLink({ expectedSessionId: sessionId, shareUrl: text, passcode: null });
-      if (onPublishFeedback) onPublishFeedback(copied ? "已复制到剪贴板" : "未能写入剪贴板，请重试。", copied ? "check" : "alert");
-      else setNotice(copied ? "已复制到剪贴板" : "未能写入剪贴板，请重试。");
+      if (copied) publishSuccess(shares.copied);
+      else publishError(shares.copyFailed);
     } catch (failure) {
-      if (onPublishFeedback) onPublishFeedback("未能写入剪贴板，请重试。", "alert");
-      else setNotice("未能写入剪贴板，请重试。");
+      publishError(shares.copyFailed);
       setError(shareError(failure, sessionId, onSessionChanged));
     } finally { busy.current = false; setPending(false); }
   };
@@ -277,13 +293,13 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
 
   const columns: ShareColumn[] = [
     // SEL-R2: the superseded header checkbox is gone; the group toggle lives in the header.
-    { heading: "名称", align: "start" },
-    { heading: "分享时间", align: "start", width: 108, numeric: true },
-    { heading: "浏览", align: "end", width: 64, numeric: true },
-    { heading: "转存", align: "end", width: 64, numeric: true },
-    { heading: "关注人数", align: "end", width: 84, numeric: true, compactHidden: true },
-    { heading: "大小", align: "end", width: isCompactTable ? 88 : 96, numeric: true },
-    { heading: "分享状态", align: "end", width: isCompactTable ? 96 : 108 },
+    { heading: shares.columns.name, align: "start" },
+    { heading: shares.columns.createdAt, align: "start", width: 108, numeric: true },
+    { heading: shares.columns.views, align: "end", width: 64, numeric: true },
+    { heading: shares.columns.saves, align: "end", width: 64, numeric: true },
+    { heading: shares.columns.followers, align: "end", width: 84, numeric: true, compactHidden: true },
+    { heading: shares.columns.size, align: "end", width: isCompactTable ? 88 : 96, numeric: true },
+    { heading: shares.columns.status, align: "end", width: isCompactTable ? 96 : 108 },
     // UXC-H: the action track is sized in CSS so compact widths give the freed
     // space to the name column.
     { heading: "", align: "end" },
@@ -311,6 +327,12 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
   const rows = visible.map((record) => {
     const isSelected = selectedIdSet.has(record.id);
     const visual = shareEntryVisual(record.name, record.fileCount, record.entryKind);
+    const createdAtText = formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime());
+    const viewText = statistic(record.viewCount);
+    const saveText = statistic(record.saveCount);
+    const followerText = statistic(record.followerCount);
+    const sizeText = formatByteSize(record.sizeBytes, "file", "—");
+    const statusText = shareStatusLabel(record);
     // SEL-R1: the badge overlays the icon tile as a sibling of the name button, so no button
     // nests; the badge click toggles additively and the row click single-selects (CONS-R2).
     const nameCell = (
@@ -326,21 +348,23 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
         <button type="button" className="mp-share-row-name" title={record.name} tabIndex={-1}>
           <span className="mp-file-row-name-text">
             <span className="mp-file-row-name" title={record.name}>{record.name}</span>
-            {record.fileCount !== null ? <span className="mp-file-row-secondary">{record.fileCount} 个文件</span> : null}
+            {record.fileCount !== null ? <span className="mp-file-row-secondary">{shares.fileCount(record.fileCount)}</span> : null}
           </span>
         </button>
       </div>
     ) as ReactNode;
     const cells: ReactNode[] = [
       nameCell,
-      formatListTime(record.createdAt ? Date.parse(record.createdAt) : null, (now?.() ?? new Date()).getTime()),
-      statistic(record.viewCount), statistic(record.saveCount), statistic(record.followerCount),
-      formatByteSize(record.sizeBytes, "file", "—"),
-      <span className="mp-share-status" data-status={record.status}>{shareStatusLabel(record)}</span>,
-      canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action"
+      createdAtText, viewText, saveText, followerText,
+      sizeText,
+      <span className="mp-share-status" data-status={record.status}>{statusText}</span>,
+      canRevoke && record.status === "active" ? <IconButton size="sm" className="mp-share-row-action" pending={pending}
         label={shareTexts.revokeRowAction(record.name)} onClick={(event) => { event.stopPropagation(); void issue([record], false, event.currentTarget); }}>
         <Icon name="ellipsis" size={16} />
       </IconButton> : null,
+    ];
+    const cellTitles: (string | undefined)[] = [
+      record.name, createdAtText, viewText, saveText, followerText, sizeText, statusText, undefined,
     ];
     return (
       // CON-R-1 (CONS-R5): rows are focusable and carry the selection state for AT, like
@@ -363,13 +387,17 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           setRowMenu({ record, anchor: event.currentTarget, x: event.clientX, y: event.clientY });
         }}
         onKeyDown={(event) => handleRowKeyDown(event, record)}>
-        {cells.map((cell, index) => <td key={columns[index]!.heading || "actions"} className={columnClassName(columns[index]!)}>{cell}</td>)}
+        {cells.map((cell, index) => {
+          const title = cellTitles[index];
+          const className = `${columnClassName(columns[index]!)}${title !== undefined ? " mp-text-truncate" : ""}`;
+          return <td key={columns[index]!.heading || "actions"} className={className} title={title}>{cell}</td>;
+        })}
       </tr>
     );
   });
 
   const selectionGroups: readonly (readonly SelectionAction[])[] = [
-    [{ id: "copy-links", icon: <Icon name="copy" />, label: "复制链接", onSelect: () => void batchCopy(), disabled: pending || !port.get }],
+    [{ id: "copy-links", icon: <Icon name="copy" />, label: shares.copyLink, onSelect: () => void batchCopy(), disabled: pending || !port.get }],
     [{ id: "revoke-shares", icon: <Icon name="unlink" />, label: shareTexts.revokeAction, tone: "danger", onSelect: () => void issue(selectedRecords), disabled: revokeBlocked }],
   ];
 
@@ -381,14 +409,14 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     clearSelection();
     setBlankContext({ anchor, x, y });
   });
-  const clampMenuPosition = (x: number, y: number, width: number, height: number) => ({
-    left: Math.max(8, Math.min(x, window.innerWidth - width)),
-    top: Math.max(8, Math.min(y, window.innerHeight - height)),
-  });
+
+  const appending = load.status === "appending";
+  const columnDefs = columns.map(columnElement);
+  const headerCells = columns.map(headerCellElement);
 
   return <div className="mp-shares-page mp-page" ref={page} onKeyDown={handleClearKey}>
-    <PageHeader className="mp-share-page-header" title="我的分享"
-      controls={<IconButton size="sm" className="mp-glass mp-lit mp-press" label="刷新" disabled={refreshing} onClick={() => void refresh()}>
+    <PageHeader className="mp-share-page-header" title={shares.title}
+      controls={<IconButton size="sm" className="mp-glass mp-lit mp-press" label={shares.refresh} pending={refreshing} onClick={() => void refresh()}>
         <Icon name="refresh" size={15} />
       </IconButton>}
       // TOP-R1: tools → actions → summary, the summary last (DESIGN-PREF-44).
@@ -398,11 +426,11 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           onChange={(ids) => setSelection({ selectedIds: [...ids], anchorId: null })}
           disabled={visibleIds.length === 0} />
         {selection.selectedIds.length > 0 ? <div className="mp-header-actions">
-          <HeaderActionButton disabled={pending || !port.get} onClick={() => void batchCopy()}>
+          <HeaderActionButton pending={pending} disabled={pending || !port.get} onClick={() => void batchCopy()}>
             <Icon name="copy" size={14} />
-            <span>复制链接</span>
+            <span>{shares.copyLink}</span>
           </HeaderActionButton>
-          <HeaderActionButton tone="danger" disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>
+          <HeaderActionButton tone="danger" pending={pending} disabled={revokeBlocked} onClick={() => void issue(selectedRecords)}>
             <Icon name="unlink" size={14} />
             <span>{shareTexts.revokeAction}</span>
           </HeaderActionButton>
@@ -411,47 +439,47 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           clearLabel={zhCN.bubble.clearSelection} onClear={clearSelection} />
       </div>} />
     <div className="mp-page-canvas">
-    <FilterChips ariaLabel="分享状态筛选">
+    <FilterChips ariaLabel={shares.filterAria}>
       {(Object.keys(filters) as ShareFilter[]).map((key) => <button type="button" className="mp-filter-chip mp-press"
         aria-pressed={filter === key} key={key} onClick={() => setFilter(key)}>
         {filters[key]}{load.page?.counts ? ` ${load.page.counts[key]}` : ""}
       </button>)}
     </FilterChips>
-    {load.status === "loading" ? <p role="status">正在读取分享…</p> : null}
+    <FeedbackRegion id="shares" />
+    {load.status === "loading" ? <div className="mp-share-loading">
+      <LoadingState label={shares.loading} />
+      <p className="mp-share-loading-label">{shares.loading}</p>
+    </div> : null}
     {/* CONS-R10: a first-load failure without data is the shared centred failure state with 重试. */}
-    {!load.page && load.status === "initial_error" ? <EmptyState icon="share" title={shareTexts.loadFailedTitle}
+    {!load.page && load.status === "initial_error" ? <ErrorState title={shareTexts.loadFailedTitle}
       description={resolveMessage(load.error?.messageKey ?? "share.load_failed")}
-      action={<Button variant="primary" onClick={reload}><Icon name="retry" size={16} /><span>{shareTexts.retryAction}</span></Button>} /> : null}
+      retryLabel={shareTexts.retryAction} onRetry={reload} /> : null}
     {load.page ? <div className="mp-share-table-wrap" onKeyDown={(event) => {
       if (handleListShortcut(event, { onSelectAll: selectAllLoaded, onDelete: revokeSelectionShortcut })) return;
       handleClearKey(event);
     }}>
-      <table className="mp-share-table" aria-label="分享列表">
-        <colgroup>
-          {columns.map((column) => <col key={column.heading} className={column.compactHidden ? "mp-share-table-col--compact-hidden" : undefined} style={column.width ? { width: column.width } : undefined} />)}
-        </colgroup>
-        <thead><tr>{columns.map((column) => <th key={column.heading} scope="col" className={columnClassName(column)}>
-          {column.heading || <span className="mp-sr-only">操作</span>}
-        </th>)}</tr></thead>
+      <table className="mp-share-table" aria-label={shares.listAria}>
+        <colgroup>{columnDefs}</colgroup>
+        <thead><tr>{headerCells}</tr></thead>
         <tbody>{rows}</tbody>
       </table>
     </div> : null}
-    {load.status === "ready" && !load.error && !rows.length ? <EmptyState icon="share" title="暂无分享" description="当前筛选下没有分享链接。" /> : null}
+    {load.status === "ready" && !load.error && !rows.length ? <EmptyState icon="share" title={shares.emptyTitle} description={shares.emptyDesc} /> : null}
     <div ref={tail} data-pagination-status={load.status} className="mp-share-tail">
-      {load.status === "appending" && load.page?.nextCursor ? <p role="status">正在加载更多…</p> : null}
-      {load.status === "duplicate" ? <InlineNotice tone="warning" message="已停止加载重复的分享分页。" /> : null}
+      {load.status === "appending" && load.page?.nextCursor ? <p role="status">{shares.loadingMore}</p> : null}
+      {load.status === "duplicate" ? <InlineNotice tone="warning" message={shares.duplicateNotice} /> : null}
       {load.error && load.page ? <InlineNotice tone="error" message={resolveMessage(load.error.messageKey)} action={
         // CONS-R10: with data already shown, the failure keeps the inline notice; the retry
         // button label is the shared 重试 (CONS-R8).
         (load.status === "reload" || load.status === "refresh_error" || (load.status === "initial_error" && load.error.retry === "manual"))
           ? <Button variant="secondary" onClick={reload}>{shareTexts.retryAction}</Button>
           : load.status === "append_error" && load.error.retry === "manual"
-            ? <Button variant="secondary" onClick={() => void fetch(load.page?.nextCursor ?? null)}>{shareTexts.retryAction}</Button>
+            ? <Button variant="secondary" pending={appending} onClick={() => void fetch(load.page?.nextCursor ?? null)}>{shareTexts.retryAction}</Button>
             : undefined
       } /> : null}
       {load.status === "ready" && load.page?.nextCursor ? (
         <button type="button" className="mp-sr-only mp-share-tail-button" onFocus={() => void fetch(load.page!.nextCursor)}
-          onClick={() => void fetch(load.page!.nextCursor)}>加载更多分享</button>
+          onClick={() => void fetch(load.page!.nextCursor)}>{shares.loadMore}</button>
       ) : null}
     </div>
     </div>
@@ -460,53 +488,53 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       originElement={detail.origin}
       onClose={() => setDetail(null)} onChanged={reload} onSessionChanged={onSessionChanged}
       onRevoke={canRevoke ? (record) => void issue([record]) : undefined} /> : null}
-    {confirmation ? <Dialog open closeDisabled={pending} onClose={() => setConfirmation(null)}
-      className="mp-share-dialog mp-share-revoke mp-dialog-panel--alert" labelledBy="mp-share-revoke-title"
-      originElement={confirmation.origin}>
-      {/* CONS-R8: title names the object and the count; the confirm button repeats the one
-          verb 取消分享; the dismiss button uses 保留 so closing never shares the action word. */}
-      <header className="mp-dialog-header"><h2 id="mp-share-revoke-title">{shareTexts.revokeConfirmTitle(confirmation.records.length)}</h2></header>
-      <div className="mp-dialog-body">
+    {confirmation ? <ConfirmDialog open tier="destructive"
+      className="mp-share-dialog mp-share-revoke mp-dialog-panel--alert"
+      title={shareTexts.revokeConfirmTitle(confirmation.records.length)}
+      body={<>
+        {/* CONS-R8: title names the object and the count; the confirm button repeats the one
+            verb 取消分享; the dismiss button uses 保留 so closing never shares the action word. */}
         <p className="mp-dialog-desc">{shareTexts.revokeConfirmBody}</p>
         <ul>{confirmation.records.map((record) => <li key={record.id}>{record.name}</li>)}</ul>
         {error ? <InlineNotice tone="error" message={resolveMessage(error.messageKey)} /> : null}
-      </div>
-      <footer className="mp-dialog-footer">
-        <Button variant="secondary" data-dialog-cancel disabled={pending}>{shareTexts.keepAction}</Button>
-        {/* CONS-R13: the T4 confirm is the shared danger-tint secondary (light red), rightmost; 保留 stays plain. */}
-        <Button variant="secondary" className="mp-btn--danger-tint" disabled={pending} onClick={() => void revoke()}>{shareTexts.revokeAction}</Button>
-      </footer>
-    </Dialog> : null}
-    {notice ? <Toast message={notice} onDone={() => setNotice(null)} /> : null}
+      </>}
+      confirmLabel={shareTexts.revokeAction}
+      cancelLabel={shareTexts.keepAction}
+      pending={pending}
+      closeDisabled={pending}
+      originElement={confirmation.origin}
+      onConfirm={() => void revoke()}
+      onClose={() => setConfirmation(null)}
+    /> : null}
+    {notice ? <p role="status" className="mp-share-notice">{notice}</p> : null}
     {batch.length ? <BatchResultNotice results={batch}
       groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
-      reconcileLabel={zhCN.files.reconcileLabel} closeLabel="关闭" onClose={() => { setBatch([]); setBatchError(null); }}
+      reconcileLabel={zhCN.files.reconcileLabel} closeLabel={shares.detail.close} onClose={() => { setBatch([]); setBatchError(null); }}
       onReconcile={receipt && !pending ? () => void reconcile() : undefined} /> : null}
     <ShareFeedback error={batchError} onReload={() => { reload(); setBatchError(null); setBatch([]); }} />
     {rowMenu ? (
       // CONS-R4/R6: the row menu reuses the bottom-bar descriptors (same names, same order,
       // same functions; 取消分享 stays permission-filtered like the bar button).
-      <DriveMenu className="mp-context-menu" label="分享操作" anchor={rowMenu.anchor} dismissOnAnchorClick
-        position={clampMenuPosition(rowMenu.x, rowMenu.y, 223, 96)}
+      <DriveMenu className="mp-context-menu" label={shares.actionsAria} anchor={rowMenu.anchor} dismissOnAnchorClick
+        point={{ x: rowMenu.x, y: rowMenu.y }}
         onClose={(restore) => { if (restore) rowMenu.anchor.focus({ preventScroll: true }); setRowMenu(null); }}>
         <SelectionActionMenuItems groups={selectionGroups} onSelect={(action) => {
-          const anchor = rowMenu.anchor;
           // The contextmenu handler already narrowed the selection when the row was unselected,
           // so the menu always acts on the same set the header/bottom bar shows.
           const targets = selectedIdSet.has(rowMenu.record.id) ? selectedRecords : [rowMenu.record];
           setRowMenu(null);
           if (action.id === "copy-links") void batchCopy();
-          else void issue(targets, false, anchor);
+          else void issue(targets, false, rowMenu.anchor);
         }} />
       </DriveMenu>
     ) : null}
     {blankContext ? (
-      <DriveMenu className="mp-context-menu" label="分享空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
-        position={clampMenuPosition(blankContext.x, blankContext.y, 223, 80)}
+      <DriveMenu className="mp-context-menu" label={shares.blankActionsAria} anchor={blankContext.anchor} dismissOnAnchorClick
+        point={{ x: blankContext.x, y: blankContext.y }}
         onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
         <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void refresh(); }}>
-          <Icon name="refresh" size={16} />刷新
+          <Icon name="refresh" size={16} />{shares.refresh}
         </button>
       </DriveMenu>
     ) : null}
