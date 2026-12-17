@@ -19,7 +19,7 @@ use mypikpak_provider_pikpak::ContentTransport;
 
 use super::media_handles::is_valid_media_handle;
 
-pub const THUMB_HANDLE_MAX_ITEMS: usize = 4_096;
+pub use super::limits::THUMB_HANDLE_MAX_ITEMS;
 /// CLIP-3b: a preview card image is small by contract, and the budget is what
 /// keeps a hostile or oversized link from buffering into memory.
 pub const PREVIEW_IMAGE_MAX_BYTES: usize = THUMBNAIL_MAX_BYTES as usize;
@@ -166,9 +166,7 @@ impl ThumbnailHandleRegistry {
             session_id.to_owned(),
             entry_id.to_owned(),
         );
-        lock(&self.direct_links)
-            .iter()
-            .any(|(k, _)| *k == key)
+        lock(&self.direct_links).iter().any(|(k, _)| *k == key)
     }
 
     /// Registers a grid-rendition handle for
@@ -343,8 +341,7 @@ impl ThumbnailHandleRegistry {
         }
         *entries = kept;
         // THC-S14 (PR-4): the window's issued direct links die with it.
-        lock(&self.direct_links)
-            .retain(|((window, _, _), _)| window != window_label);
+        lock(&self.direct_links).retain(|((window, _, _), _)| window != window_label);
     }
 
     pub fn clear_all(&self) {

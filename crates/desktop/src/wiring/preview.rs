@@ -7,15 +7,15 @@ use std::{
     collections::{HashMap, VecDeque},
     future::Future,
     sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use mypikpak_core::cloud::{LinkPreview, ResourceStatus};
+use mypikpak_core::transfers::ports::Clock;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::platform::pickers::CLOUD_GRANT_TTL_MS;
 
-const CACHE_CAP: usize = 64;
+use super::limits::LINK_PREVIEW_CACHE_CAP as CACHE_CAP;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LinkPreviewResult {
@@ -39,13 +39,6 @@ type Key = (String, String);
 pub(in crate::wiring) struct LinkPreviewCache {
     entries: Mutex<VecDeque<(Key, LinkPreviewResult, u64)>>,
     flights: Mutex<HashMap<Key, Arc<AsyncMutex<Option<LinkPreviewResult>>>>>,
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
-        .unwrap_or(0)
 }
 
 impl LinkPreviewCache {
@@ -91,7 +84,7 @@ impl LinkPreviewCache {
     }
 
     fn lookup(&self, key: &Key) -> Option<LinkPreviewResult> {
-        let now = now_ms();
+        let now = crate::platform::clock::MonotonicClock::new().unix_ms();
         let mut entries = lock(&self.entries);
         entries.retain(|(_, _, expires_at)| *expires_at > now);
         let index = entries
@@ -104,7 +97,7 @@ impl LinkPreviewCache {
     }
 
     fn insert(&self, key: Key, result: LinkPreviewResult) {
-        let now = now_ms();
+        let now = crate::platform::clock::MonotonicClock::new().unix_ms();
         let mut entries = lock(&self.entries);
         entries.retain(|(_, _, expires_at)| *expires_at > now);
         while entries.len() >= CACHE_CAP {

@@ -10,6 +10,8 @@ mod development;
 mod identity_source;
 mod library;
 pub(crate) mod library_sync;
+#[path = "../limits.rs"]
+pub mod limits;
 mod media_handles;
 pub mod notifications;
 mod pikpak;
@@ -126,12 +128,11 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    const DIAG_PUMP_PERIOD: u64 = 2_000;
     crate::platform::tasks::registry().spawn_poller(
         "wiring.diag_pump",
         crate::platform::tasks::TaskScope::Global,
-        crate::platform::tasks::PollSpec::new(DIAG_PUMP_PERIOD)
-            .with_next_delay(|_| Some(DIAG_PUMP_PERIOD)),
+        crate::platform::tasks::PollSpec::new(limits::DIAG_PUMP_PERIOD_MS)
+            .with_next_delay(|_| Some(limits::DIAG_PUMP_PERIOD_MS)),
         |_| async {
             if diag_is_debug_enabled() {
                 drain_thumb_diag();

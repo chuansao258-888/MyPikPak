@@ -89,15 +89,14 @@ impl WindowStreams {
     }
 
     pub fn remove_window(&self, label: &str) {
-        lock(&self.slots)
-            .retain(|(owner, _), (_, handle)| {
-                if owner == label {
-                    handle.abort();
-                    false
-                } else {
-                    true
-                }
-            });
+        lock(&self.slots).retain(|(owner, _), (_, handle)| {
+            if owner == label {
+                handle.abort();
+                false
+            } else {
+                true
+            }
+        });
     }
 
     pub fn replace_ready<F, Fut>(

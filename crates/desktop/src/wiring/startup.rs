@@ -39,7 +39,7 @@ impl AppState {
 
 /// DSK-START-01: the paint-wait fallback, matching the M8-R95 page fallback
 /// (a broken page must still appear).
-pub const MAIN_PRESENT_FALLBACK: std::time::Duration = std::time::Duration::from_millis(1_500);
+pub use super::limits::MAIN_PRESENT_FALLBACK;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectOutcome {

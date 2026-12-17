@@ -86,8 +86,7 @@ impl ClipPopupRuntime {
     }
 
     pub fn store_payload(&self, label: &str, payload: ClipPopupPayload) {
-        lock(&self.payloads)
-            .insert(label.to_owned(), payload);
+        lock(&self.payloads).insert(label.to_owned(), payload);
     }
 
     pub fn payload(&self, label: &str) -> Option<ClipPopupPayload> {

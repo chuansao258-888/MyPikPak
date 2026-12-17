@@ -60,7 +60,7 @@ fn settle(sender: &Sender, settled: &Arc<AtomicBool>, event: LoginBrowserEvent) 
     if settled.swap(true, Ordering::SeqCst) {
         return;
     }
-    if let Some(tx) = lock(&sender).take() {
+    if let Some(tx) = lock(sender).take() {
         let _ = tx.send(event);
     }
 }

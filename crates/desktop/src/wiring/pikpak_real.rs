@@ -156,7 +156,7 @@ fn device_file(data_dir: &Path) -> PathBuf {
 
 fn random_hex() -> Option<String> {
     let mut bytes = [0u8; 16];
-    getrandom::getrandom(&mut bytes).ok()?;
+    mypikpak_provider_pikpak::platform::random::fill(&mut bytes).ok()?;
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 

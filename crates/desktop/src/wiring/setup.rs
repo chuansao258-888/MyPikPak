@@ -1,7 +1,6 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use mypikpak_core::{
@@ -381,7 +380,7 @@ pub fn setup<R: Runtime>(
             ],
         },
     );
-    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let timestamp = MonotonicClock::new().unix_ms();
     let instance = format!("{:x}-{timestamp:x}", std::process::id());
     // Tauri invokes setup on the Windows UI thread. The core transfer actors
     // must be spawned on Tauri's Tokio runtime from that synchronous entry.
@@ -582,7 +581,7 @@ pub fn setup<R: Runtime>(
                             "setup.prewarm_timer",
                             crate::platform::tasks::TaskScope::Global,
                             async move {
-                                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                                mypikpak_core::retry::sleep_for(super::limits::PREWARM_DELAY).await;
                                 mpv.prewarm();
                             },
                         );
@@ -599,7 +598,10 @@ pub fn setup<R: Runtime>(
                             "setup.present_fallback",
                             crate::platform::tasks::TaskScope::Global,
                             async move {
-                                tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
+                                mypikpak_core::retry::sleep_for(
+                                    super::startup::MAIN_PRESENT_FALLBACK,
+                                )
+                                .await;
                                 if let Some(label) = timer_handle
                                     .state::<AppState>()
                                     .startup_fallback_due(selection)

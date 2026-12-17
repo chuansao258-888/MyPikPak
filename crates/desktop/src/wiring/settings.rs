@@ -5,7 +5,6 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use mypikpak_core::{
@@ -115,7 +114,7 @@ impl RuntimeConsumers for DesktopRuntimeConsumers {
     }
 }
 
-const DIRECTORY_USABLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+use super::limits::DIRECTORY_USABLE_TIMEOUT;
 
 pub struct DesktopDirectoryGrantPort {
     destinations: Arc<DestinationRegistry>,
@@ -249,11 +248,8 @@ pub struct DesktopSettingsClock;
 
 impl SettingsClock for DesktopSettingsClock {
     fn now_ms(&self) -> i64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|d| i64::try_from(d.as_millis()).ok())
-            .unwrap_or(0)
+        use mypikpak_core::transfers::ports::Clock;
+        i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
     }
 }
 
@@ -415,8 +411,7 @@ impl PreferenceStore for InMemoryPreferenceStore {
         scope: &mypikpak_domain::settings::PreferenceScope,
         key: mypikpak_domain::settings::PreferenceKey,
     ) -> Result<(), DomainError> {
-        lock(&self.entries)
-            .remove(&(scope.scope_key(), key));
+        lock(&self.entries).remove(&(scope.scope_key(), key));
         Ok(())
     }
 }

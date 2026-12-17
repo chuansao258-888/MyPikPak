@@ -1,6 +1,6 @@
-use mypikpak_core::sync::lock;
 use super::AppState;
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
+use mypikpak_core::sync::lock;
 use mypikpak_core::{
     drive::DriveService,
     library::{
@@ -23,6 +23,7 @@ use mypikpak_domain::{
     drive::*,
     error::DomainError,
     library::{UploadOutcome, WriteProgressEvent},
+    limits::SUBTITLE_MAX_BYTES,
     transfers::SourceGrantId,
 };
 use mypikpak_scrape::{
@@ -38,9 +39,6 @@ use mypikpak_scrape::{
 };
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
-
-/// SCRX C1: subtitle files are capped at 2 MiB.
-const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 struct ScrapeDiagnostics;
 impl Diagnostics for ScrapeDiagnostics {

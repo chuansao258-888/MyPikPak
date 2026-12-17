@@ -6,12 +6,11 @@ use std::{
 
 use mypikpak_domain::playback::SessionKey;
 
-pub const MEDIA_HANDLE_MAX_ITEMS: usize = 512;
-pub const MEDIA_HANDLE_MAX_BYTES: usize = 256 * 1024 * 1024;
 /// COL-3g-R1: work-cover handles get their own budget inside the registry:
 /// per workspace window at most this many handles and this many bytes.
-pub const WORK_COVER_MAX_HANDLES: usize = 4;
-pub const WORK_COVER_MAX_BYTES: usize = 64 * 1024 * 1024;
+pub use super::limits::{
+    MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, WORK_COVER_MAX_BYTES, WORK_COVER_MAX_HANDLES,
+};
 
 /// What a registered handle belongs to. Inserting or evicting a `WorkCover`
 /// handle must never touch a `Session` (viewer) handle (COL-3g-R1).

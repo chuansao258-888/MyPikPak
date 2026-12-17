@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use mypikpak_core::playback::{
     DefaultAppOpener, FilmSource, MediaDescriptor, MediaSessionController, MediaStart, PinFuture,
     PlaybackClock, PlaybackRemote, SiblingsPage, SubtitleSource,
@@ -14,11 +12,8 @@ pub(super) struct WallPlaybackClock;
 
 impl PlaybackClock for WallPlaybackClock {
     fn now_ms(&self) -> i64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|d| i64::try_from(d.as_millis()).ok())
-            .unwrap_or(0)
+        use mypikpak_core::transfers::ports::Clock;
+        i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
     }
 }
 

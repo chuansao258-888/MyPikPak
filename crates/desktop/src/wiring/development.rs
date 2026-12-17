@@ -2,7 +2,6 @@ use mypikpak_core::sync::lock;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
-    time::Duration,
 };
 
 use mypikpak_core::{
@@ -99,7 +98,9 @@ pub(super) fn development_state<R: Runtime>(
     }
     let auth = Arc::new(FakeAuth::with_browser_return(|| {
         // Gives the development window a chance to exercise cancel with synthetic authorization.
-        Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })
+        Box::pin(async {
+            mypikpak_core::retry::sleep_ms(super::limits::DEVELOPMENT_AUTH_DELAY_MS).await
+        })
     }));
     if scenario == "lgn-qr-denied" {
         // R12 repro: the QR attempt settles with access_denied after one pending poll.

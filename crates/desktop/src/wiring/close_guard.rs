@@ -1,5 +1,5 @@
-use mypikpak_core::sync::lock;
 use super::state::AppState;
+use mypikpak_core::sync::lock;
 
 impl AppState {
     pub fn evaluate_close_guard(
@@ -26,7 +26,6 @@ impl AppState {
     }
 
     pub fn mark_close_ui_unavailable(&self, generation: u64, attempt: u64) -> bool {
-        lock(&self.close_guard)
-            .mark_ui_unavailable(generation, attempt)
+        lock(&self.close_guard).mark_ui_unavailable(generation, attempt)
     }
 }

@@ -11,12 +11,8 @@ use crate::{
 };
 
 pub fn clipboard_now_ms() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or(0)
+    use mypikpak_core::transfers::ports::Clock;
+    i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
 }
 
 fn kind_label(kind: ClipboardLinkKind) -> &'static str {

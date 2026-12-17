@@ -6,7 +6,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use mypikpak_core::{
@@ -33,6 +33,7 @@ use tauri::Runtime;
 
 use super::{
     assemblies::UploadPicker,
+    limits,
     media_handles::MediaHandleRegistry,
     notifications::NotificationBridge,
     playback::WorkspaceFeedbackHub,
@@ -60,7 +61,7 @@ type ClipboardSequenceSource = Arc<dyn Fn() -> Option<u32> + Send + Sync>;
 /// MAG-1b: memory-only cap for magnets handed over by the OS before the UI is
 /// ready; the oldest entry is dropped on overflow. Never persisted, never
 /// logged.
-pub const MAX_PENDING_EXTERNAL_MAGNETS: usize = 8;
+pub use super::limits::MAX_PENDING_EXTERNAL_MAGNETS;
 
 /// CLIP-2b / MAG-1c: a magnet the workspace may add, already converted into a
 /// one-shot grant. The raw URI deliberately does not leave this type.
@@ -301,7 +302,7 @@ impl AppState {
     pub(crate) fn allow_upload_drag_over(&self) -> bool {
         let mut last = lock(&self.upload_drag_throttle);
         let now = Instant::now();
-        if last.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {
+        if last.is_some_and(|at| now.duration_since(at) < limits::UPLOAD_DRAG_THROTTLE) {
             return false;
         }
         *last = Some(now);
@@ -667,8 +668,7 @@ impl AppState {
     /// clipboard text but no sequence source); `Some(seq)` lets an unchanged
     /// counter skip the read.
     fn clipboard_sequence_gate(&self) -> Option<Option<u32>> {
-        let text_injected =
-            cfg!(debug_assertions) && lock(&self.clipboard_share_source).is_some();
+        let text_injected = cfg!(debug_assertions) && lock(&self.clipboard_share_source).is_some();
         let sequence_injected =
             cfg!(debug_assertions) && lock(&self.clipboard_sequence_source).is_some();
         if sequence_injected || !text_injected {
@@ -783,10 +783,17 @@ impl AppState {
                     ResolvedCloudGrant::Magnet { .. } => "magnet",
                     ResolvedCloudGrant::Link { .. } => "link",
                 };
-                crate::wiring::diag_log(
-                    crate::wiring::DiagLogLevel::Warn,
+                let message =
+                    format!("grant_rejected reason=kind held={held} expected={expected_kind:?}");
+                diag::log_event(
+                    diag::LogLevel::Warn,
                     "cloud",
-                    &format!("grant_rejected reason=kind held={held} expected={expected_kind:?}"),
+                    &diag::DiagEvent {
+                        op: "legacy",
+                        code: "-",
+                        elapsed_ms: None,
+                        fields: &[("msg", message.as_str())],
+                    },
                 );
                 Err(DomainError::InvalidInput)
             }
@@ -853,7 +860,7 @@ impl AppState {
                 // R5: one 5 s deadline for both legs; each leg keeps its own
                 // adapter timeout underneath.
                 let service = LinkPreviewService::new(source);
-                let joined = tokio::time::timeout(Duration::from_secs(5), async {
+                let joined = tokio::time::timeout(limits::LINK_PREVIEW_TIMEOUT, async {
                     tokio::join!(
                         service.preview(&link),
                         self.cloud.resource_status(session, &link),
@@ -882,7 +889,7 @@ impl AppState {
 
     async fn resource_status_within_budget(&self, session: &str, link: &str) -> ResourceStatus {
         match tokio::time::timeout(
-            Duration::from_secs(5),
+            limits::LINK_PREVIEW_TIMEOUT,
             self.cloud.resource_status(session, link),
         )
         .await
