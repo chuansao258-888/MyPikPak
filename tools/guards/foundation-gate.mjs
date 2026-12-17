@@ -1935,12 +1935,16 @@ function stagedRenameMap(root) {
   return map;
 }
 
-const UI_ALLOWLIST_PROSE_FIELDS = ['reason', 'ruling', 'via'];
+// Not part of an entry's identity: prose, `via` (checked against code by the
+// rule's guard) and the source snippet — an allowlisted line edited in place
+// keeps its slot; a second entry for the same file still counts (per-file
+// ratchet, as G0).
+const UI_ALLOWLIST_NON_IDENTITY_FIELDS = ['reason', 'ruling', 'via', 'snippet'];
 
 function stripUiAllowlistProse(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
   const copy = { ...item };
-  for (const field of UI_ALLOWLIST_PROSE_FIELDS) delete copy[field];
+  for (const field of UI_ALLOWLIST_NON_IDENTITY_FIELDS) delete copy[field];
   return copy;
 }
 
@@ -1982,9 +1986,7 @@ function findUiAllowlistGroupIncreases(root, entries) {
     const oldItems = oldFiles
       .flatMap((rel) => parseAllowlistItems(headContent(root, rel)))
       .map((item) => remapAllowlistItem(item, renames));
-    // Growth = a new identity or a higher count. Prose fields (reason, ruling)
-    // and `via`, which the rule's own guard checks against the code, may be
-    // updated in place when the code migrates.
+    // Growth = a new identity or a higher count (see UI_ALLOWLIST_NON_IDENTITY_FIELDS).
     const identity = (item) => stripUiAllowlistProse(item);
     if (entryListHasIncrease(oldItems.map(identity), newItems.map(identity))) increases.push(dir);
   }
