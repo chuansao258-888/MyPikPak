@@ -19,7 +19,7 @@
   justify-content: center;
   min-width: 88px;
   height: 100%;
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -42,7 +42,7 @@
 .mp-segmented-item[aria-selected="true"] {
   background: rgb(255 255 255 / 90.98%);
   color: var(--surface-view-icon-active);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-raised);
 }
 
 .mp-segmented-item:focus-visible {
@@ -63,13 +63,13 @@
 
 .mp-segmented--sm .mp-segmented-item {
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-8);
   border-radius: var(--radius-inner);
   font-size: var(--font-size-meta);
 }
 
 .mp-segmented--tabs .mp-segmented-item {
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 @media (prefers-reduced-motion: reduce) {

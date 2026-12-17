@@ -9,17 +9,17 @@
   z-index: var(--z-toast);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   height: 44px;
-  padding: 0 10px 0 14px;
-  border-radius: 14px;
+  padding: 0 var(--space-10) 0 var(--space-14);
+  border-radius: var(--radius-14);
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: var(--surface-elevated-shadow);
   color: var(--color-ink-primary);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 20px;
   white-space: nowrap;
 }
@@ -71,7 +71,7 @@ body:has(.mp-scrape-dock) .mp-toast {
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--color-ink-secondary);
   cursor: pointer;
@@ -87,14 +87,14 @@ body:has(.mp-scrape-dock) .mp-toast {
 .mp-toast .mp-toast-text { white-space: nowrap; }
 .mp-toast-action {
   height: 30px;
-  margin-left: 2px;
-  padding: 0 10px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-10);
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: var(--color-accent-text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
   cursor: pointer;
 }

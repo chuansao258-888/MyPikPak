@@ -5,7 +5,7 @@
   position: relative;
   width: 40px;
   height: 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: var(--color-ink-secondary);
 }
 
@@ -21,16 +21,16 @@
 [aria-checked="true"] > .mp-toggle { background: var(--color-accent); }
 [aria-checked="true"] > .mp-toggle::after { transform: translateX(16px); }
 
-.mp-checkbox { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 28px; }
+.mp-checkbox { position: relative; display: flex; align-items: flex-start; gap: var(--space-10); min-height: 28px; }
 .mp-checkbox input { position: absolute; width: 28px; height: 28px; margin: 0; opacity: 0; }
 .mp-checkbox-box {
   display: grid;
   place-items: center;
   width: 19px;
   height: 19px;
-  margin: calc((1.5em - 19px) / 2) 5px 0 4px;
+  margin: calc((1.5em - var(--space-19)) / 2) var(--space-5) 0 var(--space-4);
   border: 1px solid var(--color-ink-muted);
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background: var(--surface-secondary-btn-bg);
 }
 .mp-checkbox input:checked + .mp-checkbox-box {
@@ -43,27 +43,27 @@
 .mp-checkbox--bare { align-items: center; }
 .mp-checkbox--bare .mp-checkbox-box { margin-block-start: 0; }
 .mp-checkbox--disabled .mp-checkbox-box { opacity: .55; }
-.mp-checkbox-text { display: grid; gap: 4px; font-size: 14px; }
+.mp-checkbox-text { display: grid; gap: var(--space-4); font-size: var(--font-size-14); }
 .mp-checkbox-label { color: inherit; }
 .mp-checkbox--disabled .mp-checkbox-label { color: var(--color-ink-secondary); }
-.mp-checkbox-hint { color: var(--color-ink-muted); font-size: 12px; }
+.mp-checkbox-hint { color: var(--color-ink-muted); font-size: var(--font-size-12); }
 
 /* Custom Select (AD-06): trigger matches the field style; listbox is elevated glass like menus */
 .mp-select-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   min-height: 40px;
-  padding: 0 10px 0 12px;
+  padding: 0 var(--space-10) 0 var(--space-12);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
   background: #ffffff;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  box-shadow: var(--shadow-ring-strong);
   color: var(--color-ink-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   text-align: left;
   cursor: pointer;
   transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
@@ -75,7 +75,7 @@
 .mp-select-trigger--sm {
   height: 36px;
   min-height: 36px;
-  padding: 0 10px 0 12px;
+  padding: 0 var(--space-10) 0 var(--space-12);
   border-radius: var(--radius-control);
   font-size: var(--font-size-control);
 }
@@ -89,11 +89,11 @@
 
 .mp-select-list {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-dialog-popover);
   margin: 0;
-  padding: 6px;
+  padding: var(--space-6);
   list-style: none;
-  border-radius: 14px;
+  border-radius: var(--radius-14);
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
@@ -106,11 +106,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   height: 34px;
-  padding: 0 10px;
-  border-radius: 9px;
-  font-size: 14px;
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-9);
+  font-size: var(--font-size-14);
   color: var(--color-ink-primary);
   cursor: pointer;
 }

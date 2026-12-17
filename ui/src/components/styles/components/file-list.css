@@ -5,7 +5,7 @@
   --list-columns: minmax(0, 1fr) 159px 276px 32px;
   --list-row-height: 56px;
   border: 1px solid var(--surface-border-color);
-  border-radius: var(--radius-panel, 14px);
+  border-radius: var(--radius-panel, var(--radius-14));
   overflow: hidden;
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -20,13 +20,13 @@
   align-items: center;
   /* Figma starts full-width rows at the inner stroke and clips the trailing edge. */
   width: calc(100% + 2 * var(--surface-border-width));
-  padding: 0 16px;
+  padding: 0 var(--space-16);
 }
 
 .mp-list-header {
   height: 36px;
   background: rgb(255 255 255 / 9.41%);
-  font-size: 13px;
+  font-size: var(--font-size-13);
   font-weight: 400;
   color: var(--color-ink-subtle);
 }
@@ -80,9 +80,9 @@
 .mp-file-row-name-cell {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
-  padding-right: 8px;
+  padding-right: var(--space-8);
 }
 
 .mp-type-tile {
@@ -115,13 +115,13 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 400;
   color: var(--color-ink-primary);
 }
 
 .mp-file-row-cell {
-  font-size: 14px;
+  font-size: var(--font-size-14);
   color: var(--color-ink-subtle);
   white-space: nowrap;
   overflow: hidden;
@@ -143,7 +143,7 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   opacity: 0;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
@@ -160,7 +160,7 @@
 .mp-file-row-name-line { display: flex; align-items: center; min-width: 0; }
 
 .mp-file-row-secondary {
-  font-size: 12px;
+  font-size: var(--font-size-12);
   color: var(--color-ink-secondary);
 }
 
@@ -203,7 +203,7 @@
 }
 
 .mp-type-check-badge {
-  z-index: 2;
+  z-index: calc(var(--z-base) + 2);
 }
 
 .mp-file-row-thumb-img {

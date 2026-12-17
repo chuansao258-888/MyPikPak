@@ -17,7 +17,7 @@ body {
   padding: 0;
   min-height: 100%;
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 1.5;
   color: var(--color-ink-primary);
   background: var(--color-wall-solid);
@@ -94,7 +94,7 @@ a:focus-visible,
   opacity: 0;
   transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
   mix-blend-mode: soft-light;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
 }
 
 .mp-lit:hover::after {
@@ -119,11 +119,11 @@ a:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: 40px;
-  padding: 0 18px;
+  padding: 0 var(--space-18);
   border-radius: var(--radius-control);
-  font-size: 15px;
+  font-size: var(--font-size-15);
   font-weight: 500;
   line-height: 24px;
   cursor: pointer;
@@ -138,17 +138,17 @@ a:focus-visible,
 
 .mp-btn--sm {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border-radius: var(--radius-card);
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 20px;
 }
 
 .mp-btn--md {
   height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   border-radius: var(--radius-control);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 20px;
 }
 
@@ -172,7 +172,7 @@ a:focus-visible,
   background: var(--surface-secondary-btn-bg);
   color: var(--color-ink-strong);
   border-color: rgba(15, 23, 41, 0.14);
-  box-shadow: 0 1px 2px rgba(15, 23, 43, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  box-shadow: var(--shadow-btn-secondary);
 }
 
 .mp-btn--secondary:hover:not(:disabled) {
@@ -189,7 +189,7 @@ a:focus-visible,
   backdrop-filter: var(--surface-backdrop-filter);
   color: var(--color-ink-strong);
   border-color: var(--surface-border-color);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-btn-glass);
 }
 
 .mp-btn--glass:hover:not(:disabled) {
@@ -209,7 +209,7 @@ a:focus-visible,
 .mp-input {
   width: 100%;
   height: 40px;
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   border-radius: var(--radius-control);
   border: 1px solid var(--surface-hair-color);
   background: rgba(255, 255, 255, 0.82);
@@ -255,7 +255,7 @@ a:focus-visible,
 
 .mp-shell-layout {
   position: relative;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -396,7 +396,7 @@ a:focus-visible,
 .mp-btn--secondary {
   background: #ffffff;
   border-color: transparent;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-ring);
 }
 
 /* Content and shared-component refinements. */
@@ -518,7 +518,7 @@ a:focus-visible,
 )::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb-bg);
   border: 2px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background-clip: padding-box;
   box-shadow: var(--scrollbar-thumb-halo);
 }

@@ -11,7 +11,7 @@
   max-height: min(60vh, 420px);
   overflow: auto;
   border-radius: var(--radius-card);
-  padding: 6px;
+  padding: var(--space-6);
   background: rgb(248 249 252 / 96%);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb-bg) transparent;
@@ -29,7 +29,7 @@
 }
 
 .mp-drive-menu::-webkit-scrollbar-thumb {
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--scrollbar-thumb-bg);
 }
 
@@ -39,11 +39,11 @@
   justify-content: space-between;
   flex: none;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 0;
   border-radius: var(--radius-inner);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-13);
   color: var(--color-ink-primary);
   background: transparent;
   cursor: pointer;
@@ -70,14 +70,14 @@
 }
 
 .mp-sort-heading {
-  padding: 6px 10px 4px;
+  padding: var(--space-6) var(--space-10) var(--space-4);
 }
 
 .mp-sort-popover .mp-folders-first {
-  margin-top: 6px;
+  margin-top: var(--space-6);
   border-top: 1px solid var(--surface-row-separator);
   border-radius: 0;
-  padding: 6px 10px 0;
+  padding: var(--space-6) var(--space-10) 0;
 }
 
 .mp-more-popover { width: 160px; }
@@ -89,12 +89,12 @@
 }
 
 .mp-upload-menu-heading {
-  padding: 0 10px 6px;
+  padding: 0 var(--space-10) var(--space-6);
 }
 
 .mp-upload-menu [role="menuitem"] {
   justify-content: flex-start;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .mp-upload-menu [role="menuitem"] svg {
@@ -108,8 +108,8 @@
 
 .mp-context-menu {
   width: 222.4px;
-  gap: 2px;
-  padding: calc(7.2px - var(--surface-border-width));
+  gap: var(--space-2);
+  padding: calc(var(--space-7-2) - var(--surface-border-width));
 }
 
 .mp-drive-menu.mp-context-menu {
@@ -120,17 +120,17 @@
 .mp-context-menu button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 /* Context menu: icon + label left aligned (fixes the split icon/label bug) — prototype .ctx */
 .mp-context-menu button {
   justify-content: flex-start;
-  gap: 10px;
+  gap: var(--space-10);
   height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border-radius: var(--radius-inner);
-  font-size: 13.5px;
+  font-size: var(--font-size-13-5);
 }
 
 .mp-context-menu button svg {
@@ -139,7 +139,7 @@
 
 .mp-context-menu .mp-menu-separator {
   height: 1px;
-  margin: 4px 6px;
+  margin: var(--space-4) var(--space-6);
   background: var(--surface-row-separator);
 }
 

@@ -6,7 +6,7 @@
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
   border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 24px;
+  border-radius: var(--radius-24);
   box-shadow: var(--surface-elevated-shadow);
 }
 

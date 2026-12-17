@@ -5,8 +5,8 @@
   flex: 0 0 auto;
   width: 44px;
   height: 26px;
-  padding: 2px;
-  border-radius: 999px;
+  padding: var(--space-2);
+  border-radius: var(--radius-999);
   border: 1px solid var(--surface-hair-color);
   background: rgba(120, 120, 128, 0.24);
   cursor: pointer;
@@ -34,9 +34,9 @@
   display: block;
   width: 20px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: var(--radius-999);
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--shadow-thumb);
   transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 }
 

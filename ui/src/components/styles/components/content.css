@@ -17,7 +17,7 @@
   right: 0;
   height: 24px;
   /* Behind the floating toolbar (z 4): never blur the bar's own controls. */
-  z-index: 3;
+  z-index: calc(var(--z-base) + 3);
   border-radius: 0 0 var(--radius-shell) var(--radius-shell);
   overflow: hidden;
   pointer-events: none;
@@ -94,7 +94,7 @@
    is on screen, so empty and error states stay centred in the full area (DESIGN-PREF-07); lists in
    hidden keep-alive pages (inline display: none, WorkspacePages/content.tsx) do not count. */
 .mp-content-scroll:has(:is([role="listbox"], [role="grid"], [role="list"]):not([style*="display: none"] *)) {
-  padding-bottom: 84px;
+  padding-bottom: var(--space-84);
   scroll-padding-bottom: 84px;
 }
 
@@ -107,7 +107,7 @@
   border-block: 2px solid transparent;
   border-left: 0;
   border-right: 4px solid transparent;
-  border-radius: 3px 7px 7px 3px / 5px 5px 5px 5px;
+  border-radius: var(--radius-3) var(--radius-7) var(--radius-7) var(--radius-3) / var(--radius-5) var(--radius-5) var(--radius-5) var(--radius-5);
   background-clip: padding-box;
   box-shadow: var(--scrollbar-thumb-halo);
 }
@@ -156,14 +156,14 @@
 .mp-content-header {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-content-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: var(--pinned-title-row-height);
   flex-wrap: nowrap;
 }
@@ -180,7 +180,7 @@
 .mp-content-title-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -191,7 +191,7 @@
 .mp-page-header-trailing {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   flex: none;
   margin-inline-start: auto;
 }
@@ -215,11 +215,11 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
   width: 76px;
   height: 32px;
-  padding: 2px;
-  border-radius: 9px;
+  padding: var(--space-2);
+  border-radius: var(--radius-9);
   background: rgb(255 255 255 / 60%);
   border: var(--surface-border-width) solid var(--surface-border-color);
   box-shadow: 0 0 0 1px var(--surface-hair-color);
@@ -233,7 +233,7 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-7);
   background: transparent;
   color: var(--surface-view-icon);
   cursor: pointer;
@@ -242,7 +242,7 @@
 .mp-view-toggle-btn[aria-pressed="true"] {
   background: rgb(255 255 255 / 90.98%);
   color: var(--surface-view-icon-active);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-raised);
 }
 
 /* BRW-B22b: the capsule is sized to the header control row (36 px) and sits inside it,
@@ -250,17 +250,17 @@
 .mp-selection-header {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   flex: none;
   height: var(--pinned-title-row-height, 36px);
-  padding: 0 12px;
-  border-radius: 999px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-999);
   background: var(--surface-notice-base-bg);
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
   border: var(--surface-border-width) solid var(--surface-border-color);
   box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
   color: var(--color-ink-primary);
 }
@@ -285,21 +285,21 @@
 .mp-header-end {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   flex: none;
 }
 
 .mp-header-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-header-action {
   height: var(--pinned-title-row-height, 36px);
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   border-radius: var(--radius-pill);
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .mp-header-action svg {
@@ -312,10 +312,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   min-width: 0;
   flex-wrap: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 20px;
   color: var(--color-ink-location);
 }
@@ -323,7 +323,7 @@
 .mp-crumb-list {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -336,7 +336,7 @@
 .mp-crumb-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 0;
   flex: 0 1 auto;
 }
@@ -347,7 +347,7 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: inherit;
   font-weight: 400;
@@ -397,7 +397,7 @@
   width: max-content;
   max-width: none;
   overflow: visible;
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 20px;
 }
 
@@ -409,7 +409,7 @@
 
 .mp-crumb-overflow-wrap {
   position: relative;
-  gap: 4px;
+  gap: var(--space-4);
   display: inline-flex;
   align-items: center;
 }
@@ -420,23 +420,23 @@
   left: 0;
   min-width: 200px;
   max-width: 300px;
-  padding: 6px;
-  border-radius: 16px;
-  z-index: 20;
+  padding: var(--space-6);
+  border-radius: var(--radius-16);
+  z-index: var(--z-selection-bar);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .mp-crumb-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   min-height: 34px;
-  padding: 6px 10px;
+  padding: var(--space-6) var(--space-10);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: transparent;
   color: var(--color-ink-primary);
   text-align: left;
@@ -461,10 +461,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  margin-bottom: 12px;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-14);
+  border-radius: var(--radius-14);
+  margin-bottom: var(--space-12);
   background: var(--surface-notice-base-bg);
   border: 1px solid var(--color-info-border);
 }
@@ -482,7 +482,7 @@
 .mp-inline-notice-body {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-width: 0;
   color: var(--color-ink-strong);
 }
@@ -495,9 +495,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-10);
   text-align: center;
-  padding: 28px 20px;
+  padding: var(--space-28) var(--space-20);
 }
 
 /* UI-R56-12: the shared centering container. It takes the whole content area
@@ -530,7 +530,7 @@
 .mp-empty-icon {
   width: 64px;
   height: 64px;
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   display: grid;
   place-items: center;
   color: var(--color-ink-secondary);
@@ -538,7 +538,7 @@
 
 .mp-empty-title {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--font-size-17);
   font-weight: 700;
   color: var(--color-ink-primary);
 }
@@ -546,7 +546,7 @@
 .mp-empty-desc {
   margin: 0;
   max-width: 420px;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   color: var(--color-ink-secondary);
 }
 

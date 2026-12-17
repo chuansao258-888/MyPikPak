@@ -1,7 +1,7 @@
 .mp-radio {
   display: inline-flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-10);
   cursor: pointer;
   color: var(--color-ink-primary);
 }
@@ -17,8 +17,8 @@
   flex: 0 0 auto;
   width: 18px;
   height: 18px;
-  margin: 2px 0 0;
-  border-radius: 999px;
+  margin: var(--space-2) 0 0;
+  border-radius: var(--radius-999);
   border: 1.5px solid var(--surface-toolbar-action-border);
   background: #ffffff;
   display: grid;
@@ -33,7 +33,7 @@
   content: "";
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-999);
   background: var(--color-accent);
   transform: scale(0);
   transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
@@ -55,17 +55,17 @@
 .mp-radio-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .mp-radio-label {
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
   line-height: 20px;
 }
 
 .mp-radio-desc {
-  font-size: 12px;
+  font-size: var(--font-size-12);
   line-height: 16px;
   color: var(--color-ink-secondary);
 }

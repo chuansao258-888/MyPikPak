@@ -38,14 +38,14 @@
 }
 
 /* Mixed (select-all) dash, painted with the fill's currentColor. */
-.mp-select-circle-dash { width: 10px; height: 2px; border-radius: 1px; background: currentColor; }
+.mp-select-circle-dash { width: 10px; height: 2px; border-radius: var(--radius-1); background: currentColor; }
 
 /* Grid: the circle sits in the card's top-left corner (official parity). */
 .mp-file-card .mp-select-circle {
   position: absolute;
   top: 6px;
   left: 6px;
-  z-index: 2;
+  z-index: calc(var(--z-base) + 2);
 }
 
 .mp-file-row:hover .mp-select-circle,
@@ -81,7 +81,7 @@
   height: 100%;
   opacity: 1;
   pointer-events: auto;
-  z-index: 3;
+  z-index: calc(var(--z-base) + 3);
   transition: none;
 }
 

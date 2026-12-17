@@ -13,7 +13,7 @@
 }
 .mp-icon-button--tone-danger:hover:not(:disabled) { color: var(--color-danger); background: var(--color-danger-tint); }
 .mp-icon-button--tone-accent:hover:not(:disabled) { color: var(--color-accent-link); background: var(--color-accent-tint); }
-.mp-page-filters { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mp-page-filters { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 /* TOP-PR-6: tone="danger" must stay red on secondary buttons — .mp-btn--secondary (shell.css)
    re-declares the ink color, so the tone needs both classes to win the cascade. */
 .mp-btn.mp-btn--danger-tone, .mp-btn.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
