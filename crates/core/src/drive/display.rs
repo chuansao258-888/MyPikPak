@@ -7,7 +7,7 @@ use mypikpak_domain::{
 
 use super::FolderDisplayStore;
 
-const DISPLAY_MODE_CAP: usize = 2_000;
+use crate::limits::DISPLAY_MODE_CAP;
 const DISPLAY_MODE_KEEP: usize = 1_000;
 const GLOBAL_KEY: &str = "global";
 

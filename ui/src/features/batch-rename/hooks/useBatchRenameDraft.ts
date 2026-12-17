@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BatchRenameOpenRequest, BatchRenamePort, BatchRunItem } from "../../../domain/batchRename";
+import { zhCN } from "../../../locales/zh-CN";
 import {
   applySynchronousRule,
   defaultRule,
@@ -123,13 +124,13 @@ export function useBatchRenameDraft({ request, port, sessionId, regexEvaluator =
           const elapsed = (globalThis.performance?.now?.() ?? Date.now()) - started;
           const remaining = REGEX_BATCH_BUDGET_MS - elapsed;
           if (remaining <= 0) {
-            issues.set(rule.id, "表达式过于复杂");
+            issues.set(rule.id, zhCN.batchRename.issueRegexTooComplex);
             continue;
           }
           try {
             values = await regexEvaluator(values, rule, remaining);
           } catch (error) {
-            issues.set(rule.id, error instanceof RegexEvaluationError ? error.message : "正则表达式无效");
+            issues.set(rule.id, error instanceof RegexEvaluationError ? error.message : zhCN.batchRename.issueRegexInvalid);
           }
         } else {
           values = values.map((value, index) => applySynchronousRule(value, rule, index));

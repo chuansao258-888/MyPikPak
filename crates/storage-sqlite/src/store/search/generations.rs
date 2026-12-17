@@ -6,6 +6,7 @@ use mypikpak_core::search::ports::{
 use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_domain::{
     error::DomainError,
+    limits,
     search::{CoverageCompleteness, CoverageReason, SearchCoverage},
 };
 
@@ -16,10 +17,8 @@ use super::{
     rows::{coverage_of, state_from, storage_error},
 };
 
-const PURGE_CHUNK_ROWS: i64 = 1_000;
-
 impl SqliteTransferStore {
-    /// Deletes at most `PURGE_CHUNK_ROWS` entries belonging to `failed` or
+    /// Deletes at most `SEARCH_PURGE_CHUNK_ROWS` entries belonging to `failed` or
     /// `retiring` generations in one short transaction so FTS5 `AFTER DELETE`
     /// triggers never lock out UI reads or writer commits (PERF-F02).
     pub(in crate::store) fn purge_one_retired_chunk(
@@ -37,7 +36,7 @@ impl SqliteTransferStore {
                    WHERE g.state = 'failed'
                    LIMIT ?1
                  )",
-                params![PURGE_CHUNK_ROWS],
+                params![limits::SEARCH_PURGE_CHUNK_ROWS],
             )
             .map_err(|_| StorageError::Failed)?;
         let deleted_gens = if deleted_entries == 0 {

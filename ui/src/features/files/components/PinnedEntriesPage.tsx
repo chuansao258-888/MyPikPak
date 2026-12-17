@@ -51,7 +51,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
   })), [pins, knownMeta]);
 
   const pinById = useMemo(() => new Map(pins.map((pin) => [pin.entryId, pin])), [pins]);
-  const groups: SelectionAction[][] = [canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: "取消固定",
+  const groups: SelectionAction[][] = [canUnpin ? [{ id: "unpin", icon: <Icon name="pin" />, label: zhCN.files.unpin,
     onSelect: () => onUnpin(selection) }] : []];
 
   const handleSelect = (entryId: string, modifiers: { additive: boolean; range: boolean }) => {
@@ -61,9 +61,9 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
   };
 
   return (
-    <section className="mp-page" aria-label="已固定">
+    <section className="mp-page" aria-label={zhCN.files.pinnedAriaLabel}>
       <PageHeader
-        title="已固定"
+        title={zhCN.files.pinnedTitle}
         rightSlot={<div className="mp-header-end">
           {/* SEL-R2: 全选/取消全选 before the trailing summary; SEL-R3 resets the anchor. */}
           <SelectAllButton ids={entryIds} selectedIds={selection} disabled={items.length === 0}
@@ -73,14 +73,14 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
         </div>}
       />
       {items.length === 0 ? (
-        <EmptyState icon="folder" title="尚无固定的项目" description="在文件或文件夹上选择「固定」，它就会出现在这里。" />
+        <EmptyState icon="folder" title={zhCN.files.pinnedEmptyTitle} description={zhCN.files.pinnedEmptyDesc} />
       ) : (
         <FileList
           items={items}
           selectedIds={selection}
           viewMode="list"
           labels={{
-            collectionAriaLabel: "已固定的项目列表",
+            collectionAriaLabel: zhCN.files.pinnedListAriaLabel,
             colName: zhCN.files.colName,
             colSize: zhCN.files.colSize,
             colModified: zhCN.files.colModified,
@@ -97,20 +97,20 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
             const pin = pinById.get(entry.id);
             if (pin) onOpen(pin);
           }}
-          // CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 取消固定, the same function as
-          // the bottom bar (CONS-R6). The pinned list has no rename, so no F2 handler.
+          // CONS-R5: Ctrl+A selects every loaded pin; Delete runs the same unpin as the
+          // bottom bar (CONS-R6). The pinned list has no rename, so no F2 handler.
           onSelectAllKey={() => { setSelectedIds(entryIds); setAnchorId(null); }}
           onDeleteKey={canUnpin ? () => { if (selection.length > 0) onUnpin(selection); } : undefined}
           rowActions={canUnpin ? (entry) => (
-            <Button variant="secondary" size="sm" aria-label={`取消固定 ${entry.name}`} onClick={() => onUnpin([entry.id])}>
-              取消固定
+            <Button variant="secondary" size="sm" aria-label={zhCN.files.unpinItemLabel(entry.name)} onClick={() => onUnpin([entry.id])}>
+              {zhCN.files.unpin}
             </Button>
           ) : undefined}
         />
       )}
       <SelectionActionBar open={selection.length > 0 && canUnpin} groups={groups} />
-      {context ? <DriveMenu className="mp-context-menu" label="固定条目操作" anchor={context.anchor}
-        position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 80)) }}
+      {context ? <DriveMenu className="mp-context-menu" label={zhCN.files.pinnedContextLabel} anchor={context.anchor}
+        point={{ x: context.x, y: context.y }}
         onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
         <SelectionActionMenuItems groups={groups} onSelect={(action) => { setContext(null); action.onSelect(); }} />
       </DriveMenu> : null}

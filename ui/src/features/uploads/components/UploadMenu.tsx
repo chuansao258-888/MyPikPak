@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, useDismissOnOutsideClick } from "../../../components";
+import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { UploadMode } from "../state/types";
 
@@ -13,6 +14,14 @@ export function UploadMenu({ disabled, title, onPick }: {
 }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const floating = useFloatingPlacement({
+    anchor,
+    floatingRef: menu,
+    placement: "bottom-end",
+    offset: 7,
+    margin: 8,
+    open: Boolean(anchor),
+  });
   useEffect(() => {
     if (!anchor) return;
     menu.current?.querySelector("button")?.focus();
@@ -29,7 +38,6 @@ export function UploadMenu({ disabled, title, onPick }: {
     onDismiss: () => setAnchor(null),
     closeOnEscape: false,
   });
-  const rect = anchor?.getBoundingClientRect();
   const close = () => { anchor?.focus({ preventScroll: true }); setAnchor(null); };
   return <>
     <Button variant="primary" className="mp-toolbar-action mp-upload-trigger"
@@ -37,10 +45,10 @@ export function UploadMenu({ disabled, title, onPick }: {
       onClick={(event) => anchor ? close() : setAnchor(event.currentTarget)}>
       <Icon name="plus" size={16} /><span>{labels.toolbar}</span>
     </Button>
-    {rect ? createPortal(
+    {anchor ? createPortal(
       <>
       <div ref={menu} className="mp-drive-menu mp-glass mp-glass-menu mp-upload-menu"
-        role="menu" aria-label={labels.title} style={{ left: Math.max(8, rect.right - 240), top: rect.bottom + 7 }}
+        role="menu" aria-label={labels.title} style={floating.style}
         onKeyDown={(event) => {
           if (event.key === "Escape" || event.key === "Tab") {
             if (event.key === "Escape") event.preventDefault();

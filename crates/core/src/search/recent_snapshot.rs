@@ -19,10 +19,10 @@ use super::{
     ports::{GenerationState, IndexedRow},
 };
 
-/// Chains kept at once; the oldest is dropped first.
-const MAX_RECENT_CHAINS: usize = 8;
 /// Longest window kept in memory; a longer one re-reads on every page.
-const MAX_RECENT_CHAIN_IDS: usize = 20_000;
+use crate::limits::MAX_RECENT_CHAIN_IDS;
+/// Chains kept at once; the oldest is dropped first.
+use crate::limits::MAX_RECENT_CHAINS;
 
 struct RecentChain {
     account: AccountScope,

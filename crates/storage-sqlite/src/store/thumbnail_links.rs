@@ -1,26 +1,13 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, atomic::Ordering},
-    thread,
-    time::Duration,
 };
 
 use mypikpak_core::thumbnails::{StoredThumbnailLink, ThumbnailLinkStore};
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, limits};
 use rusqlite::{params, params_from_iter, types::Value};
 
 use super::SqliteTransferStore;
-
-/// THL-A: `load` reads at most this many ids per read-pool query (PK `IN`).
-const LOAD_ID_CHUNK: usize = 200;
-/// TL-PR-2: one background writer job deletes at most this many rows, so a
-/// purge never starves the foreground writer lane (STU-B05).
-const PURGE_CHUNK_ROWS: usize = 1_000;
-/// THC-B12 (amended 2026-12-10): one background writer job upserts at most
-/// this many rows, so foreground writes interleave between chunks (STU-B05).
-const PUT_CHUNK_ROWS: usize = 500;
-/// Signed URLs above this length are not plausible rows; skip them.
-const MAX_URL_LEN: usize = 4_096;
 
 /// Cap trim keeps the freshest `cap - cap / 4` rows (120 → 90).
 fn cap_trim_target(cap: usize) -> usize {
@@ -106,7 +93,7 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             .cloned()
             .collect();
         let mut out = Vec::with_capacity(ids.len());
-        for chunk in ids.chunks(LOAD_ID_CHUNK) {
+        for chunk in ids.chunks(limits::THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS) {
             let account_scope = account.to_owned();
             // Numbered `?2..?k+1` for the ids; the expiry test is `?k+2`.
             let placeholders: Vec<String> = (0..chunk.len())
@@ -165,7 +152,10 @@ impl ThumbnailLinkStore for SqliteTransferStore {
         }
         let kept: Vec<(String, String, u64)> = links
             .iter()
-            .filter(|link| !link.entry_id.trim().is_empty() && link.url.len() <= MAX_URL_LEN)
+            .filter(|link| {
+                !link.entry_id.trim().is_empty()
+                    && link.url.len() <= limits::THUMBNAIL_LINK_MAX_URL_LEN
+            })
             .map(|link| (link.entry_id.clone(), link.url.clone(), link.expires_at))
             .collect();
         if kept.is_empty() {
@@ -174,7 +164,7 @@ impl ThumbnailLinkStore for SqliteTransferStore {
         // THC-B12 (amended 2026-12-10) / STU-B05: each ≤ 500-row chunk is its
         // own background writer job, so a foreground write queued mid-batch
         // waits at most one chunk, not the whole harvest.
-        for chunk in kept.chunks(PUT_CHUNK_ROWS) {
+        for chunk in kept.chunks(limits::THUMBNAIL_LINK_PUT_CHUNK_ROWS) {
             let account_scope = account.to_owned();
             let epochs = Arc::clone(&self.thumbnail_link_epochs);
             let rows = chunk.to_vec();
@@ -256,16 +246,20 @@ impl ThumbnailLinkStore for SqliteTransferStore {
                                SELECT entry_id FROM thumbnail_links \
                                WHERE account_scope=?1 AND expires_at<?2 \
                                ORDER BY expires_at LIMIT ?3)",
-                            params![account_scope, now_secs as i64, PURGE_CHUNK_ROWS as i64],
+                            params![
+                                account_scope,
+                                now_secs as i64,
+                                limits::THUMBNAIL_LINK_PURGE_CHUNK_ROWS as i64
+                            ],
                         )
                         .map_err(|_| crate::transfers_storage_failed())?;
                     Ok(removed)
                 })
                 .map_err(|_| DomainError::StorageFailed)?;
-            if deleted == 0 || deleted < PURGE_CHUNK_ROWS {
+            if deleted == 0 || deleted < limits::THUMBNAIL_LINK_PURGE_CHUNK_ROWS {
                 break;
             }
-            thread::sleep(Duration::from_millis(1));
+            super::yield_between_purge_chunks();
         }
         // Per-account cap, oldest expiry first, same chunk shape. THC-B12
         // (amended): the row count is taken ONCE in the first job; later jobs
@@ -291,7 +285,7 @@ impl ThumbnailLinkStore for SqliteTransferStore {
                             count.saturating_sub(target)
                         }
                     };
-                    let limit = PURGE_CHUNK_ROWS.min(remaining);
+                    let limit = limits::THUMBNAIL_LINK_PURGE_CHUNK_ROWS.min(remaining);
                     if limit == 0 {
                         return Ok((0usize, 0usize));
                     }
@@ -312,7 +306,7 @@ impl ThumbnailLinkStore for SqliteTransferStore {
             if deleted == 0 || left == 0 {
                 break;
             }
-            thread::sleep(Duration::from_millis(1));
+            super::yield_between_purge_chunks();
         }
         Ok(())
     }

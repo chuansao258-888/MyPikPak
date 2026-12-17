@@ -527,6 +527,52 @@ test('g13_assertion_drop_needs_waiver', () => {
   }
 });
 
+const RUST_G13_SRC = (helperExpect, testAsserts) =>
+  'pub struct Planes { current: std::sync::RwLock<u8> }\n' +
+  'impl Planes {\n' +
+  '    #[cfg(test)]\n' +
+  '    pub fn replace(&self, v: u8) {\n' +
+  `        *self.current.write()${helperExpect} = v;\n` +
+  '    }\n' +
+  '}\n' +
+  '#[cfg(test)]\n' +
+  'mod tests {\n' +
+  '    #[test]\n' +
+  `    fn t() { ${testAsserts} }\n` +
+  '}\n';
+
+test('g13_rust_cfg_test_helper_expect_is_not_an_assertion', () => {
+  const rel = 'crates/core/src/planes.rs';
+  const dir = initHookRepo({
+    [rel]: RUST_G13_SRC('.expect("lock poisoned")', 'assert_eq!(1, 1); assert!(true);'),
+  });
+  try {
+    writeFixtureFile(dir, rel, RUST_G13_SRC('.unwrap_or_else(|e| e.into_inner())', 'assert_eq!(1, 1); assert!(true);'));
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const res = gitCommit(dir, 'refactor: lock helper');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(commitCount(dir), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('g13_rust_test_module_assertion_drop_still_fails', () => {
+  const rel = 'crates/core/src/planes.rs';
+  const dir = initHookRepo({
+    [rel]: RUST_G13_SRC('.expect("lock poisoned")', 'assert_eq!(1, 1); assert!(true);'),
+  });
+  try {
+    writeFixtureFile(dir, rel, RUST_G13_SRC('.expect("lock poisoned")', 'assert_eq!(1, 1);'));
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const res = gitCommit(dir, 'test: trim');
+    assert.notEqual(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout + res.stderr, /assertion count dropped 2 → 1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('g14_ipc_change_without_bindings_fails', () => {
   const dir = initHookRepo();
   try {
@@ -1028,6 +1074,36 @@ test('commit_msg_ui_allowlist_split_compares_rule_union', () => {
     const grown = gitCommit(dir, 'chore: grow split allowlist');
     assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
     assert.match(grown.stdout + grown.stderr, /allowlists\/r99-demo/);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commit_msg_ui_allowlist_prose_update_is_not_growth', () => {
+  const file = 'ui/tests/unit/guards/allowlists/r98-demo/files.json';
+  const body = (items) => `${JSON.stringify(items, null, 2)}\n`;
+  const item = (extra) => ({ file: 'features/files/A.tsx', instance: 'A', close: 'header ✕', ...extra });
+  const dir = initHookRepo({ [file]: body([item({ via: 'native close button', ruling: 'old', count: 2 })]) });
+  try {
+    // The code migrated: `via` and the ruling text change, identity and count stay.
+    writeFixtureFile(dir, file, body([item({ via: 'Dialog title', ruling: 'migrated', count: 2 })]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const updated = gitCommit(dir, 'refactor: dialog close via shared title');
+    assert.equal(updated.status, 0, updated.stdout + updated.stderr);
+    // A higher count is still growth.
+    writeFixtureFile(dir, file, body([item({ via: 'Dialog title', ruling: 'migrated', count: 3 })]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const before = commitCount(dir);
+    const grown = gitCommit(dir, 'chore: grow count');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /allowlists\/r98-demo/);
+    assert.equal(commitCount(dir), before);
+    // So is a new identity.
+    writeFixtureFile(dir, file, body([item({ via: 'Dialog title', ruling: 'migrated', count: 2 }), { file: 'features/files/B.tsx', instance: 'B', close: 'header ✕', via: 'x', ruling: 'y' }]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const added = gitCommit(dir, 'chore: add entry');
+    assert.notEqual(added.status, 0, added.stdout + added.stderr);
     assert.equal(commitCount(dir), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });

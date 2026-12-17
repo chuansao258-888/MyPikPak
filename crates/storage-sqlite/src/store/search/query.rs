@@ -1,13 +1,13 @@
 use rusqlite::params;
 
 use mypikpak_core::search::{escape_like_pattern, ports::IndexedRow};
-use mypikpak_domain::{error::DomainError, search::SearchFilter};
+use mypikpak_domain::{error::DomainError, limits, search::SearchFilter};
 
 use crate::store::{SqliteTransferStore, category_from};
 
 use super::{
     labels::resolve_location_labels,
-    rows::{ROW_COLUMNS, filter_clause, kind_from, storage_error},
+    rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
 };
 
 pub(super) fn selected_generation(
@@ -25,8 +25,6 @@ pub(super) fn selected_generation(
     .optional()
     .map_err(|_| storage_error())
 }
-
-pub const FTS_CANDIDATE_LIMIT: usize = 5_000;
 
 pub(super) struct RawEntryRow {
     pub(super) entry_id: String,
@@ -114,7 +112,7 @@ fn fetch_fts_candidates(
                 phrase,
                 account,
                 generation,
-                (FTS_CANDIDATE_LIMIT + 1) as i64
+                (limits::SEARCH_FTS_CANDIDATE_LIMIT + 1) as i64
             ],
             |row| row.get::<_, i64>(0),
         )
@@ -148,7 +146,7 @@ fn fetch_name_index_candidates(
                 account,
                 generation,
                 escaped_pattern,
-                (FTS_CANDIDATE_LIMIT + 1) as i64
+                (limits::SEARCH_FTS_CANDIDATE_LIMIT + 1) as i64
             ],
             |row| row.get::<_, i64>(0),
         )
@@ -185,14 +183,14 @@ pub(super) fn collect_candidate_rowids(
     let kw_chars = folded_keyword.chars().count();
     if kw_chars >= 3 {
         let candidates = fetch_fts_candidates(conn, account, generation, folded_keyword)?;
-        if candidates.len() <= FTS_CANDIDATE_LIMIT {
+        if candidates.len() <= limits::SEARCH_FTS_CANDIDATE_LIMIT {
             Ok(Some(candidates))
         } else {
             Ok(None)
         }
     } else if kw_chars >= 1 {
         let candidates = fetch_name_index_candidates(conn, account, generation, escaped_pattern)?;
-        if candidates.len() <= FTS_CANDIDATE_LIMIT {
+        if candidates.len() <= limits::SEARCH_FTS_CANDIDATE_LIMIT {
             Ok(Some(candidates))
         } else {
             Ok(None)
@@ -411,12 +409,7 @@ impl SqliteTransferStore {
                 )?;
                 merged.extend(rows);
             }
-            merged.sort_by(|a, b| {
-                b.modified_at_ms
-                    .unwrap_or(-1)
-                    .cmp(&a.modified_at_ms.unwrap_or(-1))
-                    .then_with(|| a.entry_id.cmp(&b.entry_id))
-            });
+            merged.sort_by(|a, b| newest_first_key(a).cmp(&newest_first_key(b)));
             merged.truncate(limit as usize);
             Ok(merged)
         })
@@ -472,7 +465,7 @@ mod tests {
                         "acc",
                         1i64,
                         escape_like_pattern(keyword),
-                        (super::FTS_CANDIDATE_LIMIT + 1) as i64
+                        (mypikpak_domain::limits::SEARCH_FTS_CANDIDATE_LIMIT + 1) as i64
                     ],
                     |row| row.get::<_, String>(3),
                 )

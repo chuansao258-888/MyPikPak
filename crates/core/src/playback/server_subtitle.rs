@@ -17,7 +17,7 @@ use super::{
 };
 
 /// Upper bound of matches kept per session; later server rows are dropped.
-pub const SERVER_SUBTITLE_MATCH_LIMIT: usize = 32;
+pub use crate::limits::SERVER_SUBTITLE_MATCH_LIMIT;
 
 impl PlaybackService {
     /// Queries the server subtitle library for the current video. Runs without

@@ -1,9 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use mypikpak_core::transfers::ports::{
-    MultipartDonePart, MultipartSessionInfo, TransferFuture, UploadMultipartCheckpoint, UploadPart,
-    UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadWrite,
+use mypikpak_core::{
+    sync::lock,
+    transfers::ports::{
+        MultipartDonePart, MultipartSessionInfo, TransferFuture, UploadMultipartCheckpoint,
+        UploadPart, UploadPlan, UploadRemote, UploadRemoteRef, UploadResult, UploadWrite,
+    },
 };
 use mypikpak_domain::{
     drive::EntryId,
@@ -80,7 +83,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     }
 
     pub fn session_count(&self) -> usize {
-        self.sessions.lock().unwrap().len()
+        lock(&self.sessions).len()
     }
 
     pub fn folder_cache_len(&self) -> usize {
@@ -104,7 +107,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     ) -> Result<(), DomainError> {
         let plan = session.plan;
         let handle = self.next_handle()?;
-        let mut sessions = self.sessions.lock().unwrap();
+        let mut sessions = lock(&self.sessions);
         sessions.insert(
             key,
             handle,
@@ -119,7 +122,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         key: &SessionKey,
         handle: Option<&str>,
     ) -> Option<(String, upload_session::Session)> {
-        let sessions = self.sessions.lock().unwrap();
+        let sessions = lock(&self.sessions);
         match handle {
             Some(handle) => sessions.handle(handle).and_then(|(owner, session)| {
                 // PV-31: a handle owned by another account+operation is refused.
@@ -141,10 +144,10 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                 None
             }
         };
-        self.sessions.lock().unwrap().remove(key);
+        lock(&self.sessions).remove(key);
         // TRF-U05 (c): a burned session may leave an unfinished server-side
         // entry; the next probe confirms it by name before creating again.
-        self.ambiguous_creates.lock().unwrap().insert(key.clone());
+        lock(&self.ambiguous_creates).insert(key.clone());
         if let Some((credentials, upload_id)) = aborted {
             // Cancel/discard is best-effort; failures are ignored.
             let _ = self.object.abort(&credentials, &upload_id).await;
@@ -152,15 +155,15 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
     }
 
     pub(super) fn note_ambiguous_create(&self, key: &SessionKey) {
-        self.ambiguous_creates.lock().unwrap().insert(key.clone());
+        lock(&self.ambiguous_creates).insert(key.clone());
     }
 
     pub(super) fn clear_ambiguous_create(&self, key: &SessionKey) {
-        self.ambiguous_creates.lock().unwrap().remove(key);
+        lock(&self.ambiguous_creates).remove(key);
     }
 
     pub(super) fn has_ambiguous_create(&self, key: &SessionKey) -> bool {
-        self.ambiguous_creates.lock().unwrap().contains(key)
+        lock(&self.ambiguous_creates).contains(key)
     }
 
     /// TRF-U02 step 5 / TRF-U05 (c): one list page of the target folder
@@ -291,7 +294,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             let probe_lock = self.probe_locks.get(&key);
             let probe_guard = probe_lock.lock().await;
             let existing = {
-                let sessions = self.sessions.lock().unwrap();
+                let sessions = lock(&self.sessions);
                 sessions.get(&key).map(|(_, _, plan)| plan)
             };
             if let Some(plan) = existing {
@@ -375,7 +378,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         Box::pin(async move {
             let key = Self::session_key(account, request.operation);
             let session = {
-                let sessions = self.sessions.lock().unwrap();
+                let sessions = lock(&self.sessions);
                 sessions.get(&key).map(|(_, session, _)| session)
             };
             let Some(session) = session else {
@@ -404,7 +407,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             }
             let key = Self::session_key(account, request.operation);
             let session = {
-                let sessions = self.sessions.lock().unwrap();
+                let sessions = lock(&self.sessions);
                 sessions.get(&key).map(|(_, session, _)| session)
             };
             let Some(session) = session else {
@@ -668,7 +671,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
         Box::pin(async move {
             let key = Self::session_key(account, operation);
             let session = {
-                let sessions = self.sessions.lock().unwrap();
+                let sessions = lock(&self.sessions);
                 sessions.get(&key).map(|(_, session, _)| session)
             };
             let Some(session) = session else {
@@ -686,7 +689,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
             // entry may exist server-side.
             if !state.complete_sent
                 && !state.put_attempted
-                && !self.ambiguous_creates.lock().unwrap().contains(&key)
+                && !lock(&self.ambiguous_creates).contains(&key)
             {
                 return Ok(UploadResult::Absent);
             }
@@ -726,7 +729,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> UploadRemote
     /// cache, so it sends no create write and needs no recorded intent.
     fn has_live_session(&self, account: &AccountScope, operation: &OperationId) -> bool {
         let key = Self::session_key(account, operation);
-        self.sessions.lock().unwrap().get(&key).is_some()
+        lock(&self.sessions).get(&key).is_some()
     }
 
     /// TRF-U01: what the create returned, read straight off the session.

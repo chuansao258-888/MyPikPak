@@ -17,7 +17,7 @@ fn write_bytes(hash: &mut u64, bytes: &[u8]) {
 /// legacy writers (`core::cloud::state`, `core::transfers::state`) hashed
 /// each part followed by `0x1f`; this keeps that part framing and mixes the
 /// supplied bytes first.
-pub fn random_tag(bytes: &[u8], parts: &[&str]) -> String {
+pub fn format_tag(bytes: &[u8], parts: &[&str]) -> String {
     let mut hash = FNV_OFFSET_BASIS;
     write_bytes(&mut hash, bytes);
     hash ^= u64::from(PART_SEPARATOR);
@@ -29,3 +29,6 @@ pub fn random_tag(bytes: &[u8], parts: &[&str]) -> String {
     }
     format!("{hash:016x}")
 }
+
+/// Legacy public name for [`format_tag`].
+pub use self::format_tag as random_tag;

@@ -70,4 +70,8 @@ export const search = {
   // CONS-R11 (SEL-A04): pin verbs identical to FilesPage (FilesPage.tsx:518, SelectionBar.tsx:42).
   pin: "固定",
   unpin: "取消固定",
+  contextMenuLabel: "条目操作",
+  open: "打开",
+  openLocation: "打开所在文件夹",
+  sortFallbackNotice: "结果较多，已按修改时间排列",
 } as const;

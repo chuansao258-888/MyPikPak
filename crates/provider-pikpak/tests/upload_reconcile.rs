@@ -5,11 +5,12 @@ use common::{Fake, resp, timed};
 use mypikpak_core::transfers::ports::UploadResult;
 use mypikpak_core::transfers::ports::{UploadPart, UploadRemote, UploadWrite};
 use mypikpak_domain::{error::DomainError, transfers::OperationId};
+use serde_json::json;
 use std::sync::Arc;
-use tcommon::harness::{MIB, account};
+use tcommon::harness::{MIB, account, bytes, whole};
 use tcommon::{
-    ObjectError, ObjectFake, entry_body, harness, harness_with_object, part, probe,
-    probe_resumable_body, result, target, upload_task_body,
+    ObjectError, ObjectFake, entry_body, harness, harness_with_api, harness_with_object, part,
+    probe, probe_resumable_body, result, target, upload_task_body,
 };
 
 const SIZE: u64 = 10 * MIB;
@@ -188,6 +189,110 @@ async fn poll_timeout_is_outcome_unknown_after_10_minutes() {
         h.api.count(),
         1 + delays.len() + 1,
         "one read before each sleep"
+    );
+}
+
+#[tokio::test]
+async fn retry_policy_upload_wait_upload_task() {
+    // BE-R2/P2R-05 parity: the upload poll runs through run_poller_with_state
+    // with the 1 s..5 s schedule on the injected sleeper, and only transient
+    // read errors keep it polling.
+    let h = harness(vec![
+        probe_resumable_body("task-1"),
+        upload_task_body("PHASE_TYPE_RUNNING", ""),
+        upload_task_body("PHASE_TYPE_RUNNING", ""),
+        upload_task_body("PHASE_TYPE_COMPLETE", "f-9"),
+        entry_body("f-9", "a (1).bin"),
+    ]);
+    let tgt = target("");
+    probe(&h, "op-1", &tgt, 3).await.unwrap();
+    let receipt = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap();
+    assert_eq!(receipt.final_name, "a (1).bin");
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000]);
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| request.path == "/drive/v1/tasks")
+            .count(),
+        3
+    );
+
+    // A non-transient poll answer (401) ends the wait at once, no sleep.
+    let api = Fake::ok(vec![
+        resp(200, probe_resumable_body("task-1")),
+        resp(401, json!({"error": "unauthenticated"})),
+    ]);
+    let h = harness_with_api(api, ObjectFake::new());
+    let tgt = target("");
+    probe(&h, "op-1", &tgt, 3).await.unwrap();
+    let error = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap_err();
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    assert!(h.delays.lock().unwrap().is_empty());
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| request.path == "/drive/v1/tasks")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn retry_policy_upload_read_receipt() {
+    // BE-R2 parity: the finished-entry read is attempted 4 times
+    // (initial + 3 retries) with 1/2/4 s delays on the injected sleeper.
+    let api = Fake::ok(vec![
+        resp(200, probe_resumable_body("task-1")),
+        resp(200, upload_task_body("PHASE_TYPE_COMPLETE", "f-9")),
+        resp(404, json!({"error": "file_not_found"})),
+        resp(404, json!({"error": "file_not_found"})),
+        resp(404, json!({"error": "file_not_found"})),
+        resp(200, entry_body("f-9", "a (1).bin")),
+    ]);
+    let h = harness_with_api(api, ObjectFake::new());
+    let tgt = target("");
+    probe(&h, "op-1", &tgt, 3).await.unwrap();
+    let receipt = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap();
+    assert_eq!(receipt.final_name, "a (1).bin");
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000, 4_000]);
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| {
+                request.path == "/drive/v1/files" && request.segments == vec!["f-9".to_owned()]
+            })
+            .count(),
+        4
+    );
+
+    // Four failed reads end the receipt as missing (ambiguous outcome) with
+    // the same bounded attempts and delays.
+    let api = Fake::ok(vec![
+        resp(200, probe_resumable_body("task-1")),
+        resp(200, upload_task_body("PHASE_TYPE_COMPLETE", "f-9")),
+        resp(404, json!({"error": "file_not_found"})),
+        resp(404, json!({"error": "file_not_found"})),
+        resp(404, json!({"error": "file_not_found"})),
+        resp(404, json!({"error": "file_not_found"})),
+    ]);
+    let h = harness_with_api(api, ObjectFake::new());
+    let tgt = target("");
+    probe(&h, "op-1", &tgt, 3).await.unwrap();
+    let error = whole(&h, "op-1", &tgt, 3, bytes(3)).await.unwrap_err();
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000, 4_000]);
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| {
+                request.path == "/drive/v1/files" && request.segments == vec!["f-9".to_owned()]
+            })
+            .count(),
+        4
     );
 }
 

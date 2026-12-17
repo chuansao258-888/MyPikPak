@@ -132,7 +132,10 @@ impl SessionService {
         }
         state.phase = phase;
         state.publish();
-        state.attempt.as_mut().unwrap().send(step);
+        let Some(attempt) = state.attempt.as_mut() else {
+            return false;
+        };
+        attempt.send(step);
         true
     }
 
@@ -176,9 +179,11 @@ impl SessionService {
                 match saved {
                     Ok(()) => {
                         let snapshot = state.authenticate(&self.instance, credential);
-                        state.attempt.take().unwrap().send(LoginStep::Settled(
-                            LoginAttemptOutcome::Authenticated(snapshot),
-                        ));
+                        if let Some(mut attempt) = state.attempt.take() {
+                            attempt.send(LoginStep::Settled(LoginAttemptOutcome::Authenticated(
+                                snapshot,
+                            )));
+                        }
                     }
                     Err(_) => Self::fail_attempt(&mut state, DomainError::StorageFailed),
                 }
@@ -194,11 +199,9 @@ impl SessionService {
     pub(in crate::session) fn fail_attempt(state: &mut State, error: DomainError) {
         state.phase = SessionPhase::Failed;
         state.publish();
-        state
-            .attempt
-            .take()
-            .unwrap()
-            .send(LoginStep::Settled(LoginAttemptOutcome::Failed(error)));
+        if let Some(mut attempt) = state.attempt.take() {
+            attempt.send(LoginStep::Settled(LoginAttemptOutcome::Failed(error)));
+        }
     }
 
     pub async fn cancel_login(self: &Arc<Self>, id: &AttemptId) -> Result<(), DomainError> {

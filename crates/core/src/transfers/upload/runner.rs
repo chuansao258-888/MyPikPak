@@ -452,7 +452,7 @@ impl crate::shared::retry::Sleeper for StopSleeper {
                 return;
             }
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_millis(wait)) => {}
+                _ = crate::shared::retry::sleep_for(Duration::from_millis(wait)) => {}
                 _ = stop.recv() => {
                     self.interrupted.store(true, Ordering::SeqCst);
                 }

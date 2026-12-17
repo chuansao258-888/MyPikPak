@@ -95,9 +95,12 @@ impl TransferService {
                     .map_err(|_| DomainError::Cancelled)?;
             }
         };
-        tokio::time::timeout(std::time::Duration::from_secs(300), wait)
-            .await
-            .map_err(|_| DomainError::OutcomeUnknown)?
+        tokio::time::timeout(
+            std::time::Duration::from_millis(crate::limits::UPLOAD_OUTCOME_WAIT_MS),
+            wait,
+        )
+        .await
+        .map_err(|_| DomainError::OutcomeUnknown)?
     }
     pub fn upload_outcome(
         &self,

@@ -10,7 +10,7 @@
     "file": "features/files/DriveDetails.tsx",
     "instance": "DriveDetails",
     "close": "header ✕",
-    "via": "native close button",
+    "via": "Dialog title",
     "ruling": "stage-i §2.5: native dialog keeps its existing header ✕ and ✕ first focus"
   },
   {

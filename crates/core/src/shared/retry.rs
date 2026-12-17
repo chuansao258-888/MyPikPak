@@ -32,6 +32,12 @@ pub async fn sleep_ms(delay_ms: u64) {
     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
 }
 
+/// Timer construction for call sites that need the concrete `Sleep` type
+/// (BE-R2): keeps `tokio::time::sleep` in this entry module.
+pub fn sleep_for(delay: Duration) -> tokio::time::Sleep {
+    tokio::time::sleep(delay)
+}
+
 // reuse-ignore: async bounded retry executor; it already delegates delay math to domain::retry::next_delay_ms rather than duplicating it
 /// Runs `op` until it succeeds, a non-retryable class is returned, or the
 /// policy budget is exhausted. `HttpClass::AmbiguousWrite` never retries
