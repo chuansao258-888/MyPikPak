@@ -287,6 +287,7 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+// reuse-ignore: this is the single purge-yield helper; it consumes STORE_PURGE_CHUNK_YIELD_MS (name overlap only)
 pub(crate) fn yield_between_purge_chunks() {
     thread::sleep(Duration::from_millis(limits::STORE_PURGE_CHUNK_YIELD_MS));
 }
