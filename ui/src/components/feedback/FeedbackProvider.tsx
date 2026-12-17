@@ -244,6 +244,11 @@ export function useFeedback(): FeedbackActions {
   return context;
 }
 
+/** Feedback actions when a FeedbackProvider is mounted, else null (isolated renders fall back to the caller's publisher). */
+export function useOptionalFeedback(): FeedbackActions | null {
+  return useContext(FeedbackActionsContext);
+}
+
 export function useFeedbackState(): FeedbackState {
   return useContext(FeedbackStateContext);
 }

@@ -3,6 +3,8 @@ use std::{
     sync::Mutex,
 };
 
+use mypikpak_core::sync::lock;
+
 /// Row-skip bookkeeping for drive list pages (R59-B-F2). A row that cannot be
 /// read is counted, named by its field-level reason and skipped; it never fails
 /// the page. Only a malformed envelope stays a `drive_invalid_response`.
@@ -24,7 +26,7 @@ impl RowSkips {
             reasons.len(),
             Self::summary(reasons)
         ));
-        let mut seen = self.inner.lock().unwrap();
+        let mut seen = lock(&self.inner);
         let entry = seen.entry(operation.to_owned()).or_default();
         entry.0 += reasons.len() as u64;
         entry.1.extend(reasons.iter().copied());
@@ -32,7 +34,7 @@ impl RowSkips {
 
     /// Total rejected rows for `operation` and the union of field reasons.
     pub(crate) fn peek(&self, operation: &str) -> Option<(u64, String)> {
-        let seen = self.inner.lock().unwrap();
+        let seen = lock(&self.inner);
         seen.get(operation).map(|(count, reasons)| {
             let merged: Vec<&'static str> = reasons.iter().copied().collect();
             (*count, Self::summary(&merged))

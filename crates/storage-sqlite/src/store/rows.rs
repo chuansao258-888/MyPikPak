@@ -2,7 +2,8 @@ use rusqlite::{Connection, Row, params};
 
 use mypikpak_core::transfers::ports::StorageError;
 use mypikpak_domain::{
-    drive::{EntryCategory, EntryId},
+    drive::{EntryCategory, EntryId, EntryKind},
+    error::DomainError,
     transfers::{
         CommitIntent, FileIdentity, FinalFile, PrivatePath, RequestItem, RequestItemOutcome,
         StagingFile, StagingState, TransferId, TransferState, TransferTask,
@@ -56,6 +57,21 @@ pub(super) fn category_str(category: EntryCategory) -> &'static str {
         EntryCategory::Doc => "doc",
         EntryCategory::Archive => "archive",
         EntryCategory::Other => "other",
+    }
+}
+
+pub(super) fn kind_str(kind: EntryKind) -> &'static str {
+    match kind {
+        EntryKind::Folder => "folder",
+        EntryKind::File => "file",
+    }
+}
+
+pub(super) fn kind_from(value: &str) -> Result<EntryKind, DomainError> {
+    match value {
+        "folder" => Ok(EntryKind::Folder),
+        "file" => Ok(EntryKind::File),
+        _ => Err(DomainError::StorageFailed),
     }
 }
 

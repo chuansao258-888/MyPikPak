@@ -10,6 +10,22 @@ use mypikpak_domain::{
 fn db(_: rusqlite::Error) -> DomainError {
     DomainError::StorageFailed
 }
+
+fn query_rows<T, F>(
+    conn: &rusqlite::Connection,
+    sql: &str,
+    values: &[rusqlite::types::Value],
+    map: F,
+) -> Result<Vec<T>, DomainError>
+where
+    F: FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+{
+    let mut statement = conn.prepare(sql).map_err(db)?;
+    let mapped = statement
+        .query_map(rusqlite::params_from_iter(values), map)
+        .map_err(db)?;
+    mapped.collect::<rusqlite::Result<Vec<T>>>().map_err(db)
+}
 mod discover;
 mod entity_pages;
 mod facets;

@@ -7,38 +7,20 @@ use rusqlite::params;
 
 use mypikpak_domain::{
     drive::{
-        DriveEntry, DriveFacet, DriveFacetQuery, EntryId, EntryKind, FilterCategory, SortDirection,
-        SortField,
+        DriveEntry, DriveFacet, DriveFacetQuery, EntryId, FilterCategory, SortDirection, SortField,
     },
     error::DomainError,
+    limits,
     time::format_rfc3339_utc_ms,
 };
 
 use crate::store::SqliteTransferStore;
 
-use super::rows::{category_from, category_str};
+use super::rows::{category_from, category_str, kind_from, kind_str};
 
 fn storage_error() -> DomainError {
     DomainError::StorageFailed
 }
-
-fn kind_str(kind: EntryKind) -> &'static str {
-    match kind {
-        EntryKind::Folder => "folder",
-        EntryKind::File => "file",
-    }
-}
-
-fn kind_from(value: &str) -> Result<EntryKind, DomainError> {
-    match value {
-        "folder" => Ok(EntryKind::Folder),
-        "file" => Ok(EntryKind::File),
-        _ => Err(storage_error()),
-    }
-}
-
-/// Persist no more than one bounded first page.
-const MAX_SNAPSHOT_ROWS: usize = 100;
 
 struct SnapshotRow {
     entry_id: String,
@@ -82,13 +64,6 @@ fn snapshot_key(query: &DriveFacetQuery) -> SnapshotKey {
     }
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 impl SqliteTransferStore {
     pub(super) fn store_save_facet_page_snapshot(
         &self,
@@ -98,10 +73,10 @@ impl SqliteTransferStore {
     ) -> Result<(), DomainError> {
         let account = account.to_owned();
         let key = snapshot_key(query);
-        let updated_at = now_ms();
+        let updated_at = crate::store::now_ms() as i64;
         let rows: Vec<SnapshotRow> = entries
             .iter()
-            .take(MAX_SNAPSHOT_ROWS)
+            .take(limits::FACET_PAGE_SNAPSHOT_MAX_ROWS)
             .map(|entry| SnapshotRow {
                 entry_id: entry.id.0.clone(),
                 display_name: entry.name.clone(),

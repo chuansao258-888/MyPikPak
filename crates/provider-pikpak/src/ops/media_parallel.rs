@@ -118,7 +118,9 @@ pub(super) async fn download_parallel<
     // Probe the first range before starting any other body.  A server which
     // ignores Range returns a whole-body 200; falling back must not race that
     // answer against three body reads (PV-40).
-    let (first_offset, first_len) = slices.next().expect("non-zero image has a first slice");
+    let Some((first_offset, first_len)) = slices.next() else {
+        return Err(DomainError::SourceUnreadable);
+    };
     let first_spec = SliceSpec {
         offset: first_offset,
         len: first_len,

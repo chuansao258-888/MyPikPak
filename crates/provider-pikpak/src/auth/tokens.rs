@@ -338,15 +338,18 @@ impl TokenHub {
     /// persists) when inside the refresh margin.
     pub async fn current_access(&self) -> Result<String, DomainError> {
         let mut inner = self.inner.lock().await;
-        if inner.is_none() {
+        let Some(account) = inner.as_ref() else {
             return Err(DomainError::AuthExpired);
-        }
+        };
         let now = self.clock.now_secs();
-        let stale = inner.as_ref().unwrap().tokens.access_expires_at <= now + REFRESH_MARGIN_SECS;
+        let stale = account.tokens.access_expires_at <= now + REFRESH_MARGIN_SECS;
         if stale {
             self.rotate_locked(&mut inner, true).await?;
         }
-        Ok(inner.as_ref().unwrap().tokens.access.clone())
+        inner
+            .as_ref()
+            .map(|account| account.tokens.access.clone())
+            .ok_or(DomainError::AuthExpired)
     }
 
     /// Transport recovery after a request proved `unauthenticated`: rotate

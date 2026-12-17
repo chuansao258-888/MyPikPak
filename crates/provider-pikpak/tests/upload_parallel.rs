@@ -334,6 +334,80 @@ async fn upl_i04_complete_transport_error_retries_then_confirms() {
 }
 
 #[tokio::test]
+async fn retry_policy_upload_complete_resend() {
+    // BE-R2 protocol parity: a fate-unknown complete is re-sent at most 3
+    // times total (initial + 2) with 1/2 s delays; a definite OSS rejection
+    // is never re-sent.
+    let object = tcommon::ObjectFake::new();
+    object.fail_complete(ObjectError::NoResponse);
+    object.fail_complete(ObjectError::NoResponse);
+    object.fail_complete(ObjectError::NoResponse);
+    let api = Fake::ok(vec![resp(200, probe_resumable_body("task-1"))]);
+    let h = tcommon::harness_with_api(api, object);
+    let acct = account();
+    let tgt = target("");
+    let op = OperationId("op-policy-complete".into());
+    let write = mypikpak_core::transfers::ports::UploadWrite {
+        operation: &op,
+        target: &tgt,
+        size: 16 * MIB,
+        hash: "0123456789ABCDEF0123456789ABCDEF01234567",
+    };
+    timed(h.up.probe_instant(&acct, &write)).await.unwrap();
+    let info = timed(h.up.init_multipart(&acct, &write)).await.unwrap();
+    let part = timed(h.up.put_multipart_part(
+        &acct,
+        &write,
+        &info.session,
+        1,
+        Bytes::from(vec![3_u8; 8 * MIB as usize]),
+    ))
+    .await
+    .unwrap();
+    let error = timed(h.up.complete_multipart(&acct, &write, &info.session, &[part]))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    let completes = h
+        .object
+        .events()
+        .iter()
+        .filter(|event| matches!(event, tcommon::ObjectEvent::Complete { .. }))
+        .count();
+    assert_eq!(completes, 3, "initial send + two re-sends");
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000]);
+    assert_eq!(h.api.count(), 1, "a lost complete never polls the task");
+
+    let object = tcommon::ObjectFake::new();
+    object.fail_complete(ObjectError::Status(403));
+    let api = Fake::ok(vec![resp(200, probe_resumable_body("task-1"))]);
+    let h = tcommon::harness_with_api(api, object);
+    timed(h.up.probe_instant(&acct, &write)).await.unwrap();
+    let info = timed(h.up.init_multipart(&acct, &write)).await.unwrap();
+    let part = timed(h.up.put_multipart_part(
+        &acct,
+        &write,
+        &info.session,
+        1,
+        Bytes::from(vec![3_u8; 8 * MIB as usize]),
+    ))
+    .await
+    .unwrap();
+    let error = timed(h.up.complete_multipart(&acct, &write, &info.session, &[part]))
+        .await
+        .unwrap_err();
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    let completes = h
+        .object
+        .events()
+        .iter()
+        .filter(|event| matches!(event, tcommon::ObjectEvent::Complete { .. }))
+        .count();
+    assert_eq!(completes, 1, "a definite rejection is never re-sent");
+    assert!(h.delays.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn upl_i04_no_such_upload_after_complete_queries_the_task() {
     // TRF-U05 (d): OSS answers `NoSuchUpload` after the merge already landed;
     // the task query confirms instead of burning the session.

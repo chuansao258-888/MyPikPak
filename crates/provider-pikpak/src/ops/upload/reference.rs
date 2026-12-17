@@ -1,4 +1,7 @@
-use mypikpak_core::transfers::ports::{UploadRemoteRef, UploadResult};
+use mypikpak_core::{
+    sync::lock,
+    transfers::ports::{UploadRemoteRef, UploadResult},
+};
 use mypikpak_domain::{
     drive::EntryId, error::DomainError, session::AccountScope, transfers::UploadReceipt,
 };
@@ -17,7 +20,7 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
         key: &crate::ops::upload::session::SessionKey,
     ) -> Option<UploadRemoteRef> {
         let session = {
-            let sessions = self.sessions.lock().unwrap();
+            let sessions = lock(&self.sessions);
             sessions.get(key).map(|(_, session, _)| session)
         }?;
         let state = session.lock().await;

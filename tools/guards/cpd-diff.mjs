@@ -233,6 +233,82 @@ function locText(loc) {
   return `${loc.file}:${loc.start}-${loc.end}`;
 }
 
+// A Rust trait method signature is mirrored by every impl's signature as the
+// language requires: a pair where BOTH fragments are one fn signature (only
+// comments/attributes before `fn`, at most one body line after the `{`/`;`
+// that ends the signature) is not a clone. Copied logic in bodies still counts.
+const RUST_FN_LINE_RE = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+\w+/;
+const RUST_PREAMBLE_RE = /^\s*(?:$|\/\/|#\[|#!\[|\}\s*$|(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:trait|impl)\b[^;]*\{\s*$)/;
+
+function isSignatureOnlyFragment(root, loc, cache) {
+  const info = fileInfo(root, loc.file, cache);
+  if (!info) return false;
+  const lines = info.text.split(/\r?\n/).slice(Math.max(0, loc.start - 1), loc.end);
+  const fnAt = lines.findIndex((line) => RUST_FN_LINE_RE.test(line));
+  if (fnAt < 0) return false;
+  if (!lines.slice(0, fnAt).every((line) => RUST_PREAMBLE_RE.test(line))) return false;
+  let endAt = -1;
+  for (let i = fnAt; i < lines.length; i += 1) {
+    if (/[{;]\s*$/.test(lines[i])) {
+      endAt = i;
+      break;
+    }
+  }
+  if (endAt < 0) return true; // fragment ends inside the signature
+  const bodyLines = lines.slice(endAt + 1).filter((line) => line.trim() !== '');
+  return bodyLines.length <= 1;
+}
+
+// Two modules that implement the same port import the same types: a pair where
+// BOTH fragments lie entirely inside Rust `use` statements (blank and comment
+// lines aside) is an import list, not copied logic.
+const RUST_USE_START_RE = /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s/;
+
+function rustUseLineMask(text) {
+  const lines = text.split(/\r?\n/);
+  const mask = new Array(lines.length).fill(false);
+  let inUse = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!inUse && RUST_USE_START_RE.test(lines[i])) inUse = true;
+    if (inUse) {
+      mask[i] = true;
+      if (/;\s*(?:\/\/.*)?$/.test(lines[i])) inUse = false;
+    }
+  }
+  return mask;
+}
+
+function isImportOnlyFragment(root, loc, cache) {
+  const info = fileInfo(root, loc.file, cache);
+  if (!info) return false;
+  info.useMask ??= rustUseLineMask(info.text);
+  const lines = info.text.split(/\r?\n/);
+  // jscpd token windows spill into the first token(s) after the imports: like
+  // the signature mirror, one trailing non-import line is tolerated.
+  let useLines = 0;
+  let tail = 0;
+  for (let i = Math.max(0, loc.start - 1); i < Math.min(loc.end, lines.length); i += 1) {
+    const trimmed = lines[i].trim();
+    if (trimmed === '' || trimmed.startsWith('//')) continue;
+    if (info.useMask[i]) {
+      if (tail > 0) return false;
+      useLines += 1;
+    } else {
+      tail += 1;
+    }
+  }
+  return useLines > 0 && tail <= 1;
+}
+
+function isTraitSignatureMirror(root, clone, cache) {
+  if (!clone.first.file.endsWith('.rs') || !clone.second.file.endsWith('.rs')) return false;
+  return (
+    (isSignatureOnlyFragment(root, clone.first, cache) &&
+      isSignatureOnlyFragment(root, clone.second, cache)) ||
+    (isImportOnlyFragment(root, clone.first, cache) && isImportOnlyFragment(root, clone.second, cache))
+  );
+}
+
 function normalizeClone(duplicate, root, cache) {
   const a = normalizeLoc(duplicate.firstFile, root);
   const b = normalizeLoc(duplicate.secondFile, root);
@@ -321,6 +397,7 @@ function runJscpd(root, minTokens) {
     for (const duplicate of duplicates) {
       const clone = normalizeClone(duplicate, root, cache);
       if (clone.first.file === clone.second.file) continue;
+      if (isTraitSignatureMirror(root, clone, cache)) continue;
       const key = cloneKey(clone);
       const previous = byKey.get(key);
       if (!previous || clone.tokens > previous.tokens) byKey.set(key, clone);

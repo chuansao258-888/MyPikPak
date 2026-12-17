@@ -1,7 +1,4 @@
-use super::super::{
-    query::{RawEntryRow, raw_to_indexed, selected_generation},
-    rows::{ROW_COLUMNS, storage_error},
-};
+use super::{ROW_COLUMNS, RawEntryRow, raw_to_indexed, selected_generation, storage_error};
 use crate::store::SqliteTransferStore;
 use mypikpak_core::search::ports::IndexedRow;
 use mypikpak_domain::error::DomainError;

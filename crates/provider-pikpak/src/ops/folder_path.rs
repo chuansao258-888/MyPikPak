@@ -1,13 +1,15 @@
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
 use mypikpak_domain::{
     drive::{DriveEntry, EntryId, EntryKind},
     error::DomainError,
 };
 
+use mypikpak_core::sync::lock;
+
 use crate::ops::client::{Client, filters, request};
-use crate::ops::upload::session::{FOLDER_CACHE_CAP, insert_bounded};
+use crate::ops::upload::session::{FOLDER_CACHE_CAP, KeyedLocks, insert_bounded};
 use crate::transport::{ApiTransport, Sleeper};
 use crate::wire::{decode_entry, decode_file};
 
@@ -21,20 +23,20 @@ const MAX_FOLDER_PAGES: usize = crate::transport::tuning::MAX_FOLDER_PAGES;
 #[derive(Default)]
 pub(crate) struct FolderPaths {
     cache: Mutex<(HashMap<String, String>, VecDeque<String>)>,
-    locks: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
+    locks: KeyedLocks<String>,
 }
 
 impl FolderPaths {
     pub fn len(&self) -> usize {
-        self.cache.lock().unwrap().0.len()
+        lock(&self.cache).0.len()
     }
 
     fn cached(&self, key: &str) -> Option<String> {
-        self.cache.lock().unwrap().0.get(key).cloned()
+        lock(&self.cache).0.get(key).cloned()
     }
 
     fn store(&self, key: String, id: String) {
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock(&self.cache);
         let (map, order) = &mut *cache;
         insert_bounded(map, order, FOLDER_CACHE_CAP, key, id);
     }
@@ -43,16 +45,7 @@ impl FolderPaths {
     /// lock; the `Weak` value is pruned once no resolution holds it, so
     /// the lock map is bounded by the number of in-flight resolutions.
     fn path_lock(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
-        let mut locks = self.locks.lock().unwrap();
-        locks.retain(|_, weak| weak.strong_count() > 0);
-        match locks.get(key).and_then(Weak::upgrade) {
-            Some(existing) => existing,
-            None => {
-                let fresh = Arc::new(tokio::sync::Mutex::new(()));
-                locks.insert(key.to_owned(), Arc::downgrade(&fresh));
-                fresh
-            }
-        }
+        self.locks.get(&key.to_owned())
     }
 }
 
