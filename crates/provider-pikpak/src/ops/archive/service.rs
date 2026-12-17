@@ -12,13 +12,18 @@
 
 use std::sync::Mutex;
 
-use mypikpak_core::cloud::ports::{
-    ArchiveListRequest, ArchivePage, ArchiveRemote, CloudFuture, ExtractReceipt, ExtractRequest,
-    ExtractStatus,
+use mypikpak_core::{
+    cloud::ports::{
+        ArchiveListRequest, ArchivePage, ArchiveRemote, CloudFuture, ExtractReceipt,
+        ExtractRequest, ExtractStatus,
+    },
+    retry::run_retry,
+    sync::lock,
 };
 use mypikpak_domain::{
     cloud::{ArchiveEntry, ArchiveExtractState, SecretPassword},
     error::DomainError,
+    http::HttpClass,
     session::AccountScope,
     time::parse_rfc3339_utc_ms,
     transfers::OperationId,
@@ -37,8 +42,11 @@ use crate::ops::archive::scan::{
     selection_ids,
 };
 use crate::ops::client::{Client, WRITE_BATCH_IDS_MAX, request};
-use crate::transport::{ApiTransport, SecretText, TokioSleeper};
+use crate::transport::{ApiTransport, SecretText, TokioSleeper, sleeper::CoreRetrySleeper};
 use crate::wire::{TaskPhase, decode_task};
+
+const RENEW_ONCE_RETRY_POLICY: mypikpak_domain::retry::RetryPolicy =
+    crate::transport::tuning::RENEW_ONCE_RETRY_POLICY;
 
 pub struct PikPakArchive<T: ApiTransport> {
     client: Client<T, TokioSleeper>,
@@ -60,8 +68,8 @@ impl<T: ApiTransport> std::fmt::Debug for PikPakArchive<T> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("PikPakArchive")
-            .field("chains", &self.chains.lock().unwrap())
-            .field("mapped_operations", &self.operations.lock().unwrap().len())
+            .field("chains", &lock(&self.chains))
+            .field("mapped_operations", &lock(&self.operations).len())
             .finish()
     }
 }
@@ -89,7 +97,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         archive_id: &str,
         meta: ChainMeta,
     ) -> Result<(SecretText, ChainSnapshot), ChainError> {
-        let mut chains = self.chains.lock().unwrap();
+        let mut chains = lock(&self.chains);
         if chains.snapshot(archive_id, &meta.token).is_none() {
             chains.put_root(
                 archive_id,
@@ -109,29 +117,52 @@ impl<T: ApiTransport> PikPakArchive<T> {
         let password = password_text(req.password.as_ref());
         // PV4-10 renew-once: attempt 1 may report `TokenExpired`; the retry
         // rebuilds the chain (fresh ARC-B1) and a second expiry is invalid.
-        let mut attempts = 0;
-        loop {
-            match self.list_inner(&req, &password).await {
-                Ok(page) => return Ok(page),
-                Err(ChainError::TokenExpired) => {
-                    self.chains
-                        .lock()
-                        .unwrap()
-                        .drop_archive(&req.archive_file_id);
-                    attempts += 1;
-                    if attempts >= 2 {
-                        return Err(DomainError::DriveInvalidResponse);
+        struct RenewState<'a, T: ApiTransport> {
+            archive: &'a PikPakArchive<T>,
+            req: &'a ArchiveListRequest,
+            password: &'a str,
+        }
+        let mut state = RenewState {
+            archive: self,
+            req: &req,
+            password: &password,
+        };
+        let sleeper = CoreRetrySleeper::new(self.client.sleeper());
+        let result = run_retry(
+            &RENEW_ONCE_RETRY_POLICY,
+            false,
+            &sleeper,
+            &mut state,
+            |state: &mut RenewState<'_, T>| {
+                let archive = state.archive;
+                let req = state.req;
+                let password = state.password;
+                Box::pin(async move {
+                    match archive.list_inner(req, password).await {
+                        Err(ChainError::TokenExpired) => {
+                            lock(&archive.chains).drop_archive(&req.archive_file_id);
+                            Err(ChainError::TokenExpired)
+                        }
+                        other => other,
                     }
+                })
+            },
+            |error| match error {
+                ChainError::TokenExpired => HttpClass::Retryable {
+                    retry_after_ms: None,
+                },
+                ChainError::Domain(_) => HttpClass::InvalidInput,
+            },
+        )
+        .await;
+        match result {
+            Ok(page) => Ok(page),
+            Err(ChainError::TokenExpired) => Err(DomainError::DriveInvalidResponse),
+            Err(ChainError::Domain(error)) => {
+                if drops_chain(&error) {
+                    lock(&self.chains).drop_archive(&req.archive_file_id);
                 }
-                Err(ChainError::Domain(error)) => {
-                    if drops_chain(&error) {
-                        self.chains
-                            .lock()
-                            .unwrap()
-                            .drop_archive(&req.archive_file_id);
-                    }
-                    return Err(error);
-                }
+                Err(error)
             }
         }
     }
@@ -146,7 +177,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         let cached = req
             .cursor
             .as_deref()
-            .and_then(|_| self.chains.lock().unwrap().newest_for(&req.archive_file_id));
+            .and_then(|_| lock(&self.chains).newest_for(&req.archive_file_id));
         let (token, snapshot) = match cached {
             Some(cached) => cached,
             None => match read_archive_meta(&self.client, &req.archive_file_id).await? {
@@ -259,38 +290,58 @@ impl<T: ApiTransport> PikPakArchive<T> {
         let password = password_text(req.password.as_ref());
         // Renew-once applies to the reads before the write only; the
         // write itself is sent exactly once (PV-09, PV4-10).
-        let mut attempts = 0;
-        loop {
-            match self.extract_inner(&req, &password).await {
-                Ok(task) => {
-                    let receipt = ExtractReceipt {
-                        extract_id: task.task_id.clone(),
-                    };
-                    self.operations
-                        .lock()
-                        .unwrap()
-                        .insert(account, &req.operation.0, task);
-                    return Ok(receipt);
-                }
-                Err(ChainError::TokenExpired) => {
-                    self.chains
-                        .lock()
-                        .unwrap()
-                        .drop_archive(&req.archive_file_id);
-                    attempts += 1;
-                    if attempts >= 2 {
-                        return Err(DomainError::DriveInvalidResponse);
+        struct RenewState<'a, T: ApiTransport> {
+            archive: &'a PikPakArchive<T>,
+            req: &'a ExtractRequest,
+            password: &'a str,
+        }
+        let mut state = RenewState {
+            archive: self,
+            req: &req,
+            password: &password,
+        };
+        let sleeper = CoreRetrySleeper::new(self.client.sleeper());
+        let result = run_retry(
+            &RENEW_ONCE_RETRY_POLICY,
+            false,
+            &sleeper,
+            &mut state,
+            |state: &mut RenewState<'_, T>| {
+                let archive = state.archive;
+                let req = state.req;
+                let password = state.password;
+                Box::pin(async move {
+                    match archive.extract_inner(req, password).await {
+                        Err(ChainError::TokenExpired) => {
+                            lock(&archive.chains).drop_archive(&req.archive_file_id);
+                            Err(ChainError::TokenExpired)
+                        }
+                        other => other,
                     }
+                })
+            },
+            |error| match error {
+                ChainError::TokenExpired => HttpClass::Retryable {
+                    retry_after_ms: None,
+                },
+                ChainError::Domain(_) => HttpClass::InvalidInput,
+            },
+        )
+        .await;
+        match result {
+            Ok(task) => {
+                let receipt = ExtractReceipt {
+                    extract_id: task.task_id.clone(),
+                };
+                lock(&self.operations).insert(account, &req.operation.0, task);
+                Ok(receipt)
+            }
+            Err(ChainError::TokenExpired) => Err(DomainError::DriveInvalidResponse),
+            Err(ChainError::Domain(error)) => {
+                if drops_chain(&error) {
+                    lock(&self.chains).drop_archive(&req.archive_file_id);
                 }
-                Err(ChainError::Domain(error)) => {
-                    if drops_chain(&error) {
-                        self.chains
-                            .lock()
-                            .unwrap()
-                            .drop_archive(&req.archive_file_id);
-                    }
-                    return Err(error);
-                }
+                Err(error)
             }
         }
     }
@@ -388,7 +439,7 @@ impl<T: ApiTransport> PikPakArchive<T> {
         account: &str,
         operation: &OperationId,
     ) -> Result<ExtractStatus, DomainError> {
-        let known = self.operations.lock().unwrap().get(account, &operation.0);
+        let known = lock(&self.operations).get(account, &operation.0);
         // Unknown operation: the port's reference answer is `TaskNotFound`,
         // which core settles as `OutcomeUnknown` (never a proven absence).
         let task = known.ok_or(DomainError::TaskNotFound)?;

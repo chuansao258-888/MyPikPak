@@ -1,12 +1,21 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, Weak};
 
-use mypikpak_core::transfers::ports::{UploadPlan, UploadWrite};
-use mypikpak_domain::{drive::EntryId, error::DomainError, transfers::UploadReceipt};
+use mypikpak_core::{
+    retry::{PollSpec, PollState, PollTick, RetryPolicy, run_poller_with_state, run_retry},
+    sync::lock,
+    transfers::ports::{UploadPlan, UploadWrite},
+};
+use mypikpak_domain::{
+    drive::EntryId, error::DomainError, http::HttpClass, transfers::UploadReceipt,
+};
 
 use crate::ops::client::Client;
 use crate::ops::upload::diag;
-use crate::transport::{ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper};
+use crate::transport::{
+    ApiHost, ApiRequest, ApiTransport, ObjectCredentials, ObjectPart, Sleeper,
+    sleeper::CoreRetrySleeper,
+};
 use crate::wire::{TaskPhase, decode_entry, decode_task};
 
 /// PV-19: the in-memory direct-link handle map is bounded; the oldest
@@ -188,6 +197,7 @@ pub(crate) const CREATE_RESEND_MS: [u64; 3] = crate::transport::tuning::CREATE_R
 pub(crate) const COMPLETE_RESEND_MS: [u64; 2] = crate::transport::tuning::COMPLETE_RESEND_MS;
 /// TRF-U05 (e): waits before each receipt read retry (up to 3 retries).
 pub(crate) const RECEIPT_RETRY_MS: [u64; 3] = crate::transport::tuning::RECEIPT_RETRY_MS;
+const RECEIPT_RETRY_POLICY: RetryPolicy = crate::transport::tuning::RECEIPT_RETRY_POLICY;
 
 const UPLOAD_POLL_INITIAL_MS: u64 = crate::transport::tuning::UPLOAD_POLL_INITIAL_MS;
 const UPLOAD_POLL_MAX_MS: u64 = crate::transport::tuning::UPLOAD_POLL_MAX_MS;
@@ -217,62 +227,98 @@ pub(crate) enum PollAnswer {
     TimedOut,
 }
 
+struct UploadWaitState<'a, T: ApiTransport, S: Sleeper> {
+    client: &'a Client<T, S>,
+    task_id: &'a str,
+    delay: u64,
+    elapsed: u64,
+    poll: u32,
+    outcome: Option<PollAnswer>,
+}
+
 /// CLD-03 poll with the 10-minute upload budget (PV-24).
 pub(crate) async fn wait_upload_task<T: ApiTransport, S: Sleeper>(
     client: &Client<T, S>,
     task_id: &str,
 ) -> PollAnswer {
-    let mut delay = UPLOAD_POLL_INITIAL_MS;
-    let mut elapsed = 0_u64;
-    let mut poll = 0_u32;
-    loop {
-        poll += 1;
-        let stage = diag::UploadStage::new("poll", poll);
-        let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
-        get.push_segment(task_id);
-        match client.read(get).await {
-            Ok(response) => {
-                if let Ok(task) = decode_task(&response.body) {
-                    match task.phase {
-                        Some(TaskPhase::Complete) => {
-                            stage.done("complete", "ok");
-                            return PollAnswer::Completed(task.file_id.filter(|id| !id.is_empty()));
+    let mut state = UploadWaitState {
+        client,
+        task_id,
+        delay: UPLOAD_POLL_INITIAL_MS,
+        elapsed: 0,
+        poll: 0,
+        outcome: None,
+    };
+    // The poller driver owns stop/cancellation (a dropped future cancels);
+    // pacing stays on the injected Sleeper seam so the 1 s..5 s schedule keeps
+    // its deterministic test clock.
+    let spec = PollSpec::new(0);
+    let _ = run_poller_with_state(
+        &mut state,
+        spec,
+        |state: &mut UploadWaitState<'_, T, S>, _poll: PollState| {
+            let client = state.client;
+            let task_id = state.task_id;
+            Box::pin(async move {
+                state.poll = state.poll.saturating_add(1);
+                let poll = state.poll;
+                let stage = diag::UploadStage::new("poll", poll);
+                let mut get = crate::ops::client::request("GET", "/drive/v1/tasks", vec![], None);
+                get.push_segment(task_id);
+                match client.read(get).await {
+                    Ok(response) => {
+                        if let Ok(task) = decode_task(&response.body) {
+                            match task.phase {
+                                Some(TaskPhase::Complete) => {
+                                    stage.done("complete", "ok");
+                                    state.outcome = Some(PollAnswer::Completed(
+                                        task.file_id.filter(|id| !id.is_empty()),
+                                    ));
+                                    return PollTick::Stop;
+                                }
+                                Some(TaskPhase::Error) => {
+                                    stage.done("error", "fail");
+                                    state.outcome = Some(PollAnswer::Failed);
+                                    return PollTick::Stop;
+                                }
+                                _ => stage.done("pending", "retry"),
+                            }
+                        } else {
+                            stage.done("invalid", "retry");
                         }
-                        Some(TaskPhase::Error) => {
-                            stage.done("error", "fail");
-                            return PollAnswer::Failed;
-                        }
-                        _ => stage.done("pending", "retry"),
                     }
-                } else {
-                    stage.done("invalid", "retry");
+                    // Same rule as PV-08/PV-15: transient answers keep burning
+                    // budget; definitive rejections end the wait as unknown.
+                    // TRF-U05 (e): `drive_timeout` joins the transient set.
+                    Err(error) => {
+                        stage.done(&diag::error_tag(&error), "retry");
+                        if !matches!(
+                            error,
+                            DomainError::NetworkFailed
+                                | DomainError::DriveNotFound
+                                | DomainError::RateLimited
+                                | DomainError::DriveTimeout
+                        ) {
+                            state.outcome = Some(PollAnswer::TimedOut);
+                            return PollTick::Stop;
+                        }
+                    }
                 }
-            }
-            // Same rule as PV-08/PV-15: transient answers keep burning
-            // budget; definitive rejections end the wait as unknown.
-            // TRF-U05 (e): `drive_timeout` joins the transient set.
-            Err(error) => {
-                stage.done(&diag::error_tag(&error), "retry");
-                if !matches!(
-                    error,
-                    DomainError::NetworkFailed
-                        | DomainError::DriveNotFound
-                        | DomainError::RateLimited
-                        | DomainError::DriveTimeout
-                ) {
-                    return PollAnswer::TimedOut;
+                if state.elapsed >= UPLOAD_POLL_TOTAL_MS {
+                    diag::UploadStage::new("poll", poll).done("budget", "fail");
+                    state.outcome = Some(PollAnswer::TimedOut);
+                    return PollTick::Stop;
                 }
-            }
-        }
-        if elapsed >= UPLOAD_POLL_TOTAL_MS {
-            diag::UploadStage::new("poll", poll).done("budget", "fail");
-            return PollAnswer::TimedOut;
-        }
-        let pause = delay.min(UPLOAD_POLL_TOTAL_MS - elapsed);
-        client.sleeper().sleep(pause).await;
-        elapsed += pause;
-        delay = (delay * 2).min(UPLOAD_POLL_MAX_MS);
-    }
+                let pause = state.delay.min(UPLOAD_POLL_TOTAL_MS - state.elapsed);
+                client.sleeper().sleep(pause).await;
+                state.elapsed += pause;
+                state.delay = (state.delay.saturating_mul(2)).min(UPLOAD_POLL_MAX_MS);
+                PollTick::Active
+            })
+        },
+    )
+    .await;
+    state.outcome.unwrap_or(PollAnswer::TimedOut)
 }
 
 /// TRF-U05 (a)/(d): one CLD-03 query, no budget loop. Anything other than a
@@ -337,28 +383,51 @@ pub(crate) async fn read_receipt<T: ApiTransport, S: Sleeper>(
     file_id: Option<&str>,
 ) -> Option<UploadReceipt> {
     let file_id = file_id.filter(|id| !id.is_empty())?;
-    let mut retries = RECEIPT_RETRY_MS.iter();
-    let mut read = 0_u32;
-    loop {
-        read += 1;
-        let stage = diag::UploadStage::new("receipt", read);
-        match read_entry(client, file_id).await {
-            Some(receipt) => {
-                stage.ok();
-                return Some(receipt);
-            }
-            None => match retries.next() {
-                Some(wait_ms) => {
-                    stage.done("missing", "retry");
-                    client.sleeper().sleep(*wait_ms).await;
-                }
-                None => {
-                    stage.done("missing", "fail");
-                    return None;
-                }
-            },
-        }
+    struct ReceiptRetry<'a, T: ApiTransport, S: Sleeper> {
+        client: &'a Client<T, S>,
+        file_id: &'a str,
+        read: u32,
     }
+    let mut state = ReceiptRetry {
+        client,
+        file_id,
+        read: 0,
+    };
+    let sleeper = CoreRetrySleeper::new(client.sleeper());
+    let result = run_retry(
+        &RECEIPT_RETRY_POLICY,
+        false,
+        &sleeper,
+        &mut state,
+        |state: &mut ReceiptRetry<'_, T, S>| {
+            state.read = state.read.saturating_add(1);
+            let read = state.read;
+            let client = state.client;
+            let file_id = state.file_id;
+            Box::pin(async move {
+                let stage = diag::UploadStage::new("receipt", read);
+                match read_entry(client, file_id).await {
+                    Some(receipt) => {
+                        stage.ok();
+                        Ok(receipt)
+                    }
+                    None => {
+                        if read <= RECEIPT_RETRY_MS.len() as u32 {
+                            stage.done("missing", "retry");
+                        } else {
+                            stage.done("missing", "fail");
+                        }
+                        Err(())
+                    }
+                }
+            })
+        },
+        |_| HttpClass::Retryable {
+            retry_after_ms: None,
+        },
+    )
+    .await;
+    result.ok()
 }
 
 async fn read_entry<T: ApiTransport, S: Sleeper>(
@@ -384,7 +453,7 @@ pub(crate) struct OperationLocks {
 
 impl OperationLocks {
     pub(crate) fn get(&self, key: &SessionKey) -> Arc<tokio::sync::Mutex<()>> {
-        let mut locks = self.locks.lock().unwrap();
+        let mut locks = lock(&self.locks);
         locks.retain(|_, weak| weak.strong_count() > 0);
         match locks.get(key).and_then(Weak::upgrade) {
             Some(existing) => existing,

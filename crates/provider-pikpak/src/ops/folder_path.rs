@@ -6,6 +6,8 @@ use mypikpak_domain::{
     error::DomainError,
 };
 
+use mypikpak_core::sync::lock;
+
 use crate::ops::client::{Client, filters, request};
 use crate::ops::upload::session::{FOLDER_CACHE_CAP, insert_bounded};
 use crate::transport::{ApiTransport, Sleeper};
@@ -26,15 +28,15 @@ pub(crate) struct FolderPaths {
 
 impl FolderPaths {
     pub fn len(&self) -> usize {
-        self.cache.lock().unwrap().0.len()
+        lock(&self.cache).0.len()
     }
 
     fn cached(&self, key: &str) -> Option<String> {
-        self.cache.lock().unwrap().0.get(key).cloned()
+        lock(&self.cache).0.get(key).cloned()
     }
 
     fn store(&self, key: String, id: String) {
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock(&self.cache);
         let (map, order) = &mut *cache;
         insert_bounded(map, order, FOLDER_CACHE_CAP, key, id);
     }
@@ -43,7 +45,7 @@ impl FolderPaths {
     /// lock; the `Weak` value is pruned once no resolution holds it, so
     /// the lock map is bounded by the number of in-flight resolutions.
     fn path_lock(&self, key: &str) -> Arc<tokio::sync::Mutex<()>> {
-        let mut locks = self.locks.lock().unwrap();
+        let mut locks = lock(&self.locks);
         locks.retain(|_, weak| weak.strong_count() > 0);
         match locks.get(key).and_then(Weak::upgrade) {
             Some(existing) => existing,
