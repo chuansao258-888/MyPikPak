@@ -670,6 +670,8 @@
   --color-mask-cool-strong: rgb(25 42 65 / 32%);
   --surface-menu-solid-bg: rgb(248 249 252 / 96%);
   --surface-toolbar-action-hover: #f6f8fa;
+  --color-search-row-hover: rgb(244 246 248 / 90%);
+  --color-search-divider: rgb(170 179 190 / 60%);
   --color-shadow-cool-1: rgb(19 51 79 / 7.733%);
   --color-shadow-cool-2: rgb(50 79 104 / 8.188%);
   --color-accent-focus-halo: rgba(0, 122, 255, 0.18);

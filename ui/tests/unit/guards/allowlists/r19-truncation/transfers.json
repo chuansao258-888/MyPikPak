@@ -1,12 +1,1 @@
-[
-  {
-    "file": "features/transfers/transfers.css",
-    "snippet": ".mp-task-failure { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/transfers/transfers.css",
-    "snippet": ".mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]
