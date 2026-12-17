@@ -27,7 +27,7 @@ export function sortCollectionEntries(entries: DriveEntry[], field: CollectionSo
 export function addedAtLabel(value: number | undefined): string { return formatListTime(value ?? null, Date.now()); }
 
 export function toCollectionEntry(entry: DriveEntry): CollectionEntry {
-  const unknown = "未知";
+  const unknown = zhCN.collections.unknownFile;
   return { id: entry.id, name: entry.name, kind: entry.kind, category: entry.category,
     sizeLabel: entry.kind === "folder" ? zhCN.folderKindLabel : formatByteSize(entry.sizeBytes, entry.kind, unknown),
     modifiedLabel: entry.modifiedAt ? entry.modifiedAt.slice(0, 10) : unknown, modifiedAt: entry.modifiedAt, starred: entry.starred };

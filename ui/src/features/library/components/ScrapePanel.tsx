@@ -24,8 +24,8 @@ export function IncompleteWrites({ job, folderId }: { job: ScrapeJob; folderId?:
         {!folderId && <b>{titles.get(op.folderId) ?? op.folderId}</b>}
         {reason(op.error, op.step)}
       </span>
-      <Button size="sm" disabled={job.busy} onClick={() => void job.retryOp(op.opId)}>{text.retry}</Button>
-      <Button size="sm" variant="ghost" disabled={job.busy} onClick={() => void job.discardOp(op.opId)}>{text.discard}</Button>
+      <Button size="sm" pending={job.busy} onClick={() => void job.retryOp(op.opId)}>{text.retry}</Button>
+      <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardOp(op.opId)}>{text.discard}</Button>
     </div>)}
   </section>;
 }
@@ -108,7 +108,7 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         <IncompleteWrites job={job} />
         <ul>{job.rows.map((row) => <ScrapeRow key={row.work.folderId} job={job} row={row} />)}</ul>
         {failures.length > 0 && ready === job.rows.length &&
-          <Button size="sm" disabled={job.busy} onClick={() => void job.startPreview(failures.map((row) => row.work))}>{text.retry}</Button>}
+          <Button size="sm" pending={job.busy} onClick={() => void job.startPreview(failures.map((row) => row.work))}>{text.retry}</Button>}
       </div>
       {hidden > 0 && <p className="mp-scrape-more" role="status">{text.more(hidden)}</p>}
       {job.error && <p role="alert" className="mp-library-error">{job.error}</p>}
@@ -116,10 +116,10 @@ export function ScrapePanel({ job }: { job: ScrapeJob }) {
         {job.rows.length > 0 && <><Checkbox label={text.overwrite} checked={job.overwrite} disabled={job.busy} onChange={job.setOverwrite} />
         <span>{text.selected(job.selected.length)}</span></>}
         <div>
-          {job.cursor && <Button disabled={job.busy || ready !== job.rows.length} onClick={() => void job.startPreview(undefined, job.cursor)}>{text.next}</Button>}
+          {job.cursor && <Button pending={job.busy} disabled={ready !== job.rows.length} onClick={() => void job.startPreview(undefined, job.cursor)}>{text.next}</Button>}
           <Button onClick={job.cancelPreview}>{job.busy ? text.close : text.cancel}</Button>
           {job.rows.length > 0 && <Checkbox label={text.withSubtitles} checked={job.withSubtitles} disabled={job.busy} onChange={job.setWithSubtitles} />}
-          {job.rows.length > 0 && <Button variant="primary" disabled={job.busy || !job.selected.length} onClick={() => void job.commitSelected()}>
+          {job.rows.length > 0 && <Button variant="primary" pending={job.busy} disabled={!job.selected.length} onClick={() => void job.commitSelected()}>
             {job.busy ? text.writing : text.commit}
           </Button>}
         </div>

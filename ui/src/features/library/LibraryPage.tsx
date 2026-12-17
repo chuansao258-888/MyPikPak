@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Icon, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, useCompactViewport } from "../../components";
+import { Icon, LoadingState, SelectionSummary, SelectionActionBar, SelectionActionMenuItems, useCompactViewport } from "../../components";
 import { useScrapeJob } from "./hooks/useScrapeJob";
 import { ScrapePanel } from "./components/ScrapePanel";
 import { ScrapeProgress } from "./components/ScrapeProgress";
@@ -172,7 +172,7 @@ function LibrarySession({
     },
   });
   const { selectedWork, entity, entityCount, trail, notice, openWork, goBack, openEntity, openEntityRef, openTag, changeSegment, setFacetFilter, changeSort, changeEntityQuery, onTrail, restoreAnchor } = route;
-  const [context, setContext] = useState<{ anchor: HTMLElement; left: number; top: number } | null>(null);
+  const [context, setContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   const selected = model.works.filter((work) => selectedIds.includes(work.folderId));
   // R18: the range anchor is an id, not "the last selected card", so a shelf
   // click after a wall click can fall back to a plain select instead of slicing
@@ -509,7 +509,7 @@ function LibrarySession({
       setSelectedIds([entry.id]);
       selectionAnchorRef.current = entry.id;
     }
-    setContext({ anchor, left: Math.min(x, window.innerWidth - 230), top: Math.min(y, window.innerHeight - 64) });
+    setContext({ anchor, x, y });
   };
 
   const wall = <PosterWall
@@ -587,7 +587,7 @@ function LibrarySession({
   />;
 
   const empty = roots.length === 0 && model.works.length === 0
-    ? <div className="mp-library-empty"><LibraryEmpty onImport={() => setDialogOpen(true)} /></div>
+    ? <div className="mp-library-landing"><LibraryEmpty onImport={() => setDialogOpen(true)} /></div>
     : null;
   // H0-L04: the works filter row lives directly under the title row, above the
   // shelves, and both rows stay pinned while the wall scrolls.
@@ -647,10 +647,8 @@ function LibrarySession({
           className="mp-library-root-menu"
           label={zhCN.library.libraryOperations}
           anchor={menuAnchor}
-          position={{
-            left: Math.max(0, menuAnchor.getBoundingClientRect().right - 220),
-            top: menuAnchor.getBoundingClientRect().bottom + 4,
-          }}
+          placement="bottom-end"
+          offset={4}
           onClose={() => setMenuAnchor(null)}
         >
           {/* R-LIB6: a compact window keeps 导入… in the header's ··· menu. */}
@@ -675,7 +673,7 @@ function LibrarySession({
         </DriveMenu>
       )}
       {context && selected.length > 0 && <DriveMenu className="mp-context-menu"
-        label={zhCN.library.scrape.start} anchor={context.anchor} position={context}
+        label={zhCN.library.scrape.start} anchor={context.anchor} point={{ x: context.x, y: context.y }}
         onClose={() => setContext(null)}>
         <SelectionActionMenuItems groups={actionGroups} />
       </DriveMenu>}
@@ -782,9 +780,7 @@ function LibrarySession({
               ? worksRoot
               : entitySegment)}
         {model.loading && prefs.segment === "works" && !selectedWork && !entity && (
-          <span className="mp-library-loading" role="status">
-            {zhCN.library.updating}
-          </span>
+          <LoadingState variant="spinner" label={zhCN.library.updating} delayMs={0} className="mp-library-loading" />
         )}
       </div>
       <div

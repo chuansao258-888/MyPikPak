@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Dialog } from "../../../components";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import type { LibraryEntity, LibraryPort, LibraryTagMerge } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -49,7 +50,7 @@ export function TagRenameDialog({ open, tag, port, sessionId, originElement, onC
   return <Dialog open={open} title={text.renameTitle} originElement={originElement} onClose={onClose}
     footer={<>
       <Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.cancel}</Button>
-      <Button variant="primary" disabled={pending || !name.trim()}
+      <Button variant="primary" pending={pending} disabled={!name.trim()}
         onClick={() => void submit(Boolean(merge))}>{merge ? text.mergeConfirm : text.renameTitle}</Button>
     </>}>
     <div className="mp-lib-tag-dialog">
@@ -92,18 +93,13 @@ export function TagDeleteDialog({ open, tag, port, sessionId, originElement, onC
       setPending(false);
     }
   };
-  return <Dialog open={open} title={text.deleteTitle} className="mp-confirm-dialog mp-dialog-panel--alert"
-    originElement={originElement} onClose={onClose}
-    footer={<>
-      <Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.cancel}</Button>
-      <Button variant="secondary" className="mp-btn--danger-tint" disabled={pending}
-        onClick={() => void remove()}>{text.deleteConfirm}</Button>
-    </>}>
-    <div className="mp-lib-tag-dialog">
+  return <ConfirmDialog open={open} tier="destructive" title={text.deleteTitle}
+    body={<div className="mp-lib-tag-dialog">
       <p>{tag ? text.deleteBody(tag.name, tag.count) : ""}</p>
       {error && <p role="alert">{error}</p>}
-    </div>
-  </Dialog>;
+    </div>}
+    confirmLabel={text.deleteConfirm} cancelLabel={zhCN.library.scrape.cancel}
+    pending={pending} originElement={originElement} onClose={onClose} onConfirm={() => void remove()} />;
 }
 
 export interface BatchTagWork {
@@ -193,7 +189,7 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
         <input value={value} aria-label={text.placeholder} placeholder={text.placeholder}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
-        <Button variant="secondary" disabled={pending || !value.trim()} onClick={add}>{text.batchAdd}</Button>
+        <Button variant="secondary" pending={pending} disabled={!value.trim()} onClick={add}>{text.batchAdd}</Button>
       </div>
       <ul role="list">
         {[...coverage.entries()].sort((a, b) => b[1].folders.size - a[1].folders.size || a[1].name.localeCompare(b[1].name)).map(([entityId, entry]) => (

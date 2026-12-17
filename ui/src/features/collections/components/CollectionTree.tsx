@@ -5,6 +5,9 @@ import type { CollectionNode } from "../../../domain/collections";
 import { useTreeDrag } from "../hooks/useTreeDrag";
 import { CollectionMoveDialog } from "./CollectionMoveDialog";
 import { CollectionTreeRow } from "./CollectionTreeRow";
+import { zhCN } from "../../../locales/zh-CN";
+
+const t = zhCN.collections;
 
 interface Props {
   hostedInLibrary?: boolean;
@@ -37,7 +40,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
     const value = editing.name.trim();
     if (!value || value === editing.initialName) { cancelEdit(); return; }
     try { if (editing.id) await onRename(editing.id, value); else await onCreate(value, editing.parentId); setEditing(null); setEditError(""); }
-    catch { setEditError("无法保存合集，请重试"); requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".mp-collection-inline-form input")?.focus()); }
+    catch { setEditError(t.saveCollectionFailedRetry); requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".mp-collection-inline-form input")?.focus()); }
   };
   const openMenu = (node: CollectionNode, anchor: HTMLElement, x?: number, y?: number) => setMenu({ node, anchor, x: x ?? anchor.getBoundingClientRect().left, y: y ?? anchor.getBoundingClientRect().bottom });
   const visibleNodes = () => {
@@ -69,7 +72,7 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
     else if (event.shiftKey && event.key === "F10") { event.preventDefault(); openMenu(node, event.currentTarget); }
   };
   const editInput = () => <form className="mp-collection-inline-form" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
-    <input autoFocus aria-label={editing?.id ? "合集新名称" : "合集名称"} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
+    <input autoFocus aria-label={editing?.id ? t.collectionRenameAria : t.collectionCreateAria} value={editing?.name ?? ""} onChange={(event) => { setEditing((old) => old && ({ ...old, name: event.target.value })); setEditError(""); }}
       onBlur={() => void saveEdit()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); cancelEdit(); } else if (event.key === "Enter") { event.preventDefault(); void saveEdit(); } }} />
     {editError && <span className="mp-collection-edit-error" role="alert">{editError}</span>}
   </form>;
@@ -98,18 +101,18 @@ export function CollectionTree({ hostedInLibrary = false, tree, activeId, expand
     const creatingHere = editing?.id === null && editing.parentId === parentId && parentId !== null;
     return <>{rows}{creatingHere && <div className="mp-collection-inline-child" style={{ paddingLeft: 6 + (depth + 1) * 16 }}>{editInput()}</div>}</>;
   };
-  const treeTitle = hostedInLibrary ? "我的片单" : "我的合集";
-  return <section id="mp-collection-tree-panel" aria-label={hostedInLibrary ? "片单树" : "合集树"} className="mp-collections-sidebar mp-glass-panel" style={{ width }}>
-    <div className="mp-collections-sidebar-head"><span>{treeTitle}</span><span className="mp-collections-sidebar-head-actions"><HeaderActionButton className="mp-collection-new" onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} />{hostedInLibrary ? "新建片单" : "新建合集"}</HeaderActionButton>{onCollapse && <IconButton size="sm" label={hostedInLibrary ? "收起片单树" : "收起合集树"} shortcut="Ctrl+Shift+B" className="mp-collection-collapse-button" aria-expanded="true" aria-controls="mp-collection-tree-panel" onClick={onCollapse}><Icon name="sidebar" size={16} /></IconButton>}</span></div>
-    <div role="tree" aria-label={hostedInLibrary ? "片单树" : "合集树"} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>
+  const treeTitle = hostedInLibrary ? t.myLists : t.myCollections;
+  return <section id="mp-collection-tree-panel" aria-label={hostedInLibrary ? t.listTree : t.collectionTree} className="mp-collections-sidebar mp-glass-panel" style={{ width }}>
+    <div className="mp-collections-sidebar-head"><span>{treeTitle}</span><span className="mp-collections-sidebar-head-actions"><HeaderActionButton className="mp-collection-new" onClick={() => beginEdit({ id: null, parentId: null, name: "", initialName: "" })}><Icon name="plus" size={14} />{hostedInLibrary ? t.newList : t.newCollection}</HeaderActionButton>{onCollapse && <IconButton size="sm" label={hostedInLibrary ? t.collapseListTree : t.collapseCollectionTree} shortcut="Ctrl+Shift+B" className="mp-collection-collapse-button" aria-expanded="true" aria-controls="mp-collection-tree-panel" onClick={onCollapse}><Icon name="sidebar" size={16} /></IconButton>}</span></div>
+    <div role="tree" aria-label={hostedInLibrary ? t.listTree : t.collectionTree} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) drag.clear(); }}>
       {tree.length ? render(null, 0) : null}
       {editing && editing.id === null && editing.parentId === null && <div className="mp-collection-inline-new">{editInput()}</div>}
     </div>
-    {menu && <DriveMenu className="mp-context-menu" label="合集操作" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 210)) }} onClose={() => { setMenu(null); menu.anchor.focus({ preventScroll: true }); }}>
-      <button type="button" role="menuitem" onClick={() => { const node = menu.node; if (!expanded.includes(node.collectionId)) onExpanded([...expanded, node.collectionId]); beginEdit({ id: null, parentId: node.collectionId, name: "", initialName: "" }); }}><Icon name="plus" size={16} />新建子合集</button>
-      <button type="button" role="menuitem" onClick={() => { const node = menu.node; beginEdit({ id: node.collectionId, parentId: node.parentId, name: node.name, initialName: node.name }); }}>重命名</button>
-      <button type="button" role="menuitem" onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>移动到…</button>
-      <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => void deleteAndFocus(menu.node)}>删除合集</button>
+    {menu && <DriveMenu className="mp-context-menu" label={t.treeMenuLabel} anchor={menu.anchor} point={{ x: menu.x, y: menu.y }} onClose={() => { setMenu(null); menu.anchor.focus({ preventScroll: true }); }}>
+      <button type="button" role="menuitem" onClick={() => { const node = menu.node; if (!expanded.includes(node.collectionId)) onExpanded([...expanded, node.collectionId]); beginEdit({ id: null, parentId: node.collectionId, name: "", initialName: "" }); }}><Icon name="plus" size={16} />{t.newSubCollection}</button>
+      <button type="button" role="menuitem" onClick={() => { const node = menu.node; beginEdit({ id: node.collectionId, parentId: node.parentId, name: node.name, initialName: node.name }); }}>{t.rename}</button>
+      <button type="button" role="menuitem" onClick={() => { setMoving(menu.node.collectionId); setMenu(null); }}>{t.moveTitle}</button>
+      <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => void deleteAndFocus(menu.node)}>{t.deleteCollection}</button>
     </DriveMenu>}
     {moving && <CollectionMoveDialog tree={tree} movingId={moving} onClose={() => setMoving(null)} onMove={(parentId, beforeId) => moveAndFocus(moving, parentId, beforeId)} />}
   </section>;

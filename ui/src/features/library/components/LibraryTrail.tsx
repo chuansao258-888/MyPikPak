@@ -12,10 +12,10 @@ export function LibraryTrail({ crumbs, onSelect }: {
     {crumbs.map((crumb, index) => <span key={crumb.id} className="mp-lib-trail-item">
       {index > 0 && <span className="mp-lib-trail-sep" aria-hidden="true">/</span>}
       {crumb.current
-        ? <span className="mp-lib-trail-current" aria-current="page" title={crumb.label}>{crumb.label}</span>
+        ? <span className="mp-lib-trail-current mp-text-truncate" aria-current="page" title={crumb.label}>{crumb.label}</span>
         : crumb.target
-          ? <button type="button" title={crumb.label} onClick={() => onSelect(crumb.target!)}>{crumb.label}</button>
-          : <span className="mp-lib-trail-plain" title={crumb.label}>{crumb.label}</span>}
+          ? <button type="button" className="mp-text-truncate" title={crumb.label} onClick={() => onSelect(crumb.target!)}>{crumb.label}</button>
+          : <span className="mp-lib-trail-plain mp-text-truncate" title={crumb.label}>{crumb.label}</span>}
     </span>)}
   </nav>;
 }

@@ -6,6 +6,8 @@ import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT, dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
 import {
+  DURATION,
+  EASE,
   runInterruptibleAnimation,
   VIEW_SWITCH_KEYFRAMES,
   VIEW_SWITCH_OPTIONS,
@@ -146,7 +148,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       navAnimRef,
       [{ opacity: 0, transform: `translateX(${direction === "back" ? -8 : 8}px)` }, { opacity: 1, transform: "translateX(0)" }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.fast, easing: EASE.standard },
     );
   }, [routeKey, navDepth]);
   useLayoutEffect(() => {
@@ -182,6 +184,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   const [picker, setPicker] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
+  const [cleaningMissing, setCleaningMissing] = useState(false);
   const [context, setContext] = useState<CollectionContextMenu | null>(null);
   const [blankContext, setBlankContext] = useState<{ anchor: HTMLElement; x: number; y: number } | null>(null);
   useBlankContextMenu(contentRef, !workFolder, (anchor, x, y) => {
@@ -470,6 +473,13 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       await Promise.all([collections.refreshItems(), collections.refreshTree()]);
     } catch { setError(t.trashFailed); }
   };
+  const cleanupMissing = () => {
+    if (!collections.activeId || cleaningMissing) return;
+    setCleaningMissing(true);
+    void collections.removeItems(collections.activeId, missing.map((item) => item.entryId))
+      .catch(() => setError(t.cleanupFailed))
+      .finally(() => setCleaningMissing(false));
+  };
   const actions: SelectionAction[] = routeFolder ? [] : [
     { id: "remove", icon: <Icon name="minus-circle" />, label: t.removeAction, onSelect: () => void remove() },
   ];
@@ -568,9 +578,9 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
   };
   const collectionSummary = selectedCollections.length > 0
     ? <span className="mp-lib-collection-selection">
-      <SelectionSummary count={selectedCollections.length} text={`已选 ${selectedCollections.length} 个合集`}
+      <SelectionSummary count={selectedCollections.length} text={t.selectedCollections(selectedCollections.length)}
         clearLabel={zhCN.bubble.clearSelection} onClear={clearCollectionSelection} />
-      {selectedCollections.length === 1 && <button type="button" className="mp-lib-entity-selection-action" onClick={() => openCollectionCard(selectedCollections[0]!)}>打开</button>}
+      {selectedCollections.length === 1 && <button type="button" className="mp-lib-entity-selection-action" onClick={() => openCollectionCard(selectedCollections[0]!)}>{t.open}</button>}
     </span>
     : undefined;
   return <div className="mp-collections mp-page" onKeyDown={(event) => {
@@ -680,7 +690,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
       <SelectionActionBar open={selected.length > 0 && !workFolder} groups={[actions]} />
       {error || collections.error ? <InlineNotice tone="error" message={error || t.loadFailed} /> : null}
       {missing.length > 0 && <InlineNotice tone="warning" message={t.missingItems(missing.length)}
-        action={<Button variant="secondary" size="sm" onClick={() => { if (collections.activeId) void collections.removeItems(collections.activeId, missing.map((item) => item.entryId)).catch(() => setError(t.cleanupFailed)); }}>{t.cleanupMissing}</Button>} />}
+        action={<Button variant="secondary" size="sm" pending={cleaningMissing} onClick={cleanupMissing}>{t.cleanupMissing}</Button>} />}
       {unknown.map((item) => <div className="mp-collection-unknown" key={item.entryId}>{t.unknownItem} <Button size="sm" onClick={() => setRetry((n) => n + 1)}>{t.retry}</Button></div>)}
       {workFolder ? <WorkPage
         folder={workFolder}
@@ -726,7 +736,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
         }}
       />
         : routeFolder ? <div className="mp-work-folder-browse" ref={folderListing?.pageRef}>{view === "grid" && worksPort ? <PosterWall entries={folderRows} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = folderRows.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; if (cover) return [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }]; return entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FolderBrowse scopeKey={routeKey} entries={folderRows} view={view} selected={selected} thumbnails={thumbnailUrls} restoringIds={folderListing?.restoringIds} onOpen={openRoutedEntry} onSelect={openSelection} onSelectAllKey={selectAllFromKeyboard} onClearSelection={() => setSelected([])} onVisible={(items) => onVisibleEntriesChange(items)} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} />}<div ref={folderListing?.tailRef} aria-hidden="true" /></div>
-        : collections.tree.length === 0 ? <div className="mp-collection-empty-content"><Icon name="collection" size={32} /><h2>{t.emptyTitle}</h2><p>{t.emptyDescription}</p><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>{t.create}</Button><Button variant="secondary" onClick={onNavigateFiles}>{t.goToFiles}</Button></div>
+        : collections.tree.length === 0 ? <EmptyState icon="collection" title={t.emptyTitle} description={t.emptyDescription} action={<div className="mp-collection-landing-actions"><Button variant="primary" onClick={() => setCreateRootRequest((value) => value + 1)}>{t.create}</Button><Button variant="secondary" onClick={onNavigateFiles}>{t.goToFiles}</Button></div>} />
         : !collections.activeId ? <CollectionOverview roots={roots} allNodes={collections.tree} shelves={shelves} thumbnails={thumbnailUrls}
           selectedIds={selectedCollections} onSelect={selectCollectionCard} onOpen={openCollectionCard}
           onContext={openCollectionContext} onClearSelection={clearCollectionSelection} />
@@ -750,18 +760,18 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     </section>
     {context && <CollectionEntryMenu menu={context} chosen={chosen} onOpen={openRoutedEntry} onReveal={onRevealEntry} selectionActions={[actions]}
       onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }} />}
-    {collectionContext && <DriveMenu className="mp-context-menu" label={`${collectionContext.name} 合集操作`} anchor={collectionContext.anchor}
-      position={{ left: Math.max(8, Math.min(collectionContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(collectionContext.y, window.innerHeight - 120)) }}
+    {collectionContext && <DriveMenu className="mp-context-menu" label={t.collectionContextLabel(collectionContext.name)} anchor={collectionContext.anchor}
+      point={{ x: collectionContext.x, y: collectionContext.y }}
       onClose={(restore) => { if (restore) collectionContext.anchor.focus({ preventScroll: true }); setCollectionContext(null); }}>
       <button type="button" role="menuitem" onClick={() => {
         const id = collectionContext.id;
         setCollectionContext(null);
         openCollectionCard(id);
-      }}>打开</button>
+      }}>{t.open}</button>
     </DriveMenu>}
     {blankContext ? (
-      <DriveMenu className="mp-context-menu" label="合集空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
-        position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}
+      <DriveMenu className="mp-context-menu" label={t.blankContextLabel} anchor={blankContext.anchor} dismissOnAnchorClick
+        point={{ x: blankContext.x, y: blankContext.y }}
         onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
         {!collections.activeId ? (
           <button type="button" role="menuitem" onClick={() => { setBlankContext(null); setCreateRootRequest((value) => value + 1); }}>
@@ -775,12 +785,12 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
               </button>
             ) : null}
             <button type="button" role="menuitem" onClick={() => { setBlankContext(null); updatePreferences((old) => ({ ...old, view: old.view === "grid" ? "list" : "grid" })); }}>
-              <Icon name={view === "grid" ? "list" : "grid"} size={16} />{view === "grid" ? "切换为列表视图" : "切换为海报视图"}
+              <Icon name={view === "grid" ? "list" : "grid"} size={16} />{view === "grid" ? t.switchToList : t.switchToPoster}
             </button>
           </>
         )}
         <button type="button" role="menuitem" onClick={() => { setBlankContext(null); void Promise.all([collections.refreshTree(), collections.activeId ? collections.refreshItems(includeDescendants) : Promise.resolve()]); }}>
-          <Icon name="refresh" size={16} />刷新
+          <Icon name="refresh" size={16} />{t.refresh}
         </button>
       </DriveMenu>
     ) : null}

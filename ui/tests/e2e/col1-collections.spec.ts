@@ -242,7 +242,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
-    const empty = page.locator(".mp-collections-content .mp-collection-empty-content");
+    const empty = page.locator(".mp-collections-content .mp-empty-state");
     await expect(empty.getByRole("heading", { name: "还没有本地合集" })).toBeVisible();
     await expect(page.locator(".mp-collections-sidebar")).not.toContainText("还没有合集");
     await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "新建片单", exact: true }).click();

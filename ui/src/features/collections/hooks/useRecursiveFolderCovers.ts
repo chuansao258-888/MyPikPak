@@ -5,7 +5,7 @@ import type { DrivePort } from "../../files";
 
 const MAX_DEPTH = 3;
 const MAX_SUBFOLDERS_PER_LEVEL = 4;
-const COVER_HINT = /(poster|cover|folder|front|fanart|backdrop|封面|海报)/i;
+const COVER_HINT = /(poster|cover|folder|front|fanart|backdrop|\u5c01\u9762|\u6d77\u62a5)/i;
 
 function pickBestCover(entries: readonly DriveEntry[]): DriveEntry | null {
   const images = entries.filter((e) => e.kind === "file" && e.category === "image");

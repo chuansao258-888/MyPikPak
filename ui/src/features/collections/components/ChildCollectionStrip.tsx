@@ -1,5 +1,9 @@
 import { Button, Icon } from "../../../components";
+import { Thumb } from "../../../components/Thumb";
 import type { CollectionNode } from "../../../domain/collections";
+import { zhCN } from "../../../locales/zh-CN";
+
+const t = zhCN.collections;
 
 interface Props {
   children: CollectionNode[];
@@ -15,8 +19,8 @@ interface Props {
 
 export function ChildCollectionStrip({ children, allNodes = children, previews, onOpen, selectedIds = [], onSelect, onContext, onClearSelection }: Props) {
   if (!children.length) return null;
-  return <section className="mp-child-collection-strip" aria-label="子合集">
-    <h2>子合集</h2>
+  return <section className="mp-child-collection-strip" aria-label={t.childCollections}>
+    <h2>{t.childCollections}</h2>
     <div onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
       {children.map((node) => <Button key={node.collectionId} variant="secondary" className="mp-child-collection-card"
         aria-selected={selectedIds.includes(node.collectionId)}
@@ -24,8 +28,8 @@ export function ChildCollectionStrip({ children, allNodes = children, previews, 
         onDoubleClick={() => onOpen(node.collectionId)}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onOpen(node.collectionId); } }}
         onContextMenu={(event) => { event.preventDefault(); onContext?.(node.collectionId, node.name, event.currentTarget, event.clientX, event.clientY); }}>
-        <Icon name="collection" size={16} /><span className="mp-collection-card-copy"><span className="mp-collection-card-name" title={node.name}>{node.name}</span><span className="mp-child-collection-summary" title={`${node.directItemCount} 个直接项目`}>{allNodes.filter((item) => item.parentId === node.collectionId).length} 个子合集 · {node.itemCount} 个项目</span></span>
-        <span className="mp-collection-card-mosaic" aria-hidden="true">{(previews?.get(node.collectionId) ?? []).slice(0, 3).map((url) => <img key={url} src={url} alt="" />)}</span>
+        <Icon name="collection" size={16} /><span className="mp-collection-card-copy"><span className="mp-collection-card-name mp-text-truncate" title={node.name}>{node.name}</span><span className="mp-child-collection-summary" title={t.directItems(node.directItemCount)}>{t.childSummary(allNodes.filter((item) => item.parentId === node.collectionId).length, node.itemCount)}</span></span>
+        <span className="mp-collection-card-mosaic" aria-hidden="true">{(previews?.get(node.collectionId) ?? []).slice(0, 3).map((url) => <Thumb key={url} src={url} />)}</span>
       </Button>)}
     </div>
   </section>;

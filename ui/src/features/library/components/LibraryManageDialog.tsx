@@ -1,4 +1,4 @@
-import { Button, Dialog } from "../../../components";
+import { Button, Dialog, EmptyState } from "../../../components";
 import type { LibraryRoot } from "../../../domain/library";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -35,7 +35,7 @@ export function LibraryManageDialog({ open, roots, locations, workCounts, onClos
               <Button
                 variant="secondary"
                 size="sm"
-                className="mp-btn--danger-tint"
+                tone="danger"
                 title={text.removeHint}
                 onClick={() => onRemove(root)}
               >
@@ -45,9 +45,11 @@ export function LibraryManageDialog({ open, roots, locations, workCounts, onClos
           );
         })
       ) : (
-        <div className="mp-library-roots-empty">
-          <p>{zhCN.library.noRoots}</p>
-          <Button
+        <EmptyState
+          icon="folder"
+          title={zhCN.library.noRoots}
+          description=""
+          action={<Button
             variant="primary"
             onClick={() => {
               onClose();
@@ -55,8 +57,8 @@ export function LibraryManageDialog({ open, roots, locations, workCounts, onClos
             }}
           >
             {zhCN.library.import}
-          </Button>
-        </div>
+          </Button>}
+        />
       )}
     </Dialog>
   );

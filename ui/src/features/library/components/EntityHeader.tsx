@@ -2,6 +2,7 @@ import type { LibraryEntity } from "../../../domain/library";
 import type { LibraryTrailCrumb, LibraryTrailTarget } from "../hooks/useWorkRoute";
 import { zhCN } from "../../../locales/zh-CN";
 import { LibraryTrail } from "./LibraryTrail";
+import { Thumb } from "../../../components/Thumb";
 
 /** H0-L12/LUR2-4/R6: the entity page carries the real path (影库 / 分段 / 名称).
  *  Director and publisher pages have no count data, so the count row is not
@@ -24,7 +25,7 @@ export function EntityHeader({ entity, count, thumbnailUrls, trail, onTrail }: {
     </div>
     <header className="mp-lib-entity-header">
       {entity.kind === "actor" && <span className="mp-lib-avatar mp-lib-avatar--xl" aria-hidden="true">
-        {url ? <img src={url} alt="" /> : entity.name.charAt(0)}
+        <Thumb src={url} kind="avatar" fallback={<span>{entity.name.charAt(0)}</span>} />
       </span>}
       <div>
         <h1 tabIndex={-1}>{entity.name}</h1>

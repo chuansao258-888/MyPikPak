@@ -261,7 +261,7 @@ it("col_2e_overview_and_single_empty_state", async () => {
   const fake = createSyntheticCollections(() => "account", () => null); const navigate = vi.fn(); const feedback = vi.fn();
   const { rerender } = render(<CollectionsPage port={fake.port} sessionId="s" drivePort={drivePort()} onNavigateFiles={navigate} onPublishFeedback={feedback} />);
   expect(await screen.findByRole("heading", { name: "还没有本地合集" })).toBeInTheDocument(); expect(screen.queryByText("还没有合集")).not.toBeInTheDocument(); fireEvent.click(screen.getByRole("button", { name: "去全部文件挑选" })); expect(navigate).toHaveBeenCalledOnce();
-  fireEvent.click(document.querySelector<HTMLElement>(".mp-collection-empty-content button")!); expect(screen.getByRole("textbox", { name: "合集名称" })).toBeInTheDocument();
+  fireEvent.click(document.querySelector<HTMLElement>(".mp-empty-state button")!); expect(screen.getByRole("textbox", { name: "合集名称" })).toBeInTheDocument();
   await fake.port.create({ expectedSessionId: "s", name: "root" }); rerender(<CollectionsPage port={fake.port} sessionId="s2" drivePort={drivePort()} onPublishFeedback={feedback} />); await waitFor(() => expect(document.querySelector(".mp-collection-overview")).not.toBeNull()); const overview = document.querySelector<HTMLElement>(".mp-collection-overview")!; expect(within(overview).getByRole("button", { name: /^root 合集$/ })).toBeInTheDocument(); expect(within(overview).queryByText(/0 个项目/)).toBeNull();
 });
 

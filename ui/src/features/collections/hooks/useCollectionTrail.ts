@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DriveEntry } from "../../../domain/drive";
 import { newRequestId } from "../../../domain/id";
+import { zhCN } from "../../../locales/zh-CN";
 
 export type TrailDetail = DriveEntry & { locationPath?: readonly { id: string | null }[] };
 type ReadTrailEntry = (id: string) => Promise<TrailDetail>;
@@ -103,7 +104,7 @@ export function useCollectionTrail(scope: string, collectionId: string | null, r
       if (detail === undefined) return;
       const parent = detail?.locationPath?.at(-1)?.id;
       if (!detail || (item.parentId !== undefined && parent !== undefined && item.parentId !== parent)) {
-        update(next, "该文件夹已移动或删除");
+        update(next, zhCN.collections.trailEntryMissing);
         return;
       }
       next.push({ ...item, parentId: item.parentId === undefined ? parent : item.parentId, entry: detail.name === item.entry.name ? item.entry : detail });

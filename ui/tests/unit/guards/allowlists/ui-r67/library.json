@@ -1,13 +1,6 @@
 [
   {
     "file": "features/collections/collections-works.css",
-    "pattern": "#000",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 8
-  },
-  {
-    "file": "features/collections/collections-works.css",
     "pattern": "#e6e9ee",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
@@ -36,27 +29,6 @@
   },
   {
     "file": "features/collections/collections-works.css",
-    "pattern": "rgba(0, 40, 90, .35)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections-works.css",
-    "pattern": "rgba(15, 23, 42, .18)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections-works.css",
-    "pattern": "rgba(15, 23, 42, .28)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections-works.css",
     "pattern": "rgba(15, 23, 42, 0.14)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
@@ -64,21 +36,7 @@
   },
   {
     "file": "features/collections/collections.css",
-    "pattern": "rgba(0, 0, 0, .18)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections.css",
     "pattern": "rgba(0, 0, 0, .32)",
-    "reason": "pre-UI-R67 literal; to tokenise",
-    "ruling": "baseline 2026-12-10",
-    "count": 1
-  },
-  {
-    "file": "features/collections/collections.css",
-    "pattern": "rgba(0, 122, 255, 0.12)",
     "reason": "pre-UI-R67 literal; to tokenise",
     "ruling": "baseline 2026-12-10",
     "count": 1
