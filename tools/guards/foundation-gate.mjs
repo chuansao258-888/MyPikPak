@@ -1894,10 +1894,84 @@ function isGuardedBaselinePath(rel) {
   return false;
 }
 
-function findBaselineIncreases(root, entries) {
+// UI allowlists split per folder (UIF Phase 2): ui/tests/unit/guards/allowlists/<rule>/<folder>.json.
+// The guarded quantity is the rule's union, compared with the rule's previous union (or the
+// pre-split root file ui/tests/unit/guards/<rule>-*.json), with renamed source paths mapped.
+const UI_ALLOWLIST_DIR_RE = /^ui\/tests\/unit\/guards\/allowlists\/([^/]+)\/[^/]+\.json$/;
+
+function gitLines(root, args, what) {
+  const res = git(args, root);
+  if (res.status !== 0 || res.error) throw gitFailure(what, res);
+  return res.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+function parseAllowlistItems(text) {
+  if (!text) return [];
+  const value = JSON.parse(text);
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    return Object.values(value).flatMap((inner) => (Array.isArray(inner) ? inner : []));
+  }
+  return [];
+}
+
+function stagedRenameMap(root) {
+  const map = new Map();
+  for (const line of gitLines(root, ['diff', '--cached', '-M', '--name-status'], 'git diff --cached -M failed')) {
+    const [status, from, to] = line.split('\t');
+    if (status && status.startsWith('R') && from && to) map.set(from, to);
+  }
+  return map;
+}
+
+function remapAllowlistItem(item, renames) {
+  if (!item || typeof item !== 'object') return item;
+  const copy = { ...item };
+  for (const key of ['file', 'path']) {
+    const value = copy[key];
+    if (typeof value !== 'string') continue;
+    for (const prefix of ['', 'ui/src/', 'ui/']) {
+      const target = renames.get(prefix + value);
+      if (target && target.startsWith(prefix)) {
+        copy[key] = target.slice(prefix.length);
+        break;
+      }
+    }
+  }
+  return copy;
+}
+
+function findUiAllowlistGroupIncreases(root, entries) {
+  const rules = new Set();
+  for (const entry of entries) {
+    const match = UI_ALLOWLIST_DIR_RE.exec(entry.path) || (entry.oldPath && UI_ALLOWLIST_DIR_RE.exec(entry.oldPath));
+    if (match) rules.add(match[1]);
+  }
+  if (rules.size === 0) return [];
+  const renames = stagedRenameMap(root);
   const increases = [];
+  for (const rule of rules) {
+    const dir = `ui/tests/unit/guards/allowlists/${rule}`;
+    const newItems = gitLines(root, ['ls-files', '--', dir], 'git ls-files failed')
+      .flatMap((rel) => parseAllowlistItems(indexContent(root, rel)));
+    let oldFiles = gitLines(root, ['ls-tree', '-r', '--name-only', 'HEAD', '--', dir], 'git ls-tree HEAD failed');
+    if (oldFiles.length === 0) {
+      oldFiles = gitLines(root, ['ls-tree', '--name-only', 'HEAD', '--', 'ui/tests/unit/guards/'], 'git ls-tree HEAD failed')
+        .filter((rel) => rel.startsWith(`ui/tests/unit/guards/${rule}-`) && rel.endsWith('.json'));
+    }
+    const oldItems = oldFiles
+      .flatMap((rel) => parseAllowlistItems(headContent(root, rel)))
+      .map((item) => remapAllowlistItem(item, renames));
+    if (entryListHasIncrease(oldItems, newItems)) increases.push(dir);
+  }
+  return increases;
+}
+
+function findBaselineIncreases(root, entries) {
+  const increases = findUiAllowlistGroupIncreases(root, entries);
   for (const entry of entries) {
     const rel = entry.path;
+    if (UI_ALLOWLIST_DIR_RE.test(rel)) continue;
     if (!isGuardedBaselinePath(rel)) continue;
     if (entry.status === 'D') continue;
     const oldText = headContent(root, entry.oldPath || rel);
