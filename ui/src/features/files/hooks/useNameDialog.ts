@@ -78,7 +78,7 @@ export function useNameDialog({
       if (!outcome || !mountedRef.current) return;
       if (outcome.status === "name_conflict") {
         updateFiles((prev) => rollbackOptimisticFilesOperation(prev, [pendingId]));
-        setNameError("该位置已存在同名条目。");
+        setNameError(zhCN.files.nameConflict);
         setNameSuggestion(outcome.suggestedName);
         return;
       }

@@ -6,14 +6,14 @@ use std::sync::Arc;
 
 use super::{links::sanitize_display, ports::CloudFuture};
 
-/// Display cap for a third-party file name (R3: hints keep their 64).
-pub const PREVIEW_NAME_MAX_CHARS: usize = 160;
-/// A byte size above 2^53 cannot survive a JavaScript number; it is dropped.
-pub const PREVIEW_MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_992;
 /// An absurd file count is dropped rather than shown.
-pub const PREVIEW_MAX_FILE_COUNT: u64 = 1_000_000;
+pub use crate::limits::PREVIEW_MAX_FILE_COUNT;
+/// A byte size above 2^53 cannot survive a JavaScript number; it is dropped.
+pub use crate::limits::PREVIEW_MAX_SAFE_INTEGER;
+/// Display cap for a third-party file name (R3: hints keep their 64).
+pub use crate::limits::PREVIEW_NAME_MAX_CHARS;
 /// R1/R6: the cover never exceeds this; the adapter streams with the same cap.
-pub const PREVIEW_MAX_COVER_BYTES: usize = 2 * 1024 * 1024;
+pub const PREVIEW_MAX_COVER_BYTES: usize = mypikpak_domain::limits::THUMBNAIL_MAX_BYTES as usize;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreviewCover {

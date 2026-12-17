@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShortcut } from "../../../components/shortcuts";
 import {
   SEARCH_DISPLAY_KEY,
   type DriveDisplayModesController,
@@ -112,20 +113,13 @@ export function useSearchWorkspace({
     }, () => undefined);
   }, [activeSessionIdRef, searchPort, sessionId]);
 
-  useEffect(() => {
-    if (!searchPort) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        // FE-NAV-08: a portaled modal owns focus; do not steal it to the search field.
-        if (document.querySelector('[aria-modal="true"]')) return;
-        event.preventDefault();
-        searchFieldRef.current?.focus();
-        setOverlayOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchPort]);
+  useShortcut("search.focus", "mod+f", ({ event }) => {
+    // FE-NAV-08: a portaled modal owns focus; do not steal it to the search field.
+    if (document.querySelector('[aria-modal="true"]')) return;
+    event.preventDefault();
+    searchFieldRef.current?.focus();
+    setOverlayOpen(true);
+  }, { enabled: Boolean(searchPort), allowInEditable: true, preventDefault: false });
 
   const refreshHistory = useCallback(() => {
     const expected = activeSessionIdRef.current;

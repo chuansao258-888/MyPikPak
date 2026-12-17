@@ -4,7 +4,7 @@ use super::{SearchService, ports::SiblingNames};
 
 /// BRN-05: one batch may cover at most this many entries (the UI batch cap is
 /// also 500), which bounds the read-only sibling lookup.
-pub const SIBLING_NAMES_MAX_IDS: usize = 500;
+pub const SIBLING_NAMES_MAX_IDS: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize;
 
 impl SearchService {
     /// Read-only sibling lookup over the local index for batch rename conflict

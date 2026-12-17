@@ -5,7 +5,7 @@
 }
 
 .mp-history-chips {
-  margin: 0 0 0 4px;
+  margin: 0 0 0 var(--space-4);
 }
 
 /* TOP-R6: the old `.mp-history-clear-all-btn` ghost styling was removed with the
@@ -14,12 +14,12 @@
 .mp-history-list-panel {
   display: block;
   --list-columns: 88px minmax(0, 1fr) auto;
-  margin-top: 12px;
+  margin-top: var(--space-12);
   padding: 0;
   overflow: clip;
   border: 1px solid var(--surface-row-separator);
-  border-radius: 14px;
-  background: rgb(255 255 255 / 82%);
+  border-radius: var(--radius-14);
+  background: color-mix(in srgb, var(--color-primary-fg) 82%, transparent);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
@@ -32,15 +32,15 @@
 .mp-history-group-title {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   height: 31px;
   margin: 0;
-  padding: 0 16px;
+  padding: 0 var(--space-16);
   background: rgb(250 250 250 / 96%);
   color: var(--color-ink-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-12);
   font-weight: 600;
   line-height: 20px;
 }
@@ -48,15 +48,10 @@
 .mp-history-row {
   height: auto;
   min-height: 66px;
-  padding: 8px 16px;
-  gap: 14px;
+  padding: var(--space-8) var(--space-16);
+  gap: var(--space-14);
   cursor: pointer;
   contain: none;
-}
-
-.mp-history-row:focus-visible {
-  outline: 2px solid var(--color-accent-ring);
-  outline-offset: -2px;
 }
 
 .mp-history-row:hover,
@@ -88,12 +83,19 @@
   width: 88px;
   height: 50px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--color-accent-tint-row);
   color: var(--color-primary-fg);
 }
 
 .mp-history-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mp-history-thumb-img .mp-thumb-img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -103,12 +105,12 @@
   position: absolute;
   top: 3px;
   right: 3px;
-  z-index: 1;
-  padding: 0 4px;
-  border-radius: 4px;
+  z-index: var(--z-base);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-4);
   background: rgb(0 0 0 / 62%);
   color: var(--color-primary-fg);
-  font-size: 11px;
+  font-size: var(--font-size-11);
   font-variant-numeric: tabular-nums;
   line-height: 15px;
 }
@@ -133,11 +135,8 @@
 }
 
 .mp-history-row-name {
-  overflow: hidden;
   color: var(--color-ink-strong);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--font-size-14);
 }
 
 .mp-history-row--unavailable .mp-history-row-name,
@@ -146,11 +145,10 @@
 }
 
 .mp-history-row-meta {
-  margin-top: 3px;
+  margin-top: var(--space-3);
   color: var(--color-ink-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-12);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .mp-history-progress-percent {
@@ -160,12 +158,12 @@
 
 .mp-history-unavailable-tag {
   display: inline-flex;
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 5px;
+  margin-left: var(--space-6);
+  padding: var(--space-1) var(--space-6);
+  border-radius: var(--radius-5);
   background: rgb(0 0 0 / 6%);
   color: var(--color-ink-muted);
-  font-size: 11px;
+  font-size: var(--font-size-11);
   vertical-align: 1px;
 }
 
@@ -178,7 +176,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: var(--space-4);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
@@ -199,7 +197,20 @@
 }
 
 .mp-history-error {
-  margin-top: 12px;
+  margin-top: var(--space-12);
+}
+
+.mp-history-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.mp-history-loading-label {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-14);
 }
 
 .mp-history-clear-dialog {
@@ -208,19 +219,19 @@
 }
 
 .mp-history-dialog-notice {
-  margin-top: 10px;
+  margin-top: var(--space-10);
 }
 
 @media (max-width: 1024px) {
   .mp-history-header .mp-content-title-row {
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .mp-history-title-row {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .mp-history-chips {
@@ -229,12 +240,7 @@
 
   .mp-history-row {
     grid-template-columns: 88px minmax(0, 1fr) auto;
-    gap: 10px;
-  }
-
-  .mp-history-row-meta {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    gap: var(--space-10);
   }
 }
 

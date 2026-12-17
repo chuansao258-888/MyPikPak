@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 
 use crate::shared::cursor_chain::CursorChains;
 
-const MAX_LEDGER: usize = 512;
-const MAX_TICKETS: usize = 128;
+use crate::limits::MAX_LEDGER;
+use crate::limits::MAX_TICKETS;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Digest {
@@ -113,11 +113,9 @@ impl ShareState {
     }
 
     pub fn settle(&mut self, request: &str, result: Result<Settlement, DomainError>) {
-        let (_, entry) = self
-            .ledger
-            .iter_mut()
-            .find(|(key, _)| key == request)
-            .expect("write gate retains reserved share mutation");
+        let Some((_, entry)) = self.ledger.iter_mut().find(|(key, _)| key == request) else {
+            return;
+        };
         entry.result = result;
     }
 
@@ -177,7 +175,10 @@ impl ShareState {
             .iter()
             .position(|(key, _)| key == token)
             .ok_or(DomainError::ConfirmationInvalidated)?;
-        Ok(self.tickets.remove(index).unwrap().1)
+        let Some((_, ids)) = self.tickets.remove(index) else {
+            return Err(DomainError::ConfirmationInvalidated);
+        };
+        Ok(ids)
     }
 
     pub fn cursor(
@@ -199,5 +200,17 @@ impl ShareState {
         upstream: String,
     ) -> Result<String, DomainError> {
         self.chains.issue(query, id, None, upstream)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settle_missing_request_is_a_noop() {
+        let mut state = ShareState::default();
+        state.settle("missing", Err(DomainError::MutationUnknown));
+        assert!(state.lookup("missing").is_none());
     }
 }

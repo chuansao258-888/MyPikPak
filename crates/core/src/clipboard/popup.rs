@@ -1,10 +1,10 @@
 /// R-CLD2: at most one popup window per link; more than this many links in one
 /// clipboard hit collapse into a single summary window.
-pub const MAX_POPUP_LINKS: usize = 5;
+pub use crate::limits::MAX_POPUP_LINKS;
 
 /// R-CLD2 / CLD-POP-1: the same group of links is presented at most once in
 /// this window (official client `432e5` ms), memory-only.
-pub const POPUP_DEDUP_WINDOW_MS: i64 = 43_200_000;
+pub use crate::limits::POPUP_DEDUP_WINDOW_MS;
 
 /// R-CLD2: the main window's presentation state, resolved by the desktop host
 /// and injected so routing never needs a real window in tests.

@@ -142,10 +142,10 @@ pub(in crate::transfers) fn record_terminal_transition(
             }
             last_notified.insert(view.transfer_id.clone(), view.state);
             *terminal_revision += 1;
-            let kind = match view.state {
-                TransferState::Completed => NotificationKind::TaskCompleted,
-                TransferState::Failed => NotificationKind::TaskFailed,
-                _ => unreachable!(),
+            let kind = if view.state == TransferState::Completed {
+                NotificationKind::TaskCompleted
+            } else {
+                NotificationKind::TaskFailed
             };
             Some(TerminalEvent {
                 task_id: view.transfer_id.0.clone(),

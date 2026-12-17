@@ -8,8 +8,8 @@ use mypikpak_domain::playback::EntryId;
 use super::ports::MediaBytes;
 
 /// PERF-R7: Bounded in-memory LRU cache for downloaded image bytes (128 MiB / 64 entries).
-pub const IMAGE_BYTE_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
-pub const IMAGE_BYTE_CACHE_MAX_ENTRIES: usize = 64;
+pub use crate::limits::IMAGE_BYTE_CACHE_MAX_BYTES;
+pub use crate::limits::IMAGE_BYTE_CACHE_MAX_ENTRIES;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum ImageCacheKind {

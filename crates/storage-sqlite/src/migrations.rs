@@ -131,13 +131,6 @@ pub fn checksum(sql: &str) -> String {
     format!("{hash:016x}")
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 /// Applies pending migrations in order. Applied versions must be an exact
 /// prefix of `migrations` with matching checksums; anything else is an
 /// unrecoverable migration failure.
@@ -185,7 +178,11 @@ pub fn apply(conn: &mut Connection, migrations: &[Migration]) -> Result<(), Stor
             .map_err(|_| StorageError::MigrationFailed)?;
         tx.execute(
             "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (?1, ?2, ?3)",
-            rusqlite::params![migration.version, checksum(migration.sql), now_ms()],
+            rusqlite::params![
+                migration.version,
+                checksum(migration.sql),
+                crate::store::now_ms() as i64
+            ],
         )
         .map_err(|_| StorageError::MigrationFailed)?;
         tx.commit().map_err(|_| StorageError::MigrationFailed)?;

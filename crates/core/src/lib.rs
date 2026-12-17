@@ -8,6 +8,7 @@ pub mod drive;
 pub mod duplicates;
 pub mod ledger;
 pub mod library;
+pub(crate) mod limits;
 pub mod playback;
 pub mod retry;
 pub mod search;

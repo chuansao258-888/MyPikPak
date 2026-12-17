@@ -1,15 +1,5 @@
 [
   {
-    "file": "features/history/history.css",
-    "snippet": ".mp-history-row-meta { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/history/history.css",
-    "snippet": ".mp-history-row-name { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
     "file": "features/transfers/transfers.css",
     "snippet": ".mp-task-failure { text-overflow: ellipsis; }",
     "reason": "stock-freeze 2026-12-16"
@@ -17,36 +7,6 @@
   {
     "file": "features/transfers/transfers.css",
     "snippet": ".mp-task-name, .mp-task-meta, .mp-download-name, .mp-delete-item-name { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/cloud.css",
-    "snippet": ".mp-cloud-pending-name { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/cloud.css",
-    "snippet": ".mp-cloud-remove-name { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/cloud.css",
-    "snippet": ".mp-cloud-result-name { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/cloud.css",
-    "snippet": ".mp-cloud-row-text > span { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/cloud.css",
-    "snippet": ".mp-cloud-row-text small { text-overflow: ellipsis; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/cloud.css",
-    "snippet": ".mp-cloud-task-name { text-overflow: ellipsis; }",
     "reason": "stock-freeze 2026-12-16"
   }
 ]

@@ -7,11 +7,11 @@
 }
 
 .mp-batch-rename .mp-dialog-body {
-  padding: 12px 20px 8px;
+  padding: var(--space-12) var(--space-20) var(--space-8);
 }
 
 .mp-batch-desc {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   color: var(--color-ink-secondary);
   font-size: var(--font-size-body);
 }
@@ -21,9 +21,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
+  gap: var(--space-8);
+  margin-bottom: var(--space-14);
+  padding-bottom: var(--space-12);
   border-bottom: 1px solid var(--surface-hair-color);
 }
 
@@ -37,7 +37,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .mp-batch-preset-chip {
@@ -56,16 +56,16 @@
   background: var(--color-danger-tint);
   color: var(--color-danger-text);
   text-decoration: line-through;
-  padding: 0 2px;
-  border-radius: 4px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-4);
 }
 
 .mp-batch-diff-add {
   background: var(--color-accent-tint);
   color: var(--color-accent-link);
   font-weight: 600;
-  padding: 0 2px;
-  border-radius: 4px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-4);
 }
 
 .mp-batch-name--editable {
@@ -75,9 +75,9 @@
 .mp-batch-inline-input {
   width: 100%;
   min-width: 120px;
-  padding: 3px 6px;
+  padding: var(--space-3) var(--space-6);
   border: 1px solid var(--color-accent);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface-card-bg);
   color: var(--color-ink-primary);
   font: inherit;
@@ -86,7 +86,7 @@
 .mp-batch-columns {
   display: grid;
   grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-16);
   min-height: 320px;
 }
 
@@ -102,8 +102,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: var(--space-8);
+  margin-bottom: var(--space-10);
 }
 
 .mp-batch-rules-head h3 {
@@ -122,7 +122,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   flex: 1 1 100%;
 }
 
@@ -130,25 +130,15 @@
 .mp-batch-add-row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
-  margin-bottom: 10px;
+  gap: var(--space-5);
+  margin-bottom: var(--space-10);
 }
 
 .mp-batch-add-btn {
   min-width: 0;
-  gap: 3px;
+  gap: var(--space-3);
   justify-content: center;
   white-space: nowrap;
-}
-
-.mp-batch-empty-rules {
-  margin: 4px 0 0;
-  padding: 18px 14px;
-  border-radius: var(--radius-control);
-  border: 1px dashed var(--surface-hair-color);
-  color: var(--color-ink-muted);
-  font-size: var(--font-size-meta);
-  text-align: center;
 }
 
 .mp-batch-rule-list {
@@ -157,7 +147,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   overflow-y: auto;
 }
 
@@ -179,8 +169,8 @@
 .mp-batch-rule-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 0;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
 }
 
 .mp-batch-rule-title {
@@ -188,8 +178,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
   border: 0;
   background: transparent;
   color: var(--color-ink-primary);
@@ -206,7 +196,7 @@
   border-radius: 50%;
   background: var(--color-accent-tint);
   color: var(--color-accent-link);
-  font-size: 11px;
+  font-size: var(--font-size-11);
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -220,7 +210,7 @@
 }
 
 .mp-batch-rule-error {
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
 }
 
 .mp-batch-rule-actions {
@@ -231,15 +221,15 @@
 .mp-batch-rule-editor {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--space-10);
+  padding: var(--space-10);
   border-top: 1px solid var(--surface-hair-color);
 }
 
 .mp-batch-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   flex: 1 1 120px;
   min-width: 0;
   font-size: var(--font-size-meta);
@@ -248,7 +238,7 @@
 
 .mp-batch-inline-fields {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   flex: 1 1 auto;
 }
 
@@ -256,7 +246,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: var(--space-5);
   flex: 1 1 100%;
 }
 
@@ -285,8 +275,8 @@
 .mp-batch-grid th {
   position: sticky;
   top: 0;
-  z-index: 1;
-  padding: 9px 10px;
+  z-index: var(--z-sticky);
+  padding: var(--space-9) var(--space-10);
   text-align: left;
   font-weight: 600;
   color: var(--color-ink-secondary);
@@ -295,10 +285,9 @@
 }
 
 .mp-batch-grid td {
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-10);
   border-bottom: 1px solid var(--surface-hair-color);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
 }
@@ -321,7 +310,7 @@
 .mp-batch-order-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .mp-batch-order {
@@ -351,7 +340,7 @@
 .mp-batch-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-batch-problem {
@@ -367,8 +356,8 @@
 .mp-batch-progress {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 8px 0 16px;
+  gap: var(--space-10);
+  padding: var(--space-8) 0 var(--space-16);
 }
 
 .mp-batch-progress-text {
@@ -380,7 +369,6 @@
   margin: 0;
   color: var(--color-ink-secondary);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -393,9 +381,9 @@
   position: fixed;
   left: 50%;
   bottom: 40px;
-  z-index: 60;
+  z-index: var(--z-dialog-popover);
   width: min(420px, calc(100vw - 48px));
-  padding: 12px 18px 8px;
+  padding: var(--space-12) var(--space-18) var(--space-8);
   border-radius: var(--radius-card);
   transform: translateX(-50%);
 }
@@ -406,15 +394,15 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
   max-height: 46vh;
   overflow: auto;
 }
 
 .mp-batch-failed-list li {
   display: flex;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
   border-radius: var(--radius-control);
   background: var(--color-danger-tint);
 }
@@ -423,7 +411,6 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

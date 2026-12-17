@@ -40,7 +40,7 @@ type Centering = {
 
 async function measureCentering(page: Page): Promise<Centering> {
   return page.evaluate(() => {
-    const state = document.querySelector(".mp-empty-region > .mp-empty-state");
+    const state = document.querySelector(".mp-empty-region > .mp-empty-state, .mp-page-canvas > .mp-loading-state, .mp-files-loading-placeholder > .mp-loading-state");
     const region = state?.parentElement;
     if (!(state instanceof HTMLElement) || !(region instanceof HTMLElement)) {
       throw new Error("missing the shared centering container");
@@ -95,7 +95,7 @@ for (const viewport of viewports) {
     // on screen when the geometry is sampled.
     await open(page, viewport, "normal", 4_000);
     await page.getByRole("button", { name: "使用 Google 登录" }).click();
-    await expect(page.getByRole("heading", { name: LOADING_COPY })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".mp-files-loading-placeholder").getByRole("status", { name: LOADING_COPY })).toBeVisible({ timeout: 20_000 });
     // UI-R63-2 (extended): no item count in the header while the folder is loading.
     await expect(page.locator(".mp-content-header")).not.toContainText("个项目");
     await settle(page);
@@ -121,7 +121,7 @@ for (const viewport of viewports) {
     const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
     await field.fill("海边");
     await field.press("Enter");
-    await expect(page.getByRole("heading", { name: LOADING_COPY })).toBeVisible();
+    await expect(page.locator(".mp-page-canvas").getByRole("status", { name: LOADING_COPY })).toBeVisible();
     await expect(page.locator(".mp-search-results .mp-content-header")).not.toContainText("个结果");
     await settle(page);
     await expectCenteredInRemainingArea(page, `搜索加载中 ${tag}`);

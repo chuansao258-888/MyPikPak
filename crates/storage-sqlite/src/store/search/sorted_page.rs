@@ -18,8 +18,10 @@ use super::{
         RawEntryRow, build_query_sql, collect_candidate_rowids, exclude_generations_clause,
         execute_page_query, generation_is_live, raw_to_indexed,
     },
-    rows::{ROW_COLUMNS, filter_clause, kind_from, storage_error},
+    rows::{ROW_COLUMNS, filter_clause, kind_from, newest_first_key, storage_error},
 };
+
+pub(super) type SortedPageResult = (Vec<IndexedRow>, bool);
 
 pub(super) fn raw_to_drive_entry(raw: &RawEntryRow) -> Result<DriveEntry, DomainError> {
     Ok(DriveEntry {
@@ -205,10 +207,9 @@ fn page_in_order(
         return hydrate_rows(conn, account, generation, raw_rows);
     }
 
-    let rowids = plan
-        .candidate_rowids
-        .as_deref()
-        .expect("bounded candidates");
+    let Some(rowids) = plan.candidate_rowids.as_deref() else {
+        return Err(storage_error());
+    };
     let raw_rows = load_bounded_candidates(
         conn,
         account,
@@ -310,12 +311,9 @@ fn compare_indexed(left: &IndexedRow, right: &IndexedRow, sort: SearchSortSpec) 
 fn merge_in_order(rows: &mut [IndexedRow], sort: SearchSortSpec, order: PageOrder) {
     match order {
         PageOrder::UserSort => rows.sort_by(|a, b| compare_indexed(a, b, sort)),
-        PageOrder::NewestFirst => rows.sort_by(|a, b| {
-            b.modified_at_ms
-                .unwrap_or(-1)
-                .cmp(&a.modified_at_ms.unwrap_or(-1))
-                .then_with(|| a.entry_id.cmp(&b.entry_id))
-        }),
+        PageOrder::NewestFirst => {
+            rows.sort_by(|a, b| newest_first_key(a).cmp(&newest_first_key(b)))
+        }
     }
 }
 
@@ -330,7 +328,7 @@ fn search_query_page_sorted(
     sort: SearchSortSpec,
     after: Option<&SearchSortKey>,
     limit: u64,
-) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+) -> Result<SortedPageResult, DomainError> {
     let escaped_pattern = escape_like_pattern(folded_keyword);
     let plan = GenerationPlan::read(conn, account, generation, folded_keyword, &escaped_pattern)?;
     let order = if plan.degrades(sort) {
@@ -365,7 +363,7 @@ impl SqliteTransferStore {
         sort: SearchSortSpec,
         after: Option<&SearchSortKey>,
         limit: u64,
-    ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+    ) -> Result<SortedPageResult, DomainError> {
         if generations.is_empty() {
             return Ok((Vec::new(), true));
         }
@@ -427,5 +425,35 @@ impl SqliteTransferStore {
             merged.truncate(limit as usize);
             Ok((merged, sort_applied))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GenerationPlan, PageOrder, page_in_order};
+    use mypikpak_domain::error::DomainError;
+
+    #[test]
+    fn sorted_page_rejects_user_sort_without_bounded_candidates() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let plan = GenerationPlan {
+            live: true,
+            candidate_rowids: None,
+        };
+        let error = page_in_order(
+            &conn,
+            "a",
+            1,
+            &plan,
+            &[],
+            "kw",
+            None,
+            mypikpak_domain::search::SearchSortSpec::default(),
+            None,
+            10,
+            PageOrder::UserSort,
+        )
+        .unwrap_err();
+        assert_eq!(error, DomainError::StorageFailed);
     }
 }

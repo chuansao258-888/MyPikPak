@@ -51,18 +51,13 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
     + Number(Boolean(drivePort.listFolders && drivePort.moveEntries))
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries))
     + Number(Boolean(onDownload)) + Number(Boolean(onShare));
-  const groupCounts = [firstGroupCount, middleGroupCount, fileActionCount, Number(Boolean(p.moveToTrash))].filter((count) => count > 0);
-  const itemCount = groupCounts.reduce((sum, count) => sum + count, 0) + Math.max(0, groupCounts.length - 1);
   const run = (action: () => void) => () => { p.onDismiss(); action(); };
   const actionsById = new Map((p.selectionActionGroups ?? []).flat().map((action) => [action.id, action]));
   const invoke = (action: SelectionAction) => { anchor.focus({ preventScroll: true }); p.onDismiss(); action.onSelect(); };
   return (
-    <DriveMenu className="mp-context-menu" label="条目操作" anchor={anchor}
+    <DriveMenu className="mp-context-menu" label={zhCN.search.contextMenuLabel} anchor={anchor}
       reopenToken={target}
-      position={{
-        left: Math.min(target.x, window.innerWidth - 223),
-        top: Math.max(0, Math.min(target.y, window.innerHeight - (itemCount * 34 + 40))),
-      }}
+      point={{ x: target.x, y: target.y }}
       onClose={p.onClose}>
       {(hit.kind === "folder" || canOpenMediaEntry(hit, p.onOpenMedia)) && singleContextEntry ? (
         <button type="button" role="menuitem" onClick={() => {
@@ -70,11 +65,11 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
           if (hit.kind === "folder") { p.onOpenFolder(hit); return; }
           anchor.focus({ preventScroll: true });
           p.onOpenMedia?.({ id: hit.id, name: hit.name, category: hit.category });
-        }}><Icon name="folder-open" size={16} />打开</button>
+        }}><Icon name="folder-open" size={16} />{zhCN.search.open}</button>
       ) : null}
       {p.onOpenLocation && singleContextEntry ? (
         <button type="button" role="menuitem" onClick={run(() => p.onOpenLocation?.(hit))}>
-          <Icon name="folder-open" size={16} />打开所在文件夹
+          <Icon name="folder-open" size={16} />{zhCN.search.openLocation}
         </button>
       ) : null}
       {drivePort.getEntry && singleContextEntry ? (

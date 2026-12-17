@@ -149,7 +149,7 @@ export function ShareCodeDialog({
         <Button variant="secondary" disabled={busy} onClick={onClose}>
           <span>{zhCN.search.cancel}</span>
         </Button>
-        <Button variant="primary" disabled={busy} onClick={() => { void submit(); }}>
+        <Button variant="primary" pending={busy} onClick={() => { void submit(); }}>
           {busy ? zhCN.search.shareCodeBusy : zhCN.search.shareCodeConfirm}
         </Button>
       </footer>

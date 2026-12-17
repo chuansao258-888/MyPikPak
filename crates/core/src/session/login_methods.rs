@@ -156,7 +156,7 @@ impl SessionService {
                                 return crate::shared::tasks::PollTick::Stop;
                             }
                         }
-                        _ = tokio::time::sleep(Duration::from_secs(interval_secs)) => {
+                        _ = crate::shared::retry::sleep_for(Duration::from_secs(interval_secs)) => {
                             state.slept_secs =
                                 state.slept_secs.saturating_add(interval_secs);
                         }

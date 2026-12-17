@@ -15,9 +15,9 @@ use crate::search::{
     ports::{IndexPatch, IndexedEntry},
 };
 
-const RECENT_WINDOW_MS: i64 = 30 * 86_400 * 1_000;
-const LOCAL_FACET_FIRST_PAGE: usize = 100;
-const LOCAL_FACET_NEXT_PAGE: usize = 500;
+use crate::limits::LOCAL_FACET_FIRST_PAGE;
+use crate::limits::RECENT_WINDOW_MS;
+const LOCAL_FACET_NEXT_PAGE: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize;
 
 impl SearchService {
     pub fn local_facet_page_for_session(

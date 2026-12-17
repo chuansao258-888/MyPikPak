@@ -1,12 +1,1 @@
-[
-  {
-    "file": "features/files/DriveDetails.tsx",
-    "snippet": "<dialog ref={dialog} className=\"mp-dialog mp-dialog--details mp-glass\" data-dialog=\"file-detail\" aria-labelledby=\"drive-detail-title\" onCancel={(event) => { event.preventDefault(); requestClose(); }} onKeyDown={(event) => { if (event.key === \"Escape\") { event.preventDefault(); requestClose(); } }} onPointerDown={(event) => { const rect = content.current?.getBoundingClientRect(); outsidePointerDown.current = event.button === 0 && Boolean(rect) && (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom); }} onPointerUp={(event) => { const rect = content.current?.getBoundingClientRect(); const outside = event.button === 0 && Boolean(rect) && (event.clientX < rect!.left || event.clientX > rect!.right || event.clientY < rect!.top || event.clientY > rect!.bottom); if (outsidePointerDown.current && outside) requestClose(); outsidePointerDown.current = false; }} onPointerCancel={() => { outsidePointerDown.current = false; }} >",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/search/components/SearchOverlay.tsx",
-    "snippet": "<Button variant=\"secondary\" size=\"sm\" className=\"mp-btn--danger-tint\" onClick={() => { onClearHistory(); setConfirmClear(false); }}>",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

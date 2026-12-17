@@ -124,7 +124,7 @@ impl NeighborPrefetch {
         for target in targets {
             while self.foreground.active_count() != 0 {
                 self.foreground
-                    .yield_if_busy(Duration::from_millis(250))
+                    .yield_if_busy(Duration::from_millis(crate::limits::FOREGROUND_YIELD_MS))
                     .await;
             }
             if crate::shared::sync::lock(&self.cache)

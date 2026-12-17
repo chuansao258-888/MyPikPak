@@ -188,7 +188,9 @@ impl SessionService {
             return Ok(());
         }
         let revision = state.revision + 1;
-        let cleanup = state.cleanup.as_mut().unwrap();
+        let Some(cleanup) = state.cleanup.as_mut() else {
+            return Err(DomainError::StorageFailed);
+        };
         cleanup.protected = protected;
         let explicit = cleanup.explicit_logout;
         let notice = !deferred || matches!(mode, CleanupMode::Startup);

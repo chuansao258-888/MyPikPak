@@ -1,17 +1,1 @@
-[
-  {
-    "file": "features/cloud-downloads/CloudTasksPage.tsx",
-    "snippet": "<EmptyState icon=\"clock\" title={labels.loadingTitle} description={labels.loadingDesc} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/history/HistoryPage.tsx",
-    "snippet": "<EmptyState icon=\"clock\" title={LOADING_COPY} description={zhCN.files.loadingDesc} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/transfers/TransfersPage.tsx",
-    "snippet": "<EmptyState icon=\"clock\" title={zhCN.transfers.loadingTitle} description={zhCN.transfers.loadingDesc} />",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

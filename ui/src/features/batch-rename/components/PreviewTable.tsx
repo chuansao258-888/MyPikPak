@@ -107,7 +107,7 @@ export function PreviewTable({
                         onClick={() => onMove(row.entry.id, 1)}><Icon name="chevron-down" size={14} /></Button>
                     </span>
                   </td>
-                  <td role="gridcell" className="mp-batch-name" title={row.originalName}>
+                  <td role="gridcell" className="mp-batch-name mp-text-truncate" title={row.originalName}>
                     {diff ? (
                       <>
                         {diff.head}
@@ -118,7 +118,7 @@ export function PreviewTable({
                   </td>
                   <td
                     role="gridcell"
-                    className="mp-batch-name mp-batch-name--editable"
+                    className="mp-batch-name mp-batch-name--editable mp-text-truncate"
                     title={onEditManualName && !excluded ? `${row.newName}（${t.doubleClickEditHint}）` : row.newName}
                     onDoubleClick={() => {
                       if (!onEditManualName || excluded) return;
@@ -146,7 +146,7 @@ export function PreviewTable({
                       </>
                     ) : row.newName}
                   </td>
-                  <td role="gridcell" className="mp-batch-status-cell">
+                  <td role="gridcell" className="mp-batch-status-cell mp-text-truncate" title={status.text}>
                     <span>{status.text}</span>
                   </td>
                 </tr>

@@ -9,7 +9,7 @@ use mypikpak_domain::{
 
 use crate::{drive::DriveRemote, duplicates::DuplicatesStore, session::SessionService};
 
-const VERIFY_BATCH_SIZE: usize = 8;
+use crate::limits::VERIFY_BATCH_SIZE;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateVerification {

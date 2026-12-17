@@ -61,8 +61,12 @@ for (const width of [1440, 980]) {
     await page.waitForTimeout(400);
     const removalBox = await removal.boundingBox();
     expect(removalBox!.height).toBeLessThan(height - 32 - 100);
-    const removalContent = await removal.evaluate((d) => (d.firstElementChild as HTMLElement).getBoundingClientRect().height);
-    expect(Math.abs(removalBox!.height - removalContent)).toBeLessThanOrEqual(2);
+    // Shared shell fit-content: the panel height matches its stacked header/body/footer
+    // content instead of stretching to the mask's max-height.
+    const removalFitDelta = await removal.evaluate((panel) =>
+      Math.abs(panel.clientHeight - Array.from(panel.children)
+        .reduce((sum, child) => sum + (child as HTMLElement).getBoundingClientRect().height, 0)));
+    expect(removalFitDelta).toBeLessThanOrEqual(2);
     await page.keyboard.press("Escape");
     await expect(removal).toBeHidden();
 
@@ -74,5 +78,9 @@ for (const width of [1440, 980]) {
     await page.waitForTimeout(400);
     const downloadBox = await download.boundingBox();
     expect(downloadBox!.height).toBeLessThan(height - 32 - 100);
+    const downloadFitDelta = await download.evaluate((panel) =>
+      Math.abs(panel.clientHeight - Array.from(panel.children)
+        .reduce((sum, child) => sum + (child as HTMLElement).getBoundingClientRect().height, 0)));
+    expect(downloadFitDelta).toBeLessThanOrEqual(2);
   });
 }

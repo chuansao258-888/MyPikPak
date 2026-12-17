@@ -12,10 +12,10 @@ use std::{
     sync::Arc,
 };
 
-pub const SUMMARY_FOLDER_LIMIT: usize = 500;
-pub const SUMMARY_CHILD_LIMIT: usize = 200;
-const MAX_RECURSIVE_COVER_DEPTH: usize = 4;
-const MAX_SUBFOLDERS_PER_NODE: usize = 12;
+pub const SUMMARY_FOLDER_LIMIT: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize;
+use crate::limits::MAX_RECURSIVE_COVER_DEPTH;
+use crate::limits::MAX_SUBFOLDERS_PER_NODE;
+pub use crate::limits::SUMMARY_CHILD_LIMIT;
 
 /// Reads HS-03's server resume cache (no local play-history store).
 pub struct HistoryProgressSource(pub Arc<crate::playback::HistoryService>);
