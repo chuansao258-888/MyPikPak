@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { useFeedback } from "../../../components/feedback";
+import { useOptionalFeedback } from "../../../components/feedback";
 
 interface UseFilesAnnouncementsOptions {
   onPublishFeedback?: (
@@ -7,14 +7,6 @@ interface UseFilesAnnouncementsOptions {
     icon?: "check" | "alert",
     action?: { label: string; onClick: () => void },
   ) => void;
-}
-
-function useOptionalFeedback() {
-  try {
-    return useFeedback();
-  } catch {
-    return null;
-  }
 }
 
 export function useFilesAnnouncements({ onPublishFeedback }: UseFilesAnnouncementsOptions) {
