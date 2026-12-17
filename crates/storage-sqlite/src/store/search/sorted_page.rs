@@ -205,10 +205,9 @@ fn page_in_order(
         return hydrate_rows(conn, account, generation, raw_rows);
     }
 
-    let rowids = plan
-        .candidate_rowids
-        .as_deref()
-        .expect("bounded candidates");
+    let Some(rowids) = plan.candidate_rowids.as_deref() else {
+        return Err(storage_error());
+    };
     let raw_rows = load_bounded_candidates(
         conn,
         account,
@@ -427,5 +426,35 @@ impl SqliteTransferStore {
             merged.truncate(limit as usize);
             Ok((merged, sort_applied))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GenerationPlan, PageOrder, page_in_order};
+    use mypikpak_domain::error::DomainError;
+
+    #[test]
+    fn sorted_page_rejects_user_sort_without_bounded_candidates() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let plan = GenerationPlan {
+            live: true,
+            candidate_rowids: None,
+        };
+        let error = page_in_order(
+            &conn,
+            "a",
+            1,
+            &plan,
+            &[],
+            "kw",
+            None,
+            mypikpak_domain::search::SearchSortSpec::default(),
+            None,
+            10,
+            PageOrder::UserSort,
+        )
+        .unwrap_err();
+        assert_eq!(error, DomainError::StorageFailed);
     }
 }

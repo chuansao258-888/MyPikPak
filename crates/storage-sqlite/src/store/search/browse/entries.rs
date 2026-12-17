@@ -4,11 +4,8 @@ use super::super::{
 };
 use crate::store::SqliteTransferStore;
 use mypikpak_core::search::ports::IndexedRow;
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, limits};
 use rusqlite::{params, params_from_iter, types::Value};
-
-/// Host parameters per batched id read; well under SQLite's smallest limit.
-const ENTRIES_BY_IDS_CHUNK: usize = 400;
 
 impl SqliteTransferStore {
     pub(in crate::store::search) fn store_entry(
@@ -56,7 +53,7 @@ impl SqliteTransferStore {
                 return Ok(Vec::new());
             };
             let mut out = Vec::with_capacity(entry_ids.len());
-            for chunk in entry_ids.chunks(ENTRIES_BY_IDS_CHUNK) {
+            for chunk in entry_ids.chunks(limits::SQL_IN_CHUNK_ROWS) {
                 let placeholders = (0..chunk.len())
                     .map(|index| format!("?{}", index + 3))
                     .collect::<Vec<_>>()

@@ -6,12 +6,14 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc,
     },
+    thread,
     time::{Duration, Instant},
 };
 
 use rusqlite::{Connection, OpenFlags};
 
 use mypikpak_core::transfers::ports::StorageError;
+use mypikpak_domain::limits;
 
 use crate::migrations;
 use rows::{category_from, category_str};
@@ -38,10 +40,6 @@ pub use preferences::{
     BootPreferences, read_boot_preferences, read_boot_proxy, read_boot_render_flags,
 };
 
-const BUSY_TIMEOUT_MS: u64 = 5_000;
-const READ_POOL_SIZE: usize = 3;
-const WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024;
-const IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000;
 type Job = Box<dyn FnOnce(&mut Connection) + Send>;
 
 /// STU-B05: user-initiated writes are queued ahead of background index batches.
@@ -164,12 +162,12 @@ impl ReadPool {
             });
         }
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let mut slots = Vec::with_capacity(READ_POOL_SIZE);
-        for _ in 0..READ_POOL_SIZE {
+        let mut slots = Vec::with_capacity(limits::STORE_READ_POOL_SIZE);
+        for _ in 0..limits::STORE_READ_POOL_SIZE {
             let conn =
                 Connection::open_with_flags(path, flags).map_err(|_| StorageError::Failed)?;
             register_collations(&conn)?;
-            conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
+            conn.busy_timeout(Duration::from_millis(limits::STORE_BUSY_TIMEOUT_MS))
                 .map_err(|_| StorageError::Failed)?;
             conn.pragma_update(None, "temp_store", "MEMORY")
                 .map_err(|_| StorageError::Failed)?;
@@ -282,11 +280,15 @@ impl Drop for SqliteTransferStore {
     }
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis() as u64)
         .unwrap_or(0)
+}
+
+pub(crate) fn yield_between_purge_chunks() {
+    thread::sleep(Duration::from_millis(limits::STORE_PURGE_CHUNK_YIELD_MS));
 }
 impl SqliteTransferStore {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
@@ -294,7 +296,7 @@ impl SqliteTransferStore {
         let writer_queue = Arc::clone(&queue);
         let (init_tx, init_rx) = mpsc::channel::<Result<(), StorageError>>();
         let writer_path: PathBuf = path.to_path_buf();
-        let idle_checkpoint_ms = Arc::new(AtomicU64::new(IDLE_CHECKPOINT_DELAY_MS));
+        let idle_checkpoint_ms = Arc::new(AtomicU64::new(limits::STORE_IDLE_CHECKPOINT_DELAY_MS));
         let idle_checkpoint_ms_bg = Arc::clone(&idle_checkpoint_ms);
         let idle_checkpoint_attempts = Arc::new(AtomicU64::new(0));
         let idle_checkpoint_attempts_bg = Arc::clone(&idle_checkpoint_attempts);
@@ -319,7 +321,11 @@ impl SqliteTransferStore {
                 let mut last_write = Instant::now();
                 loop {
                     let idle_delay =
-                        Duration::from_millis(idle_checkpoint_ms_bg.load(Ordering::Relaxed).max(1));
+                        Duration::from_millis(
+                            idle_checkpoint_ms_bg
+                                .load(Ordering::Relaxed)
+                                .max(limits::STORE_IDLE_CHECKPOINT_MIN_MS),
+                        );
                     let timeout = if dirty {
                         idle_delay.saturating_sub(last_write.elapsed())
                     } else {
@@ -448,7 +454,7 @@ impl SqliteTransferStore {
                         // Yield between chunks so writer transactions and UI
                         // reads are never starved.
                         std::thread::yield_now();
-                        std::thread::sleep(Duration::from_millis(1));
+                        yield_between_purge_chunks();
                     }
                     Ok(Ok(false)) | Ok(Err(_)) | Err(_) => break,
                 }
@@ -473,9 +479,9 @@ impl SqliteTransferStore {
         // the last commit on sudden power loss (PERF-F02).
         conn.pragma_update(None, "synchronous", "NORMAL")
             .map_err(|_| StorageError::Failed)?;
-        conn.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT_BYTES)
+        conn.pragma_update(None, "journal_size_limit", limits::STORE_WAL_SIZE_LIMIT_BYTES)
             .map_err(|_| StorageError::Failed)?;
-        conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
+        conn.busy_timeout(Duration::from_millis(limits::STORE_BUSY_TIMEOUT_MS))
             .map_err(|_| StorageError::Failed)?;
         conn.pragma_update(None, "temp_store", "MEMORY")
             .map_err(|_| StorageError::Failed)?;
@@ -510,7 +516,7 @@ impl SqliteTransferStore {
             .map_err(|_| StorageError::Failed)?;
         let checkpoint = Self::wal_checkpoint_truncate(conn);
         let restored = conn
-            .busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
+            .busy_timeout(Duration::from_millis(limits::STORE_BUSY_TIMEOUT_MS))
             .map_err(|_| StorageError::Failed);
         match (checkpoint, restored) {
             (Ok(result), Ok(())) => Ok(result),
@@ -604,7 +610,13 @@ impl SqliteTransferStore {
     #[doc(hidden)]
     pub fn set_idle_checkpoint_delay_for_test(&self, delay: Duration) {
         self.idle_checkpoint_ms
-            .store(delay.as_millis().max(1) as u64, Ordering::Relaxed);
+            .store(
+                delay
+                    .as_millis()
+                    .max(u128::from(limits::STORE_IDLE_CHECKPOINT_MIN_MS))
+                    as u64,
+                Ordering::Relaxed,
+            );
         // Wake the writer loop so it picks up the new timeout immediately.
         let _ = self.call(|_| Ok(()));
     }
@@ -625,7 +637,7 @@ impl SqliteTransferStore {
             let tx = conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(|_| StorageError::Failed)?;
-            std::thread::sleep(duration);
+            thread::sleep(duration);
             tx.commit().map_err(|_| StorageError::Failed)
         })
     }
@@ -642,7 +654,7 @@ impl SqliteTransferStore {
                 .map_err(|_| StorageError::Failed)?;
             entered.send(()).map_err(|_| StorageError::Failed)?;
             release
-                .recv_timeout(Duration::from_secs(60))
+                .recv_timeout(Duration::from_secs(limits::STORE_GATE_WRITE_TIMEOUT_SECS))
                 .map_err(|_| StorageError::Failed)?;
             tx.commit().map_err(|_| StorageError::Failed)
         })

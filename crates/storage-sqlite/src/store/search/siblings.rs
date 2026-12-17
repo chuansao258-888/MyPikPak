@@ -5,17 +5,11 @@ use std::collections::HashMap;
 use rusqlite::{params, params_from_iter, types::Value};
 
 use mypikpak_core::search::ports::SiblingNames;
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, limits};
 
 use crate::store::SqliteTransferStore;
 
 use super::{query::selected_generation, rows::storage_error};
-
-/// Host parameters per batched id read; well under SQLite's smallest limit.
-const ENTRIES_BY_IDS_CHUNK: usize = 400;
-
-/// BRN-05: upper bound for one sibling lookup batch.
-const SIBLING_NAMES_MAX_IDS: usize = 500;
 
 impl SqliteTransferStore {
     /// BRN-05: parent + other child names for each requested entry, read from
@@ -26,7 +20,7 @@ impl SqliteTransferStore {
         account: &str,
         entry_ids: &[String],
     ) -> Result<Vec<SiblingNames>, DomainError> {
-        if entry_ids.is_empty() || entry_ids.len() > SIBLING_NAMES_MAX_IDS {
+        if entry_ids.is_empty() || entry_ids.len() > limits::SEARCH_SIBLING_NAMES_MAX_IDS {
             return Err(DomainError::InvalidInput);
         }
         let account = account.to_owned();
@@ -37,7 +31,7 @@ impl SqliteTransferStore {
                 return Err(storage_error());
             };
             let mut parents: HashMap<String, Option<String>> = HashMap::new();
-            for chunk in entry_ids.chunks(ENTRIES_BY_IDS_CHUNK) {
+            for chunk in entry_ids.chunks(limits::SQL_IN_CHUNK_ROWS) {
                 let placeholders = (0..chunk.len())
                     .map(|index| format!("?{}", index + 3))
                     .collect::<Vec<_>>()

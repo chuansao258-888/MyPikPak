@@ -8,8 +8,8 @@ pub const HOST: &str = "www.caribbeancom.com";
 
 pub struct Carib;
 
-fn selector(css: &str) -> Selector {
-    Selector::parse(css).expect("static selector")
+fn selector(css: &str) -> Result<Selector, DomainError> {
+    Selector::parse(css).map_err(|_| DomainError::DriveInvalidResponse)
 }
 
 fn text(node: ElementRef<'_>) -> String {
@@ -54,13 +54,14 @@ pub fn parse(body: &[u8], code: &str) -> Result<ScrapeCandidate, DomainError> {
 
 pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError> {
     let doc = Html::parse_document(html);
-    let first = |css: &str| {
-        doc.select(&selector(css))
+    let first = |css: &str| -> Result<String, DomainError> {
+        Ok(doc
+            .select(&selector(css)?)
             .next()
             .map(text)
-            .unwrap_or_default()
+            .unwrap_or_default())
     };
-    let title = first("h1[itemprop='name']");
+    let title = first("h1[itemprop='name']")?;
     if title.is_empty() {
         return Err(DomainError::DriveInvalidResponse);
     }
@@ -69,19 +70,25 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
     let mut release_date = String::new();
     let mut runtime_min = None;
     let mut series = String::new();
-    for row in doc.select(&selector("li.movie-spec")) {
+    let row_selector = selector("li.movie-spec")?;
+    let key_selector = selector(".spec-title")?;
+    let content_selector = selector(".spec-content")?;
+    let duration_selector = selector("span[itemprop='duration']")?;
+    let actor_selector = selector("a[itemprop='actor']")?;
+    let genre_selector = selector("a[itemprop='genre']")?;
+    for row in doc.select(&row_selector) {
         let key = row
-            .select(&selector(".spec-title"))
+            .select(&key_selector)
             .next()
             .map(text)
             .unwrap_or_default();
-        let content = row.select(&selector(".spec-content")).next();
+        let content = row.select(&content_selector).next();
         match key.as_str() {
             "配信日" => release_date = content.map(text).unwrap_or_default().replace('/', "-"),
             "再生時間" => {
                 runtime_min = content
                     .and_then(|c| {
-                        c.select(&selector("span[itemprop='duration']"))
+                        c.select(&duration_selector)
                             .next()
                             .and_then(|s| s.attr("content").map(str::to_owned))
                     })
@@ -91,8 +98,7 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
             "シリーズ" => series = content.map(text).unwrap_or_default(),
             "出演" => {
                 actors.extend(content.into_iter().flat_map(|c| {
-                    let sel = selector("a[itemprop='actor']");
-                    c.select(&sel)
+                    c.select(&actor_selector)
                         .map(text)
                         .filter(|s| !s.is_empty())
                         .collect::<Vec<_>>()
@@ -100,8 +106,7 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
             }
             "タグ" => {
                 tags.extend(content.into_iter().flat_map(|c| {
-                    let sel = selector("a[itemprop='genre']");
-                    c.select(&sel)
+                    c.select(&genre_selector)
                         .map(text)
                         .filter(|s| !s.is_empty())
                         .collect::<Vec<_>>()
@@ -111,7 +116,7 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
         }
     }
     let fanart = doc
-        .select(&selector("meta[property='og:image']"))
+        .select(&selector("meta[property='og:image']")?)
         .next()
         .and_then(|m| m.attr("content"))
         .filter(|s| crate::http::allowed(Site::Carib, s))
@@ -127,7 +132,7 @@ pub fn parse_html(html: &str, code: &str) -> Result<ScrapeCandidate, DomainError
         metadata: NfoMetadata {
             code: code.into(),
             title,
-            plot: first("p[itemprop='description']"),
+            plot: first("p[itemprop='description']")?,
             release_date,
             runtime_min,
             series,

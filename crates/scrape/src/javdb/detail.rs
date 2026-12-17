@@ -3,39 +3,44 @@ use mypikpak_core::library::ports::Site;
 use mypikpak_domain::{error::DomainError, library::*};
 pub fn parse(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, DomainError> {
     let doc = scraper::Html::parse_document(html);
-    let first = |css: &str| {
-        doc.select(&selector(css))
+    let first = |css: &str| -> Result<String, DomainError> {
+        Ok(doc
+            .select(&selector(css)?)
             .next()
             .map(text)
-            .unwrap_or_default()
+            .unwrap_or_default())
     };
-    if !first("h2.title strong").eq_ignore_ascii_case(code) {
+    if !first("h2.title strong")?.eq_ignore_ascii_case(code) {
         return Err(DomainError::DriveInvalidResponse);
     }
     let mut m = NfoMetadata {
         code: code.into(),
-        title: first(".current-title"),
-        original_title: first(".origin-title"),
+        title: first(".current-title")?,
+        original_title: first(".origin-title")?,
         javdb_id: id.into(),
         website: format!("https://javdb.com/v/{id}"),
         ..Default::default()
     };
     // Reference only. Never use this URL for the output artwork.
     m.landscape = doc
-        .select(&selector("img.video-cover"))
+        .select(&selector("img.video-cover")?)
         .next()
         .and_then(|e| e.attr("src"))
         .filter(|s| crate::http::allowed(Site::JavDb, s))
         .unwrap_or_default()
         .into();
-    for row in doc.select(&selector(".panel-block")) {
-        let Some(v) = row.select(&selector(".value")).next() else {
+    let panel_selector = selector(".panel-block")?;
+    let value_selector = selector(".value")?;
+    let key_selector = selector("strong")?;
+    let link_selector = selector("a")?;
+    for row in doc.select(&panel_selector) {
+        let Some(v) = row.select(&value_selector).next() else {
             continue;
         };
-        let Some(key) = row.select(&selector("strong")).next() else {
+        let Some(key) = row.select(&key_selector).next() else {
             continue;
         };
-        let links = || v.select(&selector("a")).map(text).collect::<Vec<_>>();
+        let links = || v.select(&link_selector).map(text).collect::<Vec<_>>();
         let value = text(v);
         match text(key).trim_end_matches([':', '：']) {
             "日期" => m.release_date = value,

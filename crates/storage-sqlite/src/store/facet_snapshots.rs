@@ -11,6 +11,7 @@ use mypikpak_domain::{
         SortField,
     },
     error::DomainError,
+    limits,
     time::format_rfc3339_utc_ms,
 };
 
@@ -36,9 +37,6 @@ fn kind_from(value: &str) -> Result<EntryKind, DomainError> {
         _ => Err(storage_error()),
     }
 }
-
-/// Persist no more than one bounded first page.
-const MAX_SNAPSHOT_ROWS: usize = 100;
 
 struct SnapshotRow {
     entry_id: String,
@@ -82,13 +80,6 @@ fn snapshot_key(query: &DriveFacetQuery) -> SnapshotKey {
     }
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 impl SqliteTransferStore {
     pub(super) fn store_save_facet_page_snapshot(
         &self,
@@ -98,10 +89,10 @@ impl SqliteTransferStore {
     ) -> Result<(), DomainError> {
         let account = account.to_owned();
         let key = snapshot_key(query);
-        let updated_at = now_ms();
+        let updated_at = crate::store::now_ms() as i64;
         let rows: Vec<SnapshotRow> = entries
             .iter()
-            .take(MAX_SNAPSHOT_ROWS)
+            .take(limits::FACET_PAGE_SNAPSHOT_MAX_ROWS)
             .map(|entry| SnapshotRow {
                 entry_id: entry.id.0.clone(),
                 display_name: entry.name.clone(),

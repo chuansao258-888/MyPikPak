@@ -7,8 +7,8 @@ pub const HOST: &str = "www.tokyo-hot.com";
 
 pub struct TokyoHot;
 
-fn selector(css: &str) -> Selector {
-    Selector::parse(css).expect("static selector")
+fn selector(css: &str) -> Result<Selector, DomainError> {
+    Selector::parse(css).map_err(|_| DomainError::DriveInvalidResponse)
 }
 
 fn text(node: ElementRef<'_>) -> String {
@@ -19,7 +19,8 @@ fn text(node: ElementRef<'_>) -> String {
 /// `None` when the search page has no exact hit.
 pub fn search(html: &str, code: &str) -> Option<String> {
     let doc = Html::parse_document(html);
-    for anchor in doc.select(&selector("a[href]")) {
+    let anchor_selector = selector("a[href]").ok()?;
+    for anchor in doc.select(&anchor_selector) {
         let Some(href) = anchor.attr("href") else {
             continue;
         };
@@ -43,9 +44,11 @@ pub fn search(html: &str, code: &str) -> Option<String> {
 /// R8/CR-2: the factory cover is the detail page's first 640×480 vcap still
 /// (`my.cdn.tokyo-hot.com/media/<id>/vcap/...`), never the 220×124 search
 /// thumbnail that the size gate rejects.
-fn vcap(html: &str) -> String {
+fn vcap(html: &str) -> Result<String, DomainError> {
     let doc = Html::parse_document(html);
-    doc.select(&selector("a[href]"))
+    let anchor_selector = selector("a[href]")?;
+    Ok(doc
+        .select(&anchor_selector)
         .filter_map(|anchor| anchor.attr("href"))
         .find(|href| {
             href.contains("/vcap/")
@@ -56,7 +59,7 @@ fn vcap(html: &str) -> String {
                 && crate::http::allowed(Site::TokyoHot, href)
         })
         .unwrap_or_default()
-        .to_owned()
+        .to_owned())
 }
 
 fn clock_minutes(value: &str) -> Option<u32> {
@@ -71,20 +74,24 @@ fn clock_minutes(value: &str) -> Option<u32> {
     }
 }
 
-fn detail_rows(doc: &Html) -> Vec<(String, ElementRef<'_>)> {
-    let dts = doc.select(&selector("dl.info dt")).collect::<Vec<_>>();
-    let dds = doc.select(&selector("dl.info dd")).collect::<Vec<_>>();
-    dts.into_iter()
+fn detail_rows(doc: &Html) -> Result<Vec<(String, ElementRef<'_>)>, DomainError> {
+    let dt_selector = selector("dl.info dt")?;
+    let dd_selector = selector("dl.info dd")?;
+    let dts = doc.select(&dt_selector).collect::<Vec<_>>();
+    let dds = doc.select(&dd_selector).collect::<Vec<_>>();
+    Ok(dts
+        .into_iter()
         .zip(dds)
         .map(|(dt, dd)| (text(dt), dd))
-        .collect()
+        .collect())
 }
 
 pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, DomainError> {
-    let fanart = vcap(html);
+    let fanart = vcap(html)?;
     let doc = Html::parse_document(html);
+    let title_selector = selector("h2")?;
     let title = doc
-        .select(&selector("h2"))
+        .select(&title_selector)
         .next()
         .map(text)
         .unwrap_or_default();
@@ -96,9 +103,10 @@ pub fn detail(html: &str, code: &str, id: &str) -> Result<ScrapeCandidate, Domai
     let mut label = String::new();
     let mut release_date = String::new();
     let mut runtime_min = None;
-    for (key, dd) in detail_rows(&doc) {
+    let link_selector = selector("a")?;
+    for (key, dd) in detail_rows(&doc)? {
         let links = || {
-            dd.select(&selector("a"))
+            dd.select(&link_selector)
                 .map(text)
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
