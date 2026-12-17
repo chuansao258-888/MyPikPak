@@ -79,10 +79,18 @@ pub async fn issue_thumbnail_handles(
     let dropped = input.entries.len().saturating_sub(HANDLES_MAX_ENTRIES);
     let taken = &input.entries[..input.entries.len().min(HANDLES_MAX_ENTRIES)];
     if dropped > 0 {
-        crate::wiring::diag_log(
+        crate::wiring::log_event(
             crate::wiring::DiagLogLevel::Warn,
             "thumb",
-            &format!("handles_capped dropped={dropped} max={HANDLES_MAX_ENTRIES}"),
+            &crate::wiring::DiagEvent {
+                op: "legacy",
+                code: "-",
+                elapsed_ms: None,
+                fields: &[(
+                    "msg",
+                    &format!("handles_capped dropped={dropped} max={HANDLES_MAX_ENTRIES}"),
+                )],
+            },
         );
     }
     let requested = taken.len();
@@ -206,10 +214,18 @@ pub async fn issue_thumbnail_handles(
         }
     }
     let issued = out.iter().filter(|slot| slot.is_some()).count();
-    crate::wiring::diag_log(
+    crate::wiring::log_event(
         crate::wiring::DiagLogLevel::Debug,
         "thumb",
-        &format!("handles_issued requested={requested} issued={issued} direct={direct}"),
+        &crate::wiring::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[(
+                "msg",
+                &format!("handles_issued requested={requested} issued={issued} direct={direct}"),
+            )],
+        },
     );
     Ok(out.into_iter().flatten().collect())
 }
@@ -217,10 +233,18 @@ pub async fn issue_thumbnail_handles(
 /// THC-B13 error mapping kept for the background prepare (and, on the grid
 /// path, the classify that replaces its first half): counters-only diag.
 fn prepare_failed(error: mypikpak_domain::error::DomainError, requested: usize) -> IpcError {
-    crate::wiring::diag_log(
+    crate::wiring::log_event(
         crate::wiring::DiagLogLevel::Warn,
         "thumb",
-        &format!("prepare_batch_err count={requested} err={error:?}"),
+        &crate::wiring::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[(
+                "msg",
+                &format!("prepare_batch_err count={requested} err={error:?}"),
+            )],
+        },
     );
     IpcError::drive(error, DriveContext::Initial, LIST_OPERATION)
 }
@@ -250,10 +274,15 @@ pub async fn drive_cancel_thumbnails<R: Runtime>(
     let count = input.entry_ids.len();
     let ids: Vec<EntryId> = input.entry_ids.into_iter().map(EntryId).collect();
     state.thumbnail_handles.cancel_entries(window.label(), &ids);
-    crate::wiring::diag_log(
+    crate::wiring::log_event(
         crate::wiring::DiagLogLevel::Debug,
         "thumb",
-        &format!("handles_cancelled count={count}"),
+        &crate::wiring::DiagEvent {
+            op: "legacy",
+            code: "-",
+            elapsed_ms: None,
+            fields: &[("msg", &format!("handles_cancelled count={count}"))],
+        },
     );
     state
         .thumbnails

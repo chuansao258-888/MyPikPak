@@ -193,6 +193,8 @@ where
 struct RegistryInner {
     runtime: OnceLock<Handle>,
     state: Mutex<RegistryState>,
+    #[cfg(any(test, feature = "test-support"))]
+    fail_os_spawn: std::sync::atomic::AtomicBool,
 }
 
 /// Owns cancellation handles for spawned core tasks. `shutdown` signals every
@@ -294,6 +296,15 @@ impl TaskRegistry {
     /// Creates a registry bound to an explicit host runtime handle.
     pub fn with_runtime(runtime: &Handle) -> Self {
         Self::with_optional_runtime(Some(runtime.clone()))
+    }
+
+    /// Test-support hook: makes the next OS-thread spawn report an error so
+    /// callers can prove the error is propagated instead of swallowed.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fail_next_os_spawn_for_test(&self) {
+        self.inner
+            .fail_os_spawn
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn resolve_runtime(&self) -> Handle {
@@ -422,6 +433,14 @@ impl TaskRegistry {
                 io::ErrorKind::PermissionDenied,
                 "account scope is closed or stale",
             ));
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        if self
+            .inner
+            .fail_os_spawn
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(io::Error::other("injected os-thread spawn failure"));
         }
         let handle = std::thread::Builder::new().name(name.clone()).spawn(f)?;
         let entry = TaskEntry::Os {

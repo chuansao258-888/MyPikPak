@@ -149,7 +149,10 @@ pub struct LibrarySyncQueue {
 }
 
 impl LibrarySyncQueue {
-    pub fn new(store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>) -> Arc<Self> {
+    pub fn new(
+        store: Arc<dyn LibraryStore>,
+        notifier: Arc<dyn SyncNotifier>,
+    ) -> std::io::Result<Arc<Self>> {
         Self::with_tasks(
             store,
             notifier,
@@ -163,16 +166,14 @@ impl LibrarySyncQueue {
         store: Arc<dyn LibraryStore>,
         notifier: Arc<dyn SyncNotifier>,
         tasks: crate::shared::tasks::TaskRegistry,
-    ) -> Arc<Self> {
+    ) -> std::io::Result<Arc<Self>> {
         let state = Arc::new((Mutex::new(QueueState::default()), Condvar::new()));
         let worker_state = state.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let signal_stop = Arc::clone(&stop);
         let worker_stop = Arc::clone(&stop);
         let stop_state = state.clone();
-        // A failed OS thread start leaves the queue without its worker; the
-        // constructor has no error channel.
-        let _ = tasks.spawn_os_thread_with_stop(
+        tasks.spawn_os_thread_with_stop(
             "library-index-sync",
             crate::shared::tasks::TaskScope::Global,
             move || {
@@ -226,8 +227,8 @@ impl LibrarySyncQueue {
                     }
                 }
             },
-        );
-        Arc::new(Self { state, tasks })
+        )?;
+        Ok(Arc::new(Self { state, tasks }))
     }
 
     pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>) {

@@ -49,7 +49,8 @@ async fn lib_b25_request_sync_checks_session() {
     let queue = mypikpak_core::library::LibrarySyncQueue::new(
         h.store.clone(),
         Arc::new(SyncResultCapture(tx)),
-    );
+    )
+    .expect("library sync queue worker");
     h.service.attach_sync_queue(queue);
     h.service.request_sync(&h.sid).unwrap();
     assert!(!rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
@@ -75,7 +76,8 @@ async fn lib_b25_failed_sync_notifies_failed() {
     let queue = mypikpak_core::library::LibrarySyncQueue::new(
         h.store.clone(),
         Arc::new(SyncResultCapture(tx)),
-    );
+    )
+    .expect("library sync queue worker");
     queue.enqueue_full("a", &BTreeSet::from([h.sid.clone()]));
     assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
 }

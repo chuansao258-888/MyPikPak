@@ -75,14 +75,22 @@ pub async fn cloud_create_tasks<R: Runtime>(
                                 kind,
                             )?,
                             (text, grant) => {
-                                crate::wiring::diag_log(
+                                crate::wiring::log_event(
                                     crate::wiring::DiagLogLevel::Warn,
                                     "cloud",
-                                    &format!(
-                                        "create_rejected reason=line_shape text={} grant={}",
-                                        text.is_some(),
-                                        grant.is_some()
-                                    ),
+                                    &crate::wiring::DiagEvent {
+                                        op: "legacy",
+                                        code: "-",
+                                        elapsed_ms: None,
+                                        fields: &[(
+                                            "msg",
+                                            &format!(
+                                                "create_rejected reason=line_shape text={} grant={}",
+                                                text.is_some(),
+                                                grant.is_some()
+                                            ),
+                                        )],
+                                    },
                                 );
                                 return Err(DomainError::InvalidInput);
                             }
@@ -137,12 +145,20 @@ pub async fn cloud_create_tasks<R: Runtime>(
                 .await
                 .inspect_err(|error| {
                     if matches!(error, DomainError::InvalidInput) {
-                        crate::wiring::diag_log(
+                        crate::wiring::log_event(
                             crate::wiring::DiagLogLevel::Warn,
                             "cloud",
-                            &format!(
-                                "create_rejected reason=core_validate {request_shape} {shape}"
-                            ),
+                            &crate::wiring::DiagEvent {
+                                op: "legacy",
+                                code: "-",
+                                elapsed_ms: None,
+                                fields: &[(
+                                    "msg",
+                                    &format!(
+                                        "create_rejected reason=core_validate {request_shape} {shape}"
+                                    ),
+                                )],
+                            },
                         );
                     }
                 })?;

@@ -6,7 +6,7 @@ use crate::{
         dto::{CloudLinkPreviewDto, CloudLinkPreviewInput, LinkPreviewDto, ResourceStatusDto},
         error::IpcError,
     },
-    wiring::{AppState, DiagLogLevel, diag_log},
+    wiring::{AppState, DiagEvent, DiagLogLevel, log_event},
 };
 
 use super::*;
@@ -46,10 +46,15 @@ pub async fn cloud_link_preview<R: Runtime>(
     .await;
     match computed {
         Ok(result) => {
-            diag_log(
+            log_event(
                 DiagLogLevel::Info,
                 "link_preview",
-                &format!("link_preview outcome={}", result.outcome),
+                &DiagEvent {
+                    op: "legacy",
+                    code: "-",
+                    elapsed_ms: None,
+                    fields: &[("msg", &format!("link_preview outcome={}", result.outcome))],
+                },
             );
             Ok(CloudLinkPreviewDto {
                 preview: result.preview.map(LinkPreviewDto::from),
@@ -57,10 +62,15 @@ pub async fn cloud_link_preview<R: Runtime>(
             })
         }
         Err(error) => {
-            diag_log(
+            log_event(
                 DiagLogLevel::Warn,
                 "link_preview",
-                "link_preview outcome=failed",
+                &DiagEvent {
+                    op: "legacy",
+                    code: "-",
+                    elapsed_ms: None,
+                    fields: &[("msg", "link_preview outcome=failed")],
+                },
             );
             Err(error)
         }

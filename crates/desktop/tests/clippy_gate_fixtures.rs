@@ -1,4 +1,10 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_macros, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 
 //! P2R-08 / F12: prove the root `clippy.toml` bans for every canonical BE
 //! entry-point path. A seeded mini-crate copies `clippy.toml`, builds offline
@@ -166,7 +172,11 @@ fn make_fixture() -> TempDir {
         "Cargo.toml",
         "[package]\nname = \"clippy_gate_fixture\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n\n[dependencies]\ntokio = { path = \"stubs/tokio\" }\ntauri = { path = \"stubs/tauri\" }\nreqwest = { path = \"stubs/reqwest\" }\nchrono = { path = \"stubs/chrono\" }\nuuid = { path = \"stubs/uuid\" }\n",
     );
-    write_stub(root, "tokio", "pub mod task {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\npub use task::spawn;\n");
+    write_stub(
+        root,
+        "tokio",
+        "pub mod task {\n    pub fn spawn() {}\n    pub fn spawn_blocking() {}\n}\npub use task::spawn;\n",
+    );
     write_stub(
         root,
         "tauri",

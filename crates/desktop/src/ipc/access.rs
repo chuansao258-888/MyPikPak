@@ -10,14 +10,22 @@ pub fn require_window(label: &str, allowed: &[&str]) -> Result<(), IpcError> {
         Ok(())
     } else {
         let caller = std::panic::Location::caller();
-        crate::wiring::diag_log(
+        crate::wiring::log_event(
             crate::wiring::DiagLogLevel::Warn,
             "acl",
-            &format!(
-                "window_denied window={label} at={}:{}",
-                caller.file(),
-                caller.line()
-            ),
+            &crate::wiring::DiagEvent {
+                op: "legacy",
+                code: "-",
+                elapsed_ms: None,
+                fields: &[(
+                    "msg",
+                    &format!(
+                        "window_denied window={label} at={}:{}",
+                        caller.file(),
+                        caller.line()
+                    ),
+                )],
+            },
         );
         Err(DomainError::PermissionDenied.into())
     }

@@ -4951,3 +4951,209 @@ fn api_probe_is_the_only_blanket_clippy_exemption() {
         "#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_macros))]\nfn main() {}\n"
     ));
 }
+
+// ---------------------------------------------------------------------------
+// BE-R6 legacy diag_log migration parity (W3 carry, ruling R11)
+// ---------------------------------------------------------------------------
+
+struct LegacyLogCall {
+    level: String,
+    target: String,
+    message: String,
+    is_format: bool,
+}
+
+fn expr_path_tail(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Path(path) => path
+            .path
+            .segments
+            .last()
+            .map(|segment| segment.ident.to_string()),
+        _ => None,
+    }
+}
+
+fn unwrap_reference(expr: &Expr) -> &Expr {
+    match expr {
+        Expr::Reference(reference) => unwrap_reference(&reference.expr),
+        other => other,
+    }
+}
+
+fn message_expr(expr: &Expr) -> Option<(String, bool)> {
+    match unwrap_reference(expr) {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => Some((text.value(), false)),
+            _ => None,
+        },
+        Expr::Macro(mac) if mac.mac.path.is_ident("format") => {
+            Some((mac.mac.tokens.to_string(), true))
+        }
+        _ => None,
+    }
+}
+
+fn parse_legacy_log_call(call: &syn::ExprCall) -> Option<LegacyLogCall> {
+    if expr_path_tail(&call.func).as_deref() != Some("log_event") || call.args.len() != 3 {
+        return None;
+    }
+    let level = expr_path_tail(&call.args[0])?;
+    let Expr::Lit(target_lit) = &call.args[1] else {
+        return None;
+    };
+    let Lit::Str(target) = &target_lit.lit else {
+        return None;
+    };
+    let Expr::Struct(event) = unwrap_reference(&call.args[2]) else {
+        return None;
+    };
+    let field = |name: &str| {
+        event
+            .fields
+            .iter()
+            .find(|field| match &field.member {
+                Member::Named(ident) => ident == name,
+                Member::Unnamed(_) => false,
+            })
+            .map(|field| &field.expr)
+    };
+    let op = match field("op")? {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => text.value(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let code = match field("code")? {
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => text.value(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if op != "legacy" || code != "-" {
+        return None;
+    }
+    if expr_path_tail(field("elapsed_ms")?)?.as_str() != "None" {
+        return None;
+    }
+    let Expr::Array(fields) = unwrap_reference(field("fields")?) else {
+        return None;
+    };
+    let Expr::Tuple(pair) = fields.elems.first()? else {
+        return None;
+    };
+    if pair.elems.len() != 2 {
+        return None;
+    }
+    let Expr::Lit(key) = &pair.elems[0] else {
+        return None;
+    };
+    let Lit::Str(key) = &key.lit else {
+        return None;
+    };
+    if key.value() != "msg" {
+        return None;
+    }
+    let (message, is_format) = message_expr(&pair.elems[1])?;
+    Some(LegacyLogCall {
+        level,
+        target: target.value(),
+        message,
+        is_format,
+    })
+}
+
+#[derive(Default)]
+struct LegacyLogCalls {
+    calls: Vec<LegacyLogCall>,
+}
+
+impl<'ast> Visit<'ast> for LegacyLogCalls {
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let Some(parsed) = parse_legacy_log_call(call) {
+            self.calls.push(parsed);
+        }
+        visit::visit_expr_call(self, call);
+    }
+}
+
+#[test]
+fn be_r6_migrated_diag_log_sites_keep_level_target_and_message() {
+    let expected: &[(&str, &str, &str, &str, bool)] = &[
+        (
+            "crates/desktop/src/commands/cloud/preview.rs",
+            "Warn",
+            "link_preview",
+            "link_preview outcome=failed",
+            false,
+        ),
+        (
+            "crates/desktop/src/commands/cloud/write.rs",
+            "Warn",
+            "cloud",
+            "create_rejected reason=line_shape text={} grant={}",
+            true,
+        ),
+        (
+            "crates/desktop/src/commands/diagnostics.rs",
+            "Info",
+            "diag",
+            "opened logs directory",
+            false,
+        ),
+        (
+            "crates/desktop/src/commands/drive/preview.rs",
+            "Warn",
+            "thumb",
+            "prepare_batch_err count={requested} err={error:?}",
+            true,
+        ),
+        (
+            "crates/desktop/src/ipc/access.rs",
+            "Warn",
+            "acl",
+            "window_denied window={label} at={}:{}",
+            true,
+        ),
+        (
+            "crates/desktop/src/lib.rs",
+            "Warn",
+            "thumb",
+            "status=404 kind=preview reason=empty_bytes",
+            false,
+        ),
+    ];
+    for (path, level, target, message, is_format) in expected {
+        let source = fs::read_to_string(root().join(path))
+            .unwrap_or_else(|error| panic!("read {path}: {error}"));
+        let ast = syn::parse_file(&source).unwrap_or_else(|error| panic!("parse {path}: {error}"));
+        let mut calls = LegacyLogCalls::default();
+        calls.visit_file(&ast);
+        let matched = calls.calls.iter().any(|call| {
+            call.level == *level
+                && call.target == *target
+                && call.is_format == *is_format
+                && if *is_format {
+                    call.message.contains(&format!("\"{message}\""))
+                } else {
+                    call.message == *message
+                }
+        });
+        assert!(
+            matched,
+            "{path}: migrated log_event site must keep level={level} target={target} message={message:?}; found {:?}",
+            calls
+                .calls
+                .iter()
+                .map(|call| (&call.level, &call.target, &call.message, call.is_format))
+                .collect::<Vec<_>>()
+        );
+        let legacy = source.matches("diag_log(").count();
+        assert_eq!(
+            legacy, 0,
+            "{path}: diag_log calls must be migrated to log_event"
+        );
+    }
+}

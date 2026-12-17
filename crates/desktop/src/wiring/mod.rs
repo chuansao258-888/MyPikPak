@@ -56,6 +56,7 @@ pub(crate) fn settle_once<T>(
     }
 }
 
+pub(crate) use crate::platform::diag::{DiagEvent, log_event};
 pub use crate::platform::diag::{
     LogLevel as DiagLogLevel, playback_switch_return, playback_switch_start,
     playback_timeline_mark, playback_timeline_open_start,
@@ -64,6 +65,7 @@ pub use crate::platform::diag::{
 /// Layer bridge (code-layout): `ipc`/`commands`/`lib` reach the rolling file
 /// logger through `wiring` only. Legacy free-text callers are routed through
 /// the BE-R6 `log_event` entry point as a single `msg` field.
+#[cfg(test)]
 pub(crate) fn diag_log(level: DiagLogLevel, target: &str, message: &str) {
     crate::platform::diag::log_event(
         level,

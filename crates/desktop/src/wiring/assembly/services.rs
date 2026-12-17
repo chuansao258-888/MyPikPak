@@ -102,13 +102,17 @@ impl AppState {
         )
         .with_tasks(tasks.clone());
         let library_sync_notifier = super::super::library_sync::shared_notifier();
-        let library_sync_queue = library_store.as_ref().map(|store| {
-            mypikpak_core::library::LibrarySyncQueue::with_tasks(
-                store.clone(),
-                library_sync_notifier.clone(),
-                tasks.clone(),
-            )
-        });
+        let library_sync_queue = library_store
+            .as_ref()
+            .map(|store| {
+                mypikpak_core::library::LibrarySyncQueue::with_tasks(
+                    store.clone(),
+                    library_sync_notifier.clone(),
+                    tasks.clone(),
+                )
+                .map_err(|_| CatalogError)
+            })
+            .transpose()?;
         if let Some(queue) = library_sync_queue.clone() {
             search = search.with_index_change_observer(queue);
         }
