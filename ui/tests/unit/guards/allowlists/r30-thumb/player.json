@@ -3,15 +3,5 @@
     "file": "features/clipboard/components/ClipboardLinkCard.tsx",
     "snippet": "<img className=\"mp-clipboard-preview-ambient\" src={thumbnail} alt=\"\" aria-hidden=\"true\" />",
     "reason": "decorative blurred ambient backdrop (UIF-11 decorative allowlist: clipboard ambient); not a content thumbnail"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<img src={image.blobUrl} alt={displayName} className={`mp-viewer-image${thumbPreviewUrl ? \" mp-viewer-image--entering\" : \"\"}`} style={imageStyle} draggable={false} />",
-    "reason": "main immersive image with inline pan/zoom transform style, draggable=false and animation class; Thumb has no style/draggable props — needs shell-lane Thumb extension or a dedicated immersive viewer image entry"
-  },
-  {
-    "file": "features/viewer/ViewerPage.tsx",
-    "snippet": "<img src={thumbPreviewUrl} alt={hasReadyImage ? \"\" : displayName} aria-hidden={hasReadyImage || undefined} className={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? \" mp-viewer-image--preview-fading\" : \"\"}`} draggable={false} onLoad={(event) => setThumbnailSize({ url: thumbPreviewUrl, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} style={previewStyle} />",
-    "reason": "placeholder crossfade image with inline fitted size/naturalWidth measurement; Thumb has no style/aria-hidden/naturalSize props — needs shell-lane Thumb extension"
   }
 ]

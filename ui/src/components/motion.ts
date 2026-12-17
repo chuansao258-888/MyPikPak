@@ -1,3 +1,5 @@
+import { formatFixed } from "../domain/format";
+
 /**
  * Checks whether reduced motion is active via standard media query or root attribute.
  */
@@ -90,7 +92,7 @@ export function createSpringEasing(stiffness: number, damping: number, steps = 3
       const decay = Math.exp(-w0 * t);
       value = 1 - decay * (1 + w0 * t);
     }
-    points.push(value.toFixed(4));
+    points.push(formatFixed(value, 4));
   }
   return `linear(${points.join(",")})`;
 }
@@ -111,8 +113,8 @@ export const VIEW_SWITCH_KEYFRAMES: Keyframe[] = [
 ];
 export const VIEW_SWITCH_REDUCED_KEYFRAMES: Keyframe[] = [{ opacity: 0.78 }, { opacity: 1 }];
 export const VIEW_SWITCH_OPTIONS: KeyframeAnimationOptions = {
-  duration: 200,
-  easing: "cubic-bezier(0.2, 0, 0, 1)",
+  duration: DURATION.viewSwitch,
+  easing: EASE.standard,
 };
 
 type NativeDialogExit = {
@@ -198,7 +200,7 @@ export function closeNativeDialogAnimated(
   const reduced = isReducedMotionActive();
   const exit = dialog.animate?.(
     reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.98)" }],
-    { duration: reduced ? 120 : 160, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+    { duration: reduced ? DURATION.reduced : DURATION.coverCrossfade, easing: EASE.exit, fill: "both" },
   );
   state.animation = exit;
   const finish = () => {
@@ -222,6 +224,21 @@ function clearAnimatedInlineStyles(element: HTMLElement): void {
   for (const prop of ANIMATED_STYLE_PROPS) {
     element.style[prop] = "";
   }
+}
+
+/** Entry motion for notice/popover surfaces: transform+fade in, opacity-only under reduced motion. */
+// reuse-ignore: UIF R20 shared surface-entry helper consumed by Toast, BatchResultNotice and DatePickerPopover; not a duplicate of Toast
+export function runSurfaceEnterAnimation(
+  element: HTMLElement | null,
+  activeRef: { current: Animation | null },
+  keyframes: Keyframe[],
+  duration: MotionDuration,
+  reducedKeyframes: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }],
+): void {
+  runInterruptibleAnimation(element, activeRef, keyframes, reducedKeyframes, {
+    duration: DURATION[duration],
+    easing: EASE.standard,
+  });
 }
 
 /**
@@ -263,7 +280,7 @@ export function runInterruptibleAnimation(
   }
 
   const anim = element.animate(selectedFrames, {
-    duration: reduced ? 120 : options.duration,
+    duration: reduced ? DURATION.reduced : options.duration,
     easing: reduced ? "ease-out" : options.easing,
     fill: "both",
   });

@@ -156,7 +156,7 @@ export function useUploadFlow({
         const message = zhCN.uploads.acceptedAnnouncement(result.acceptedCount);
         announceApp(message);
         publishFeedback?.(message, "check", {
-          label: "查看",
+          label: zhCN.shell.app.view,
           onClick: () => { setQueueKind("upload"); setTransferFilter(undefined); setActivePage("transfers"); },
         });
         setUploadDraft(null);

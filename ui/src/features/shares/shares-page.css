@@ -20,7 +20,7 @@
 .mp-external-items {
   border-radius: var(--radius-24);
   overflow: hidden;
-  box-shadow: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%);
+  box-shadow: var(--surface-highlight-shadow), 0 3px 5px var(--color-shadow-cool-1);
 }
 
 /* Content surfaces stay opaque under high contrast, retaining its 2 px boundary. */

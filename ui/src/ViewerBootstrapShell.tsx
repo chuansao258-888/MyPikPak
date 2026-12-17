@@ -11,6 +11,7 @@ import {
   type ViewerHostAction,
 } from "./features/viewer";
 import { subscribeViewerLifecycleEvents } from "./ipc/viewerWindowControls";
+import { useShortcut } from "./components/shortcuts";
 import { zhCN } from "./locales/zh-CN";
 
 /** VWR-B17a-3: an opaque `mypikpak-thumb` token, never a URL (VWR-B10). */
@@ -161,16 +162,10 @@ export function ViewerBootstrapShell({
     void onCloseWindow();
   }, [attempt, onCloseWindow]);
 
-  useEffect(() => {
-    if (kindHint !== "player" || state.status !== "loading") return undefined;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      requestClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [kindHint, state.status, requestClose]);
+  useShortcut("viewer.bootstrap.escape", "Escape", () => { requestClose(); }, {
+    scope: "window",
+    enabled: kindHint === "player" && state.status === "loading",
+  });
 
   const isMediaPlayer =
     state.status === "ready" &&

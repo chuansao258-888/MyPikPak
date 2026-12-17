@@ -46,7 +46,7 @@ export function ListItem({ label, icon, disabled = false, selected = false, trai
       <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
         <Icon name={icon ?? visual.icon} size={18} />
       </span>
-      <span className="mp-list-item-label" title={label}>{label}</span>
+      <span className="mp-list-item-label mp-text-truncate" title={label}>{label}</span>
       {trailing}
     </div>
   );

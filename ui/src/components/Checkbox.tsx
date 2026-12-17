@@ -37,7 +37,7 @@ export function Checkbox({
         <span className="mp-sr-only">{label}</span>
       ) : (
         <span className="mp-checkbox-text">
-          <span className="mp-checkbox-label">{label}</span>
+          <span className="mp-checkbox-label mp-text-truncate" title={label}>{label}</span>
           {hint ? <span className="mp-checkbox-hint">{hint}</span> : null}
         </span>
       )}

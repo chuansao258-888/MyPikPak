@@ -4,69 +4,172 @@
 
 /* Player loading pulse stays visible under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  :root .mp-player-loading-cover { transition-duration: 0ms; }
-  :root .mp-player-loading-ring { animation: mp-player-loading-pulse var(--motion-duration-player-pulse) linear infinite; }
-  :root .mp-player-chrome,
-  :root .mp-player-bottom-bar {
+  :root:root .mp-player-loading-cover { transition-duration: 0ms; }
+  :root:root .mp-player-loading-ring { animation: mp-player-loading-pulse var(--motion-duration-player-pulse) linear infinite; }
+  :root:root .mp-player-chrome,
+  :root:root .mp-player-bottom-bar {
     transition-duration: var(--motion-duration-normal);
   }
-  :root .mp-player-volume-slider-wrap { transition: none; }
+  :root:root .mp-player-volume-slider-wrap { transition: none; }
 }
-:root[data-reduced-motion="true"] .mp-player-chrome,
-:root[data-reduced-motion="true"] .mp-player-bottom-bar { transition-duration: var(--motion-duration-normal); }
-:root[data-reduced-motion="true"] .mp-player-volume-slider-wrap { transition: none; }
-:root[data-reduced-motion="true"] .mp-player-loading-cover { transition-duration: 0ms; }
-:root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse var(--motion-duration-player-pulse) linear infinite; }
+:root:root[data-reduced-motion="true"] .mp-player-chrome,
+:root:root[data-reduced-motion="true"] .mp-player-bottom-bar { transition-duration: var(--motion-duration-normal); }
+:root:root[data-reduced-motion="true"] .mp-player-volume-slider-wrap { transition: none; }
+:root:root[data-reduced-motion="true"] .mp-player-loading-cover { transition-duration: 0ms; }
+:root:root[data-reduced-motion="true"] .mp-player-loading-ring { animation: mp-player-loading-pulse var(--motion-duration-player-pulse) linear infinite; }
 
 /* Login QR fade stays visible under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  :root .mp-login-qr-expired, :root .mp-login-notice, :root .mp-login-status-box { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
-  :root .mp-login-qr-svg { animation: login-qr-fade var(--motion-duration-fast) var(--motion-ease-standard); transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
+  :root:root .mp-login-qr-expired, :root:root .mp-login-notice, :root:root .mp-login-status-box { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
+  :root:root .mp-login-qr-svg { animation: login-qr-fade var(--motion-duration-fast) var(--motion-ease-standard); transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 }
-:root[data-reduced-motion="true"] .mp-login-qr-expired,
-:root[data-reduced-motion="true"] .mp-login-status-box,
-:root[data-reduced-motion="true"] .mp-login-notice { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
-:root[data-reduced-motion="true"] .mp-login-qr-svg { animation: login-qr-fade var(--motion-duration-fast) var(--motion-ease-standard); transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
+:root:root[data-reduced-motion="true"] .mp-login-qr-expired,
+:root:root[data-reduced-motion="true"] .mp-login-status-box,
+:root:root[data-reduced-motion="true"] .mp-login-notice { animation: login-fade-in var(--motion-duration-fast) var(--motion-ease-standard); }
+:root:root[data-reduced-motion="true"] .mp-login-qr-svg { animation: login-qr-fade var(--motion-duration-fast) var(--motion-ease-standard); transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 
 /* Progress spinners and sweep animations are disabled under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  :root .mp-progress-fill, :root .mp-progress--indeterminate .mp-progress-fill, :root .mp-progress--exit, :root .mp-task-check,
-  :root .mp-spinner, :root .mp-row-exit, :root .mp-thumb-fade-in, :root .mp-change-highlight {
+  :root:root .mp-progress-fill, :root:root .mp-progress--indeterminate .mp-progress-fill, :root:root .mp-progress--exit, :root:root .mp-task-check, :root:root .mp-spinner, :root:root .mp-row-exit, :root:root .mp-thumb-fade-in, :root:root .mp-change-highlight {
     animation: none;
     transition: none;
   }
 }
-:root[data-reduced-motion="true"] .mp-spinner,
-:root[data-reduced-motion="true"] .mp-progress-fill,
-:root[data-reduced-motion="true"] .mp-progress--exit,
-:root[data-reduced-motion="true"] .mp-row-exit,
-:root[data-reduced-motion="true"] .mp-thumb-fade-in,
-:root[data-reduced-motion="true"] .mp-change-highlight { animation: none; }
+:root:root[data-reduced-motion="true"] .mp-spinner,
+:root:root[data-reduced-motion="true"] .mp-progress-fill,
+:root:root[data-reduced-motion="true"] .mp-progress--exit,
+:root:root[data-reduced-motion="true"] .mp-row-exit,
+:root:root[data-reduced-motion="true"] .mp-thumb-fade-in,
+:root:root[data-reduced-motion="true"] .mp-change-highlight { animation: none; }
 
 /* Library / collections page entrance, drawer and tree motion moved from the feature sheets (UIF-09). */
 @media (prefers-reduced-motion: reduce) {
-  :root .mp-work-route-bar, :root .mp-work-heading, :root .mp-lib-entity-bar, :root .mp-lib-entity-header,
-  :root .mp-scrape-incomplete, :root .mp-collection-count[data-pulse="true"], :root .mp-collection-tree-group, :root .mp-collection-row-remove {
+  :root:root .mp-work-route-bar, :root:root .mp-work-heading, :root:root .mp-lib-entity-bar, :root:root .mp-lib-entity-header, :root:root .mp-scrape-incomplete, :root:root .mp-collection-count[data-pulse="true"], :root:root .mp-collection-tree-group, :root:root .mp-collection-row-remove {
     animation: none;
   }
-  :root .mp-work-cover, :root .mp-collection-tree-row, :root .mp-collections-sidebar, :root .mp-collection-collapse-button, :root .mp-collection-resize-hit::after {
+  :root:root .mp-work-cover, :root:root .mp-collection-tree-row, :root:root .mp-collections-sidebar, :root:root .mp-collection-collapse-button, :root:root .mp-collection-resize-hit::after {
     transition: none;
   }
 }
-:root[data-reduced-motion="true"] .mp-work-route-bar,
-:root[data-reduced-motion="true"] .mp-work-heading,
-:root[data-reduced-motion="true"] .mp-lib-entity-bar,
-:root[data-reduced-motion="true"] .mp-lib-entity-header,
-:root[data-reduced-motion="true"] .mp-scrape-incomplete,
-:root[data-reduced-motion="true"] .mp-collection-count[data-pulse="true"],
-:root[data-reduced-motion="true"] .mp-collection-tree-group,
-:root[data-reduced-motion="true"] .mp-collection-row-remove {
+:root:root[data-reduced-motion="true"] .mp-work-route-bar,
+:root:root[data-reduced-motion="true"] .mp-work-heading,
+:root:root[data-reduced-motion="true"] .mp-lib-entity-bar,
+:root:root[data-reduced-motion="true"] .mp-lib-entity-header,
+:root:root[data-reduced-motion="true"] .mp-scrape-incomplete,
+:root:root[data-reduced-motion="true"] .mp-collection-count[data-pulse="true"],
+:root:root[data-reduced-motion="true"] .mp-collection-tree-group,
+:root:root[data-reduced-motion="true"] .mp-collection-row-remove {
   animation: none;
 }
-:root[data-reduced-motion="true"] .mp-work-cover,
-:root[data-reduced-motion="true"] .mp-collection-tree-row,
-:root[data-reduced-motion="true"] .mp-collections-sidebar,
-:root[data-reduced-motion="true"] .mp-collection-collapse-button,
-:root[data-reduced-motion="true"] .mp-collection-resize-hit::after {
+:root:root[data-reduced-motion="true"] .mp-work-cover,
+:root:root[data-reduced-motion="true"] .mp-collection-tree-row,
+:root:root[data-reduced-motion="true"] .mp-collections-sidebar,
+:root:root[data-reduced-motion="true"] .mp-collection-collapse-button,
+:root:root[data-reduced-motion="true"] .mp-collection-resize-hit::after {
   transition: none;
+}
+
+/* Component reduced-motion rules moved from component and shell sheets (UIF-09 / R20, shell lane). */
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-detail-skeleton { animation: none; }
+}
+:root:root[data-reduced-motion="true"] .mp-detail-skeleton {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-file-card-thumb-img,
+  :root:root .mp-folder-preview-tile {
+    transition: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-file-card-thumb-img,
+:root:root[data-reduced-motion="true"] .mp-folder-preview-tile {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-file-row-thumb-img {
+    transition: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-file-row-thumb-img {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-radio-input,
+  :root:root .mp-radio-input::after {
+    transition: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-radio-input,
+:root:root[data-reduced-motion="true"] .mp-radio-input::after {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-segmented-item { transition: none; }
+}
+:root:root[data-reduced-motion="true"] .mp-segmented-item { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-selection-bar,
+  :root:root .mp-selection-bar[data-open="true"] {
+    clip-path: none;
+    translate: none;
+    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-selection-count { animation: none; }
+}
+:root:root[data-reduced-motion="true"] .mp-selection-bar {
+  clip-path: none;
+  translate: none;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard), visibility var(--motion-duration-normal) var(--motion-ease-standard);
+}
+:root:root[data-reduced-motion="true"] .mp-selection-count { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-icon-button { transition: none; }
+}
+:root:root[data-reduced-motion="true"] .mp-icon-button { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-sidebar-account .mp-sidebar-quota-fill { transition: none; }
+}
+:root:root[data-reduced-motion="true"] .mp-sidebar-account .mp-sidebar-quota-fill { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-slider::-webkit-slider-thumb {
+    transition: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-slider::-webkit-slider-thumb {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-switch,
+  :root:root .mp-switch-thumb {
+    transition: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-switch,
+:root:root[data-reduced-motion="true"] .mp-switch-thumb {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-wallpaper-tile {
+    transition: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-wallpaper-tile {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .mp-settings-category-heading--enter,
+  :root:root .mp-settings-skeleton-group,
+  :root:root .mp-settings-skeleton-bar,
+  :root:root .mp-settings-skeleton-pill {
+    animation: none;
+  }
+}
+:root:root[data-reduced-motion="true"] .mp-settings-category-heading--enter,
+:root:root[data-reduced-motion="true"] .mp-settings-skeleton-group,
+:root:root[data-reduced-motion="true"] .mp-settings-skeleton-bar,
+:root:root[data-reduced-motion="true"] .mp-settings-skeleton-pill {
+  animation: none;
 }

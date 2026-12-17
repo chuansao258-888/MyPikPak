@@ -100,8 +100,8 @@ export function DownloadSection({
           <div className="mp-dir-control">
             {/* head + tail concatenate to the full path, so assistive tech reads it once as plain text. */}
             <span className="mp-dir-label" title={directoryLabel}>
-              <span className="mp-dir-head">{directoryHead}</span>
-              <span className="mp-dir-tail">{directoryTail}</span>
+              <span className="mp-dir-head mp-text-truncate" title={directoryHead}>{directoryHead}</span>
+              <span className="mp-dir-tail mp-text-truncate" title={directoryTail}>{directoryTail}</span>
             </span>
             {canPickDirectory ? (
               <Button

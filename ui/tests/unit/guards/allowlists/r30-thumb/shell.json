@@ -1,62 +1,17 @@
 [
   {
-    "file": "components/AppShell.tsx",
-    "snippet": "<img className=\"mp-wallpaper-img\" src={wallpaperSrc} alt=\"\" onError={onWallpaperError} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
     "file": "components/FileCard.tsx",
     "snippet": "<img ref={thumb.imgRef} className={`mp-file-card-thumb-img${thumb.loaded ? ` is-loaded${thumb.cached ? \"\" : \" mp-thumb-fade-in\"}` : \"\"}${thumb.cached ? \" is-cached\" : \"\"}`} src={resolvedThumbUrl} alt=\"\" loading=\"lazy\" decoding=\"async\" onLoad={thumb.onLoad} onError={() => { thumb.onError(); if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl); }} />",
-    "reason": "stock-freeze 2026-12-16"
+    "reason": "embedded thumbnail state machine uses the shared useThumbImageState hook; the .is-loaded/.is-cached/mp-thumb-fade-in img-class contract is pinned by first-paint and thumbnail tests and cannot be expressed through Thumb yet — needs an orchestrator ruling"
   },
   {
     "file": "components/FileCard.tsx",
     "snippet": "<img ref={thumb.imgRef} className={`mp-folder-preview-tile${thumb.loaded ? ` is-loaded${thumb.cached ? \"\" : \" mp-thumb-fade-in\"}` : \"\"}${thumb.cached ? \" is-cached\" : \"\"}`} src={url} alt=\"\" loading=\"lazy\" decoding=\"async\" onLoad={thumb.onLoad} onError={() => { thumb.onError(); onFail(url); onThumbnailError?.(id, url); }} />",
-    "reason": "stock-freeze 2026-12-16"
+    "reason": "embedded thumbnail state machine uses the shared useThumbImageState hook; the .is-loaded/.is-cached/mp-thumb-fade-in img-class contract is pinned by first-paint and thumbnail tests and cannot be expressed through Thumb yet — needs an orchestrator ruling"
   },
   {
     "file": "components/FileRow.tsx",
     "snippet": "<img ref={thumb.imgRef} className={`mp-file-row-thumb-img${thumb.loaded ? ` is-loaded${thumb.cached ? \"\" : \" mp-thumb-fade-in\"}` : \"\"}${thumb.cached ? \" is-cached\" : \"\"}`} src={resolvedThumbUrl} alt=\"\" loading=\"lazy\" decoding=\"async\" onLoad={thumb.onLoad} onError={() => { thumb.onError(); if (resolvedThumbUrl) onThumbnailError?.(entry.id, resolvedThumbUrl); }} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "components/Sidebar.tsx",
-    "snippet": "<img src={brandLogoSrc} alt=\"\" width={44} height={44} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "components/WallpaperTile.tsx",
-    "snippet": "<img src={previewSrc} alt=\"\" className=\"mp-wallpaper-tile-img\" />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "components/works/WorkReels.tsx",
-    "snippet": "<img src={thumbnails.get(entry.id)} alt=\"\" />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "components/works/WorkStills.tsx",
-    "snippet": "<img src={thumbnails.get(entry.id)} alt={entry.name} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/login/LoginPage.tsx",
-    "snippet": "<img className=\"mp-wallpaper-img\" src={wallpaperImg} alt=\"\" />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/login/LoginPage.tsx",
-    "snippet": "<img src={brandMarkImg} alt=\"\" width={32} height={32} style={{ borderRadius: 8 }} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/login/pages/MainLogin.tsx",
-    "snippet": "<img src={brandMarkImg} alt=\"\" width={40} height={40} style={{ borderRadius: 10 }} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/login/pages/MainLogin.tsx",
-    "snippet": "<img src={brandMarkImg} alt=\"\" width={40} height={40} style={{ borderRadius: 10 }} />",
-    "reason": "stock-freeze 2026-12-16"
+    "reason": "embedded thumbnail state machine uses the shared useThumbImageState hook; the .is-loaded/.is-cached/mp-thumb-fade-in img-class contract is pinned by first-paint and thumbnail tests and cannot be expressed through Thumb yet — needs an orchestrator ruling"
   }
 ]

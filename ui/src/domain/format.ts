@@ -55,6 +55,17 @@ export function formatByteSize(
   return `${gb.toFixed(2)} GB`;
 }
 
+/** Shared fixed-decimal formatting (R26): display precision stays behind one entry point. */
+export function formatFixed(value: number, fractionDigits: number): string {
+  return value.toFixed(fractionDigits);
+}
+
+/** Rating with one decimal place and no trailing zero truncation (e.g. 7.5, 8.0 -> 8.0). */
+export function formatRating(value: number): string {
+  const tenths = Math.round(value * 10);
+  return `${Math.trunc(tenths / 10)}.${Math.abs(tenths % 10)}`;
+}
+
 export const LOADING_COPY = "正在加载…";
 
 function pad(value: number): string {
@@ -82,6 +93,9 @@ function absoluteDate(date: Date): string {
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
 }
 
+const RELATIVE_DAY = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" });
+const WEEKDAY_SHORT = new Intl.DateTimeFormat("zh-CN", { weekday: "short" });
+
 /** Format list timestamps relative to the supplied clock, falling back to an absolute date. */
 export function formatListTime(ms: number | null, now: number): string {
   if (ms === null || !Number.isFinite(ms)) return "—";
@@ -92,9 +106,9 @@ export function formatListTime(ms: number | null, now: number): string {
   const dayDelta = Math.floor(Date.UTC(current.getFullYear(), current.getMonth(), current.getDate()) / 86_400_000)
     - Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
   if (ms > now || dayDelta < 0) return absoluteDate(date);
-  if (dayDelta === 0) return `今天 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  if (dayDelta === 1) return "昨天";
-  if (dayDelta < 7) return ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][date.getDay()] ?? absoluteDate(date);
+  if (dayDelta === 0) return `${RELATIVE_DAY.format(0, "day")} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (dayDelta === 1) return RELATIVE_DAY.format(-1, "day");
+  if (dayDelta < 7) return WEEKDAY_SHORT.format(date);
   return absoluteDate(date);
 }
 

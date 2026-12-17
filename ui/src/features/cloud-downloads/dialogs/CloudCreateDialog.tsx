@@ -345,7 +345,7 @@ export function CloudCreateDialog({
 
   return (
     <>
-      <Dialog open closeDisabled={busy} pending={busy} dirty={text.length > 0 || grants.length > 0}
+      <Dialog open closeDisabled={busy} pending={busy} closeLabel={zhCN.common.close} dirty={text.length > 0 || grants.length > 0}
         title={<h2 id="cloud-create-title">{labels.createDialogTitle}</h2>} labelledBy="cloud-create-title"
         footer={admission ? <>
           <Button variant="secondary" onClick={onClose}>{labels.done}</Button>

@@ -115,6 +115,7 @@ export function DriveDetails({
     <Dialog
       open
       labelledBy="drive-detail-title"
+      closeLabel={zhCN.common.close}
       className="mp-dialog mp-dialog--details"
       surfaceClassName="mp-detail-content"
       panelData={{ "data-dialog": "file-detail" }}
@@ -219,7 +220,7 @@ export function DriveDetails({
                 <dd className="mp-detail-source-row">
                   {isNavigableLink(sourceLink) ? (
                     <a
-                      className="mp-detail-source-link"
+                      className="mp-detail-source-link mp-text-truncate"
                       href={sourceLink}
                       target="_blank"
                       rel="noreferrer"
@@ -228,7 +229,7 @@ export function DriveDetails({
                       {sourceLink}
                     </a>
                   ) : (
-                    <span className="mp-detail-source-link" title={sourceLink}>{sourceLink}</span>
+                    <span className="mp-detail-source-link mp-text-truncate" title={sourceLink}>{sourceLink}</span>
                   )}
                   <button
                     type="button"

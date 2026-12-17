@@ -120,7 +120,7 @@ export function ConfirmDialog({
         <div className="mp-batch-list" role="list">
           {items.map((item) => (
             <div key={item.id} role="listitem" className="mp-batch-item">
-              <span className="mp-batch-item-name" title={item.name}>{item.name}</span>
+              <span className="mp-batch-item-name mp-text-truncate" title={item.name}>{item.name}</span>
               <span className="mp-batch-item-size">{item.meta}</span>
               {item.onRemove ? (
                 <IconButton
@@ -141,8 +141,7 @@ export function ConfirmDialog({
       <footer className="mp-dialog-footer">
         <Button variant="secondary" data-dialog-cancel disabled={pending}>{cancelLabel}</Button>
         <Button
-          variant={danger ? "secondary" : "primary"}
-          className={danger ? "mp-btn--danger-tint" : undefined}
+          variant={danger ? "dangerTint" : "primary"}
           disabled={blocked}
           aria-busy={pending || undefined}
           onClick={onConfirm}

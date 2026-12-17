@@ -115,3 +115,20 @@ test("R61 captures requested shell evidence", async ({ page }) => {
   await page.setViewportSize({ width: 980, height: 900 });
   await page.screenshot({ path: path.join(output, "settings-980.png") });
 });
+
+test("R17 feedback live region never adds document height", async ({ page }) => {
+  await page.setViewportSize({ width: 980, height: 900 });
+  await page.goto("/?scenario=m7a&chrome=hidden&delayMs=0");
+  await page.getByRole("button", { name: "使用 Google 登录" }).click();
+  await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+  const metrics = await page.evaluate(() => {
+    const live = document.querySelector(".mp-sr-only[aria-live='polite']") as HTMLElement | null;
+    return {
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+      hasLiveRegion: live !== null,
+    };
+  });
+  expect(metrics.hasLiveRegion).toBe(true);
+  expect(metrics.scrollHeight).toBe(metrics.innerHeight);
+});

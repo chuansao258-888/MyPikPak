@@ -42,6 +42,7 @@ export function QuotaDialog({ open, quota, originElement, onClose, onFindDuplica
     <Dialog
       open={open}
       labelledBy="mp-quota-dialog-title"
+      closeLabel={zhCN.common.close}
       title={<h2 id="mp-quota-dialog-title">{t.title}</h2>}
       headerClassName="mp-account-subdialog-header"
       footer={<>

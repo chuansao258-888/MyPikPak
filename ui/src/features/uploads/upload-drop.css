@@ -24,26 +24,10 @@
 /* Same position and elevated-glass material as .mp-toast (components/toast.css), plus an accent
    hairline; the 已添加 N 个上传 toast takes this spot over after the drop. */
 .mp-drop-pill {
-  position: fixed;
-  left: var(--main-col-center);
-  bottom: 48px;
-  translate: -50% 0;
-  z-index: var(--z-toast);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-10);
-  height: 44px;
   padding: 0 var(--space-16) 0 var(--space-12);
-  border-radius: var(--radius-14);
-  background: var(--surface-elevated-bg);
-  -webkit-backdrop-filter: var(--surface-elevated-filter);
-  backdrop-filter: var(--surface-elevated-filter);
   box-shadow: var(--surface-elevated-shadow), inset 0 0 0 1px var(--color-accent-tint-strong);
   color: var(--color-ink-strong);
-  font-size: var(--font-size-14);
-  line-height: 20px;
   font-weight: 600;
-  white-space: nowrap;
   pointer-events: none;
   animation: mp-drop-rise var(--motion-duration-normal) var(--motion-ease-standard) both;
 }

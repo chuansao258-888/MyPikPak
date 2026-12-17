@@ -25348,7 +25348,7 @@
       "kind": "ts-component",
       "name": "AppShell",
       "path": "ui/src/components/AppShell.tsx",
-      "line": 43,
+      "line": 44,
       "signature": "export function AppShell({ wallpaperSrc, brandName, brandLogoSrc, navAriaLabel, toolsAriaLabel, toolbarAriaLabel, navItems, footerItems, storageQuota, wallpaperStyle, onWallpaperError, badgeDescription, toolbarLeading, toolbarTrailing, transitionKey, transitionDirection = \"forward\", children, }: Ap…",
       "doc": "Single product AppShell (DESIGN-UI-07 rule 2): owns wallpaper, Sidebar, Toolbar,"
     },
@@ -25381,7 +25381,7 @@
       "name": "BatchResultNotice",
       "path": "ui/src/components/BatchResultNotice.tsx",
       "line": 34,
-      "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel = (count) => `跳过 ${count} 项`, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, onClose, }: BatchResultNoticeProps)",
+      "signature": "export function BatchResultNotice({ results, groupSucceededLabel, groupFailedLabel, groupSkippedLabel, groupUnknownLabel, retryFailedLabel, reconcileLabel, closeLabel, action, onRetryFailed, onReconcile, onClose, }: BatchResultNoticeProps)",
       "doc": "Per-item batch outcome notice (Figma 167): succeeded/failed/unknown groups."
     },
     {
@@ -25404,8 +25404,8 @@
       "kind": "ts-component",
       "name": "CollectionRecentSubmenu",
       "path": "ui/src/components/CollectionRecentSubmenu.tsx",
-      "line": 7,
-      "signature": "export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker }: { recent: RecentCollection[]",
+      "line": 13,
+      "signature": "export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker, labels }: { recent: RecentCollection[]",
       "doc": ""
     },
     {
@@ -25444,8 +25444,8 @@
       "kind": "ts-component",
       "name": "Dialog",
       "path": "ui/src/components/Dialog.tsx",
-      "line": 85,
-      "signature": "export function Dialog({ open, closeDisabled = false, labelledBy, className = \"\", pending = false, dirty = false, title, description, body, bodyClassName = \"\", surfaceClassName, panelData, footer, headerClassName = \"\", footerClassName = \"\", dismissOnMask = true, originElement, onClose, children, }:…",
+      "line": 87,
+      "signature": "export function Dialog({ open, closeDisabled = false, labelledBy, className = \"\", pending = false, dirty = false, closeLabel, title, description, body, bodyClassName = \"\", surfaceClassName, panelData, footer, headerClassName = \"\", footerClassName = \"\", dismissOnMask = true, originElement, onClose,…",
       "doc": "Shared modal shell (M-02): 220 ms mask fade, panel scale 0.94→1 + translateY 10→0"
     },
     {
@@ -25460,7 +25460,7 @@
       "kind": "ts-component",
       "name": "FileCard",
       "path": "ui/src/components/FileCard.tsx",
-      "line": 65,
+      "line": 70,
       "signature": "export const FileCard = memo(function FileCard(",
       "doc": ""
     },
@@ -25468,7 +25468,7 @@
       "kind": "ts-component",
       "name": "FileList",
       "path": "ui/src/components/FileList.tsx",
-      "line": 79,
+      "line": 84,
       "signature": "export function FileList({ items, scrollSelector, active = true, restoreScrollTop, selectedIds, viewMode, scopeKey, labels, onSelect, onClearSelection, onOpen, onTailFocus, onContext, onBlankContext, rowActions, thumbnailUrls, onThumbnailError, onThumbnailLoad, restoringIds, onVisibleEntriesChange,…",
       "doc": ""
     },
@@ -25476,7 +25476,7 @@
       "kind": "ts-component",
       "name": "FileRow",
       "path": "ui/src/components/FileRow.tsx",
-      "line": 37,
+      "line": 41,
       "signature": "export const FileRow = memo(function FileRow(",
       "doc": "Shared FileRow (DESIGN-UI-07 rule 5 & DEC-050: Name / Size / Modified, top inset separator,"
     },
@@ -25677,7 +25677,7 @@
       "name": "SelectAllButton",
       "path": "ui/src/components/SelectAllButton.tsx",
       "line": 27,
-      "signature": "export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label = (allSelected) => (allSelected ? \"取消全选\" : \"全选\") }: SelectAllButtonProps)",
+      "signature": "export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label }: SelectAllButtonProps)",
       "doc": "SEL-R2/R3: the shared 36 px header 全选 / 取消全选 toggle. One click replaces the"
     },
     {
@@ -25701,14 +25701,14 @@
       "name": "SelectionCircle",
       "path": "ui/src/components/SelectionCircle.tsx",
       "line": 24,
-      "signature": "export function SelectionCircle({ entryId, name, selected, indeterminate = false, label, focusable = false, badge = false, onSelect }: SelectionCircleProps)",
+      "signature": "export function SelectionCircle({ entryId, selected, indeterminate = false, label, focusable = false, badge = false, onSelect }: SelectionCircleProps)",
       "doc": "BRW-B22a: the shared 20 px selection check (28 px hit area). A click toggles the item"
     },
     {
       "kind": "ts-component",
       "name": "Sidebar",
       "path": "ui/src/components/Sidebar.tsx",
-      "line": 35,
+      "line": 36,
       "signature": "export function Sidebar({ brandName, brandLogoSrc, navAriaLabel, toolsAriaLabel, items, footerItems, storageQuota, badgeDescription, }: SidebarProps)",
       "doc": ""
     },
@@ -25740,15 +25740,15 @@
       "kind": "ts-component",
       "name": "TaskRow",
       "path": "ui/src/components/TaskRow.tsx",
-      "line": 26,
-      "signature": "export function TaskRow({ taskId, name, failureReason, category, metaText, state, selected, onSelect, onContextMenu, onArrowNav, itemRef, trailing, actions, }: TaskRowProps)",
+      "line": 28,
+      "signature": "export function TaskRow({ taskId, name, failureReason, category, metaText, state, selected, selectItemLabel, onSelect, onContextMenu, onArrowNav, itemRef, trailing, actions, }: TaskRowProps)",
       "doc": "Shared TaskRow (Figma 493:3616, DEC-081): fixed 56 px row, top inset separator,"
     },
     {
       "kind": "ts-component",
       "name": "Toast",
       "path": "ui/src/components/Toast.tsx",
-      "line": 60,
+      "line": 59,
       "signature": "export function Toast({ message, icon = \"check\", action, onDone, renewal = 0 }: ToastProps)",
       "doc": "§9 T2 capsule: one line, ✓ + result + optional action, bottom-centre, role=\"status\"."
     },
@@ -25788,7 +25788,7 @@
       "kind": "ts-component",
       "name": "WallpaperTile",
       "path": "ui/src/components/WallpaperTile.tsx",
-      "line": 16,
+      "line": 17,
       "signature": "export function WallpaperTile({ label, selected, previewSrc, isCustomAction = false, disabled = false, onSelect, className = \"\", }: WallpaperTileProps)",
       "doc": "Selectable wallpaper tile (default preview or custom wallpaper picker)."
     },
@@ -26037,7 +26037,7 @@
       "name": "shareHitLabel",
       "path": "ui/src/domain/clipboard.ts",
       "line": 58,
-      "signature": "export function shareHitLabel(hit: ClipboardShareHit): string",
+      "signature": "export function shareHitLabel(hit: ClipboardShareHit, passcodeLabel: string): string",
       "doc": "Toast text never exposes the passcode in plaintext (CLIP-1d)."
     },
     {
@@ -26601,10 +26601,26 @@
       "doc": "Shared byte-size formatting; unknownLabel avoids coupling domain to locales."
     },
     {
+      "kind": "ts-function",
+      "name": "formatFixed",
+      "path": "ui/src/domain/format.ts",
+      "line": 59,
+      "signature": "export function formatFixed(value: number, fractionDigits: number): string",
+      "doc": "Shared fixed-decimal formatting (R26): display precision stays behind one entry point."
+    },
+    {
+      "kind": "ts-function",
+      "name": "formatRating",
+      "path": "ui/src/domain/format.ts",
+      "line": 64,
+      "signature": "export function formatRating(value: number): string",
+      "doc": "Rating with one decimal place and no trailing zero truncation (e.g. 7.5, 8.0 -> 8.0)."
+    },
+    {
       "kind": "ts-const",
       "name": "LOADING_COPY",
       "path": "ui/src/domain/format.ts",
-      "line": 58,
+      "line": 69,
       "signature": "export const LOADING_COPY = \"正在加载…\"",
       "doc": ""
     },
@@ -26612,7 +26628,7 @@
       "kind": "ts-function",
       "name": "formatMediaDuration",
       "path": "ui/src/domain/format.ts",
-      "line": 68,
+      "line": 79,
       "signature": "export function formatMediaDuration(ms: number, options?: { hours?: boolean }): string",
       "doc": "Shared media clock formatting. `hours: true` pins H:MM:SS; `hours: false` keeps"
     },
@@ -26620,7 +26636,7 @@
       "kind": "ts-function",
       "name": "formatListTime",
       "path": "ui/src/domain/format.ts",
-      "line": 86,
+      "line": 100,
       "signature": "export function formatListTime(ms: number | null, now: number): string",
       "doc": "Format list timestamps relative to the supplied clock, falling back to an absolute date."
     },
@@ -26628,7 +26644,7 @@
       "kind": "ts-type",
       "name": "FormatDetailTimeOptions",
       "path": "ui/src/domain/format.ts",
-      "line": 101,
+      "line": 115,
       "signature": "export interface FormatDetailTimeOptions",
       "doc": ""
     },
@@ -26636,7 +26652,7 @@
       "kind": "ts-function",
       "name": "formatDetailTime",
       "path": "ui/src/domain/format.ts",
-      "line": 111,
+      "line": 125,
       "signature": "export function formatDetailTime(ms: number | null, options?: FormatDetailTimeOptions): string",
       "doc": "Format a detail timestamp as a local absolute date and time."
     },
@@ -26644,7 +26660,7 @@
       "kind": "ts-function",
       "name": "formatCount",
       "path": "ui/src/domain/format.ts",
-      "line": 133,
+      "line": 147,
       "signature": "export function formatCount(value: number): string",
       "doc": "Display counts with locale grouping (for example 1,234)."
     },

@@ -515,7 +515,7 @@ export function FilesPage({
             if (contextAllSelectedPinned) void localPins.unpinEntries(ids);
             else void localPins.pinEntries(contextSelectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId);
           }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? zhCN.files.unpin : zhCN.files.pin}</button> : null}
-          {onAddToCollections ? <CollectionRecentSubmenu recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} /> : null}
+          {onAddToCollections ? <CollectionRecentSubmenu labels={zhCN.shell.components.recentSubmenu} recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} /> : null}
           {onImportToLibrary && contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.kind === "folder") ? (
             <button type="button" role="menuitem" onClick={() => {
               const folderIds = contextSelectedEntries.map((entry) => entry.id);

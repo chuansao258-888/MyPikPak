@@ -29,7 +29,7 @@ export function AccountCard({ storage, storageLabel, usedLabel, totalLabel, used
     <section className="mp-sidebar-account" aria-label={storageLabel}>
       <button type="button" className="mp-sidebar-account-card" aria-label={`${accountLabel}：${progressLabel}`} onClick={openAccount}>
         <span className="mp-sidebar-account-top"><Avatar label={displayName} />
-          <span className="mp-sidebar-account-name">{displayName}</span></span>
+          <span className="mp-sidebar-account-name mp-text-truncate" title={displayName}>{displayName}</span></span>
         {restoringStatus ? <span className="mp-sidebar-account-restoring" role="status">{restoringStatus}</span> : null}
         <span className={`mp-sidebar-quota-value${storage ? "" : " mp-sidebar-quota-value--muted"}`}>
           {storage ? <><strong>{usedLabel}</strong>{` / ${totalLabel} ${usedSuffix}`}</> : label}

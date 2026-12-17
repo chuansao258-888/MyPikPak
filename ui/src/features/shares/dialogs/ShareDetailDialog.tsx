@@ -182,7 +182,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
       {!detail && error?.retry === "manual" ? <Button variant="secondary" onClick={reload}>{shareTexts.retryAction}</Button> : null}
     </div>
     <footer className="mp-dialog-footer">
-      {record && active && onRevoke ? <Button variant="secondary" className="mp-btn--danger-tint mp-share-revoke-lead"
+      {record && active && onRevoke ? <Button variant="dangerTint" className="mp-share-revoke-lead"
         disabled={pending} onClick={() => onRevoke(record)}>{shareTexts.revokeAction}</Button> : null}
       <Button data-dialog-cancel variant="secondary" disabled={pending}>{shares.detail.close}</Button>
       {detail ? <Button variant="primary" ref={primary} pending={copying || pending}

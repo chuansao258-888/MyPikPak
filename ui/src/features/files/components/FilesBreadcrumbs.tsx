@@ -56,15 +56,15 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
         onKeyDown={handleMenuKeyDown}>
         {hidden.map((segment) => <button key={segment.id ?? "__root__"} type="button" role="menuitem" className="mp-crumb-menu-item"
           onClick={() => { setOpen(false); onNavigate(segment); }}>
-          <Icon name="folder" size={16} /><span title={segment.name}>{segment.name}</span>
+          <Icon name="folder" size={16} /><span className="mp-text-truncate" title={segment.name}>{segment.name}</span>
         </button>)}
       </div> : null}
     </div> : null}
     <ol className="mp-crumb-list">
       {visible.map((segment, index) => <li key={segment.id ?? "__root__"} className="mp-crumb-item">
         {index > 0 ? <span aria-hidden="true">/</span> : null}
-        {index === visible.length - 1 ? <span className="mp-crumb-current" aria-current="location" title={segment.name}>{segment.name}</span> : (
-          <button type="button" className="mp-crumb-btn" title={segment.name} onClick={() => onNavigate(segment)}>{segment.name}</button>
+        {index === visible.length - 1 ? <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>{segment.name}</span> : (
+          <button type="button" className="mp-crumb-btn mp-text-truncate" title={segment.name} onClick={() => onNavigate(segment)}>{segment.name}</button>
         )}
       </li>)}
     </ol>

@@ -1,6 +1,7 @@
 import { Button, Icon, InlineNotice } from "../../../components";
 import { resolveMessage, zhCN } from "../../../locales/zh-CN";
 import brandMarkImg from "../../../assets/mypikpak-mark.png";
+import { Thumb } from "../../../components/Thumb";
 import type { LoginState, LoginPageId, OAuthProviderName } from "../state/types";
 
 const PROVIDERS: Array<{ name: OAuthProviderName; label: string; icon: "google" | "facebook" | "apple" }> = [
@@ -32,7 +33,7 @@ export function MainLogin({ state, onStartProvider, onOpenPage, onCancel }: Main
     return (
       <>
         <div className="mp-login-card-brand">
-          <img src={brandMarkImg} alt="" width={40} height={40} style={{ borderRadius: 10 }} />
+          <Thumb className="mp-thumb-contents" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ width: 40, height: 40, borderRadius: 10, opacity: undefined }} />
           <span className="mp-login-brand-mini-title">{zhCN.brandName}</span>
         </div>
         <h1 className="mp-login-title">
@@ -78,7 +79,7 @@ export function MainLogin({ state, onStartProvider, onOpenPage, onCancel }: Main
   return (
     <>
       <div className="mp-login-card-brand">
-        <img src={brandMarkImg} alt="" width={40} height={40} style={{ borderRadius: 10 }} />
+        <Thumb className="mp-thumb-contents" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ width: 40, height: 40, borderRadius: 10, opacity: undefined }} />
         <span className="mp-login-brand-mini-title">{zhCN.brandName}</span>
       </div>
       <h1 className="mp-login-title">

@@ -16,6 +16,7 @@ const entry = (id: string): CollectionEntry => ({
 });
 
 const rowHarness = (overrides: Partial<Parameters<typeof FileRow>[0]> = {}) => ({
+  selectItemLabel: (name: string) => `选择 ${name}`,
   onSelect: vi.fn(),
   onOpen: vi.fn(),
   onArrowNav: vi.fn(),
@@ -106,6 +107,7 @@ describe("SEL-R1 TaskRow badge", () => {
     const { container } = render(
       <div role="listbox">
         <TaskRow taskId="t1" name="电影.mkv" category="video" metaText="下载中" state="running" selected={false}
+          selectItemLabel={(name: string) => `选择 ${name}`}
           onSelect={harness.onSelect} onArrowNav={harness.onArrowNav} trailing={<span>50%</span>} />
       </div>,
     );
@@ -127,13 +129,13 @@ describe("SEL-R1 TaskRow badge", () => {
 describe("SEL-R1 shared circle badge variant and CSS contract", () => {
   it("sel_r1f_selection_circle_badge_prop_paints_10px_check", () => {
     const onSelect = vi.fn();
-    render(<SelectionCircle badge entryId="a" name="a.mp4" selected onSelect={onSelect} />);
+    render(<SelectionCircle badge entryId="a" name="a.mp4" label="选择 a.mp4" selected onSelect={onSelect} />);
     const circle = screen.getByRole("checkbox", { name: "选择 a.mp4" });
     expect(circle).toHaveClass("mp-select-circle", "mp-select-circle--badge");
     const check = circle.querySelector("svg[data-icon=\"check\"]")!;
     expect(check.getAttribute("width")).toBe("10");
     // Non-badge keeps the 12 px check.
-    render(<SelectionCircle entryId="b" name="b.mp4" selected onSelect={vi.fn()} />);
+    render(<SelectionCircle entryId="b" name="b.mp4" label="选择 b.mp4" selected onSelect={vi.fn()} />);
     expect(screen.getByRole("checkbox", { name: "选择 b.mp4" }).querySelector("svg[data-icon=\"check\"]")!.getAttribute("width")).toBe("12");
   });
 
@@ -157,7 +159,7 @@ describe("SEL-R1 shared circle badge variant and CSS contract", () => {
     // Tile host + full-tile clickable control (>= 28 px hit on the 30 px tile), always live.
     expect(ruleFor(".mp-selection-tile")?.decls).toMatchObject({ position: "relative", display: "inline-grid", flex: "none" });
     expect(ruleFor(".mp-select-circle--badge")?.decls).toMatchObject({
-      position: "absolute", inset: "0", opacity: "1", "pointer-events": "auto", "z-index": "3",
+      position: "absolute", inset: "0", opacity: "1", "pointer-events": "auto", "z-index": "calc(var(--z-base) + 3)",
     });
 
     // SEL-F1: checked AND unchecked share the 14 px dot at the tile's bottom-right (-4 overhang).

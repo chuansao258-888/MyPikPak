@@ -194,7 +194,7 @@ export function ExternalSharePage({ shareCode, sessionId, initialPasscode, port,
       onClose={() => setPicker(null)}
       onConfirm={(target) => void save(selected, target.id)} /> : null}
     {batch ? <BatchResultNotice results={batch.results}
-      groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
+      groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
       reconcileLabel={zhCN.files.reconcileLabel} closeLabel={copy.external.close}
       onRetryFailed={!pending && !batch.receipt && !batch.results.some((item) => item.outcome === "unknown")

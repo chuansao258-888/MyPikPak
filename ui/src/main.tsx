@@ -5,6 +5,7 @@ import { LoginApp } from "./app/LoginApp";
 import { createDriveAdapter } from "./ipc/driveAdapter";
 import { getCapabilities } from "./ipc";
 import { currentWebviewLabel } from "./ipc/client";
+import { zhCN } from "./locales/zh-CN";
 import { createSessionAdapter } from "./ipc/sessionAdapter";
 import { createTransferAdapter } from "./ipc/transferAdapter";
 import { createTrashAdapter } from "./ipc/trashAdapter";
@@ -87,7 +88,7 @@ if (windowLabel.startsWith("clip-popup-")) {
     announceMainPaint();
   }).catch((error: unknown) => {
     console.error("app bootstrap failed", error);
-    root.render(<p role="alert">无法加载应用能力。</p>);
+    root.render(<p role="alert">{zhCN.shell.app.bootstrapFailed}</p>);
     announceMainPaint();
   });
 }

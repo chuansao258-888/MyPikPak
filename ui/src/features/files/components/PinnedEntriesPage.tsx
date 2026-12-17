@@ -14,7 +14,7 @@ import {
   type SelectionAction,
   type CollectionEntry,
 } from "../../../components";
-import { zhCN } from "../../../locales/zh-CN";
+import { pinnedFileListLabels, zhCN } from "../../../locales/zh-CN";
 import type { LocalPin } from "../state/types";
 
 export interface PinnedEntriesPageProps {
@@ -66,7 +66,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
         title={zhCN.files.pinnedTitle}
         rightSlot={<div className="mp-header-end">
           {/* SEL-R2: 全选/取消全选 before the trailing summary; SEL-R3 resets the anchor. */}
-          <SelectAllButton ids={entryIds} selectedIds={selection} disabled={items.length === 0}
+          <SelectAllButton ids={entryIds} selectedIds={selection} label={zhCN.shell.components.selectAllLabel} disabled={items.length === 0}
             onChange={(ids) => { setSelectedIds(ids); setAnchorId(null); }} />
           <SelectionSummary count={selection.length} text={zhCN.files.selectionCountText(selection.length)}
             clearLabel={zhCN.bubble.clearSelection} onClear={() => { setSelectedIds([]); setAnchorId(null); }} />
@@ -79,14 +79,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
           items={items}
           selectedIds={selection}
           viewMode="list"
-          labels={{
-            collectionAriaLabel: zhCN.files.pinnedListAriaLabel,
-            colName: zhCN.files.colName,
-            colSize: zhCN.files.colSize,
-            colModified: zhCN.files.colModified,
-            folderKindLabel: zhCN.folderKindLabel,
-            starredLabel: zhCN.files.starredLabel,
-          }}
+          labels={pinnedFileListLabels}
           onSelect={handleSelect}
           onClearSelection={() => { setSelectedIds([]); setAnchorId(null); }}
           onContext={(entry, anchor, x, y) => {

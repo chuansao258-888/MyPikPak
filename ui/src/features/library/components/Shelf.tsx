@@ -98,6 +98,7 @@ export function Shelf({ title, works, summaries, cardDetails, thumbnailUrls, sel
         const details = cardDetails?.[entry.id];
         return <PosterCard
           key={entry.id}
+          labels={zhCN.shell.works.poster}
           entry={entry}
           summary={summary}
           thumbnailUrl={thumbnailUrls?.get(summary?.cover?.entryId ?? entry.id)}

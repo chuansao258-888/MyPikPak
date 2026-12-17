@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, isReducedMotionActive, runInterruptibleAnimation } from "../../../components/motion";
+import { DURATION, EASE, INDICATOR_DURATION_MS, SPRING_INDICATOR_EASING, isReducedMotionActive, runInterruptibleAnimation } from "../../../components/motion";
 import type { LoginState } from "../state/types";
 import { zhCN } from "../../../locales/zh-CN";
 import "./login-motion.css";
 
-const standard = "cubic-bezier(0.2, 0, 0, 1)";
 
 export function useLoginMotion(state: LoginState) {
   const cardRef = useRef<HTMLElement>(null);
@@ -41,8 +40,8 @@ export function useLoginMotion(state: LoginState) {
     const animation = card.animate(reduced ? [{ opacity: 0 }, { opacity: 1 }] : [
       { opacity: 0, transform: "translateY(12px) scale(.98)" },
       { opacity: 1, transform: "translateY(0) scale(1)" },
-    ], { duration: reduced ? 120 : INDICATOR_DURATION_MS, easing: reduced ? "ease-out" : SPRING_INDICATOR_EASING });
-    const top = topbarRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 120 : 140, delay: reduced ? 0 : 60, fill: "backwards" });
+    ], { duration: reduced ? DURATION.reduced : INDICATOR_DURATION_MS, easing: reduced ? EASE.reduced : SPRING_INDICATOR_EASING });
+    const top = topbarRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? DURATION.reduced : DURATION.fast, delay: reduced ? 0 : 60, fill: "backwards" });
     animation.finished.then(() => setEntrance("idle")).catch(() => undefined);
     return () => { animation.cancel(); top?.cancel(); };
   }, [entranceEpoch]);
@@ -59,12 +58,12 @@ export function useLoginMotion(state: LoginState) {
         heightAnimation.current?.cancel();
         const endHeight = card.getBoundingClientRect().height;
         if (!reduced && oldHeight !== null) {
-          const animation = card.animate([{ height: `${oldHeight}px` }, { height: `${endHeight}px` }], { duration: 220, easing: standard });
+          const animation = card.animate([{ height: `${oldHeight}px` }, { height: `${endHeight}px` }], { duration: DURATION.normal, easing: EASE.standard });
           heightAnimation.current = animation;
         }
         runInterruptibleAnimation(content, contentAnimation,
           [{ opacity: 0, transform: `translateX(${back ? -16 : 16}px)` }, { opacity: 1, transform: "translateX(0)" }],
-          [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: standard });
+          [{ opacity: 0 }, { opacity: 1 }], { duration: DURATION.normal, easing: EASE.standard });
       }
       if (state.page !== "main") {
         lastSubpage.current = state.page;
@@ -85,14 +84,14 @@ export function useLoginMotion(state: LoginState) {
   useLayoutEffect(() => {
     if (state.phase !== "failed" || state.method?.kind !== "password" || !["auth_denied", "invalid_account_or_password"].includes(state.error?.code ?? "") || lastShake.current === state.launchSeq) return;
     lastShake.current = state.launchSeq;
-    if (isReducedMotionActive()) cardRef.current?.animate?.([{ opacity: .8 }, { opacity: 1 }], { duration: 120 });
-    else cardRef.current?.animate?.([0, -6, 6, -6, 6, -6, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300 });
+    if (isReducedMotionActive()) cardRef.current?.animate?.([{ opacity: .8 }, { opacity: 1 }], { duration: DURATION.reduced });
+    else cardRef.current?.animate?.([0, -6, 6, -6, 6, -6, 6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: DURATION.slow });
   }, [state.phase, state.method, state.error, state.launchSeq]);
 
   useLayoutEffect(() => {
     if (state.phase !== "authenticated") return;
     const reduced = isReducedMotionActive();
-    exitAnimation.current = cardRef.current?.animate?.(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.98)" }], { duration: reduced ? 120 : 154, fill: "forwards" }) ?? null;
+    exitAnimation.current = cardRef.current?.animate?.(reduced ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.98)" }], { duration: reduced ? DURATION.reduced : DURATION.exit, fill: "forwards" }) ?? null;
   }, [state.phase]);
 
   return { cardRef, contentRef, topbarRef, entrance };

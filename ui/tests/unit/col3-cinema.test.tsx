@@ -4,6 +4,7 @@ import { computeVirtualWindow, GRID_CARD_HEIGHT } from "../../src/components/use
 import type { CollectionWorksPort, WorkSummary } from "../../src/ipc/collectionWorksAdapter";
 import { useWorkSummaries } from "../../src/features/collections/hooks/useWorkSummaries";
 import { WorkPage } from "../../src/features/collections/components/works/WorkPage";
+import { zhCN } from "../../src/locales/zh-CN";
 import { PosterCard } from "../../src/features/collections/components/works/PosterCard";
 import { CoverImage } from "../../src/features/collections/components/works/CoverImage";
 import { useWorkCover } from "../../src/features/collections/components/works/useWorkCover";
@@ -209,7 +210,7 @@ describe("COL-3 cinema", () => {
   });
 
   it("col_3c_work_page_sections", () => {
-    render(<WorkPage folder={folder} detail={detail} summary={{ ...summary("film"), subtitleCount: 1, resume: { entryId: video.id, positionMs: 300, durationMs: 1000, updatedAtMs: 1_766_000_000_000 } }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
+    render(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={detail} summary={{ ...summary("film"), subtitleCount: 1, resume: { entryId: video.id, positionMs: 300, durationMs: 1000, updatedAtMs: 1_766_000_000_000 } }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
     expect(screen.getByRole("heading", { name: "示例作品" })).toBeVisible();
     expect(screen.getByRole("heading", { name: /^视频/ })).toBeVisible();
     expect(screen.getByRole("heading", { name: /^剧照/ })).toBeVisible();
@@ -218,7 +219,7 @@ describe("COL-3 cinema", () => {
 
   it("col_3c_also_in_navigates", () => {
     const navigate = vi.fn();
-    render(<WorkPage folder={folder} detail={detail} summary={summary("film")} thumbnails={new Map()} collectionNames={new Map([["actors", "演员"]])} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={navigate} />);
+    render(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={detail} summary={summary("film")} thumbnails={new Map()} collectionNames={new Map([["actors", "演员"]])} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={navigate} />);
     fireEvent.click(screen.getByRole("button", { name: "演员" }));
     expect(navigate).toHaveBeenCalledWith("actors");
     fireEvent.click(screen.getByRole("button", { name: "更多" }));
@@ -227,7 +228,7 @@ describe("COL-3 cinema", () => {
 
   it("col_3c_stills_exclude_cover_and_set_cover", () => {
     const setCover = vi.fn();
-    render(<WorkPage folder={folder} detail={{ ...detail, stills: [{ ...still, id: "cover", name: "封面.jpg" }, still] }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={setCover} onRemove={() => {}} onAlsoIn={() => {}} />);
+    render(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={{ ...detail, stills: [{ ...still, id: "cover", name: "封面.jpg" }, still] }} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={setCover} onRemove={() => {}} onAlsoIn={() => {}} />);
     expect(screen.queryByRole("option", { name: "剧照 封面.jpg" })).toBeNull();
     // CONS-R14: a still is a selectable option; the menu still sets the cover.
     fireEvent.contextMenu(screen.getByRole("option", { name: "剧照 剧照.jpg" }));
@@ -237,14 +238,14 @@ describe("COL-3 cinema", () => {
 
   it("col_3a_reveal_still_navigates_files", () => {
     const reveal = vi.fn();
-    render(<WorkPage folder={folder} detail={detail} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onRevealEntry={reveal} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
+    render(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={detail} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onRevealEntry={reveal} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
     fireEvent.contextMenu(screen.getByRole("option", { name: "剧照 剧照.jpg" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "打开所在文件夹" }));
     expect(reveal).toHaveBeenCalledWith(still);
   });
 
   it("col_3c_others_collapsed", () => {
-    render(<WorkPage folder={folder} detail={detail} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
+    render(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={detail} thumbnails={new Map()} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
     expect(screen.queryByText("说明.pdf")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "其他 1 个文件" }));
     expect(screen.getByText("说明.pdf")).toBeVisible();
@@ -252,14 +253,14 @@ describe("COL-3 cinema", () => {
 
   it("col_3e_quick_play_opens_first_or_resume", () => {
     const play = vi.fn();
-    render(<PosterCard entry={folder} summary={{ ...summary("film"), firstVideoId: video.id }} selected={false} onOpen={() => {}} onPlay={play} onSelect={() => {}} onContext={() => {}} />);
+    render(<PosterCard labels={zhCN.shell.works.poster} entry={folder} summary={{ ...summary("film"), firstVideoId: video.id }} selected={false} onOpen={() => {}} onPlay={play} onSelect={() => {}} onContext={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "播放示例作品" }));
     expect(play).toHaveBeenCalledOnce();
   });
 
   it("col_3f_loose_video_card_plays", () => {
     const play = vi.fn();
-    render(<PosterCard entry={video} selected={false} onOpen={() => {}} onPlay={play} onSelect={() => {}} onContext={() => {}} />);
+    render(<PosterCard labels={zhCN.shell.works.poster} entry={video} selected={false} onOpen={() => {}} onPlay={play} onSelect={() => {}} onContext={() => {}} />);
     fireEvent.doubleClick(screen.getByRole("button", { name: "打开第一集.mp4" }));
     expect(play).toHaveBeenCalledOnce();
   });

@@ -8,6 +8,7 @@ import { EntitySegment } from "../../../src/features/library/components/EntitySe
 import { TagList } from "../../../src/features/library/components/TagList";
 import { WorkStills } from "../../../src/components/works/WorkStills";
 import { CollectionImportDialog } from "../../../src/components/import/CollectionImportDialog";
+import { zhCN } from "../../../src/locales/zh-CN";
 import { CollectionOverview } from "../../../src/features/collections/components/CollectionOverview";
 import { ChildCollectionStrip } from "../../../src/features/collections/components/ChildCollectionStrip";
 import type { CollectionNode } from "../../../src/domain/collections";
@@ -63,7 +64,7 @@ function posterWallProps() {
 describe("CONS-R14 click model", () => {
   it("cons_r14_cards_do_not_open_on_click", () => {
     const wall = posterWallProps();
-    const wallView = render(<PosterWall {...wall} />);
+    const wallView = render(<PosterWall labels={zhCN.shell.works.posterWall} {...wall} />);
     fireEvent.click(wallView.container.querySelector(".mp-work-poster-title")!);
     expect(wall.onSelect).toHaveBeenCalledTimes(1);
     expect(wall.onOpen).not.toHaveBeenCalled();
@@ -94,7 +95,7 @@ describe("CONS-R14 click model", () => {
     tags.unmount();
 
     const onStillOpen = vi.fn();
-    const stills = render(<WorkStills stills={[still]} coverId={null} thumbnails={new Map()} onOpen={onStillOpen} onSetCover={() => {}} />);
+    const stills = render(<WorkStills labels={zhCN.shell.works.workPage.stills} stills={[still]} coverId={null} thumbnails={new Map()} onOpen={onStillOpen} onSetCover={() => {}} />);
     fireEvent.click(screen.getByRole("option", { name: "剧照 剧照.jpg" }));
     expect(onStillOpen).not.toHaveBeenCalled();
     stills.unmount();
@@ -157,7 +158,7 @@ describe("CONS-R14 click model", () => {
 
   it("lur2_9_wall_card_selects_opens_and_clears", () => {
     const wall = posterWallProps();
-    render(<PosterWall {...wall} />);
+    render(<PosterWall labels={zhCN.shell.works.posterWall} {...wall} />);
     const title = document.querySelector(".mp-work-poster-title")!;
     fireEvent.click(title);
     expect(wall.onSelect).toHaveBeenCalledWith("w1", { additive: false, range: false });
@@ -199,7 +200,7 @@ describe("CONS-R14 click model", () => {
 
   it("lur2_9_still_single_click_selects", () => {
     const onOpen = vi.fn();
-    render(<WorkStills stills={[still]} coverId={null} thumbnails={new Map()} onOpen={onOpen} onSetCover={() => {}} />);
+    render(<WorkStills labels={zhCN.shell.works.workPage.stills} stills={[still]} coverId={null} thumbnails={new Map()} onOpen={onOpen} onSetCover={() => {}} />);
     const option = screen.getByRole("option", { name: "剧照 剧照.jpg" });
     fireEvent.click(option);
     expect(option).toHaveAttribute("aria-selected", "true");
@@ -224,7 +225,7 @@ describe("CONS-R14 click model", () => {
       loadStatus: "ready" as const, appendStatus: "exhausted" as const, notice: "", focusId: "folder", scopeKey: "scope",
       setNotice: () => {}, setFocusId: () => {}, loadMore: () => {}, toggle, enter, back: () => {}, reset: () => {}, retry: () => {}, selectedParent: () => null,
     };
-    render(<CollectionImportDialog open collectionName="合集" browser={browser as never} onClose={() => {}} onConfirm={() => {}} />);
+    render(<CollectionImportDialog open collectionName="合集" browser={browser as never} onClose={() => {}} onConfirm={() => {}} labels={zhCN.shell.import} />);
     const folder = screen.getByRole("option", { name: /文件夹/ });
     fireEvent.click(folder);
     expect(toggle).toHaveBeenCalledWith(folderRow);
@@ -273,7 +274,7 @@ describe("CONS-R14 click model", () => {
   it("lur2_r17_wall_roving_tabindex", () => {
     const wall = posterWallProps();
     wall.entries = [work("w1"), work("w2"), work("w3")].map((item) => ({ id: item.folderId, name: item.title ?? item.folderId, kind: "folder" as const, category: "folder" as const, sizeBytes: null, modifiedAt: null, starred: false }));
-    render(<PosterWall {...wall} />);
+    render(<PosterWall labels={zhCN.shell.works.posterWall} {...wall} />);
     const cards = () => Array.from(document.querySelectorAll<HTMLElement>(".mp-work-poster-card"));
     // LUB-CR-8: exactly one roving tab stop for the whole wall.
     expect(cards().filter((card) => card.getAttribute("tabindex") === "0")).toHaveLength(1);
@@ -309,7 +310,7 @@ describe("CONS-R14 click model", () => {
   it("lur2_r17_stills_roving_tabindex", () => {
     const stills = [still, { ...still, id: "still-2", name: "剧照2.jpg" }];
     const onOpen = vi.fn();
-    render(<WorkStills stills={stills} coverId={null} thumbnails={new Map()} onOpen={onOpen} onSetCover={() => {}} />);
+    render(<WorkStills labels={zhCN.shell.works.workPage.stills} stills={stills} coverId={null} thumbnails={new Map()} onOpen={onOpen} onSetCover={() => {}} />);
     const options = () => Array.from(document.querySelectorAll<HTMLElement>(".mp-work-stills [role='option']"));
     // LUB-CR-8: one roving tab stop per stills collection.
     expect(options().filter((option) => option.getAttribute("tabindex") === "0")).toHaveLength(1);

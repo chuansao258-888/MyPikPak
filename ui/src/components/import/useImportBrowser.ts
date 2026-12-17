@@ -34,6 +34,49 @@ export interface ImportSearchOutput {
 
 export interface ImportFolder { id: string | null; name: string }
 export interface ImportRow extends DriveEntry { member: boolean; locationLabel?: string; parentId?: string | null }
+export interface ImportLabels {
+  rootLabel: string;
+  missingNotice: (count: number) => string;
+  backAria: string;
+  backToFolder: string;
+  cancel: string;
+  retry: string;
+  confirmSelected: (count: number) => string;
+  dialogTitle: (collectionName: string) => string;
+  listAria: string;
+  crumbsAria: string;
+  searchAria: string;
+  searchPlaceholder: string;
+  clearSearchAria: string;
+  searching: string;
+  loadingFolder: string;
+  emptyFolder: string;
+  searchResults: (query: string) => string;
+  noMatches: (query: string) => string;
+  appendStopped: string;
+  folder: string;
+  folderWithCount: (count: number) => string;
+  memberInLibrary: string;
+  memberInCollection: string;
+  sizeUnknown: string;
+  enterFolder: (name: string) => string;
+  selectItem: (name: string) => string;
+  unselectItem: (name: string) => string;
+  selectAction: string;
+  unselectAction: string;
+  memberItemAria: (name: string, foldersOnly: boolean) => string;
+  trayAria: (selected: number, folders: number) => string;
+  trayPrefix: string;
+  trayMiddle: string;
+  traySuffix: string;
+  pathRoot: string;
+  imported: (count: number) => string;
+  importFailed: string;
+  collectionGone: string;
+  undo: string;
+  undoFailed: string;
+}
+
 export interface ImportBrowserOptions {
   open: boolean;
   port?: Pick<MembershipPort, "entryMemberships">;
@@ -42,14 +85,15 @@ export interface ImportBrowserOptions {
   sessionId: string;
   accountKey: string;
   collectionId: string;
-  rootLabel?: string;
+  labels: ImportLabels;
   foldersOnly?: boolean;
   getMembers?: (input: { expectedSessionId: string; entryIds: string[] }) => Promise<string[]>;
 }
 
 type LoadStatus = "loading" | "ready" | "error";
 
-export function useImportBrowser({ open, port, listDirectory, searchDrive, sessionId, accountKey, collectionId, rootLabel = "全部文件", foldersOnly = false, getMembers }: ImportBrowserOptions) {
+export function useImportBrowser({ open, port, listDirectory, searchDrive, sessionId, accountKey, collectionId, labels, foldersOnly = false, getMembers }: ImportBrowserOptions) {
+  const { rootLabel, missingNotice } = labels;
   const [path, setPath] = useState<ImportFolder[]>([{ id: null, name: rootLabel }]);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [selected, setSelected] = useState<Map<string, DriveEntry>>(() => new Map());
@@ -161,13 +205,13 @@ export function useImportBrowser({ open, port, listDirectory, searchDrive, sessi
         if (missing.length) {
           setSelected((old) => { const next = new Map(old); missing.forEach((id) => next.delete(id)); return next; });
           missing.forEach((id) => selectedOriginRef.current.delete(id));
-          setNotice(`${missing.length} 项已不在原位置，已取消选择`);
+          setNotice(missingNotice(missing.length));
         }
         networkIdsRef.current.delete(scope);
       }
     }
     setLoadStatus("ready");
-  }, [collectionId, port, sessionId]);
+  }, [collectionId, missingNotice, port, sessionId]);
 
   useEffect(() => {
     if (!open || executedRef.current === scopeKey) return;

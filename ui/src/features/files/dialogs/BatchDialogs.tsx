@@ -4,7 +4,7 @@ import {
   BatchResultNotice,
   FolderPickerDialog,
 } from "../../../components";
-import { zhCN } from "../../../locales/zh-CN";
+import { batchResultLabels, zhCN } from "../../../locales/zh-CN";
 import { parseDrivePortError } from "../state/reducer";
 import type { BatchItemResult, DriveEntry, DrivePort, DrivePortError } from "../state/types";
 
@@ -138,12 +138,7 @@ export function BatchDialogs({
             outcome: item.outcome,
             code: item.code ?? null,
           }))}
-          groupSucceededLabel={zhCN.files.batchSucceededLabel}
-          groupFailedLabel={zhCN.files.batchFailedLabel}
-          groupUnknownLabel={zhCN.files.batchUnknownLabel}
-          retryFailedLabel={zhCN.files.retryFailedLabel}
-          reconcileLabel={zhCN.files.reconcileLabel}
-          closeLabel={zhCN.files.closeLabel}
+          {...batchResultLabels}
           action={batch.kind === "trash" && batch.results.some((item) => item.outcome === "succeeded") && hasUndoTrash && canUndoTrash ? {
             label: zhCN.files.undoTrashedAction,
             onClick: onUndoTrash,

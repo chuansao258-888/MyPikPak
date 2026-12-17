@@ -27,6 +27,7 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
     foldersOnly: true,
     getMembers: (input) => libraryPort.rootsContains(input),
     listDirectory,
+    labels: zhCN.shell.import,
   });
   const selectedIds = useMemo(() => [...browser.selected.keys()], [browser.selected]);
   const [mergeCount, setMergeCount] = useState(0);
@@ -86,6 +87,7 @@ export function LibraryRootsDialog({ open, sessionId, accountKey, listDirectory,
       onClose={onClose}
       onConfirm={confirm}
       footer={footer}
+      labels={zhCN.shell.import}
     />
   );
 }

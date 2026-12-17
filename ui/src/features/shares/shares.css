@@ -36,13 +36,13 @@
 .mp-share-expiration:has(> button) { grid-template-columns: minmax(0, 1fr) auto; }
 .mp-share-select, .mp-share-value input {
   color: var(--color-ink-primary); background: color-mix(in srgb, var(--color-primary-fg) 50%, transparent);
-  border: 1px solid rgb(127 127 127 / 25%); border-radius: var(--radius-10); min-width: 0;
+  border: 1px solid var(--color-neutral-25); border-radius: var(--radius-10); min-width: 0;
   font: inherit; min-height: 40px; padding-inline: var(--space-10);
 }
 .mp-share-select option { color: CanvasText; background: Canvas; }
 .mp-share-toggle {
   width: 40px; height: 24px; border-radius: var(--radius-999); border: 0;
-  padding: var(--space-3); background: rgb(127 127 127 / 40%); cursor: pointer; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+  padding: var(--space-3); background: var(--color-neutral-40); cursor: pointer; transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .mp-share-toggle::after { content: ""; display: block; height: 18px; width: 18px; border-radius: 100%; background: white; }
 .mp-share-toggle[aria-checked="true"] { background: var(--color-accent); }
@@ -134,7 +134,7 @@
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .mp-share-table tbody tr[data-selected=true] { background-color: var(--color-accent-tint-row); }
-.mp-share-table tbody tr:hover { background-color: rgba(15, 23, 42, 0.04); }
+.mp-share-table tbody tr:hover { background-color: var(--color-slate-04); }
 /* CON-R-1 (CONS-R5): keyboard focus ring on rows, same geometry as history/file rows. */
 .mp-share-table tbody tr:focus-visible { outline-offset: -2px; }
 /* Reveal the unchecked badge ring while the row itself holds keyboard focus (selection-circle.css). */

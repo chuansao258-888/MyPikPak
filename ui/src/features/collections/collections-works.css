@@ -4,7 +4,7 @@
 .mp-content-panel {
   --cinema-title-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   /* UI-R67c: content-derived colour stays under the glass, bounded and blurable. */
-  --work-glow-filter: blur(64px) saturate(1.3) brightness(1.35);
+  --work-glow-filter: var(--blur-64) saturate(1.3) brightness(1.35);
   --work-glow-opacity: .34;
   position: relative;
   isolation: isolate;
@@ -107,7 +107,7 @@
 .mp-cover-image { position: absolute; inset: 0; display: block; overflow: hidden; background: var(--surface-card-bg); }
 .mp-cover-image > img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mp-cover-placeholder { position: absolute; inset: 0; z-index: calc(var(--z-base) + 2); display: grid; place-items: center; color: inherit; }
-.mp-cover-backdrop { z-index: 0; object-fit: cover; transform: scale(1.25); filter: blur(18px) saturate(1.25); }
+.mp-cover-backdrop { z-index: var(--z-base); object-fit: cover; transform: scale(1.25); filter: var(--blur-18) saturate(1.25); }
 .mp-cover-foreground { z-index: calc(var(--z-base) + 1); object-fit: contain; }
 .mp-cover-image[data-cover-fit="fill"] .mp-cover-foreground { object-fit: cover; }
 .mp-cover-image[data-cover-fit="pending"] { background: var(--surface-card-bg); }
@@ -124,7 +124,7 @@
 .mp-work-poster .mp-cover-image, .mp-work-cover .mp-cover-image, .mp-cinema-fan .mp-cover-image { position: absolute; inset: 0; }
 .mp-work-poster--folder { background: var(--tint-folder); color: var(--hue-folder); }
 .mp-work-poster--tint { background: var(--poster-tint); color: var(--poster-hue); }
-.mp-work-frame-label { position: absolute; top: 8px; left: 8px; padding: var(--space-1) var(--space-6); border-radius: var(--radius-4); background: rgba(0, 0, 0, .35); color: #e6e9ee; font-size: var(--font-size-11); }
+.mp-work-frame-label { position: absolute; top: 8px; left: 8px; padding: var(--space-1) var(--space-6); border-radius: var(--radius-4); background: var(--color-black-35); color: var(--color-work-code); font-size: var(--font-size-11); }
 .mp-work-poster-fallback { display: grid; place-items: center; gap: var(--space-6); color: inherit; }
 .mp-work-poster { position: relative; }
 .mp-work-poster:hover { box-shadow: var(--surface-panel-shadow); filter: drop-shadow(0 10px 18px var(--color-accent-tint)); }
@@ -134,7 +134,7 @@
 .mp-work-selected-badge { position: absolute; z-index: calc(var(--z-base) + 3); top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); box-shadow: var(--surface-panel-shadow); pointer-events: none; }
 .mp-work-play { position: absolute; right: 10px; bottom: 12px; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; color: var(--color-primary-fg); background: var(--color-primary-bg); opacity: 0; cursor: pointer; box-shadow: var(--shadow-play); }
 .mp-work-poster-frame:hover .mp-work-play, .mp-work-poster-frame:focus-within .mp-work-play { opacity: 1; }
-.mp-work-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; background: rgba(0, 0, 0, .35); }
+.mp-work-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; pointer-events: none; background: var(--color-black-35); }
 .mp-work-progress::after { content: ""; display: block; width: var(--work-progress); height: 100%; background: var(--color-accent); }
 .mp-work-poster-title { display: -webkit-box; width: 100%; height: 2.7em; margin-top: var(--space-9); overflow: hidden; -webkit-box-orient: vertical; line-height: 1.35; text-align: left; color: var(--color-ink-primary); font-size: var(--font-size-14); font-family: var(--cinema-title-font); background: none; border: 0; padding: 0; cursor: pointer; }
 .mp-work-poster-copy { min-width: 0; margin-top: var(--space-8); }
@@ -162,7 +162,7 @@
   right: 0;
   height: 460px;
   overflow: hidden;
-  z-index: -1;
+  z-index: calc(var(--z-base) - 1);
   pointer-events: none;
   opacity: var(--work-glow-opacity);
   -webkit-mask-image: linear-gradient(180deg, var(--color-ink-strong) 0%, var(--color-ink-strong) 40%, transparent 100%);
@@ -170,7 +170,7 @@
 }
 .mp-work-glow > span { position: absolute; inset: -80px; background: var(--work-glow) center / cover; filter: var(--work-glow-filter); }
 .mp-work-main { min-width: 0; max-width: 860px; }
-.mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: var(--cover-ratio, 1.5); max-height: 480px; margin-inline: auto; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-14); background: var(--surface-card-bg); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--surface-border-color); transition: aspect-ratio var(--motion-duration-normal) var(--motion-ease-standard); }
+.mp-work-cover { position: relative; width: min(100%, 760px); aspect-ratio: var(--cover-ratio, 1.5); max-height: 480px; margin-inline: auto; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-14); background: var(--surface-card-bg); box-shadow: 0 12px 32px var(--color-slate-14), 0 0 0 1px var(--surface-border-color); transition: aspect-ratio var(--motion-duration-normal) var(--motion-ease-standard); }
 /* LIB-R1-2: an image cover is a button that opens the viewer; reset the control
    chrome and reuse the press-scale token so it reads like the stills. */
 .mp-work-cover--button { padding: 0; border: 0; color: inherit; font: inherit; cursor: pointer; transition: transform var(--motion-duration-fast) var(--motion-ease-standard); }

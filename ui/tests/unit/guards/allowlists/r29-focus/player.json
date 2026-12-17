@@ -3,10 +3,5 @@
     "file": "features/player/hooks/usePointerFocusReturn.ts",
     "snippet": "window.addEventListener(\"keydown\", handleKeyDown, true);",
     "reason": "capture-phase key modality tracker (pointer vs keyboard) for VWR-B21; the shortcut registry has no capture-phase or wildcard-key listener — permanent unless the registry adds one"
-  },
-  {
-    "file": "ViewerBootstrapShell.tsx",
-    "snippet": "window.addEventListener(\"keydown\", handleKeyDown);",
-    "reason": "ViewerBootstrapShell.tsx is outside the player lane file set (allowlist-dir-partition maps it here); shell lane to migrate the loading-state Escape close to useShortcut"
   }
 ]

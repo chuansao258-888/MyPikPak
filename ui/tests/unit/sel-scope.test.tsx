@@ -5,6 +5,7 @@ import { areAllSelected } from "../../src/components/SelectAllButton";
 import { FilesPage, type DriveEntry, type DrivePort } from "../../src/features/files";
 import { clearFacetSnapshots } from "../../src/features/files/state/facetSnapshots";
 
+const selectAllLabel = (allSelected: boolean) => (allSelected ? "取消全选" : "全选");
 const entry = (id: string): DriveEntry => ({
   id, name: id, kind: "file", category: "video", sizeBytes: 1, modifiedAt: "2026-11-20T10:00:00Z", starred: false,
 });
@@ -12,17 +13,17 @@ const entry = (id: string): DriveEntry => ({
 describe("SEL-R2/R3 shared SelectAllButton scope", () => {
   it("sel_r2a_empty_disabled_and_label_follows_exact_all", () => {
     const onChange = vi.fn();
-    render(<SelectAllButton ids={[]} selectedIds={[]} onChange={onChange} />);
+    render(<SelectAllButton label={selectAllLabel} ids={[]} selectedIds={[]} onChange={onChange} />);
     const button = screen.getByRole("button", { name: "全选" });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(onChange).not.toHaveBeenCalled();
 
-    render(<SelectAllButton ids={["a", "b"]} selectedIds={["a"]} onChange={onChange} />);
+    render(<SelectAllButton label={selectAllLabel} ids={["a", "b"]} selectedIds={["a"]} onChange={onChange} />);
     const partial = screen.getAllByRole("button", { name: "全选" }).at(-1)!;
     expect(partial).not.toBeDisabled();
 
-    render(<SelectAllButton ids={["a", "b"]} selectedIds={["a", "b"]} onChange={onChange} />);
+    render(<SelectAllButton label={selectAllLabel} ids={["a", "b"]} selectedIds={["a", "b"]} onChange={onChange} />);
     const done = screen.getByRole("button", { name: "取消全选" });
     expect(done).not.toBeDisabled();
   });
@@ -30,7 +31,7 @@ describe("SEL-R2/R3 shared SelectAllButton scope", () => {
   it("sel_r3a_replace_keeps_filtered_display_order_no_union_no_hidden", () => {
     const onChange = vi.fn();
     // Filtered display order is whatever `ids` says (here descending against insertion).
-    render(<SelectAllButton ids={["c", "a", "b"]} selectedIds={["z-old"]} onChange={onChange} />);
+    render(<SelectAllButton label={selectAllLabel} ids={["c", "a", "b"]} selectedIds={["z-old"]} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "全选" }));
     expect(onChange).toHaveBeenLastCalledWith(["c", "a", "b"]);
   });
@@ -39,12 +40,12 @@ describe("SEL-R2/R3 shared SelectAllButton scope", () => {
     const onChange = vi.fn();
     // One live button throughout (SEL-F2): state transitions go through rerender, so no
     // stale duplicate 全选/取消全选 buttons can poison the role lookups.
-    const { rerender } = render(<SelectAllButton ids={["a", "b"]} selectedIds={["a", "b"]} onChange={onChange} />);
+    const { rerender } = render(<SelectAllButton label={selectAllLabel} ids={["a", "b"]} selectedIds={["a", "b"]} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "取消全选" }));
     expect(onChange).toHaveBeenLastCalledWith([]);
 
     // Stale leftovers outside the loaded scope are not "all": the click replaces with the scope.
-    rerender(<SelectAllButton ids={["a", "b"]} selectedIds={["a", "b", "gone"]} onChange={onChange} />);
+    rerender(<SelectAllButton label={selectAllLabel} ids={["a", "b"]} selectedIds={["a", "b", "gone"]} onChange={onChange} />);
     expect(screen.getByRole("button", { name: "全选" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "全选" }));
     expect(onChange).toHaveBeenLastCalledWith(["a", "b"]);
@@ -52,14 +53,14 @@ describe("SEL-R2/R3 shared SelectAllButton scope", () => {
     // Rows appended after a full selection: the original two stay selected, the button reads
     // 全选 again, and the next click replaces with the whole scope — original rows included,
     // never a union with out-of-scope leftovers.
-    rerender(<SelectAllButton ids={["a", "b", "c"]} selectedIds={["a", "b"]} onChange={onChange} />);
+    rerender(<SelectAllButton label={selectAllLabel} ids={["a", "b", "c"]} selectedIds={["a", "b"]} onChange={onChange} />);
     expect(screen.getByRole("button", { name: "全选" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "全选" }));
     expect(onChange).toHaveBeenLastCalledWith(["a", "b", "c"]);
   });
 
   it("sel_r3c_prop_disabled_sticks_even_with_ids", () => {
-    render(<SelectAllButton ids={["a"]} selectedIds={[]} onChange={vi.fn()} disabled />);
+    render(<SelectAllButton label={selectAllLabel} ids={["a"]} selectedIds={[]} onChange={vi.fn()} disabled />);
     expect(screen.getByRole("button", { name: "全选" })).toBeDisabled();
   });
 
@@ -86,13 +87,13 @@ describe("SEL-R2/R3 shared SelectAllButton scope", () => {
 
     // Same decisions drive the button: replace-with-scope, then clear.
     const onChange = vi.fn();
-    const view = render(<SelectAllButton ids={ids} selectedIds={partial} onChange={onChange} />);
+    const view = render(<SelectAllButton label={selectAllLabel} ids={ids} selectedIds={partial} onChange={onChange} />);
     fireEvent.click(view.getByRole("button", { name: "全选" }));
     expect(onChange).toHaveBeenLastCalledWith(ids);
     view.unmount();
 
     const onChangeDone = vi.fn();
-    const done = render(<SelectAllButton ids={ids} selectedIds={selectedAll} onChange={onChangeDone} />);
+    const done = render(<SelectAllButton label={selectAllLabel} ids={ids} selectedIds={selectedAll} onChange={onChangeDone} />);
     fireEvent.click(done.getByRole("button", { name: "取消全选" }));
     expect(onChangeDone).toHaveBeenLastCalledWith([]);
     done.unmount();

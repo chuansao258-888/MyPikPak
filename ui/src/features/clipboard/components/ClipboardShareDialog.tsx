@@ -82,7 +82,7 @@ export function ClipboardShareDialog({
     return () => { scope.current += 1; };
   }, [hit.url, hit.passcode, sessionId, resolve]);
 
-  const title = preview?.title ?? shareHitLabel(hit);
+  const title = preview?.title ?? shareHitLabel(hit, labels.passcodeBadge);
 
   return (
     <Dialog

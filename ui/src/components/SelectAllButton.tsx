@@ -7,7 +7,7 @@ export interface SelectAllButtonProps {
   onChange: (ids: string[]) => void;
   disabled?: boolean;
   /** Caller-owned wording (e.g. zhCN.transfers.toggleAllSelectionLabel); components may not import locales. */
-  label?: (allSelected: boolean) => string;
+  label: (allSelected: boolean) => string;
 }
 
 /** Exact all-selected membership over the loaded scope: one O(n) Set pass (SEL-F2). */
@@ -24,7 +24,7 @@ export function areAllSelected(ids: readonly string[], selectedIds: readonly str
  * selection with `ids` (never a union with hidden leftovers); an exact all-selection
  * clears. Membership runs through a Set, O(n) over the loaded ids.
  */
-export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label = (allSelected) => (allSelected ? "取消全选" : "全选") }: SelectAllButtonProps) {
+export function SelectAllButton({ ids, selectedIds, onChange, disabled = false, label }: SelectAllButtonProps) {
   const allSelected = areAllSelected(ids, selectedIds);
   return (
     <HeaderActionButton

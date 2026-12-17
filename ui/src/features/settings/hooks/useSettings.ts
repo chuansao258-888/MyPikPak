@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { zhCN } from "../../../locales/zh-CN";
+import { formatFixed } from "../../../domain/format";
 import {
   applyCommittedUpdate,
   filterCategories,
@@ -377,7 +378,7 @@ export function useSettings({
       const result = await port.clearCache({ expectedSessionId: expected });
       if (activeSessionRef.current !== expected) return null;
       setSnapshot((prev) => (prev ? { ...prev, summary: { ...prev.summary, cacheBytes: 0 } } : prev));
-      const mb = (result.cacheBytes / (1024 * 1024)).toFixed(1);
+      const mb = formatFixed(result.cacheBytes / (1024 * 1024), 1);
       setCacheClearedMsg(zhCN.settings.notifications.clearCacheDone(`${mb} MB`));
       return result;
     } catch {

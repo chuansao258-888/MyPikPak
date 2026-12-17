@@ -8,19 +8,19 @@
 }
 
 .mp-file-card {
-  --card-shadows: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%), 0 10px 24px rgb(50 79 104 / 8.188%);
+  --card-shadows: var(--surface-highlight-shadow), 0 3px 5px var(--color-shadow-cool-1), 0 10px 24px var(--color-shadow-cool-2);
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   height: 192px;
-  padding: 12px 12px 14px;
+  padding: var(--space-12) var(--space-12) var(--space-14);
   border-radius: var(--radius-card);
   background: var(--surface-card-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: var(--surface-card-border-width) solid var(--surface-card-border-color);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--shadow-card);
   contain: layout style;
   cursor: pointer;
   user-select: none;
@@ -37,21 +37,21 @@
   border-radius: inherit;
   padding: var(--surface-card-border-width);
   background: var(--surface-card-stroke);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(var(--color-black) 0 0) content-box, linear-gradient(var(--color-black) 0 0);
   mask-composite: exclude;
   pointer-events: none;
 }
 
 .mp-file-card:hover {
   background: var(--surface-card-hover-bg);
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 6px 18px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .mp-file-card[aria-selected="true"] {
   --surface-card-stroke: none;
   background: var(--surface-card-selected-bg);
   border-color: transparent;
-  box-shadow: 0 0 0 1.5px rgba(0, 122, 255, 0.55), 0 6px 18px rgba(0, 122, 255, 0.1);
+  box-shadow: var(--shadow-card-selected);
 }
 
 /* BRW-B18c/R3: like the row tint — an ::after overlay fading the selected-card token out, so the
@@ -85,23 +85,21 @@
 
 .mp-file-card-name {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   font-weight: 500;
   line-height: 17px;
   color: var(--color-ink-primary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-file-card-meta {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-12);
   line-height: 14px;
   color: var(--color-ink-secondary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 @media (max-width: 720px) {
@@ -148,7 +146,7 @@
 .mp-star-mark {
   display: inline-grid;
   place-items: center;
-  color: #c27a00;
+  color: var(--color-star-ink);
 }
 
 .mp-star-mark svg {
@@ -159,51 +157,51 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  z-index: 2;
+  z-index: calc(var(--z-base) + 2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-4);
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  background: var(--color-white-90);
+  box-shadow: var(--shadow-badge);
 }
 
 .mp-file-card-thumb .mp-file-card-status-badge--combined {
   width: auto;
   min-width: 42px;
-  padding: 0 5px;
-  border-radius: 12px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-12);
 }
 
-.mp-file-card-status-icon--star { color: #c27a00; }
+.mp-file-card-status-icon--star { color: var(--color-star-ink); }
 .mp-file-card-status-icon--star path { fill: currentColor; }
-.mp-file-card-status-icon--pin { color: #174c87; }
+.mp-file-card-status-icon--pin { color: var(--color-pin-ink); }
 
 .mp-star-mark--inline {
-  margin-left: 6px;
+  margin-left: var(--space-6);
   vertical-align: -1px;
 }
 
 .mp-pin-mark {
   display: inline-grid;
   place-items: center;
-  color: #174c87;
+  color: var(--color-pin-ink);
 }
 
 .mp-pin-mark--inline {
   flex: 0 0 14px;
   width: 14px;
   height: 14px;
-  margin-left: 6px;
+  margin-left: var(--space-6);
 }
 
 .mp-star-mark--inline { flex: 0 0 auto; }
 
 .mp-file-card-thumb .mp-file-card-status-badge {
-  z-index: 2;
+  z-index: calc(var(--z-base) + 2);
 }
 
 .mp-file-card-thumb-img {
@@ -229,7 +227,7 @@
   position: absolute;
   inset: 6px;
   display: grid;
-  gap: 3px;
+  gap: var(--space-3);
   border-radius: var(--radius-inner);
   overflow: hidden;
   pointer-events: none;
@@ -260,7 +258,7 @@
   object-fit: cover;
   opacity: 0;
   transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--glass-border-subtle);
 }
 
 .mp-folder-preview-tile.is-loaded {
@@ -268,17 +266,5 @@
 }
 
 .mp-folder-preview-tile.is-cached {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-file-card-thumb-img,
-  .mp-folder-preview-tile {
-    transition: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-file-card-thumb-img,
-:root[data-reduced-motion="true"] .mp-folder-preview-tile {
   transition: none;
 }

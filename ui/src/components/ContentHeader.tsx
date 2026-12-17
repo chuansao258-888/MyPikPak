@@ -189,7 +189,7 @@ export function ContentHeader({
           <ol ref={measureRef} className="mp-crumb-list mp-crumb-measure" aria-hidden="true">
             {breadcrumbs.map((segment, index) => (
               <li key={`${segment.id ?? "__root__"}-measure`} className="mp-crumb-item">
-                {index > 0 ? <span>/</span> : null}<span className="mp-crumb-current">{segment.name}</span>
+                {index > 0 ? <span>/</span> : null}<span className="mp-crumb-current mp-text-truncate" title={segment.name}>{segment.name}</span>
               </li>
             ))}
           </ol>
@@ -232,7 +232,7 @@ export function ContentHeader({
                       }}
                     >
                       <Icon name="folder" size={16} />
-                      <span title={ancestor.name}>{ancestor.name}</span>
+                      <span className="mp-text-truncate" title={ancestor.name}>{ancestor.name}</span>
                     </button>
                   ))}
                 </div>
@@ -247,13 +247,13 @@ export function ContentHeader({
                 <li key={segment.id ?? "__root__"} className="mp-crumb-item">
                   {index > 0 ? <span aria-hidden="true">/</span> : null}
                   {isCurrent ? (
-                    <span className="mp-crumb-current" aria-current="location" title={segment.name}>
+                    <span className="mp-crumb-current mp-text-truncate" aria-current="location" title={segment.name}>
                       {segment.name}
                     </span>
                   ) : (
                     <button
                       type="button"
-                      className="mp-crumb-btn"
+                      className="mp-crumb-btn mp-text-truncate"
                       title={segment.name}
                       onClick={() => onNavigateCrumb(segment)}
                     >

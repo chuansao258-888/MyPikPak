@@ -21,7 +21,7 @@ import {
 import { DriveMenu } from "../../components/DriveMenu";
 import { useBlankContextMenu } from "../../components/useBlankClickClear";
 import { IconButton } from "../../components/IconButton";
-import { resolveMessage, zhCN } from "../../locales/zh-CN";
+import { batchResultLabels, resolveMessage, trashFileListLabels, zhCN } from "../../locales/zh-CN";
 import { toTrashCollectionEntry } from "./state/format";
 import { beginTrashLoadMore } from "./state/reducer";
 import type { DrivePortError } from "../../domain/drive";
@@ -184,7 +184,7 @@ export function TrashPage({
         rightSlot={<>
           <div className="mp-header-end">
             {/* SEL-R2: 全选/取消全选 precedes the destructive actions and the trailing summary. */}
-            {canList ? <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds}
+            {canList ? <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
                 disabled={state.items.length === 0}
                 onChange={(ids) => updateTrash((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))} /> : null}
             {/* TOP-R2b: selecting never removes a page-level button — 清空回收站 stays;
@@ -251,14 +251,7 @@ export function TrashPage({
                 selectedIds={state.selectedIds}
                 onClearSelection={() => updateTrash((prev) => ({ ...prev, selectedIds: [], selectionAnchorId: null }))}
                 viewMode={state.viewMode}
-                labels={{
-                  collectionAriaLabel: zhCN.trash.collectionAriaLabel,
-                  colName: zhCN.trash.colName,
-                  colSize: zhCN.trash.colSize,
-                  colModified: zhCN.trash.colDeletedAt,
-                  folderKindLabel: zhCN.folderKindLabel,
-                  starredLabel: zhCN.files.starredLabel,
-                }}
+                labels={trashFileListLabels}
                 onSelect={handleSelectEntry}
                 onOpen={() => undefined}
                 // CONS-R5: Ctrl+A = the 全选 button's loaded scope; Delete = 永久删除, the same
@@ -354,12 +347,7 @@ export function TrashPage({
       {batch ? (
         <BatchResultNotice
           results={batch.results}
-          groupSucceededLabel={zhCN.files.batchSucceededLabel}
-          groupFailedLabel={zhCN.files.batchFailedLabel}
-          groupUnknownLabel={zhCN.files.batchUnknownLabel}
-          retryFailedLabel={zhCN.files.retryFailedLabel}
-          reconcileLabel={zhCN.files.reconcileLabel}
-          closeLabel={zhCN.files.closeLabel}
+          {...batchResultLabels}
           onRetryFailed={batch.kind === "restore" || (batch.kind === "delete" && canDelete) ? retryFailedBatch : undefined}
           onReconcile={batch.receipt ? reconcileBatch : undefined}
           onClose={() => setBatch(null)}

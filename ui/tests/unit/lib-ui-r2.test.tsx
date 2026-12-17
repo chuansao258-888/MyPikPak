@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { WorkPage } from "../../src/components/works/WorkPage";
+import { zhCN } from "../../src/locales/zh-CN";
 import type { DriveEntry, WorkDetail } from "../../src/components/works/types";
 import type { WorkSummary } from "../../src/domain/collectionWorks";
 import { continueShelfWorks, shelfSections } from "../../src/features/library/components/Shelf";
@@ -38,6 +39,7 @@ function workDetail(): WorkDetail {
 
 function renderWorkPage(coverUrl?: string) {
   render(<WorkPage
+    labels={zhCN.shell.works.workPage}
     folder={folder}
     detail={workDetail()}
     thumbnails={new Map([[coverEntry.id, "/thumb.png"]])}
