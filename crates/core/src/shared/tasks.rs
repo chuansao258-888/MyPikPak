@@ -19,16 +19,7 @@ use tokio::{
     task::{AbortHandle, JoinHandle},
 };
 
-use crate::shared::sync::lock;
-
-/// Grace period a cancelled task gets to stop cooperatively before the
-/// registry falls back to aborting it.
-const CANCEL_GRACE_WAIT: Duration = Duration::from_millis(250);
-/// Global deadline for shutting down or cancelling a scope: exit never waits
-/// longer than this for misbehaving tasks or OS threads.
-const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(2);
-/// Poll interval for waiting on a stoppable OS thread after `stop()`.
-const OS_STOP_POLL_INTERVAL: Duration = Duration::from_millis(10);
+use crate::{limits, shared::sync::lock};
 
 /// Fenced identity captured for an account operation. A spawn carrying a
 /// fence whose account is closed or whose generation is stale is rejected.
@@ -220,7 +211,7 @@ impl AccountTransition {
         let count = self.cancelled.len();
         stop_entries(
             self.cancelled,
-            tokio::time::Instant::now() + SHUTDOWN_DEADLINE,
+            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
         )
         .await;
         count
@@ -494,7 +485,11 @@ impl TaskRegistry {
     pub async fn cancel_scope(&self, scope: &TaskScope) -> usize {
         let entries = self.take_scope(scope);
         let count = entries.len();
-        stop_entries(entries, tokio::time::Instant::now() + SHUTDOWN_DEADLINE).await;
+        stop_entries(
+            entries,
+            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+        )
+        .await;
         count
     }
 
@@ -507,7 +502,11 @@ impl TaskRegistry {
             state.close_locked(account)
         };
         let count = entries.len();
-        stop_entries(entries, tokio::time::Instant::now() + SHUTDOWN_DEADLINE).await;
+        stop_entries(
+            entries,
+            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+        )
+        .await;
         count
     }
 
@@ -598,7 +597,11 @@ impl TaskRegistry {
             let mut state = lock(&self.inner.state);
             std::mem::take(&mut state.tasks)
         };
-        stop_entries(entries, tokio::time::Instant::now() + SHUTDOWN_DEADLINE).await;
+        stop_entries(
+            entries,
+            tokio::time::Instant::now() + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
+        )
+        .await;
     }
 }
 
@@ -625,7 +628,8 @@ async fn stop_async_entry(
     deadline: tokio::time::Instant,
 ) {
     let mut guard = AbortGuard(Some(abort));
-    let grace_deadline = deadline.min(tokio::time::Instant::now() + CANCEL_GRACE_WAIT);
+    let grace_deadline = deadline
+        .min(tokio::time::Instant::now() + Duration::from_millis(limits::CANCEL_GRACE_WAIT_MS));
     let _ = tokio::time::timeout_at(grace_deadline, async {
         let _ = stopped.wait_for(|stopped| *stopped).await;
     })
@@ -639,15 +643,22 @@ async fn stop_async_entry(
 }
 
 async fn stop_os_entry(handle: std::thread::JoinHandle<()>, deadline: tokio::time::Instant) {
-    while !handle.is_finished() {
-        if tokio::time::Instant::now() >= deadline {
-            // Detach: never block exit on an OS thread that ignored stop().
-            drop(handle);
-            return;
+    let spec = PollSpec::new(limits::OS_STOP_POLL_INTERVAL_MS);
+    let _ = run_poller(spec, |_state| {
+        let finished = handle.is_finished() || tokio::time::Instant::now() >= deadline;
+        async move {
+            if finished {
+                PollTick::Stop
+            } else {
+                PollTick::Idle
+            }
         }
-        tokio::time::sleep(OS_STOP_POLL_INTERVAL).await;
+    })
+    .await;
+    if handle.is_finished() {
+        let _ = handle.join();
     }
-    let _ = handle.join();
+    // Otherwise detach: never block exit on an OS thread that ignored stop().
 }
 
 struct JoinAll(Vec<Pin<Box<dyn Future<Output = ()> + Send + 'static>>>);
@@ -1510,17 +1521,39 @@ mod tests {
         let elapsed = started.elapsed();
         assert!(stop_called.load(Ordering::SeqCst));
         assert!(
-            elapsed >= SHUTDOWN_DEADLINE,
+            elapsed >= Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS),
             "shutdown waits until the global deadline: {elapsed:?}"
         );
         assert!(
-            elapsed < SHUTDOWN_DEADLINE + Duration::from_secs(1),
+            elapsed < Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS) + Duration::from_secs(1),
             "shutdown is bounded by the global deadline: {elapsed:?}"
         );
         release_tx.send(()).expect("release stuck thread");
         done_rx
             .recv_timeout(Duration::from_secs(2))
             .expect("stuck OS thread was detached, not joined");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stop_os_entry_detaches_thread_that_never_stops() {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel::<()>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let handle = std::thread::spawn(move || {
+            let _ = entered_tx.send(());
+            let _ = release_rx.recv();
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("OS thread entered");
+        let started = tokio::time::Instant::now();
+        let deadline = started + Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS);
+        stop_os_entry(handle, deadline).await;
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(limits::SHUTDOWN_DEADLINE_MS) + Duration::from_secs(1),
+            "stop_os_entry detaches at the deadline: {elapsed:?}"
+        );
+        release_tx.send(()).expect("release detached thread");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
@@ -1585,7 +1618,10 @@ mod tests {
                     self.started.store(true, Ordering::SeqCst);
                     // Blocks past the cancellation grace window, so the
                     // registry must fall back to aborting the task.
-                    std::thread::sleep(CANCEL_GRACE_WAIT + Duration::from_millis(120));
+                    std::thread::sleep(
+                        Duration::from_millis(limits::CANCEL_GRACE_WAIT_MS)
+                            + Duration::from_millis(120),
+                    );
                 }
                 cx.waker().wake_by_ref();
                 Poll::Pending
@@ -1621,7 +1657,7 @@ mod tests {
             registry.shutdown().await;
             let elapsed = began.elapsed();
             assert!(
-                elapsed >= CANCEL_GRACE_WAIT,
+                elapsed >= Duration::from_millis(limits::CANCEL_GRACE_WAIT_MS),
                 "shutdown waited out the cancellation grace: {elapsed:?}"
             );
             assert!(

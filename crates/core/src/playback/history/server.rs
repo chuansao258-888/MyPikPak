@@ -531,37 +531,9 @@ mod tests {
     use super::*;
     use crate::capability::CapabilityService;
     use crate::playback::ports::PlaybackClock;
-    use crate::session::{CredentialStore, PortResult, SessionService, StoredCredential};
+    use crate::session::{SessionService, test_support::StubAuth};
     use crate::share::TokenSource;
     use crate::shared::tasks::{TaskRegistry, TaskScope};
-
-    struct NoCredentials;
-
-    impl CredentialStore for NoCredentials {
-        fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
-            Box::pin(async { Ok(None) })
-        }
-        fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn clear(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn read_revocation(
-            &self,
-        ) -> PortResult<'_, Option<mypikpak_domain::session::AccountScope>> {
-            Box::pin(async { Ok(None) })
-        }
-        fn write_revocation<'a>(
-            &'a self,
-            _: &'a mypikpak_domain::session::AccountScope,
-        ) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-        fn remove_revocation(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-    }
 
     struct FixedClock(i64);
 
@@ -584,7 +556,7 @@ mod tests {
             "history-trailing-test".into(),
             capability,
             None,
-            Arc::new(NoCredentials),
+            Arc::new(StubAuth::synthetic()),
         ));
         let clock: Arc<dyn PlaybackClock> = Arc::new(FixedClock(1_000));
         let token_source: TokenSource = Arc::new(|| Some("token".into()));

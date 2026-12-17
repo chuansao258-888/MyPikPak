@@ -641,15 +641,6 @@
   {
     "category": "stock-freeze",
     "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
-    "rule": "BE-R10",
-    "snippet": "start_diag_pump: literal duration: std::time::Duration::from_secs(2)",
-    "snippet_hash": "b07bb7aee7cf7b0d"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
     "path": "crates/desktop/src/wiring/notifications.rs",
     "reason": "Stock literal duration/limit; name it in domain::limits or a per-crate policy module (BE-R10, BEF-transport)",
     "rule": "BE-R10",
@@ -1026,96 +1017,6 @@
     "snippet_hash": "b835b527eb01cda5"
   },
   {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/library/entities.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "schedule_nfo_writes: spawn: tokio::spawn",
-    "snippet_hash": "e3ad68296eb5993f"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/library/scrape.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "library_scrape_preview: spawn: tokio::spawn",
-    "snippet_hash": "42defe665219b95c"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/library/scrape.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "writes: spawn: tokio::spawn",
-    "snippet_hash": "a3ee933f8163b2e1"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/session.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "session_start_login: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "340f69eb4b72d3ba"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/commands/session.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "session_logout: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "c5a90a5f8c813c12"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/lib.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "run: spawn: tauri::async_runtime::spawn #3",
-    "snippet_hash": "6227089dfdaabd90"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/lib.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "run: spawn: tauri::async_runtime::spawn #2",
-    "snippet_hash": "6227099dfdaabf43"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/lib.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "run: spawn: tauri::async_runtime::spawn #5",
-    "snippet_hash": "62270e9dfdaac7c2"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/lib.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "run: spawn: tauri::async_runtime::spawn #4",
-    "snippet_hash": "62270f9dfdaac975"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/lib.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "run: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "6564ba5664386546"
-  },
-  {
     "category": "owner",
     "consent": "GATE-WAIVER: user 2026-12-16 \"后端你也完成，自己裁定\"",
     "path": "crates/desktop/src/platform/clipboard_listener.rs",
@@ -1150,60 +1051,6 @@
     "rule": "BE-R4",
     "snippet": "schedule_eviction: spawn method: Builder::spawn",
     "snippet_hash": "d59cbf59f14b48e6"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/windows/viewer/service.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "on_window_close_requested: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "031a1e1be9248a11"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/windows/viewer/service.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "on_window_destroyed: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "ebcf390b027347e1"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/windows/viewer/tauri.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "schedule_fallback: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "fbcb019792497353"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/windows/workspace.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "evaluate_close_request: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "2be8001fe9db2117"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/windows/workspace.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "on_drag_drop: spawn: tauri::async_runtime::spawn",
-    "snippet_hash": "b60d63a79426f0c9"
-  },
-  {
-    "category": "stock-freeze",
-    "consent": "2026-12-16",
-    "path": "crates/desktop/src/wiring/mod.rs",
-    "reason": "Stock spawn/interval; route through core::shared::tasks::TaskRegistry (BE-R4)",
-    "rule": "BE-R4",
-    "snippet": "start_diag_pump: spawn: tokio::time::interval",
-    "snippet_hash": "afa90916fdc87775"
   },
   {
     "category": "stock-freeze",
