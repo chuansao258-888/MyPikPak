@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, FilterChips, Icon, IconButton, useDismissOnOutsideClick } from "../../../components";
+import { EmptyState, FilterChips, Icon, IconButton, useDismissOnOutsideClick } from "../../../components";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { spanAnchor, useFloatingPlacement } from "../../../components/floating";
+import { Truncate } from "../../../components/Truncate";
 import { zhCN } from "../../../locales/zh-CN";
 import type { SearchFilter } from "../state/types";
 
@@ -36,23 +39,29 @@ export function SearchOverlay({
 }: SearchOverlayProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
-  useLayoutEffect(() => {
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    setPosition({
-      top: (anchor.closest(".mp-toolbar") ?? anchor).getBoundingClientRect().bottom + 8,
-      left: Math.min(rect.left, Math.max(16, window.innerWidth - 520 - 16)),
-    });
-  }, [anchor]);
+  const floatingAnchor = useMemo(() => anchor
+    ? spanAnchor(
+        () => anchor,
+        () => anchor.closest<HTMLElement>(".mp-toolbar") ?? anchor,
+      )
+    : null, [anchor]);
+
+  const floating = useFloatingPlacement({
+    anchor: floatingAnchor,
+    floatingRef: panel,
+    placement: "bottom-start",
+    offset: 8,
+    margin: 16,
+    open: Boolean(anchor),
+  });
 
   useEffect(() => {
     setConfirmClear(false);
   }, [history.length]);
 
   useDismissOnOutsideClick({
-    open: true,
+    open: !confirmClear,
     refs: [panel, { current: anchor }],
     onDismiss: onClose,
     capture: true,
@@ -62,88 +71,90 @@ export function SearchOverlay({
     },
   });
 
-  if (!anchor || !position) return null;
+  if (!anchor) return null;
   const chips = CHIP_ORDER.filter((chip) => supportedFilters.includes(chip));
 
-  return createPortal(
-    <div
-      ref={panel}
-      role="dialog"
-      aria-label={zhCN.search.overlayAriaLabel}
-      className="mp-search-overlay mp-glass"
-      style={{ top: position.top, left: position.left }}
-    >
-      <div className="mp-search-overlay-body">
-        <div className="mp-search-section-header">
-          <span className="mp-search-section-title">{zhCN.search.historyTitle}</span>
-          {history.length > 0 && !confirmClear ? (
-            <button type="button" className="mp-search-link-action" onClick={() => setConfirmClear(true)}>
-              {zhCN.search.clearHistory}
-            </button>
-          ) : null}
-          {confirmClear ? (
-            <span className="mp-search-clear-confirm">
-              <span>{zhCN.search.clearHistoryConfirm}</span>
-              <Button variant="secondary" size="sm" onClick={() => setConfirmClear(false)}>
-                {zhCN.search.cancel}
-              </Button>
-              <Button variant="secondary" size="sm" className="mp-btn--danger-tint" onClick={() => { onClearHistory(); setConfirmClear(false); }}>
-                {zhCN.search.clearHistory}
-              </Button>
-            </span>
-          ) : null}
-        </div>
-        {history.length > 0 ? (
-          <div className="mp-search-history-rows">
-            {history.map((keyword) => (
-              <div key={keyword} className="mp-search-history-row">
-                <button type="button" className="mp-search-history-keyword" onClick={() => onSubmit(keyword)}>
-                  <Icon name="clock" size={16} />
-                  <span>{keyword}</span>
+  return (
+    <>
+      {createPortal(
+        <div
+          ref={panel}
+          role="dialog"
+          aria-label={zhCN.search.overlayAriaLabel}
+          className="mp-search-overlay mp-glass"
+          style={floating.style}
+        >
+          <div className="mp-search-overlay-body">
+            <div className="mp-search-section-header">
+              <span className="mp-search-section-title">{zhCN.search.historyTitle}</span>
+              {history.length > 0 && !confirmClear ? (
+                <button type="button" className="mp-search-link-action" onClick={() => setConfirmClear(true)}>
+                  {zhCN.search.clearHistory}
                 </button>
-                <IconButton size="sm" label={`${zhCN.search.removeHistory} ${keyword}`}
-                  type="button"
-                  className="mp-search-history-remove"
-                  onClick={() => onRemoveHistory(keyword)}
-                >
-                  <Icon name="x" size={14} />
-                </IconButton>
+              ) : null}
+            </div>
+            {history.length > 0 ? (
+              <div className="mp-search-history-rows">
+                {history.map((keyword) => (
+                  <div key={keyword} className="mp-search-history-row">
+                    <button type="button" className="mp-search-history-keyword" onClick={() => onSubmit(keyword)}>
+                      <Icon name="clock" size={16} />
+                      <Truncate text={keyword} />
+                    </button>
+                    <IconButton size="sm" label={`${zhCN.search.removeHistory} ${keyword}`}
+                      type="button"
+                      className="mp-search-history-remove"
+                      onClick={() => onRemoveHistory(keyword)}
+                    >
+                      <Icon name="x" size={14} />
+                    </IconButton>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        ) : (
-          <p className="mp-search-history-empty">{zhCN.search.historyEmpty}</p>
-        )}
-        <hr className="mp-search-divider" />
-        <p className="mp-search-section-title">{zhCN.search.filterTitle}</p>
-        <FilterChips ariaLabel={zhCN.search.filterAriaLabel} className="mp-search-chips">
-          {chips.map((chip) => (
-            <button
-              type="button"
-              key={chip}
-              className="mp-filter-chip mp-press"
-              aria-pressed={activeFilter === chip}
-              onClick={() => onFilterChange(activeFilter === chip ? null : chip)}
-            >
-              {zhCN.search.filters[chip]}
-            </button>
-          ))}
-        </FilterChips>
-        {onOpenShareCode ? (
-          <>
+            ) : (
+              <EmptyState icon="clock" title={zhCN.search.historyEmpty} description="" />
+            )}
             <hr className="mp-search-divider" />
-            <button type="button" className="mp-search-share-footer" onClick={(event) => { onOpenShareCode(event.currentTarget); }}>
-              <Icon name="link" size={20} />
-              <span className="mp-search-share-text">
-                <span className="mp-search-share-title">{zhCN.search.shareCodeTitle}</span>
-                <span className="mp-search-share-subtitle">{zhCN.search.shareCodeSubtitle}</span>
-              </span>
-              <Icon name="chevron-right" size={20} />
-            </button>
-          </>
-        ) : null}
-      </div>
-    </div>,
-    document.body,
+            <p className="mp-search-section-title">{zhCN.search.filterTitle}</p>
+            <FilterChips ariaLabel={zhCN.search.filterAriaLabel} className="mp-search-chips">
+              {chips.map((chip) => (
+                <button
+                  type="button"
+                  key={chip}
+                  className="mp-filter-chip mp-press"
+                  aria-pressed={activeFilter === chip}
+                  onClick={() => onFilterChange(activeFilter === chip ? null : chip)}
+                >
+                  {zhCN.search.filters[chip]}
+                </button>
+              ))}
+            </FilterChips>
+            {onOpenShareCode ? (
+              <>
+                <hr className="mp-search-divider" />
+                <button type="button" className="mp-search-share-footer" onClick={(event) => { onOpenShareCode(event.currentTarget); }}>
+                  <Icon name="link" size={20} />
+                  <span className="mp-search-share-text">
+                    <span className="mp-search-share-title">{zhCN.search.shareCodeTitle}</span>
+                    <span className="mp-search-share-subtitle">{zhCN.search.shareCodeSubtitle}</span>
+                  </span>
+                  <Icon name="chevron-right" size={20} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>,
+        document.body,
+      )}
+      <ConfirmDialog
+        open={confirmClear}
+        tier="destructive"
+        title={zhCN.search.clearHistoryConfirm}
+        confirmLabel={zhCN.search.clearHistory}
+        cancelLabel={zhCN.search.cancel}
+        onConfirm={() => { onClearHistory(); setConfirmClear(false); }}
+        onClose={() => setConfirmClear(false)}
+      />
+    </>
   );
 }

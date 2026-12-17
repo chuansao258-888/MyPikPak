@@ -66,7 +66,8 @@ it("r70_folder_details_template_and_aggregate_size renders fixed core rows while
   // Subtitle and the folder size row both read 统计中… while pending.
   expect(screen.getAllByText("统计中…").length).toBe(2);
   expect(document.querySelectorAll(".mp-detail-skeleton").length).toBe(2);
-  expect(document.querySelector(".mp-detail-folder-preview")?.getAttribute("src")).toBe("blob:folder-preview");
+  expect(document.querySelector(".mp-detail-folder-preview .mp-thumb-img")?.getAttribute("src")).toBe("blob:folder-preview");
+  expect(screen.getByRole("dialog", { name: "详细信息" })).toHaveAttribute("data-dialog", "file-detail");
 
   const detail: DriveEntryDetail = {
     ...initial,
@@ -187,7 +188,7 @@ it("renders file layout with source rows, omits empty rows, navigates location, 
     />,
   );
 
-  expect(document.querySelector(".mp-detail-thumb-img")?.getAttribute("src")).toBe("blob:file-thumb");
+  expect(document.querySelector(".mp-detail-thumb-img .mp-thumb-img")?.getAttribute("src")).toBe("blob:file-thumb");
   expect(screen.getByText("1.5 KB")).toBeTruthy();
   expect(screen.getByText("创建时间")).toBeTruthy();
   expect(screen.getByText("大小")).toBeTruthy();

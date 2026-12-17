@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Icon, IconButton, useDismissOnOutsideClick, type BreadcrumbItem } from "../../../components";
+import { zhCN } from "../../../locales/zh-CN";
 
 export function FilesBreadcrumbs({ segments, label, onNavigate }: {
   segments: readonly BreadcrumbItem[];
@@ -43,7 +44,7 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
 
   return <nav className="mp-breadcrumb-row" aria-label={label}>
     {hidden.length > 0 ? <div className="mp-crumb-overflow-wrap">
-      <IconButton label="展开上级目录" className="mp-crumb-btn" aria-haspopup="menu"
+      <IconButton label={zhCN.files.collapsedAncestorsLabel} className="mp-crumb-btn" aria-haspopup="menu"
         aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={(event) => {
           trigger.current = event.currentTarget;
           setOpen((value) => !value);
@@ -51,7 +52,7 @@ export function FilesBreadcrumbs({ segments, label, onNavigate }: {
         <Icon name="ellipsis" size={16} />
       </IconButton>
       <span aria-hidden="true">/</span>
-      {open ? <div ref={menu} id={menuId} role="menu" aria-label="上级目录列表" className="mp-crumb-popover mp-glass mp-glass-menu"
+      {open ? <div ref={menu} id={menuId} role="menu" aria-label={zhCN.files.collapsedMenuLabel} className="mp-crumb-popover mp-glass mp-glass-menu"
         onKeyDown={handleMenuKeyDown}>
         {hidden.map((segment) => <button key={segment.id ?? "__root__"} type="button" role="menuitem" className="mp-crumb-menu-item"
           onClick={() => { setOpen(false); onNavigate(segment); }}>

@@ -71,7 +71,7 @@ test("UI-R55 native DriveDetails close does not swallow an immediate search subm
   const tile = page.getByRole("option").first();
   await tile.press("Shift+F10");
   await page.getByRole("menuitem", { name: "详细信息" }).click();
-  const dialog = page.locator("dialog[data-dialog='file-detail']");
+  const dialog = page.locator("[data-dialog='file-detail']");
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __round7MotionLog: { cls: string; duration: unknown }[] })

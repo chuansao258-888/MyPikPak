@@ -24,7 +24,7 @@ const animateLog = (page: import("@playwright/test").Page) =>
   page.evaluate(() => (window as unknown as { __animateLog: string[] }).__animateLog);
 
 const loadingHeading = (page: import("@playwright/test").Page) =>
-  page.getByRole("heading", { name: LOADING_COPY }).first();
+  page.getByRole("status", { name: LOADING_COPY }).first();
 
 test("a folder that answers immediately paints without the loading notice and without arrival fades", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 720 });

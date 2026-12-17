@@ -26,13 +26,14 @@ interface UseBatchOperationsOptions {
   onUndoTrash?: () => Promise<TrashUndoResult>;
   announce: (text: string) => void;
   showToast: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void;
+  showError?: (message: string) => void;
   navigateToFolder: (targetId: string | null) => void;
 }
 
 export function useBatchOperations({
   sessionId, drivePort, stateRef, mountedRef, onSessionChangedRef, updateFiles,
   selectedEntries, allSelectedStarred, moveToTrash, reconcileTrashMutation,
-  onTrashSucceeded, onUndoTrash, announce, showToast, navigateToFolder,
+  onTrashSucceeded, onUndoTrash, announce, showToast, showError, navigateToFolder,
 }: UseBatchOperationsOptions) {
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -78,8 +79,9 @@ export function useBatchOperations({
       onSessionChangedRef.current(parsed, sessionId);
       return;
     }
-    showToast(resolveMessage(parsed.messageKey), "alert");
-  }, [onSessionChangedRef, sessionId, showToast]);
+    const reportError = showError ?? showToast;
+    reportError(resolveMessage(parsed.messageKey));
+  }, [onSessionChangedRef, sessionId, showError, showToast]);
 
   const runBatch = useCallback(
     (kind: BatchKind, entryIds: string[], targetFolderId: string | null, starred: boolean, previous?: BatchPanelState) => {

@@ -92,7 +92,7 @@ test("fx_dlg_1_details_escape_closes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const details = page.locator("dialog[data-dialog='file-detail']");
+  const details = page.locator("[data-dialog='file-detail']");
   await expect(details).toBeVisible();
 
   await page.keyboard.press("Escape");
@@ -118,7 +118,7 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   // 2. DriveDetails (native dialog)
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const details = page.locator("dialog[data-dialog='file-detail']");
+  const details = page.locator("[data-dialog='file-detail']");
   await expect(details).toBeVisible();
   results.push({ name: "drive-details", metrics: await readDialogHeaderMetrics(details) });
   await page.keyboard.press("Escape");

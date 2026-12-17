@@ -33,10 +33,12 @@ it("ru_02_dialogs_single_close_button", () => {
     expect(source, relativePath).toContain("<Dialog");
     expect(source, relativePath).toContain("title=");
   }
-  const nativeDetails = readFileSync(path.join(sourceRoot, "features/files/DriveDetails.tsx"), "utf8");
-  expect(nativeDetails).toContain('<dialog');
-  expect(nativeDetails).toContain('data-dialog="file-detail"');
-  expect(nativeDetails).toContain('label="关闭"');
+  const detailsSource = readFileSync(path.join(sourceRoot, "features/files/DriveDetails.tsx"), "utf8");
+  expect(detailsSource).not.toContain("mp-detail-close");
+  expect(detailsSource).toContain("<Dialog");
+  expect(detailsSource).toContain('"data-dialog": "file-detail"');
+  expect(detailsSource).toContain('labelledBy="drive-detail-title"');
+  expect(detailsSource).toContain('id="drive-detail-title"');
   const dialogSource = readFileSync(path.join(sourceRoot, "components/Dialog.tsx"), "utf8");
   expect(dialogSource.match(/className="mp-detail-close"/g)).toHaveLength(1);
   expect(dialogSource).toContain('aria-label="关闭"');

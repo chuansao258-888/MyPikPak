@@ -61,7 +61,7 @@ test("UI-R54 native details closes when its backdrop is clicked", async ({ page 
   await signIn(page);
   await page.getByRole("option").first().click();
   await page.getByRole("button", { name: "详细信息" }).click();
-  const dialog = page.locator("dialog[data-dialog='file-detail']");
+  const dialog = page.locator("[data-dialog='file-detail']");
   await expect(dialog).toBeVisible();
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();

@@ -16,7 +16,7 @@ for (const vp of VIEWPORTS) {
     await page.getByRole("option", { name: /旅行照片/ }).click();
     await page.getByRole("button", { name: "详细信息" }).click();
 
-    const dialog = page.locator("dialog[data-dialog='file-detail']");
+    const dialog = page.locator("[data-dialog='file-detail']");
     await expect(dialog).toBeVisible();
     // Locally known fields appear immediately before the 400ms DRV-04 response.
     await expect(dialog.locator(".mp-detail-name")).toHaveText("旅行照片");
