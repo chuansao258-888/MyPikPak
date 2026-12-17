@@ -9,6 +9,7 @@ import {
   IconButton,
   InlineNotice,
   LoadingState,
+  PagedListFooter,
   PageHeader,
   ProgressBar,
   type IconName,
@@ -338,22 +339,14 @@ export function CloudTasksPage({
         }}>{labels.removeRecord}</button>
       </DriveMenu> : null}
 
-      {status === "ready" && nextCursor !== null ? (
-        <div className="mp-cloud-load-more">
-          <Button variant="secondary" size="sm" pending={append === "loading"}
-            onClick={() => void loadMore()}>
-            {append === "loading" ? labels.loadingMore : labels.loadMore}
-          </Button>
-        </div>
-      ) : null}
-      {append === "error" ? (
-        <ErrorState variant="inline" title={labels.appendError} description={labels.appendError}
-          retryLabel={labels.appendRetry} onRetry={() => void loadMore()} />
-      ) : null}
-      {append === "stopped" ? (
-        <InlineNotice tone="warning" message={labels.appendStopped}
-          action={<Button variant="secondary" size="sm" pending={status === "loading"} onClick={() => void loadFirst()}>{labels.reload}</Button>} />
-      ) : null}
+      <PagedListFooter
+        hasMore={status === "ready" && nextCursor !== null}
+        append={append}
+        onLoadMore={() => void loadMore()}
+        onReload={() => void loadFirst()}
+        reloadPending={status === "loading"}
+        labels={labels}
+      />
       {status === "ready" ? (
         <p className="mp-cloud-loaded-count">{labels.loadedCount(liveTasks.length)}</p>
       ) : null}

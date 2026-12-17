@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, IconButton } from "../../../components";
+import { Button, Dialog, Icon, IconButton, LoadingState } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { dateLabel } from "../../../components/DatePickerPopover";
 import { shareEntryVisual } from "../../../domain/entryVisual";
 import { formatByteSize } from "../../../domain/format";
 import { newRequestId } from "../../../domain/id";
 import { openShareExternally } from "../../../domain/shareView";
+import { shareTexts, shares } from "../../../locales/zh-CN/shares";
 import type { DrivePortError } from "../../files";
 import { asExpiration, ExpirationField, todayDay, type ExpirationDraft } from "../components/ExpirationField";
 import { ShareFeedback, shareError } from "../components/ShareFeedback";
@@ -27,11 +29,14 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
   const [notice, setNotice] = useState<string | null>(null);
   const [displayDate, setDisplayDate] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
   const running = useRef(false);
   const receipt = useRef<string | null>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const today = todayDay(now);
+
+  const notifySuccess = (message: string) => setNotice(message);
 
   useEffect(() => {
     let current = true;
@@ -58,7 +63,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
     setDraft({ option: "current", day: null });
     setEditing(false);
     receipt.current = null;
-    setNotice("已更新有效期");
+    notifySuccess(shares.detail.updated);
     onChanged();
   };
 
@@ -99,7 +104,7 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
         else {
           receipt.current = null;
           setEditing(false);
-          setNotice("未发现有效期变更，请重新核对分享详情。");
+          setNotice(shares.detail.noExpirationChange);
           reload();
         }
       }
@@ -109,11 +114,14 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
   };
 
   const copy = async (kind: "link" | "password" | "both") => {
-    if (!detail) return;
+    if (!detail || copying) return;
+    setCopying(true);
     try {
       const { copied } = await copyShare(port, sessionId, detail, kind);
-      setNotice(copied ? "已复制到剪贴板" : "未能写入剪贴板，请重试。");
+      if (copied) notifySuccess(shares.copied);
+      else setNotice(shares.copyFailed);
     } catch (failure) { setError(shareError(failure, sessionId, onSessionChanged)); }
+    finally { setCopying(false); }
   };
 
   const record = detail?.record ?? null;
@@ -123,62 +131,62 @@ export function ShareDetailDialog({ id, sessionId, port, now, originElement, onC
   const hasPasscode = Boolean(detail?.passcode);
   return <Dialog open className="mp-share-dialog mp-share-details" labelledBy="mp-share-details-title" originElement={originElement}
     closeDisabled={pending} pending={pending} onClose={onClose}>
-    <header className="mp-dialog-header"><h2 id="mp-share-details-title">分享详情</h2></header>
+    <header className="mp-dialog-header"><h2 id="mp-share-details-title">{shares.detail.title}</h2></header>
     <div className="mp-dialog-body mp-share-body">
-      {!detail && !error ? <p role="status">正在读取分享详情…</p> : null}
+      {!detail && !error ? <LoadingState label={shares.detail.loading} /> : null}
       {detail && record && visual ? <>
-        <section className="mp-share-hero" aria-label="分享摘要">
+        <section className="mp-share-hero" aria-label={shares.detail.summaryAria}>
           <div className={`mp-share-hero-media mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
             <Icon name={visual.icon} size={30} />
           </div>
           <p className="mp-share-hero-name">
-            <span className="mp-share-hero-title" title={record.name}>{record.name}</span>
+            <Truncate as="span" lines={2} className="mp-share-hero-title" text={record.name} />
             <span className="mp-share-hero-meta">
               {formatByteSize(record.sizeBytes, "file", "—")}
-              {record.fileCount !== null ? ` · ${record.fileCount} 个文件` : ""}
+              {record.fileCount !== null ? shares.fileCountInline(record.fileCount) : ""}
             </span>
           </p>
           <p className="mp-share-hero-status" data-status={record.status}>{shareStatusLabel(record)}</p>
           <button type="button" className="mp-share-hero-link"
-            onClick={() => { openShareExternally(detail.shareUrl); onClose(); }}>查看分享文件</button>
+            onClick={() => { openShareExternally(detail.shareUrl); onClose(); }}>{shares.detail.viewFiles}</button>
         </section>
-        <section className="mp-share-stats" aria-label="分享数据">
-          <div><span className="mp-share-stat-value">{statistic(record.viewCount)}</span><span className="mp-share-stat-label">浏览</span></div>
-          <div><span className="mp-share-stat-value">{statistic(record.saveCount)}</span><span className="mp-share-stat-label">转存</span></div>
-          <div><span className="mp-share-stat-value">{statistic(record.followerCount)}</span><span className="mp-share-stat-label">关注</span></div>
+        <section className="mp-share-stats" aria-label={shares.detail.statsAria}>
+          <div><span className="mp-share-stat-value">{statistic(record.viewCount)}</span><span className="mp-share-stat-label">{shares.detail.views}</span></div>
+          <div><span className="mp-share-stat-value">{statistic(record.saveCount)}</span><span className="mp-share-stat-label">{shares.detail.saves}</span></div>
+          <div><span className="mp-share-stat-value">{statistic(record.followerCount)}</span><span className="mp-share-stat-label">{shares.detail.followers}</span></div>
         </section>
-        <section className="mp-share-fields" aria-label="分享链接">
+        <section className="mp-share-fields" aria-label={shares.detail.linksAria}>
           <div className="mp-share-field-row">
-            <span className="mp-share-field-label">链接</span>
-            <span className="mp-share-field-value mp-share-link-text" title={detail.shareUrl}>{detail.shareUrl}</span>
-            <IconButton size="sm" label="复制链接" onClick={() => void copy("link")}><Icon name="copy" size={15} /></IconButton>
+            <span className="mp-share-field-label">{shares.detail.link}</span>
+            <Truncate as="span" className="mp-share-field-value mp-share-link-text" text={detail.shareUrl} />
+            <IconButton size="sm" label={shares.copyLink} pending={copying || pending} onClick={() => void copy("link")}><Icon name="copy" size={15} /></IconButton>
           </div>
           {hasPasscode ? <div className="mp-share-field-row">
-            <span className="mp-share-field-label">密码</span>
-            <span className="mp-share-field-value">{detail.passcode}</span>
-            <IconButton size="sm" label="复制密码" onClick={() => void copy("password")}><Icon name="copy" size={15} /></IconButton>
+            <span className="mp-share-field-label">{shares.detail.passcode}</span>
+            <Truncate as="span" className="mp-share-field-value" text={detail.passcode ?? ""} />
+            <IconButton size="sm" label={shares.copyPasscode} pending={copying || pending} onClick={() => void copy("password")}><Icon name="copy" size={15} /></IconButton>
           </div> : null}
           <div className="mp-share-field-row">
-            <span className="mp-share-field-label">有效期</span>
+            <span className="mp-share-field-label">{shares.detail.expiration}</span>
             {editing && canEditExpiration ? <div className="mp-share-expiry-editor">
               <ExpirationField draft={draft} today={today} onChange={commitExpiration} hideLabel
                 current={displayDate ?? shareStatusLabel(record)} />
-            </div> : <span className="mp-share-field-value">{displayDate ?? shareStatusLabel(record)}</span>}
+            </div> : <Truncate as="span" className="mp-share-field-value" text={displayDate ?? shareStatusLabel(record)} />}
             {canEditExpiration && !editing ? <Button variant="ghost" size="sm" disabled={pending || Boolean(receipt.current)}
-              onClick={() => { setEditing(true); setNotice(null); }}>修改</Button> : null}
+              onClick={() => { setEditing(true); setNotice(null); }}>{shares.expiration.update}</Button> : null}
           </div>
         </section>
       </> : null}
       {notice ? <p role="status" className="mp-share-notice">{notice}</p> : null}
       <ShareFeedback error={error} onReconcile={(id2) => void reconcile(id2)} onReload={reload} />
-      {!detail && error?.retry === "manual" ? <Button variant="secondary" onClick={reload}>重试</Button> : null}
+      {!detail && error?.retry === "manual" ? <Button variant="secondary" onClick={reload}>{shareTexts.retryAction}</Button> : null}
     </div>
     <footer className="mp-dialog-footer">
       {record && active && onRevoke ? <Button variant="secondary" className="mp-btn--danger-tint mp-share-revoke-lead"
-        disabled={pending} onClick={() => onRevoke(record)}>取消分享</Button> : null}
-      <Button data-dialog-cancel variant="secondary" disabled={pending}>关闭</Button>
-      {detail ? <Button variant="primary" ref={primary} disabled={pending}
-        onClick={() => void copy(hasPasscode ? "both" : "link")}>{hasPasscode ? "复制链接和密码" : "复制链接"}</Button> : null}
+        disabled={pending} onClick={() => onRevoke(record)}>{shareTexts.revokeAction}</Button> : null}
+      <Button data-dialog-cancel variant="secondary" disabled={pending}>{shares.detail.close}</Button>
+      {detail ? <Button variant="primary" ref={primary} pending={copying || pending}
+        onClick={() => void copy(hasPasscode ? "both" : "link")}>{hasPasscode ? shares.copyBoth : shares.copyLink}</Button> : null}
     </footer>
   </Dialog>;
 }

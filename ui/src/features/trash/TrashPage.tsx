@@ -1,12 +1,15 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   BatchResultNotice,
   Button,
   EmptyState,
+  ErrorState,
+  FeedbackRegion,
   FileList,
   HeaderActionButton,
   Icon,
   InlineNotice,
+  LoadingState,
   SelectionActionBar,
   SelectionActionMenuItems,
   SelectionSummary,
@@ -23,6 +26,7 @@ import { toTrashCollectionEntry } from "./state/format";
 import { beginTrashLoadMore } from "./state/reducer";
 import type { DrivePortError } from "../../domain/drive";
 import type { TrashPort } from "./state/types";
+import { useOptionalFeedback } from "../../components";
 import { useTrashListControls } from "./hooks/useTrashListControls";
 import { useTrashMutations } from "./hooks/useTrashMutations";
 import { useTrashViewState } from "./hooks/useTrashViewState";
@@ -35,15 +39,14 @@ function TrashRowActions({ item, canRestore, canDelete, onRestore, onDelete }: {
   item: { id: string; name: string }; canRestore: boolean; canDelete: boolean;
   onRestore: () => void; onDelete: (origin: HTMLElement) => void;
 }) {
-  const [menu, setMenu] = useState<{ anchor: HTMLElement; position: { left: number; top: number } } | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement } | null>(null);
   return <>{canRestore ? <Button variant="secondary" size="sm" aria-label={`${zhCN.trash.restoreLabel} ${item.name}`}
       onClick={onRestore}>{zhCN.trash.restoreLabel}</Button> : null}
-    {canDelete ? <IconButton size="sm" label={`更多操作 ${item.name}`} onClick={(event) => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      setMenu({ anchor: event.currentTarget, position: { left: Math.max(8, rect.right - 214), top: Math.min(window.innerHeight - 60, rect.bottom + 6) } });
+    {canDelete ? <IconButton size="sm" label={zhCN.trash.moreActions(item.name)} onClick={(event) => {
+      setMenu({ anchor: event.currentTarget });
     }}><Icon name="ellipsis" size={16} /></IconButton> : null}
-    {menu ? <DriveMenu className="mp-context-menu" label="回收站条目操作" anchor={menu.anchor}
-      position={menu.position} onClose={() => setMenu(null)}>
+    {menu ? <DriveMenu className="mp-context-menu" label={zhCN.trash.rowMenuLabel} anchor={menu.anchor}
+      placement="bottom-end" offset={6} margin={8} onClose={() => setMenu(null)}>
       <button type="button" role="menuitem" onClick={() => { onDelete(menu.anchor); setMenu(null); }}>{zhCN.trash.deleteLabel}</button>
     </DriveMenu> : null}</>;
 }
@@ -83,14 +86,24 @@ export function TrashPage({
   onPublishFeedback,
   prefetchedSnapshot,
 }: TrashPageProps) {
+  const feedback = useOptionalFeedback();
+  const publishSuccess = useCallback((message: string) => {
+    if (onPublishFeedback) onPublishFeedback(message);
+    else if (feedback) feedback.publish({ kind: "success", tone: "success", message });
+  }, [feedback, onPublishFeedback]);
+  const publishError = useCallback((message: string) => {
+    if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "trash", replaceKey: "trash-page" });
+  }, [feedback]);
   const {
     viewState, state, page, tail, missingParent, setMissingParent, repick, setRepick,
     confirm, setConfirm, batch, setBatch, mountedRef, trashPortRef, onSessionChangedRef,
     onContentRevisionRef, lastActionRef, lastRestoreTargetRef, canRestore, canDelete,
-    canEmpty, updateTrash, showToast,
+    canEmpty, updateTrash, showToast, showError, clearError,
   } = useTrashViewState({
     sessionId, trashPort, canList, active, refreshSignal,
-    onSessionChanged, onContentRevision, onPublishFeedback, initialSnapshot: prefetchedSnapshot,
+    onSessionChanged, onContentRevision, onPublishFeedback: publishSuccess, onPublishError: publishError,
+    onClearError: () => feedback?.clearRegion("trash"),
+    initialSnapshot: prefetchedSnapshot,
   });
 
   const {
@@ -104,7 +117,7 @@ export function TrashPage({
   } = useTrashMutations({
     sessionId, active, viewState, state, confirm, batch, canDelete, canEmpty, page, tail,
     trashPortRef, mountedRef, onSessionChangedRef, onContentRevisionRef, lastActionRef,
-    lastRestoreTargetRef, updateTrash, showToast, setMissingParent, setConfirm, setBatch,
+    lastRestoreTargetRef, updateTrash, showToast, showError, clearError, setMissingParent, setConfirm, setBatch,
     handleLoadMore,
   });
 
@@ -197,6 +210,8 @@ export function TrashPage({
         </>}
       />
 
+      <FeedbackRegion id="trash" />
+
       {canList ? (
         <>
           {missingParent ? (
@@ -212,24 +227,16 @@ export function TrashPage({
           ) : null}
 
           {state.loadStatus === "hydrating" ? null : state.loadStatus === "loading" ? (
-            <EmptyState
-              icon="clock"
-              title={zhCN.files.loadingTitle}
-              description={zhCN.files.loadingDesc}
-            />
+            <div className="mp-trash-loading">
+              <LoadingState label={zhCN.files.loadingTitle} />
+              <p className="mp-trash-loading-label">{zhCN.files.loadingTitle}</p>
+            </div>
           ) : state.loadStatus === "error" ? (
-            <EmptyState
-              icon="alert"
+            <ErrorState
               title={zhCN.trash.loadErrorTitle}
               description={resolveMessage(state.error?.messageKey ?? "trash.load_failed")}
-              action={
-                state.error?.retry === "manual" || state.error?.code === "session_changed" ? (
-                  <Button variant="primary" onClick={handleRetryInitial}>
-                    <Icon name="retry" size={16} />
-                    <span>{zhCN.files.retryLoad}</span>
-                  </Button>
-                ) : undefined
-              }
+              retryLabel={zhCN.files.retryLoad}
+              onRetry={handleRetryInitial}
             />
           ) : state.loadStatus === "empty" ? (
             <EmptyState
@@ -312,8 +319,8 @@ export function TrashPage({
         canDelete ? [{ id: "delete", icon: <Icon name="trash" size={18} />, label: zhCN.trash.deletePermanentlyLabel,
           tone: "danger", onSelect: () => startPermanentDelete(state.selectedIds, document.activeElement as HTMLElement) }] : [],
       ]} />
-      {context ? <DriveMenu className="mp-context-menu" label="回收站条目操作" anchor={context.anchor}
-        position={{ left: Math.max(0, Math.min(context.x, window.innerWidth - 223)), top: Math.max(0, Math.min(context.y, window.innerHeight - 120)) }}
+      {context ? <DriveMenu className="mp-context-menu" label={zhCN.trash.rowMenuLabel} anchor={context.anchor}
+        point={{ x: context.x, y: context.y }}
         onClose={(restore) => { if (restore) context.anchor.focus({ preventScroll: true }); setContext(null); }}>
         <SelectionActionMenuItems groups={[
           canRestore ? [{ id: "restore", icon: <Icon name="restore" size={18} />, label: zhCN.trash.restoreLabel,
@@ -360,11 +367,11 @@ export function TrashPage({
       ) : null}
 
       {blankContext ? (
-        <DriveMenu className="mp-context-menu" label="回收站空白处操作" anchor={blankContext.anchor} dismissOnAnchorClick
-          position={{ left: Math.max(8, Math.min(blankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(blankContext.y, window.innerHeight - 140)) }}
+        <DriveMenu className="mp-context-menu" label={zhCN.trash.blankMenuLabel} anchor={blankContext.anchor} dismissOnAnchorClick
+          point={{ x: blankContext.x, y: blankContext.y }}
           onClose={(restore) => { if (restore) blankContext.anchor.focus({ preventScroll: true }); setBlankContext(null); }}>
           <button type="button" role="menuitem" onClick={() => { setBlankContext(null); handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid"); }}>
-            <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />{state.viewMode === "grid" ? "切换为列表视图" : "切换为网格视图"}
+            <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />{state.viewMode === "grid" ? zhCN.trash.switchToList : zhCN.trash.switchToGrid}
           </button>
           <button type="button" role="menuitem" onClick={() => { setBlankContext(null); handleRefresh(); }}>
             <Icon name="refresh" size={16} />{zhCN.trash.refreshLabel}

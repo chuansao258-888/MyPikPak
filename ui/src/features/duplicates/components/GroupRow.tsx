@@ -1,3 +1,5 @@
+import { Truncate } from "../../../components/Truncate";
+import { formatDetailTime } from "../../../domain/format";
 import type { DuplicateEntry } from "../../../domain/duplicates";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -29,7 +31,7 @@ export function GroupRow({
         {keep ? t.keepBadge : t.trashBadge}
       </button>
       <div className="mp-duplicate-name-cell">
-        <span className="mp-duplicate-name" title={entry.name}>{entry.name}</span>
+        <Truncate as="span" className="mp-duplicate-name" text={entry.name} />
         {entry.starred || entry.inCollections > 0 ? (
           <span className="mp-duplicate-badges">
             {entry.starred ? t.starred : ""}
@@ -37,11 +39,9 @@ export function GroupRow({
           </span>
         ) : null}
       </div>
-      <span className="mp-duplicate-path" title={entry.parentPath || t.rootDirectory}>
-        {entry.parentPath || t.rootDirectory}
-      </span>
+      <Truncate as="span" className="mp-duplicate-path" text={entry.parentPath || t.rootDirectory} />
       <span className="mp-duplicate-time">
-        {entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : t.unknownUploadTime}
+        {entry.createdAt ? formatDetailTime(Date.parse(entry.createdAt), { dateOnly: true }) : t.unknownUploadTime}
       </span>
       {onOpenFolder && entry.parentId ? (
         <button type="button" className="mp-duplicate-open" onClick={() => onOpenFolder(entry)}>

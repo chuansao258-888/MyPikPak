@@ -25594,6 +25594,14 @@
     },
     {
       "kind": "ts-component",
+      "name": "PagedListFooter",
+      "path": "ui/src/components/PagedListFooter.tsx",
+      "line": 29,
+      "signature": "export function PagedListFooter({ hasMore, append, onLoadMore, onRetry, onReload, reloadPending = false, retrying = false, labels, }: PagedListFooterProps)",
+      "doc": "reuse-ignore: CONS-R10 paged-list footer entry point; composes ErrorState and InlineNotice for append states"
+    },
+    {
+      "kind": "ts-component",
       "name": "PinnedHeaderSlotProvider",
       "path": "ui/src/components/PinnedHeaderSlot.tsx",
       "line": 30,

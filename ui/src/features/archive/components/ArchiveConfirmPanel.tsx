@@ -19,7 +19,7 @@ export function ArchiveConfirmPanel({ selected, target, busy, setConfirmOpen, co
       </div>
       <div className="mp-archive-confirm-actions">
         <Button variant="secondary" disabled={busy} onClick={() => setConfirmOpen(false)}>{labels.cancel}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void confirmExtract()}>{labels.confirmExtract}</Button>
+        <Button variant="primary" pending={busy} disabled={busy} onClick={() => void confirmExtract()}>{labels.confirmExtract}</Button>
       </div>
     </section>
   );

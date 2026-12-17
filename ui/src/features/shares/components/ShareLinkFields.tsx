@@ -1,4 +1,5 @@
 import { Icon, IconButton } from "../../../components";
+import { shares } from "../../../locales/zh-CN/shares";
 import type { ShareDetail, SharePort } from "../state/types";
 
 export function ShareLinkFields({ detail, copy }: {
@@ -7,18 +8,18 @@ export function ShareLinkFields({ detail, copy }: {
 }) {
   return <>
     <div className="mp-share-field">
-      <span>分享链接</span>
+      <span>{shares.linkFields.linkLabel}</span>
       <div className="mp-share-value">
-        <input className="mp-share-link" aria-label="分享链接" title={detail.shareUrl} readOnly
+        <input className="mp-share-link mp-text-truncate" aria-label={shares.linkFields.linkLabel} title={detail.shareUrl} readOnly
           value={detail.shareUrl} onClick={(event) => event.currentTarget.select()} />
-        <IconButton size="md" label="复制链接" onClick={() => copy("link")}><Icon name="copy" /></IconButton>
+        <IconButton size="md" label={shares.copyLink} onClick={() => copy("link")}><Icon name="copy" /></IconButton>
       </div>
     </div>
     {detail.passcode ? <div className="mp-share-field mp-share-passcode">
-      <span>密码</span>
+      <span>{shares.linkFields.passcodeLabel}</span>
       <div className="mp-share-value">
-        <input aria-label="分享密码" readOnly value={detail.passcode} />
-        <IconButton size="md" label="复制密码" onClick={() => copy("password")}><Icon name="copy" /></IconButton>
+        <input aria-label={shares.linkFields.passcodeAria} readOnly value={detail.passcode} />
+        <IconButton size="md" label={shares.copyPasscode} onClick={() => copy("password")}><Icon name="copy" /></IconButton>
       </div>
     </div> : null}
   </>;

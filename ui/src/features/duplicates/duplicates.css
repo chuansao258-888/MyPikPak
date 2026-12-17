@@ -1,10 +1,10 @@
 .mp-duplicates-page {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
   width: 100%;
   min-width: 0;
-  padding-bottom: 92px;
+  padding-bottom: var(--space-92);
   box-sizing: border-box;
   color: var(--color-ink-primary);
 }
@@ -12,7 +12,7 @@
 .mp-duplicates-header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-duplicates-controls {
@@ -20,7 +20,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: var(--space-10) var(--space-14);
   width: 100%;
 }
 
@@ -28,13 +28,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: var(--space-10) var(--space-14);
 }
 
 .mp-duplicates-select-field {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   font-size: var(--font-size-control);
   color: var(--color-ink-secondary);
   white-space: nowrap;
@@ -44,9 +44,8 @@
 /* CONS-R16: width only; the 36 px trigger geometry comes from Select size="sm". */
 .mp-duplicates-select-field .mp-select-trigger { width: auto; min-width: 108px; }
 
-.mp-duplicate-skipped { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; padding-left: 4px; }
-.mp-duplicate-skipped-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: var(--font-size-meta); color: var(--color-ink-secondary); }
-.mp-duplicate-skipped-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-duplicate-skipped { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin: 0; padding-left: var(--space-4); }
+.mp-duplicate-skipped-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); font-size: var(--font-size-meta); color: var(--color-ink-secondary); }
 
 .mp-duplicates-summary {
   margin: 0;
@@ -57,7 +56,7 @@
 .mp-duplicate-preferred-folder {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   font-size: var(--font-size-control);
   color: var(--color-ink-secondary);
 }
@@ -65,7 +64,7 @@
 .mp-duplicates-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   width: 100%;
 }
 
@@ -89,22 +88,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
   border-bottom: 1px solid var(--surface-row-separator);
 }
 
 .mp-duplicate-card-head-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
 .mp-duplicate-card-head-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   flex: none;
 }
 
@@ -114,13 +113,29 @@
   height: 32px;
   border-radius: var(--radius-inner);
   flex: none;
+  overflow: hidden;
+}
+
+.mp-duplicate-thumb {
+  display: block;
+}
+
+.mp-duplicate-thumb .mp-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+
+.mp-duplicate-thumb .mp-duplicate-thumb-fallback {
+  width: 100%;
+  height: 100%;
 }
 
 .mp-duplicate-thumb-fallback {
   display: grid;
   place-items: center;
-  font-size: 10px;
+  font-size: var(--font-size-10);
   font-weight: 700;
   color: var(--color-ink-secondary);
   background: var(--glass-surface-subtle);
@@ -130,7 +145,7 @@
 .mp-duplicate-card-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -148,7 +163,7 @@
 .mp-duplicate-protect-warn {
   font-size: var(--font-size-meta);
   font-weight: 500;
-  padding: 2px 8px;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-pill);
   background: var(--color-warning-tint);
   color: var(--color-warning);
@@ -163,9 +178,9 @@
   display: grid;
   grid-template-columns: 88px minmax(160px, 1.5fr) minmax(120px, 1.2fr) 96px auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 46px;
-  padding: 9px 16px;
+  padding: var(--space-9) var(--space-16);
   border-top: 1px solid var(--surface-row-separator);
   font-size: var(--font-size-control);
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
@@ -185,7 +200,7 @@
   justify-content: center;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  padding: 3px 10px;
+  padding: var(--space-3) var(--space-10);
   font: inherit;
   font-size: var(--font-size-meta);
   font-weight: 600;
@@ -213,15 +228,12 @@
 .mp-duplicate-name-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
 .mp-duplicate-name {
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mp-duplicate-row.is-trash .mp-duplicate-name {
@@ -230,9 +242,6 @@
 }
 
 .mp-duplicate-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--color-ink-secondary);
   font-size: var(--font-size-meta);
 }
@@ -245,9 +254,9 @@
 
 .mp-duplicate-badges {
   flex: none;
-  font-size: 11px;
+  font-size: var(--font-size-11);
   font-weight: 600;
-  padding: 1px 7px;
+  padding: var(--space-1) var(--space-7);
   border-radius: var(--radius-pill);
   background: var(--color-warning-tint);
   color: var(--color-warning);
@@ -260,7 +269,7 @@
   cursor: pointer;
   font: inherit;
   font-size: var(--font-size-meta);
-  padding: 4px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-inner);
 }
 
@@ -269,14 +278,14 @@
 }
 
 .mp-duplicate-expand {
-  margin: 4px 16px 10px;
+  margin: var(--space-4) var(--space-16) var(--space-10);
   align-self: flex-start;
 }
 
 .mp-duplicates-load-more {
   display: flex;
   justify-content: center;
-  padding: 8px 0;
+  padding: var(--space-8) 0;
 }
 
 .mp-duplicates-cleanup-bar {
@@ -288,11 +297,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--space-18);
   width: max-content;
   min-width: min(400px, calc(100vw - 200px));
   max-width: calc(100vw - 180px);
-  padding: 10px 16px 10px 20px;
+  padding: var(--space-10) var(--space-16) var(--space-10) var(--space-20);
   border-radius: var(--radius-pill);
   box-shadow: var(--surface-panel-shadow);
 }
@@ -300,7 +309,7 @@
 .mp-duplicates-cleanup-info {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   flex-wrap: wrap;
   font-size: var(--font-size-control);
   color: var(--color-ink-strong);
@@ -309,7 +318,7 @@
 .mp-duplicates-progress {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 180px;
   font-size: var(--font-size-meta);
   color: var(--color-accent-link);
@@ -317,16 +326,16 @@
 
 .mp-duplicate-notice-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 @media (max-width: 980px) {
   .mp-duplicates-page {
-    padding-bottom: 120px;
+    padding-bottom: var(--space-120);
   }
   .mp-duplicate-row {
     grid-template-columns: 88px minmax(0, 1fr) auto;
-    row-gap: 4px;
+    row-gap: var(--space-4);
   }
   .mp-duplicate-path {
     grid-column: 2 / 4;

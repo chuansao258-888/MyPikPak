@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { IconName } from "../../../components";
 import type { ArchivePortError } from "../state/types";
+import { useOptionalFeedback } from "../../../components";
 
 export function useArchiveFeedback({ sessionId, onPublishFeedback, onSessionChanged }: {
   sessionId: string;
@@ -8,16 +9,15 @@ export function useArchiveFeedback({ sessionId, onPublishFeedback, onSessionChan
   onSessionChanged: (error: ArchivePortError, expectedSessionId: string) => void;
 }) {
   const [notice, setNotice] = useState<{ tone: "info" | "warning" | "error"; message: string } | null>(null);
-  const [toast, setToast] = useState<{ id: number; message: string; icon: IconName } | null>(null);
-  const toastSeq = useRef(0);
+  const feedback = useOptionalFeedback();
   const onSessionChangedRef = useRef(onSessionChanged);
   onSessionChangedRef.current = onSessionChanged;
 
   const showToast = (message: string, icon: IconName = "check") => {
     if (onPublishFeedback) onPublishFeedback(message, icon);
-    else {
-      toastSeq.current += 1;
-      setToast({ id: toastSeq.current, message, icon });
+    else if (feedback) {
+      if (icon === "alert") feedback.publish({ kind: "error", tone: "error", message, region: "archive", replaceKey: "archive-page" });
+      else feedback.publish({ kind: "success", tone: icon === "check" ? "success" : "info", message });
     }
   };
 
@@ -27,5 +27,5 @@ export function useArchiveFeedback({ sessionId, onPublishFeedback, onSessionChan
     return failure;
   }, [sessionId]);
 
-  return { notice, setNotice, toast, setToast, showToast, handleFailure };
+  return { notice, setNotice, showToast, handleFailure };
 }

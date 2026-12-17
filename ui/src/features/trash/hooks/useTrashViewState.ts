@@ -20,7 +20,9 @@ export interface TrashViewStateArgs {
   refreshSignal: number;
   onSessionChanged: (error: DrivePortError, expectedSessionId: string) => void;
   onContentRevision?: () => void;
-  onPublishFeedback?: (message: string, icon?: "check" | "alert") => void;
+  onPublishFeedback?: (message: string) => void;
+  onPublishError?: (message: string) => void;
+  onClearError?: () => void;
   initialSnapshot?: import("../state/types").TrashListOutput | null;
 }
 
@@ -34,6 +36,8 @@ export function useTrashViewState({
   onSessionChanged,
   onContentRevision,
   onPublishFeedback,
+  onPublishError,
+  onClearError,
   initialSnapshot,
 }: TrashViewStateArgs) {
   const [viewState, setViewState] = useState<{
@@ -74,9 +78,15 @@ export function useTrashViewState({
     });
   }, []);
 
-  const showToast = useCallback((message: string, icon: "check" | "alert" = "check") => {
-    onPublishFeedback?.(message, icon);
+  const showToast = useCallback((message: string) => {
+    onPublishFeedback?.(message);
   }, [onPublishFeedback]);
+  const showError = useCallback((message: string) => {
+    onPublishError?.(message);
+  }, [onPublishError]);
+  const clearError = useCallback(() => {
+    onClearError?.();
+  }, [onClearError]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -251,5 +261,7 @@ export function useTrashViewState({
     canEmpty,
     updateTrash,
     showToast,
+    showError,
+    clearError,
   };
 }

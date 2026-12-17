@@ -72,6 +72,10 @@ export const duplicates = {
   cleanupMembership: (count: number) => `将把 ${count} 个文件的合集归属转到保留的文件上。`,
   cleanupMembershipNote: "撤销时不会恢复被删副本的合集归属（已转到保留的文件上）。",
   cancel: "取消",
+  findFailed: "查找重复文件失败",
+  collapse: "收起",
+  showRemaining: (count: number) => `显示其余 ${count} 份`,
+  reclaimable: (size: string) => `可释放 ${size}`,
   folderPicker: {
     title: "选择优先保留的文件夹",
     rootLabel: "全部文件",
