@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Checkbox } from "../../../components";
+import { Thumb } from "../../../components/Thumb";
 import type { DuplicateEntry, DuplicateGroup } from "../../../domain/duplicates";
 import { formatByteSize } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
@@ -50,7 +51,7 @@ export function GroupCard({
             hideLabel
           />
           {thumbnailUrl ? (
-            <img className="mp-duplicate-thumb" width="44" height="32" src={thumbnailUrl} alt="" />
+            <Thumb className="mp-duplicate-thumb" src={thumbnailUrl} alt="" fallback={<span className="mp-duplicate-thumb-fallback" aria-hidden="true">{ext}</span>} />
           ) : (
             <span className="mp-duplicate-thumb-fallback" aria-hidden="true">{ext}</span>
           )}
@@ -59,7 +60,7 @@ export function GroupCard({
               {formatByteSize(group.sizeBytes, "file", "", { compact: true })} × {group.entries.length}
             </strong>
             <span className="mp-duplicate-card-sub">
-              可释放 {formatByteSize(group.sizeBytes * deleteCount, "file", "", { compact: true })}
+              {t.reclaimable(formatByteSize(group.sizeBytes * deleteCount, "file", "", { compact: true }))}
             </span>
           </div>
         </div>
@@ -97,7 +98,7 @@ export function GroupCard({
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
-          {expanded ? "收起" : `显示其余 ${group.entries.length - DEFAULT_VISIBLE_ROWS} 份`}
+          {expanded ? t.collapse : t.showRemaining(group.entries.length - DEFAULT_VISIBLE_ROWS)}
         </Button>
       ) : null}
     </article>

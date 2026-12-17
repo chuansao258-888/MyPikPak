@@ -4,10 +4,13 @@ import { useBlankClickClear } from "../../components/useBlankClickClear";
 import {
   Button,
   EmptyState,
+  ErrorState,
+  FeedbackRegion,
   Icon,
   InlineNotice,
+  LoadingState,
+  PagedListFooter,
   PageHeader,
-  Toast,
   type FolderPickerDialogProps,
   type IconName,
 } from "../../components";
@@ -53,7 +56,7 @@ export function ArchivePreviewPage({
   const extractOperation = useRef<string | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
 
-  const { notice, setNotice, toast, setToast, showToast, handleFailure } = useArchiveFeedback({
+  const { notice, setNotice, showToast, handleFailure } = useArchiveFeedback({
     sessionId,
     onPublishFeedback,
     onSessionChanged,
@@ -91,6 +94,8 @@ export function ArchivePreviewPage({
     navigate(segments.slice(0, -1).join("/") || null);
   };
 
+  const appending = append === "loading";
+
   const backToFiles = () => {
     setJob(null);
     setTarget(null);
@@ -111,6 +116,7 @@ export function ArchivePreviewPage({
         clearSelection();
       }
     }}>
+      <FeedbackRegion id="archive" />
       <PageHeader title={meta.name} meta={labels.subtitle}
         controls={<div className="mp-transfers-actions" role="group" aria-label={labels.toolbarAria}>
               <Button variant="secondary" size="sm" onClick={backToFiles}>
@@ -166,24 +172,15 @@ export function ArchivePreviewPage({
       ) : null}
 
       {status === "loading" ? (
-        <EmptyState icon="clock" title={labels.loadingTitle} description={labels.loadingDesc} />
+        <LoadingState label={labels.loadingTitle} />
       ) : status === "locked" ? (
         <EmptyState icon="archive" title={labels.passwordRequiredTitle} description={labels.passwordRequiredDesc}
           action={<Button variant="primary" onClick={openWithPassword}>{labels.enterPassword}</Button>} />
       ) : status === "error" ? (
-        <EmptyState icon="alert" title={labels.loadErrorTitle}
+        <ErrorState title={labels.loadErrorTitle}
           description={resolveMessage(error?.messageKey ?? "ipc.failed")}
-          action={
-            <div className="mp-archive-error-actions">
-              {error?.code === "archive_password_required" || error?.code === "archive_password_incorrect" ? (
-                <Button variant="primary" onClick={openWithPassword}>{labels.enterPassword}</Button>
-              ) : (
-                <Button variant="primary" onClick={() => setUnlockEpoch((value) => value + 1)}>
-                  <Icon name="retry" size={16} /><span>{labels.retryLoad}</span>
-                </Button>
-              )}
-            </div>
-          } />
+          retryLabel={labels.retryLoad}
+          onRetry={() => setUnlockEpoch((value) => value + 1)} />
       ) : entries.length === 0 ? (
         <EmptyState icon="folder-open" title={labels.emptyTitle} description={labels.emptyDesc}
           action={segments.length > 0 ? <Button variant="secondary" onClick={goUp}>{labels.upOneLevel}</Button> : undefined} />
@@ -199,22 +196,14 @@ export function ArchivePreviewPage({
         />
       )}
 
-      {status === "ready" && nextCursor !== null ? (
-        <div className="mp-archive-load-more">
-          <Button variant="secondary" size="sm" disabled={append === "loading"}
-            onClick={() => void loadMore()}>
-            {append === "loading" ? labels.loadingMore : labels.loadMore}
-          </Button>
-        </div>
-      ) : null}
-      {append === "error" ? (
-        <InlineNotice tone="warning" message={labels.appendError}
-          action={<Button variant="secondary" size="sm" onClick={() => void loadMore()}>{labels.appendRetry}</Button>} />
-      ) : null}
-      {append === "stopped" ? (
-        <InlineNotice tone="warning" message={labels.appendStopped}
-          action={<Button variant="secondary" size="sm" onClick={() => navigate(innerPath)}>{labels.reload}</Button>} />
-      ) : null}
+      <PagedListFooter
+        hasMore={status === "ready" && nextCursor !== null}
+        append={append}
+        onLoadMore={() => void loadMore()}
+        onReload={() => navigate(innerPath)}
+        retrying={appending}
+        labels={labels}
+      />
       {status === "ready" ? <p className="mp-archive-loaded-count">{labels.loadedCount(entries.length)}</p> : null}
 
       <ArchivePasswordDialog
@@ -239,7 +228,6 @@ export function ArchivePreviewPage({
         extractOperation={extractOperation}
       />
 
-      {!onPublishFeedback && toast ? <Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} /> : null}
     </div>
   );
 }

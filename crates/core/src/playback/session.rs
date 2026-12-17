@@ -398,6 +398,12 @@ impl PlaybackService {
         crate::shared::sync::lock(&self.windows).contains_key(window)
     }
 
+    /// Account that owns the window's live playback session, if any.
+    pub fn window_account(&self, window: &str) -> Option<String> {
+        let record = self.slot(window)?;
+        (!record.is_released()).then(|| record.account.clone())
+    }
+
     /// M8-R98b-2: the entry the window's live session is opening/playing.
     /// The host puts it on the reveal announcement so the workspace can
     /// clear the clicked row's spinner; `None` once no (or a released)

@@ -149,6 +149,36 @@ impl TransferService {
         // TRF-D06: sink for the fixed-shape worker diagnostics (`worker_panic`).
         diag: Option<DiagSink>,
     ) -> Arc<Self> {
+        Self::with_uploads_and_tasks(
+            crate::shared::tasks::TaskRegistry::default(),
+            capability,
+            session,
+            remote,
+            store,
+            files,
+            clock,
+            rate_bytes_per_sec,
+            upload,
+            diag,
+        )
+    }
+
+    /// Same as [`Self::with_uploads`] but shares a host-wide task registry so
+    /// the engine, observer and timers stop with exit teardown.
+    #[allow(clippy::too_many_arguments)]
+    // reuse-ignore: the facade constructor that builds `Engine` (field-name overlap only); with_uploads delegates here
+    pub fn with_uploads_and_tasks(
+        tasks: crate::shared::tasks::TaskRegistry,
+        capability: Arc<CapabilityService>,
+        session: Arc<SessionService>,
+        remote: Option<Arc<dyn TransferRemote>>,
+        store: Option<Arc<dyn TransferStore>>,
+        files: Arc<dyn TransferFileSystem>,
+        clock: Arc<dyn Clock>,
+        rate_bytes_per_sec: u64,
+        upload: Option<UploadAssembly>,
+        diag: Option<DiagSink>,
+    ) -> Arc<Self> {
         let rate = Arc::new(RateLimiter::new(Arc::clone(&clock), rate_bytes_per_sec));
         let (command_tx, command_rx) = mpsc::unbounded_channel();
         let (report_tx, report_rx) = mpsc::unbounded_channel();
@@ -156,7 +186,7 @@ impl TransferService {
         let queued_count = Arc::new(AtomicUsize::new(0));
         let active_count = Arc::new(AtomicUsize::new(0));
         let (power, _) = PowerSignal::new();
-        let spawns = crate::shared::tasks::TaskRegistry::default();
+        let spawns = tasks;
         let engine = Engine {
             upload: upload.clone(),
             capability: capability.clone(),

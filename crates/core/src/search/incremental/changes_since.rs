@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
 
 use mypikpak_domain::{
     error::DomainError,
@@ -32,6 +35,59 @@ pub(in crate::search) struct L3AccountState {
     pub(in crate::search) dirty: bool,
     pub(in crate::search) in_flight: bool,
     pub(in crate::search) trailing_scheduled: bool,
+}
+
+/// Resets the L3 scheduling flags a task owns when that task is cancelled or
+/// dropped before it can finish its normal reset.
+struct L3FlagsGuard {
+    state: Arc<Mutex<crate::search::service::ServiceState>>,
+    account: AccountScope,
+    in_flight: bool,
+    trailing_scheduled: bool,
+}
+
+impl L3FlagsGuard {
+    fn new(
+        state: Arc<Mutex<crate::search::service::ServiceState>>,
+        account: &AccountScope,
+    ) -> Self {
+        Self {
+            state,
+            account: account.clone(),
+            in_flight: false,
+            trailing_scheduled: false,
+        }
+    }
+
+    fn set_in_flight(&mut self, armed: bool) {
+        self.in_flight = armed;
+    }
+
+    fn set_trailing_scheduled(&mut self, armed: bool) {
+        self.trailing_scheduled = armed;
+    }
+
+    fn disarm(mut self) {
+        self.in_flight = false;
+        self.trailing_scheduled = false;
+    }
+}
+
+impl Drop for L3FlagsGuard {
+    fn drop(&mut self) {
+        if !self.in_flight && !self.trailing_scheduled {
+            return;
+        }
+        let mut state = crate::shared::sync::lock(&self.state);
+        if let Some(l3) = state.l3.get_mut(&self.account) {
+            if self.in_flight {
+                l3.in_flight = false;
+            }
+            if self.trailing_scheduled {
+                l3.trailing_scheduled = false;
+            }
+        }
+    }
 }
 
 impl SearchService {
@@ -312,10 +368,13 @@ impl SearchService {
         account: AccountScope,
     ) {
         let service = Arc::clone(self);
+        let mut guard = L3FlagsGuard::new(Arc::clone(&service.state), &account);
+        guard.set_in_flight(true);
         self.tasks.spawn(
             "search.l3.immediate",
             crate::shared::tasks::TaskScope::Global,
             async move {
+                let guard = guard;
                 let mut should_follow_up = false;
                 if let Some((session_id, epoch)) = service.current_session_for(&account).await
                     && let Some(sync_time) = store
@@ -336,6 +395,7 @@ impl SearchService {
                         .await;
                 }
                 service.finish_l3_run(source, store, account, should_follow_up);
+                guard.disarm();
             },
         );
     }
@@ -348,10 +408,13 @@ impl SearchService {
         delay_ms: u32,
     ) {
         let service = Arc::clone(self);
+        let mut guard = L3FlagsGuard::new(Arc::clone(&service.state), &account);
+        guard.set_trailing_scheduled(true);
         self.tasks.spawn(
             "search.l3.trailing",
             crate::shared::tasks::TaskScope::Global,
             async move {
+                let mut guard = guard;
                 if delay_ms > 0 {
                     service.clock.sleep(delay_ms).await;
                 }
@@ -360,18 +423,21 @@ impl SearchService {
                     if let Some(l3) = state.l3.get_mut(&account) {
                         l3.trailing_scheduled = false;
                     }
+                    guard.set_trailing_scheduled(false);
                     return;
                 };
                 {
                     let mut state = crate::shared::sync::lock(&service.state);
                     let l3 = state.l3.entry(account.clone()).or_default();
                     l3.trailing_scheduled = false;
+                    guard.set_trailing_scheduled(false);
                     if l3.in_flight {
                         l3.dirty = true;
                         return;
                     }
                     l3.dirty = false;
                     l3.in_flight = true;
+                    guard.set_in_flight(true);
                     l3.last_attempt_ms = Some(service.monotonic_ms());
                 }
                 let mut should_follow_up = false;
@@ -393,6 +459,7 @@ impl SearchService {
                         .await;
                 }
                 service.finish_l3_run(source, store, account, should_follow_up);
+                guard.disarm();
             },
         );
     }
@@ -850,5 +917,51 @@ pub(in crate::search) fn apply_l2_patches(
         for entry_id in evict {
             l2.remove(&entry_id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::tasks::test_support::cancel_pending_task;
+
+    #[tokio::test]
+    async fn trailing_flag_reset_on_cancel() {
+        let state = Arc::new(Mutex::new(crate::search::service::ServiceState::default()));
+        let account = "acc-trailing".to_owned();
+        {
+            let mut locked = crate::shared::sync::lock(&state);
+            locked.l3.insert(
+                account.clone(),
+                L3AccountState {
+                    trailing_scheduled: true,
+                    ..Default::default()
+                },
+            );
+        }
+        let mut guard = L3FlagsGuard::new(Arc::clone(&state), &account);
+        guard.set_trailing_scheduled(true);
+        cancel_pending_task("l3-trailing", guard).await;
+        {
+            let locked = crate::shared::sync::lock(&state);
+            let l3 = locked.l3.get(&account).expect("l3 state");
+            assert!(
+                !l3.trailing_scheduled,
+                "cancelled trailing task resets trailing_scheduled"
+            );
+            assert!(!l3.in_flight);
+        }
+
+        {
+            let mut locked = crate::shared::sync::lock(&state);
+            let l3 = locked.l3.get_mut(&account).expect("l3 state");
+            l3.in_flight = true;
+        }
+        let mut guard = L3FlagsGuard::new(Arc::clone(&state), &account);
+        guard.set_in_flight(true);
+        cancel_pending_task("l3-immediate", guard).await;
+        let locked = crate::shared::sync::lock(&state);
+        let l3 = locked.l3.get(&account).expect("l3 state");
+        assert!(!l3.in_flight, "cancelled in-flight task resets in_flight");
     }
 }

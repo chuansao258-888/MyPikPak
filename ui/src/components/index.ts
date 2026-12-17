@@ -43,6 +43,7 @@ export {
 } from "./feedback";
 export { ErrorState, type ErrorStateProps } from "./states/ErrorState";
 export { LoadingState, LOADING_STATE_DELAY_MS, type LoadingStateProps } from "./states/LoadingState";
+export { PagedListFooter, type PagedListFooterLabels, type PagedListFooterProps } from "./PagedListFooter";
 export { FileCard, type CollectionEntry, type CollectionMembershipBadge, type EntryCategory, type FileCardProps } from "./FileCard";
 export { FileList, type FileListLabels, type FileListProps } from "./FileList";
 export { FileRow, type FileRowProps } from "./FileRow";

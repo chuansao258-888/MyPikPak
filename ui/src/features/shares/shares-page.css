@@ -11,14 +11,14 @@
 }
 
 .mp-glass-panel {
-  border-radius: 18px;
+  border-radius: var(--radius-18);
   box-shadow: var(--surface-content-ring);
 }
 
 /* Shares list panel mirrors the files list panel (.mp-list-panel) surface. */
 .mp-share-table-wrap,
 .mp-external-items {
-  border-radius: 24px;
+  border-radius: var(--radius-24);
   overflow: hidden;
   box-shadow: var(--surface-highlight-shadow), 0 3px 5px rgb(19 51 79 / 7.733%);
 }
@@ -28,7 +28,7 @@
   .mp-glass-panel,
   .mp-share-table-wrap,
   .mp-external-items {
-    background: #ffffff;
+    background: var(--surface-content-bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     border: var(--surface-border-width) solid var(--surface-border-color);
@@ -38,7 +38,7 @@
 :root[data-high-contrast="true"] .mp-glass-panel,
 :root[data-high-contrast="true"] .mp-share-table-wrap,
 :root[data-high-contrast="true"] .mp-external-items {
-  background: #ffffff;
+  background: var(--surface-content-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: var(--surface-border-width) solid var(--surface-border-color);
@@ -46,16 +46,29 @@
 
 .mp-share-danger {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: transparent;
   box-shadow: none;
   color: var(--color-danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-12-5);
   font-weight: 500;
 }
 
 .mp-share-danger:hover {
-  background: rgba(204, 51, 48, 0.08);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+}
+
+.mp-share-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.mp-share-loading-label {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-14);
 }

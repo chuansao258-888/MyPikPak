@@ -2,15 +2,17 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Button,
   EmptyState,
+  ErrorState,
   FilterChips,
   FolderPickerDialog,
   Icon,
   IconButton,
   InlineNotice,
   PageHeader,
+  LoadingState,
   ProgressBar,
-  Spinner,
 } from "../../components";
+import { Truncate } from "../../components/Truncate";
 import { useThumbnails } from "../../components/useThumbnails";
 import type { ThumbnailPort } from "../../components/useThumbnails";
 import { formatByteSize } from "../../domain/format";
@@ -230,13 +232,10 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         {t.summary(groups.length, formatByteSize(groups.reduce((sum, group) => sum + group.sizeBytes * Math.max(0, group.entries.length - 1), 0), "file", "", { compact: true }))}
       </p>
 
-      {query.loading && !query.result ? <Spinner size="sm" label={t.searching} /> : null}
+      {query.loading && !query.result ? <LoadingState label={t.searching} /> : null}
       {query.error ? (
-        <InlineNotice
-          tone="error"
-          message={query.error}
-          action={<Button variant="secondary" size="sm" onClick={query.reload}>{t.retry}</Button>}
-        />
+        <ErrorState variant="inline" title={t.findFailed} description={query.error}
+          retryLabel={t.retry} onRetry={query.reload} retrying={query.loading} />
       ) : null}
       {!query.loading && query.result && groups.length === 0 ? (
         <EmptyState icon="search" title={t.emptyTitle} description={t.emptyDescription} />
@@ -297,12 +296,12 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
             action={
               <span className="mp-duplicate-notice-actions">
                 {cleanup.notice.retryIds.length ? (
-                  <Button variant="secondary" size="sm" disabled={cleanup.pending} onClick={() => void cleanup.cleanup(groups, keepIds, cleanup.notice!.retryIds)}>
+                  <Button variant="secondary" size="sm" pending={cleanup.pending} onClick={() => void cleanup.cleanup(groups, keepIds, cleanup.notice!.retryIds)}>
                     {t.retryFailed}
                   </Button>
                 ) : null}
                 {cleanup.notice.succeeded.length ? (
-                  <Button variant="secondary" size="sm" disabled={cleanup.pending} onClick={() => void cleanup.undo()}>
+                  <Button variant="secondary" size="sm" pending={cleanup.pending} onClick={() => void cleanup.undo()}>
                     {t.undo}
                   </Button>
                 ) : null}
@@ -318,7 +317,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
               </Button>
               {skippedOpen ? (
                 <ul id={skippedListId} className="mp-duplicate-skipped-list" aria-label={t.skippedListAria}>
-                  {cleanup.notice.skipped.map((file) => <li key={file.key} title={file.name}>{file.name}</li>)}
+                  {cleanup.notice.skipped.map((file) => <Truncate as="li" key={file.key} text={file.name} />)}
                 </ul>
               ) : null}
             </div>

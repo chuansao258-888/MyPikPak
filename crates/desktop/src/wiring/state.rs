@@ -126,6 +126,7 @@ pub struct AppState {
     pub(super) pending_external_magnets: Mutex<VecDeque<mypikpak_core::clipboard::MagnetLink>>,
     pub(super) clipboard_fail_once: AtomicBool,
     pub streams: WindowStreams,
+    pub(crate) tasks: mypikpak_core::tasks::TaskRegistry,
     pub transfer: Arc<TransferService>,
     pub cloud: Arc<CloudService>,
     pub cloud_grants: Arc<CloudGrants>,
@@ -171,6 +172,13 @@ pub struct AppState {
 impl AppState {
     pub fn set_post_logout(&mut self, hook: PostLogoutHook) {
         self.post_logout = Some(hook);
+    }
+
+    /// Task scope for work tied to the active account (viewer reveal,
+    /// playback reconnect, preview, thumbnail fetch); Global when signed out.
+    /// The registry's active fence is the single source of truth.
+    pub(crate) fn account_scope(&self) -> mypikpak_core::tasks::TaskScope {
+        self.tasks.active_scope()
     }
 
     /// TRF-U06 (UPL-PR-2): with a selected session the completion slot points

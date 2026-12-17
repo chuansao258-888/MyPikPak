@@ -189,22 +189,30 @@ pub fn on_window_close_requested<R: Runtime>(
     // M8-R83 + PERF-F05: release_once -> clear media handles/streams -> hide warm window (or destroy extra).
     api.prevent_close();
     let app = window.app_handle().clone();
-    tauri::async_runtime::spawn(async move {
-        let state = app.state::<AppState>();
-        state.playback.close_window(&label).await;
-        state.media_handles.remove_window(&label);
-        state.streams.remove_window(&label);
-        // VWR-B17a-4: the early poster handle and any pending open barrier are
-        // window-scoped and must be released exactly once on close.
-        state.thumbnail_handles.remove_window(&label);
-        // VWR-B22b: a close with an open still in flight destroys the window
-        // (never warm), mirroring `playback_close_window`.
-        if state.pending_viewer_opens.cancel(&label) {
-            state.viewer_windows.close(&label);
-        } else {
-            state.viewer_windows.hide_or_close(&label);
-        }
-    });
+    let tasks = app
+        .try_state::<AppState>()
+        .map(|state| state.tasks.clone())
+        .unwrap_or_else(|| crate::wiring::registry().clone());
+    tasks.spawn(
+        "viewer.close_requested",
+        crate::wiring::TaskScope::Global,
+        async move {
+            let state = app.state::<AppState>();
+            state.playback.close_window(&label).await;
+            state.media_handles.remove_window(&label);
+            state.streams.remove_window(&label);
+            // VWR-B17a-4: the early poster handle and any pending open barrier are
+            // window-scoped and must be released exactly once on close.
+            state.thumbnail_handles.remove_window(&label);
+            // VWR-B22b: a close with an open still in flight destroys the window
+            // (never warm), mirroring `playback_close_window`.
+            if state.pending_viewer_opens.cancel(&label) {
+                state.viewer_windows.close(&label);
+            } else {
+                state.viewer_windows.hide_or_close(&label);
+            }
+        },
+    );
 }
 
 pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
@@ -221,9 +229,13 @@ pub fn on_window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
         state.viewer_windows.close(label);
         let playback = state.playback.clone();
         let owned_label = label.to_owned();
-        tauri::async_runtime::spawn(async move {
-            playback.close_window(&owned_label).await;
-        });
+        state.tasks.spawn(
+            "viewer.destroyed_close",
+            crate::wiring::TaskScope::Global,
+            async move {
+                playback.close_window(&owned_label).await;
+            },
+        );
     }
 }
 

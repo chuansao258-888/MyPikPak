@@ -577,6 +577,38 @@ test('g13_rust_test_module_assertion_drop_still_fails', () => {
   }
 });
 
+const RUST_IGNORE_SRC = (extra) =>
+  'pub fn f() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn keeps() { assert!(true); }\n' + extra + '}\n';
+
+test('g13_rust_new_ignored_benchmark_is_allowed', () => {
+  const rel = 'crates/core/src/bench.rs';
+  const dir = initHookRepo({ [rel]: RUST_IGNORE_SRC('') });
+  try {
+    writeFixtureFile(dir, rel, RUST_IGNORE_SRC('    #[test]\n    #[ignore = "release-profile micro benchmark"]\n    fn bench_spawn() { assert!(true); }\n'));
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const res = gitCommit(dir, 'test: add ignored benchmark');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(commitCount(dir), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('g13_rust_ignoring_an_existing_test_needs_waiver', () => {
+  const rel = 'crates/core/src/bench.rs';
+  const dir = initHookRepo({ [rel]: RUST_IGNORE_SRC('') });
+  try {
+    writeFixtureFile(dir, rel, RUST_IGNORE_SRC('').replace('    #[test]\n    fn keeps', '    #[test]\n    #[ignore]\n    fn keeps'));
+    assert.equal(runGit(dir, 'add', rel).status, 0);
+    const res = gitCommit(dir, 'test: silence keeps');
+    assert.notEqual(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout + res.stderr, /skip\/todo\/ignore count increased 0 → 1/);
+    assert.equal(commitCount(dir), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('g14_ipc_change_without_bindings_fails', () => {
   const dir = initHookRepo();
   try {

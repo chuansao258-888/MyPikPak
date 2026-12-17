@@ -63,10 +63,12 @@ pub(crate) fn install<R: Runtime>(app: &AppHandle<R>) {
     let host: Arc<dyn ClipboardPopupHost> = Arc::new(TauriClipPopupHost { app: app.clone() });
     app.state::<AppState>().set_clip_popup_host(host);
     let callback_app = app.clone();
+    let tasks = app.state::<AppState>().tasks.clone();
     let listener = clipboard_listener::start(Arc::new(move || {
         let app = callback_app.clone();
-        crate::platform::tasks::spawn_tauri(
-            crate::platform::tasks::clip_popup_update_site(),
+        tasks.spawn(
+            "clip_popup.update",
+            crate::platform::tasks::TaskScope::Global,
             async move {
                 let now = clipboard_now_ms();
                 app.state::<AppState>().on_clipboard_update(now).await;

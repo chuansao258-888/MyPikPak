@@ -44,7 +44,7 @@ export function ArchiveExtractPanel({ job, extractSummary, pollingFailed, watchi
           <Button variant="secondary" size="sm" onClick={() => setWatching(true)}>{labels.resumeWatching}</Button>
         ) : null}
         {jobReconcilable ? (
-          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void checkStatus()}>
+          <Button variant="secondary" size="sm" pending={busy} disabled={busy} onClick={() => void checkStatus()}>
             {labels.reconcile}
           </Button>
         ) : null}

@@ -5,12 +5,5 @@
     "close": "header ✕",
     "via": "Dialog title",
     "ruling": "stage-i §2.5: archive password keeps shared Dialog header ✕ (single aria-label 关闭)"
-  },
-  {
-    "file": "features/trash/dialogs/TrashConfirmDialog.tsx",
-    "instance": "TrashConfirmDialog",
-    "close": "header ✕",
-    "via": "Dialog title",
-    "ruling": "UI-R31 deviation: §2.5 gives short confirms no ✕, but code passes title so the shared Dialog renders one; frozen baseline 2026-12-10, may only lose the ✕"
   }
 ]

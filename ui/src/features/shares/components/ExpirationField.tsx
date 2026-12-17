@@ -2,13 +2,14 @@ import { useId, useRef, useState } from "react";
 import { Button } from "../../../components";
 import { Select } from "../../../components/Select";
 import { civilDay, dateLabel, DatePickerPopover } from "../../../components/DatePickerPopover";
+import { shares } from "../../../locales/zh-CN/shares";
 import type { CalendarDate, ShareExpiration, SharePresetDays } from "../state/types";
 
 export interface ExpirationDraft { option: string; day: number | null }
 export const permanentDraft: ExpirationDraft = { option: "forever", day: null };
 const presets = [
-  { value: "forever", label: "永久有效" }, { value: "7", label: "7天" },
-  { value: "14", label: "14天" }, { value: "30", label: "30天" },
+  { value: "forever", label: shares.expiration.presets.forever }, { value: "7", label: shares.expiration.presets.days7 },
+  { value: "14", label: shares.expiration.presets.days14 }, { value: "30", label: shares.expiration.presets.days30 },
 ];
 const presetDays: Record<string, SharePresetDays> = {
   "7": "seven",
@@ -45,7 +46,7 @@ export function ExpirationField({ draft, today, onChange, current, hideLabel }: 
     trigger.current?.querySelector<HTMLElement>("[role=\"combobox\"]")?.focus();
   };
   return <div className="mp-share-field">
-    <label htmlFor={id} className={hideLabel ? "mp-sr-only" : undefined}>有效期</label>
+    <label htmlFor={id} className={hideLabel ? "mp-sr-only" : undefined}>{shares.expiration.label}</label>
     <div className="mp-share-expiration" ref={trigger}>
       <Select id={id} value={draft.option} onChange={(option) => {
         onChange({ option, day: option === "custom" ? draft.day : null });
@@ -53,10 +54,10 @@ export function ExpirationField({ draft, today, onChange, current, hideLabel }: 
       }}>
         {current !== undefined ? <option value="current">{current ?? "—"}</option> : null}
         {presets.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        <option value="custom">自定义日期</option>
+        <option value="custom">{shares.expiration.custom}</option>
       </Select>
       {draft.option === "custom" && !open ? <Button variant="secondary" aria-expanded={false} onClick={() => setOpen(true)}>
-        {draft.day === null ? "选择日期" : dateLabel(draft.day)}
+        {draft.day === null ? shares.expiration.selectDate : dateLabel(draft.day)}
       </Button> : null}
       {open ? <DatePickerPopover firstDay={today} lastDay={today + 3650} value={draft.day} onClose={closeCalendar}
         presets={presets.map(({ value, label }) => <Button key={value} variant="ghost" size="sm"

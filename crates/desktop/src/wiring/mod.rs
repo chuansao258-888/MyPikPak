@@ -126,17 +126,21 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    crate::platform::tasks::spawn_tauri(crate::platform::tasks::diag_pump_site(), async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
-        loop {
-            tick.tick().await;
+    const DIAG_PUMP_PERIOD: u64 = 2_000;
+    crate::platform::tasks::registry().spawn_poller(
+        "wiring.diag_pump",
+        crate::platform::tasks::TaskScope::Global,
+        crate::platform::tasks::PollSpec::new(DIAG_PUMP_PERIOD)
+            .with_next_delay(|_| Some(DIAG_PUMP_PERIOD)),
+        |_| async {
             if diag_is_debug_enabled() {
                 drain_thumb_diag();
                 drain_api_diag();
             }
             drain_provider_diag();
-        }
-    });
+            crate::platform::tasks::PollTick::Active
+        },
+    );
 }
 
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {
@@ -162,6 +166,7 @@ pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::Dom
 pub(crate) fn qr_svg(value: &str) -> Result<String, ()> {
     crate::platform::qr::svg(value).map_err(|_| ())
 }
+pub(crate) use crate::platform::tasks::{TaskScope, registry};
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, MediaHandleRegistry, extract_media_handle,
@@ -175,6 +180,7 @@ pub use playback::{PlaybackAssembly, WorkspaceFeedbackHub, run_event_pump};
 pub use settings::{
     SettingsAssembly, UnavailablePreferenceStore, is_valid_wallpaper_token, wallpaper_preview_url,
 };
+pub(crate) use setup::shutdown_on_exit;
 pub use setup::{
     APP_IDENTIFIER, DATABASE_FILE, DEV_APP_IDENTIFIER, HostServices, RELEASE_APP_IDENTIFIER,
     bootstrap_database_path, data_dir, production_host_services, production_state,

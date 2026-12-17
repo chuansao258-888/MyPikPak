@@ -410,11 +410,12 @@ pub fn setup<R: Runtime>(
     });
     state
         .notifications
-        .start_observers(state.transfer.clone(), state.cloud.clone());
+        .start_observers(&state.tasks, state.transfer.clone(), state.cloud.clone());
     let settings_service = state.settings.clone();
     let wallpaper_prune = state.wallpaper_store.clone();
-    crate::platform::tasks::spawn_tauri(
-        crate::platform::tasks::setup_settings_site(),
+    state.tasks.spawn(
+        "setup.settings_apply",
+        crate::platform::tasks::TaskScope::Global,
         async move {
             let _ = settings_service.apply_persisted().await;
             if let Some(wallpaper) = wallpaper_prune {
@@ -423,8 +424,9 @@ pub fn setup<R: Runtime>(
         },
     );
     let session_init = state.session.clone();
-    crate::platform::tasks::spawn_tauri(
-        crate::platform::tasks::setup_session_restore_site(),
+    state.tasks.spawn(
+        "setup.session_restore",
+        crate::platform::tasks::TaskScope::Global,
         async move {
             let _ = session_init.restore_or_get_session().await;
         },
@@ -475,6 +477,7 @@ pub fn setup<R: Runtime>(
                 }
             }
         });
+    let watcher_tasks = state.tasks.clone();
     app.manage(state);
     // Config windows are `create: false`: build them once AppState is managed
     // (no command races setup) and before the commit listener below runs, so a
@@ -491,9 +494,12 @@ pub fn setup<R: Runtime>(
     // while debug logging is on; nothing is written otherwise.
     super::start_diag_pump();
     let handle = app.handle().clone();
-    crate::platform::tasks::spawn_tauri(
-        crate::platform::tasks::setup_commit_watcher_site(),
+    let commit_loop_tasks = watcher_tasks.clone();
+    watcher_tasks.spawn(
+        "setup.commit_watcher",
+        crate::platform::tasks::TaskScope::Global,
         async move {
+            let watcher_tasks = commit_loop_tasks;
             let mut prewarm_scheduled = false;
             let mut active_session: Option<String> = None;
             let mut active_account: Option<String> = None;
@@ -519,13 +525,21 @@ pub fn setup<R: Runtime>(
                             fields: &[("phase", &phase), ("has_session", has_session)],
                         },
                     );
+                    let previous_account = active_account.clone();
+                    let app_state = handle.state::<AppState>();
+                    // Account switch fence: mark the old account closed, open
+                    // the new one and publish the active scope atomically under
+                    // one lock, then await the old scope's cancellation.
+                    let transition = app_state
+                        .tasks
+                        .transition_account(previous_account.as_deref(), account);
                     active_session = active.map(str::to_owned);
                     active_account = account.map(str::to_owned);
                     search_signed_in = None;
-                    let app_state = handle.state::<AppState>();
                     app_state.cancel_stale_preview(active);
                     app_state.thumbnail_handles.clear_all();
                     app_state.clear_link_preview_cache();
+                    transition.cancel_previous().await;
                     app_state.sync_playback_login_session(active).await;
                 }
                 if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated
@@ -564,8 +578,9 @@ pub fn setup<R: Runtime>(
                         .try_state::<AppState>()
                         .and_then(|state| state.mpv_controller.clone())
                     {
-                        crate::platform::tasks::spawn_tauri(
-                            crate::platform::tasks::setup_prewarm_site(),
+                        watcher_tasks.spawn(
+                            "setup.prewarm_timer",
+                            crate::platform::tasks::TaskScope::Global,
                             async move {
                                 tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                                 mpv.prewarm();
@@ -580,8 +595,9 @@ pub fn setup<R: Runtime>(
                     }
                     super::startup::SelectOutcome::Wait { selection } => {
                         let timer_handle = handle.clone();
-                        crate::platform::tasks::spawn_tauri(
-                            crate::platform::tasks::setup_present_fallback_site(),
+                        watcher_tasks.spawn(
+                            "setup.present_fallback",
+                            crate::platform::tasks::TaskScope::Global,
                             async move {
                                 tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
                                 if let Some(label) = timer_handle
@@ -598,6 +614,20 @@ pub fn setup<R: Runtime>(
         },
     );
     Ok(())
+}
+
+/// Shuts down every task registered on the shared host registry (desktop and
+/// core services) before the app state and its SQLite store are dropped.
+pub(crate) async fn shutdown_state(state: &AppState) {
+    state.tasks.shutdown().await;
+}
+
+/// Ordered teardown for Tauri's `RunEvent::Exit`: cancels and awaits every
+/// desktop and core task before the app (and its SQLite store) is dropped.
+pub(crate) fn shutdown_on_exit<R: Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(state) = app.try_state::<AppState>() {
+        tauri::async_runtime::block_on(shutdown_state(&state));
+    }
 }
 
 pub async fn prune_wallpapers(
@@ -653,5 +683,92 @@ pub(super) fn open_transfer_store(data_dir: &Path) -> Option<PersistedStores> {
             diag::record("transfer.storage_open", code, 0);
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use mypikpak_core::{
+        session::{CredentialStore, test_support::StubCredentialStore},
+        tasks::TaskScope,
+    };
+
+    use super::super::state::AppState;
+    use super::shutdown_state;
+
+    struct Marker {
+        name: &'static str,
+        order: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    impl Drop for Marker {
+        fn drop(&mut self) {
+            self.order.lock().unwrap().push(self.name);
+        }
+    }
+
+    #[tokio::test]
+    async fn shutdown_order_before_store_close() {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let store: Arc<dyn CredentialStore> =
+            Arc::new(StubCredentialStore::default().with_on_drop({
+                let order = Arc::clone(&order);
+                move || order.lock().unwrap().push("store-closed")
+            }));
+        let state = AppState::with_session("exit-order-test".into(), None, store.clone(), false)
+            .expect("app state");
+        // Core service registries share the desktop registry: the transfer
+        // engine and observer spawned by core are registered here.
+        let names = state.tasks.active_names();
+        assert!(
+            names.iter().any(|name| name == "transfer.engine"),
+            "core transfer engine shares the desktop registry: {names:?}"
+        );
+        assert!(
+            names.iter().any(|name| name == "transfer.observer"),
+            "core transfer observer shares the desktop registry: {names:?}"
+        );
+        for label in ["task-1-stopped", "task-2-stopped"] {
+            let store_handle = Arc::clone(&store);
+            let task_marker = Marker {
+                name: label,
+                order: Arc::clone(&order),
+            };
+            state
+                .tasks
+                .spawn("exit-task", TaskScope::Global, async move {
+                    let _store_handle = store_handle;
+                    let _task_marker = task_marker;
+                    std::future::pending::<()>().await;
+                });
+        }
+        tokio::task::yield_now().await;
+        shutdown_state(&state).await;
+        let recorded = order.lock().unwrap().clone();
+        assert!(
+            recorded.contains(&"task-1-stopped") && recorded.contains(&"task-2-stopped"),
+            "desktop tasks stopped during shutdown: {recorded:?}"
+        );
+        assert!(
+            !recorded.contains(&"store-closed"),
+            "the store stays open until AppState drops: {recorded:?}"
+        );
+        let remaining = state.tasks.active_names();
+        for stopped in ["transfer.engine", "transfer.observer", "exit-task"] {
+            assert!(
+                !remaining.iter().any(|name| name == stopped),
+                "core/desktop task {stopped} stopped by shutdown: {remaining:?}"
+            );
+        }
+        drop(state);
+        drop(store);
+        let recorded = order.lock().unwrap().clone();
+        assert_eq!(
+            recorded.last().copied(),
+            Some("store-closed"),
+            "the store closes only after every registered task has stopped: {recorded:?}"
+        );
     }
 }

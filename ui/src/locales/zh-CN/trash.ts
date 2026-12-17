@@ -35,4 +35,9 @@ export const trash = {
   restoredToast: (count: number) => `已恢复 ${count} 项`,
   deletedToast: (count: number) => `已永久删除 ${count} 项`,
   emptiedToast: (count: number) => `已清空回收站，共 ${count} 项`,
+  moreActions: (name: string) => `更多操作 ${name}`,
+  rowMenuLabel: "回收站条目操作",
+  blankMenuLabel: "回收站空白处操作",
+  switchToList: "切换为列表视图",
+  switchToGrid: "切换为网格视图",
 } as const;

@@ -38,7 +38,9 @@ export interface TrashMutationsArgs {
   lastActionRef: RefObject<{ kind: TrashActionKind; ids: string[]; targetFolderId: string | null; origin: HTMLElement | null } | null>;
   lastRestoreTargetRef: RefObject<string | null>;
   updateTrash: (updater: (prev: TrashState) => TrashState) => void;
-  showToast: (message: string, icon?: "check" | "alert") => void;
+  showToast: (message: string) => void;
+  showError: (message: string) => void;
+  clearError: () => void;
   setMissingParent: (value: MissingParentNotice | null) => void;
   setConfirm: (value: ConfirmState | null) => void;
   setBatch: (value: BatchPanelState | null) => void;
@@ -64,6 +66,8 @@ export function useTrashMutations({
   lastRestoreTargetRef,
   updateTrash,
   showToast,
+  showError,
+  clearError,
   setMissingParent,
   setConfirm,
   setBatch,
@@ -80,7 +84,7 @@ export function useTrashMutations({
   const handleUnknownOutcome = useCallback((parsed: DrivePortError) => {
     const action = lastActionRef.current;
     if (parsed.retry !== "reconcile" || !parsed.operationId || !action) {
-      showToast(resolveMessage(parsed.messageKey), "alert");
+      showError(resolveMessage(parsed.messageKey));
       return;
     }
     const byId = new Map(viewState.trash.items.map((item) => [item.id, item.name]));
@@ -92,7 +96,7 @@ export function useTrashMutations({
       operationId: parsed.operationId ?? null,
     }));
     setBatch({ kind: action.kind, results, receipt: parsed.operationId ?? null });
-  }, [showToast, viewState.trash.items]);
+  }, [showError, viewState.trash.items]);
 
   const refreshAfterMutation = useCallback(() => {
     updateTrash(beginTrashRetryInitial);
@@ -149,7 +153,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast]);
+  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast, showError]);
 
   const issueConfirmation = useCallback((scope: { kind: "delete_selected"; targetIds: string[] } | { kind: "empty_all" }, origin: HTMLElement | null = null): Promise<void> => {
     if (!trashPortRef.current.issueConfirmation) {
@@ -188,14 +192,14 @@ export function useTrashMutations({
           const parsed = resolveWriteError(error);
           if (parsed.code === "session_changed") return;
           if (parsed.code === "confirmation_invalidated") {
-            showToast(resolveMessage(parsed.messageKey), "alert");
+            showError(resolveMessage(parsed.messageKey));
             refreshAfterMutation();
             return;
           }
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, viewState.trash.selectedIds]);
+  }, [sessionId, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, viewState.trash.selectedIds]);
 
   const startPermanentDelete = useCallback((entryIds: string[], origin: HTMLElement | null = null) => {
     if (!canDelete || entryIds.length === 0) return;
@@ -238,7 +242,7 @@ export function useTrashMutations({
           if (parsed.code === "session_changed") return;
           if (parsed.retry !== "reconcile") updateTrash((prev) => restoreTrashEntries(prev, originals));
           if (parsed.code === "confirmation_invalidated") {
-            showToast(resolveMessage(parsed.messageKey), "alert");
+            showError(resolveMessage(parsed.messageKey));
             refreshAfterMutation();
             const previous = lastActionRef.current;
             if (previous && previous.ids.length) {
@@ -249,7 +253,7 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, issueConfirmation]);
+  }, [sessionId, state.items, updateTrash, refreshSnapshotAfterMutation, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, issueConfirmation]);
 
   const runEmpty = useCallback((confirmationToken: string) => {
     if (!trashPortRef.current.empty) return;
@@ -266,7 +270,7 @@ export function useTrashMutations({
           const parsed = resolveWriteError(error);
           if (parsed.code === "session_changed") return;
           if (parsed.code === "confirmation_invalidated") {
-            showToast(resolveMessage(parsed.messageKey), "alert");
+            showError(resolveMessage(parsed.messageKey));
             refreshAfterMutation();
             void issueConfirmation({ kind: "empty_all" }, lastActionRef.current?.origin ?? null);
             return;
@@ -274,22 +278,23 @@ export function useTrashMutations({
           handleUnknownOutcome(parsed);
         },
       );
-  }, [sessionId, updateTrash, resolveWriteError, handleUnknownOutcome, showToast, refreshAfterMutation, issueConfirmation]);
+  }, [sessionId, updateTrash, resolveWriteError, handleUnknownOutcome, showError, refreshAfterMutation, issueConfirmation]);
 
   const submitConfirm = useCallback(() => {
     if (!confirm) return;
     const token = confirm.confirmationToken;
+    clearError();
     setConfirm(null);
     if (confirm.mode === "delete_selected") {
       if (confirm.selection !== state.selectedIds.join("\u0000")) {
-        showToast(resolveMessage("trash.confirmation_invalidated"), "alert");
+        showError(resolveMessage("trash.confirmation_invalidated"));
         return;
       }
       runPermanentDelete(token);
     } else {
       runEmpty(token);
     }
-  }, [confirm, runPermanentDelete, runEmpty, state.selectedIds, showToast]);
+  }, [confirm, runPermanentDelete, runEmpty, state.selectedIds, showError, clearError]);
 
   const retryFailedBatch = useCallback((failed: readonly { entryId: string }[]) => {
     const ids = failed.map((item) => item.entryId);
@@ -336,10 +341,10 @@ export function useTrashMutations({
             setBatch(null);
             refreshAfterMutation();
           }
-          showToast(resolveMessage(parsed.messageKey), "alert");
+          showError(resolveMessage(parsed.messageKey));
         },
       );
-  }, [batch, sessionId, resolveWriteError, showToast, refreshAfterMutation]);
+  }, [batch, sessionId, resolveWriteError, showToast, showError, refreshAfterMutation]);
 
   useEffect(() => {
     if (!active || state.paginationStatus !== "has_more") return;
