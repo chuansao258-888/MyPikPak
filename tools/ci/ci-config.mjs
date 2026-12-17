@@ -1,0 +1,632 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const RUST_PIN_PATTERN = /^\d+\.\d+\.\d+$/;
+export const TAURI_CLI_PIN_PATTERN = /^\d+\.\d+\.\d+$/;
+export const EXPECTED_RUST_VERSION = '1.100.0';
+export const EXPECTED_TAURI_CLI_VERSION = '2.12.6';
+
+function normalizeLines(text) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+}
+
+function stripComments(text) {
+  return normalizeLines(text)
+    .map((line) => (line.trimStart().startsWith('#') ? '' : line))
+    .join('\n');
+}
+
+function indentOf(line) {
+  return /^ */.exec(line)[0].length;
+}
+
+function isIgnorable(line) {
+  const trimmed = line.trim();
+  return trimmed === '' || trimmed.startsWith('#');
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findKeyLine(lines, key, start = 0, end = lines.length, exactIndent = null) {
+  const re = new RegExp('^( *)' + escapeRegExp(key) + '\\s*:(.*)$');
+  for (let i = start; i < end; i += 1) {
+    if (isIgnorable(lines[i])) continue;
+    const match = re.exec(lines[i]);
+    if (match && (exactIndent === null || match[1].length === exactIndent)) return i;
+  }
+  return -1;
+}
+
+function childBlock(lines, lineIndex) {
+  const baseIndent = indentOf(lines[lineIndex]);
+  let end = lineIndex + 1;
+  while (end < lines.length) {
+    if (isIgnorable(lines[end])) {
+      end += 1;
+      continue;
+    }
+    if (indentOf(lines[end]) <= baseIndent) break;
+    end += 1;
+  }
+  return {
+    start: lineIndex + 1,
+    end,
+    text: lines.slice(lineIndex + 1, end).join('\n'),
+  };
+}
+
+function rootKey(lines, key) {
+  const index = findKeyLine(lines, key, 0, lines.length, 0);
+  if (index < 0) return null;
+  const block = childBlock(lines, index);
+  return { index, line: lines[index], ...block };
+}
+
+function childIndent(lines, start, end) {
+  let smallest = null;
+  for (let i = start; i < end; i += 1) {
+    if (isIgnorable(lines[i])) continue;
+    const current = indentOf(lines[i]);
+    if (smallest === null || current < smallest) smallest = current;
+  }
+  return smallest;
+}
+
+function jobBlocks(lines) {
+  const jobs = rootKey(lines, 'jobs');
+  if (!jobs) return { jobs: null, map: new Map() };
+  const jobIndent = childIndent(lines, jobs.start, jobs.end);
+  const map = new Map();
+  if (jobIndent === null) return { jobs, map };
+  for (let i = jobs.start; i < jobs.end; i += 1) {
+    if (isIgnorable(lines[i]) || indentOf(lines[i]) !== jobIndent) continue;
+    const match = /^ *([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(lines[i]);
+    if (!match) continue;
+    const block = childBlock(lines, i);
+    map.set(match[1], {
+      index: i,
+      line: lines[i],
+      inline: match[2],
+      start: block.start,
+      end: block.end,
+      text: block.text,
+    });
+  }
+  return { jobs, map };
+}
+
+function stepBlocks(lines, start, end) {
+  const steps = [];
+  for (let i = start; i < end; ) {
+    const match = /^( *)-\s+(.*)$/.exec(lines[i]);
+    if (!match) {
+      i += 1;
+      continue;
+    }
+    const indent = match[1].length;
+    let j = i + 1;
+    while (j < end) {
+      if (isIgnorable(lines[j])) {
+        j += 1;
+        continue;
+      }
+      const lineIndent = indentOf(lines[j]);
+      if (lineIndent < indent) break;
+      if (lineIndent === indent && /^\s*-\s/.test(lines[j])) break;
+      j += 1;
+    }
+    steps.push({ index: i, text: lines.slice(i, j).join('\n') });
+    i = j;
+  }
+  return steps;
+}
+
+function runBlocks(lines, start, end) {
+  const blocks = [];
+  for (let i = start; i < end; i += 1) {
+    const match = /^( *)run:\s*[|>]\s*$/.exec(lines[i]);
+    if (!match) continue;
+    const indent = match[1].length;
+    let j = i + 1;
+    while (j < end) {
+      if (isIgnorable(lines[j])) {
+        j += 1;
+        continue;
+      }
+      if (indentOf(lines[j]) <= indent) break;
+      j += 1;
+    }
+    blocks.push({ index: i, text: lines.slice(i + 1, j).join('\n') });
+    i = j;
+  }
+  return blocks;
+}
+
+function pipelineList(text, key) {
+  const lines = normalizeLines(text);
+  const re = new RegExp('^ *' + escapeRegExp(key) + ':\\s*[|>]\\s*$');
+  const index = lines.findIndex((line) => re.test(line));
+  if (index < 0) return null;
+  const indent = indentOf(lines[index]);
+  const items = [];
+  for (let i = index + 1; i < lines.length; i += 1) {
+    if (isIgnorable(lines[i])) continue;
+    if (indentOf(lines[i]) <= indent) break;
+    items.push(lines[i].trim());
+  }
+  return items;
+}
+
+function usesStep(text, action) {
+  return new RegExp('^ *uses:\\s*' + escapeRegExp(action) + '(?:@\\S*)?\\s*$', 'm').test(text);
+}
+
+function checkBaseInput(lines, triggerName, on, errors) {
+  const triggerIndex = findKeyLine(lines, triggerName, on.start, on.end);
+  if (triggerIndex < 0) {
+    errors.push(`workflow must trigger on ${triggerName}`);
+    return;
+  }
+  const triggerBlock = childBlock(lines, triggerIndex);
+  const inputsIndex = findKeyLine(lines, 'inputs', triggerBlock.start, triggerBlock.end);
+  if (inputsIndex < 0) {
+    errors.push(`workflow ${triggerName} must declare inputs`);
+    return;
+  }
+  const inputsBlock = childBlock(lines, inputsIndex);
+  const baseIndex = findKeyLine(lines, 'base', inputsBlock.start, inputsBlock.end);
+  if (baseIndex < 0) {
+    errors.push(`workflow ${triggerName} must declare a base input`);
+    return;
+  }
+  const baseBlock = childBlock(lines, baseIndex);
+  if (!/^ *required:\s*true\s*$/m.test(baseBlock.text)) {
+    errors.push(`workflow ${triggerName} base input must be required: true`);
+  }
+  if (!/^ *type:\s*string\s*$/m.test(baseBlock.text)) {
+    errors.push(`workflow ${triggerName} base input must be type: string`);
+  }
+}
+
+function checkWorkflowTop(content, lines, errors) {
+  if (!/^name:\s*\S/m.test(content)) errors.push('workflow must declare a top-level name');
+  if (/\$\{\{\s*secrets\./.test(content)) errors.push('workflow must not reference secrets');
+  if (/\bpull_request_target\b/.test(content)) errors.push('workflow must not use pull_request_target');
+  if (/\t/.test(content)) errors.push('workflow must use spaces, not tabs');
+  if (/\bbase-sha\b/.test(content)) {
+    errors.push('workflow must name the base input base, not base-sha');
+  }
+
+  const on = rootKey(lines, 'on');
+  if (!on || on.text.trim() === '') {
+    errors.push('workflow must declare triggers under on:');
+  } else {
+    if (findKeyLine(lines, 'pull_request', on.start, on.end) < 0) {
+      errors.push('workflow must trigger on pull_request');
+    }
+    const pushIndex = findKeyLine(lines, 'push', on.start, on.end);
+    if (pushIndex < 0) {
+      errors.push('workflow must trigger on push');
+    } else {
+      const pushBlock = childBlock(lines, pushIndex);
+      if (!pushBlock.text.includes('master')) errors.push('push trigger must include master');
+      if (!pushBlock.text.includes('int/**')) errors.push('push trigger must include int/**');
+    }
+    checkBaseInput(lines, 'workflow_call', on, errors);
+    checkBaseInput(lines, 'workflow_dispatch', on, errors);
+  }
+
+  const permissions = rootKey(lines, 'permissions');
+  if (!permissions) {
+    errors.push('workflow must declare read-only permissions');
+  } else {
+    const permLines = normalizeLines(permissions.text)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!permLines.includes('contents: read')) {
+      errors.push('workflow permissions must be contents: read');
+    }
+    if (permLines.some((line) => /:\s*write\b/.test(line))) {
+      errors.push('workflow permissions must not include write');
+    }
+  }
+}
+
+function checkJobShapes(lines, map, errors) {
+  for (const jobName of ['fast', 'ui', 'rust', 'app', 'ci-required']) {
+    if (!map.has(jobName)) errors.push(`workflow must define job ${jobName}`);
+  }
+  for (const [jobName, job] of map.entries()) {
+    if (!/^ *runs-on:\s*windows-2025\s*$/m.test(job.text)) {
+      errors.push(`job ${jobName} must run on windows-2025`);
+    }
+    const timeoutMatch = /^ *timeout-minutes:\s*(\d+)\s*$/m.exec(job.text);
+    if (!timeoutMatch) {
+      errors.push(`job ${jobName} must declare timeout-minutes`);
+    } else {
+      const minutes = Number(timeoutMatch[1]);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
+        errors.push(`job ${jobName} timeout-minutes must be between 1 and 120`);
+      }
+    }
+    if (jobName !== 'ci-required') {
+      if (!usesStep(job.text, 'actions/checkout')) {
+        errors.push(`job ${jobName} must checkout the repository`);
+      }
+      if (!/^ *fetch-depth:\s*0\s*$/m.test(job.text)) {
+        errors.push(`job ${jobName} must use full fetch (fetch-depth: 0)`);
+      }
+      if (!/^ *persist-credentials:\s*false\s*$/m.test(job.text)) {
+        errors.push(`job ${jobName} must not persist checkout credentials`);
+      }
+    }
+  }
+  for (const fullJob of ['ui', 'rust', 'app']) {
+    const job = map.get(fullJob);
+    if (!job) continue;
+    if (!/^ *timeout-minutes:\s*120\s*$/m.test(job.text)) {
+      errors.push(`full job ${fullJob} must declare timeout-minutes: 120`);
+    }
+    const needsMatch = /^ *needs:\s*(.+)$/m.exec(job.text);
+    if (!needsMatch || !/\bfast\b/.test(needsMatch[1])) {
+      errors.push(`full job ${fullJob} must wait for fast via needs: fast`);
+    }
+  }
+  const uiJob = map.get('ui');
+  if (uiJob) {
+    if (usesStep(uiJob.text, './.github/actions/setup')) {
+      errors.push('ui job must be UI-only and must not use ./.github/actions/setup');
+    }
+    if (/\brustup\b|\bcargo\b|vendor-libmpv|MPV_ARCHIVE_URL/.test(uiJob.text)) {
+      errors.push('ui job must not install Rust, Tauri CLI or libmpv');
+    }
+  }
+  for (const setupJob of ['rust', 'app']) {
+    const job = map.get(setupJob);
+    if (!job) continue;
+    if (!usesStep(job.text, './.github/actions/setup')) {
+      errors.push(`full job ${setupJob} must use ./.github/actions/setup`);
+    }
+  }
+  const ciRequired = map.get('ci-required');
+  if (ciRequired) {
+    if (!/^ *if:\s*always\(\)\s*$/m.test(ciRequired.text)) {
+      errors.push('ci-required must run with if: always()');
+    }
+    const needsMatch = /^ *needs:\s*(.+)$/m.exec(ciRequired.text);
+    if (!needsMatch) {
+      errors.push('ci-required must depend on the CI jobs');
+    } else {
+      for (const dep of ['fast', 'ui', 'rust', 'app']) {
+        if (!new RegExp('\\b' + dep + '\\b').test(needsMatch[1])) {
+          errors.push(`ci-required needs ${dep}`);
+        }
+      }
+    }
+    if (!/exit 1/.test(ciRequired.text) || !/result/.test(ciRequired.text)) {
+      errors.push('ci-required must fail when any needed job did not succeed');
+    }
+  }
+}
+
+function checkFastJob(job, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/tools\/ci\/ci-base\.mjs/.test(text)) {
+    errors.push('fast job must resolve base SHA with tools/ci/ci-base.mjs');
+  }
+  if (!/INPUT_BASE:\s*\$\{\{\s*inputs\.base\s*\}\}/.test(text)) {
+    errors.push('fast job must pass INPUT_BASE from inputs.base');
+  }
+  if (!/^ *outputs:\s*$/m.test(text) || !/base_sha:/.test(text)) {
+    errors.push('fast job must expose the resolved base SHA as an output');
+  }
+  if (!/node tools\/guards\/run-all\.mjs --check --base\b/.test(text)) {
+    errors.push('fast job must run node tools/guards/run-all.mjs --check --base SHA');
+  }
+  if (!/node --test tools\/guards\/\*\.test\.mjs/.test(text)) {
+    errors.push('fast job must run node --test tools/guards/*.test.mjs');
+  }
+  if (!/node --test tools\/ci\/\*\.test\.mjs/.test(text)) {
+    errors.push('fast job must run node --test tools/ci/*.test.mjs');
+  }
+  if (!usesStep(text, 'actions/setup-node')) errors.push('fast job must setup Node');
+  if (!/^ *node-version:\s*['"]?24['"]?\s*$/m.test(text)) errors.push('fast job must use Node 24');
+  if (!/npm --prefix ui ci/.test(text)) errors.push('fast job must run npm ci');
+}
+
+function checkUiJob(job, lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  for (const [label, pattern] of [
+    ['UI typecheck', /npm --prefix ui run typecheck/],
+    ['UI unit tests', /npm --prefix ui run test\b/],
+    ['UI preview build', /npm --prefix ui run build:preview/],
+    ['full Playwright suite', /playwright test --config ui\/playwright\.config\.ts/],
+    ['Playwright Chromium install', /playwright install chromium/],
+    ['visual compare', /node tools\/visual\/compare\.mjs/],
+  ]) {
+    if (!pattern.test(text)) errors.push(`ui job must run ${label}`);
+  }
+  if (!usesStep(text, 'actions/setup-node')) errors.push('ui job must setup Node 24 directly');
+  if (!/^ *node-version:\s*['"]?24['"]?\s*$/m.test(text)) errors.push('ui job must use Node 24');
+  if (!/npm --prefix ui ci/.test(text)) errors.push('ui job must run npm ci');
+  if (!/BASE_SHA/.test(text)) errors.push('ui job must pass BASE_SHA to the visual compare');
+  if (/auth2b-login|m2-browse|j5-search|m8b-player|col1-collections/.test(text)) {
+    errors.push('ui job must run the full Playwright suite (smoke specs are included, not filtered)');
+  }
+  const steps = stepBlocks(lines, job.start, job.end);
+  const upload = steps.find((step) => /uses:\s*actions\/upload-artifact@/.test(step.text));
+  if (!upload) {
+    errors.push('ui job must upload failure artifacts');
+    return;
+  }
+  if (!/^ *if:\s*always\(\)\s*$/m.test(upload.text)) {
+    errors.push('ui job artifacts must upload with if: always()');
+  }
+  if (!/^ *include-hidden-files:\s*true\s*$/m.test(upload.text)) {
+    errors.push('ui job artifacts must set include-hidden-files: true');
+  }
+  const paths = pipelineList(upload.text, 'path');
+  if (!paths) {
+    errors.push('ui job artifacts must declare paths');
+  } else {
+    const actual = [...paths].sort().join('\n');
+    const expected = ['ui/dist/playwright', '.shots'].sort().join('\n');
+    if (actual !== expected) {
+      errors.push('ui job artifact paths must be restricted to ui/dist/playwright and .shots');
+    }
+  }
+}
+
+function checkRustJob(job, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/npm --prefix ui run build(?:\s|$)/m.test(text)) {
+    errors.push('rust job must build the UI app bundle before Rust commands');
+  }
+  if (!/^ *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*$/m.test(text)) {
+    errors.push('rust job must pass MPV_ARCHIVE_URL from repository variables via job env');
+  }
+  if (!/cargo fmt --all --check/.test(text)) errors.push('rust job must run cargo fmt --all --check');
+  if (!/cargo clippy --workspace --all-targets -- -D warnings/.test(text)) {
+    errors.push('rust job must run cargo clippy --workspace --all-targets -- -D warnings');
+  }
+  if (!/cargo test --workspace --no-fail-fast/.test(text)) {
+    errors.push('rust job must run cargo test --workspace --no-fail-fast');
+  }
+  if (!/backend_foundation/.test(text)) errors.push('rust job must run the backend_foundation BE gate');
+  if (!/ipc_permissions/.test(text)) errors.push('rust job must run the ipc_permissions gate');
+}
+
+function checkAppJob(job, lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/^ *MPV_ARCHIVE_URL:\s*\$\{\{\s*vars\.MPV_ARCHIVE_URL\s*\}\}\s*$/m.test(text)) {
+    errors.push('app job must pass MPV_ARCHIVE_URL from repository variables via job env');
+  }
+  if (!/npm --prefix ui run build(?:\s|$)/m.test(text)) {
+    errors.push('app job must run npm --prefix ui run build');
+  }
+  if (!/scripts\/build-release\.ps1/.test(text)) errors.push('app job must build the Tauri release installer');
+  if (!/tools\/check-release-fake\.ps1/.test(text)) {
+    errors.push('app job must run the release fake-symbol scan');
+  }
+  if (!/target\/release\/bundle\/nsis/.test(text)) {
+    errors.push('app job artifact must point at the NSIS installer');
+  }
+  const steps = stepBlocks(lines, job.start, job.end);
+  const upload = steps.find((step) => /uses:\s*actions\/upload-artifact@/.test(step.text));
+  if (!upload) errors.push('app job must upload the installer artifact');
+}
+
+export function validateWorkflow(text) {
+  const raw = String(text ?? '');
+  if (!raw.trim()) return ['workflow is empty'];
+  const content = stripComments(raw);
+  const lines = normalizeLines(content);
+  const errors = [];
+  checkWorkflowTop(content, lines, errors);
+  const { jobs, map } = jobBlocks(lines);
+  if (!jobs) {
+    errors.push('workflow must define jobs');
+    return errors;
+  }
+  checkJobShapes(lines, map, errors);
+  checkFastJob(map.get('fast'), errors);
+  checkUiJob(map.get('ui'), lines, errors);
+  checkRustJob(map.get('rust'), errors);
+  checkAppJob(map.get('app'), lines, errors);
+  return errors;
+}
+
+export function validateSetupAction(text) {
+  const errors = [];
+  const raw = stripComments(String(text ?? ''));
+  if (!raw.trim()) return ['setup action is empty'];
+  if (/\t/.test(raw)) errors.push('setup action must use spaces, not tabs');
+  if (/\$\{\{\s*secrets\./.test(raw)) errors.push('setup action must not reference secrets');
+  if (/\bvars\./.test(raw)) {
+    errors.push('setup action must not read vars.* directly; the workflow passes MPV_ARCHIVE_URL via env');
+  }
+  const lines = normalizeLines(raw);
+  if (rootKey(lines, 'inputs')) errors.push('shared setup action must not declare inputs');
+  const runs = rootKey(lines, 'runs');
+  if (!runs) {
+    errors.push('setup action must define runs');
+  } else if (!/^ *using:\s*composite\s*$/m.test(runs.text)) {
+    errors.push('setup action must be a composite action');
+  }
+  if (!usesStep(raw, 'actions/setup-node')) errors.push('setup action must use actions/setup-node');
+  if (!/^ *node-version:\s*['"]?24['"]?\s*$/m.test(raw)) {
+    errors.push('setup action must install Node 24');
+  }
+  if (!/npm --prefix ui ci/.test(raw)) errors.push('setup action must run npm --prefix ui ci');
+
+  const rustPin = /^ *RUST_VERSION:\s*['"]?([^'"\s#]+)['"]?\s*$/m.exec(raw);
+  if (!rustPin) {
+    errors.push('setup action must declare a pinned RUST_VERSION');
+  } else if (!RUST_PIN_PATTERN.test(rustPin[1])) {
+    errors.push('setup action RUST_VERSION must be an exact x.y.z pin');
+  } else if (rustPin[1] !== EXPECTED_RUST_VERSION) {
+    errors.push(`setup action RUST_VERSION must be ${EXPECTED_RUST_VERSION}`);
+  }
+  if (!/rustup toolchain install\s+\$env:RUST_VERSION\b/.test(raw)) {
+    errors.push('setup action must install the pinned Rust toolchain explicitly');
+  }
+  if (!/rustup default\s+\$env:RUST_VERSION\b/.test(raw)) {
+    errors.push('setup action must select the pinned Rust toolchain as default');
+  }
+  if (!/--component\s+rustfmt/.test(raw) || !/--component\s+clippy/.test(raw)) {
+    errors.push('setup action must install rustfmt and clippy components');
+  }
+  if (/toolchain:\s*stable\b/.test(raw) || /dtolnay\/rust-toolchain@stable/.test(raw)) {
+    errors.push('setup action must not use the floating stable Rust toolchain');
+  }
+  if (!/rustc --version/.test(raw)) {
+    errors.push('setup action must verify the installed rustc version');
+  }
+  if (!/-notmatch[^\n]*\$env:RUST_VERSION/.test(raw)) {
+    errors.push('setup action must verify installed rustc matches RUST_VERSION');
+  }
+
+  const tauriPin = /^ *TAURI_CLI_VERSION:\s*['"]?([^'"\s#]+)['"]?\s*$/m.exec(raw);
+  if (!tauriPin) {
+    errors.push('setup action must declare a pinned TAURI_CLI_VERSION');
+  } else if (!TAURI_CLI_PIN_PATTERN.test(tauriPin[1])) {
+    errors.push('setup action TAURI_CLI_VERSION must be an exact x.y.z pin');
+  } else if (tauriPin[1] !== EXPECTED_TAURI_CLI_VERSION) {
+    errors.push(`setup action TAURI_CLI_VERSION must be ${EXPECTED_TAURI_CLI_VERSION}`);
+  }
+  const cacheLine = lines.find((line) => /^ *key:\s*cargo-tauri-/.test(line));
+  if (!cacheLine) {
+    errors.push('setup action must cache the pinned Tauri CLI binary');
+  } else if (tauriPin && !cacheLine.trim().endsWith(tauriPin[1])) {
+    errors.push('setup action Tauri cache key must include the pinned version');
+  }
+  const installLine = lines.find((line) => /cargo install tauri-cli\b/.test(line));
+  if (!installLine) {
+    errors.push('setup action must install tauri-cli');
+  } else {
+    if (!/--version\s+"=\$env:TAURI_CLI_VERSION"/.test(installLine)) {
+      errors.push('setup action must install tauri-cli at TAURI_CLI_VERSION');
+    }
+    if (!/--locked/.test(installLine)) {
+      errors.push('setup action must install tauri-cli with --locked');
+    }
+    if (!/--force/.test(installLine)) {
+      errors.push('setup action must force-replace a preinstalled Tauri CLI with the pinned version');
+    }
+  }
+  if (/if\s*\(\s*-not\s*\(\s*Get-Command\s+cargo-tauri/.test(raw)) {
+    errors.push('setup action must verify and replace preinstalled Tauri CLI versions');
+  }
+  if (!/\$installed\s+-ne\s+\$env:TAURI_CLI_VERSION/.test(raw)) {
+    errors.push('setup action must compare the installed Tauri CLI version to the pin');
+  }
+  if (!/-notmatch[^\n]*\$env:TAURI_CLI_VERSION/.test(raw)) {
+    errors.push('setup action must verify cargo tauri version matches TAURI_CLI_VERSION');
+  }
+
+  if (!/IsNullOrWhiteSpace\(\$env:MPV_ARCHIVE_URL\)/.test(raw)) {
+    errors.push('setup action must fail clearly when MPV_ARCHIVE_URL is empty');
+  }
+  if (!/scripts\/vendor-libmpv\.ps1/.test(raw) || !/-Archive/.test(raw)) {
+    errors.push('setup action must vendor libmpv through scripts/vendor-libmpv.ps1 -Archive');
+  }
+
+  const blocks = runBlocks(lines, 0, lines.length);
+  if (blocks.length === 0) errors.push('setup action must define run steps');
+  for (const block of blocks) {
+    if (!/\$ErrorActionPreference\s*=\s*'Stop'/.test(block.text)) {
+      errors.push('setup action run steps must set $ErrorActionPreference = Stop');
+    }
+    if (!/\$LASTEXITCODE\s*-ne\s*0/.test(block.text)) {
+      errors.push('setup action run steps must fail fast on native command errors');
+    }
+  }
+  const pwshShells = raw.match(/^ *shell:\s*pwsh\s*$/gm)?.length ?? 0;
+  if (pwshShells < blocks.length) {
+    errors.push('every composite run step must declare shell: pwsh');
+  }
+  return errors;
+}
+
+export function validateReadme(text) {
+  const raw = String(text ?? '').replace(/<!--[\s\S]*?-->/g, '');
+  const errors = [];
+  if (!raw.trim()) return ['README is empty'];
+  if (/\bbase-sha\b/.test(raw)) {
+    errors.push('CI README must name the workflow input base, not base-sha');
+  }
+  const requirements = [
+    ['setup action path', /\.github\/actions\/setup/],
+    ['pull_request branch rule', /pull_request/],
+    ['push branch rule', /push/],
+    ['master branch rule', /master/],
+    ['int/** branch rule', /int\/\*\*/],
+    ['workflow_call trigger', /workflow_call/],
+    ['base input name', /\bbase\b/],
+    ['workflow_dispatch manual release caller', /workflow_dispatch/],
+    ['prior tag base rule', /prior [^\n]*tag/i],
+    ['explicit not HEAD rule', /not HEAD/i],
+    ['merge-base resolution', /merge-base/],
+    ['MPV_ARCHIVE_URL variable', /MPV_ARCHIVE_URL/],
+    ['MPV_ARCHIVE_URL passed via workflow env', /via [^\n]*env/i],
+    ['BASE_SHA env', /BASE_SHA/],
+    ['Node 24', /Node(?:\.js)? 24/],
+    ['pinned Rust version', /Rust 1\.100\.0/],
+    ['pinned Tauri CLI version', /Tauri CLI 2\.12\.6/],
+    ['preinstalled version replacement', /preinstalled/i],
+    ['fail fast native errors', /fail fast/i],
+    ['UI-only lane', /UI-only/],
+    ['UI lane skips Rust/Tauri/MPV', /no Rust, Tauri CLI or libmpv/i],
+    ['Rust lane builds UI app bundle', /builds the UI app bundle/i],
+    ['hidden artifacts inventory', /include-hidden-files/],
+    ['user approval for gate edits', /user approval/i],
+    ['GATE-WAIVER', /GATE-WAIVER/],
+    ['visual compare invocation', /tools\/visual\/compare\.mjs/],
+    ['.shots artifacts', /\.shots/],
+    ['failure artifacts', /failure artifacts/i],
+    ['ci-required gate', /ci-required/],
+    ['fast 3 minute target', /3\s*min/i],
+    ['full 120 minute timeout', /120\s*min/i],
+    ['no secrets', /no secrets/i],
+  ];
+  for (const [label, pattern] of requirements) {
+    if (!pattern.test(raw)) errors.push(`CI README must document ${label}`);
+  }
+  return errors;
+}
+
+export function validateRepositoryCi(rootDir) {
+  const read = (rel) => readFileSync(path.join(rootDir, rel), 'utf8');
+  return {
+    workflow: validateWorkflow(read('.github/workflows/ci.yml')),
+    setup: validateSetupAction(read('.github/actions/setup/action.yml')),
+    readme: validateReadme(read('tools/ci/README.md')),
+  };
+}
+
+const invokedDirectly =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const result = validateRepositoryCi(root);
+  const failures = [
+    ...result.workflow.map((error) => `workflow: ${error}`),
+    ...result.setup.map((error) => `setup: ${error}`),
+    ...result.readme.map((error) => `readme: ${error}`),
+  ];
+  if (failures.length > 0) {
+    console.error(failures.join('\n'));
+    process.exitCode = 1;
+  } else {
+    console.log('CI config OK');
+  }
+}
