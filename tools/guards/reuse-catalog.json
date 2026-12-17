@@ -1948,7 +1948,7 @@
       "kind": "rust-enum",
       "name": "BatchKind",
       "path": "crates/core/src/drive/ledger.rs",
-      "line": 15,
+      "line": 10,
       "signature": "pub(super) enum BatchKind",
       "doc": ""
     },
@@ -1956,120 +1956,8 @@
       "kind": "rust-enum",
       "name": "LedgerOutcome",
       "path": "crates/core/src/drive/ledger.rs",
-      "line": 29,
+      "line": 24,
       "signature": "pub(super) enum LedgerOutcome",
-      "doc": ""
-    },
-    {
-      "kind": "rust-struct",
-      "name": "LedgerEntry",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 47,
-      "signature": "pub(super) struct LedgerEntry",
-      "doc": ""
-    },
-    {
-      "kind": "rust-struct",
-      "name": "WriteLedger",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 55,
-      "signature": "pub(super) struct WriteLedger",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "select_session",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 63,
-      "signature": "pub(super) fn select_session(&mut self, session_id: &str)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "lookup",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 72,
-      "signature": "pub(super) fn lookup(&self, request_id: &str) -> Option<&LedgerEntry>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "receipt_for",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 76,
-      "signature": "pub(super) fn receipt_for(&self, request_id: &str) -> Option<&MutationReceiptId>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "reconcile_entry",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 80,
-      "signature": "pub(super) fn reconcile_entry( &self, receipt: &MutationReceiptId, ) -> Option<(LedgerOutcome, HashMap<EntryId, Capture>)>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "reconcile_entry_mut",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 90,
-      "signature": "pub(super) fn reconcile_entry_mut( &mut self, receipt: &MutationReceiptId, ) -> Option<&mut LedgerEntry>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "record",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 99,
-      "signature": "pub(super) fn record(&mut self, request_id: &str, entry: LedgerEntry)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fresh_receipt",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 110,
-      "signature": "pub(super) fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "digest",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 123,
-      "signature": "fn digest(&self) -> &str",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "outcome",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 127,
-      "signature": "fn outcome(&self) -> &LedgerOutcome",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "select_session",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 135,
-      "signature": "fn select_session(&mut self, session_id: &str)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fresh_receipt",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 139,
-      "signature": "fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "lookup",
-      "path": "crates/core/src/drive/ledger.rs",
-      "line": 143,
-      "signature": "fn lookup(&self, request_id: &str) -> Option<&LedgerEntry>",
       "doc": ""
     },
     {
@@ -11556,7 +11444,7 @@
       "kind": "rust-trait",
       "name": "ReplayEntry",
       "path": "crates/core/src/shared/write_ledger.rs",
-      "line": 10,
+      "line": 14,
       "signature": "pub(crate) trait ReplayEntry",
       "doc": ""
     },
@@ -11564,15 +11452,151 @@
       "kind": "rust-trait",
       "name": "SessionLedger",
       "path": "crates/core/src/shared/write_ledger.rs",
-      "line": 18,
+      "line": 27,
       "signature": "pub(crate) trait SessionLedger",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ReceiptEntry",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 39,
+      "signature": "pub(crate) struct ReceiptEntry<O, C>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "digest",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 50,
+      "signature": "fn digest(&self) -> &str",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "outcome",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 54,
+      "signature": "fn outcome(&self) -> &O",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "receipt",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 58,
+      "signature": "fn receipt(&self) -> &MutationReceiptId",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "captures",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 62,
+      "signature": "fn captures(&self) -> &C",
+      "doc": ""
+    },
+    {
+      "kind": "rust-struct",
+      "name": "ReceiptLedger",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 67,
+      "signature": "pub(crate) struct ReceiptLedger<E>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "default",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 75,
+      "signature": "fn default() -> Self",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "select_session",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 86,
+      "signature": "pub(crate) fn select_session(&mut self, session_id: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "lookup",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 95,
+      "signature": "pub(crate) fn lookup(&self, request_id: &str) -> Option<&E>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "receipt_for",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 99,
+      "signature": "pub(crate) fn receipt_for(&self, request_id: &str) -> Option<&MutationReceiptId>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "reconcile_entry",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 103,
+      "signature": "pub(crate) fn reconcile_entry( &self, receipt: &MutationReceiptId, ) -> Option<(E::Outcome, E::Captures)>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "reconcile_entry_mut",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 113,
+      "signature": "pub(crate) fn reconcile_entry_mut(&mut self, receipt: &MutationReceiptId) -> Option<&mut E>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "record",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 119,
+      "signature": "pub(crate) fn record(&mut self, request_id: &str, entry: E)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fresh_receipt",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 130,
+      "signature": "pub(crate) fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "select_session",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 143,
+      "signature": "fn select_session(&mut self, session_id: &str)",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "fresh_receipt",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 147,
+      "signature": "fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>",
+      "doc": ""
+    },
+    {
+      "kind": "rust-fn",
+      "name": "lookup",
+      "path": "crates/core/src/shared/write_ledger.rs",
+      "line": 151,
+      "signature": "fn lookup(&self, request_id: &str) -> Option<&E>",
       "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "replay",
       "path": "crates/core/src/shared/write_ledger.rs",
-      "line": 30,
+      "line": 156,
       "signature": "pub(crate) fn replay<L: SessionLedger>( session: &SessionService, expected_session_id: &str, ledger: &Mutex<L>, request_id: &str, digest: &str, ) -> Result<ReplayOutcome<<L::Entry as ReplayEntry>::Outcome>, DomainError>",
       "doc": ""
     },
@@ -11580,7 +11604,7 @@
       "kind": "rust-fn",
       "name": "settle_in_session",
       "path": "crates/core/src/shared/write_ledger.rs",
-      "line": 51,
+      "line": 177,
       "signature": "pub(crate) fn settle_in_session<L, T>( session: &SessionService, expected_session_id: &str, epoch: u64, ledger: &Mutex<L>, write: impl FnOnce(&mut L, MutationReceiptId) -> Result<T, DomainError>, ) -> Result<T, DomainError> where L: SessionLedger,",
       "doc": ""
     },
@@ -14212,7 +14236,7 @@
       "kind": "rust-struct",
       "name": "Capture",
       "path": "crates/core/src/trash/ledger.rs",
-      "line": 14,
+      "line": 11,
       "signature": "pub(super) struct Capture",
       "doc": ""
     },
@@ -14220,120 +14244,8 @@
       "kind": "rust-enum",
       "name": "TrashOutcome",
       "path": "crates/core/src/trash/ledger.rs",
-      "line": 19,
+      "line": 16,
       "signature": "pub(super) enum TrashOutcome",
-      "doc": ""
-    },
-    {
-      "kind": "rust-struct",
-      "name": "TrashLedgerEntry",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 35,
-      "signature": "pub(super) struct TrashLedgerEntry",
-      "doc": ""
-    },
-    {
-      "kind": "rust-struct",
-      "name": "TrashWriteLedger",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 43,
-      "signature": "pub(super) struct TrashWriteLedger",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "select_session",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 51,
-      "signature": "pub(super) fn select_session(&mut self, session_id: &str)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "lookup",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 60,
-      "signature": "pub(super) fn lookup(&self, key: &str) -> Option<&TrashLedgerEntry>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "receipt_for",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 64,
-      "signature": "pub(super) fn receipt_for(&self, key: &str) -> Option<&MutationReceiptId>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "reconcile_entry",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 68,
-      "signature": "pub(super) fn reconcile_entry( &self, receipt: &MutationReceiptId, ) -> Option<(TrashOutcome, HashMap<EntryId, Capture>)>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "reconcile_entry_mut",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 78,
-      "signature": "pub(super) fn reconcile_entry_mut( &mut self, receipt: &MutationReceiptId, ) -> Option<&mut TrashLedgerEntry>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "record",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 87,
-      "signature": "pub(super) fn record(&mut self, key: &str, entry: TrashLedgerEntry)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fresh_receipt",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 98,
-      "signature": "pub(super) fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "digest",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 111,
-      "signature": "fn digest(&self) -> &str",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "outcome",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 115,
-      "signature": "fn outcome(&self) -> &TrashOutcome",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "select_session",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 123,
-      "signature": "fn select_session(&mut self, session_id: &str)",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "fresh_receipt",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 127,
-      "signature": "fn fresh_receipt(&mut self) -> Result<MutationReceiptId, DomainError>",
-      "doc": ""
-    },
-    {
-      "kind": "rust-fn",
-      "name": "lookup",
-      "path": "crates/core/src/trash/ledger.rs",
-      "line": 131,
-      "signature": "fn lookup(&self, key: &str) -> Option<&TrashLedgerEntry>",
       "doc": ""
     },
     {
