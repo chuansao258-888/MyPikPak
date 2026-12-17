@@ -21,6 +21,7 @@ use mypikpak_core::{
     session::{AuthRemote, CredentialStore, SessionService},
     settings::SettingsClock,
     share::ShareService,
+    tasks::WithTasks,
     thumbnails::{
         DEFAULT_THUMBNAIL_DISK_CAP_BYTES, ThumbnailCacheStore, ThumbnailOriginalFallback,
         ThumbnailService,

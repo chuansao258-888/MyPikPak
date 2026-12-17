@@ -869,6 +869,36 @@ where
     set.spawn(fut)
 }
 
+/// Services that own a task registry slot and accept a shared host-wide
+/// registry through the one `with_tasks` builder.
+pub trait WithTasks: Sized {
+    fn task_registry_mut(&mut self) -> &mut TaskRegistry;
+
+    /// Shares a host-wide task registry so exit teardown stops this service's
+    /// background tasks with the rest of the app.
+    fn with_tasks(mut self, tasks: TaskRegistry) -> Self {
+        *self.task_registry_mut() = tasks;
+        self
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::{TaskRegistry, TaskScope};
+
+    /// Spawns `held` inside a pending task on a fresh registry, lets it start,
+    /// then cancels the global scope so task cancellation drops `held`'s guard.
+    pub(crate) async fn cancel_pending_task<T: Send + 'static>(name: &str, held: T) {
+        let registry = TaskRegistry::default();
+        let _handle = registry.spawn(name, TaskScope::Global, async move {
+            let _held = held;
+            std::future::pending::<()>().await;
+        });
+        tokio::task::yield_now().await;
+        registry.cancel_scope(&TaskScope::Global).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

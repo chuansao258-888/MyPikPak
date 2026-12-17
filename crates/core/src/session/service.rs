@@ -30,6 +30,12 @@ pub struct SessionService {
     pub(in crate::session) tasks: crate::shared::tasks::TaskRegistry,
 }
 
+impl crate::shared::tasks::WithTasks for SessionService {
+    fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry {
+        &mut self.tasks
+    }
+}
+
 impl SessionService {
     pub fn new(
         instance: String,
@@ -47,13 +53,6 @@ impl SessionService {
             store_mutations: AsyncMutex::new(()),
             tasks: crate::shared::tasks::TaskRegistry::default(),
         }
-    }
-
-    /// Shares a host-wide task registry so exit teardown stops this service's
-    /// background tasks with the rest of the app.
-    pub fn with_tasks(mut self, tasks: crate::shared::tasks::TaskRegistry) -> Self {
-        self.tasks = tasks;
-        self
     }
 
     pub(in crate::session) fn state(&self) -> MutexGuard<'_, State> {

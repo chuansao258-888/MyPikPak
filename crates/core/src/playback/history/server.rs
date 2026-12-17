@@ -531,9 +531,9 @@ mod tests {
     use super::*;
     use crate::capability::CapabilityService;
     use crate::playback::ports::PlaybackClock;
-    use crate::session::{SessionService, test_support::StubAuth};
+    use crate::session::{SessionService, test_support::StubCredentialStore};
     use crate::share::TokenSource;
-    use crate::shared::tasks::{TaskRegistry, TaskScope};
+    use crate::shared::tasks::test_support::cancel_pending_task;
 
     struct FixedClock(i64);
 
@@ -556,7 +556,7 @@ mod tests {
             "history-trailing-test".into(),
             capability,
             None,
-            Arc::new(StubAuth::synthetic()),
+            Arc::new(StubCredentialStore::default()),
         ));
         let clock: Arc<dyn PlaybackClock> = Arc::new(FixedClock(1_000));
         let token_source: TokenSource = Arc::new(|| Some("token".into()));
@@ -577,13 +577,7 @@ mod tests {
                 .trailing_scheduled = true;
         }
         let guard = HistoryTrailingGuard::new(Arc::clone(&history), key.clone());
-        let registry = TaskRegistry::default();
-        let _handle = registry.spawn("history-trailing", TaskScope::Global, async move {
-            let _guard = guard;
-            std::future::pending::<()>().await;
-        });
-        tokio::task::yield_now().await;
-        registry.cancel_scope(&TaskScope::Global).await;
+        cancel_pending_task("history-trailing", guard).await;
         let sessions = crate::shared::sync::lock(&history.sessions);
         assert!(
             !sessions

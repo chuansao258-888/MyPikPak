@@ -691,7 +691,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use mypikpak_core::{
-        session::{CredentialStore, PortResult, StoredCredential},
+        session::{CredentialStore, test_support::StubCredentialStore},
         tasks::TaskScope,
     };
 
@@ -709,53 +709,14 @@ mod tests {
         }
     }
 
-    struct MarkerStore {
-        order: Arc<Mutex<Vec<&'static str>>>,
-    }
-
-    impl Drop for MarkerStore {
-        fn drop(&mut self) {
-            self.order.lock().unwrap().push("store-closed");
-        }
-    }
-
-    impl CredentialStore for MarkerStore {
-        fn load(&self) -> PortResult<'_, Option<StoredCredential>> {
-            Box::pin(async { Ok(None) })
-        }
-
-        fn save<'a>(&'a self, _: &'a StoredCredential) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn clear(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn read_revocation(
-            &self,
-        ) -> PortResult<'_, Option<mypikpak_domain::session::AccountScope>> {
-            Box::pin(async { Ok(None) })
-        }
-
-        fn write_revocation<'a>(
-            &'a self,
-            _: &'a mypikpak_domain::session::AccountScope,
-        ) -> PortResult<'a, ()> {
-            Box::pin(async { Ok(()) })
-        }
-
-        fn remove_revocation(&self) -> PortResult<'_, ()> {
-            Box::pin(async { Ok(()) })
-        }
-    }
-
     #[tokio::test]
     async fn shutdown_order_before_store_close() {
         let order = Arc::new(Mutex::new(Vec::new()));
-        let store: Arc<dyn CredentialStore> = Arc::new(MarkerStore {
-            order: Arc::clone(&order),
-        });
+        let store: Arc<dyn CredentialStore> =
+            Arc::new(StubCredentialStore::default().with_on_drop({
+                let order = Arc::clone(&order);
+                move || order.lock().unwrap().push("store-closed")
+            }));
         let state = AppState::with_session("exit-order-test".into(), None, store.clone(), false)
             .expect("app state");
         // Core service registries share the desktop registry: the transfer

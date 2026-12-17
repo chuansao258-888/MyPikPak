@@ -475,7 +475,8 @@ mod tests {
     use super::*;
     use crate::capability::{AdapterKind, CapabilityService};
     use crate::session::{
-        LOGIN_OPERATION, LogoutInput, SessionService, test_support::StubAuth as TestAuth,
+        LOGIN_OPERATION, LogoutInput, SessionService,
+        test_support::{StubAuth as TestAuth, StubCredentialStore},
     };
     use crate::shared::retry::Sleeper;
 
@@ -497,7 +498,7 @@ mod tests {
             "runner-test".into(),
             capability.clone(),
             Some(auth.clone()),
-            auth,
+            Arc::new(StubCredentialStore::default()),
         ));
         let started = session.start_login().await.unwrap();
         session.run_login(&started.attempt_id).await;

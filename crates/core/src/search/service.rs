@@ -118,6 +118,12 @@ pub struct SearchService {
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
+impl crate::shared::tasks::WithTasks for SearchService {
+    fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry {
+        &mut self.tasks
+    }
+}
+
 impl SearchService {
     pub fn new(
         capability: Arc<CapabilityService>,
@@ -146,13 +152,6 @@ impl SearchService {
             index_change_observer: None,
             tasks: crate::shared::tasks::TaskRegistry::default(),
         }
-    }
-
-    /// Shares a host-wide task registry so exit teardown stops this service's
-    /// background tasks with the rest of the app.
-    pub fn with_tasks(mut self, tasks: crate::shared::tasks::TaskRegistry) -> Self {
-        self.tasks = tasks;
-        self
     }
 
     /// BRW-B19b: installs the optional diagnostics sink (reconcile / L3 debug

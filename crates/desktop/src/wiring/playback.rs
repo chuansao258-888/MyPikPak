@@ -9,6 +9,7 @@ use mypikpak_core::{
     },
     session::SessionService,
     settings::SettingsClock,
+    tasks::WithTasks,
     thumbnails::ThumbnailService,
     trash::TokenSource,
 };

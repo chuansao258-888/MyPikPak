@@ -38,6 +38,12 @@ pub struct HistoryService {
     pub(super) tasks: crate::shared::tasks::TaskRegistry,
 }
 
+impl crate::shared::tasks::WithTasks for HistoryService {
+    fn task_registry_mut(&mut self) -> &mut crate::shared::tasks::TaskRegistry {
+        &mut self.tasks
+    }
+}
+
 impl HistoryService {
     pub fn new(
         clock: Arc<dyn PlaybackClock>,
@@ -56,13 +62,6 @@ impl HistoryService {
             subtitle_choice_store: None,
             tasks: crate::shared::tasks::TaskRegistry::default(),
         }
-    }
-
-    /// Shares a host-wide task registry so exit teardown stops this service's
-    /// background tasks with the rest of the app.
-    pub fn with_tasks(mut self, tasks: crate::shared::tasks::TaskRegistry) -> Self {
-        self.tasks = tasks;
-        self
     }
 
     /// §10.9: remembered subtitle choices are purged by the history-clear path.

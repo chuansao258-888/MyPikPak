@@ -923,7 +923,7 @@ pub(in crate::search) fn apply_l2_patches(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::tasks::{TaskRegistry, TaskScope};
+    use crate::shared::tasks::test_support::cancel_pending_task;
 
     #[tokio::test]
     async fn trailing_flag_reset_on_cancel() {
@@ -941,13 +941,7 @@ mod tests {
         }
         let mut guard = L3FlagsGuard::new(Arc::clone(&state), &account);
         guard.set_trailing_scheduled(true);
-        let registry = TaskRegistry::default();
-        let _handle = registry.spawn("l3-trailing", TaskScope::Global, async move {
-            let _guard = guard;
-            std::future::pending::<()>().await;
-        });
-        tokio::task::yield_now().await;
-        registry.cancel_scope(&TaskScope::Global).await;
+        cancel_pending_task("l3-trailing", guard).await;
         {
             let locked = crate::shared::sync::lock(&state);
             let l3 = locked.l3.get(&account).expect("l3 state");
@@ -965,12 +959,7 @@ mod tests {
         }
         let mut guard = L3FlagsGuard::new(Arc::clone(&state), &account);
         guard.set_in_flight(true);
-        let _handle = registry.spawn("l3-immediate", TaskScope::Global, async move {
-            let _guard = guard;
-            std::future::pending::<()>().await;
-        });
-        tokio::task::yield_now().await;
-        registry.cancel_scope(&TaskScope::Global).await;
+        cancel_pending_task("l3-immediate", guard).await;
         let locked = crate::shared::sync::lock(&state);
         let l3 = locked.l3.get(&account).expect("l3 state");
         assert!(!l3.in_flight, "cancelled in-flight task resets in_flight");

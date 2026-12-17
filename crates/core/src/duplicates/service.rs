@@ -161,8 +161,8 @@ mod tests {
         capability::{AdapterKind, CapabilityService},
         drive::DriveFuture,
         session::{
-            AuthRemote, CredentialStore, LOGIN_OPERATION, SessionService,
-            test_support::StubAuth as TestIdentity,
+            AuthRemote, LOGIN_OPERATION, SessionService,
+            test_support::{StubAuth as TestIdentity, StubCredentialStore},
         },
     };
 
@@ -274,7 +274,7 @@ mod tests {
             "dup-verify-test".into(),
             capability,
             Some(identity.clone() as Arc<dyn AuthRemote>),
-            identity as Arc<dyn CredentialStore>,
+            Arc::new(StubCredentialStore::default()),
         ));
         let started = tokio::time::timeout(Duration::from_secs(5), session.start_login())
             .await

@@ -3,6 +3,9 @@ name = "mypikpak-core"
 version.workspace = true
 edition.workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 bytes.workspace = true
 encoding_rs.workspace = true
