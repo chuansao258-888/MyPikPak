@@ -37,19 +37,20 @@ pub fn run_dummy_player(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_o
 
 #[cfg(windows)]
 fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &str) {
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
     use windows_sys::Win32::Foundation::HINSTANCE;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
     use super::player::Player;
     use super::player::fixed_options;
+    use crate::limits::{
+        MPV_PREWARM_PUMP_INTERVAL, MPV_PREWARM_SURFACE_SIZE as SIZE,
+        MPV_PREWARM_WARM_WINDOW as WARM_WINDOW,
+    };
     use crate::platform::mpv::events::MpvDecodedEvent;
 
     const OFFSCREEN: i32 = -32_000;
-    const SIZE: i32 = 64;
-    /// How long to let the VO/driver bring-up run before tearing down.
-    const WARM_WINDOW: Duration = Duration::from_millis(300);
 
     let cls: Vec<u16> = "MyPikPakMpvPrewarm\0".encode_utf16().collect();
     // SAFETY: NULL retrieves the current module handle.
@@ -64,20 +65,14 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
             // SAFETY: default procedure for a plain popup surface.
             unsafe { wm::DefWindowProcW(hwnd, msg, wp, lp) }
         }
-        let wc = wm::WNDCLASSEXW {
-            cbSize: std::mem::size_of::<wm::WNDCLASSEXW>() as u32,
-            style: wm::CS_OWNDC,
-            lpfnWndProc: Some(wnd_proc),
-            cbClsExtra: 0,
-            cbWndExtra: 0,
-            hInstance: inst,
-            hIcon: std::ptr::null_mut(),
-            hCursor: std::ptr::null_mut(),
-            hbrBackground: std::ptr::null_mut(),
-            lpszMenuName: std::ptr::null(),
-            lpszClassName: cls.as_ptr(),
-            hIconSm: std::ptr::null_mut(),
-        };
+        // SAFETY: WNDCLASSEXW is a C POD struct; zeroing it yields null
+        // handles/pointers for the optional fields before the explicit ones.
+        let mut wc: wm::WNDCLASSEXW = unsafe { std::mem::zeroed() };
+        wc.cbSize = std::mem::size_of::<wm::WNDCLASSEXW>() as u32;
+        wc.style = wm::CS_OWNDC;
+        wc.lpfnWndProc = Some(wnd_proc);
+        wc.hInstance = inst;
+        wc.lpszClassName = cls.as_ptr();
         // SAFETY: `cls` and `wc` are valid for the call.
         unsafe { wm::RegisterClassExW(&wc) != 0 }
     };
@@ -127,7 +122,8 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
                     wm::DispatchMessageW(&msg);
                 }
             }
-            std::thread::sleep(Duration::from_millis(20));
+            // Protocol wait: keep polling the queue while the VO thread brings up.
+            std::thread::park_timeout(MPV_PREWARM_PUMP_INTERVAL);
         }
         let _ = player.close();
     }

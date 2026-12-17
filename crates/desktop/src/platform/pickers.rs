@@ -1,6 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque, hash_map::RandomState},
-    hash::{BuildHasher, Hasher},
+    collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{
         Mutex,
@@ -15,7 +14,7 @@ use mypikpak_core::transfers::{
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::PrivatePath};
 
 /// Grants live only in Rust memory for this long; they never encode a path.
-pub const DESTINATION_GRANT_TTL_MS: u64 = 1_800_000;
+pub use crate::limits::DESTINATION_GRANT_TTL_MS;
 
 pub trait DirectoryPicker: Send + Sync {
     /// `None` means the user cancelled the native dialog.
@@ -43,16 +42,13 @@ impl FakeDirectoryPicker {
     }
 
     pub fn push(&self, response: FakePick) {
-        self.responses.lock().unwrap().push_back(response);
+        mypikpak_core::sync::lock(&self.responses).push_back(response);
     }
 }
 
 impl DirectoryPicker for FakeDirectoryPicker {
     fn pick<'a>(&'a self) -> TransferFuture<'a, Option<PathBuf>> {
-        let response = self
-            .responses
-            .lock()
-            .unwrap()
+        let response = mypikpak_core::sync::lock(&self.responses)
             .pop_front()
             .unwrap_or_else(|| self.fallback.clone());
         Box::pin(async move {
@@ -91,7 +87,7 @@ impl DestinationRegistry {
 
     pub fn issue(&self, window: &str, session: &str, path: PathBuf, label: String) -> String {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         grants.retain(|_, grant| grant.expires_at_ms > now);
         let seq = self.counter.fetch_add(1, Ordering::Relaxed);
         let token = random_token(&path.to_string_lossy(), session, seq);
@@ -117,7 +113,7 @@ impl DestinationRegistry {
         session: &str,
     ) -> Result<Destination, DomainError> {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         let grant = grants
             .get(token)
             .ok_or(DomainError::DestinationUnavailable)?;
@@ -138,7 +134,7 @@ impl DestinationRegistry {
 
 /// One-shot in-memory grants for native torrents and clipboard magnets.
 /// Tokens never encode the underlying text; both expire with the window session.
-pub const CLOUD_GRANT_TTL_MS: u64 = 1_800_000;
+pub use crate::limits::CLOUD_GRANT_TTL_MS;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolvedCloudGrant {
@@ -171,7 +167,7 @@ impl CloudGrants {
 
     fn issue(&self, window: &str, session: &str, value: ResolvedCloudGrant) -> String {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         grants.retain(|_, grant| grant.expires_at_ms > now);
         let seq = self.counter.fetch_add(1, Ordering::Relaxed);
         let token = random_token("cloud-grant", session, seq);
@@ -216,7 +212,7 @@ impl CloudGrants {
         session: &str,
     ) -> Result<ResolvedCloudGrant, DomainError> {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         let reject = |reason: &str| {
             crate::platform::diag::log_event(
                 crate::platform::diag::LogLevel::Warn,
@@ -249,14 +245,13 @@ impl CloudGrants {
 }
 
 fn random_token(path: &str, session: &str, seq: u64) -> String {
-    let mut token = String::new();
+    let mut token = String::with_capacity(32);
+    let seq = seq.to_le_bytes();
     for salt in [0x1f_u8, 0x7a] {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write(path.as_bytes());
-        hasher.write(session.as_bytes());
-        hasher.write_u64(seq);
-        hasher.write_u8(salt);
-        token.push_str(&format!("{:016x}", hasher.finish()));
+        token.push_str(&crate::platform::clock::random_hash_tag(
+            &[path.as_bytes(), session.as_bytes(), &seq],
+            salt,
+        ));
     }
     token
 }

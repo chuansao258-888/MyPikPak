@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::HashMap,
     future::Future,
@@ -56,7 +57,7 @@ impl WindowStreams {
         let key = (label.to_owned(), kind);
         let finished_key = key.clone();
         let slots = self.slots.clone();
-        let mut registered = self.slots.lock().unwrap();
+        let mut registered = lock(&self.slots);
         if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
             return;
         }
@@ -65,7 +66,7 @@ impl WindowStreams {
             crate::platform::tasks::TaskScope::Global,
             async move {
                 forward.await;
-                let mut slots = slots.lock().unwrap();
+                let mut slots = lock(&slots);
                 if slots
                     .get(&finished_key)
                     .is_some_and(|(id, _)| *id == generation)
@@ -82,23 +83,20 @@ impl WindowStreams {
     /// Stops a window-owned forwarder before its replacement subscribes to an
     /// upstream bounded channel.
     pub fn abort(&self, label: &str, kind: StreamKind) {
-        if let Some((_, handle)) = self.slots.lock().unwrap().remove(&(label.to_owned(), kind)) {
+        if let Some((_, handle)) = lock(&self.slots).remove(&(label.to_owned(), kind)) {
             handle.abort();
         }
     }
 
     pub fn remove_window(&self, label: &str) {
-        self.slots
-            .lock()
-            .unwrap()
-            .retain(|(owner, _), (_, handle)| {
-                if owner == label {
-                    handle.abort();
-                    false
-                } else {
-                    true
-                }
-            });
+        lock(&self.slots).retain(|(owner, _), (_, handle)| {
+            if owner == label {
+                handle.abort();
+                false
+            } else {
+                true
+            }
+        });
     }
 
     pub fn replace_ready<F, Fut>(
@@ -116,7 +114,7 @@ impl WindowStreams {
         let finished_key = key.clone();
         let slots = self.slots.clone();
         let (ready, wait) = tokio::sync::oneshot::channel();
-        let mut registered = self.slots.lock().unwrap();
+        let mut registered = lock(&self.slots);
         if registered.get(&key).is_some_and(|(id, _)| *id > generation) {
             return wait;
         }
@@ -125,7 +123,7 @@ impl WindowStreams {
             crate::platform::tasks::TaskScope::Global,
             async move {
                 forward(ready).await;
-                let mut slots = slots.lock().unwrap();
+                let mut slots = lock(&slots);
                 if slots
                     .get(&finished_key)
                     .is_some_and(|(id, _)| *id == generation)

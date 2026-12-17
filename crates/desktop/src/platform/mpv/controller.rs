@@ -18,7 +18,7 @@ use super::proxy_option::MpvProxyOption;
 use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
 pub use super::swap::{GrantResolver, SecretText, WidLookup};
 use super::swap::{
-    LabelRevealNotify, LiveSlot, PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
+    LabelRevealNotify, LiveSlot, MPV_PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
     SystemPauseClock, map_cmd_err, set_audio_silence,
 };
 
@@ -48,8 +48,20 @@ impl Drop for TimerHandle {
     }
 }
 
-pub(super) const MAX_RELEASED_KEYS: usize = 256;
 pub(super) type ReleasedKeys = Mutex<VecDeque<(String, String, u64)>>;
+
+/// Snapshot of the controller fields every player build takes into its
+/// blocking construct call.
+pub(super) struct PlayerInputs {
+    pub api: Arc<dyn MpvApi>,
+    pub allow_file: bool,
+    pub ao_null: bool,
+    pub sink: mpsc::UnboundedSender<PlaybackEvent>,
+    pub key: SessionKey,
+    pub observer: Option<PauseObserver>,
+    pub reveal: Option<LabelRevealNotify>,
+    pub proxy_option: String,
+}
 pub(super) type SessionMap = Arc<Mutex<HashMap<(String, u64), SessionSlot>>>;
 
 struct TimerDrop(Arc<AtomicUsize>);
@@ -189,7 +201,7 @@ impl MpvController {
     /// M8-R98-A: wiring installs the window-reveal notification here; every
     /// player built by this controller gets it before its `loadfile`.
     pub fn set_reveal_hook(&self, notify: LabelRevealNotify) {
-        *self.reveal_hook.lock().unwrap() = Some(notify);
+        *mypikpak_core::sync::lock(&self.reveal_hook) = Some(notify);
     }
 
     /// M8-R98b-3: one-shot, silent GPU/VO pre-warm (measured cold-first-frame
@@ -201,7 +213,7 @@ impl MpvController {
             return;
         }
         let api = self.api.clone();
-        let proxy_option = self.proxy_option.read().unwrap().0.clone();
+        let proxy_option = mypikpak_core::sync::read(&self.proxy_option).0.clone();
         crate::platform::tasks::spawn_tokio(
             crate::platform::tasks::mpv_prewarm_site(),
             async move {
@@ -218,7 +230,7 @@ impl MpvController {
 
     #[doc(hidden)]
     pub fn session_count(&self) -> usize {
-        self.sessions.lock().unwrap().len()
+        mypikpak_core::sync::lock(&self.sessions).len()
     }
 
     #[doc(hidden)]
@@ -228,7 +240,21 @@ impl MpvController {
 
     #[doc(hidden)]
     pub fn released_key_count(&self) -> usize {
-        self.released_keys.lock().unwrap().len()
+        mypikpak_core::sync::lock(&self.released_keys).len()
+    }
+
+    // reuse-ignore: snapshots controller fields for a player build; start_and_wait_sync performs the build
+    pub(super) fn player_inputs(&self, key: &SessionKey) -> PlayerInputs {
+        PlayerInputs {
+            api: self.api.clone(),
+            allow_file: self.allow_file_in_debug,
+            ao_null: self.ao_null,
+            sink: self.event_sink.clone(),
+            key: key.clone(),
+            observer: self.pause_observer(),
+            reveal: mypikpak_core::sync::lock(&self.reveal_hook).clone(),
+            proxy_option: mypikpak_core::sync::read(&self.proxy_option).0.clone(),
+        }
     }
 
     pub(super) fn pause_observer(&self) -> Option<PauseObserver> {
@@ -252,7 +278,7 @@ impl MpvController {
         is_paused: bool,
     ) {
         let map_key = (key.window_label.0.clone(), key.generation);
-        let mut guard = sessions.lock().unwrap();
+        let mut guard = mypikpak_core::sync::lock(sessions);
         let Some(slot) = guard.get_mut(&map_key) else {
             return;
         };
@@ -279,10 +305,10 @@ impl MpvController {
                     let _drop_guard = drop_guard;
                     tokio::select! {
                         _ = cancel_rx => return,
-                        _ = c2.sleep(PAUSE_SILENCE_TIMEOUT) => {}
+                        _ = c2.sleep(MPV_PAUSE_SILENCE_TIMEOUT) => {}
                     }
                     let (player, slock) = {
-                        let mut g = s2.lock().unwrap();
+                        let mut g = mypikpak_core::sync::lock(&s2);
                         let Some(sl) = g.get_mut(&map_key) else {
                             return;
                         };
@@ -295,10 +321,8 @@ impl MpvController {
                     if let Some(p) = player {
                         let _ = rt2
                             .spawn_blocking(move || {
-                                let _guard = slock.lock().unwrap();
-                                let still_disabled = s2
-                                    .lock()
-                                    .unwrap()
+                                let _guard = mypikpak_core::sync::lock(&slock);
+                                let still_disabled = mypikpak_core::sync::lock(&s2)
                                     .get(&map_key)
                                     .is_some_and(|sl| !sl.released && !sl.silence_active);
                                 if still_disabled {
@@ -318,10 +342,8 @@ impl MpvController {
                     let slock = slot.silence_lock.clone();
                     let s2 = sessions.clone();
                     rt.spawn_blocking(move || {
-                        let _guard = slock.lock().unwrap();
-                        let still_active = s2
-                            .lock()
-                            .unwrap()
+                        let _guard = mypikpak_core::sync::lock(&slock);
+                        let still_active = mypikpak_core::sync::lock(&s2)
                             .get(&map_key)
                             .is_some_and(|sl| !sl.released && sl.silence_active);
                         if still_active {
@@ -337,42 +359,36 @@ impl MpvController {
     /// creates the window after `PlaybackService::open` called `start` (M8-R85).
     pub async fn attach_window(&self, window_label: &str, wid: u64) -> Result<(), DomainError> {
         let (key, start, resolved_url) = {
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = mypikpak_core::sync::lock(&self.sessions);
             let Some((_, slot)) = guard
                 .iter_mut()
                 .find(|((w, _), s)| w == window_label && !s.released && s.pending.is_some())
             else {
                 return Ok(());
             };
-            slot.pending.take().unwrap()
+            let Some(pending) = slot.pending.take() else {
+                return Ok(());
+            };
+            pending
         };
-        let (api, allow_file, ao_null, sink, k2, obs, reveal) = (
-            self.api.clone(),
-            self.allow_file_in_debug,
-            self.ao_null,
-            self.event_sink.clone(),
-            key.clone(),
-            self.pause_observer(),
-            self.reveal_hook.lock().unwrap().clone(),
-        );
+        let inputs = self.player_inputs(&key);
         let start_paused = start.paused;
-        let proxy_option = self.proxy_option.read().unwrap().0.clone();
         let built = tokio::task::spawn_blocking(move || {
             super::swap::build_player_sync(
-                api,
-                allow_file,
-                ao_null,
-                sink,
-                &k2,
+                inputs.api,
+                inputs.allow_file,
+                inputs.ao_null,
+                inputs.sink,
+                &inputs.key,
                 wid,
                 &start,
                 &resolved_url,
                 false,
                 true,
                 PlaybackPhase::Loading,
-                obs,
-                reveal,
-                &proxy_option,
+                inputs.observer,
+                inputs.reveal,
+                &inputs.proxy_option,
             )
         })
         .await;
@@ -380,23 +396,19 @@ impl MpvController {
         let (player, fwd, track_state, mut temp_subs, _) = match built {
             Ok(Ok(b)) => b,
             Ok(Err(err)) => {
-                self.sessions
-                    .lock()
-                    .unwrap()
+                mypikpak_core::sync::lock(&self.sessions)
                     .remove(&(key.window_label.0.clone(), key.generation));
                 return Err(err);
             }
             Err(_) => {
-                self.sessions
-                    .lock()
-                    .unwrap()
+                mypikpak_core::sync::lock(&self.sessions)
                     .remove(&(key.window_label.0.clone(), key.generation));
                 return Err(DomainError::DriveNotFound);
             }
         };
 
         let inserted = {
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = mypikpak_core::sync::lock(&self.sessions);
             if let Some(slot) = guard.get_mut(&(window_label.to_owned(), key.generation))
                 && !slot.released
             {
@@ -429,25 +441,38 @@ impl MpvController {
         cleanup_temp_files(&mut temp_subs);
     }
 
+    /// Runs one blocking mpv call on the live player off the async workers.
+    pub(super) fn run_on_live_player<'a, T, F>(
+        &'a self,
+        key: &'a SessionKey,
+        op: F,
+    ) -> PinFuture<'a, Result<T, DomainError>>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<Player>) -> Result<T, DomainError> + Send + 'static,
+    {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(&key)?;
+            tokio::task::spawn_blocking(move || op(player))
+                .await
+                .map_err(|_| DomainError::DriveNotFound)?
+        })
+    }
+
     pub(super) fn set_prop<'a>(
         &'a self,
         key: &'a SessionKey,
         prop: &'static str,
         val: String,
     ) -> PinFuture<'a, Result<(), DomainError>> {
-        let key = key.clone();
-        Box::pin(async move {
-            let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || {
-                player.set_property_string(prop, &val).map_err(map_cmd_err)
-            })
-            .await
-            .map_err(|_| DomainError::DriveNotFound)?
+        self.run_on_live_player(key, move |player| {
+            player.set_property_string(prop, &val).map_err(map_cmd_err)
         })
     }
 
     pub(super) fn live_player(&self, key: &SessionKey) -> Result<LiveSlot, DomainError> {
-        let guard = self.sessions.lock().unwrap();
+        let guard = mypikpak_core::sync::lock(&self.sessions);
         let Some(slot) = guard.get(&(key.window_label.0.clone(), key.generation)) else {
             return Err(DomainError::StaleSession);
         };

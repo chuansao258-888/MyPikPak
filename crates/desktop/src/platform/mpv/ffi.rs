@@ -148,7 +148,7 @@ pub trait MpvApi: Send + Sync {
 }
 
 pub fn cstr(text: &str) -> CString {
-    CString::new(text).unwrap_or_else(|_| CString::new("").expect("empty literal"))
+    CString::new(text).unwrap_or_else(|_| c"".to_owned())
 }
 
 /// # Safety
@@ -227,5 +227,16 @@ pub fn node_to_value(node: &MpvNode) -> MpvValue {
             MpvValue::Map(pairs)
         }
         _ => MpvValue::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cstr_replaces_interior_nul_with_empty_literal() {
+        assert_eq!(cstr("mpv").to_bytes(), b"mpv");
+        assert_eq!(cstr("a\0b").to_bytes(), b"");
     }
 }

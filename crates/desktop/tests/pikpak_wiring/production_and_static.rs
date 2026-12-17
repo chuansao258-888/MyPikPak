@@ -237,8 +237,14 @@ fn assembly_has_no_runtime_switch() {
         total_env_reads, allowed_reads,
         "setup.rs must not read any new environment variable"
     );
+    // Only the trailing inline `#[cfg(test)] mod` is excluded; any other
+    // cfg(test) position keeps the whole file in scope (fails safe).
+    let setup_production = setup
+        .find("#[cfg(test)]")
+        .filter(|&at| setup[at + "#[cfg(test)]".len()..].trim_start().starts_with("mod "))
+        .map_or(setup.as_str(), |at| &setup[..at]);
     assert!(
-        !setup.contains("static ") && !pikpak.contains("static "),
+        !setup_production.contains("static ") && !pikpak.contains("static "),
         "PikPakPorts must not be stored in a global static"
     );
 }

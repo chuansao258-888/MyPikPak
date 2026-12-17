@@ -67,9 +67,7 @@ static SWITCH: std::sync::LazyLock<Mutex<SwitchTimeline>> =
     std::sync::LazyLock::new(|| Mutex::new(SwitchTimeline::new()));
 
 fn state() -> MutexGuard<'static, SwitchTimeline> {
-    SWITCH
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    mypikpak_core::sync::lock(&SWITCH)
 }
 
 /// Opens a new attempt for `window` and returns its internal request id.

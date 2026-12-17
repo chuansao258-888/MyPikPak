@@ -18,14 +18,14 @@ pub(crate) struct RevealSignal {
 
 impl RevealSignal {
     pub(crate) fn set_hook(&self, hook: RevealHook) {
-        *self.hook.lock().unwrap() = Some(hook);
+        *mypikpak_core::sync::lock(&self.hook) = Some(hook);
     }
 
     /// Fires exactly once per player: the first `PLAYBACK_RESTART` (`true`),
     /// or an `END_FILE` error/EOF before any restart (`false`).
     pub(crate) fn fire(&self, got_first_frame: bool) {
         if !self.fired.swap(true, Ordering::SeqCst)
-            && let Some(hook) = self.hook.lock().unwrap().as_ref()
+            && let Some(hook) = mypikpak_core::sync::lock(&self.hook).as_ref()
         {
             hook(got_first_frame);
         }

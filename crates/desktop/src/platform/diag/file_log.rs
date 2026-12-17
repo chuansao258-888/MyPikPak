@@ -6,7 +6,7 @@ use std::{
         Mutex, Once, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::UNIX_EPOCH,
 };
 
 use mypikpak_domain::error::DomainError;
@@ -14,9 +14,7 @@ use mypikpak_domain::error::DomainError;
 const LOG_FILE_NAME: &str = "mypikpak.log";
 const DEBUG_MARKER_FILE: &str = ".debug_enabled";
 const DEBUG_CHOICE_MARKER_FILE: &str = ".debug_choice";
-const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
-const MAX_BACKUP_FILES: usize = 4;
-const MAX_MESSAGE_BYTES: usize = 512;
+use crate::limits::{DIAG_MAX_BACKUP_FILES, DIAG_MAX_LOG_BYTES, DIAG_MAX_MESSAGE_BYTES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogLevel {
@@ -131,8 +129,8 @@ pub fn init_file_logger(data_dir: &Path) {
     let _ = LOGS_DIR.set(dir.clone());
     let _ = LOGGER.set(Mutex::new(RollingFile::open(
         dir,
-        MAX_LOG_BYTES,
-        MAX_BACKUP_FILES,
+        DIAG_MAX_LOG_BYTES,
+        DIAG_MAX_BACKUP_FILES,
     )));
     install_panic_hook();
 }
@@ -242,9 +240,7 @@ fn write_line(level: LogLevel, target: &str, clean_message: &str) {
         "{timestamp} [{}] [{clean_target}] {clean_message}\n",
         level.tag()
     );
-    if let Ok(mut guard) = logger.lock() {
-        guard.write_line(&line);
-    }
+    mypikpak_core::sync::lock(logger).write_line(&line);
 }
 
 pub fn open_logs_dir() -> Result<(), DomainError> {
@@ -329,7 +325,7 @@ pub(crate) fn reset_sanitize_calls() {
 
 /// Redacts user-profile paths, query strings, emails, bearer tokens, colon
 /// secret headers, and common secret key/value pairs, collapses control
-/// characters to spaces, and caps length to `MAX_MESSAGE_BYTES`.
+/// characters to spaces, and caps length to `DIAG_MAX_MESSAGE_BYTES`.
 pub fn sanitize_log_text(raw: &str) -> String {
     #[cfg(test)]
     SANITIZE_CALLS.with(|count| count.set(count.get() + 1));
@@ -341,7 +337,7 @@ pub fn sanitize_log_text(raw: &str) -> String {
     redacted = redact_query_strings(&redacted);
     redacted = redact_emails(&redacted);
     redacted = redact_sensitive_tokens(&redacted);
-    truncate_utf8(&redacted, MAX_MESSAGE_BYTES)
+    truncate_utf8(&redacted, DIAG_MAX_MESSAGE_BYTES)
 }
 
 fn redact_user_profile_paths(input: &str) -> String {
@@ -544,14 +540,14 @@ fn truncate_utf8(input: &str, max_bytes: usize) -> String {
 }
 
 fn utc_timestamp_now() -> String {
-    let dur = SystemTime::now()
+    let dur = crate::platform::clock::now_utc()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     format_utc_millis(dur.as_secs(), dur.subsec_millis())
 }
 
 pub(super) fn utc_now_stamp_and_iso() -> (String, String) {
-    let dur = SystemTime::now()
+    let dur = crate::platform::clock::now_utc()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let secs = dur.as_secs();

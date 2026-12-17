@@ -11,14 +11,15 @@ use mypikpak_domain::{
     playback::{PlaybackRate, SessionKey, TrackKind},
 };
 
-use super::controller::{MAX_RELEASED_KEYS, MpvController};
+use super::controller::MpvController;
 use super::events::EventTrackState;
 use super::player::Player;
 use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
 use super::swap::{
-    COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
+    MPV_COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
     start_and_wait_sync, switch_candidate_sync,
 };
+use crate::limits::MPV_MAX_RELEASED_KEYS;
 
 impl MediaSessionController for MpvController {
     fn start<'a>(
@@ -29,13 +30,13 @@ impl MediaSessionController for MpvController {
         let key = key.clone();
         Box::pin(async move {
             {
-                let guard = self.sessions.lock().unwrap();
+                let guard = mypikpak_core::sync::lock(&self.sessions);
                 if guard.contains_key(&(key.window_label.0.clone(), key.generation)) {
                     return Err(DomainError::StaleSession);
                 }
             }
             {
-                let rel = self.released_keys.lock().unwrap();
+                let rel = mypikpak_core::sync::lock(&self.released_keys);
                 let k = (
                     key.playback_id.0.clone(),
                     key.window_label.0.clone(),
@@ -47,7 +48,7 @@ impl MediaSessionController for MpvController {
             }
             let resolved_url = self.resolver.resolve(&start.account, &start.grant)?;
             let Some(wid) = (self.wid_lookup)(&key.window_label.0) else {
-                self.sessions.lock().unwrap().insert(
+                mypikpak_core::sync::lock(&self.sessions).insert(
                     (key.window_label.0.clone(), key.generation),
                     SessionSlot {
                         player: None,
@@ -64,56 +65,44 @@ impl MediaSessionController for MpvController {
                 return Ok(());
             };
 
-            let has_older =
-                self.sessions.lock().unwrap().iter().any(|((w, g), s)| {
-                    w == &key.window_label.0 && *g != key.generation && !s.released
-                });
-            let (api, allow_file, ao_null, sink, k2, obs, reveal, proxy_option) = (
-                self.api.clone(),
-                self.allow_file_in_debug,
-                self.ao_null,
-                self.event_sink.clone(),
-                key.clone(),
-                self.pause_observer(),
-                self.reveal_hook.lock().unwrap().clone(),
-                self.proxy_option.read().unwrap().0.clone(),
-            );
+            let has_older = mypikpak_core::sync::lock(&self.sessions)
+                .iter()
+                .any(|((w, g), s)| w == &key.window_label.0 && *g != key.generation && !s.released);
+            let inputs = self.player_inputs(&key);
             let start_c = start.clone();
             let (player, fwd, track_state, mut temp_subs, _) =
                 tokio::task::spawn_blocking(move || {
                     start_and_wait_sync(
-                        api,
-                        allow_file,
-                        ao_null,
-                        sink,
-                        &k2,
+                        inputs.api,
+                        inputs.allow_file,
+                        inputs.ao_null,
+                        inputs.sink,
+                        &inputs.key,
                         wid,
                         &start_c,
                         &resolved_url,
                         has_older,
-                        obs,
-                        reveal,
-                        &proxy_option,
+                        inputs.observer,
+                        inputs.reveal,
+                        &inputs.proxy_option,
                     )
                 })
                 .await
                 .map_err(|_| DomainError::DriveNotFound)??;
 
             if has_older {
-                let older: Vec<(Arc<Player>, Arc<AtomicBool>)> = self
-                    .sessions
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .filter(|((w, g), s)| {
-                        w == &key.window_label.0 && *g != key.generation && !s.released
-                    })
-                    .filter_map(|(_, s)| {
-                        s.player
-                            .as_ref()
-                            .map(|p| (p.clone(), s.forward_enabled.clone()))
-                    })
-                    .collect();
+                let older: Vec<(Arc<Player>, Arc<AtomicBool>)> =
+                    mypikpak_core::sync::lock(&self.sessions)
+                        .iter()
+                        .filter(|((w, g), s)| {
+                            w == &key.window_label.0 && *g != key.generation && !s.released
+                        })
+                        .filter_map(|(_, s)| {
+                            s.player
+                                .as_ref()
+                                .map(|p| (p.clone(), s.forward_enabled.clone()))
+                        })
+                        .collect();
                 let (p_swap, fwd_swap, ts_swap, sink_swap, k_swap) = (
                     player.clone(),
                     fwd.clone(),
@@ -138,7 +127,7 @@ impl MediaSessionController for MpvController {
             }
 
             let stale = {
-                let mut guard = self.sessions.lock().unwrap();
+                let mut guard = mypikpak_core::sync::lock(&self.sessions);
                 if guard
                     .get(&(key.window_label.0.clone(), key.generation))
                     .is_some_and(|s| s.released)
@@ -186,7 +175,7 @@ impl MediaSessionController for MpvController {
         let key = key.clone();
         Box::pin(async move {
             let (player, reenable, slock) = {
-                let mut guard = self.sessions.lock().unwrap();
+                let mut guard = mypikpak_core::sync::lock(&self.sessions);
                 let slot = guard
                     .get_mut(&(key.window_label.0.clone(), key.generation))
                     .filter(|s| !s.released)
@@ -204,10 +193,8 @@ impl MediaSessionController for MpvController {
             let map_key = (key.window_label.0.clone(), key.generation);
             tokio::task::spawn_blocking(move || {
                 if reenable {
-                    let _guard = slock.lock().unwrap();
-                    let still_active = sessions
-                        .lock()
-                        .unwrap()
+                    let _guard = mypikpak_core::sync::lock(&slock);
+                    let still_active = mypikpak_core::sync::lock(&sessions)
                         .get(&map_key)
                         .is_some_and(|sl| !sl.released && sl.silence_active);
                     if still_active {
@@ -232,12 +219,9 @@ impl MediaSessionController for MpvController {
         key: &'a SessionKey,
         position_ms: u64,
     ) -> PinFuture<'a, Result<(), DomainError>> {
-        let key = key.clone();
-        Box::pin(async move {
-            let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || player.seek_exact(position_ms, COMMAND_TIMEOUT))
-                .await
-                .map_err(|_| DomainError::DriveNotFound)?
+        self.run_on_live_player(key, move |player| {
+            player
+                .seek_exact(position_ms, MPV_COMMAND_TIMEOUT)
                 .map_err(map_cmd_err)
         })
     }
@@ -260,19 +244,13 @@ impl MediaSessionController for MpvController {
         volume: u8,
         muted: bool,
     ) -> PinFuture<'a, Result<(), DomainError>> {
-        let key = key.clone();
-        Box::pin(async move {
-            let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || {
-                player
-                    .set_property_string("volume", &volume.min(100).to_string())
-                    .map_err(map_cmd_err)?;
-                player
-                    .set_property_string("mute", if muted { "yes" } else { "no" })
-                    .map_err(map_cmd_err)
-            })
-            .await
-            .map_err(|_| DomainError::DriveNotFound)?
+        self.run_on_live_player(key, move |player| {
+            player
+                .set_property_string("volume", &volume.min(100).to_string())
+                .map_err(map_cmd_err)?;
+            player
+                .set_property_string("mute", if muted { "yes" } else { "no" })
+                .map_err(map_cmd_err)
         })
     }
 
@@ -300,7 +278,7 @@ impl MediaSessionController for MpvController {
             let path = write_private_subtitle_file(&source)?;
             let path_str = path.to_string_lossy().into_owned();
             let res = tokio::task::spawn_blocking(move || {
-                player.command_async(&["sub-add", &path_str, "select"], COMMAND_TIMEOUT)
+                player.command_async(&["sub-add", &path_str, "select"], MPV_COMMAND_TIMEOUT)
             })
             .await
             .map_err(|_| DomainError::SubtitleUnavailable)?;
@@ -308,7 +286,7 @@ impl MediaSessionController for MpvController {
                 let _ = std::fs::remove_file(&path);
                 return Err(DomainError::SubtitleUnavailable);
             }
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = mypikpak_core::sync::lock(&self.sessions);
             if let Some(slot) = guard.get_mut(&(key.window_label.0.clone(), key.generation))
                 && !slot.released
             {
@@ -337,7 +315,7 @@ impl MediaSessionController for MpvController {
                 self.event_sink.clone(),
                 key.clone(),
                 self.pause_observer(),
-                self.proxy_option.read().unwrap().0.clone(),
+                mypikpak_core::sync::read(&self.proxy_option).0.clone(),
             );
             let start_paused = start.paused;
             let (cand, cand_fwd, cand_ts, mut new_subs, _) =
@@ -362,7 +340,7 @@ impl MediaSessionController for MpvController {
                 .map_err(|_| DomainError::NetworkFailed)??;
 
             let swap_res: Result<Option<Arc<Player>>, DomainError> = {
-                let mut guard = self.sessions.lock().unwrap();
+                let mut guard = mypikpak_core::sync::lock(&self.sessions);
                 match guard.get_mut(&(key.window_label.0.clone(), key.generation)) {
                     Some(slot) if !slot.released => {
                         slot.timer_handle = None;
@@ -403,7 +381,7 @@ impl MediaSessionController for MpvController {
         let key = key.clone();
         Box::pin(async move {
             let (player, mut subs) = {
-                let mut guard = self.sessions.lock().unwrap();
+                let mut guard = mypikpak_core::sync::lock(&self.sessions);
                 let Some(mut slot) = guard.remove(&(key.window_label.0.clone(), key.generation))
                 else {
                     return Ok(());
@@ -415,8 +393,8 @@ impl MediaSessionController for MpvController {
                 (slot.player.take(), std::mem::take(&mut slot.temp_subtitles))
             };
             {
-                let mut rel = self.released_keys.lock().unwrap();
-                if rel.len() >= MAX_RELEASED_KEYS {
+                let mut rel = mypikpak_core::sync::lock(&self.released_keys);
+                if rel.len() >= MPV_MAX_RELEASED_KEYS {
                     rel.pop_front();
                 }
                 rel.push_back((

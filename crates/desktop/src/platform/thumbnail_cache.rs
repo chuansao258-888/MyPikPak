@@ -12,6 +12,8 @@ use std::{
 use mypikpak_core::thumbnails::{ThumbnailCacheStore, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::error::DomainError;
 
+use crate::platform::tasks::{TaskScope, registry};
+
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// `(mtime, size, path)` of one cached file.
@@ -129,7 +131,7 @@ impl DiskThumbnailCache {
     /// first write counts the tree once instead. Returns whether the cap is
     /// exceeded and an eviction is due.
     fn record_write(&self, added: u64, replaced: u64) -> bool {
-        let mut total = self.state.total.lock().unwrap();
+        let mut total = mypikpak_core::sync::lock(&self.state.total);
         // The file is already renamed into place, so a first count covers it.
         let next = match *total {
             None => self.scan().1,
@@ -154,7 +156,7 @@ impl DiskThumbnailCache {
                 }
             }
         }
-        *self.state.total.lock().unwrap() = Some(total);
+        *mypikpak_core::sync::lock(&self.state.total) = Some(total);
     }
 
     /// THC-B09: runs one eviction pass on a blocking worker thread; the adapter
@@ -168,9 +170,7 @@ impl DiskThumbnailCache {
             let _flight = EvictionFlight(Arc::clone(&cache.state));
             cache.evict_to_cap();
         };
-        let spawned = std::thread::Builder::new()
-            .name("mypikpak-thumb-evict".to_owned())
-            .spawn(worker);
+        let spawned = registry().spawn_os_thread("mypikpak-thumb-evict", TaskScope::Global, worker);
         if spawned.is_err() {
             // No thread available: evict on this one, which is already off the
             // async request path, so the cap still holds.
@@ -194,7 +194,7 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
             return None;
         }
         if let Ok(file) = fs::OpenOptions::new().write(true).open(&path) {
-            let _ = file.set_modified(SystemTime::now());
+            let _ = file.set_modified(crate::platform::clock::now_utc());
         }
         Some(bytes)
     }
@@ -265,7 +265,7 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
         fs::remove_dir_all(&dir).map_err(|_| DomainError::StorageFailed)?;
         // THC-B09: the maintained total follows the freed bytes; an uncounted
         // cache stays uncounted (the next write counts the truth).
-        let mut total = self.state.total.lock().unwrap();
+        let mut total = mypikpak_core::sync::lock(&self.state.total);
         if let Some(current) = *total {
             *total = Some(current.saturating_sub(freed));
         }
