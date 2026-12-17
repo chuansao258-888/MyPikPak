@@ -223,7 +223,10 @@ describe("uif_tokens", () => {
     expect(resolveZToken(raw, "--z-dialog-popover")).toBe(60);
     expect(resolveZToken(raw, "--z-dialog-popover")).toBeGreaterThan(resolveZToken(raw, "--z-dialog"));
 
+    const menuRaw = raw.get("--z-menu");
+    expect(menuRaw).toBeUndefined();
     expect(raw.has("--z-menu")).toBe(false);
+    expect(raw.has("--z-popover")).toBe(true);
   });
 
   it("motion_reduced_exceptions_present", () => {
