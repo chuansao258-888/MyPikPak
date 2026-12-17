@@ -351,6 +351,12 @@ impl From<DomainError> for IpcError {
     }
 }
 
+impl From<std::io::Error> for IpcError {
+    fn from(_: std::io::Error) -> Self {
+        DomainError::FileFailed.into()
+    }
+}
+
 impl IpcError {
     pub fn transfer(error: DomainError, operation: &'static str) -> Self {
         let mut mapped = Self::from(error);

@@ -591,7 +591,8 @@ impl From<crate::wiring::ClipboardMagnetHit> for ClipboardMagnetHitDto {
                 "ed2k" => ClipboardLinkKindDto::Ed2k,
                 "thunder" => ClipboardLinkKindDto::Thunder,
                 "ftp" => ClipboardLinkKindDto::Ftp,
-                _ => unreachable!("clipboard link kind is produced by the core parser"),
+                // The core parser only emits those four kinds.
+                _ => ClipboardLinkKindDto::Magnet,
             },
             grant_id: value.grant_id,
             fingerprint: value.fingerprint,

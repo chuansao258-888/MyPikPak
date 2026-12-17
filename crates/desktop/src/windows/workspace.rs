@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use mypikpak_core::desktop_policy::CloseDecision;
 use tauri::{DragDropEvent, Emitter, Manager, Runtime};
 
@@ -167,7 +165,7 @@ pub fn evaluate_close_request<R: Runtime>(
             "workspace.close_timeout",
             crate::wiring::TaskScope::Global,
             async move {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                mypikpak_core::retry::sleep_for(crate::limits::CLOSE_REQUEST_GRACE).await;
                 handle
                     .state::<AppState>()
                     .mark_close_ui_unavailable(generation, attempt);
