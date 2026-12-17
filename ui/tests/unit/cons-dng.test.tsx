@@ -174,6 +174,7 @@ describe("CONS-R13 destructive confirm button style", () => {
     assertPlainDismiss(dismiss, "CloudTasksPage");
     assertDangerTintSecondary(btn, "CloudTasksPage");
     expect(cloudPort.removeTask).not.toHaveBeenCalled();
+    if (!btn) throw new Error("CloudTasksPage confirm button missing");
     fireEvent.click(btn);
     await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledWith({ expectedSessionId: "session-1", taskId: "cloud-done" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "移除云任务记录？" })).toBeNull());
