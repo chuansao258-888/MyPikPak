@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use super::AppState;
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
 use mypikpak_core::{
@@ -197,7 +198,7 @@ impl AppState {
         });
     }
     pub(crate) fn cancel_stale_preview(&self, active: Option<&str>) {
-        let mut slot = self.preview_job.lock().unwrap();
+        let mut slot = lock(&self.preview_job);
         if slot
             .as_ref()
             .is_some_and(|(s, _, _)| Some(s.as_str()) != active)
@@ -245,7 +246,7 @@ impl AppState {
     /// SCRX R2: start the per-account subtitle worker on a session change and
     /// stop it when the session clears or changes.
     pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>) {
-        let mut slot = self.subtitle_worker.lock().unwrap();
+        let mut slot = lock(&self.subtitle_worker);
         if slot
             .as_ref()
             .is_some_and(|(active, _)| Some(active.as_str()) == session)

@@ -7,6 +7,7 @@
 //! chunk prefetcher over `ContentTransport` (reusing the app's pooled `reqwest`
 //! client and proxy settings).
 
+use mypikpak_core::sync::lock;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -117,7 +118,7 @@ impl StreamProxy {
         if !self.alive.load(Ordering::SeqCst) {
             return None;
         }
-        let mut guard = self.streams.lock().unwrap();
+        let mut guard = lock(&self.streams);
         if let Some((token, _)) = guard
             .iter()
             .find(|(_, entry)| entry.upstream.expose() == upstream.expose())
@@ -162,18 +163,18 @@ impl InFlightChunk {
     }
 
     fn set_abort(&self, handle: AbortHandle) {
-        *self.abort.lock().unwrap() = Some(handle);
+        *lock(&self.abort) = Some(handle);
     }
 
     fn abort(&self) {
-        if let Some(handle) = self.abort.lock().unwrap().take() {
+        if let Some(handle) = lock(&self.abort).take() {
             handle.abort();
         }
         self.finish(Err(()));
     }
 
     fn finish(&self, outcome: Result<Arc<[u8]>, ()>) {
-        let mut slot = self.result.lock().unwrap();
+        let mut slot = lock(&self.result);
         if slot.is_none() {
             *slot = Some(outcome);
             drop(slot);
@@ -187,7 +188,7 @@ impl InFlightChunk {
             tokio::pin!(notified);
             // Register waiter BEFORE checking `result` to prevent lost wakeups.
             notified.as_mut().enable();
-            if let Some(outcome) = self.result.lock().unwrap().clone() {
+            if let Some(outcome) = lock(&self.result).clone() {
                 return outcome;
             }
             notified.await;
@@ -205,7 +206,7 @@ struct FlightGuard {
 impl Drop for FlightGuard {
     fn drop(&mut self) {
         if !self.finished {
-            let mut cache = self.entry.cache.lock().unwrap();
+            let mut cache = lock(&self.entry.cache);
             if cache
                 .in_flight
                 .get(&self.idx)
@@ -270,7 +271,7 @@ impl StreamEntry {
     }
 
     fn known_total_size(&self) -> Option<u64> {
-        *self.total_size.lock().unwrap()
+        *lock(&self.total_size)
     }
 
     /// Fast 1-byte probe (`bytes=0-0`) so `libmpv` receives `Content-Length`
@@ -303,7 +304,7 @@ impl StreamEntry {
             return Err(());
         }
         let total = parse_content_range_total(response.content_range.as_deref()).ok_or(())?;
-        *self.total_size.lock().unwrap() = Some(total);
+        *lock(&self.total_size) = Some(total);
         let host = redacted_host(self.upstream.expose());
         let total_text = total.to_string();
         let chunks = total.div_ceil(self.chunk_size).to_string();
@@ -338,7 +339,7 @@ impl StreamEntry {
 
     fn abort_all_in_flight(&self) {
         let flights: Vec<Arc<InFlightChunk>> = {
-            let mut cache = self.cache.lock().unwrap();
+            let mut cache = lock(&self.cache);
             cache.in_flight.drain().map(|(_, f)| f).collect()
         };
         for f in flights {
@@ -350,7 +351,7 @@ impl StreamEntry {
     /// a seek never queues behind stale prefetches.
     fn abort_stale_prefetches(&self, window_start: u64, window_end: u64) {
         let stale: Vec<Arc<InFlightChunk>> = {
-            let mut cache = self.cache.lock().unwrap();
+            let mut cache = lock(&self.cache);
             let keys: Vec<u64> = cache
                 .in_flight
                 .iter()
@@ -377,7 +378,7 @@ impl StreamEntry {
             return None;
         }
         let len = self.chunk_size.min(total_size - offset);
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock(&self.cache);
         if cache.ready.contains_key(&idx) {
             return None;
         }
@@ -403,7 +404,7 @@ impl StreamEntry {
                 };
                 let outcome = entry.fetch_chunk_with_retry(offset, len, is_prefetch).await;
                 {
-                    let mut cache = entry.cache.lock().unwrap();
+                    let mut cache = lock(&entry.cache);
                     if cache
                         .in_flight
                         .get(&idx)
@@ -487,7 +488,7 @@ impl StreamEntry {
     async fn get_chunk(self: &Arc<Self>, idx: u64, total_size: u64) -> Result<Arc<[u8]>, ()> {
         for _ in 0..3 {
             {
-                let mut cache = self.cache.lock().unwrap();
+                let mut cache = lock(&self.cache);
                 if let Some((seq, bytes)) = cache.ready.get_mut(&idx) {
                     *seq = self.access_seq.fetch_add(1, Ordering::Relaxed);
                     return Ok(Arc::clone(bytes));
@@ -599,7 +600,7 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
         return Ok(());
     };
     let entry = {
-        let guard = streams.lock().unwrap();
+        let guard = lock(&streams);
         guard
             .iter()
             .find(|(t, _)| constant_time_eq(t.as_bytes(), token.as_bytes()))

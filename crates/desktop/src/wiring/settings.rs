@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     path::PathBuf,
     sync::{
@@ -380,7 +381,7 @@ impl PreferenceStore for InMemoryPreferenceStore {
         scope: &mypikpak_domain::settings::PreferenceScope,
     ) -> Result<mypikpak_core::settings::LoadedPreferences, DomainError> {
         let prefix = scope.scope_key();
-        let guard = self.entries.lock().unwrap();
+        let guard = lock(&self.entries);
         let mut loaded = mypikpak_core::settings::LoadedPreferences::default();
         for ((entry_scope, key), pref) in guard.iter() {
             if entry_scope == &prefix {
@@ -398,7 +399,7 @@ impl PreferenceStore for InMemoryPreferenceStore {
         version: u32,
         updated_at_ms: i64,
     ) -> Result<(), DomainError> {
-        self.entries.lock().unwrap().insert(
+        lock(&self.entries).insert(
             (scope.scope_key(), key),
             mypikpak_core::settings::StoredPreference {
                 value: value.clone(),
@@ -414,9 +415,7 @@ impl PreferenceStore for InMemoryPreferenceStore {
         scope: &mypikpak_domain::settings::PreferenceScope,
         key: mypikpak_domain::settings::PreferenceKey,
     ) -> Result<(), DomainError> {
-        self.entries
-            .lock()
-            .unwrap()
+        lock(&self.entries)
             .remove(&(scope.scope_key(), key));
         Ok(())
     }

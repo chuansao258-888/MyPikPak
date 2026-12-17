@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::VecDeque,
     path::PathBuf,
@@ -298,7 +299,7 @@ impl AppState {
     /// TRF-DD01: `DragDropEvent::Over` arrives in a stream; the UI event is
     /// emitted at most once per 100 ms. `Enter` always passes and re-arms.
     pub(crate) fn allow_upload_drag_over(&self) -> bool {
-        let mut last = self.upload_drag_throttle.lock().unwrap();
+        let mut last = lock(&self.upload_drag_throttle);
         let now = Instant::now();
         if last.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {
             return false;
@@ -308,7 +309,7 @@ impl AppState {
     }
 
     pub(crate) fn reset_upload_drag_throttle(&self) {
-        *self.upload_drag_throttle.lock().unwrap() = None;
+        *lock(&self.upload_drag_throttle) = None;
     }
 
     /// TRF-DD02 (UPL-PR-9): process one native drop on the workspace window.
@@ -439,19 +440,19 @@ impl AppState {
         if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_magnet_throttle).allow(now_ms) {
             return None;
         }
         let link = match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_magnet_last_seq) == Some(sequence) {
                     return None;
                 }
                 let link = self
                     .read_clipboard_text()
                     .as_deref()
                     .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
-                *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_magnet_last_seq) = Some(sequence);
                 link
             }
             _ => self
@@ -474,12 +475,12 @@ impl AppState {
         if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_magnet_throttle).allow(now_ms) {
             return None;
         }
         let link = match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_magnet_last_seq) == Some(sequence) {
                     return None;
                 }
                 let link = self
@@ -487,7 +488,7 @@ impl AppState {
                     .await
                     .as_deref()
                     .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
-                *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_magnet_last_seq) = Some(sequence);
                 link
             }
             _ => self
@@ -550,7 +551,7 @@ impl AppState {
 
     fn read_clipboard_magnet(&self) -> Option<mypikpak_core::clipboard::MagnetLink> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_share_source).clone();
             if let Some(source) = injected {
                 return source()
                     .as_deref()
@@ -571,7 +572,7 @@ impl AppState {
         let Some(link) = mypikpak_core::clipboard::extract_magnet_from_args(args) else {
             return 0;
         };
-        let mut pending = self.pending_external_magnets.lock().unwrap();
+        let mut pending = lock(&self.pending_external_magnets);
         pending.push_back(link);
         while pending.len() > MAX_PENDING_EXTERNAL_MAGNETS {
             pending.pop_front();
@@ -581,7 +582,7 @@ impl AppState {
 
     /// MAG-1c: pop one pending external magnet and turn it into a grant.
     pub fn take_pending_magnet(&self, window: &str, session: &str) -> Option<ClipboardMagnetHit> {
-        let link = self.pending_external_magnets.lock().unwrap().pop_front();
+        let link = lock(&self.pending_external_magnets).pop_front();
         self.magnet_hit(window, session, link)
     }
 
@@ -591,16 +592,16 @@ impl AppState {
         if !self.clipboard_share_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_share_throttle).allow(now_ms) {
             return None;
         }
         match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_share_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_share_last_seq) == Some(sequence) {
                     return None;
                 }
                 let text = self.read_clipboard_text();
-                *self.clipboard_share_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_share_last_seq) = Some(sequence);
                 mypikpak_core::clipboard::parse_share_link(&text?)
             }
             _ => {
@@ -620,16 +621,16 @@ impl AppState {
         if !self.clipboard_share_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_share_throttle).allow(now_ms) {
             return None;
         }
         match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_share_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_share_last_seq) == Some(sequence) {
                     return None;
                 }
                 let text = self.read_clipboard_text_on_window(window).await;
-                *self.clipboard_share_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_share_last_seq) = Some(sequence);
                 mypikpak_core::clipboard::parse_share_link(&text?)
             }
             _ => {
@@ -641,7 +642,7 @@ impl AppState {
 
     pub(super) fn read_clipboard_text(&self) -> Option<String> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_share_source).clone();
             if let Some(source) = injected {
                 return source();
             }
@@ -654,7 +655,7 @@ impl AppState {
         window: &tauri::WebviewWindow<R>,
     ) -> Option<String> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_share_source).clone();
             if let Some(source) = injected {
                 return source();
             }
@@ -667,9 +668,9 @@ impl AppState {
     /// counter skip the read.
     fn clipboard_sequence_gate(&self) -> Option<Option<u32>> {
         let text_injected =
-            cfg!(debug_assertions) && self.clipboard_share_source.lock().unwrap().is_some();
+            cfg!(debug_assertions) && lock(&self.clipboard_share_source).is_some();
         let sequence_injected =
-            cfg!(debug_assertions) && self.clipboard_sequence_source.lock().unwrap().is_some();
+            cfg!(debug_assertions) && lock(&self.clipboard_sequence_source).is_some();
         if sequence_injected || !text_injected {
             Some(self.current_clipboard_sequence())
         } else {
@@ -679,7 +680,7 @@ impl AppState {
 
     fn current_clipboard_sequence(&self) -> Option<u32> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_sequence_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_sequence_source).clone();
             if let Some(source) = injected {
                 return source();
             }
@@ -695,7 +696,7 @@ impl AppState {
         &self,
         source: impl Fn() -> Option<String> + Send + Sync + 'static,
     ) {
-        *self.clipboard_share_source.lock().unwrap() = Some(Arc::new(source));
+        *lock(&self.clipboard_share_source) = Some(Arc::new(source));
     }
 
     /// Debug-only test seam for CLIP-WIN-3: injects the clipboard change
@@ -705,7 +706,7 @@ impl AppState {
         &self,
         source: impl Fn() -> Option<u32> + Send + Sync + 'static,
     ) {
-        *self.clipboard_sequence_source.lock().unwrap() = Some(Arc::new(source));
+        *lock(&self.clipboard_sequence_source) = Some(Arc::new(source));
     }
 
     pub fn read_wallpaper_token(
@@ -795,12 +796,12 @@ impl AppState {
     /// CLD-PV (R11): production installs the converter over the scrape client;
     /// the fake assembly installs its own source.
     pub(super) fn install_link_preview(&mut self, source: Arc<dyn LinkPreviewSource>) {
-        *self.link_preview_source.lock().unwrap() = Some(source);
+        *lock(&self.link_preview_source) = Some(source);
     }
 
     #[doc(hidden)]
     pub fn set_link_preview_source(&self, source: Arc<dyn LinkPreviewSource>) {
-        *self.link_preview_source.lock().unwrap() = Some(source);
+        *lock(&self.link_preview_source) = Some(source);
     }
 
     #[doc(hidden)]
@@ -815,7 +816,7 @@ impl AppState {
     }
 
     fn preview_link(&self) -> Option<Arc<dyn LinkPreviewSource>> {
-        self.link_preview_source.lock().unwrap().clone()
+        lock(&self.link_preview_source).clone()
     }
 
     /// CLD-PV-2/3 (R6/R10): resolve the grant (never consumed), join the

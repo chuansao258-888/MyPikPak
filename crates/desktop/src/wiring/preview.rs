@@ -2,6 +2,7 @@
 //! link preview command. Entries die with the grant TTL and are capped at 64,
 //! oldest first.
 
+use mypikpak_core::sync::lock;
 use std::{
     collections::{HashMap, VecDeque},
     future::Future,
@@ -58,7 +59,7 @@ impl LinkPreviewCache {
             return hit;
         }
         let flight = {
-            let mut flights = self.flights.lock().unwrap();
+            let mut flights = lock(&self.flights);
             flights
                 .entry(key.clone())
                 .or_insert_with(|| Arc::new(AsyncMutex::new(None)))
@@ -79,19 +80,19 @@ impl LinkPreviewCache {
         if result.cacheable() {
             self.insert(key.clone(), result.clone());
         }
-        self.flights.lock().unwrap().remove(&key);
+        lock(&self.flights).remove(&key);
         result
     }
 
     /// PV-CR-9: a session/account change drops the previous account's previews.
     pub(crate) fn clear(&self) {
-        self.entries.lock().unwrap().clear();
-        self.flights.lock().unwrap().clear();
+        lock(&self.entries).clear();
+        lock(&self.flights).clear();
     }
 
     fn lookup(&self, key: &Key) -> Option<LinkPreviewResult> {
         let now = now_ms();
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         entries.retain(|(_, _, expires_at)| *expires_at > now);
         let index = entries
             .iter()
@@ -104,7 +105,7 @@ impl LinkPreviewCache {
 
     fn insert(&self, key: Key, result: LinkPreviewResult) {
         let now = now_ms();
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         entries.retain(|(_, _, expires_at)| *expires_at > now);
         while entries.len() >= CACHE_CAP {
             entries.pop_front();

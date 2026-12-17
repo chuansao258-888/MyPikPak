@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::sync::{Arc, Mutex};
 
 use mypikpak_core::{
@@ -95,7 +96,7 @@ impl WorkspaceFeedbackHub {
         generation: u64,
     ) -> mpsc::UnboundedReceiver<WorkspaceFeedbackDto> {
         let (sender, receiver) = mpsc::unbounded_channel();
-        let mut slot = self.subscriber.lock().unwrap();
+        let mut slot = lock(&self.subscriber);
         *slot = Some(FeedbackSubscriber {
             window_label: window_label.to_owned(),
             expected_session_id: expected_session_id.to_owned(),
@@ -113,7 +114,7 @@ impl WorkspaceFeedbackHub {
         entry: &MediaEntryRef,
         session: &SessionKey,
     ) -> bool {
-        let slot = self.subscriber.lock().unwrap();
+        let slot = lock(&self.subscriber);
         let Some(sub) = slot.as_ref() else {
             return false;
         };
@@ -152,7 +153,7 @@ impl WorkspaceFeedbackHub {
         entry_id: Option<&str>,
         outcome: &str,
     ) {
-        let slot = self.subscriber.lock().unwrap();
+        let slot = lock(&self.subscriber);
         let Some(sub) = slot.as_ref() else {
             return;
         };
@@ -179,7 +180,7 @@ impl WorkspaceFeedbackHub {
     }
 
     pub fn emit_default_app(&self, expected_session_id: &str, account: &str) {
-        let slot = self.subscriber.lock().unwrap();
+        let slot = lock(&self.subscriber);
         let Some(sub) = slot.as_ref() else {
             return;
         };
@@ -203,7 +204,7 @@ impl WorkspaceFeedbackHub {
     }
 
     pub fn retain_login_session(&self, active_login_session: Option<&str>) {
-        let mut slot = self.subscriber.lock().unwrap();
+        let mut slot = lock(&self.subscriber);
         if slot
             .as_ref()
             .is_some_and(|sub| Some(sub.expected_session_id.as_str()) != active_login_session)
@@ -213,7 +214,7 @@ impl WorkspaceFeedbackHub {
     }
 
     pub fn clear_window(&self, window_label: &str) {
-        let mut slot = self.subscriber.lock().unwrap();
+        let mut slot = lock(&self.subscriber);
         if slot
             .as_ref()
             .is_some_and(|sub| sub.window_label == window_label)
@@ -223,7 +224,7 @@ impl WorkspaceFeedbackHub {
     }
 
     pub fn clear_generation(&self, window_label: &str, generation: u64) {
-        let mut slot = self.subscriber.lock().unwrap();
+        let mut slot = lock(&self.subscriber);
         if slot
             .as_ref()
             .is_some_and(|sub| sub.window_label == window_label && sub.generation == generation)
@@ -233,7 +234,7 @@ impl WorkspaceFeedbackHub {
     }
 
     pub fn clear_all(&self) {
-        *self.subscriber.lock().unwrap() = None;
+        *lock(&self.subscriber) = None;
     }
 }
 

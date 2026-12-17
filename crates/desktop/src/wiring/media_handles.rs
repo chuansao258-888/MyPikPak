@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
@@ -55,7 +56,7 @@ impl MediaHandleRegistry {
         let handle = crate::platform::token::confirmation_token()?;
         let arc_bytes: Arc<[u8]> = Arc::from(bytes);
         let byte_len = arc_bytes.len();
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         while inner.entries.len() >= MEDIA_HANDLE_MAX_ITEMS
             || inner.total_bytes.saturating_add(byte_len) > MEDIA_HANDLE_MAX_BYTES
         {
@@ -93,7 +94,7 @@ impl MediaHandleRegistry {
         let handle = crate::platform::token::confirmation_token()?;
         let arc_bytes: Arc<[u8]> = Arc::from(bytes);
         let byte_len = arc_bytes.len();
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         let is_window_cover = |entry: &HandleEntry| {
             entry.kind == MediaHandleKind::WorkCover && entry.window_label == window_label
         };
@@ -148,7 +149,7 @@ impl MediaHandleRegistry {
         if !is_valid_media_handle(handle) {
             return None;
         }
-        let inner = self.inner.lock().unwrap();
+        let inner = lock(&self.inner);
         inner
             .entries
             .iter()
@@ -157,7 +158,7 @@ impl MediaHandleRegistry {
     }
 
     pub fn remove_handle(&self, handle: &str) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         if let Some(pos) = inner
             .entries
             .iter()
@@ -175,7 +176,7 @@ impl MediaHandleRegistry {
         let Some(handle) = extract_media_handle(&uri) else {
             return false;
         };
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         let Some(pos) = inner
             .entries
             .iter()
@@ -192,7 +193,7 @@ impl MediaHandleRegistry {
     }
 
     pub fn remove_window(&self, window_label: &str) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         let mut kept = VecDeque::with_capacity(inner.entries.len());
         let mut total = 0usize;
         while let Some(entry) = inner.entries.pop_front() {
@@ -209,7 +210,7 @@ impl MediaHandleRegistry {
         if window_labels.is_empty() {
             return;
         }
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         let mut kept = VecDeque::with_capacity(inner.entries.len());
         let mut total = 0usize;
         while let Some(entry) = inner.entries.pop_front() {
@@ -223,7 +224,7 @@ impl MediaHandleRegistry {
     }
 
     pub fn remove_session(&self, key: &SessionKey) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         let mut kept = VecDeque::with_capacity(inner.entries.len());
         let mut total = 0usize;
         while let Some(entry) = inner.entries.pop_front() {
@@ -244,13 +245,13 @@ impl MediaHandleRegistry {
     }
 
     pub fn clear_all(&self) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = lock(&self.inner);
         inner.entries.clear();
         inner.total_bytes = 0;
     }
 
     pub fn len(&self) -> usize {
-        self.inner.lock().unwrap().entries.len()
+        lock(&self.inner).entries.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -258,7 +259,7 @@ impl MediaHandleRegistry {
     }
 
     pub fn total_bytes(&self) -> usize {
-        self.inner.lock().unwrap().total_bytes
+        lock(&self.inner).total_bytes
     }
 }
 

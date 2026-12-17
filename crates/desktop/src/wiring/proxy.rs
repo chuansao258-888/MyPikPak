@@ -1,3 +1,4 @@
+use mypikpak_core::sync::write;
 use std::sync::Arc;
 
 use mypikpak_core::settings::{ProxyConsumer, ProxyTester, SettingsFuture};
@@ -64,7 +65,7 @@ impl ProxyConsumer for PikPakProxyConsumer {
                 let next = ReqwestScrapeHttp::build(
                     proxied(Default::default(), &rule).map_err(|_| DomainError::NetworkFailed)?,
                 )?;
-                let mut option = mpv.write().unwrap();
+                let mut option = write(&mpv);
                 scrape.rebuild_with(next, || {
                     planes
                         .rebuild(&rule)

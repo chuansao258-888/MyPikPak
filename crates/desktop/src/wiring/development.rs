@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
@@ -213,7 +214,7 @@ pub(super) fn development_state<R: Runtime>(
     let search_scenario = SearchScenario::parse(&scenario);
     let search_clock: Arc<dyn SearchClock> = Arc::new(SearchClockAdapter(clock.clone()));
     let search_source = if scenario == "col3-cinema" {
-        FakeSearchSource::for_drive_tree(&tree.lock().unwrap(), search_clock.clone())
+        FakeSearchSource::for_drive_tree(&lock(&tree), search_clock.clone())
     } else {
         FakeSearchSource::new(search_scenario, Some(search_clock.clone()))
     };

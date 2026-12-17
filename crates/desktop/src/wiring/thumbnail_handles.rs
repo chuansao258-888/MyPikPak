@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::VecDeque,
     future::Future,
@@ -125,7 +126,7 @@ impl ThumbnailHandleRegistry {
             session_id.to_owned(),
             entry_id.to_owned(),
         );
-        let mut direct = self.direct_links.lock().unwrap();
+        let mut direct = lock(&self.direct_links);
         if let Some(pos) = direct.iter().position(|(k, _)| *k == key) {
             direct.remove(pos);
         }
@@ -147,7 +148,7 @@ impl ThumbnailHandleRegistry {
             session_id.to_owned(),
             entry_id.to_owned(),
         );
-        let mut direct = self.direct_links.lock().unwrap();
+        let mut direct = lock(&self.direct_links);
         let pos = direct.iter().position(|(k, _)| *k == key)?;
         direct.remove(pos).map(|(_, url)| url)
     }
@@ -165,9 +166,7 @@ impl ThumbnailHandleRegistry {
             session_id.to_owned(),
             entry_id.to_owned(),
         );
-        self.direct_links
-            .lock()
-            .unwrap()
+        lock(&self.direct_links)
             .iter()
             .any(|(k, _)| *k == key)
     }
@@ -213,7 +212,7 @@ impl ThumbnailHandleRegistry {
         cancel_token: ThumbnailCancelToken,
     ) -> Option<String> {
         let modified_at = normalize_modified_at(modified_at.as_deref());
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         if let Some(pos) = entries.iter().position(|entry| {
             entry.window_label == window_label
                 && entry.session_id == session_id
@@ -267,7 +266,7 @@ impl ThumbnailHandleRegistry {
         cancel_token: ThumbnailCancelToken,
     ) -> Option<String> {
         let entry_id = EntryId(format!("cloud-preview:{task_id}"));
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         if let Some(pos) = entries.iter().position(|entry| {
             entry.window_label == window_label
                 && entry.session_id == session_id
@@ -308,7 +307,7 @@ impl ThumbnailHandleRegistry {
         if !is_valid_media_handle(handle) {
             return None;
         }
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         let pos = entries
             .iter()
             .position(|entry| entry.handle == handle && entry.window_label == requester_window)?;
@@ -322,7 +321,7 @@ impl ThumbnailHandleRegistry {
     /// clear_all and a session/account change remain the only release points
     /// (THC-B11 (5)).
     pub fn cancel_entries(&self, window_label: &str, entry_ids: &[EntryId]) {
-        let entries = self.entries.lock().unwrap();
+        let entries = lock(&self.entries);
         for entry in entries.iter() {
             if entry.window_label == window_label
                 && entry_ids.iter().any(|id| id == &entry.entry_id)
@@ -333,7 +332,7 @@ impl ThumbnailHandleRegistry {
     }
 
     pub fn remove_window(&self, window_label: &str) {
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         let mut kept = VecDeque::with_capacity(entries.len());
         while let Some(entry) = entries.pop_front() {
             if entry.window_label == window_label {
@@ -344,18 +343,16 @@ impl ThumbnailHandleRegistry {
         }
         *entries = kept;
         // THC-S14 (PR-4): the window's issued direct links die with it.
-        self.direct_links
-            .lock()
-            .unwrap()
+        lock(&self.direct_links)
             .retain(|((window, _, _), _)| window != window_label);
     }
 
     pub fn clear_all(&self) {
-        let mut entries = self.entries.lock().unwrap();
+        let mut entries = lock(&self.entries);
         while let Some(entry) = entries.pop_front() {
             entry.cancel_token.cancel();
         }
-        self.direct_links.lock().unwrap().clear();
+        lock(&self.direct_links).clear();
     }
 }
 

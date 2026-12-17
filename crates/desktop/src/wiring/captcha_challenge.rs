@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::sync::{
     Arc, Mutex as StdMutex,
     atomic::{AtomicBool, Ordering},
@@ -33,7 +34,7 @@ fn settle(sender: &Sender, settled: &Arc<AtomicBool>, event: ChallengeOutcome) {
     if settled.swap(true, Ordering::SeqCst) {
         return;
     }
-    if let Some(tx) = sender.lock().unwrap().take() {
+    if let Some(tx) = lock(&sender).take() {
         let _ = tx.send(event);
     }
 }
