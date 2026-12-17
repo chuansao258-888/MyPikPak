@@ -464,3 +464,63 @@ test('cpd_baseline_conversion_does_not_grow', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const RUST_SIGNATURE = `    fn query_generations_sorted(
+        &self,
+        account: &str,
+        generations: &[i64],
+        folded_keyword: &str,
+        filter: Option<SearchFilter>,
+        sort: SearchSortSpec,
+        after: Option<&SearchSortKey>,
+        limit: u64,
+    ) -> Result<(Vec<IndexedRow>, bool), DomainError> {
+`;
+
+const RUST_SHARED_BODY = `        let mut total = 0u64;
+        for item in generations.iter() {
+            if *item > 0 {
+                total += *item as u64;
+            } else {
+                total += 1;
+            }
+        }
+        let normalized = total * 2 + 10;
+        let capped = normalized.min(1000).max(0);
+        Ok((Vec::with_capacity(capped as usize), sort.is_valid() && filter.is_some() && after.is_none() && limit > 0))
+`;
+
+function rustFixture(body) {
+  const dir = makeFixture();
+  assert.equal(runGit(dir, '-c', 'core.autocrlf=false', 'init', '-q').status, 0);
+  writeFixtureFile(dir, 'crates/core/src/base.rs', 'pub const VALUE: u32 = 1;\n');
+  const write = runCpd(dir, '--write-baseline');
+  assert.equal(write.status, 0, write.stdout + write.stderr);
+  writeFixtureFile(dir, 'crates/core/src/ports.rs', `pub trait Store {\n${RUST_SIGNATURE}${body.trait}    }\n}\n`);
+  writeFixtureFile(dir, 'crates/storage/src/store_impl.rs', `impl Store for Sqlite {\n${RUST_SIGNATURE}${body.impl}    }\n}\n`);
+  return dir;
+}
+
+test('cpd_rust_trait_impl_signature_mirror_is_not_a_clone', () => {
+  const dir = rustFixture({
+    trait: '        self.default_query(account, generations)\n',
+    impl: '        self.store_query(account, generations, folded_keyword, filter, sort, after, limit)\n',
+  });
+  try {
+    const res = runCpd(dir, '--check');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('cpd_rust_copied_body_behind_same_signature_still_fails', () => {
+  const dir = rustFixture({ trait: RUST_SHARED_BODY, impl: RUST_SHARED_BODY });
+  try {
+    const res = runCpd(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE FAIL CPD /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
