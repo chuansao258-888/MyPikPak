@@ -295,6 +295,23 @@ fn dir_bytes(dir: &Path) -> u64 {
         .sum()
 }
 
+fn sha256_hex(input: &[u8]) -> String {
+    let digest = sha256(input);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push(hex_nibble(byte >> 4));
+        out.push(hex_nibble(byte & 0x0f));
+    }
+    out
+}
+
+fn hex_nibble(n: u8) -> char {
+    match n {
+        0..=9 => (b'0' + n) as char,
+        _ => (b'a' + (n - 10)) as char,
+    }
+}
+
 #[rustfmt::skip]
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
