@@ -16,7 +16,7 @@ interface Props {
 export function TagList({ items, onOpen, onRename, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ entity: LibraryEntity; anchor: HTMLElement; left: number; top: number } | null>(null);
+  const [menu, setMenu] = useState<{ entity: LibraryEntity; anchor: HTMLElement; x: number; y: number } | null>(null);
   const text = zhCN.library.entities;
   const ids = items.map((tag) => String(tag.entityId));
   const activeId = focusId !== null && ids.includes(String(focusId)) ? focusId : items[0]?.entityId ?? null;
@@ -25,7 +25,7 @@ export function TagList({ items, onOpen, onRename, onDelete }: Props) {
   };
   const openMenu = (entity: LibraryEntity, anchor: HTMLElement, left: number, top: number) => {
     setSelectedId(entity.entityId);
-    setMenu({ entity, anchor, left: Math.min(left, window.innerWidth - 240), top: Math.min(top, window.innerHeight - 140) });
+    setMenu({ entity, anchor, x: left, y: top });
   };
   const open = (entity: LibraryEntity) => {
     setSelectedId(null);
@@ -36,7 +36,7 @@ export function TagList({ items, onOpen, onRename, onDelete }: Props) {
       onClick={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
       {items.map((tag) => <div key={tag.entityId} className="mp-lib-tag-row" role="option" tabIndex={activeId === tag.entityId ? 0 : -1}
         data-entity-id={tag.entityId} aria-selected={selectedId === tag.entityId}
-        aria-label={`${tag.name}，${zhCN.library.entities.works(tag.count)}作品`}
+        aria-label={zhCN.library.entities.worksAria(tag.name, zhCN.library.entities.works(tag.count))}
         onClick={(event) => setSelectedId((current) => current === tag.entityId && (event.ctrlKey || event.metaKey) ? null : tag.entityId)}
         onDoubleClick={() => open(tag)}
         onKeyDown={(event) => {
@@ -65,13 +65,13 @@ export function TagList({ items, onOpen, onRename, onDelete }: Props) {
           event.preventDefault();
           openMenu(tag, event.currentTarget, event.clientX, event.clientY);
         }}>
-        <span className="mp-lib-tag-row-name">{tag.name}</span>
+        <span className="mp-lib-tag-row-name mp-text-truncate" title={tag.name}>{tag.name}</span>
         <span className="mp-lib-tag-row-count">{zhCN.library.entities.works(tag.count)}</span>
       </div>)}
     </div>
     {menu && <DriveMenu className="mp-context-menu" label={zhCN.library.entities.rename} anchor={menu.anchor}
-      position={{ left: menu.left, top: menu.top }} onClose={() => setMenu(null)}>
-      <button type="button" role="menuitem" onClick={() => { const entity = menu.entity; setMenu(null); open(entity); }}>打开</button>
+      point={{ x: menu.x, y: menu.y }} onClose={() => setMenu(null)}>
+      <button type="button" role="menuitem" onClick={() => { const entity = menu.entity; setMenu(null); open(entity); }}>{text.open}</button>
       <button type="button" role="menuitem" onClick={() => { const { entity, anchor } = menu; setMenu(null); onRename(entity, anchor); }}>{text.rename}<kbd>F2</kbd></button>
       <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { const { entity, anchor } = menu; setMenu(null); onDelete(entity, anchor); }}>{text.delete}</button>
     </DriveMenu>}

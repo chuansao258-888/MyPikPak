@@ -23,7 +23,7 @@ for (const width of [1440, 980]) {
     }
     const content = page.locator(".mp-library-content");
     await expect(content.getByRole("button", { name: /从云盘导入/ })).toBeVisible();
-    const centers = await page.locator(".mp-library-empty, .mp-library-content").evaluateAll((nodes) => nodes.map((node) => {
+    const centers = await page.locator(".mp-library-landing, .mp-library-content").evaluateAll((nodes) => nodes.map((node) => {
       const rect = node.getBoundingClientRect(); return rect.top + rect.height / 2;
     }));
     expect(Math.abs(centers[0]! - centers[1]!)).toBeLessThanOrEqual(8);

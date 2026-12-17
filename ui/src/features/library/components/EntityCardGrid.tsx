@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { LibraryEntity } from "../../../domain/library";
 import { useVirtualRows } from "../../../components/useVirtualRows";
 import { useRowPitch } from "../../../components/useRowPitch";
+import { Thumb } from "../../../components/Thumb";
 import { zhCN } from "../../../locales/zh-CN";
 import { gridColumns, moveGridFocus } from "../../../components/gridNavigation";
 
@@ -69,11 +70,11 @@ export function EntityCardGrid({ items, coverFor, onOpen, selectedIds = [], onSe
               const folder = entity.recentFolderIds[index];
               const url = folder ? coverFor(folder) : undefined;
               return <span key={index} className={`mp-lib-fan-slot mp-lib-fan-slot--${index}`}>
-                {url ? <img src={url} alt="" /> : <span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>}
+                <Thumb src={url} kind="cover" fallback={<span className="mp-lib-fan-fallback">{entity.name.charAt(0)}</span>} />
               </span>;
             })}
           </span>
-          <span className="mp-lib-entity-card-name">{entity.name}</span>
+          <span className="mp-lib-entity-card-name mp-text-truncate" title={entity.name}>{entity.name}</span>
           <span className="mp-lib-entity-count">{zhCN.library.entities.works(entity.count)}</span>
         </button>;
       })}

@@ -18,6 +18,7 @@ import {
 } from "./stack";
 import { libraryTrail, type LibraryTrailCrumb, type LibraryTrailTarget } from "./trail";
 import { zhCN } from "../../../../locales/zh-CN";
+import { useShortcut } from "../../../../components/shortcuts";
 
 const PANEL_SELECTOR = ".mp-library-panel";
 const OPEN_LAYER_SELECTOR = '[role="menu"], [role="dialog"], .mp-scrape-panel';
@@ -235,26 +236,14 @@ export function useWorkRoute(options: Options) {
     else changeSegment("works");
   }, [changeSegment, openEntity, truncateTo]);
 
-  useEffect(() => {
-    if (!options.active) return;
-    const blocked = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return true;
-      return Boolean(document.querySelector(OPEN_LAYER_SELECTOR));
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (stackRef.current.length <= 1 || blocked(event)) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        goBack();
-      } else if (event.altKey && event.key === "ArrowLeft") {
-        event.preventDefault();
-        goBack();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goBack, options.active]);
+  useShortcut("library.workRoute.back", ["Escape", "alt+arrowleft"], ({ event }) => {
+    if (stackRef.current.length <= 1) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
+    if (document.querySelector(OPEN_LAYER_SELECTOR)) return;
+    event.preventDefault();
+    goBack();
+  }, { enabled: options.active, preventDefault: false });
 
   // NAV-CR-7: an entity opened from metadata arrives as a bare ref; once the
   // segment listing knows it, the entry takes the loaded name/count/avatar.

@@ -242,7 +242,7 @@ for (const width of [1440, 980]) {
     await page.getByRole("button", { name: "影库", exact: true }).click();
     await page.getByRole("button", { name: "片单", exact: true }).click();
     await showCollectionTreeIfNeeded(page, width);
-    const empty = page.locator(".mp-collections-content .mp-collection-empty-content");
+    const empty = page.locator(".mp-collections-content .mp-empty-state");
     await expect(empty.getByRole("heading", { name: "还没有本地合集" })).toBeVisible();
     await expect(page.locator(".mp-collections-sidebar")).not.toContainText("还没有合集");
     await page.getByRole("region", { name: "片单树" }).getByRole("button", { name: "新建片单", exact: true }).click();
@@ -260,9 +260,14 @@ for (const width of [1440, 980]) {
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("button", { name: "下载测试", exact: true }).click();
     const row = page.getByRole("option", { name: new RegExp(name) });
-    const before = (await row.boundingBox())!.y;
+    const stage = page.locator(".mp-collections-content");
+    // Measure against the list scroller: Playwright's click can scroll the document by 1 px
+    // while the shell's sr-only live region overflows the viewport; the contract is that the
+    // list does not move inside its stage.
+    const rowOffset = async () => (await row.boundingBox())!.y - (await stage.boundingBox())!.y;
+    const before = await rowOffset();
     await row.click();
-    expect((await row.boundingBox())!.y).toBe(before);
+    expect(await rowOffset()).toBe(before);
     await expect(page.locator('.mp-collections-content .mp-selection-bar[data-open="true"]')).toBeVisible();
     await page.locator('.mp-collections-content .mp-selection-bar').evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)));

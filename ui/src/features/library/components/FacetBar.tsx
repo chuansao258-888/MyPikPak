@@ -96,7 +96,6 @@ interface Props {
 export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscraped, failed, subtitled, onPickerSearch }: Props) {
   const compact = useCompactViewport();
   const [picker, setPicker] = useState<{ kind: LibraryEntityKind; anchor: HTMLButtonElement } | null>(null);
-  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [query, setQuery] = useState("");
   const chips: Array<{ value: LibraryFacetFilter["state"]; label: string; count: number }> = [
     { value: null, label: zhCN.library.facets.all, count: total },
@@ -113,21 +112,6 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
     const timer = window.setTimeout(() => onPickerSearch(picker.kind, query), 150);
     return () => window.clearTimeout(timer);
   }, [onPickerSearch, picker?.kind, query]);
-  useEffect(() => {
-    if (!picker) { setMenuPosition(null); return; }
-    // Measure after paint so the flip decision uses the menu's real size; the
-    // facet menu is a body portal and the only one of its class while open.
-    const place = () => {
-      const menu = document.querySelector<HTMLElement>(".mp-library-facet-menu");
-      const rect = picker.anchor.getBoundingClientRect();
-      const height = menu?.offsetHeight ?? Math.min(window.innerHeight * 0.6, 420);
-      setMenuPosition(clampFacetMenuPosition(rect, { width: menu?.offsetWidth ?? 250, height },
-        { width: window.innerWidth, height: window.innerHeight }));
-    };
-    place();
-    const frame = window.requestAnimationFrame(place);
-    return () => window.cancelAnimationFrame(frame);
-  }, [picker]);
   const close = (restoreFocus = false) => {
     if (restoreFocus) picker?.anchor.focus({ preventScroll: true });
     setPicker(null);
@@ -164,12 +148,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
         <SortMenu label={zhCN.library.facets.sort} value={sort} options={SORTS} compact={compact} onChange={onSort} />
       </div>
       {picker && <DriveMenu className="mp-library-facet-menu" label={zhCN.library.ui.facetMenuLabel(PICKERS.find((item) => item.kind === picker.kind)?.label ?? "")}
-        anchor={picker.anchor}
-        position={menuPosition ?? (() => {
-          const rect = picker.anchor.getBoundingClientRect();
-          return clampFacetMenuPosition(rect, { width: 250, height: Math.min(window.innerHeight * 0.6, 420) },
-            { width: window.innerWidth, height: window.innerHeight });
-        })()}
+        anchor={picker.anchor} placement="bottom-start" offset={MENU_GAP} margin={MENU_MARGIN}
         onClose={close}>
         <div className="mp-library-facet-search">
           <Input autoFocus value={query} placeholder={facetSearchLabel(picker.kind)} aria-label={facetSearchLabel(picker.kind)}
@@ -183,7 +162,7 @@ export function FacetBar({ filter, facets, onChange, sort, onSort, total, unscra
           <span>{value.name}</span>
           <em>{value.count}</em>
         </button>)}
-        {visible.length === 0 && <p className="mp-library-facet-empty">{zhCN.library.facets.empty}</p>}
+        {visible.length === 0 && <p className="mp-library-facet-none">{zhCN.library.facets.empty}</p>}
       </DriveMenu>}
     </div>
   );

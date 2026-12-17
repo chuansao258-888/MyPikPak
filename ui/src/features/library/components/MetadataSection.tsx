@@ -5,6 +5,7 @@ import { zhCN } from "../../../locales/zh-CN";
 import { Icon } from "../../../components";
 import { SubtitleBadge } from "./SubtitleBadge";
 import { TagEditor } from "./TagEditor";
+import { Thumb } from "../../../components/Thumb";
 
 interface Props {
   detail: LibraryWorkDetail;
@@ -24,6 +25,11 @@ interface Props {
 
 const text = zhCN.library.metadata;
 const COPY_RESET_MS = 1500;
+
+function formatRating(value: number): string {
+  const tenths = Math.round(value * 10);
+  return `${Math.trunc(tenths / 10)}.${Math.abs(tenths % 10)}`;
+}
 
 export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, onRetrySubtitle, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);
@@ -66,7 +72,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
     const url = entity.avatarEntryId ? thumbnailUrls.get(entity.avatarEntryId) : undefined;
     return <button key={entity.entityId} type="button" className="mp-lib-person" onClick={() => onOpenEntity("actor", entity)}>
       <span className="mp-lib-avatar mp-lib-avatar--sm" aria-hidden="true">
-        {url ? <img src={url} alt="" /> : entity.name.charAt(0)}
+        <Thumb src={url} kind="avatar" fallback={<span>{entity.name.charAt(0)}</span>} />
       </span>
       {entity.name}
     </button>;
@@ -108,7 +114,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
 
   const hasFacts = Boolean(code || detail.releaseDate || detail.runtimeMin || detail.rating || detail.series || detail.studio || detail.label || detail.actors.length || detail.directors.length || tags.length || subtitleCount > 0 || subtitleStatus === "failed");
   if (!hasFacts) {
-    return <p className="mp-lib-meta-empty" role="status">{text.unscraped}</p>;
+    return <p className="mp-lib-meta-unscraped" role="status">{text.unscraped}</p>;
   }
 
   return <>
@@ -127,7 +133,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
       </>}
       {detail.releaseDate && <><dt>{text.facts.release}</dt><dd><span className="mp-lib-meta-plain">{detail.releaseDate}</span></dd></>}
       {detail.runtimeMin !== null && <><dt>{text.facts.runtime}</dt><dd><span className="mp-lib-meta-plain">{text.minutes(detail.runtimeMin)}</span></dd></>}
-      {detail.rating !== null && <><dt>{text.facts.rating}</dt><dd><span className="mp-lib-meta-plain">{detail.rating.toFixed(1)}</span></dd></>}
+      {detail.rating !== null && <><dt>{text.facts.rating}</dt><dd><span className="mp-lib-meta-plain">{formatRating(detail.rating)}</span></dd></>}
       {detail.directors.length > 0 && <><dt>{text.facts.director}</dt><dd className="mp-lib-people">
         {detail.directors.map((director) => <button key={director.entityId} type="button" className="mp-lib-meta-link" onClick={() => onOpenEntity("director", director)}>{director.name}</button>)}
       </dd></>}
@@ -141,7 +147,7 @@ export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitle
           <SubtitleBadge />
           <span>{text.subtitleCopies(subtitleCount)}</span>
           {subtitleNames.length > 0 && <span className="mp-lib-subtitle-files">
-            {subtitleNames.map((name) => <span key={name} title={name}>{name}</span>)}
+            {subtitleNames.map((name) => <span key={name} className="mp-text-truncate" title={name}>{name}</span>)}
           </span>}
         </dd>
       </>}

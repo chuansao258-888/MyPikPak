@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { LibraryWork } from "../../../domain/library";
 import type { WorkSummary } from "../../../domain/collectionWorks";
 import type { DriveEntry } from "../../../domain/drive";
+import { zhCN } from "../../../locales/zh-CN";
 
 export interface CardDetails {
   displayCode?: string | null;
@@ -28,10 +29,10 @@ export function buildCardDetails(
     const folderName = entriesById.get(work.folderId)?.name;
     const metaParts: string[] = [];
     if (!code) {
-      metaParts.push("无番号");
+      metaParts.push(zhCN.library.cardNoCode);
     }
     if (summary?.videoCount) {
-      metaParts.push(`${summary.countsTruncated ? "200+" : summary.videoCount} 个视频`);
+      metaParts.push(zhCN.library.cardVideos(summary.countsTruncated ? "200+" : summary.videoCount));
     }
     details[work.folderId] = {
       displayCode: code,

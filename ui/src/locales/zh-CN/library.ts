@@ -1,12 +1,14 @@
+import { formatCount } from "../../domain/format";
+
 export const library = {
   title: "影库",
   ui: {
-    worksCount: (count: number) => `${count.toLocaleString()} 部作品`,
+    worksCount: (count: number) => `${formatCount(count)} 部作品`,
     segmentCounts: {
-      actors: (count: number) => `${count.toLocaleString()} 位演员`,
-      series: (count: number) => `${count.toLocaleString()} 个系列`,
-      studios: (count: number) => `${count.toLocaleString()} 个厂商`,
-      tags: (count: number) => `${count.toLocaleString()} 个标签`,
+      actors: (count: number) => `${formatCount(count)} 位演员`,
+      series: (count: number) => `${formatCount(count)} 个系列`,
+      studios: (count: number) => `${formatCount(count)} 个厂商`,
+      tags: (count: number) => `${formatCount(count)} 个标签`,
     },
     breadcrumb: "面包屑",
     staleEntrySkipped: "返回时跳过了已不存在的条目",
@@ -44,6 +46,9 @@ export const library = {
     findSubtitle: "查找字幕",
   },
   segments: { works: "作品", actors: "演员", series: "系列", studios: "厂商", tags: "标签", collections: "片单" },
+  segmentsAria: "影库分段",
+  cardNoCode: "无番号",
+  cardVideos: (value: string | number) => `${value} 个视频`,
   sorts: { added: "最近加入", releaseDate: "发行日期", code: "番号", title: "标题" },
   facets: { all: "全部", unscraped: "未刮削", failed: "失败", subtitle: "有字幕", filter: "作品筛选", status: "刮削状态", sort: "作品排序", clear: "清除", empty: "没有匹配项" },
   entities: {
@@ -68,6 +73,10 @@ export const library = {
     editTags: "编辑标签…",
     existing: "已有标签",
     noResults: "没有匹配的标签",
+    open: "打开",
+    copyNames: "复制名称",
+    selectedCount: (count: number) => `已选 ${count} 项`,
+    worksAria: (name: string, works: string) => `${name}，${works}作品`,
   },
   metadata: {
     aria: "作品元数据",
@@ -106,6 +115,8 @@ export const library = {
     copyFailed: "复制失败",
     subtitleCopies: (count: number) => `有（${count} 个）`,
     subtitleFailed: "字幕下载失败",
+    subtitleBadge: "字幕",
+    subtitleBadgeAria: "有字幕",
     minutes: (value: number) => `${value} 分钟`,
   },
   emptyTitle: "影库里还没有作品",

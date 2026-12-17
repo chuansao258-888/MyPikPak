@@ -2,6 +2,10 @@ import type { CollectionNode } from "../../../domain/collections";
 import type { CollectionEntry } from "../../../components/FileCard";
 import { Icon } from "../../../components/Icon";
 import { CoverImage } from "./works/CoverImage";
+import { zhCN } from "../../../locales/zh-CN";
+
+const t = zhCN.collections;
+
 
 export interface CinemaShelf { count: number; posters: CollectionEntry[] }
 
@@ -20,13 +24,13 @@ interface Props {
 
 function countLabel(childCount: number, workCount: number): string {
   const parts: string[] = [];
-  if (childCount > 0) parts.push(`${childCount} 个子合集`);
-  if (workCount > 0) parts.push(`${workCount} 部作品`);
+  if (childCount > 0) parts.push(t.childCount(childCount));
+  if (workCount > 0) parts.push(t.workCount(workCount));
   return parts.join("，");
 }
 
 export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selectedIds = [], onSelect, onOpen, onContext, onClearSelection }: Props) {
-  return <div className="mp-collection-overview" aria-label="合集总览"
+  return <div className="mp-collection-overview" aria-label={t.overviewLabel}
     onClick={(event) => { if (event.target === event.currentTarget) onClearSelection?.(); }}>
     {roots.map((node) => {
       const shelf = shelves?.get(node.collectionId);
@@ -34,7 +38,7 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selec
       const posters = shelf?.posters.slice(0, 3) ?? [];
       const counts = countLabel(childCount, shelf?.count ?? 0);
       const selected = selectedIds.includes(node.collectionId);
-      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={`${node.name} 合集${counts ? ` ${counts}` : ""}`}
+      return <button key={node.collectionId} type="button" className="mp-collection-overview-card mp-cinema-shelf" aria-label={t.overviewCardLabel(node.name, counts)}
         aria-selected={selected}
         onClick={(event) => onSelect?.(node.collectionId, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
         onDoubleClick={() => onOpen(node.collectionId)}
@@ -54,8 +58,8 @@ export function CollectionOverview({ roots, allNodes, shelves, thumbnails, selec
           })}
         </span>
         <span className="mp-collection-card-copy">
-          <span className="mp-collection-overview-name" title={node.name}>{node.name}</span>
-          <span className="mp-collection-overview-count">{countLabel(childCount, shelf?.count ?? 0)}</span>
+          <span className="mp-collection-overview-name mp-text-truncate" title={node.name}>{node.name}</span>
+          <span className="mp-collection-overview-count mp-text-truncate" title={counts}>{counts}</span>
         </span>
       </button>;
     })}

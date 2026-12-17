@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, IconButton, useCompactViewport, useDismissOnOutsideClick } from "../../../components";
+import { useFloatingPlacement } from "../../../components/floating";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ScrapeJob } from "../hooks/useScrapeJob";
 
@@ -24,10 +25,23 @@ export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenCh
     onOpenChange?.(value);
   };
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
+  const setButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    buttonRef.current = node;
+    setAnchorEl(node);
+  }, []);
   // <= 1120 px the header slot is 32 px wide: the labelled button cannot fit,
   // so the shared icon button carries the label (beta.4 screenshot review).
   const compact = useCompactViewport();
   const panelRef = useRef<HTMLDivElement>(null);
+  const floating = useFloatingPlacement({
+    anchor: anchorEl,
+    floatingRef: panelRef,
+    placement: "bottom-end",
+    offset: 4,
+    margin: 8,
+    open,
+  });
 
   useDismissOnOutsideClick({
     open,
@@ -52,53 +66,42 @@ export function ScrapeProgress({ job, disabled = false, open: openProp, onOpenCh
 
   return <>
     {compact ? (
-      <IconButton ref={buttonRef} size="sm" label={job.progressLabel}
+      <IconButton ref={setButtonRef} size="sm" label={job.progressLabel}
         aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(!open)}>
         <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
       </IconButton>
     ) : (
-      <Button ref={buttonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
+      <Button ref={setButtonRef} variant="secondary" size="sm" className="mp-scrape-progress-button"
         aria-haspopup="dialog" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(!open)}>
         <Icon name={job.progressFailed ? "alert" : "refresh"} size={14} />
-        <span>{job.progressLabel}</span>
+        <span className="mp-text-truncate" title={job.progressLabel}>{job.progressLabel}</span>
       </Button>
     )}
     {open && createPortal(
       <div ref={panelRef} role="dialog" aria-label={text.progressPanel} tabIndex={-1}
         className="mp-glass mp-glass-menu mp-scrape-progress-popover"
-        style={anchorPosition(buttonRef.current)}>
+        style={floating.style}>
         <strong className="mp-scrape-progress-title">{text.progressPanel}</strong>
         {job.progressError && <p role="alert" className="mp-library-error">{job.progressError}</p>}
         <ul className="mp-scrape-progress-list">
           {job.progressRows.map((row) => <li key={row.folderId} data-state={row.state}>
-            <span className="mp-scrape-progress-name" title={row.title}>{row.title}</span>
+            <span className="mp-scrape-progress-name mp-text-truncate" title={row.title}>{row.title}</span>
             <span className="mp-scrape-progress-state">{text.states[row.state]}</span>
             {row.opId && <>
-              <Button size="sm" disabled={job.busy} onClick={() => void job.retryOp(row.opId!)}>{text.retry}</Button>
-              <Button size="sm" variant="ghost" disabled={job.busy} onClick={() => void job.discardOp(row.opId!)}>{text.discard}</Button>
+              <Button size="sm" pending={job.busy} onClick={() => void job.retryOp(row.opId!)}>{text.retry}</Button>
+              <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardOp(row.opId!)}>{text.discard}</Button>
             </>}
-            {row.previewRetry && <Button size="sm" disabled={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
+            {row.previewRetry && <Button size="sm" pending={job.busy} onClick={() => retryPreview(row.folderId)}>{text.retry}</Button>}
           </li>)}
         </ul>
         {job.ops.length > 0 && <div className="mp-scrape-progress-footer">
-          <Button size="sm" disabled={job.busy} onClick={() => void job.retryAllOps()}>{text.retryAll}</Button>
-          <Button size="sm" variant="ghost" disabled={job.busy} onClick={() => void job.discardAllOps()}>{text.discardAll}</Button>
+          <Button size="sm" pending={job.busy} onClick={() => void job.retryAllOps()}>{text.retryAll}</Button>
+          <Button size="sm" variant="ghost" pending={job.busy} onClick={() => void job.discardAllOps()}>{text.discardAll}</Button>
         </div>}
       </div>,
       document.body,
     )}
   </>;
-}
-
-/** Same anchoring rule as the header menus: below the trigger, inside the viewport. */
-function anchorPosition(anchor: HTMLElement | null): { left: number; top: number } {
-  const rect = anchor?.getBoundingClientRect();
-  if (!rect) return { left: 0, top: 0 };
-  const width = 320;
-  return {
-    left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
-    top: rect.bottom + 4,
-  };
 }

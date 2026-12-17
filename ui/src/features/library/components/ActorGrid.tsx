@@ -3,6 +3,7 @@ import type { LibraryEntity } from "../../../domain/library";
 import { useVirtualRows } from "../../../components/useVirtualRows";
 import { useRowPitch } from "../../../components/useRowPitch";
 import { zhCN } from "../../../locales/zh-CN";
+import { Thumb } from "../../../components/Thumb";
 import { gridColumns, moveGridFocus } from "../../../components/gridNavigation";
 
 const ACTOR_ROW_HEIGHT = 184;
@@ -44,7 +45,7 @@ export function ActorGrid({ items, thumbnailUrls, onOpen, selectedIds = [], onSe
         const url = actor.avatarEntryId ? thumbnailUrls.get(actor.avatarEntryId) : undefined;
         const id = String(actor.entityId);
         return <button key={actor.entityId} type="button" role="option" className="mp-lib-actor" data-entity-id={actor.entityId}
-          aria-label={`${actor.name}，${zhCN.library.entities.works(actor.count)}作品`}
+          aria-label={zhCN.library.entities.worksAria(actor.name, zhCN.library.entities.works(actor.count))}
           aria-selected={selectedIds.includes(id)} tabIndex={activeId === id ? 0 : -1}
           onClick={(event) => onSelect?.(actor, { additive: event.ctrlKey || event.metaKey, range: event.shiftKey })}
           onDoubleClick={() => onOpen(actor)}
@@ -67,9 +68,9 @@ export function ActorGrid({ items, thumbnailUrls, onOpen, selectedIds = [], onSe
             onContext?.(actor, event.currentTarget, event.clientX, event.clientY);
           }}>
           <span className="mp-lib-avatar" aria-hidden="true">
-            {url ? <img src={url} alt="" /> : <span>{actor.name.trim().charAt(0)}</span>}
+            <Thumb src={url} kind="avatar" fallback={<span>{actor.name.trim().charAt(0)}</span>} />
           </span>
-          <span className="mp-lib-actor-name">{actor.name}</span>
+          <span className="mp-lib-actor-name mp-text-truncate" title={actor.name}>{actor.name}</span>
           <span className="mp-lib-entity-count">{zhCN.library.entities.works(actor.count)}</span>
         </button>;
       })}
