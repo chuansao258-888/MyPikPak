@@ -16,7 +16,7 @@ export const BACKEND_ENTRY_PATHS = {
   'BE-R4': ['crates/core/src/shared/tasks.rs', 'crates/core/src/tasks.rs', 'crates/desktop/src/platform/tasks.rs'],
   'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs'],
   'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
-  'BE-R10': ['crates/domain/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
+  'BE-R10': ['crates/domain/src/limits.rs', 'crates/core/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
 
 // UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
