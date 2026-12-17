@@ -1,0 +1,199 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel (beta publishes a prerelease; stable promotes the latest beta)
+        required: true
+        type: choice
+        options:
+          - beta
+          - stable
+      previous_tag:
+        description: Prior release tag (vX.Y.Z or vX.Y.Z-beta.N) used as the CI base; empty selects the latest release tag
+        required: false
+        type: string
+        default: ''
+      no_p1:
+        description: All changes went through review and fix with no open P1
+        required: false
+        type: boolean
+        default: false
+      visual_evidence:
+        description: Every visual change has inspected 1440x900 and 980x720 screenshots (or no visual change)
+        required: false
+        type: boolean
+        default: false
+      live_checks_confirmed:
+        description: Stable only - the user explicitly confirmed every live-check item on the latest beta
+        required: false
+        type: boolean
+        default: false
+      no_open_issues:
+        description: Stable only - no open user-reported issue against the latest beta
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mypikpak-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Release preflight
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.preflight.outputs.version }}
+      tag: ${{ steps.preflight.outputs.tag }}
+      base: ${{ steps.preflight.outputs.base }}
+      previous_tag: ${{ steps.preflight.outputs.previous_tag }}
+      commit: ${{ steps.preflight.outputs.commit }}
+      channel: ${{ steps.preflight.outputs.channel }}
+      installer_name: ${{ steps.preflight.outputs.installer_name }}
+    steps:
+      - name: Verify master dispatch
+        shell: pwsh
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          if ($env:RELEASE_REF -ne 'refs/heads/master') {
+            throw "release workflow must be dispatched from refs/heads/master (got $env:RELEASE_REF)"
+          }
+      - name: Checkout master with full history and tags
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify release policy
+        id: preflight
+        shell: pwsh
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          RELEASE_NO_P1: ${{ inputs.no_p1 }}
+          RELEASE_VISUAL_EVIDENCE: ${{ inputs.visual_evidence }}
+          RELEASE_LIVE_CHECKS_CONFIRMED: ${{ inputs.live_checks_confirmed }}
+          RELEASE_NO_OPEN_ISSUES: ${{ inputs.no_open_issues }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_EXPECTED_COMMIT: ${{ github.sha }}
+        run: node tools/ci/release.mjs preflight
+
+  ci:
+    name: CI
+    needs: preflight
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/ci.yml
+    with:
+      base: ${{ needs.preflight.outputs.base }}
+    permissions:
+      contents: read
+
+  build:
+    name: Build release artifacts
+    needs: [preflight, ci]
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout master with full history and tags
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Install shared toolchain
+        uses: ./.github/actions/setup
+        env:
+          MPV_ARCHIVE_URL: ${{ vars.MPV_ARCHIVE_URL }}
+      - name: Foundation gates
+        shell: pwsh
+        env:
+          RELEASE_BASE: ${{ needs.preflight.outputs.base }}
+        run: node tools/guards/run-all.mjs --merge --base $env:RELEASE_BASE
+      - name: Build UI app
+        shell: pwsh
+        run: npm --prefix ui run build
+      - name: Build release
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/build-release.ps1
+      - name: Scan installer for fake provider symbols
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          $installer = "target/release/bundle/nsis/MyPikPak_${env:RELEASE_VERSION}_x64-setup.exe"
+          if (-not (Test-Path -LiteralPath $installer)) {
+            throw "installer not found: $installer"
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-release-fake.ps1 -Path $installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Hash release artifacts and prepare notes
+        shell: pwsh
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_EXPECTED_COMMIT: ${{ needs.preflight.outputs.commit }}
+          RELEASE_EXPECTED_BASE: ${{ needs.preflight.outputs.base }}
+        run: node tools/ci/release.mjs prepare-artifacts
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts-${{ needs.preflight.outputs.tag }}
+          path: .local/releases/
+          if-no-files-found: error
+
+  publish:
+    name: Publish protected release
+    needs: [preflight, ci, build]
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.channel }}
+      url: https://github.com/${{ github.repository }}/releases/tag/${{ needs.preflight.outputs.tag }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout master with full history and tags
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts-${{ needs.preflight.outputs.tag }}
+          path: .local/releases
+      - name: Tag exact commit and publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          RELEASE_NO_P1: ${{ inputs.no_p1 }}
+          RELEASE_VISUAL_EVIDENCE: ${{ inputs.visual_evidence }}
+          RELEASE_LIVE_CHECKS_CONFIRMED: ${{ inputs.live_checks_confirmed }}
+          RELEASE_NO_OPEN_ISSUES: ${{ inputs.no_open_issues }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_EXPECTED_COMMIT: ${{ needs.preflight.outputs.commit }}
+          RELEASE_EXPECTED_BASE: ${{ needs.preflight.outputs.base }}
+        run: node tools/ci/release.mjs publish

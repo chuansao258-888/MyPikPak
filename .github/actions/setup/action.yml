@@ -1,0 +1,86 @@
+name: MyPikPak Windows setup
+description: Shared Windows setup for CI builds and release (Node 24 + npm ci, pinned Rust, pinned Tauri CLI, hash-verified libmpv). Takes no inputs; the caller passes MPV_ARCHIVE_URL via workflow env and uses no secrets.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node 24
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: ui/package-lock.json
+
+    - name: Install UI dependencies
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        npm --prefix ui ci --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Install pinned Rust toolchain
+      shell: pwsh
+      env:
+        RUST_VERSION: '1.100.0'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        rustup toolchain install $env:RUST_VERSION --profile minimal --component rustfmt --component clippy --no-self-update
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        rustup default $env:RUST_VERSION
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $rustcVersion = & rustc --version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($rustcVersion -notmatch "^rustc $([regex]::Escape($env:RUST_VERSION)) \(") {
+          throw "expected rustc $($env:RUST_VERSION), got: $rustcVersion"
+        }
+        rustup show active-toolchain
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        cargo fmt --version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        cargo clippy --version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Cache pinned Tauri CLI binary
+      uses: actions/cache@v4
+      with:
+        path: ~/.cargo/bin/cargo-tauri.exe
+        key: cargo-tauri-${{ runner.os }}-${{ runner.arch }}-2.12.6
+
+    - name: Install pinned Tauri CLI
+      shell: pwsh
+      env:
+        TAURI_CLI_VERSION: '2.12.6'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $installed = ''
+        if (Get-Command cargo-tauri -ErrorAction SilentlyContinue) {
+          try {
+            $versionOutput = & cargo tauri --version 2>$null
+            if ($LASTEXITCODE -eq 0 -and "$versionOutput" -match '(\d+\.\d+\.\d+)') {
+              $installed = $Matches[1]
+            }
+          } catch {
+            $installed = ''
+          }
+        }
+        if ($installed -ne $env:TAURI_CLI_VERSION) {
+          cargo install tauri-cli --version "=$env:TAURI_CLI_VERSION" --locked --force
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        $versionOutput = & cargo tauri --version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ("$versionOutput" -notmatch "\b$([regex]::Escape($env:TAURI_CLI_VERSION))\b") {
+          throw "expected cargo-tauri $($env:TAURI_CLI_VERSION), got: $versionOutput"
+        }
+
+    - name: Vendor hash-verified libmpv DLL
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ([string]::IsNullOrWhiteSpace($env:MPV_ARCHIVE_URL)) {
+          $env:MPV_ARCHIVE_URL = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-24-35efcf53d5/mpv-dev-lgpl-x86_64-20261124-git-35efcf53d5.7z'
+        }
+        $archive = Join-Path $env:RUNNER_TEMP 'mypikpak-libmpv.7z'
+        Invoke-WebRequest -Uri $env:MPV_ARCHIVE_URL -OutFile $archive -UseBasicParsing
+        & pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/vendor-libmpv.ps1 -Archive $archive
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

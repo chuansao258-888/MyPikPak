@@ -595,3 +595,48 @@ test("reuse_top_level_arrow_still_detected", () => {
     repo.cleanup();
   }
 });
+
+test("dup_check_base_flags_committed_multi_commit_duplicate", () => {
+  const repo = makeRepo(BASE_FILES);
+  try {
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "catalog"]);
+    const base = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+    writeFiles(repo.root, { "ui/src/domain/bytes.ts": RENAMED_COPY_TS });
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "feat: add duplicate"]);
+    writeFiles(repo.root, { "ui/src/domain/slug.ts": "/** Slug. */\nexport function slug(s: string) { return s; }\n" });
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "chore: unrelated follow-up"]);
+    assert.equal(fs.existsSync(path.join(repo.root, "ui/src/domain/bytes.ts")), true);
+    const res = runScript(REUSE_SCRIPT, ["dup-check", "--base", base], repo.root);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /REUSE FAIL new humanFileSize/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("dup_check_base_handles_committed_rename", () => {
+  const repo = makeRepo(BASE_FILES);
+  try {
+    generateCatalog(repo.root);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "catalog"]);
+    const base = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+    repo.git(["mv", "ui/src/domain/format.ts", "ui/src/domain/formatting.ts"]);
+    const renamedPath = path.join(repo.root, "ui/src/domain/formatting.ts");
+    const edited = fs
+      .readFileSync(renamedPath, "utf8")
+      .replace("export function formatBytes(", "export function formatBytes (");
+    fs.writeFileSync(renamedPath, edited);
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "refactor: rename format module"]);
+    const res = runScript(REUSE_SCRIPT, ["dup-check", "--base", base], repo.root);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.doesNotMatch(res.stdout, /REUSE FAIL/);
+  } finally {
+    repo.cleanup();
+  }
+});

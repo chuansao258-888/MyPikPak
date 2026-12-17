@@ -3,9 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const HEAVY_PS1 = 'C:/Users/guany/Desktop/MyPikPak/.local/tools/heavy.ps1';
 const USAGE =
-  'node tools/guards/run-all.mjs [--staged | --check | --merge] [--commit-msg <file>]';
+  'node tools/guards/run-all.mjs [--staged | --check | --merge] [--base <sha>] [--commit-msg <file>]';
 
 function git(args, cwd) {
   return spawnSync('git', ['-C', cwd, ...args], {
@@ -21,13 +20,28 @@ function findRepoRoot(startDir) {
 }
 
 function parseArgs(argv) {
-  const flags = { staged: false, check: false, merge: false, commitMsg: null };
+  const flags = { staged: false, check: false, merge: false, commitMsg: null, base: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--staged') flags.staged = true;
     else if (arg === '--check') flags.check = true;
     else if (arg === '--merge') flags.merge = true;
-    else if (arg === '--commit-msg') {
+    else if (arg === '--base') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) {
+        console.error(`GATE FAIL: missing value for --base\nfix: run ${USAGE}`);
+        process.exit(2);
+      }
+      flags.base = value;
+      i += 1;
+    } else if (arg.startsWith('--base=')) {
+      const value = arg.slice('--base='.length);
+      if (!value || value.startsWith('--')) {
+        console.error(`GATE FAIL: missing value for --base\nfix: run ${USAGE}`);
+        process.exit(2);
+      }
+      flags.base = value;
+    } else if (arg === '--commit-msg') {
       const value = argv[i + 1];
       if (!value) {
         console.error(`GATE FAIL: missing value for --commit-msg\nfix: run ${USAGE}`);
@@ -45,7 +59,66 @@ function parseArgs(argv) {
     console.error(`GATE FAIL: choose one of --staged, --check, --merge\nfix: run ${USAGE}`);
     process.exit(2);
   }
+  if (flags.staged && flags.base) {
+    console.error(`GATE FAIL: --base is only valid with --check or --merge\nfix: run ${USAGE}`);
+    process.exit(2);
+  }
   return flags;
+}
+
+function isCi(env = process.env) {
+  return env.CI === 'true' || env.CI === '1' || env.GITHUB_ACTIONS === 'true';
+}
+
+function isGitHubHostedWindows(env = process.env) {
+  return (
+    env.GITHUB_ACTIONS === 'true' &&
+    env.RUNNER_OS === 'Windows' &&
+    env.RUNNER_ENVIRONMENT !== 'self-hosted'
+  );
+}
+
+function localMainRoot(root) {
+  const res = git(['rev-parse', '--git-common-dir'], root);
+  if (res.status !== 0 || res.error) return root;
+  const common = res.stdout.trim();
+  if (!common) return root;
+  return path.dirname(path.resolve(root, common));
+}
+
+function heavyPs1Path(root) {
+  return path.join(localMainRoot(root), '.local', 'tools', 'heavy.ps1');
+}
+
+function resolveBase(root, flags, mode) {
+  if (flags.base) {
+    const verify = git(['rev-parse', '--verify', '--quiet', `${flags.base}^{commit}`], root);
+    if (verify.error || verify.status !== 0 || !verify.stdout.trim()) {
+      console.error(`GATE FAIL: invalid --base ref ${JSON.stringify(flags.base)}\nfix: run ${USAGE}`);
+      process.exit(2);
+    }
+    return verify.stdout.trim();
+  }
+  if (mode === 'staged') return null;
+  if (isCi()) {
+    console.error(`GATE FAIL: CI requires --base <sha> for --${mode}\nfix: run ${USAGE}`);
+    process.exit(2);
+  }
+  if (mode !== 'merge') return null;
+  if (currentBranch(root) === 'master') {
+    // Include committed work since the previous release, even on a clean master.
+    const tag = git(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD^'], root);
+    const previous = git(['rev-parse', '--verify', tag.status === 0 ? tag.stdout.trim() + '^{commit}' : 'HEAD^'], root);
+    if (previous.status === 0 && previous.stdout.trim()) return previous.stdout.trim();
+    const head = git(['rev-parse', '--verify', 'HEAD'], root);
+    if (head.status === 0 && head.stdout.trim()) return head.stdout.trim();
+  }
+  const mergeBase = git(['merge-base', 'HEAD', 'master'], root);
+  if (mergeBase.status === 0 && mergeBase.stdout.trim()) return mergeBase.stdout.trim();
+  console.error(
+    `GATE FAIL: cannot determine local --merge base (merge-base HEAD master failed); pass --base <sha>\nfix: run ${USAGE}`
+  );
+  process.exit(2);
 }
 
 function stagedNames(root) {
@@ -139,72 +212,40 @@ function runUiGuards(root, includeArch, { downgrade = false } = {}) {
   return 'ok';
 }
 
-function runCargoTest(root, { name, packageName, test, testRel, filter = null }) {
-  const testFile = path.join(root, testRel);
-  if (!existsSync(testFile)) {
-    console.error(
-      `GATE FAIL: ${name} test missing at ${testRel}; fix: restore ${testRel} (the merge gate is incomplete without it)`
-    );
-    return false;
-  }
-  if (!existsSync(HEAVY_PS1)) {
-    console.error(
-      `GATE FAIL: ${name} test exists but heavy.ps1 is missing at ${HEAVY_PS1}; fix: restore the heavy lock helper`
-    );
-    return false;
-  }
-  // heavy.ps1 is a PowerShell script: bare `-p` would be parsed as one of its
-  // own parameters, so the cargo line goes through `cmd /c "..."` (PK-008).
-  const cargoLine = `cargo test -p ${packageName} --test ${test}${filter ? ` ${filter}` : ''}`;
-  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, 'cmd', '/c', cargoLine];
-  let res = spawnSync('pwsh', powershellArgs, {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 1800000,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (res.error && res.error.code === 'ENOENT') {
-    res = spawnSync('powershell', powershellArgs, {
+function runCargo(root, name, cargoArgs, cargoLine) {
+  let res;
+  if (isGitHubHostedWindows()) {
+    res = spawnSync('cargo', cargoArgs, {
       cwd: root,
       encoding: 'utf8',
       timeout: 1800000,
       maxBuffer: 64 * 1024 * 1024,
     });
-  }
-  if (res.stdout) process.stdout.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
-  if (res.error || res.status !== 0) {
-    const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
-    console.error(`GATE FAIL: ${name} test ${why}`);
-    return false;
-  }
-  return true;
-}
-
-function runCargoClippy(root) {
-  const name = 'clippy';
-  if (!existsSync(HEAVY_PS1)) {
-    console.error(
-      `GATE FAIL: ${name} gate needs heavy.ps1 at ${HEAVY_PS1}; fix: restore the heavy lock helper`
-    );
-    return false;
-  }
-  // Same heavy.ps1 cmd /c wrapping as runCargoTest (PK-008).
-  const cargoLine = 'cargo clippy --workspace --all-targets -- -D warnings';
-  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, 'cmd', '/c', cargoLine];
-  let res = spawnSync('pwsh', powershellArgs, {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 1800000,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (res.error && res.error.code === 'ENOENT') {
-    res = spawnSync('powershell', powershellArgs, {
+  } else {
+    const heavyPs1 = heavyPs1Path(root);
+    if (!existsSync(heavyPs1)) {
+      console.error(
+        `GATE FAIL: ${name} gate needs heavy.ps1 at ${heavyPs1}; fix: restore the heavy lock helper`
+      );
+      return false;
+    }
+    // heavy.ps1 is a PowerShell script: bare `-p` would be parsed as one of its
+    // own parameters, so the cargo line goes through `cmd /c "..."` (PK-008).
+    const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', heavyPs1, 'cmd', '/c', cargoLine];
+    res = spawnSync('pwsh', powershellArgs, {
       cwd: root,
       encoding: 'utf8',
       timeout: 1800000,
       maxBuffer: 64 * 1024 * 1024,
     });
+    if (res.error && res.error.code === 'ENOENT') {
+      res = spawnSync('powershell', powershellArgs, {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 1800000,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+    }
   }
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
@@ -214,6 +255,25 @@ function runCargoClippy(root) {
     return false;
   }
   return true;
+}
+
+function runCargoTest(root, { name, packageName, test, testRel, filter = null }) {
+  const testFile = path.join(root, testRel);
+  if (!existsSync(testFile)) {
+    console.error(
+      `GATE FAIL: ${name} test missing at ${testRel}; fix: restore ${testRel} (the merge gate is incomplete without it)`
+    );
+    return false;
+  }
+  const cargoArgs = ['test', '-p', packageName, '--test', test, ...(filter ? [filter] : [])];
+  const cargoLine = `cargo test -p ${packageName} --test ${test}${filter ? ` ${filter}` : ''}`;
+  return runCargo(root, name, cargoArgs, cargoLine);
+}
+
+function runCargoClippy(root) {
+  const cargoArgs = ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'];
+  const cargoLine = 'cargo clippy --workspace --all-targets -- -D warnings';
+  return runCargo(root, 'clippy', cargoArgs, cargoLine);
 }
 
 // Merge-only node gates (2026-12-17: a lane merged a test that broke `tsc`, and an
@@ -311,6 +371,7 @@ async function main() {
   const flags = parseArgs(process.argv.slice(2));
   const root = findRepoRoot(process.cwd());
   const mode = flags.staged ? 'staged' : flags.merge ? 'merge' : 'check';
+  const base = resolveBase(root, flags, mode);
   const wipMode = await isWipDowngradeMode(root, flags);
   const checks = [];
   if (mode === 'staged') {
@@ -323,10 +384,11 @@ async function main() {
     checks.push(['reuse-dup', 'tools/guards/reuse.mjs', ['dup-check', '--staged']]);
     checks.push(['reuse-catalog', 'tools/guards/reuse-catalog.mjs', ['--check']]);
   } else {
+    if (base) checks.push(['range', 'tools/guards/range.mjs', ['--base', base]]);
     checks.push(['foundation-gate', 'tools/guards/foundation-gate.mjs', ['--check']]);
     checks.push(['eslint-gate', 'tools/guards/eslint-gate.mjs', ['--check']]);
-    checks.push(['cpd-diff', 'tools/guards/cpd-diff.mjs', ['--check']]);
-    checks.push(['reuse-dup', 'tools/guards/reuse.mjs', ['dup-check']]);
+    checks.push(['cpd-diff', 'tools/guards/cpd-diff.mjs', base ? ['--check', '--base', base] : ['--check']]);
+    checks.push(['reuse-dup', 'tools/guards/reuse.mjs', base ? ['dup-check', '--base', base] : ['dup-check']]);
     checks.push(['reuse-catalog', 'tools/guards/reuse-catalog.mjs', ['--check']]);
   }
   let ok = true;
