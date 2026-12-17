@@ -194,7 +194,7 @@ pub(crate) fn apply_start_properties(
     {
         let path_str = path.to_string_lossy().into_owned();
         if player
-            .command_async(&["sub-add", &path_str, "select"], COMMAND_TIMEOUT)
+            .command_async(&["sub-add", &path_str, "select"], MPV_COMMAND_TIMEOUT)
             .is_ok()
         {
             temp_subs.push(path);
@@ -243,9 +243,10 @@ pub(crate) fn handoff_older_sync(
     }
 }
 
-use crate::platform::limits::SWITCH_SEEK_SKIP_DRIFT_MS;
+use crate::platform::limits::MPV_SWITCH_SEEK_SKIP_DRIFT_MS;
 pub(crate) use crate::platform::limits::{
-    COMMAND_TIMEOUT, PAUSE_SILENCE_TIMEOUT, SWITCH_READY_TIMEOUT, SWITCH_SEEK_TIMEOUT,
+    MPV_COMMAND_TIMEOUT, MPV_PAUSE_SILENCE_TIMEOUT, MPV_SWITCH_READY_TIMEOUT,
+    MPV_SWITCH_SEEK_TIMEOUT,
 };
 
 pub(crate) type BuiltPlayer = (
@@ -401,7 +402,7 @@ pub(crate) fn start_and_wait_sync(
     )?;
     if wait_loaded {
         let ready = rx
-            .recv_timeout(SWITCH_READY_TIMEOUT)
+            .recv_timeout(MPV_SWITCH_READY_TIMEOUT)
             .ok()
             .is_some_and(|r| r.is_ok());
         if !ready {
@@ -449,7 +450,7 @@ pub(crate) fn switch_candidate_sync(
         proxy_option,
     )?;
     let ready = loaded_rx
-        .recv_timeout(SWITCH_READY_TIMEOUT)
+        .recv_timeout(MPV_SWITCH_READY_TIMEOUT)
         .ok()
         .is_some_and(|r| r.is_ok());
     if !ready {
@@ -463,8 +464,8 @@ pub(crate) fn switch_candidate_sync(
     // loading. If the candidate already loaded at a non-zero `start.position_ms`,
     // keep that position rather than aborting the whole switch on a slow seek.
     if pos_ms > 0
-        && pos_ms.abs_diff(start.position_ms) > SWITCH_SEEK_SKIP_DRIFT_MS
-        && cand.seek_exact(pos_ms, SWITCH_SEEK_TIMEOUT).is_err()
+        && pos_ms.abs_diff(start.position_ms) > MPV_SWITCH_SEEK_SKIP_DRIFT_MS
+        && cand.seek_exact(pos_ms, MPV_SWITCH_SEEK_TIMEOUT).is_err()
         && start.position_ms == 0
     {
         let _ = cand.close();

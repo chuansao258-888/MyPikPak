@@ -12,6 +12,8 @@ use std::{
 use mypikpak_core::thumbnails::{ThumbnailCacheStore, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::error::DomainError;
 
+use crate::platform::tasks::{TaskScope, registry};
+
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// `(mtime, size, path)` of one cached file.
@@ -168,11 +170,7 @@ impl DiskThumbnailCache {
             let _flight = EvictionFlight(Arc::clone(&cache.state));
             cache.evict_to_cap();
         };
-        let spawned = crate::platform::tasks::registry().spawn_os_thread(
-            "mypikpak-thumb-evict",
-            crate::platform::tasks::TaskScope::Global,
-            worker,
-        );
+        let spawned = registry().spawn_os_thread("mypikpak-thumb-evict", TaskScope::Global, worker);
         if spawned.is_err() {
             // No thread available: evict on this one, which is already off the
             // async request path, so the cap still holds.

@@ -13,7 +13,7 @@ use super::ffi::{
 };
 use super::reveal::RevealHook;
 
-pub use crate::platform::limits::CLOSE_JOIN_TIMEOUT;
+pub use crate::platform::limits::MPV_CLOSE_JOIN_TIMEOUT;
 
 type EventThreadDone = Arc<(Mutex<bool>, Condvar)>;
 
@@ -404,7 +404,7 @@ impl Player {
         {
             let mut event_thread = mypikpak_core::sync::lock(&self.event_thread);
             if let Some(done) = event_thread.take() {
-                let deadline = Instant::now() + CLOSE_JOIN_TIMEOUT;
+                let deadline = Instant::now() + MPV_CLOSE_JOIN_TIMEOUT;
                 let finished = {
                     let (finished_lock, cv) = &*done;
                     let mut finished = mypikpak_core::sync::lock(finished_lock);
@@ -458,6 +458,7 @@ fn string_node(value: &CString) -> MpvNode {
     }
 }
 
+// reuse-ignore: builds MpvNode string arrays for async mpv commands; node_to_value is the reverse FFI decoder
 fn build_async_args(args: &[&str]) -> (Vec<CString>, Vec<MpvNode>, Box<MpvNodeList>, MpvNode) {
     let strings: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
     let nodes: Vec<MpvNode> = strings.iter().map(string_node).collect();

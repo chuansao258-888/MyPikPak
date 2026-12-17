@@ -16364,7 +16364,7 @@
       "kind": "rust-fn",
       "name": "player_inputs",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 246,
+      "line": 247,
       "signature": "pub(super) fn player_inputs(&self, key: &SessionKey) -> PlayerInputs",
       "doc": ""
     },
@@ -16372,7 +16372,7 @@
       "kind": "rust-fn",
       "name": "pause_observer",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 259,
+      "line": 260,
       "signature": "pub(super) fn pause_observer(&self) -> Option<PauseObserver>",
       "doc": ""
     },
@@ -16380,7 +16380,7 @@
       "kind": "rust-fn",
       "name": "sync_pause_slot",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 271,
+      "line": 272,
       "signature": "pub(super) fn sync_pause_slot( sessions: &SessionMap, clock: &Arc<dyn PauseClock>, active_timers: &Arc<AtomicUsize>, rt: &tokio::runtime::Handle, key: &SessionKey, is_paused: bool, )",
       "doc": ""
     },
@@ -16388,7 +16388,7 @@
       "kind": "rust-fn",
       "name": "attach_window",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 359,
+      "line": 360,
       "signature": "pub async fn attach_window(&self, window_label: &str, wid: u64) -> Result<(), DomainError>",
       "doc": "Attaches the newly created viewer window HWND when `playback_open`"
     },
@@ -16396,15 +16396,23 @@
       "kind": "rust-fn",
       "name": "discard_player",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 438,
+      "line": 439,
       "signature": "pub(super) async fn discard_player(player: Arc<Player>, mut temp_subs: Vec<PathBuf>)",
       "doc": ""
     },
     {
       "kind": "rust-fn",
+      "name": "run_on_live_player",
+      "path": "crates/desktop/src/platform/mpv/controller.rs",
+      "line": 445,
+      "signature": "pub(super) fn run_on_live_player<'a, T, F>( &'a self, key: &'a SessionKey, op: F, ) -> PinFuture<'a, Result<T, DomainError>> where T: Send + 'static, F: FnOnce(Arc<Player>) -> Result<T, DomainError> + Send + 'static,",
+      "doc": "Runs one blocking mpv call on the live player off the async workers."
+    },
+    {
+      "kind": "rust-fn",
       "name": "set_prop",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 443,
+      "line": 463,
       "signature": "pub(super) fn set_prop<'a>( &'a self, key: &'a SessionKey, prop: &'static str, val: String, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -16412,7 +16420,7 @@
       "kind": "rust-fn",
       "name": "live_player",
       "path": "crates/desktop/src/platform/mpv/controller.rs",
-      "line": 460,
+      "line": 474,
       "signature": "pub(super) fn live_player(&self, key: &SessionKey) -> Result<LiveSlot, DomainError>",
       "doc": ""
     },
@@ -17124,7 +17132,7 @@
       "kind": "rust-fn",
       "name": "set_rate",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 232,
+      "line": 229,
       "signature": "fn set_rate<'a>( &'a self, key: &'a SessionKey, rate: PlaybackRate, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17132,7 +17140,7 @@
       "kind": "rust-fn",
       "name": "set_volume",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 244,
+      "line": 241,
       "signature": "fn set_volume<'a>( &'a self, key: &'a SessionKey, volume: u8, muted: bool, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17140,7 +17148,7 @@
       "kind": "rust-fn",
       "name": "select_track",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 266,
+      "line": 257,
       "signature": "fn select_track<'a>( &'a self, key: &'a SessionKey, kind: TrackKind, track_id: Option<&'a str>, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17148,7 +17156,7 @@
       "kind": "rust-fn",
       "name": "load_subtitle",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 279,
+      "line": 270,
       "signature": "fn load_subtitle<'a>( &'a self, key: &'a SessionKey, source: SubtitleSource, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17156,7 +17164,7 @@
       "kind": "rust-fn",
       "name": "switch_variant",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 310,
+      "line": 301,
       "signature": "fn switch_variant<'a>( &'a self, key: &'a SessionKey, start: MediaStart, ) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17164,7 +17172,7 @@
       "kind": "rust-fn",
       "name": "release_once",
       "path": "crates/desktop/src/platform/mpv/ops.rs",
-      "line": 389,
+      "line": 380,
       "signature": "fn release_once<'a>(&'a self, key: &'a SessionKey) -> PinFuture<'a, Result<(), DomainError>>",
       "doc": ""
     },
@@ -17404,7 +17412,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/platform/mpv/player.rs",
-      "line": 477,
+      "line": 478,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -17628,7 +17636,7 @@
       "kind": "rust-fn",
       "name": "is_local_url",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 259,
+      "line": 260,
       "signature": "pub(crate) fn is_local_url(url: &SecretText) -> bool",
       "doc": ""
     },
@@ -17636,7 +17644,7 @@
       "kind": "rust-fn",
       "name": "make_forwarder",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 280,
+      "line": 281,
       "signature": "pub(crate) fn make_forwarder( sink: mpsc::UnboundedSender<PlaybackEvent>, key: SessionKey, forward_enabled: Arc<AtomicBool>, track_state: Arc<Mutex<EventTrackState>>, is_local_file: bool, on_pause: Option<PauseObserver>, ) -> EventForwarder",
       "doc": ""
     },
@@ -17644,7 +17652,7 @@
       "kind": "rust-fn",
       "name": "build_player_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 310,
+      "line": 311,
       "signature": "pub(crate) fn build_player_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, force_muted_paused: bool, initial_forward: bool, not_started_phase: PlaybackPhase,…",
       "doc": ""
     },
@@ -17652,7 +17660,7 @@
       "kind": "rust-fn",
       "name": "start_and_wait_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 371,
+      "line": 372,
       "signature": "pub(crate) fn start_and_wait_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, wait_loaded: bool, on_pause: Option<PauseObserver>, reveal: Option<LabelRevealNot…",
       "doc": ""
     },
@@ -17660,7 +17668,7 @@
       "kind": "rust-fn",
       "name": "switch_candidate_sync",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 417,
+      "line": 418,
       "signature": "pub(crate) fn switch_candidate_sync( api: Arc<dyn MpvApi>, allow_file_in_debug: bool, ao_null: bool, sink: mpsc::UnboundedSender<PlaybackEvent>, key: &SessionKey, wid: u64, start: &MediaStart, resolved_url: &SecretText, old_player: &Player, old_fwd: &AtomicBool, old_ts: &Mutex<EventTrackState>, on_…",
       "doc": ""
     },
@@ -17668,7 +17676,7 @@
       "kind": "rust-fn",
       "name": "parse_track_list",
       "path": "crates/desktop/src/platform/mpv/swap.rs",
-      "line": 488,
+      "line": 489,
       "signature": "pub(crate) fn parse_track_list( value: &MpvValue, ) -> (Vec<MediaTrack>, Option<String>, Option<String>)",
       "doc": ""
     },
@@ -18380,7 +18388,7 @@
       "kind": "rust-fn",
       "name": "drop",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 40,
+      "line": 42,
       "signature": "fn drop(&mut self)",
       "doc": ""
     },
@@ -18388,7 +18396,7 @@
       "kind": "rust-struct",
       "name": "DiskThumbnailCache",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 52,
+      "line": 54,
       "signature": "pub struct DiskThumbnailCache",
       "doc": "Account-scoped persistent LRU disk cache for thumbnail bytes."
     },
@@ -18396,7 +18404,7 @@
       "kind": "rust-fn",
       "name": "new",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 59,
+      "line": 61,
       "signature": "pub fn new(app_data_dir: PathBuf, cap_bytes: u64) -> Self",
       "doc": ""
     },
@@ -18404,7 +18412,7 @@
       "kind": "rust-fn",
       "name": "account_dir",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 67,
+      "line": 69,
       "signature": "fn account_dir(&self, account_id: &str) -> PathBuf",
       "doc": ""
     },
@@ -18412,7 +18420,7 @@
       "kind": "rust-fn",
       "name": "entry_path",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 71,
+      "line": 73,
       "signature": "fn entry_path( &self, account_id: &str, entry_id: &str, modified_at: Option<&str>, size: ThumbnailSize, ) -> PathBuf",
       "doc": ""
     },
@@ -18420,7 +18428,7 @@
       "kind": "rust-fn",
       "name": "scan",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 93,
+      "line": 95,
       "signature": "fn scan(&self) -> (Vec<FileStamp>, u64)",
       "doc": "The only enumeration of the cache tree: every account directory, every"
     },
@@ -18428,7 +18436,7 @@
       "kind": "rust-fn",
       "name": "record_write",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 131,
+      "line": 133,
       "signature": "fn record_write(&self, added: u64, replaced: u64) -> bool",
       "doc": "THC-B09: keeps the total by delta (new size minus replaced size); the"
     },
@@ -18436,7 +18444,7 @@
       "kind": "rust-fn",
       "name": "evict_to_cap",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 144,
+      "line": 146,
       "signature": "fn evict_to_cap(&self)",
       "doc": "THC-B09: one scan, oldest-mtime-first eviction back to `cap_bytes`, then"
     },
@@ -18444,7 +18452,7 @@
       "kind": "rust-fn",
       "name": "schedule_eviction",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 162,
+      "line": 164,
       "signature": "fn schedule_eviction(&self)",
       "doc": "THC-B09: runs one eviction pass on a blocking worker thread; the adapter"
     },
@@ -18452,7 +18460,7 @@
       "kind": "rust-fn",
       "name": "get",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 186,
+      "line": 184,
       "signature": "fn get( &self, account_id: &str, entry_id: &str, modified_at: Option<&str>, size: ThumbnailSize, ) -> Option<Vec<u8>>",
       "doc": ""
     },
@@ -18460,7 +18468,7 @@
       "kind": "rust-fn",
       "name": "contains",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 204,
+      "line": 202,
       "signature": "fn contains( &self, account_id: &str, entry_id: &str, modified_at: Option<&str>, size: ThumbnailSize, ) -> bool",
       "doc": ""
     },
@@ -18468,7 +18476,7 @@
       "kind": "rust-fn",
       "name": "put",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 215,
+      "line": 213,
       "signature": "fn put( &self, account_id: &str, entry_id: &str, modified_at: Option<&str>, size: ThumbnailSize, bytes: &[u8], )",
       "doc": ""
     },
@@ -18476,7 +18484,7 @@
       "kind": "rust-fn",
       "name": "clear_account",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 261,
+      "line": 259,
       "signature": "fn clear_account(&self, account_id: &str) -> Result<u64, DomainError>",
       "doc": ""
     },
@@ -18484,7 +18492,7 @@
       "kind": "rust-fn",
       "name": "account_bytes",
       "path": "crates/desktop/src/platform/thumbnail_cache.rs",
-      "line": 277,
+      "line": 275,
       "signature": "fn account_bytes(&self, account_id: &str) -> u64",
       "doc": ""
     },

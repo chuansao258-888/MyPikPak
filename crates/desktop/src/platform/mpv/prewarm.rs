@@ -45,7 +45,8 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
     use super::player::Player;
     use super::player::fixed_options;
     use crate::platform::limits::{
-        PREWARM_PUMP_INTERVAL, PREWARM_SURFACE_SIZE as SIZE, PREWARM_WARM_WINDOW as WARM_WINDOW,
+        MPV_PREWARM_PUMP_INTERVAL, MPV_PREWARM_SURFACE_SIZE as SIZE,
+        MPV_PREWARM_WARM_WINDOW as WARM_WINDOW,
     };
     use crate::platform::mpv::events::MpvDecodedEvent;
 
@@ -122,7 +123,7 @@ fn run_windows(api: Arc<dyn crate::platform::mpv::ffi::MpvApi>, proxy_option: &s
                 }
             }
             // Protocol wait: keep polling the queue while the VO thread brings up.
-            std::thread::park_timeout(PREWARM_PUMP_INTERVAL);
+            std::thread::park_timeout(MPV_PREWARM_PUMP_INTERVAL);
         }
         let _ = player.close();
     }

@@ -16,10 +16,10 @@ use super::events::EventTrackState;
 use super::player::Player;
 use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
 use super::swap::{
-    COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
+    MPV_COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
     start_and_wait_sync, switch_candidate_sync,
 };
-use crate::platform::limits::MAX_RELEASED_KEYS;
+use crate::platform::limits::MPV_MAX_RELEASED_KEYS;
 
 impl MediaSessionController for MpvController {
     fn start<'a>(
@@ -219,12 +219,9 @@ impl MediaSessionController for MpvController {
         key: &'a SessionKey,
         position_ms: u64,
     ) -> PinFuture<'a, Result<(), DomainError>> {
-        let key = key.clone();
-        Box::pin(async move {
-            let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || player.seek_exact(position_ms, COMMAND_TIMEOUT))
-                .await
-                .map_err(|_| DomainError::DriveNotFound)?
+        self.run_on_live_player(key, move |player| {
+            player
+                .seek_exact(position_ms, MPV_COMMAND_TIMEOUT)
                 .map_err(map_cmd_err)
         })
     }
@@ -247,19 +244,13 @@ impl MediaSessionController for MpvController {
         volume: u8,
         muted: bool,
     ) -> PinFuture<'a, Result<(), DomainError>> {
-        let key = key.clone();
-        Box::pin(async move {
-            let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || {
-                player
-                    .set_property_string("volume", &volume.min(100).to_string())
-                    .map_err(map_cmd_err)?;
-                player
-                    .set_property_string("mute", if muted { "yes" } else { "no" })
-                    .map_err(map_cmd_err)
-            })
-            .await
-            .map_err(|_| DomainError::DriveNotFound)?
+        self.run_on_live_player(key, move |player| {
+            player
+                .set_property_string("volume", &volume.min(100).to_string())
+                .map_err(map_cmd_err)?;
+            player
+                .set_property_string("mute", if muted { "yes" } else { "no" })
+                .map_err(map_cmd_err)
         })
     }
 
@@ -287,7 +278,7 @@ impl MediaSessionController for MpvController {
             let path = write_private_subtitle_file(&source)?;
             let path_str = path.to_string_lossy().into_owned();
             let res = tokio::task::spawn_blocking(move || {
-                player.command_async(&["sub-add", &path_str, "select"], COMMAND_TIMEOUT)
+                player.command_async(&["sub-add", &path_str, "select"], MPV_COMMAND_TIMEOUT)
             })
             .await
             .map_err(|_| DomainError::SubtitleUnavailable)?;
@@ -403,7 +394,7 @@ impl MediaSessionController for MpvController {
             };
             {
                 let mut rel = mypikpak_core::sync::lock(&self.released_keys);
-                if rel.len() >= MAX_RELEASED_KEYS {
+                if rel.len() >= MPV_MAX_RELEASED_KEYS {
                     rel.pop_front();
                 }
                 rel.push_back((

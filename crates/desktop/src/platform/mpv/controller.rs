@@ -18,7 +18,7 @@ use super::proxy_option::MpvProxyOption;
 use super::subtitle_fs::{cleanup_stale_subtitle_temp_files, cleanup_temp_files};
 pub use super::swap::{GrantResolver, SecretText, WidLookup};
 use super::swap::{
-    LabelRevealNotify, LiveSlot, PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
+    LabelRevealNotify, LiveSlot, MPV_PAUSE_SILENCE_TIMEOUT, PauseClock, PauseObserver, SessionSlot,
     SystemPauseClock, map_cmd_err, set_audio_silence,
 };
 
@@ -243,6 +243,7 @@ impl MpvController {
         mypikpak_core::sync::lock(&self.released_keys).len()
     }
 
+    // reuse-ignore: snapshots controller fields for a player build; start_and_wait_sync performs the build
     pub(super) fn player_inputs(&self, key: &SessionKey) -> PlayerInputs {
         PlayerInputs {
             api: self.api.clone(),
@@ -304,7 +305,7 @@ impl MpvController {
                     let _drop_guard = drop_guard;
                     tokio::select! {
                         _ = cancel_rx => return,
-                        _ = c2.sleep(PAUSE_SILENCE_TIMEOUT) => {}
+                        _ = c2.sleep(MPV_PAUSE_SILENCE_TIMEOUT) => {}
                     }
                     let (player, slock) = {
                         let mut g = mypikpak_core::sync::lock(&s2);
@@ -440,20 +441,33 @@ impl MpvController {
         cleanup_temp_files(&mut temp_subs);
     }
 
+    /// Runs one blocking mpv call on the live player off the async workers.
+    pub(super) fn run_on_live_player<'a, T, F>(
+        &'a self,
+        key: &'a SessionKey,
+        op: F,
+    ) -> PinFuture<'a, Result<T, DomainError>>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<Player>) -> Result<T, DomainError> + Send + 'static,
+    {
+        let key = key.clone();
+        Box::pin(async move {
+            let (player, _, _) = self.live_player(&key)?;
+            tokio::task::spawn_blocking(move || op(player))
+                .await
+                .map_err(|_| DomainError::DriveNotFound)?
+        })
+    }
+
     pub(super) fn set_prop<'a>(
         &'a self,
         key: &'a SessionKey,
         prop: &'static str,
         val: String,
     ) -> PinFuture<'a, Result<(), DomainError>> {
-        let key = key.clone();
-        Box::pin(async move {
-            let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || {
-                player.set_property_string(prop, &val).map_err(map_cmd_err)
-            })
-            .await
-            .map_err(|_| DomainError::DriveNotFound)?
+        self.run_on_live_player(key, move |player| {
+            player.set_property_string(prop, &val).map_err(map_cmd_err)
         })
     }
 

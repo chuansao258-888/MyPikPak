@@ -24,7 +24,7 @@ use super::{
 };
 
 use crate::platform::limits::{
-    STALE_SUBTITLE_FILE_AGE as STALE_DOWNLOAD_AGE, SUBTITLE_FETCH_TIMEOUT as FETCH_TIMEOUT,
+    MPV_STALE_SUBTITLE_FILE_AGE as STALE_DOWNLOAD_AGE, SUBTITLE_FETCH_TIMEOUT as FETCH_TIMEOUT,
 };
 
 /// One plain GET of a presigned link, without any account header. Returns the

@@ -23,7 +23,7 @@ use mypikpak_domain::playback::{
     SessionKey,
 };
 
-pub use crate::platform::limits::CONTROLLER_TICK_MIN_INTERVAL;
+pub use crate::platform::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
 
 /// Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86).
 /// Local file sources always yield `MediaUnavailable`; network load/stream
@@ -389,7 +389,7 @@ pub(crate) fn translate_event(
                     st.position_ms = (secs.max(0.0) * 1000.0).round() as u64;
                     let now = Instant::now();
                     let due = st.last_tick_at.is_none_or(|prev| {
-                        now.duration_since(prev) >= CONTROLLER_TICK_MIN_INTERVAL
+                        now.duration_since(prev) >= MPV_CONTROLLER_TICK_MIN_INTERVAL
                     });
                     if due {
                         st.last_tick_at = Some(now);
