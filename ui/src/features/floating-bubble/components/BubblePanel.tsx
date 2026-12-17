@@ -1,5 +1,6 @@
 import { type CSSProperties, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
-import { Button, Icon, IconButton, ProgressBar, SegmentedControl, type IconName } from "../../../components";
+import { Button, EmptyState, Icon, IconButton, ProgressBar, SegmentedControl, type IconName } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { formatByteSize } from "../../../domain/format";
 import type { QueueKind, QueueSectionSummary, QueueSummaryItem } from "../../../domain/queues";
 import { zhCN } from "../../../locales/zh-CN";
@@ -94,7 +95,7 @@ export function BubblePanel({
     : (upload?.failedCount ?? 0) > 0 ? "upload" : "cloud";
 
   const renderList = (rows: QueueSummaryItem[], empty: string) => {
-    if (rows.length === 0) return <p className="mp-bubble-empty">{empty}</p>;
+    if (rows.length === 0) return <EmptyState icon="download" title={empty} description="" />;
     return (
       <ul className="mp-bubble-list mp-bubble-recent">
         {rows.map((item) => {
@@ -111,7 +112,7 @@ export function BubblePanel({
               </span>
               <div className="mp-bubble-row-main">
                 <div className="mp-bubble-row-top">
-                  <span className="mp-bubble-recent-name" title={item.name}>{item.name}</span>
+                  <Truncate text={item.name} className="mp-bubble-recent-name" />
                   {tab === "completed" ? (
                     <span className="mp-bubble-source" data-source={item.source}>
                       {labels.source[item.source]}

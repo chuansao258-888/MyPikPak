@@ -1,5 +1,5 @@
-import { useId } from "react";
-import { Button, Dialog, InlineNotice } from "../../../components";
+import { InlineNotice } from "../../../components";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ClearConfirmState } from "../hooks/useHistory";
 
@@ -14,7 +14,6 @@ export function HistoryClearDialog({
   onCancel,
   onConfirm,
 }: HistoryClearDialogProps) {
-  const titleId = useId();
   if (!confirm) return null;
 
   const count = confirm.affectedCount ?? (confirm.scope.kind === "item" ? 1 : 0);
@@ -28,42 +27,26 @@ export function HistoryClearDialog({
   const confirmLabel = isItem ? zhCN.history.deleteConfirm : zhCN.history.clearConfirm;
 
   return (
-    <Dialog
+    <ConfirmDialog
       open
-      labelledBy={titleId}
-      className="mp-history-clear-dialog mp-dialog-panel--alert"
-      originElement={confirm.origin}
+      tier="destructive"
+      title={titleText}
+      body={bodyText}
+      className="mp-history-clear-dialog"
+      confirmLabel={confirmLabel}
+      cancelLabel={zhCN.history.clearCancel}
+      confirmDisabled={confirm.loadingToken || confirm.submitting || !confirm.token}
+      pending={confirm.submitting}
       closeDisabled={confirm.submitting}
+      originElement={confirm.origin}
+      onConfirm={onConfirm}
       onClose={onCancel}
     >
-      <div className="mp-dialog-header">
-        <h2 id={titleId}>{titleText}</h2>
-      </div>
-      <div className="mp-dialog-body">
-        <p className="mp-dialog-desc">{bodyText}</p>
-        {confirm.notice ? (
-          <div className="mp-history-dialog-notice">
-            <InlineNotice tone="warning" message={confirm.notice} />
-          </div>
-        ) : null}
-      </div>
-      <div className="mp-dialog-footer">
-        <Button
-          variant="secondary"
-          disabled={confirm.submitting}
-          onClick={onCancel}
-        >
-          {zhCN.history.clearCancel}
-        </Button>
-        <Button
-          variant="secondary"
-          className="mp-btn--danger-tint"
-          disabled={confirm.loadingToken || confirm.submitting || !confirm.token}
-          onClick={onConfirm}
-        >
-          {confirmLabel}
-        </Button>
-      </div>
-    </Dialog>
+      {confirm.notice ? (
+        <div className="mp-history-dialog-notice">
+          <InlineNotice tone="warning" message={confirm.notice} />
+        </div>
+      ) : undefined}
+    </ConfirmDialog>
   );
 }

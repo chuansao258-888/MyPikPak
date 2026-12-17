@@ -45,7 +45,7 @@ describe("ClipboardLinkCard CLD-PV", () => {
     );
     const card = document.querySelector(".mp-clipboard-preview");
     expect(card).toHaveAttribute("data-cover", "true");
-    expect(document.querySelector("img.mp-clipboard-preview-image")).toHaveAttribute("src", COVER);
+    expect(document.querySelector(".mp-clipboard-preview-image img")).toHaveAttribute("src", COVER);
     expect(screen.getByText("示例合集")).toBeInTheDocument();
     expect(screen.getByText(/1\.0 GB/)).toHaveTextContent("3 个文件");
   });
@@ -58,7 +58,7 @@ describe("ClipboardLinkCard CLD-PV", () => {
     expect(document.querySelector(".mp-clipboard-preview")).toHaveAttribute("data-cover", "false");
     expect(document.querySelector(".mp-clipboard-preview-glyph")).not.toBeNull();
     expect(screen.getByText("演示磁力链接")).toBeInTheDocument();
-    expect(document.querySelector("img.mp-clipboard-preview-image")).toBeNull();
+    expect(document.querySelector(".mp-clipboard-preview-image img")).toBeNull();
   });
 
   it("cld_pv_failed_result_shows_no_contradicting_size", () => {
@@ -78,10 +78,10 @@ describe("ClipboardLinkCard CLD-PV", () => {
       <ClipboardLinkCard hit={HIT} phase="confirm" admission={null} failed={false}
         preview={PREVIEW} resourceStatus="ok" />,
     );
-    const image = document.querySelector("img.mp-clipboard-preview-image");
+    const image = document.querySelector(".mp-clipboard-preview-image img");
     expect(image).not.toBeNull();
     fireEvent.error(image!);
-    expect(document.querySelector("img.mp-clipboard-preview-image")).toBeNull();
+    expect(document.querySelector(".mp-clipboard-preview-image img")).toBeNull();
     expect(document.querySelector(".mp-clipboard-preview-glyph")).not.toBeNull();
     expect(screen.getByText("示例合集")).toBeInTheDocument();
   });

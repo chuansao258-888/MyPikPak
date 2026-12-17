@@ -68,10 +68,13 @@ export function usePlayerActions({
       const key = activeKeyRef.current;
       const pPort = playerPortRef.current;
       if (!key || !pPort) return;
-      const duration = playerStateRef.current.durationMs;
+      const mediaDurationMs = playerStateRef.current.durationMs;
       const clamped = Math.max(
         0,
-        Math.min(Math.round(rawTargetMs), duration > 0 ? duration : Math.max(0, Math.round(rawTargetMs))),
+        Math.min(
+          Math.round(rawTargetMs),
+          mediaDurationMs > 0 ? mediaDurationMs : Math.max(0, Math.round(rawTargetMs)),
+        ),
       );
 
       if (seekInFlightRef.current) {

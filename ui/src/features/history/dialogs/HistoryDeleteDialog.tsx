@@ -1,5 +1,4 @@
-import { useId } from "react";
-import { Button, Dialog } from "../../../components";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { zhCN } from "../../../locales/zh-CN";
 import type { DeleteConfirmState } from "../hooks/useHistory";
 
@@ -11,33 +10,22 @@ export interface HistoryDeleteDialogProps {
 
 /** TOP-PR-7: the selected-rows confirm carries no token — count = selected rows. */
 export function HistoryDeleteDialog({ confirm, onCancel, onConfirm }: HistoryDeleteDialogProps) {
-  const titleId = useId();
   if (!confirm) return null;
 
   return (
-    <Dialog
+    <ConfirmDialog
       open
-      labelledBy={titleId}
-      className="mp-history-delete-dialog mp-dialog-panel--alert"
-      originElement={confirm.origin}
+      tier="destructive"
+      title={zhCN.history.deleteConfirmTitle(confirm.entryIds.length)}
+      body={zhCN.history.deleteConfirmDesc}
+      className="mp-history-delete-dialog"
+      confirmLabel={zhCN.history.deleteConfirm}
+      cancelLabel={zhCN.history.clearCancel}
+      pending={confirm.submitting}
       closeDisabled={confirm.submitting}
+      originElement={confirm.origin}
+      onConfirm={onConfirm}
       onClose={onCancel}
-    >
-      <div className="mp-dialog-header">
-        <h2 id={titleId}>{zhCN.history.deleteConfirmTitle(confirm.entryIds.length)}</h2>
-      </div>
-      <div className="mp-dialog-body">
-        <p className="mp-dialog-desc">{zhCN.history.deleteConfirmDesc}</p>
-      </div>
-      <div className="mp-dialog-footer">
-        <Button variant="secondary" disabled={confirm.submitting} onClick={onCancel}>
-          {zhCN.history.clearCancel}
-        </Button>
-        {/* CONS-R13: 删除记录 confirm is a danger-tint secondary, not solid red. */}
-        <Button variant="secondary" className="mp-btn--danger-tint" disabled={confirm.submitting} onClick={onConfirm}>
-          {zhCN.history.deleteConfirm}
-        </Button>
-      </div>
-    </Dialog>
+    />
   );
 }

@@ -1,8 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BatchConfirmDialog } from "../../src/components/BatchConfirmDialog";
+import { CloudTasksPage } from "../../src/features/cloud-downloads";
+import type { CloudPage, CloudPort, CloudTask } from "../../src/features/cloud-downloads";
 import { TrashConfirmDialog } from "../../src/features/trash/dialogs/TrashConfirmDialog";
 import { TransferDeleteDialog } from "../../src/features/transfers/dialogs/TransferDeleteDialog";
 import { HistoryClearDialog } from "../../src/features/history/dialogs/HistoryClearDialog";
@@ -99,12 +99,12 @@ describe("CONS-R13 destructive confirm button style", () => {
   it("CONS-R13 BubbleConfirm file-deleting confirm is danger-tint secondary", () => {
     const rows = [{ taskId: "d0", name: "a.bin", state: "completed", source: "download" as const }];
     render(<BubbleConfirm mode="delete" tab="download" rows={rows} busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />);
-    const boxes = Array.from(document.querySelectorAll<HTMLInputElement>(".mp-bubble-confirm input[type=checkbox]"));
+    const dialog = document.querySelector(".mp-confirm-dialog")!;
+    const boxes = Array.from(dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
     expect(boxes.length).toBeGreaterThan(0);
     fireEvent.click(boxes[0]!);
-    const actions = document.querySelector(".mp-bubble-confirm-actions")!;
-    const [dismiss, btn] = Array.from(actions.querySelectorAll("button"));
-    assertDangerTintSecondary(btn, "BubbleConfirm");
+    const [dismiss, btn] = Array.from(dialog.querySelectorAll(".mp-dialog-footer button"));
+    assertDangerTintSecondary(btn as HTMLButtonElement, "BubbleConfirm");
     expect(dismiss!.className).not.toContain(SOLID);
   });
 
@@ -129,12 +129,54 @@ describe("CONS-R13 destructive confirm button style", () => {
     assertDangerTintSecondary(confirm, "SearchOverlay");
   });
 
-  it("CONS-R13 CloudTasksPage remove confirm is danger-tint secondary", () => {
-    const source = fs.readFileSync(path.resolve(import.meta.dirname, "../../src/features/cloud-downloads/CloudTasksPage.tsx"), "utf8");
-    const confirmLine = source.split("\n").find((l) => l.includes("confirmRemove()"));
-    expect(confirmLine, "remove confirm present").toBeTruthy();
-    expect(confirmLine).toContain(`className="${TINT}"`);
-    expect(confirmLine).toContain('variant="secondary"');
-    expect(confirmLine).not.toContain(SOLID);
+  it("CONS-R13 CloudTasksPage remove confirm is danger-tint secondary", async () => {
+    const cloudTask: CloudTask = {
+      taskId: "cloud-done", kind: "url", state: "completed", fileName: "已完成.mp4",
+      sizeBytes: 1024, progressPermille: 1000, errorCode: null,
+    };
+    const page: CloudPage = { tasks: [cloudTask], nextCursor: null, pending: [] };
+    const cloudPort: CloudPort = {
+      pickTorrent: vi.fn(),
+      precheck: vi.fn(),
+      createTasks: vi.fn(),
+      reconcileSubmission: vi.fn(),
+      listTasks: vi.fn().mockResolvedValue(page),
+      subscribe: vi.fn(() => vi.fn()),
+      setPolling: vi.fn().mockResolvedValue({ enabled: true }),
+      removeTask: vi.fn().mockResolvedValue(true),
+      readClipboardMagnet: vi.fn(),
+    };
+    render(
+      <CloudTasksPage
+        sessionId="session-1"
+        port={cloudPort}
+        snapshot={{
+          sessionId: "session-1", revision: 1, polling: true, unavailable: false,
+          active: [], unresolved: [], completedCount: 1, failedCount: 0,
+          transferredBytes: 0, totalBytes: 0,
+        }}
+        snapshotError={null}
+        canCreate
+        canRemove
+        canReconcile
+        initialFilter="completed"
+        refreshToken={0}
+        onNewTask={vi.fn()}
+        onSessionChanged={vi.fn()}
+        prefetchedPage={page}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "更多操作 已完成.mp4" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "移除记录" }));
+    const dialog = await screen.findByRole("dialog", { name: "移除云任务记录？" });
+    expect(dialog.querySelector(".mp-detail-close")).toBeNull();
+    const [dismiss, btn] = Array.from(dialog.querySelectorAll<HTMLButtonElement>(".mp-dialog-footer button"));
+    assertPlainDismiss(dismiss, "CloudTasksPage");
+    assertDangerTintSecondary(btn, "CloudTasksPage");
+    expect(cloudPort.removeTask).not.toHaveBeenCalled();
+    if (!btn) throw new Error("CloudTasksPage confirm button missing");
+    fireEvent.click(btn);
+    await waitFor(() => expect(cloudPort.removeTask).toHaveBeenCalledWith({ expectedSessionId: "session-1", taskId: "cloud-done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "移除云任务记录？" })).toBeNull());
   });
 });

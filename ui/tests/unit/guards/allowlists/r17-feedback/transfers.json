@@ -1,17 +1,1 @@
-[
-  {
-    "file": "features/cloud-downloads/CloudTasksPage.tsx",
-    "snippet": "<Toast key={toast.id} message={toast.message} icon={toast.icon} onDone={() => setToast(null)} />",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/CloudTasksPage.tsx",
-    "snippet": "const [toast, setToast] = useState<{ id: number; message: string; icon: IconName } | null>(null);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/cloud-downloads/CloudTasksPage.tsx",
-    "snippet": "showToast(labels.reconcileFailedToast, \"alert\")",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

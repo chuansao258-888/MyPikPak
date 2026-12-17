@@ -166,6 +166,7 @@ impl TransferService {
     /// Same as [`Self::with_uploads`] but shares a host-wide task registry so
     /// the engine, observer and timers stop with exit teardown.
     #[allow(clippy::too_many_arguments)]
+    // reuse-ignore: the facade constructor that builds `Engine` (field-name overlap only); with_uploads delegates here
     pub fn with_uploads_and_tasks(
         tasks: crate::shared::tasks::TaskRegistry,
         capability: Arc<CapabilityService>,

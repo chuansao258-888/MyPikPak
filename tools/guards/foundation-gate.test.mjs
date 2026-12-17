@@ -16,6 +16,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BACKEND_ENTRY_PATHS, BACKEND_RULES } from './foundation-gate.mjs';
 
+// Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
+// run from a hook they would write to the real repository (2026-12-17 incident).
+for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(here, 'foundation-gate.mjs');
 const runner = path.join(here, 'run-all.mjs');
@@ -1110,6 +1114,28 @@ test('commit_msg_ui_allowlist_prose_update_is_not_growth', () => {
   }
 });
 
+test('commit_msg_ui_allowlist_snippet_edit_in_place_is_not_growth', () => {
+  const file = 'ui/tests/unit/guards/allowlists/r97-demo/viewer.json';
+  const body = (items) => `${JSON.stringify(items, null, 2)}\n`;
+  const item = (snippet) => ({ file: 'features/viewer/ViewerPage.tsx', snippet, reason: 'stock' });
+  const dir = initHookRepo({ [file]: body([item('<img style={a} />'), item('<img src={b} />')]) });
+  try {
+    writeFixtureFile(dir, file, body([item('<img style={previewStyle} />'), item('<img src={b} />')]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const edited = gitCommit(dir, 'refactor: viewer preview style');
+    assert.equal(edited.status, 0, edited.stdout + edited.stderr);
+    writeFixtureFile(dir, file, body([item('<img style={previewStyle} />'), item('<img src={b} />'), item('<img src={c} />')]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const before = commitCount(dir);
+    const grown = gitCommit(dir, 'chore: another raw img');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /allowlists\/r97-demo/);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('commit_msg_path_keyed_baseline_follows_renames', () => {
   const rel = 'tools/guards/ui-baseline.json';
   const oldCss = 'ui/src/components/styles/features/player.css';
@@ -1468,6 +1494,7 @@ test('backend_gate_has_rule_for_every_be_r_id', () => {
     // N03 (backend-foundation.md R3): only the exact plan-named limits file is exempt.
     'crates/domain/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
     'crates/core/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
+    'crates/scrape/src/limits.rs': 'pub const T: Duration = Duration::from_secs(5);\n',
   });
   try {
     const res = runGate(dir, '--check');
@@ -1477,7 +1504,8 @@ test('backend_gate_has_rule_for_every_be_r_id', () => {
       /GATE FAIL BE-R10 crates\/core\/src\/x\.rs: baseline 0 → now 1/
     );
     assert.doesNotMatch(res.stdout, /BE-R10 crates\/domain\/src\/limits\.rs/);
-    assert.match(res.stdout, /GATE FAIL BE-R10 crates\/core\/src\/limits\.rs/);
+    assert.doesNotMatch(res.stdout, /BE-R10 crates\/core\/src\/limits\.rs/);
+    assert.match(res.stdout, /GATE FAIL BE-R10 crates\/scrape\/src\/limits\.rs/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1801,6 +1829,73 @@ test('run_all_merge_runs_clippy_gate', () => {
     assert.equal(res.status, 0, res.stdout + res.stderr);
     const log = readFileSync(logPath, 'utf8');
     assert.match(log, /cargo clippy --workspace --all-targets -- -D warnings/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function mergeRunnerFixture(prefix) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  writeFixtureFile(dir, 'tools/guards/backend-baseline.json', '{}\n');
+  writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
+  writeStubGates(dir);
+  writeFixtureFile(dir, 'tools/guards/foundation-gate.mjs', stubGateContent('foundation-gate.mjs'));
+  writeFixtureFile(dir, 'heavy-stub.ps1', 'exit 0\r\n');
+  const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
+  const runnerSrc = readFileSync(runner, 'utf8');
+  const patched = runnerSrc.replace(/const HEAVY_PS1 = '[^']*';/, `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`);
+  assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
+  writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+  writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
+  writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
+  writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
+  const run = (extraEnv = {}) =>
+    spawnSync(process.execPath, [path.join(dir, 'tools/guards/run-all.mjs'), '--merge'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...extraEnv },
+    });
+  return { dir, run };
+}
+
+test('run_all_merge_runs_ui_typecheck', () => {
+  const { dir, run } = mergeRunnerFixture('foundation-gate-merge-tsc-');
+  try {
+    writeFixtureFile(dir, 'ui/package.json', '{"name":"ui"}\n');
+    writeFixtureFile(dir, 'ui/node_modules/typescript/bin/tsc', 'console.error("TS2345 demo"); process.exit(2);\n');
+    const broken = run();
+    assert.equal(broken.status, 1, broken.stdout + broken.stderr);
+    assert.match(broken.stderr, /GATE FAIL: ui-typecheck gate failed/);
+    writeFixtureFile(dir, 'ui/node_modules/typescript/bin/tsc', 'process.exit(0);\n');
+    const fixed = run();
+    assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+    assert.match(fixed.stdout, /GATE OK ui-typecheck/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run_all_merge_runs_guard_selftests', () => {
+  const { dir, run } = mergeRunnerFixture('foundation-gate-merge-selftest-');
+  try {
+    const failing = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('t', () => assert.equal(1, 2));\n";
+    writeFixtureFile(dir, 'tools/guards/demo.test.mjs', failing);
+    const broken = run();
+    assert.equal(broken.status, 1, broken.stdout + broken.stderr);
+    assert.match(broken.stderr, /GATE FAIL: guard-selftests gate failed/);
+    writeFixtureFile(dir, 'tools/guards/demo.test.mjs', failing.replace('assert.equal(1, 2)', 'assert.equal(1, 1)'));
+    const fixed = run();
+    assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+    assert.match(fixed.stdout, /GATE OK guard-selftests/);
+    // Run as from a git hook: the self-tests must not inherit git's repository variables.
+    writeFixtureFile(
+      dir,
+      'tools/guards/demo.test.mjs',
+      "import test from 'node:test';\nimport assert from 'node:assert/strict';\n" +
+        "test('no git env', () => { assert.equal(process.env.GIT_DIR, undefined); assert.equal(process.env.GIT_INDEX_FILE, undefined); });\n"
+    );
+    const hooked = run({ GIT_DIR: path.join(dir, 'not-a-repo'), GIT_INDEX_FILE: path.join(dir, 'not-an-index') });
+    assert.match(hooked.stdout + hooked.stderr, /GATE OK guard-selftests/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
