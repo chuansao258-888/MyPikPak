@@ -1,6 +1,11 @@
 use super::work_error;
 use crate::{
-    ipc::{access, dto::MediaHandleUrlDto, dto::collections::*, error::IpcError},
+    ipc::{
+        command::{WindowScope, require_scope, run_blocking, timed_command},
+        dto::MediaHandleUrlDto,
+        dto::collections::*,
+        error::IpcError,
+    },
     wiring::AppState,
 };
 use mypikpak_domain::{drive::EntryId, error::DomainError};
@@ -13,7 +18,7 @@ pub async fn collection_work_summaries<R: Runtime>(
     state: State<'_, AppState>,
     input: CollectionWorkSummariesInput,
 ) -> Result<Vec<WorkSummaryDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)
@@ -22,14 +27,13 @@ pub async fn collection_work_summaries<R: Runtime>(
         .collections
         .clone()
         .ok_or_else(|| work_error(DomainError::StorageFailed))?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.work_summaries(&input.expected_session_id, &input.folder_ids)?
             .into_iter()
             .map(TryInto::try_into)
             .collect::<Result<_, DomainError>>()
     })
     .await
-    .map_err(|_| work_error(DomainError::StorageFailed))?
     .map_err(work_error)
 }
 
@@ -40,7 +44,7 @@ pub async fn collection_work_detail<R: Runtime>(
     state: State<'_, AppState>,
     input: CollectionWorkDetailInput,
 ) -> Result<WorkDetailDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)
@@ -49,12 +53,11 @@ pub async fn collection_work_detail<R: Runtime>(
         .collections
         .clone()
         .ok_or_else(|| work_error(DomainError::StorageFailed))?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.work_detail(&input.expected_session_id, &input.folder_id)?
             .try_into()
     })
     .await
-    .map_err(|_| work_error(DomainError::StorageFailed))?
     .map_err(work_error)
 }
 
@@ -65,7 +68,7 @@ pub async fn collection_set_work_cover<R: Runtime>(
     state: State<'_, AppState>,
     input: CollectionSetWorkCoverInput,
 ) -> Result<CollectionSetWorkCoverOutput, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)
@@ -74,7 +77,7 @@ pub async fn collection_set_work_cover<R: Runtime>(
         .collections
         .clone()
         .ok_or_else(|| work_error(DomainError::StorageFailed))?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.set_work_cover(
             &input.expected_session_id,
             &input.folder_id,
@@ -87,7 +90,6 @@ pub async fn collection_set_work_cover<R: Runtime>(
         })
     })
     .await
-    .map_err(|_| work_error(DomainError::StorageFailed))?
     .map_err(work_error)
 }
 
@@ -102,10 +104,13 @@ pub async fn collection_work_cover_image<R: Runtime>(
     state: State<'_, AppState>,
     input: CollectionWorkCoverImageInput,
 ) -> Result<MediaHandleUrlDto, IpcError> {
-    let started = std::time::Instant::now();
-    let result = work_cover_image_inner(window, &state, input).await;
-    state.diag_report("collections.work_cover_image", started, &result);
-    result
+    timed_command(
+        &state,
+        "collections.work_cover_image",
+        |error| error,
+        async { work_cover_image_inner(window, &state, input).await },
+    )
+    .await
 }
 
 async fn work_cover_image_inner<R: Runtime>(
@@ -113,7 +118,7 @@ async fn work_cover_image_inner<R: Runtime>(
     state: &AppState,
     input: CollectionWorkCoverImageInput,
 ) -> Result<MediaHandleUrlDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .session
         .committed_account(&input.expected_session_id)

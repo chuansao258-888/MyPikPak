@@ -17,7 +17,7 @@ use crate::{
     http_port::{HttpPort, HttpRequest},
     identity::Identity,
     signing::captcha_sign,
-    transport::{SecretText, percent_encode},
+    transport::{SecretText, classify, percent_encode},
 };
 
 /// Captcha action id, official collapse: all file reads share one action.
@@ -71,9 +71,7 @@ pub fn build_init_body(
 }
 
 pub fn parse_init_response(status: u16, doc: &Value) -> Result<InitOutcome, DomainError> {
-    if !(200..300).contains(&status) {
-        return Err(DomainError::NetworkFailed);
-    }
+    classify::require_success(status, doc, classify::ErrorPolicy::NetworkFailed)?;
     if let Some(token) = doc
         .get("captcha_token")
         .and_then(Value::as_str)
@@ -186,17 +184,7 @@ pub fn parse_challenge_callback(
 /// LIVE 2026-12-15: the server answers `{"error":"captcha_invalid", "error_description":"<plain prose>"}`;
 /// the prose need not mention captcha, so every reason field is checked, not only the first one.
 pub fn looks_like_captcha_error(doc: &Value) -> bool {
-    let Some(obj) = doc.as_object() else {
-        return false;
-    };
-    ["error", "error_code", "error_description", "message"]
-        .iter()
-        .any(|key| {
-            obj.get(*key)
-                .and_then(Value::as_str)
-                .is_some_and(|value| value.to_ascii_lowercase().contains("captcha"))
-        })
-        || obj.get("data").is_some_and(looks_like_captcha_error)
+    classify::looks_like_captcha_body(doc)
 }
 
 #[derive(Clone)]

@@ -3,7 +3,7 @@ use mypikpak_core::transfers::ports::{
     MultipartDonePart, MultipartSessionInfo, UploadMultipartCheckpoint, UploadPlan, UploadWrite,
 };
 use mypikpak_domain::{
-    drive::EntryId, error::DomainError, session::AccountScope, transfers::UploadReceipt,
+    drive::EntryId, error::DomainError, http::HttpClass, session::AccountScope, transfers::UploadReceipt,
 };
 
 use crate::ops::folder_path::ensure_relative_dir;
@@ -11,7 +11,7 @@ use crate::ops::upload::diag;
 use crate::ops::upload::service::{PikPakUpload, ambiguous, credentials_expired};
 use crate::ops::upload::session as upload_session;
 use crate::ops::upload::session::{PollAnswer, UploadSession};
-use crate::transport::{ApiTransport, ObjectError, ObjectPart, ObjectStorage, Sleeper};
+use crate::transport::{ApiTransport, ObjectError, ObjectPart, ObjectStorage, Sleeper, classify};
 use crate::wire::{ProbeWire, resumable};
 
 impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, S> {
@@ -268,10 +268,11 @@ impl<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper> PikPakUpload<T, O, 
                     stage.done(&diag::object_tag(&error), "retry");
                     // Only the fate-unknown answers are re-sent; a definite
                     // OSS rejection says the merge was refused, not lost.
-                    if !matches!(
-                        error,
-                        ObjectError::NoResponse | ObjectError::Status(408 | 500..=599)
-                    ) {
+                    if !matches!(error, ObjectError::NoResponse)
+                        && !classify::object_status_code(&error).is_some_and(|status| {
+                            classify::status_class(status, true) == HttpClass::AmbiguousWrite
+                        })
+                    {
                         return Err(DomainError::OutcomeUnknown);
                     }
                     sends = index;

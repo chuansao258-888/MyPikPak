@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 pub use crate::session_common::*;
 
 #[tokio::test]
@@ -132,4 +134,64 @@ async fn cold_revocation_gates_all_commands_and_never_loads_old_record() {
         );
         assert_eq!(fixture.stored_account().as_deref(), Some("B"));
     }
+}
+
+async fn wait_refreshes(fixture: &Fixture, count: usize) {
+    for _ in 0..1_000 {
+        if fixture.refresh_poll_at_ms().len() >= count {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("restore refresh #{count} never ran");
+}
+
+#[tokio::test(start_paused = true)]
+async fn poller_restore_refresh_timing() {
+    let fixture = Fixture::default();
+    fixture.0.lock().unwrap().stored = Some(credential("A"));
+    fixture.fail_always(Step::Refresh, NetworkFailed);
+    fixture.mark_refresh_start();
+    let service = fixture.build("restore-timing");
+    assert_eq!(
+        service.restore_or_get_session().await.unwrap().phase,
+        Restoring
+    );
+    // First tick runs at once; retries back off 1/2/4/8/16/30 s.
+    let mut expected = vec![0_u64, 1_000, 3_000, 7_000, 15_000, 31_000, 61_000];
+    wait_refreshes(&fixture, 1).await;
+    for (index, target) in expected.iter().enumerate().skip(1) {
+        assert_eq!(fixture.refresh_poll_at_ms().len(), index);
+        let delta = *target - expected[index - 1];
+        if delta > 1 {
+            tokio::time::advance(Duration::from_millis(delta - 1)).await;
+            for _ in 0..50 {
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(
+                fixture.refresh_poll_at_ms().len(),
+                index,
+                "refresh attempt {index} fired before its backoff elapsed"
+            );
+            tokio::time::advance(Duration::from_millis(1)).await;
+        } else {
+            tokio::time::advance(Duration::from_millis(delta)).await;
+        }
+        wait_refreshes(&fixture, index + 1).await;
+    }
+    assert_eq!(fixture.refresh_poll_at_ms(), expected);
+
+    // Next attempt after the capped 30 s delay succeeds and stops the poller.
+    fixture.0.lock().unwrap().repeat_faults.remove(&Step::Refresh);
+    tokio::time::advance(Duration::from_secs(30)).await;
+    wait_refreshes(&fixture, expected.len() + 1).await;
+    expected.push(91_000);
+    assert_eq!(fixture.refresh_poll_at_ms(), expected);
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(
+        service.restore_or_get_session().await.unwrap().phase,
+        Authenticated
+    );
 }

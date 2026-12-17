@@ -266,7 +266,7 @@ impl UploadCompletionSlot {
     }
 
     pub fn set(&self, observer: Option<Arc<dyn UploadCompletionObserver>>) {
-        *self.0.lock().unwrap() = observer;
+        *crate::shared::sync::lock(&self.0) = observer;
     }
 
     pub(in crate::transfers) fn settlements(&self) -> tokio::sync::watch::Receiver<()> {
@@ -280,14 +280,14 @@ impl UploadCompletionSlot {
         outcome: &mypikpak_domain::library::UploadOutcome,
     ) {
         self.1.send_replace(());
-        let observer = self.0.lock().unwrap().clone();
+        let observer = crate::shared::sync::lock(&self.0).clone();
         if let Some(observer) = observer {
             observer.upload_settled(account, request_id, outcome);
         }
     }
 
     pub fn notify(&self, account: &AccountScope, target_folder: Option<&EntryId>) {
-        let observer = self.0.lock().unwrap();
+        let observer = crate::shared::sync::lock(&self.0);
         if let Some(observer) = observer.as_ref() {
             observer.upload_completed(account, target_folder);
         }

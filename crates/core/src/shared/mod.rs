@@ -1,5 +1,10 @@
 //! Shared non-capability utilities importable by every core area (CA-1).
 
 pub(crate) mod cursor_chain;
+pub mod ids;
 pub mod page_snapshot;
 pub mod qos;
+pub mod retry;
+pub mod sync;
+pub mod tasks;
+pub(crate) mod write_ledger;

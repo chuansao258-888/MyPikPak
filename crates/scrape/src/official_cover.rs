@@ -57,7 +57,10 @@ async fn fetch(
             no_redirect: true,
         })
         .await?;
-    Ok((response.status == 200).then_some(response.body))
+    Ok(
+        (crate::http::status_outcome(response.status) == crate::http::ScrapeStatus::Ok)
+            .then_some(response.body),
+    )
 }
 
 pub struct OfficialSiteCover {

@@ -110,7 +110,7 @@ impl PlaybackService {
         F: FnOnce(&mut SessionCore),
     {
         let outcomes: Vec<(SessionKey, EventOutcome)> = {
-            let mut core = record.core.lock().unwrap();
+            let mut core = crate::shared::sync::lock(&record.core);
             mutate_core(&mut core);
             core.pending_key = None;
             let pending = std::mem::take(&mut core.pending_events);
@@ -146,7 +146,7 @@ impl PlaybackService {
         record: &SessionRecord,
         event: PlaybackEvent,
     ) -> EventOutcome {
-        let mut core = record.core.lock().unwrap();
+        let mut core = crate::shared::sync::lock(&record.core);
         self.apply_media_event_locked(record, &mut core, event)
     }
 
@@ -156,7 +156,7 @@ impl PlaybackService {
         core: &mut SessionCore,
         event: PlaybackEvent,
     ) -> EventOutcome {
-        let now_ms = self.history.now_ms();
+        let now_ms = self.history.clock.now_ms();
         let key_matches = !record.is_released()
             && core.generation == event.session.generation
             && record.playback_id == event.session.playback_id
@@ -324,14 +324,8 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<mpsc::UnboundedReceiver<PlaybackEvent>, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owner_command(&record, key, &account).await?;
         let (sender, receiver) = mpsc::unbounded_channel();
         record.set_subscriber(sender);
         Ok(receiver)

@@ -19,6 +19,16 @@ pub enum DriveContext {
     Details,
 }
 
+impl DriveContext {
+    pub fn from_cursor(cursor_present: bool) -> Self {
+        if cursor_present {
+            Self::Append
+        } else {
+            Self::Initial
+        }
+    }
+}
+
 pub enum SearchContext {
     Initial,
     Append,

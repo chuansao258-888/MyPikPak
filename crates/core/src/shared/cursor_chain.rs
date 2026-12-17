@@ -9,7 +9,9 @@ use std::{
     sync::Arc,
 };
 
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, session::AccountScope};
+
+use crate::session::SessionService;
 
 pub(crate) const MAX_CHAINS: usize = 16;
 pub(crate) const MAX_CURSORS: usize = 4096;
@@ -167,6 +169,23 @@ impl<Q: PartialEq + Clone> CursorChains<Q> {
     fn reference(&self, number: u64) -> String {
         format!("{}:{number}", self.session_id)
     }
+}
+
+pub(crate) fn with_session_cursor<Q, T>(
+    session: &SessionService,
+    expected_session_id: &str,
+    chains: &std::sync::Mutex<CursorChains<Q>>,
+    resolve: impl FnOnce(&mut CursorChains<Q>) -> Result<T, DomainError>,
+) -> Result<(u64, AccountScope, T), DomainError>
+where
+    Q: PartialEq + Clone,
+{
+    session.with_committed_account(expected_session_id, None, |epoch, account| {
+        let mut chains = crate::shared::sync::lock(chains);
+        chains.select_session(expected_session_id);
+        let resolved = resolve(&mut chains)?;
+        Ok((epoch, account.clone(), resolved))
+    })
 }
 
 #[cfg(test)]

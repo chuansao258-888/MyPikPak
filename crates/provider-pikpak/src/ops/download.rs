@@ -21,12 +21,12 @@ use crate::wire::links::{self, DownloadWire};
 use crate::wire::{decode_entry, decode_file};
 
 /// PV-19: missing `expire` means a registered 10-minute default.
-const LINK_DEFAULT_TTL_MS: u64 = 600_000;
+const LINK_DEFAULT_TTL_MS: u64 = crate::transport::tuning::LINK_DEFAULT_TTL_MS;
 /// DL-ENQ: folder expansion lists children 500 per page, the same page width
 /// the browse continuation and the full scan already use against the live
 /// service (PV-06 records the official directory page at 100; this is a
 /// deliberate request-count choice, not a protocol difference).
-const FOLDER_CHILD_PAGE_SIZE: u32 = 500;
+const FOLDER_CHILD_PAGE_SIZE: u32 = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS;
 
 /// PV-20 link statuses that mean the signed URL is no longer usable; the
 /// handle is dropped and core re-resolves (`TransferSourceExpired`).

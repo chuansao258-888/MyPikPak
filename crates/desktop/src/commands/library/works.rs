@@ -1,4 +1,5 @@
 use super::*;
+use crate::ipc::command::run_blocking;
 use crate::ipc::dto::library::*;
 use mypikpak_domain::library::WorkSort;
 #[tauri::command]
@@ -16,7 +17,7 @@ pub async fn library_works_page<R: Runtime>(
         "title" => WorkSort::Title,
         _ => return Err(IpcError::from(DomainError::InvalidInput)),
     };
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.works_page(
             &input.expected_session_id,
             &input.filter.into(),
@@ -31,7 +32,6 @@ pub async fn library_works_page<R: Runtime>(
         })
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)
 }
 #[tauri::command]
@@ -42,7 +42,7 @@ pub async fn library_facets<R: Runtime>(
     input: LibraryFacetsInput,
 ) -> Result<Vec<LibraryFacetValueDto>, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.facets(
             &input.expected_session_id,
             &input.filter.into(),
@@ -53,7 +53,6 @@ pub async fn library_facets<R: Runtime>(
         .map(|v| v.into_iter().map(Into::into).collect())
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)
 }
 #[tauri::command]
@@ -64,16 +63,17 @@ pub async fn library_set_manual_code<R: Runtime>(
     input: LibrarySetManualCodeInput,
 ) -> Result<(), IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    let clock = state.clock.clone();
+    run_blocking(move || {
+        let now = i64::try_from(clock.unix_ms()).unwrap_or(0);
         svc.set_manual_code(
             &input.expected_session_id,
             &input.folder_id,
             input.code.as_deref(),
-            now(),
+            now,
         )
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)
 }
 #[tauri::command]
@@ -86,10 +86,4 @@ pub async fn library_sync_now<R: Runtime>(
     let svc = service(&window, &state, &input.expected_session_id)?;
     svc.request_sync(&input.expected_session_id)
         .map_err(IpcError::from)
-}
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }

@@ -165,7 +165,7 @@ pub fn xml_tag_value(body: &[u8], tag: &str) -> Option<String> {
 pub fn oss_part_size(file_size: u64) -> u64 {
     const MIB: u64 = 1 << 20;
     const MIN_PART: u64 = MIB;
-    const PART_CAP: u64 = 10_000;
+    const PART_CAP: u64 = crate::transport::tuning::OSS_PART_CAP;
     let raw = file_size.div_ceil(PART_CAP);
     let aligned = raw.div_ceil(MIB) * MIB;
     MIN_PART.max(aligned)

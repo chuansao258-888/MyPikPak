@@ -53,6 +53,19 @@ export function beginOptimisticFilesOperation(
   return { ...state, pendingOverlay, items, selectedIds: state.selectedIds.filter((id) => ids.has(id)) };
 }
 
+/** Replaces an optimistic row in place (keeps its position) with the settled entry. */
+export function replaceOptimisticFilesEntry(state: FilesState, entryId: string, entry: DriveEntry): FilesState {
+  const pendingIndex = state.items.findIndex((item) => item.id === entryId);
+  if (pendingIndex < 0) {
+    return state;
+  }
+  const duplicate = state.items.some((item, index) => index !== pendingIndex && item.id === entry.id);
+  const items = duplicate
+    ? state.items.filter((_, index) => index !== pendingIndex)
+    : state.items.map((item, index) => (index === pendingIndex ? entry : item));
+  return { ...state, items };
+}
+
 /** Drops settled intents; failed intents restore their original snapshot via the next overlay projection. */
 export function settleOptimisticFilesOperation(state: FilesState, operationIds: readonly string[]): FilesState {
   const pendingOverlay = settlePendingOverlay(state.pendingOverlay, operationIds);
@@ -64,7 +77,8 @@ export function rollbackOptimisticFilesOperation(state: FilesState, operationIds
   const wanted = new Set(operationIds);
   const operations = state.pendingOverlay.filter((operation) => wanted.has(operation.id));
   const restore = operations.filter((operation) => operation.kind !== "add");
-  let items = state.items.filter((item) => !restore.some((operation) => operation.entry.id === item.id));
+  const added = new Set(operations.filter((operation) => operation.kind === "add").map((operation) => operation.entry.id));
+  let items = state.items.filter((item) => !added.has(item.id) && !restore.some((operation) => operation.entry.id === item.id));
   for (const operation of [...restore].sort((left, right) => left.index - right.index)) {
     items.splice(Math.min(Math.max(operation.index, 0), items.length), 0, operation.entry);
   }

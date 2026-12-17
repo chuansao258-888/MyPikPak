@@ -14,7 +14,7 @@ const MAX_TICKETS: usize = 128;
 pub(super) enum Digest {
     Create(Vec<String>, ShareExpiration, bool),
     Update(ShareId, ShareExpiration),
-    Save(Vec<String>, Option<EntryId>, u64),
+    Save(Vec<String>, Option<EntryId>, String),
     Revoke,
 }
 

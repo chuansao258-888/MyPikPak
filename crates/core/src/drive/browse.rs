@@ -33,28 +33,26 @@ impl DriveService {
         }
 
         let cursor = query.cursor.take();
-        let (epoch, account, continuation) =
-            self.session
-                .with_committed_account(expected_session_id, None, |epoch, account| {
-                    let mut chains = self.cursors.lock().unwrap();
-                    chains.select_session(expected_session_id);
-                    self.facet_cursors
-                        .lock()
-                        .unwrap()
-                        .select_session(expected_session_id);
-                    let continuation = cursor
-                        .as_deref()
-                        .map(|cursor| chains.resolve(&query, cursor))
-                        .transpose()?;
-                    Ok((epoch, account.clone(), continuation))
-                })?;
+        let (epoch, account, continuation) = crate::shared::cursor_chain::with_session_cursor(
+            &self.session,
+            expected_session_id,
+            &self.cursors,
+            |chains| {
+                crate::shared::sync::lock(&self.facet_cursors)
+                    .select_session(expected_session_id);
+                cursor
+                    .as_deref()
+                    .map(|cursor| chains.resolve(&query, cursor))
+                    .transpose()
+            },
+        )?;
         let scope = query.clone();
         query.cursor = continuation.as_ref().map(|(_, upstream)| upstream.clone());
         let result = remote.list_directory(&account, &query).await;
 
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-                let mut chains = self.cursors.lock().unwrap();
+                let mut chains = crate::shared::sync::lock(&self.cursors);
                 let chain = continuation.map(|(id, _)| id);
                 chains.check_live(chain)?;
                 let mut page = result?;
@@ -94,11 +92,8 @@ impl DriveService {
         let (epoch, account, continuation) =
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
-                    self.cursors
-                        .lock()
-                        .unwrap()
-                        .select_session(expected_session_id);
-                    let mut chains = self.facet_cursors.lock().unwrap();
+                    crate::shared::sync::lock(&self.cursors).select_session(expected_session_id);
+                    let mut chains = crate::shared::sync::lock(&self.facet_cursors);
                     chains.select_session(expected_session_id);
                     let continuation = cursor
                         .as_deref()
@@ -111,7 +106,7 @@ impl DriveService {
 
         self.session
             .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-                let mut chains = self.facet_cursors.lock().unwrap();
+                let mut chains = crate::shared::sync::lock(&self.facet_cursors);
                 let chain = continuation.map(|(id, _)| id);
                 chains.check_live(chain)?;
                 let mut page = result?;
@@ -136,13 +131,8 @@ impl DriveService {
         let (epoch, account) =
             self.session
                 .with_committed_account(expected_session_id, None, |epoch, account| {
-                    self.cursors
-                        .lock()
-                        .unwrap()
-                        .select_session(expected_session_id);
-                    self.facet_cursors
-                        .lock()
-                        .unwrap()
+                    crate::shared::sync::lock(&self.cursors).select_session(expected_session_id);
+                    crate::shared::sync::lock(&self.facet_cursors)
                         .select_session(expected_session_id);
                     Ok((epoch, account.clone()))
                 })?;

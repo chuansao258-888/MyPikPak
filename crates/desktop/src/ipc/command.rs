@@ -1,0 +1,120 @@
+use std::{future::Future, time::Instant};
+
+use mypikpak_domain::error::DomainError;
+use tauri::{Runtime, WebviewWindow};
+
+use crate::{
+    ipc::{access, error::IpcError},
+    wiring::AppState,
+};
+
+/// A window label source accepted by [`require_scope`]: a live window or a
+/// plain label (helpers that only carry the label).
+pub trait WindowLabel {
+    fn window_label(&self) -> &str;
+}
+
+impl<R: Runtime> WindowLabel for &WebviewWindow<R> {
+    fn window_label(&self) -> &str {
+        self.label()
+    }
+}
+
+impl WindowLabel for &str {
+    fn window_label(&self) -> &str {
+        self
+    }
+}
+
+/// BE-R3: the final form of the six window-access shapes (F6).
+pub enum WindowScope<'a> {
+    Workspace,
+    Login,
+    LoginOrWorkspace,
+    LoginOrWorkspaceOrClipPopup,
+    AnyApp,
+    Viewer,
+    ClipPopup,
+    WorkspaceOrClipPopup,
+    MatchingViewer {
+        window_id: &'a str,
+        operation: &'static str,
+    },
+}
+
+#[track_caller]
+pub fn require_scope(window: impl WindowLabel, scope: WindowScope<'_>) -> Result<(), IpcError> {
+    let label = window.window_label();
+    match scope {
+        WindowScope::Workspace => access::require_window(label, &["workspace"]),
+        WindowScope::Login => access::require_window(label, &["login"]),
+        WindowScope::LoginOrWorkspace => access::require_window(label, &["login", "workspace"]),
+        WindowScope::LoginOrWorkspaceOrClipPopup => {
+            if access::is_clip_popup_label(label) {
+                Ok(())
+            } else {
+                access::require_window(label, &["login", "workspace"])
+            }
+        }
+        WindowScope::AnyApp => {
+            if label == "workspace" || label == "login" || access::is_valid_viewer_label(label) {
+                Ok(())
+            } else {
+                access::require_window(label, &["workspace", "login"])
+            }
+        }
+        WindowScope::Viewer => access::require_viewer_window(label),
+        WindowScope::ClipPopup => access::require_clip_popup_window(label),
+        WindowScope::WorkspaceOrClipPopup => access::require_workspace_or_clip_popup(label),
+        WindowScope::MatchingViewer {
+            window_id,
+            operation,
+        } => {
+            access::require_viewer_window(label)?;
+            if window_id != label {
+                return Err(IpcError::playback(DomainError::StaleSession, operation));
+            }
+            Ok(())
+        }
+    }
+}
+
+/// BE-R3: the one blocking shell; a cancelled/panicked blocking task maps to
+/// the caller's join error.
+pub async fn run_blocking_or<T, F>(f: F, join_error: DomainError) -> Result<T, DomainError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, DomainError> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(f).await {
+        Ok(result) => result,
+        Err(_) => Err(join_error),
+    }
+}
+
+/// BE-R3: the blocking shell with the stock `StorageFailed` join-error mapping.
+pub async fn run_blocking<T, F>(f: F) -> Result<T, DomainError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, DomainError> + Send + 'static,
+{
+    run_blocking_or(f, DomainError::StorageFailed).await
+}
+
+/// BE-R3: the one timed-command shell; maps the error once and reports
+/// `op= code= elapsed_ms=` through `diag_report` exactly once.
+pub async fn timed_command<T, E, M, F>(
+    state: &AppState,
+    operation: &'static str,
+    map: M,
+    future: F,
+) -> Result<T, IpcError>
+where
+    M: FnOnce(E) -> IpcError,
+    F: Future<Output = Result<T, E>>,
+{
+    let started = Instant::now();
+    let result = future.await.map_err(map);
+    state.diag_report(operation, started, &result);
+    result
+}

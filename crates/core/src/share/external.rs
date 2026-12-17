@@ -1,7 +1,5 @@
 //! Saving external shares into the drive.
 
-use std::hash::BuildHasher;
-
 use mypikpak_domain::{
     drive::{EntryId, MutationOutcome},
     error::DomainError,
@@ -40,7 +38,7 @@ impl ShareService {
         let digest = Digest::Save(
             sorted(&ids),
             target.clone(),
-            self.digest_key.hash_one((code, passcode)),
+            crate::shared::ids::stable_tag(b"share-save", &[code, passcode.unwrap_or("")]),
         );
         let _write = self.write_gate.lock().await;
         let (epoch, account, previous) = self.replay(session, request, &digest)?;

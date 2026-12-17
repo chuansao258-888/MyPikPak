@@ -29,14 +29,8 @@ impl PlaybackService {
         kind: TrackKind,
         track_id: Option<String>,
     ) -> Result<OpenedPlayback, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        self.authorize_media_command(&record, key, &account)?;
-        self.still_owned(&record)
-            .map_err(DomainErrorKind::into_error)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owned_command(&record, key, &account).await?;
         if let Some(ref id) = track_id {
             if id.trim().is_empty() {
                 return Err(DomainError::InvalidInput);
@@ -111,10 +105,7 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<Option<PickedSubtitleInfo>, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
         self.authorize_media_command(&record, key, &account)?;
         let picker = self
             .subtitle_picker
@@ -129,8 +120,7 @@ impl PlaybackService {
         }
         let _picker_guard = PickerGuard(&record);
         let generation = {
-            let _command = record.command_lock.lock().await;
-            self.authorize_media_command(&record, key, &account)?;
+            let _command = self.lock_command(&record, key, &account).await?;
             record.claim_subtitle_user_choice()
         };
         let Some(picked) = picker.pick(&key.window_label.0).await? else {

@@ -14,7 +14,11 @@ pub(in crate::transfers) fn spawn_command_loop(
     mut command_rx: mpsc::UnboundedReceiver<EngineCommand>,
     mut report_rx: mpsc::UnboundedReceiver<WorkerReport>,
 ) -> JoinHandle<()> {
-    tokio::spawn(async move {
+    let spawns = engine.spawns.clone();
+    spawns.spawn(
+        "transfer.engine",
+        crate::shared::tasks::TaskScope::Global,
+        async move {
         loop {
             let settling_old_commit = if engine.session_stale() {
                 engine.subscribers.clear();
@@ -112,10 +116,11 @@ pub(in crate::transfers) fn spawn_command_loop(
                 }
             }
         }
-        let mut workers = engine.workers.lock().unwrap();
+        let mut workers = crate::shared::sync::lock(&engine.workers);
         for handle in workers.values() {
             handle.abort();
         }
         workers.clear();
-    })
+        },
+    )
 }

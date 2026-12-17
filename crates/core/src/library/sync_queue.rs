@@ -5,7 +5,6 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Condvar, Mutex},
-    thread,
     time::Duration,
 };
 
@@ -124,58 +123,66 @@ fn merge_pending_at(
 
 pub struct LibrarySyncQueue {
     state: Arc<(Mutex<QueueState>, Condvar)>,
+    /// Keeps the registered OS worker handle owned for the queue's lifetime.
+    #[allow(dead_code)]
+    tasks: crate::shared::tasks::TaskRegistry,
 }
 
 impl LibrarySyncQueue {
     pub fn new(store: Arc<dyn LibraryStore>, notifier: Arc<dyn SyncNotifier>) -> Arc<Self> {
         let state = Arc::new((Mutex::new(QueueState::default()), Condvar::new()));
+        let tasks = crate::shared::tasks::TaskRegistry::default();
         let worker_state = state.clone();
-        thread::Builder::new()
-            .name("library-index-sync".into())
-            .spawn(move || {
-                loop {
-                    let batch = {
-                        let (lock, wake) = &*worker_state;
-                        let mut queue = lock.lock().unwrap_or_else(|poison| poison.into_inner());
-                        loop {
-                            if queue.pending.is_empty() {
-                                queue = wake
-                                    .wait(queue)
+        tasks
+            .spawn_os_thread(
+                "library-index-sync",
+                crate::shared::tasks::TaskScope::Global,
+                move || {
+                    loop {
+                        let batch = {
+                            let (lock, wake) = &*worker_state;
+                            let mut queue = crate::shared::sync::lock(&lock);
+                            loop {
+                                if queue.pending.is_empty() {
+                                    queue = wake
+                                        .wait(queue)
+                                        .unwrap_or_else(|poison| poison.into_inner());
+                                    continue;
+                                }
+                                let Some(remaining) =
+                                    queue.debounce_remaining(tokio::time::Instant::now())
+                                else {
+                                    break;
+                                };
+                                let (next, _) = wake
+                                    .wait_timeout(queue, remaining)
                                     .unwrap_or_else(|poison| poison.into_inner());
-                                continue;
+                                queue = next;
                             }
-                            let Some(remaining) =
-                                queue.debounce_remaining(tokio::time::Instant::now())
-                            else {
-                                break;
-                            };
-                            let (next, _) = wake
-                                .wait_timeout(queue, remaining)
-                                .unwrap_or_else(|poison| poison.into_inner());
-                            queue = next;
-                        }
-                        queue.parents_due = None;
-                        std::mem::take(&mut queue.pending)
-                    };
-                    for (account, sync) in batch {
-                        let (requested, outcome) = match sync {
-                            PendingSync::Full { requested } => {
-                                let outcome = recover_store_call(|| store.sync_now(&account));
-                                (requested, outcome)
-                            }
-                            PendingSync::Parents { parents, requested } => {
-                                let parents = parents.into_iter().collect::<Vec<_>>();
-                                let outcome =
-                                    recover_store_call(|| store.sync_parents(&account, &parents));
-                                (requested, outcome)
-                            }
+                            queue.parents_due = None;
+                            std::mem::take(&mut queue.pending)
                         };
-                        notify_finished(notifier.as_ref(), &account, &requested, &outcome);
+                        for (account, sync) in batch {
+                            let (requested, outcome) = match sync {
+                                PendingSync::Full { requested } => {
+                                    let outcome = recover_store_call(|| store.sync_now(&account));
+                                    (requested, outcome)
+                                }
+                                PendingSync::Parents { parents, requested } => {
+                                    let parents = parents.into_iter().collect::<Vec<_>>();
+                                    let outcome = recover_store_call(|| {
+                                        store.sync_parents(&account, &parents)
+                                    });
+                                    (requested, outcome)
+                                }
+                            };
+                            notify_finished(notifier.as_ref(), &account, &requested, &outcome);
+                        }
                     }
-                }
-            })
+                },
+            )
             .expect("library sync worker thread");
-        Arc::new(Self { state })
+        Arc::new(Self { state, tasks })
     }
 
     pub fn enqueue_full(&self, account: &str, requested: &BTreeSet<String>) {
@@ -202,7 +209,7 @@ impl LibrarySyncQueue {
 
     fn enqueue(&self, account: &str, incoming: PendingSync) {
         let (lock, wake) = &*self.state;
-        let mut queue = lock.lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut queue = crate::shared::sync::lock(&lock);
         merge_pending(&mut queue, account, incoming);
         wake.notify_one();
     }

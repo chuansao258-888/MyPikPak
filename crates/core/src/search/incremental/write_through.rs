@@ -103,7 +103,7 @@ impl ObservedDriveRemote {
                 .collect(),
             Err(_) => HashMap::new(),
         };
-        let mut chains = self.recent_server_chains.lock().unwrap();
+        let mut chains = crate::shared::sync::lock(&self.recent_server_chains);
         if first_page {
             chains.remove(account);
         }
@@ -128,24 +128,23 @@ impl ObservedDriveRemote {
     /// crawl runs as a background task — at most one per account, dropped
     /// silently when the session is no longer the one it started against.
     fn spawn_starred_reconcile(&self, account: &AccountScope, request: DriveFacetQuery) {
-        if !self
-            .starred_reconcile
-            .lock()
-            .unwrap()
-            .insert(account.clone())
-        {
+        if !crate::shared::sync::lock(&self.starred_reconcile).insert(account.clone()) {
             return;
         }
         let drive = Arc::clone(&self.inner);
         let search = Arc::clone(&self.search);
         let running = Arc::clone(&self.starred_reconcile);
         let account = account.clone();
-        tokio::spawn(async move {
-            // A failed crawl is retried on the next Starred read; nothing here
-            // can surface to the view that already painted.
-            let _ = crawl_remote_starred(&drive, &search, &account, request).await;
-            running.lock().unwrap().remove(&account);
-        });
+        self.search.tasks.spawn(
+            "search.starred-reconcile",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                // A failed crawl is retried on the next Starred read; nothing here
+                // can surface to the view that already painted.
+                let _ = crawl_remote_starred(&drive, &search, &account, request).await;
+                crate::shared::sync::lock(&running).remove(&account);
+            },
+        );
     }
 }
 
@@ -203,11 +202,7 @@ impl DriveRemote for ObservedDriveRemote {
                     query.parent_id.as_ref().map(|id| id.0.clone()),
                 );
                 let now = self.search.monotonic_ms();
-                let cooling = self
-                    .search
-                    .state
-                    .lock()
-                    .unwrap()
+                let cooling = crate::shared::sync::lock(&self.search.state)
                     .reconcile_cooldowns
                     .get(&key)
                     .is_some_and(|last| now >= *last && now - *last < RECONCILE_COOLDOWN_MS);
@@ -265,11 +260,8 @@ impl DriveRemote for ObservedDriveRemote {
             let result = self.inner.list_directory(account, query).await;
             match &result {
                 Ok(page) => {
-                    let completed = self
-                        .tracker
-                        .lock()
-                        .unwrap()
-                        .record_page(account, query, page);
+                    let completed =
+                        crate::shared::sync::lock(&self.tracker).record_page(account, query, page);
                     if let Some((parent_id, entries)) = completed {
                         let indexed = entries
                             .iter()

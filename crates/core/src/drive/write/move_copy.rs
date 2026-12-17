@@ -8,7 +8,7 @@ use mypikpak_domain::{
 use crate::drive::{COPY_OPERATION, DriveService, MOVE_OPERATION, ledger::BatchKind};
 
 use super::common::{
-    batch_digest, batch_replay, capture_entries, list_query, normalize_ids, settle_batch,
+    batch_digest, begin_batch, capture_entries, list_query, normalize_ids, settle_batch,
     unknown_items, validate_request_id, validate_target, walk_list,
 };
 
@@ -25,13 +25,9 @@ pub(in crate::drive) async fn move_entries(
     validate_target(&target)?;
     let _write = service.write_gate.lock().await;
     let digest = batch_digest("move", &ids, target.as_ref(), None);
-    let (epoch, account, replay) = batch_replay(service, expected_session_id, request_id, &digest)?;
-    if let Some((results, timed_out)) = replay {
-        return if timed_out {
-            Err(DomainError::MutationUnknown)
-        } else {
-            Ok(results)
-        };
+    let (epoch, account, replay) = begin_batch(service, expected_session_id, request_id, &digest)?;
+    if let Some(results) = replay {
+        return Ok(results);
     }
     if let Some(target_id) = &target {
         if ids.iter().any(|id| id == target_id) {
@@ -91,13 +87,9 @@ pub(in crate::drive) async fn copy_entries(
     validate_target(&target)?;
     let _write = service.write_gate.lock().await;
     let digest = batch_digest("copy", &ids, target.as_ref(), None);
-    let (epoch, account, replay) = batch_replay(service, expected_session_id, request_id, &digest)?;
-    if let Some((results, timed_out)) = replay {
-        return if timed_out {
-            Err(DomainError::MutationUnknown)
-        } else {
-            Ok(results)
-        };
+    let (epoch, account, replay) = begin_batch(service, expected_session_id, request_id, &digest)?;
+    if let Some(results) = replay {
+        return Ok(results);
     }
     let captures = capture_entries(remote, &account, &ids).await;
     let before = walk_list(remote, &account, list_query(target.as_ref()))

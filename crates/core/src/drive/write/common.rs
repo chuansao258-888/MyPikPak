@@ -187,12 +187,12 @@ pub(super) fn settle_batch(
     mut results: Vec<BatchItemResult>,
     timed_out: bool,
 ) -> Result<Vec<BatchItemResult>, DomainError> {
-    service
-        .session
-        .with_committed_account(expected_session_id, Some(epoch), |_, _| {
-            let mut ledger = service.ledger.lock().unwrap();
-            ledger.select_session(expected_session_id);
-            let receipt = ledger.fresh_receipt();
+    crate::shared::write_ledger::settle_in_session(
+        &service.session,
+        expected_session_id,
+        epoch,
+        &service.ledger,
+        |ledger, receipt| {
             for item in &mut results {
                 // PV-18: batch wire responses carry no names; never settle on
                 // a blank display name when the pre-write capture has one.
@@ -223,10 +223,27 @@ pub(super) fn settle_batch(
             } else {
                 Ok(results)
             }
-        })
+        },
+    )
 }
 
 pub(super) type BatchReplay = (u64, AccountScope, Option<(Vec<BatchItemResult>, bool)>);
+
+// reuse-ignore: drive-side adapter over shared::write_ledger::replay (binds DriveService ledger + batch receipt type)
+pub(super) fn replay_entry(
+    service: &DriveService,
+    expected_session_id: &str,
+    request_id: &str,
+    digest: &str,
+) -> Result<(u64, AccountScope, Option<LedgerOutcome>), DomainError> {
+    crate::shared::write_ledger::replay(
+        &service.session,
+        expected_session_id,
+        &service.ledger,
+        request_id,
+        digest,
+    )
+}
 
 pub(super) fn batch_replay(
     service: &DriveService,
@@ -234,25 +251,85 @@ pub(super) fn batch_replay(
     request_id: &str,
     digest: &str,
 ) -> Result<BatchReplay, DomainError> {
+    let (epoch, account, replay) = replay_entry(service, expected_session_id, request_id, digest)?;
+    let replay = match replay {
+        Some(LedgerOutcome::Batch {
+            results, timed_out, ..
+        }) => Some((results, timed_out)),
+        Some(_) => return Err(DomainError::RequestConflict),
+        None => None,
+    };
+    Ok((epoch, account, replay))
+}
+
+pub(super) fn begin_batch(
+    service: &DriveService,
+    expected_session_id: &str,
+    request_id: &str,
+    digest: &str,
+) -> Result<(u64, AccountScope, Option<Vec<BatchItemResult>>), DomainError> {
+    let (epoch, account, replay) = batch_replay(service, expected_session_id, request_id, digest)?;
+    let replay = match replay {
+        Some((_, true)) => return Err(DomainError::MutationUnknown),
+        Some((results, false)) => Some(results),
+        None => None,
+    };
+    Ok((epoch, account, replay))
+}
+
+pub(super) fn fence_epoch(
+    service: &DriveService,
+    expected_session_id: &str,
+    epoch: u64,
+) -> Result<(), DomainError> {
     service
         .session
-        .with_committed_account(expected_session_id, None, |epoch, account| {
-            let mut ledger = service.ledger.lock().unwrap();
-            ledger.select_session(expected_session_id);
-            let replay = match ledger.lookup(request_id) {
-                Some(entry) if entry.digest != digest => {
-                    return Err(DomainError::RequestConflict);
-                }
-                Some(LedgerEntry {
-                    outcome:
-                        LedgerOutcome::Batch {
-                            results, timed_out, ..
-                        },
-                    ..
-                }) => Some((results.clone(), *timed_out)),
-                Some(_) => return Err(DomainError::RequestConflict),
-                None => None,
-            };
-            Ok((epoch, account.clone(), replay))
-        })
+        .with_committed_account(expected_session_id, Some(epoch), |_, _| Ok(()))
+}
+
+pub(super) fn fenced_response<T>(
+    service: &DriveService,
+    expected_session_id: &str,
+    epoch: u64,
+    result: Result<T, DomainError>,
+) -> Result<Option<T>, DomainError> {
+    match result {
+        Ok(response) => Ok(Some(response)),
+        Err(DomainError::MutationUnknown) => Ok(None),
+        Err(other) => {
+            fence_epoch(service, expected_session_id, epoch)?;
+            Err(other)
+        }
+    }
+}
+
+// reuse-ignore: single-entry settle vs trash ledger replay; different responsibilities and both delegate to shared::write_ledger
+#[allow(clippy::too_many_arguments)]
+pub(super) fn settle_entry<T>(
+    service: &DriveService,
+    expected_session_id: &str,
+    epoch: u64,
+    request_id: &str,
+    digest: String,
+    outcome: LedgerOutcome,
+    response: Option<T>,
+) -> Result<T, DomainError> {
+    crate::shared::write_ledger::settle_in_session(
+        &service.session,
+        expected_session_id,
+        epoch,
+        &service.ledger,
+        |ledger, receipt| {
+            ledger.record(
+                request_id,
+                LedgerEntry {
+                    digest,
+                    receipt,
+                    outcome,
+                    captures: HashMap::new(),
+                },
+            );
+            response.ok_or(DomainError::MutationUnknown)
+        },
+    )
 }

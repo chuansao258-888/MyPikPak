@@ -190,10 +190,7 @@ pub fn real_ports<R: Runtime>(
     let mpv_proxy_option = Arc::new(std::sync::RwLock::new(
         crate::platform::mpv::proxy_option::compute(&config, password.as_ref()),
     ));
-    let http: Arc<dyn HttpPort> = Arc::new(ReqwestHttpPort::with_planes(
-        planes.clone(),
-        std::time::Duration::from_secs(20),
-    ));
+    let http: Arc<dyn HttpPort> = Arc::new(ReqwestHttpPort::with_planes(planes.clone()));
     #[cfg(windows)]
     let credentials: Arc<dyn CredentialStore> = Arc::new(
         crate::platform::credentials::WindowsCredentialStore::new(data_dir.to_path_buf()),

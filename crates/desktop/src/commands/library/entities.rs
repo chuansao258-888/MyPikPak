@@ -1,5 +1,5 @@
 use super::*;
-use crate::ipc::dto::library::*;
+use crate::{ipc::command::run_blocking, ipc::dto::library::*};
 use mypikpak_core::library::write::WritePorts;
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ pub async fn library_entities_page<R: Runtime>(
     input: LibraryEntitiesPageInput,
 ) -> Result<LibraryEntitiesPageDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.entities_page(
             &input.expected_session_id,
             &input.kind,
@@ -42,7 +42,6 @@ pub async fn library_entities_page<R: Runtime>(
         .map(Into::into)
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)
 }
 
@@ -54,12 +53,11 @@ pub async fn library_work_detail<R: Runtime>(
     input: LibraryWorkDetailInput,
 ) -> Result<LibraryWorkDetailDto, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.work_detail(&input.expected_session_id, &input.folder_id)
             .map(Into::into)
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)
 }
 
@@ -72,12 +70,11 @@ pub async fn library_work_details<R: Runtime>(
     input: LibraryWorkDetailsInput,
 ) -> Result<Vec<LibraryWorkDetailDto>, IpcError> {
     let svc = service(&window, &state, &input.expected_session_id)?;
-    tokio::task::spawn_blocking(move || {
+    run_blocking(move || {
         svc.work_details(&input.expected_session_id, &input.folder_ids)
             .map(|details| details.into_iter().map(Into::into).collect())
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)
 }
 
@@ -92,7 +89,7 @@ pub async fn library_tags_edit<R: Runtime>(
     let ports = super::scrape::writes(window, &state)?;
     let session = input.expected_session_id.clone();
     let worker = svc.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = run_blocking(move || {
         worker.tags_edit(
             &input.expected_session_id,
             &input.request_id,
@@ -102,7 +99,6 @@ pub async fn library_tags_edit<R: Runtime>(
         )
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)?;
     let dto = LibraryTagsEditDto::from(result);
     schedule_nfo_writes(session, svc, ports, dto.op_ids.clone());
@@ -120,7 +116,7 @@ pub async fn library_tag_rename<R: Runtime>(
     let ports = super::scrape::writes(window, &state)?;
     let session = input.expected_session_id.clone();
     let worker = svc.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = run_blocking(move || {
         worker.tag_rename(
             &input.expected_session_id,
             input.entity_id,
@@ -129,7 +125,6 @@ pub async fn library_tag_rename<R: Runtime>(
         )
     })
     .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
     .map_err(IpcError::from)?;
     let dto = LibraryTagRenameDto::from(result);
     schedule_nfo_writes(session, svc, ports, dto.op_ids.clone());
@@ -147,12 +142,10 @@ pub async fn library_tag_delete<R: Runtime>(
     let ports = super::scrape::writes(window, &state)?;
     let session = input.expected_session_id.clone();
     let worker = svc.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        worker.tag_delete(&input.expected_session_id, input.entity_id)
-    })
-    .await
-    .map_err(|_| IpcError::from(DomainError::StorageFailed))?
-    .map_err(IpcError::from)?;
+    let result =
+        run_blocking(move || worker.tag_delete(&input.expected_session_id, input.entity_id))
+            .await
+            .map_err(IpcError::from)?;
     let dto = LibraryTagDeleteDto::from(result);
     schedule_nfo_writes(session, svc, ports, dto.op_ids.clone());
     Ok(dto)

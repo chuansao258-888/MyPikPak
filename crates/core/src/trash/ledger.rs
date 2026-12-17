@@ -5,6 +5,8 @@ use mypikpak_domain::{
     trash::RestoreOutcome,
 };
 
+use crate::shared::write_ledger::{ReplayEntry, SessionLedger};
+
 const LEDGER_CAPACITY: usize = 512;
 
 #[derive(Clone, Debug)]
@@ -99,5 +101,33 @@ impl TrashWriteLedger {
             .checked_add(1)
             .expect("trash write receipt sequence exhausted");
         receipt
+    }
+}
+
+impl ReplayEntry for TrashLedgerEntry {
+    type Outcome = TrashOutcome;
+
+    fn digest(&self) -> &str {
+        &self.digest
+    }
+
+    fn outcome(&self) -> &TrashOutcome {
+        &self.outcome
+    }
+}
+
+impl SessionLedger for TrashWriteLedger {
+    type Entry = TrashLedgerEntry;
+
+    fn select_session(&mut self, session_id: &str) {
+        TrashWriteLedger::select_session(self, session_id);
+    }
+
+    fn fresh_receipt(&mut self) -> MutationReceiptId {
+        TrashWriteLedger::fresh_receipt(self)
+    }
+
+    fn lookup(&self, key: &str) -> Option<&TrashLedgerEntry> {
+        TrashWriteLedger::lookup(self, key)
     }
 }

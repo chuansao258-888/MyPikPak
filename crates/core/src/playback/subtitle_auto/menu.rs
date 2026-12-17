@@ -20,16 +20,10 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<SubtitleCandidates, DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        self.authorize_media_command(&record, key, &account)?;
-        self.still_owned(&record)
-            .map_err(crate::playback::session::DomainErrorKind::into_error)?;
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owned_command(&record, key, &account).await?;
         let snapshot = {
-            let core = record.core.lock().unwrap();
+            let core = crate::shared::sync::lock(&record.core);
             (
                 core.state.clone(),
                 core.subtitle_candidates.clone(),

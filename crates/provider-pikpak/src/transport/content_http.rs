@@ -10,7 +10,7 @@ use crate::transport::{
 /// PERF-F18b: accumulate at least this much before handing a chunk up, so a
 /// gigabyte request never buffers whole and small TCP segments are not
 /// forwarded one syscall at a time.
-const MIN_CHUNK_BYTES: usize = 256 * 1024;
+const MIN_CHUNK_BYTES: usize = crate::transport::tuning::MIN_CHUNK_BYTES;
 
 /// PV-20/PV-28: direct-link byte plane. Deliberately carries no account
 /// headers and no captcha — a signed URL is the only credential it knows.
@@ -52,7 +52,7 @@ impl ContentTransport for HttpContentTransport {
             // diag/thumb-fetch: the fixed 2 MiB window is the thumbnail budget
             // (drive_thumbs THUMBNAIL_MAX_BYTES); any other max_len is media
             // streaming/download traffic, which must not be logged here.
-            let is_thumb = max_len == 2 * 1024 * 1024;
+            let is_thumb = max_len == mypikpak_domain::limits::THUMBNAIL_MAX_BYTES;
             let parsed = match url.expose().parse::<reqwest::Url>() {
                 Ok(parsed) => parsed,
                 Err(_) => {

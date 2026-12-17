@@ -10,7 +10,7 @@ use tauri::{Runtime, State, WebviewWindow};
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
-        access,
+        command::{WindowScope, require_scope, run_blocking},
         dto::{
             BatchResultsDto, ConfirmationTicketDto, ReconcileInputDto, ReconcileResultDto,
             TrashDeleteResultDto, TrashEmptyResultDto, TrashIssueConfirmationInputDto,
@@ -79,7 +79,7 @@ pub async fn trash_move<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashMoveInputDto,
 ) -> Result<BatchResultsDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     let request_id = input.request_id.clone();
     match state
@@ -97,10 +97,7 @@ pub async fn trash_move<R: Runtime>(
                     })
                     .map(|item| item.entry_id.0.clone())
                     .collect();
-                let _ = tokio::task::spawn_blocking(move || {
-                    collections.purge_entries(&session, &succeeded)
-                })
-                .await;
+                let _ = run_blocking(move || collections.purge_entries(&session, &succeeded)).await;
             }
             if let Some(pins) = state.pins.clone() {
                 let session = expected.clone();
@@ -111,10 +108,11 @@ pub async fn trash_move<R: Runtime>(
                     })
                     .map(|item| item.entry_id.0.clone())
                     .collect();
-                let _ = tokio::task::spawn_blocking(move || {
+                let _ = run_blocking(move || {
                     for id in succeeded {
                         let _ = pins.unpin(&session, &id);
                     }
+                    Ok(())
                 })
                 .await;
             }
@@ -140,12 +138,8 @@ pub async fn trash_list<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashListInputDto,
 ) -> Result<TrashPageDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
-    let context = if input.cursor.is_some() {
-        DriveContext::Append
-    } else {
-        DriveContext::Initial
-    };
+    require_scope(&window, WindowScope::Workspace)?;
+    let context = DriveContext::from_cursor(input.cursor.is_some());
     let expected = input.expected_session_id.clone();
     let first_page = input.cursor.is_none();
     let filter = input.filter_category.unwrap_or_default();
@@ -178,7 +172,7 @@ pub async fn trash_snapshot<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashSnapshotInputDto,
 ) -> Result<Option<TrashPageDto>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let key = snapshot_key(
         input.filter_category.unwrap_or_default(),
         input.sort_direction.unwrap_or_default(),
@@ -194,7 +188,7 @@ pub async fn trash_restore<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashRestoreInputDto,
 ) -> Result<TrashRestoreResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     let request_id = input.request_id.clone();
     let target = input.target_folder_id.map(EntryId);
@@ -239,7 +233,7 @@ pub async fn trash_issue_confirmation<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashIssueConfirmationInputDto,
 ) -> Result<ConfirmationTicketDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let (scope, operation) = match input.scope {
         crate::ipc::dto::ConfirmationScopeInputDto::DeleteSelected { target_ids } => (
             ConfirmationScope::DeleteSelected {
@@ -271,7 +265,7 @@ pub async fn trash_delete_permanently<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashTokenInputDto,
 ) -> Result<TrashDeleteResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     match state
         .trash
@@ -301,7 +295,7 @@ pub async fn trash_empty<R: Runtime>(
     state: State<'_, AppState>,
     input: TrashTokenInputDto,
 ) -> Result<TrashEmptyResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     let expected = input.expected_session_id.clone();
     match state
         .trash
@@ -331,7 +325,7 @@ pub async fn trash_reconcile_mutation<R: Runtime>(
     state: State<'_, AppState>,
     input: ReconcileInputDto,
 ) -> Result<ReconcileResultDto, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(&window, WindowScope::Workspace)?;
     state
         .trash
         .reconcile(

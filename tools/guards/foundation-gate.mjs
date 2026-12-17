@@ -1332,6 +1332,51 @@ function scanTestWeakening(root, entries) {
   return findings;
 }
 
+// G14: a `pub fn` line is contract surface only when that function carries
+// #[tauri::command] in the given file text (attributes/docs directly above it);
+// a `pub field:` line only inside ipc/dto/** (the specta DTO home).
+function isCommandFnLine(fileText, line) {
+  if (!fileText) return true;
+  const lines = fileText.split(/\r?\n/);
+  const at = lines.findIndex((candidate) => candidate === line);
+  if (at < 0) return true;
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const above = lines[i].trim();
+    if (above.startsWith('#[tauri::command')) return true;
+    if (above.startsWith('#[') || above.startsWith('///') || above.startsWith('//')) continue;
+    break;
+  }
+  return false;
+}
+
+function linesHaveContractSurface(lines, fileText = null, rel = '') {
+  for (const line of lines) {
+    if (/^\s*pub(?:\s*\([^)]*\))?\s+(?:async\s+)?fn\b/.test(line) && isCommandFnLine(fileText, line)) return true;
+    if (/^\s*pub\s+[A-Za-z_][A-Za-z0-9_]*\s*:/.test(line) && /^crates\/desktop\/src\/ipc\/dto(?:\.rs$|\/)/.test(rel)) return true;
+  }
+  // Attribute lines only: doc comments that mention `#[tauri::command]` are not surface.
+  const attributes = lines.filter((line) => /^\s*#\[/.test(line)).join('\n');
+  if (/#\[tauri::command/.test(attributes)) return true;
+  if (/#\[specta/.test(attributes)) return true;
+  if (/derive\s*\([^)]*\bType\b/.test(attributes)) return true;
+  return false;
+}
+
+function stagedDiffLines(root, rel) {
+  const res = git(['diff', '--cached', '--unified=0', '--no-color', '--', rel], root);
+  if (res.status !== 0 || res.error) {
+    throw gitFailure(`git diff --cached -- ${rel} failed`, res);
+  }
+  const added = [];
+  const removed = [];
+  for (const raw of res.stdout.split(/\r?\n/)) {
+    if (raw.startsWith('+++') || raw.startsWith('---')) continue;
+    if (raw.startsWith('+')) added.push(raw.slice(1));
+    else if (raw.startsWith('-')) removed.push(raw.slice(1));
+  }
+  return { added, removed };
+}
+
 function findG14(root, entries) {
   const changed = entries.filter((entry) =>
     [entry.path, entry.oldPath].some(
@@ -1343,13 +1388,33 @@ function findG14(root, entries) {
     (entry) => entry.path === 'ui/src/ipc/generated/bindings.ts' && entry.status !== 'D'
   );
   if (bindingsStaged) return [];
-  return changed.map((entry) => ({
-    rule: 'G14',
-    file: entry.oldPath || entry.path,
-    message:
-      'desktop IPC/commands changed without a staged ui/src/ipc/generated/bindings.ts',
-    fix: FIX_G14,
-  }));
+  const findings = [];
+  for (const entry of changed) {
+    const file = entry.oldPath || entry.path;
+    let contractChange = false;
+    if (entry.status !== 'M') {
+      // Added / deleted / renamed: scan the whole new and old text with the same surface rules.
+      const newText = entry.status === 'D' ? null : indexContent(root, entry.path);
+      const oldText = entry.status === 'A' ? null : headContent(root, entry.oldPath || entry.path);
+      contractChange =
+        (newText !== null && linesHaveContractSurface(newText.split(/\r?\n/), newText, entry.path)) ||
+        (oldText !== null && linesHaveContractSurface(oldText.split(/\r?\n/), oldText, entry.oldPath || entry.path));
+    } else {
+      const { added, removed } = stagedDiffLines(root, entry.path);
+      contractChange =
+        linesHaveContractSurface(added, indexContent(root, entry.path), entry.path) ||
+        linesHaveContractSurface(removed, headContent(root, entry.path), entry.path);
+    }
+    if (!contractChange) continue;
+    findings.push({
+      rule: 'G14',
+      file,
+      message:
+        'desktop IPC/commands contract surface changed without a staged ui/src/ipc/generated/bindings.ts',
+      fix: FIX_G14,
+    });
+  }
+  return findings;
 }
 
 function findG15(root, entries) {
@@ -1635,6 +1700,7 @@ function scanSecretsForLines(addedLines) {
         file: item.file,
         message: `staged text contains ${category} at added line L${item.line}; sanitize fixtures (SEC-01)`,
         fix: FIX_G17,
+        always: true,
       });
     }
   }
@@ -1836,6 +1902,12 @@ function findBaselineIncreases(root, entries) {
     if (entry.status === 'D') continue;
     const oldText = headContent(root, entry.oldPath || rel);
     const newText = indexContent(root, rel);
+    if (rel === 'tools/guards/cpd-baseline.json') {
+      // CPD-MOVE: clone keys/line ranges are refreshed on moves and edits; only the pair count is guarded.
+      const pairs = (text) => (text ? JSON.parse(text).clones?.length ?? 0 : 0);
+      if (pairs(newText) > pairs(oldText)) increases.push(rel);
+      continue;
+    }
     if (hasIncrease(oldText, newText)) increases.push(rel);
   }
   return increases;
@@ -2035,6 +2107,7 @@ export {
   scanWorkspace,
   loadBackendBaseline,
   loadUiBaseline,
+  isProtectedBranch,
 };
 
 

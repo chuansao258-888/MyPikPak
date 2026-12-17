@@ -7,7 +7,10 @@
 //! tests below assert the configuration the planes are built with, and each
 //! `new()` funnels its builder through [`apply`] so no plane can drift.
 
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
+
+use mypikpak_domain::http::{ClientPolicy, RedirectMode};
 
 /// The load-bearing knobs every plane's client must carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +41,137 @@ pub fn apply(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
         .pool_idle_timeout(tuning.pool_idle_timeout)
         .pool_max_idle_per_host(tuning.pool_max_idle_per_host)
 }
+
+// --- Client policies (BE-R9) ------------------------------------------------
+
+const DEFAULT_REDIRECT_LIMIT: u8 = 10;
+
+pub const JSON_REQUEST_TIMEOUT_MS: u64 = 20_000;
+pub const JSON_CONNECT_TIMEOUT_MS: u64 = 10_000;
+pub const CONTENT_CONNECT_TIMEOUT_MS: u64 = 20_000;
+pub const CONTENT_READ_TIMEOUT_MS: u64 = 60_000;
+pub const OSS_REQUEST_TIMEOUT_MS: u64 = 600_000;
+pub const OSS_CONNECT_TIMEOUT_MS: u64 = 15_000;
+pub const OSS_READ_TIMEOUT_MS: u64 = 60_000;
+pub const WEB_CONFIG_REQUEST_TIMEOUT_MS: u64 = 10_000;
+pub const WEB_CONFIG_CONNECT_TIMEOUT_MS: u64 = 5_000;
+pub const PROXY_PROBE_CONNECT_TIMEOUT_MS: u64 = 8_000;
+pub const PROXY_PROBE_REQUEST_TIMEOUT_MS: u64 = 12_000;
+
+/// One policy per provider HTTP plane for [`Planes::from_policies`](super::planes::Planes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlanePolicies {
+    pub json: ClientPolicy,
+    pub content: ClientPolicy,
+    pub oss: ClientPolicy,
+    pub web_config: ClientPolicy,
+}
+
+// reuse-ignore: builds domain::http::ClientPolicy values for the per-plane policies (BE-R9)
+fn policy(connect_timeout_ms: u64, request_timeout_ms: Option<u64>, read_timeout_ms: Option<u64>) -> ClientPolicy {
+    ClientPolicy {
+        connect_timeout_ms,
+        request_timeout_ms,
+        read_timeout_ms,
+        redirect: RedirectMode::Limited(DEFAULT_REDIRECT_LIMIT),
+        user_agent: None,
+    }
+}
+
+pub fn plane_policies() -> PlanePolicies {
+    PlanePolicies {
+        json: policy(
+            JSON_CONNECT_TIMEOUT_MS,
+            Some(JSON_REQUEST_TIMEOUT_MS),
+            None,
+        ),
+        content: policy(
+            CONTENT_CONNECT_TIMEOUT_MS,
+            None,
+            Some(CONTENT_READ_TIMEOUT_MS),
+        ),
+        oss: policy(
+            OSS_CONNECT_TIMEOUT_MS,
+            Some(OSS_REQUEST_TIMEOUT_MS),
+            Some(OSS_READ_TIMEOUT_MS),
+        ),
+        web_config: policy(
+            WEB_CONFIG_CONNECT_TIMEOUT_MS,
+            Some(WEB_CONFIG_REQUEST_TIMEOUT_MS),
+            None,
+        ),
+    }
+}
+
+pub fn proxy_probe_policy() -> ClientPolicy {
+    policy(
+        PROXY_PROBE_CONNECT_TIMEOUT_MS,
+        Some(PROXY_PROBE_REQUEST_TIMEOUT_MS),
+        None,
+    )
+}
+
+/// Tokio-level bound for the login-page client-id scrape (`identity/web_config.rs`).
+pub const WEB_CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
+/// One dead-link thumbnail probe budget (`drive_thumbs.rs`).
+pub(crate) const DEAD_LINK_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+// --- Provider limits (BE-R10) ----------------------------------------------
+
+pub(crate) const API_DIAG_CAP: usize = 256;
+pub(crate) const THUMB_DIAG_CAP: usize = 64;
+pub(crate) const PROVIDER_DIAG_CAP: usize = 256;
+pub const REFRESH_MARGIN_SECS: u64 = 60;
+pub const RETRY_AFTER_MAX_MS: u64 = 60_000;
+pub(crate) const CHAIN_CACHE_CAP: usize = 16;
+pub(crate) const CHAIN_FOLDER_CAP: usize = 128;
+pub(crate) const WALK_PAGE_CAP: usize = 20;
+pub(crate) const MAX_READ_ATTEMPTS: u8 = 3;
+pub(crate) const RETRY_INITIAL_DELAY_MS: u64 = 100;
+pub(crate) const RETRY_MAX_DELAY_MS: u64 = 2_000;
+pub(crate) const TOKEN_SCOPE_CAP: usize = 4_096;
+pub(crate) static RETRY_JITTER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+pub const WRITE_BATCH_IDS_MAX: usize = 100;
+pub(crate) const TASK_ACTIVE_PAGE_LIMIT: u32 = 10_000;
+pub(crate) const LINK_DEFAULT_TTL_MS: u64 = 600_000;
+pub(crate) const DEFAULT_LINK_TTL_SECS: u64 = 1_800;
+pub(crate) const NEGATIVE_LINK_TTL_SECS: u64 = 300;
+pub(crate) const LINK_PURGE_INTERVAL_SECS: u64 = 600;
+pub(crate) const RECENT_WINDOW_SECS: u64 = 30 * 86_400;
+pub(crate) const PIKPAK_SERVER_OFFSET_SECS: i32 = 28_800;
+pub(crate) const THUMB_TRANSIENT_RETRY_MAX: u32 = 2;
+pub(crate) const THUMB_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 600];
+pub(crate) const EXPIRY_SKEW_SECS: u64 = 5;
+pub(crate) const BATCH_GET_MAX_QUERY_BYTES: usize = 850;
+pub(crate) const BATCH_GET_MAX_IDS: usize = 24;
+pub(crate) const REFRESH_CHUNK_CONCURRENCY: usize = 4;
+pub(crate) const LARGE_THUMBNAIL_MAX_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const DEAD_LINK_PROBES_PER_WINDOW: usize = 20;
+pub(crate) const DEAD_LINK_PROBE_WINDOW_SECS: u64 = 60;
+pub(crate) const MAX_FOLDER_PAGES: usize = 1_000;
+pub(crate) const LINK_CACHE_CAP: usize = 2_048;
+pub(crate) const INITIAL_BUFFER_BYTES: u64 = 64 * 1024;
+pub(crate) const PARALLEL_THRESHOLD_BYTES: u64 = 2 * 1024 * 1024;
+pub(crate) const OPERATION_TASK_CAP: usize = 1024;
+pub(crate) const GRANT_MAP_CAP: usize = 1_024;
+pub(crate) const STREAM_EXPIRY_MARGIN_SECS: u64 = 60;
+pub(crate) const GET_SHARE_PAGE_CAP: usize = 50;
+pub(crate) const RESOLVE_PAGE_CAP: usize = 100;
+pub(crate) const POLL_INITIAL_DELAY_MS: u64 = 300;
+pub(crate) const POLL_MAX_DELAY_MS: u64 = 5_000;
+pub(crate) const POLL_TOTAL_BUDGET_MS: u64 = 60_000;
+pub(crate) const DOWNLOAD_HANDLE_CAP: usize = 4_096;
+pub(crate) const UPLOAD_SESSION_CAP: usize = 1_024;
+pub(crate) const FOLDER_CACHE_CAP: usize = 1_024;
+pub(crate) const UPLOAD_PARTS_MAX: u64 = 10_000;
+pub(crate) const CREATE_RESEND_MS: [u64; 3] = [1_000, 2_000, 4_000];
+pub(crate) const COMPLETE_RESEND_MS: [u64; 2] = [1_000, 2_000];
+pub(crate) const RECEIPT_RETRY_MS: [u64; 3] = [1_000, 2_000, 4_000];
+pub(crate) const UPLOAD_POLL_INITIAL_MS: u64 = 1_000;
+pub(crate) const UPLOAD_POLL_MAX_MS: u64 = 5_000;
+pub(crate) const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
+pub(crate) const MIN_CHUNK_BYTES: usize = 256 * 1024;
+pub(crate) const OSS_PART_CAP: u64 = 10_000;
 
 #[cfg(test)]
 mod tests {

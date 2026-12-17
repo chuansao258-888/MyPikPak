@@ -57,3 +57,16 @@ pub const SLOW_OPERATION_TIMEOUT_MS: u64 = 30_000;
 /// `crates/provider-pikpak/src/ops/drive_read.rs:46`,
 /// `crates/core/src/transfers/state.rs:30`.
 pub const FOLDER_MAX_DEPTH: usize = 32;
+
+/// Maximum subtitle file size (`2 MiB`).
+/// Sites: `crates/scrape/src/subtitle/subtitlecat.rs:7`,
+/// `crates/scrape/src/subtitle/xunlei.rs:9`.
+pub const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// Maximum whatslink preview JSON body (`64 KiB`).
+/// Sites: `crates/scrape/src/whatslink.rs:18`.
+pub const WHATSLINK_JSON_MAX_BYTES: usize = 64 * 1024;
+
+/// Per-request timeout for whatslink lookups (`6 s`).
+/// Sites: `crates/scrape/src/whatslink.rs:17`.
+pub const WHATSLINK_TIMEOUT_MS: u64 = 6_000;

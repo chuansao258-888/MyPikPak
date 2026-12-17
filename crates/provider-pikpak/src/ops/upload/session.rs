@@ -11,12 +11,12 @@ use crate::wire::{TaskPhase, decode_entry, decode_task};
 
 /// PV-19: the in-memory direct-link handle map is bounded; the oldest
 /// entries are evicted first and their tokens become expired for core.
-pub(crate) const DOWNLOAD_HANDLE_CAP: usize = 4_096;
+pub(crate) const DOWNLOAD_HANDLE_CAP: usize = crate::transport::tuning::DOWNLOAD_HANDLE_CAP;
 /// PV-24: in-memory upload sessions are bounded the same way.
-pub(crate) const UPLOAD_SESSION_CAP: usize = 1_024;
+pub(crate) const UPLOAD_SESSION_CAP: usize = crate::transport::tuning::UPLOAD_SESSION_CAP;
 /// PV-27: resolved folder paths are cached per `folder_group + path`
 /// with a bounded map.
-pub(crate) const FOLDER_CACHE_CAP: usize = 1_024;
+pub(crate) const FOLDER_CACHE_CAP: usize = crate::transport::tuning::FOLDER_CACHE_CAP;
 
 /// Insert into a map keeping the cap on a FIFO order of keys.
 pub(crate) fn insert_bounded<K, V>(
@@ -179,21 +179,21 @@ impl SessionStore {
 /// and the ali-oss rule `size <= partSize`.)
 pub const WHOLE_UPLOAD_MAX_BYTES: u64 = MIB;
 /// PV-22 / TRN-11: registered part ceiling (the OSS 10 000-part limit).
-pub const UPLOAD_PARTS_MAX: u64 = 10_000;
+pub const UPLOAD_PARTS_MAX: u64 = crate::transport::tuning::UPLOAD_PARTS_MAX;
 const MIB: u64 = 1024 * 1024;
 
 /// TRF-U05 (c): waits before each TRN-10 create re-send (up to 3 re-sends).
-pub(crate) const CREATE_RESEND_MS: [u64; 3] = [1_000, 2_000, 4_000];
+pub(crate) const CREATE_RESEND_MS: [u64; 3] = crate::transport::tuning::CREATE_RESEND_MS;
 /// TRF-U05 (d): waits before each `complete` re-send (up to 2 re-sends).
-pub(crate) const COMPLETE_RESEND_MS: [u64; 2] = [1_000, 2_000];
+pub(crate) const COMPLETE_RESEND_MS: [u64; 2] = crate::transport::tuning::COMPLETE_RESEND_MS;
 /// TRF-U05 (e): waits before each receipt read retry (up to 3 retries).
-pub(crate) const RECEIPT_RETRY_MS: [u64; 3] = [1_000, 2_000, 4_000];
+pub(crate) const RECEIPT_RETRY_MS: [u64; 3] = crate::transport::tuning::RECEIPT_RETRY_MS;
 
-const UPLOAD_POLL_INITIAL_MS: u64 = 1_000;
-const UPLOAD_POLL_MAX_MS: u64 = 5_000;
+const UPLOAD_POLL_INITIAL_MS: u64 = crate::transport::tuning::UPLOAD_POLL_INITIAL_MS;
+const UPLOAD_POLL_MAX_MS: u64 = crate::transport::tuning::UPLOAD_POLL_MAX_MS;
 /// PV-24: upload finalization gets a registered 10-minute polling budget
 /// (wider than the 60 s of ordinary async writes, PV-08).
-const UPLOAD_POLL_TOTAL_MS: u64 = 600_000;
+const UPLOAD_POLL_TOTAL_MS: u64 = crate::transport::tuning::UPLOAD_POLL_TOTAL_MS;
 
 /// TRN-11 plan formula (resolve-to-official): the part size follows the OSS
 /// policy `oss_part_size` — 1 MiB, growing to `ceil(size / 10000)` only past

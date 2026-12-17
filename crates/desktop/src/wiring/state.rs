@@ -23,7 +23,7 @@ use mypikpak_core::{
     thumbnails::ThumbnailService,
     transfers::{
         Destination, TransferService, UPLOAD_ENQUEUE_OPERATION, UploadCompletionObserver,
-        UploadCompletionSlot,
+        UploadCompletionSlot, ports::Clock,
     },
     trash::TrashService,
 };
@@ -164,6 +164,8 @@ pub struct AppState {
     pub(super) post_logout: Option<PostLogoutHook>,
     /// DSK-START-01 (PV2-P04): startup main-window presentation gate.
     pub startup: Mutex<startup::StartupPresentation>,
+    /// BE-R7: the injected clock commands read wall time from.
+    pub clock: Arc<dyn Clock>,
 }
 
 impl AppState {

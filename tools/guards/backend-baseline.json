@@ -1,4 +1,12 @@
 {
+  "BE-G6": {
+    "crates/desktop/src/ipc/export.rs": [
+      "pub fn export(path: &Path) -> Result<(), Box<dyn std::error::Error>> {"
+    ],
+    "crates/desktop/src/wiring/setup.rs": [
+      ") -> Result<(), Box<dyn std::error::Error>> {"
+    ]
+  },
   "BE-R1": {
     "crates/core/src/library/scrape/throttle.rs": [
       "if response.status != 429 && !(500..600).contains(&response.status) {"
@@ -6,18 +14,6 @@
     "crates/desktop/src/wiring/stream_proxy.rs": [
       "if response.status != 206 {",
       "if response.status != 206 {"
-    ],
-    "crates/provider-pikpak/src/auth/password.rs": [
-      "if status == 429 {"
-    ],
-    "crates/provider-pikpak/src/auth/provider_oauth/service.rs": [
-      "200..=299 | 400..=499 => Ok(()),"
-    ],
-    "crates/provider-pikpak/src/auth/tokens.rs": [
-      "if status == 401 {"
-    ],
-    "crates/provider-pikpak/src/ops/client.rs": [
-      "let error = if response.status == 408 || (500..600).contains(&response.status) {"
     ],
     "crates/provider-pikpak/src/ops/media_content.rs": [
       "if response.status == 200 && response.content_length.is_none() {"
@@ -43,60 +39,134 @@
       "| ShareStatusCode::SensitiveResource",
       "| ShareStatusCode::SensitiveWord => ResolveOutcome::Unavailable {"
     ],
-    "crates/provider-pikpak/src/ops/upload/service.rs": [
-      "Err(error @ ObjectError::Status(400..=499)) => {"
-    ],
     "crates/provider-pikpak/src/proxy_probe.rs": [
       "} else if error.status() == Some(reqwest::StatusCode::PROXY_AUTHENTICATION_REQUIRED)"
-    ],
-    "crates/provider-pikpak/src/wire/error.rs": [
-      "if (400..500).contains(&error.status) {",
-      "if error.status == 400",
-      "if error.status == 401 || error.code.as_deref() == Some(\"unauthenticated\") {",
-      "if error.status == 403 {",
-      "if error.status == 404",
-      "if error.status == 429 {"
     ],
     "crates/provider-pikpak/src/wire/share.rs": [
       "Some(ShareStatusCode::Deleted) => ShareStatus::Revoked,",
       "Some(ShareStatusCode::Expired) => ShareStatus::Expired,"
+    ]
+  },
+  "BE-R10": {
+    "crates/core/src/library/scrape/throttle.rs": [
+      "*next = start + Duration::from_millis(1500);",
+      "*next = tokio::time::Instant::now() + Duration::from_secs(3 << retry);"
     ],
-    "crates/scrape/src/dmm/mod.rs": [
-      "if r.status != 200 {"
+    "crates/core/src/library/subtitle/worker.rs": [
+      "Duration::from_millis(500 * (1 << attempts.saturating_sub(1)))"
     ],
-    "crates/scrape/src/dmm_cover.rs": [
-      "Ok((r.status == 200).then_some(r.body))"
+    "crates/core/src/library/sync_queue.rs": [
+      "const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);"
     ],
-    "crates/scrape/src/http.rs": [
-      "if status == 200 {"
+    "crates/core/src/playback/descriptor_cache.rs": [
+      ".is_some_and(|value| value.cached_at.elapsed() >= Duration::from_secs(60))"
     ],
-    "crates/scrape/src/javdb/mod.rs": [
-      "if r.status != 200 {"
+    "crates/core/src/playback/history/server.rs": [
+      "let page = tokio::time::timeout(Duration::from_millis(1_500), remote.list_play(None))"
     ],
-    "crates/scrape/src/official_cover.rs": [
-      "Ok((response.status == 200).then_some(response.body))"
+    "crates/core/src/playback/neighbor_prefetch.rs": [
+      ".yield_if_busy(Duration::from_millis(250))"
     ],
-    "crates/scrape/src/subtitle/mod.rs": [
-      "(400..500).contains(&status) && status != 429",
-      "(400..500).contains(&status) && status != 429"
+    "crates/core/src/playback/open.rs": [
+      "pub const PLAYBACK_OPEN_TIMEOUT: Duration = Duration::from_secs(15);"
     ],
-    "crates/scrape/src/subtitle/subtitlecat.rs": [
-      "if detail.status != 200 {",
-      "if download.status != 200 {",
-      "if response.status != 200 {"
+    "crates/core/src/playback/subtitle_auto/runner.rs": [
+      "const SERVER_DWELL: Duration = Duration::from_millis(800);"
     ],
-    "crates/scrape/src/subtitle/xunlei.rs": [
-      "if download.status != 200 {",
-      "if response.status != 200 {"
+    "crates/core/src/playback/volume_preference.rs": [
+      "const WRITE_DELAY: Duration = Duration::from_millis(300);"
     ],
-    "crates/scrape/src/uncensored/carib.rs": [
-      "if response.status != 200 {"
+    "crates/core/src/search/builder/pass.rs": [
+      ".yield_if_busy(std::time::Duration::from_millis(250))",
+      ".yield_if_busy(std::time::Duration::from_millis(250))"
     ],
-    "crates/scrape/src/uncensored/d2pass.rs": [
-      "if response.status != 200 {"
+    "crates/core/src/thumbnails/service.rs": [
+      "const DIRECT_BREAKER_PAUSE: Duration = Duration::from_secs(300);",
+      "const DIRECT_BREAKER_WINDOW: Duration = Duration::from_secs(30);",
+      "const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);",
+      "let deadline = tokio::time::Instant::now() + Duration::from_secs(10);"
     ],
-    "crates/scrape/src/uncensored/tokyohot.rs": [
-      "if response.status != 200 {"
+    "crates/core/src/transfers/service/facade.rs": [
+      "tokio::time::timeout(std::time::Duration::from_secs(300), wait)"
+    ],
+    "crates/desktop/src/commands/library/entities.rs": [
+      "const NFO_REWRITE_DELAY: Duration = Duration::from_secs(2);"
+    ],
+    "crates/desktop/src/platform/clipboard.rs": [
+      "rx.recv_timeout(std::time::Duration::from_secs(2))",
+      "tokio::time::timeout(std::time::Duration::from_secs(2), rx)"
+    ],
+    "crates/desktop/src/platform/clipboard_listener.rs": [
+      ".recv_timeout(std::time::Duration::from_secs(2))"
+    ],
+    "crates/desktop/src/platform/diag/timeline.rs": [
+      "const CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);",
+      "const UI_LEAD_CAP: Duration = Duration::from_secs(60);"
+    ],
+    "crates/desktop/src/platform/mpv/events.rs": [
+      "pub const CONTROLLER_TICK_MIN_INTERVAL: Duration = Duration::from_millis(100);"
+    ],
+    "crates/desktop/src/platform/mpv/player.rs": [
+      "pub const CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);",
+      "std::thread::sleep(Duration::from_millis(10));"
+    ],
+    "crates/desktop/src/platform/mpv/prewarm.rs": [
+      "const WARM_WINDOW: Duration = Duration::from_millis(300);",
+      "std::thread::sleep(Duration::from_millis(20));"
+    ],
+    "crates/desktop/src/platform/mpv/subtitle_fs.rs": [
+      "const STALE_SUBTITLE_AGE: Duration = Duration::from_secs(24 * 60 * 60);"
+    ],
+    "crates/desktop/src/platform/mpv/swap.rs": [
+      "pub(crate) const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);",
+      "pub(crate) const PAUSE_SILENCE_TIMEOUT: Duration = Duration::from_secs(10 * 60);",
+      "pub(crate) const SWITCH_READY_TIMEOUT: Duration = Duration::from_secs(20);",
+      "pub(crate) const SWITCH_SEEK_TIMEOUT: Duration = Duration::from_secs(15);"
+    ],
+    "crates/desktop/src/platform/server_subtitle.rs": [
+      "const FETCH_TIMEOUT: Duration = Duration::from_secs(30);",
+      "const STALE_DOWNLOAD_AGE: Duration = Duration::from_secs(24 * 60 * 60);"
+    ],
+    "crates/desktop/src/windows/viewer/service.rs": [
+      "pub const VIEWER_READY_FALLBACK: Duration = Duration::from_millis(1_500);"
+    ],
+    "crates/desktop/src/windows/workspace.rs": [
+      "tokio::time::sleep(Duration::from_secs(2)).await;"
+    ],
+    "crates/desktop/src/wiring/development.rs": [
+      "Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })"
+    ],
+    "crates/desktop/src/wiring/mod.rs": [
+      "let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));"
+    ],
+    "crates/desktop/src/wiring/settings.rs": [
+      "const DIRECTORY_USABLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);"
+    ],
+    "crates/desktop/src/wiring/setup.rs": [
+      "tokio::time::sleep(std::time::Duration::from_secs(3)).await;"
+    ],
+    "crates/desktop/src/wiring/startup.rs": [
+      "pub const MAIN_PRESENT_FALLBACK: std::time::Duration = std::time::Duration::from_millis(1_500);"
+    ],
+    "crates/desktop/src/wiring/state.rs": [
+      "Duration::from_secs(5),",
+      "if last.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {",
+      "let joined = tokio::time::timeout(Duration::from_secs(5), async {"
+    ],
+    "crates/desktop/src/wiring/stream_proxy.rs": [
+      "tokio::time::sleep(Duration::from_millis(50)).await;"
+    ],
+    "crates/provider-fake/src/search/source.rs": [
+      "clock.sleep(250).await;",
+      "clock.sleep(250).await;"
+    ],
+    "crates/storage-sqlite/src/store/mod.rs": [
+      ".recv_timeout(Duration::from_secs(60))",
+      "std::thread::sleep(Duration::from_millis(1));"
+    ],
+    "crates/storage-sqlite/src/store/thumbnail_links.rs": [
+      "thread::sleep(Duration::from_millis(1));",
+      "thread::sleep(Duration::from_millis(1));"
     ]
   },
   "BE-R2": {
@@ -119,18 +189,11 @@
     "crates/core/src/search/cache_bytes.rs": [
       "_ = tokio::time::sleep(Duration::from_millis("
     ],
-    "crates/core/src/search/incremental/changes_since.rs": [
-      "attempt += 1;",
-      "if attempt >= L3_MAX_RETRIES {"
-    ],
     "crates/core/src/search/ports/clock.rs": [
       "tokio::time::sleep(std::time::Duration::from_millis(u64::from(ms))).await;"
     ],
     "crates/core/src/session/login_methods.rs": [
       "_ = tokio::time::sleep(Duration::from_secs(interval_secs)) => {"
-    ],
-    "crates/core/src/session/service.rs": [
-      "tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;"
     ],
     "crates/core/src/shared/qos.rs": [
       "let deadline = tokio::time::sleep(max_wait);"
@@ -195,194 +258,7 @@
       "operation.attempts += 1;"
     ]
   },
-  "BE-R3": {
-    "crates/desktop/src/commands/collections/items.rs": [
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/collections/tree.rs": [
-      "tokio::task::spawn_blocking(move || svc.restore(&input.expected_session_id, snapshot))",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/collections/works.rs": [
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/diagnostics.rs": [
-      ".map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?",
-      ".map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?",
-      ".map_err(|_| IpcError::from(mypikpak_domain::error::DomainError::FileFailed))?;",
-      "let enabled = tokio::task::spawn_blocking(move || diag_set_debug_enabled(input.enabled))",
-      "let folder_label = tokio::task::spawn_blocking(diag_export_bundle)",
-      "tokio::task::spawn_blocking(diag_open_logs_dir)"
-    ],
-    "crates/desktop/src/commands/drive/preview.rs": [
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/drive/read.rs": [
-      "let page = tokio::task::spawn_blocking(move || {",
-      "page = tokio::task::spawn_blocking(move || {",
-      "page = tokio::task::spawn_blocking(move || {",
-      "page = tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || search.local_facet_page_for_session(&session, &query))",
-      "tokio::task::spawn_blocking(move || search.local_folder_page_for_session(&session, &query))"
-    ],
-    "crates/desktop/src/commands/drive/transfer.rs": [
-      "let _ = tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/drive/write.rs": [
-      "let _ = tokio::task::spawn_blocking(move || pins.rename(&session, &id, &name)).await;"
-    ],
-    "crates/desktop/src/commands/library/entities.rs": [
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      "let result = tokio::task::spawn_blocking(move || {",
-      "let result = tokio::task::spawn_blocking(move || {",
-      "let result = tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/library/roots.rs": [
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      "let result = tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || svc.remove_root(&input.expected_session_id, &input.root_id))",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/library/scrape.rs": [
-      "let jobs = tokio::task::spawn_blocking(move || svc.subtitle_status(&session, &folders))",
-      "tokio::task::spawn_blocking(move || svc.subtitle_enqueue(&session, &folders))",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/library/works.rs": [
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      ".map_err(|_| IpcError::from(DomainError::StorageFailed))?",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {",
-      "tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/page_snapshot.rs": [
-      "let _ = tokio::task::spawn_blocking(move || store.save(&account, &key, &payload)).await;",
-      "tokio::task::spawn_blocking(move || store.load(&account, &key).ok().flatten())"
-    ],
-    "crates/desktop/src/commands/pins.rs": [
-      "tokio::task::spawn_blocking(move || pins.list(&input.expected_session_id))",
-      "tokio::task::spawn_blocking(move || pins.pin(&input.expected_session_id, &input.pin))",
-      "tokio::task::spawn_blocking(move || pins.unpin(&input.expected_session_id, &input.entry_id))"
-    ],
-    "crates/desktop/src/commands/playback.rs": [
-      "let detail = tokio::task::spawn_blocking(move || {"
-    ],
-    "crates/desktop/src/commands/trash.rs": [
-      "let _ = tokio::task::spawn_blocking(move || {",
-      "let _ = tokio::task::spawn_blocking(move || {"
-    ]
-  },
   "BE-R4": {
-    "crates/core/src/cloud/polling/collect.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/library/jobs.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/library/subtitle/service.rs": [
-      "tokio::spawn(worker.run(receiver, wake.clone()));"
-    ],
-    "crates/core/src/library/sync_queue.rs": [
-      "thread::Builder::new()"
-    ],
-    "crates/core/src/playback/history/server.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/playback/neighbor_prefetch.rs": [
-      "state.handle = Some(tokio::spawn(driver.run(record, id, targets)));"
-    ],
-    "crates/core/src/playback/open.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/playback/retire.rs": [
-      "let handle = tokio::spawn(async move {"
-    ],
-    "crates/core/src/playback/service.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/playback/subtitle_auto/runner.rs": [
-      "let handle = tokio::spawn(async move {"
-    ],
-    "crates/core/src/playback/volume_preference.rs": [
-      "tokio::spawn(async move { this.write_after_idle().await });"
-    ],
-    "crates/core/src/search/builder/state.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/search/cache_bytes.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/search/history.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/search/incremental/changes_since.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/search/incremental/upload_refresh.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/search/incremental/write_through.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/session/login.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/session/logout.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move { service.cleanup(epoch, CleanupMode::Logout(retry)).await })"
-    ],
-    "crates/core/src/session/service.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/thumbnails/service.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/transfers/engine/actor.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/core/src/transfers/engine/supervise.rs": [
-      "let handle = tokio::spawn(async move {",
-      "let worker = tokio::spawn(worker);"
-    ],
-    "crates/core/src/transfers/service/facade.rs": [
-      "let observer = tokio::spawn(async move {"
-    ],
-    "crates/core/src/transfers/upload/requeue.rs": [
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
     "crates/desktop/src/commands/library/entities.rs": [
       "tokio::spawn(async move {"
     ],
@@ -404,9 +280,6 @@
     "crates/desktop/src/platform/clipboard_listener.rs": [
       "let spawned = std::thread::Builder::new()"
     ],
-    "crates/desktop/src/platform/mpv/controller.rs": [
-      "tokio::spawn(async move {"
-    ],
     "crates/desktop/src/platform/mpv/player.rs": [
       "let spawned = std::thread::Builder::new()"
     ],
@@ -427,40 +300,8 @@
       "tauri::async_runtime::spawn(async move {",
       "tauri::async_runtime::spawn(async move {"
     ],
-    "crates/desktop/src/wiring/clip_popup/windows.rs": [
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/library.rs": [
-      "tauri::async_runtime::spawn(async move {"
-    ],
     "crates/desktop/src/wiring/mod.rs": [
-      "let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));",
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/notifications.rs": [
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/playback.rs": [
-      "tokio::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/power.rs": [
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/setup.rs": [
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {",
-      "tauri::async_runtime::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/stream_proxy.rs": [
-      "let join = tokio::spawn(async move {",
-      "tokio::spawn(async move {"
-    ],
-    "crates/desktop/src/wiring/streams.rs": [
-      "let handle = tauri::async_runtime::spawn(async move {",
-      "let handle = tauri::async_runtime::spawn(async move {"
+      "let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));"
     ],
     "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
       "tokio::spawn(async move {"
@@ -470,38 +311,7 @@
       "let writer_handle = std::thread::Builder::new()"
     ]
   },
-  "BE-R6": {
-    "crates/desktop/src/platform/diag/report.rs": [
-      "eprintln!(\"mypikpak-diag op={operation} code={code} detail={detail}\");",
-      "eprintln!(\"mypikpak-diag op={operation} code={code} elapsed_ms={elapsed_ms}\");"
-    ],
-    "crates/desktop/src/platform/diag/timeline.rs": [
-      "eprintln!(\"{line}\");"
-    ],
-    "crates/provider-pikpak/src/ops/row_skip.rs": [
-      "eprintln!("
-    ]
-  },
   "BE-R7": {
-    "crates/desktop/src/commands/cloud/mod.rs": [
-      "SystemTime::now()"
-    ],
-    "crates/desktop/src/commands/collections/mod.rs": [
-      "std::time::SystemTime::now()"
-    ],
-    "crates/desktop/src/commands/drive/display.rs": [
-      "let updated_at_ms = std::time::SystemTime::now()"
-    ],
-    "crates/desktop/src/commands/library/roots.rs": [
-      "std::time::SystemTime::now()"
-    ],
-    "crates/desktop/src/commands/library/works.rs": [
-      "std::time::SystemTime::now()"
-    ],
-    "crates/desktop/src/platform/clock.rs": [
-      "let secs = std::time::SystemTime::now()",
-      "std::time::SystemTime::now()"
-    ],
     "crates/desktop/src/platform/credentials.rs": [
       "let timestamp = SystemTime::now()"
     ],
@@ -533,15 +343,6 @@
     "crates/desktop/src/wiring/setup.rs": [
       "let timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();"
     ],
-    "crates/provider-pikpak/src/auth/tokens.rs": [
-      "SystemTime::now()"
-    ],
-    "crates/provider-pikpak/src/http_port.rs": [
-      ".and_then(|value| retry_after_ms(value, SystemTime::now()));"
-    ],
-    "crates/provider-pikpak/src/transport/oss/primitives.rs": [
-      "SystemTime::now()"
-    ],
     "crates/storage-sqlite/src/migrations.rs": [
       "std::time::SystemTime::now()"
     ],
@@ -560,78 +361,14 @@
       "let ch = text[index..].chars().next().expect(\"valid UTF-8 boundary\");",
       "size: size.unwrap(),"
     ],
-    "crates/core/src/cloud/polling/collect.rs": [
-      "let inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = service.inner.lock().unwrap();",
-      "let mut inner = service.inner.lock().unwrap();",
-      "let mut inner = service.inner.lock().unwrap();",
-      "let mut inner = service.inner.lock().unwrap();"
-    ],
-    "crates/core/src/cloud/polling/subscribe.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();"
-    ],
     "crates/core/src/cloud/runtime.rs": [
       "inner.runtime.as_mut().unwrap()"
-    ],
-    "crates/core/src/cloud/service.rs": [
-      "let mut inner = self.inner.lock().unwrap();"
-    ],
-    "crates/core/src/cloud/tar/create.rs": [
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();"
-    ],
-    "crates/core/src/cloud/tasks/listing.rs": [
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();"
-    ],
-    "crates/core/src/drive/browse.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let mut chains = self.cursors.lock().unwrap();",
-      "let mut chains = self.cursors.lock().unwrap();",
-      "let mut chains = self.facet_cursors.lock().unwrap();",
-      "let mut chains = self.facet_cursors.lock().unwrap();"
     ],
     "crates/core/src/drive/ledger.rs": [
       ".expect(\"write receipt sequence exhausted\");"
     ],
-    "crates/core/src/drive/write/common.rs": [
-      "let mut ledger = service.ledger.lock().unwrap();",
-      "let mut ledger = service.ledger.lock().unwrap();"
-    ],
-    "crates/core/src/drive/write/create.rs": [
-      "let mut ledger = service.ledger.lock().unwrap();",
-      "let mut ledger = service.ledger.lock().unwrap();"
-    ],
-    "crates/core/src/drive/write/reconcile.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      "let mut ledger = service.ledger.lock().unwrap();",
-      "let mut ledger = service.ledger.lock().unwrap();"
-    ],
-    "crates/core/src/drive/write/rename.rs": [
-      "let mut ledger = service.ledger.lock().unwrap();",
-      "let mut ledger = service.ledger.lock().unwrap();"
-    ],
-    "crates/core/src/drive/write/star.rs": [
-      "let mut ledger = service.ledger.lock().unwrap();"
-    ],
     "crates/core/src/library/cover/cid.rs": [
       ".unwrap()"
-    ],
-    "crates/core/src/library/jobs.rs": [
-      "let mut slot = self.0.lock().unwrap();",
-      "let mut slot = self.0.lock().unwrap();",
-      "let mut slot = self.0.lock().unwrap();"
     ],
     "crates/core/src/library/nfo/write.rs": [
       "let end = key.split_whitespace().next().unwrap();"
@@ -643,282 +380,18 @@
     "crates/core/src/library/write/steps.rs": [
       "let (dir, rows) = actors.as_ref().unwrap();"
     ],
-    "crates/core/src/playback/control.rs": [
-      ".unwrap()",
-      "let mut windows = self.windows.lock().unwrap();",
-      "self.descriptor_cache.lock().unwrap().evict_epoch("
-    ],
-    "crates/core/src/playback/events.rs": [
-      "let mut core = record.core.lock().unwrap();",
-      "let mut core = record.core.lock().unwrap();"
-    ],
-    "crates/core/src/playback/film.rs": [
-      "let mut core = record.core.lock().unwrap();"
-    ],
     "crates/core/src/playback/gate.rs": [
-      "if prune && !self.windows.lock().unwrap().contains_key(window) {",
-      "let _permit = lock.acquire_owned().await.expect(\"open gate never closed\");",
-      "let mut gates = self.open_gates.lock().unwrap();",
-      "let mut gates = self.open_gates.lock().unwrap();",
-      "let mut gates = self.open_gates.lock().unwrap();",
-      "let mut gates = self.open_gates.lock().unwrap();",
-      "let windows = self.windows.lock().unwrap();",
-      "self.open_gates.lock().unwrap().len()"
-    ],
-    "crates/core/src/playback/history/record.rs": [
-      "let cache = self.play_cache.lock().unwrap();",
-      "self.sessions.lock().unwrap().insert(",
-      "self.sessions.lock().unwrap().remove(key);"
+      "let _permit = lock.acquire_owned().await.expect(\"open gate never closed\");"
     ],
     "crates/core/src/playback/history/server.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "for state in self.sessions.lock().unwrap().values_mut() {",
-      "let cache = self.play_cache.lock().unwrap();",
-      "let mut cache = self.play_cache.lock().unwrap();",
-      "let mut cache = self.play_cache.lock().unwrap();",
-      "let mut cache = self.play_cache.lock().unwrap();",
-      "let mut cache = self.play_cache.lock().unwrap();",
-      "let mut sessions = self.sessions.lock().unwrap();",
-      "let mut sessions = self.sessions.lock().unwrap();",
-      "let mut tokens = self.tokens.lock().unwrap();",
-      "let mut tokens = self.tokens.lock().unwrap();",
       "let record = tokens.remove(index).expect(\"position just found\");"
     ],
-    "crates/core/src/playback/media.rs": [
-      "let cached = self.image_cache.lock().unwrap().get(key)?;",
-      "self.image_cache.lock().unwrap().insert(key, media);"
-    ],
-    "crates/core/src/playback/neighbor_prefetch.rs": [
-      ".unwrap()",
-      "let core = record.core.lock().unwrap();",
-      "let mut state = record.prefetch.lock().unwrap();",
-      "let mut state = self.prefetch.lock().unwrap();",
-      "let mut state = self.prefetch.lock().unwrap();",
-      "let state = record.prefetch.lock().unwrap();",
-      "self.cache.lock().unwrap().insert(",
-      "self.service.descriptor_cache.lock().unwrap().evict_epoch("
-    ],
-    "crates/core/src/playback/open.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let mut core = record.core.lock().unwrap();",
-      "let mut windows = self.windows.lock().unwrap();",
-      "self.descriptor_cache.lock().unwrap().insert("
-    ],
-    "crates/core/src/playback/refresh.rs": [
-      ".unwrap()"
-    ],
-    "crates/core/src/playback/retire.rs": [
-      ".unwrap()",
-      "let mut slot = record.retire.lock().unwrap();",
-      "let mut slot = record.retire.lock().unwrap();",
-      "let mut slot = self.retire.lock().unwrap();"
-    ],
-    "crates/core/src/playback/service.rs": [
-      "let core = record.core.lock().unwrap();"
-    ],
-    "crates/core/src/playback/session.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let core = record.core.lock().unwrap();",
-      "let core = self.core.lock().unwrap();",
-      "let core = self.core.lock().unwrap();",
-      "let core = self.core.lock().unwrap();",
-      "let core = self.core.lock().unwrap();",
-      "let mut core = self.core.lock().unwrap();",
-      "let mut core = self.core.lock().unwrap();",
-      "let mut core = self.core.lock().unwrap();",
-      "let mut core = self.core.lock().unwrap();",
-      "let mut core = self.core.lock().unwrap();",
-      "let mut windows = self.windows.lock().unwrap();",
-      "let mut windows = self.windows.lock().unwrap();",
-      "let mut windows = self.windows.lock().unwrap();",
-      "self.core.lock().unwrap().cached_grant = None;",
-      "self.core.lock().unwrap().cached_grant.clone()",
-      "self.core.lock().unwrap().film.clone()",
-      "self.core.lock().unwrap().pending_key = Some(key);",
-      "self.core.lock().unwrap().resume_from_ms",
-      "self.core.lock().unwrap().server_subtitles = matches;",
-      "self.core.lock().unwrap().siblings_loaded",
-      "self.core.lock().unwrap().siblings_loaded = true;",
-      "self.core.lock().unwrap().state.audio_track = track_id;",
-      "self.core.lock().unwrap().state.clone()",
-      "self.core.lock().unwrap().state.phase",
-      "self.core.lock().unwrap().state.phase = phase;",
-      "self.core.lock().unwrap().state.position_ms = position_ms;",
-      "self.core.lock().unwrap().state.rate = rate;",
-      "self.core.lock().unwrap().state.subtitle_track = track_id;",
-      "self.core.lock().unwrap().state.variant_id = Some(variant_id);",
-      "self.core.lock().unwrap().subscriber = Some(sender);",
-      "self.core.lock().unwrap().subscriber.clone()",
-      "self.core.lock().unwrap().subtitle_grants.len()",
-      "self.core.lock().unwrap().variants.clone()",
-      "self.descriptor_cache.lock().unwrap().clear();",
-      "self.descriptor_cache.lock().unwrap().clear_account(account);",
-      "self.windows.lock().unwrap().contains_key(window)",
-      "self.windows.lock().unwrap().len()"
-    ],
-    "crates/core/src/playback/subtitle_auto/attach.rs": [
-      "let core = record.core.lock().unwrap();",
-      "let mut core = record.core.lock().unwrap();",
-      "let mut core = record.core.lock().unwrap();",
-      "let mut core = record.core.lock().unwrap();"
-    ],
-    "crates/core/src/playback/subtitle_auto/cloud.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      "let mut fetched = record.subtitle_text_fetched.lock().unwrap();"
-    ],
-    "crates/core/src/playback/subtitle_auto/explicit.rs": [
-      ".unwrap()"
-    ],
-    "crates/core/src/playback/subtitle_auto/menu.rs": [
-      "let core = record.core.lock().unwrap();"
-    ],
-    "crates/core/src/playback/subtitle_auto/runner.rs": [
-      "let core = record.core.lock().unwrap();",
-      "let mut task = record.subtitle_auto_task.lock().unwrap();"
-    ],
-    "crates/core/src/playback/subtitle_auto/session.rs": [
-      ".unwrap()",
-      "if let Some((_, task)) = self.subtitle_auto_task.lock().unwrap().take() {",
-      "let core = self.core.lock().unwrap();",
-      "let mut core = self.core.lock().unwrap();",
-      "self.core.lock().unwrap().subtitle_auto_rank",
-      "self.core.lock().unwrap().subtitle_candidates = candidates;",
-      "self.core.lock().unwrap().subtitle_candidates.clone()",
-      "self.core.lock().unwrap().subtitle_selected_candidate = key;",
-      "self.core.lock().unwrap().switched_subtitle.take()"
-    ],
-    "crates/core/src/playback/volume_preference.rs": [
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let revision = self.state.lock().unwrap().revision;",
-      "let state = self.state.lock().unwrap();",
-      "let store = Arc::clone(self.store.as_ref().expect(\"writer requires store\"));",
-      "self.state.lock().unwrap().value"
-    ],
-    "crates/core/src/search/builder/pass.rs": [
-      ".unwrap()"
-    ],
-    "crates/core/src/search/builder/run.rs": [
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "patches.extend(std::mem::take(&mut *build.patch_log.lock().unwrap()));"
-    ],
-    "crates/core/src/search/builder/state.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let _gate = service.mutation_gate.lock().unwrap();",
-      "let _start = self.build_start.lock().unwrap();",
-      "let _start = self.build_start.lock().unwrap();",
-      "let late_patches = std::mem::take(&mut *patch_log.lock().unwrap());",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = service.state.lock().unwrap();",
-      "let state = self.state.lock().unwrap();",
-      "patch_log.lock().unwrap().clear();"
-    ],
-    "crates/core/src/search/cache_bytes.rs": [
-      "*self.cache_bytes_service.lock().unwrap() = Arc::downgrade(self);",
-      ".unwrap()",
-      ".unwrap()",
-      "if let Some(entry) = self.state.lock().unwrap().cache_bytes.get_mut(account) {",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let state = self.state.lock().unwrap();",
-      "let weak = self.cache_bytes_service.lock().unwrap().clone();"
-    ],
-    "crates/core/src/search/drive_changes.rs": [
-      ".unwrap()",
-      "let mut subscribers = self.state.lock().unwrap();"
-    ],
-    "crates/core/src/search/history.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let mut state = self.state.lock().unwrap();"
-    ],
-    "crates/core/src/search/incremental/changes_since.rs": [
-      "build.patch_log.lock().unwrap().extend(patches.clone());",
-      "let _gate = self.mutation_gate.lock().unwrap();",
-      "let _gate = self.mutation_gate.lock().unwrap();",
-      "let _gate = self.mutation_gate.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = service.state.lock().unwrap();",
-      "let mut state = service.state.lock().unwrap();"
-    ],
-    "crates/core/src/search/incremental/folder_reconcile.rs": [
-      "let fence_before = search.state.lock().unwrap().reconcile_fence_of(account);"
-    ],
     "crates/core/src/search/incremental/reconcile_scope.rs": [
-      ".expect(\"a scope gate is never closed\");",
-      "let mut registry = self.registry.lock().unwrap();",
-      "let registry = self.registry.lock().unwrap();",
-      "let registry = self.registry.lock().unwrap();",
-      "let registry = self.registry.lock().unwrap();"
-    ],
-    "crates/core/src/search/incremental/upload_refresh.rs": [
-      ".unwrap()",
-      "let mut registry = registry.lock().unwrap();",
-      "let mut registry = registry.lock().unwrap();",
-      "let mut registry = self.upload_refresh.lock().unwrap();"
-    ],
-    "crates/core/src/search/incremental/write_through.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let mut chains = self.recent_server_chains.lock().unwrap();",
-      "running.lock().unwrap().remove(&account);"
-    ],
-    "crates/core/src/search/local/folder.rs": [
-      "build.patch_log.lock().unwrap().push(patch.clone());",
-      "let _gate = gate.lock().unwrap();",
-      "let epoch_before = self.state.lock().unwrap().mutation_epoch;",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = state.lock().unwrap();",
-      "let mut state = state.lock().unwrap();",
-      "let state = self.state.lock().unwrap();",
-      "let state = state.lock().unwrap();"
+      ".expect(\"a scope gate is never closed\");"
     ],
     "crates/core/src/search/query.rs": [
-      ".unwrap()",
       "encode_hex(&serde_json::to_vec(&(key, sort_applied)).expect(\"serialize sort key\"));",
       "let after_ref = after_entry.as_ref().expect(\"after_entry\");"
-    ],
-    "crates/core/src/search/recent_snapshot.rs": [
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();"
-    ],
-    "crates/core/src/search/service.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let _gate = self.mutation_gate.lock().unwrap();",
-      "let _start = self.build_start.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "self.state.lock().unwrap().entry_limit",
-      "self.state.lock().unwrap().entry_limit = limit;"
     ],
     "crates/core/src/session/login.rs": [
       ".unwrap()",
@@ -926,7 +399,6 @@
       "state.attempt.take().unwrap().send(LoginStep::Settled("
     ],
     "crates/core/src/session/logout.rs": [
-      ".expect(\"logout cleanup task failed\")",
       "let cleanup = state.cleanup.as_mut().unwrap();"
     ],
     "crates/core/src/session/service.rs": [
@@ -939,15 +411,8 @@
       "let credential = state.active.as_ref().unwrap().credential.clone();",
       "match result.as_ref().unwrap() {",
       "match result.as_ref().unwrap() {",
-      "self.state.lock().unwrap()",
       "state.active.as_mut().unwrap().credential = credential;",
       "state.cleanup.as_mut().unwrap().protected = marked;"
-    ],
-    "crates/core/src/session/views.rs": [
-      "self.state.lock().unwrap().subscribers.remove(&self.key);"
-    ],
-    "crates/core/src/settings/service.rs": [
-      "let mut locks = self.key_locks.lock().unwrap();"
     ],
     "crates/core/src/share/create.rs": [
       "_ => unreachable!(\"creation settles a created share\"),"
@@ -961,11 +426,6 @@
     "crates/core/src/share/resolve.rs": [
       "&& !before.as_ref().unwrap().contains(&record.id)"
     ],
-    "crates/core/src/share/service.rs": [
-      "let mut state = self.state.lock().unwrap();",
-      "let mut state = self.state.lock().unwrap();",
-      "let session = self.state.lock().unwrap().session.clone();"
-    ],
     "crates/core/src/share/state.rs": [
       ".expect(\"write gate retains reserved share mutation\");",
       "Ok(self.tickets.remove(index).unwrap().1)"
@@ -976,43 +436,16 @@
       "let mut chain = self.chains.remove(index).unwrap();"
     ],
     "crates/core/src/thumbnails/service.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "Err(_) => panic!(\"timed out waiting for background thumbnail prepares\"),",
-      "Some(misses) => released = !misses.lock().unwrap().contains(&entry),",
-      "if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {",
-      "if let Some(hit) = self.mem_cache.lock().unwrap().get(&key) {",
-      "let mut active = self.active_tokens.lock().unwrap();",
-      "let mut active = self.active_tokens.lock().unwrap();",
-      "let mut active = self.service.active_tokens.lock().unwrap();",
-      "let mut breakers = self.direct_breakers.lock().unwrap();",
-      "let mut mem_cache = mem_cache.lock().unwrap();",
-      "let mut misses = set.lock().unwrap();",
-      "let mut prepares = self.link_prepares.lock().unwrap();",
-      "self.link_prepares.lock().unwrap().contains_key(&(",
-      "self.mem_cache.lock().unwrap().clear_account(account_id);"
+      "Err(_) => panic!(\"timed out waiting for background thumbnail prepares\"),"
     ],
     "crates/core/src/transfers/download/worker/run.rs": [
       "Ok(src) => cur_token = src.token.unwrap(),",
       "Ok(src) => cur_token = src.token.unwrap(),",
       "let token = source.token.unwrap();"
     ],
-    "crates/core/src/transfers/engine/actor.rs": [
-      "let mut workers = engine.workers.lock().unwrap();"
-    ],
     "crates/core/src/transfers/engine/control.rs": [
       "let runtime = self.tasks.get_mut(&id).expect(\"validated download task\");",
       "let runtime = self.tasks.get_mut(id).expect(\"worker report has a task\");"
-    ],
-    "crates/core/src/transfers/engine/core.rs": [
-      "let workers = std::mem::take(&mut *self.workers.lock().unwrap());"
     ],
     "crates/core/src/transfers/engine/projection.rs": [
       "_ => unreachable!(),"
@@ -1023,8 +456,7 @@
       "let runtime = self.tasks.get_mut(&id).unwrap();",
       "let runtime = self.tasks.get_mut(&id).unwrap();",
       "let runtime = self.tasks.get_mut(&id).unwrap();",
-      "self.tasks.get_mut(&id).unwrap().task = task;",
-      "self.workers.lock().unwrap().remove(&attempt);"
+      "self.tasks.get_mut(&id).unwrap().task = task;"
     ],
     "crates/core/src/transfers/engine/start.rs": [
       "let len = len.unwrap();",
@@ -1034,19 +466,10 @@
       "let runtime = self.tasks.get_mut(id).unwrap();",
       "let runtime = self.tasks.get_mut(id).unwrap();",
       "let view = self.tasks.get(id).unwrap().view();",
-      "let worker = self.workers.lock().unwrap().remove(&attempt);",
       "self.tasks.get_mut(id).unwrap().task = task;",
       "self.tasks.get_mut(id).unwrap().task = task;",
       "self.tasks.get_mut(id).unwrap().task = task;",
       "self.tasks.get_mut(id).unwrap().task.state = TransferState::Queued;"
-    ],
-    "crates/core/src/transfers/engine/supervise.rs": [
-      "self.workers.lock().unwrap().insert(attempt, handle);"
-    ],
-    "crates/core/src/transfers/rate.rs": [
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();",
-      "let mut inner = self.inner.lock().unwrap();"
     ],
     "crates/core/src/transfers/upload/engine.rs": [
       "let mut next = runtime.upload.clone().unwrap();",
@@ -1062,11 +485,6 @@
       "let runtime = self.tasks.get_mut(id).unwrap();",
       "self.tasks.get_mut(id).unwrap().cancel_pending = true;"
     ],
-    "crates/core/src/transfers/upload/ports.rs": [
-      "*self.0.lock().unwrap() = observer;",
-      "let observer = self.0.lock().unwrap().clone();",
-      "let observer = self.0.lock().unwrap();"
-    ],
     "crates/core/src/transfers/upload/reconcile.rs": [
       "let result = runtime.upload.clone().unwrap();",
       "let runtime = self.tasks.get_mut(id).unwrap();"
@@ -1074,45 +492,14 @@
     "crates/core/src/trash/ledger.rs": [
       ".expect(\"trash write receipt sequence exhausted\");"
     ],
-    "crates/core/src/trash/listing.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      "let mut chains = self.cursors.lock().unwrap();",
-      "let mut chains = self.cursors.lock().unwrap();",
-      "let mut scope = self.scope.lock().unwrap();",
-      "let mut scope = self.scope.lock().unwrap();"
-    ],
     "crates/core/src/trash/move_to_trash.rs": [
       "_ => unreachable!(\"remove settlement returns its own outcome\"),"
     ],
     "crates/core/src/trash/purge.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      "let mut scope = self.scope.lock().unwrap();",
-      "let mut scope = self.scope.lock().unwrap();",
-      "let scope_epoch = self.scope.lock().unwrap().epoch;",
-      "let scope_epoch = self.scope.lock().unwrap().epoch;",
-      "let snapshot = self.scope.lock().unwrap().snapshot();",
-      "let snapshot = self.scope.lock().unwrap().snapshot();",
-      "self.scope.lock().unwrap().bump();",
-      "self.tokens.lock().unwrap().issue(",
       "unreachable!(\"purge settlement returns its own outcome\");"
     ],
     "crates/core/src/trash/restore.rs": [
-      "_ => unreachable!(\"restore settlement returns its own outcome\"),",
-      "let mut ledger = self.ledger.lock().unwrap();",
-      "let mut ledger = self.ledger.lock().unwrap();",
-      "let mut ledger = self.ledger.lock().unwrap();",
-      "let mut scope = self.scope.lock().unwrap();"
-    ],
-    "crates/core/src/trash/service.rs": [
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      ".unwrap()",
-      "let mut ledger = self.ledger.lock().unwrap();",
-      "let mut ledger = self.ledger.lock().unwrap();",
-      "let mut scope = self.scope.lock().unwrap();"
+      "_ => unreachable!(\"restore settlement returns its own outcome\"),"
     ],
     "crates/desktop/src/commands/library/scrape.rs": [
       "let mut slot = state.preview_job.lock().unwrap();",
@@ -1802,184 +1189,6 @@
     ],
     "crates/storage-sqlite/src/store/search/sorted_page.rs": [
       ".expect(\"bounded candidates\");"
-    ]
-  },
-  "BE-R9": {
-    "crates/provider-pikpak/src/proxy_probe.rs": [
-      "let builder = tuning::apply(reqwest::Client::builder())"
-    ],
-    "crates/provider-pikpak/src/transport/planes/client.rs": [
-      "let mut b = tuning::apply(reqwest::Client::builder());"
-    ]
-  },
-  "BE-R10": {
-    "crates/core/src/library/scrape/throttle.rs": [
-      "*next = start + Duration::from_millis(1500);",
-      "*next = tokio::time::Instant::now() + Duration::from_secs(3 << retry);",
-      "let result = timeout(Duration::from_secs(15), self.inner.send(request.clone()))"
-    ],
-    "crates/core/src/library/subtitle/worker.rs": [
-      "Duration::from_millis(500 * (1 << attempts.saturating_sub(1)))"
-    ],
-    "crates/core/src/library/sync_queue.rs": [
-      "const PARENTS_DEBOUNCE: Duration = Duration::from_secs(2);"
-    ],
-    "crates/core/src/playback/descriptor_cache.rs": [
-      ".is_some_and(|value| value.cached_at.elapsed() >= Duration::from_secs(60))"
-    ],
-    "crates/core/src/playback/history/server.rs": [
-      "let page = tokio::time::timeout(Duration::from_millis(1_500), remote.list_play(None))"
-    ],
-    "crates/core/src/playback/neighbor_prefetch.rs": [
-      ".yield_if_busy(Duration::from_millis(250))"
-    ],
-    "crates/core/src/playback/open.rs": [
-      "pub const PLAYBACK_OPEN_TIMEOUT: Duration = Duration::from_secs(15);"
-    ],
-    "crates/core/src/playback/subtitle_auto/runner.rs": [
-      "const SERVER_DWELL: Duration = Duration::from_millis(800);"
-    ],
-    "crates/core/src/playback/volume_preference.rs": [
-      "const WRITE_DELAY: Duration = Duration::from_millis(300);"
-    ],
-    "crates/core/src/search/builder/pass.rs": [
-      ".yield_if_busy(std::time::Duration::from_millis(250))",
-      ".yield_if_busy(std::time::Duration::from_millis(250))"
-    ],
-    "crates/core/src/thumbnails/service.rs": [
-      "const DIRECT_BREAKER_PAUSE: Duration = Duration::from_secs(300);",
-      "const DIRECT_BREAKER_WINDOW: Duration = Duration::from_secs(30);",
-      "const PREPARE_WAIT_MAX: Duration = Duration::from_secs(10);",
-      "let deadline = tokio::time::Instant::now() + Duration::from_secs(10);"
-    ],
-    "crates/core/src/transfers/service/facade.rs": [
-      "tokio::time::timeout(std::time::Duration::from_secs(300), wait)"
-    ],
-    "crates/desktop/src/commands/library/entities.rs": [
-      "const NFO_REWRITE_DELAY: Duration = Duration::from_secs(2);"
-    ],
-    "crates/desktop/src/platform/clipboard.rs": [
-      "rx.recv_timeout(std::time::Duration::from_secs(2))",
-      "tokio::time::timeout(std::time::Duration::from_secs(2), rx)"
-    ],
-    "crates/desktop/src/platform/clipboard_listener.rs": [
-      ".recv_timeout(std::time::Duration::from_secs(2))"
-    ],
-    "crates/desktop/src/platform/diag/timeline.rs": [
-      "const CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);",
-      "const UI_LEAD_CAP: Duration = Duration::from_secs(60);"
-    ],
-    "crates/desktop/src/platform/mpv/events.rs": [
-      "pub const CONTROLLER_TICK_MIN_INTERVAL: Duration = Duration::from_millis(100);"
-    ],
-    "crates/desktop/src/platform/mpv/player.rs": [
-      "pub const CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);",
-      "std::thread::sleep(Duration::from_millis(10));"
-    ],
-    "crates/desktop/src/platform/mpv/prewarm.rs": [
-      "const WARM_WINDOW: Duration = Duration::from_millis(300);",
-      "std::thread::sleep(Duration::from_millis(20));"
-    ],
-    "crates/desktop/src/platform/mpv/subtitle_fs.rs": [
-      "const STALE_SUBTITLE_AGE: Duration = Duration::from_secs(24 * 60 * 60);"
-    ],
-    "crates/desktop/src/platform/mpv/swap.rs": [
-      "pub(crate) const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);",
-      "pub(crate) const PAUSE_SILENCE_TIMEOUT: Duration = Duration::from_secs(10 * 60);",
-      "pub(crate) const SWITCH_READY_TIMEOUT: Duration = Duration::from_secs(20);",
-      "pub(crate) const SWITCH_SEEK_TIMEOUT: Duration = Duration::from_secs(15);"
-    ],
-    "crates/desktop/src/platform/server_subtitle.rs": [
-      "const FETCH_TIMEOUT: Duration = Duration::from_secs(30);",
-      "const STALE_DOWNLOAD_AGE: Duration = Duration::from_secs(24 * 60 * 60);"
-    ],
-    "crates/desktop/src/windows/viewer/service.rs": [
-      "pub const VIEWER_READY_FALLBACK: Duration = Duration::from_millis(1_500);"
-    ],
-    "crates/desktop/src/windows/workspace.rs": [
-      "tokio::time::sleep(Duration::from_secs(2)).await;"
-    ],
-    "crates/desktop/src/wiring/development.rs": [
-      "Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })"
-    ],
-    "crates/desktop/src/wiring/mod.rs": [
-      "let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));"
-    ],
-    "crates/desktop/src/wiring/pikpak_real.rs": [
-      "std::time::Duration::from_secs(20),"
-    ],
-    "crates/desktop/src/wiring/settings.rs": [
-      "const DIRECTORY_USABLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);"
-    ],
-    "crates/desktop/src/wiring/setup.rs": [
-      "tokio::time::sleep(std::time::Duration::from_secs(3)).await;"
-    ],
-    "crates/desktop/src/wiring/startup.rs": [
-      "pub const MAIN_PRESENT_FALLBACK: std::time::Duration = std::time::Duration::from_millis(1_500);"
-    ],
-    "crates/desktop/src/wiring/state.rs": [
-      "Duration::from_secs(5),",
-      "if last.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {",
-      "let joined = tokio::time::timeout(Duration::from_secs(5), async {"
-    ],
-    "crates/desktop/src/wiring/stream_proxy.rs": [
-      "const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(15);",
-      "const SOCKET_WRITE_TIMEOUT: Duration = Duration::from_secs(30);",
-      "tokio::time::sleep(Duration::from_millis(50)).await;"
-    ],
-    "crates/provider-fake/src/search/source.rs": [
-      "clock.sleep(250).await;",
-      "clock.sleep(250).await;"
-    ],
-    "crates/provider-pikpak/src/http_port.rs": [
-      "Self::with_timeout(std::time::Duration::from_secs(20))"
-    ],
-    "crates/provider-pikpak/src/identity/web_config.rs": [
-      "tokio::time::timeout(Duration::from_secs(10), fetch)"
-    ],
-    "crates/provider-pikpak/src/ops/drive_thumbs.rs": [
-      "const DEAD_LINK_PROBE_TIMEOUT: Duration = Duration::from_secs(5);"
-    ],
-    "crates/provider-pikpak/src/proxy_probe.rs": [
-      ".connect_timeout(Duration::from_secs(8))",
-      ".timeout(Duration::from_secs(12));",
-      "let result = tokio::time::timeout(Duration::from_secs(12), client.head(url).send()).await;"
-    ],
-    "crates/provider-pikpak/src/transport/planes/client.rs": [
-      "Some(Duration::from_secs(10)),",
-      "Some(Duration::from_secs(10)),",
-      "Some(Duration::from_secs(15)),",
-      "Some(Duration::from_secs(20)),",
-      "Some(Duration::from_secs(20)),",
-      "Some(Duration::from_secs(5)),",
-      "Some(Duration::from_secs(60)),",
-      "Some(Duration::from_secs(60)),",
-      "Some(Duration::from_secs(600)),"
-    ],
-    "crates/provider-pikpak/src/transport/tuning.rs": [
-      "pool_idle_timeout: Duration::from_secs(90),"
-    ],
-    "crates/scrape/src/http.rs": [
-      ".timeout(Duration::from_secs(15))"
-    ],
-    "crates/scrape/src/whatslink.rs": [
-      "const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);"
-    ],
-    "crates/storage-sqlite/src/store/mod.rs": [
-      ".recv_timeout(Duration::from_secs(60))",
-      "std::thread::sleep(Duration::from_millis(1));"
-    ],
-    "crates/storage-sqlite/src/store/thumbnail_links.rs": [
-      "thread::sleep(Duration::from_millis(1));",
-      "thread::sleep(Duration::from_millis(1));"
-    ]
-  },
-  "BE-G6": {
-    "crates/desktop/src/ipc/export.rs": [
-      "pub fn export(path: &Path) -> Result<(), Box<dyn std::error::Error>> {"
-    ],
-    "crates/desktop/src/wiring/setup.rs": [
-      ") -> Result<(), Box<dyn std::error::Error>> {"
     ]
   }
 }

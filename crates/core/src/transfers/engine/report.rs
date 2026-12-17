@@ -55,7 +55,7 @@ impl super::core::Engine {
                 | WorkerReport::UploadSettled { .. }
                 | WorkerReport::Committed { .. }
         ) {
-            self.workers.lock().unwrap().remove(&attempt);
+            crate::shared::sync::lock(&self.workers).remove(&attempt);
         }
         let now = self.clock.now_ms();
         match report {

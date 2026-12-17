@@ -187,7 +187,7 @@ impl AppState {
             Arc::new(CloudClockAdapter(transfers.clock.clone())),
         );
         let cloud_grants = Arc::new(CloudGrants::new(transfers.clock.clone()));
-        let destinations = Arc::new(DestinationRegistry::new(transfers.clock));
+        let destinations = Arc::new(DestinationRegistry::new(transfers.clock.clone()));
         let token_source =
             token_source.unwrap_or_else(|| Arc::new(crate::platform::token::confirmation_token));
         let share_service = Arc::new(ShareService::new(
@@ -388,6 +388,7 @@ impl AppState {
             viewer_window_seq: Default::default(),
             workspace_open_seq: Default::default(),
             startup: Default::default(),
+            clock: transfers.clock,
             post_logout: None,
         })
     }

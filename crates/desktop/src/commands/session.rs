@@ -3,7 +3,7 @@ use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope},
         dto::{
             LoginAttemptEvent, LoginResultDto, SessionCancelInput, SessionEventDto,
             SessionLogoutInput, SessionProjectionDto, SessionStartInput,
@@ -22,9 +22,7 @@ pub async fn session_get<R: Runtime>(
 ) -> Result<SessionProjectionDto, IpcError> {
     // CLD-POP-4: the popup reads the committed session for its own narrow
     // commands; every other session command stays closed to it.
-    if !access::is_clip_popup_label(window.label()) {
-        access::session_window(window.label(), false)?;
-    }
+    require_scope(&window, WindowScope::LoginOrWorkspaceOrClipPopup)?;
     Ok(state.session.restore_or_get_session().await?.into())
 }
 
@@ -36,7 +34,7 @@ pub async fn session_start_login<R: Runtime>(
     input: SessionStartInput,
     on_event: Channel<LoginAttemptEvent>,
 ) -> Result<StartedLoginDto, IpcError> {
-    access::session_window(window.label(), true)?;
+    require_scope(&window, WindowScope::Login)?;
     let started = state
         .session
         .start_login_with_method(input.method.into())
@@ -87,7 +85,7 @@ pub async fn session_submit_login_code<R: Runtime>(
     state: State<'_, AppState>,
     input: SessionSubmitLoginCodeInput,
 ) -> Result<(), IpcError> {
-    access::session_window(window.label(), true)?;
+    require_scope(&window, WindowScope::Login)?;
     Ok(state
         .session
         .submit_login_code(&AttemptId(input.attempt_id), &input.code)
@@ -101,7 +99,7 @@ pub async fn session_cancel_login<R: Runtime>(
     state: State<'_, AppState>,
     input: SessionCancelInput,
 ) -> Result<(), IpcError> {
-    access::session_window(window.label(), true)?;
+    require_scope(&window, WindowScope::Login)?;
     Ok(state
         .session
         .cancel_login(&AttemptId(input.attempt_id))
@@ -115,7 +113,7 @@ pub async fn session_logout<R: Runtime>(
     state: State<'_, AppState>,
     input: SessionLogoutInput,
 ) -> Result<(), IpcError> {
-    access::session_window(window.label(), false)?;
+    require_scope(&window, WindowScope::LoginOrWorkspace)?;
     let logout_input: mypikpak_core::session::LogoutInput = input.into();
     let logout_account = logout_input
         .expected_session_id
@@ -146,7 +144,7 @@ pub async fn session_subscribe<R: Runtime>(
     state: State<'_, AppState>,
     on_event: Channel<SessionEventDto>,
 ) -> Result<(), IpcError> {
-    access::session_window(window.label(), false)?;
+    require_scope(&window, WindowScope::LoginOrWorkspace)?;
     let generation = state.streams.next_generation();
     let mut subscription = state.session.subscribe().await;
     state.streams.replace(

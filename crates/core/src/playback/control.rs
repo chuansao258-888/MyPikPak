@@ -30,16 +30,11 @@ impl PlaybackService {
         expected_session_id: &str,
         action: PlaybackAction,
     ) -> Result<OpenedPlayback, DomainError> {
-        let (account, epoch) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        if !record.holds(key)
-            || !Self::owns(&record, &account)
-            || self
-                .slot(&key.window_label.0)
-                .is_none_or(|current| !Arc::ptr_eq(&current, &record))
+        let (record, account, epoch) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owner_command(&record, key, &account).await?;
+        if self
+            .slot(&key.window_label.0)
+            .is_none_or(|current| !Arc::ptr_eq(&current, &record))
         {
             return Err(DomainError::StaleSession);
         }
@@ -207,11 +202,11 @@ impl PlaybackService {
     ) -> Result<OpenedPlayback, DomainError> {
         let key = ctx.key;
         let account = ctx.account;
-        let cached =
-            self.descriptor_cache
-                .lock()
-                .unwrap()
-                .get(account, ctx.epoch, &next_entry.entry_id);
+        let cached = crate::shared::sync::lock(&self.descriptor_cache).get(
+            account,
+            ctx.epoch,
+            &next_entry.entry_id,
+        );
         let from_cache = cached.is_some();
         let resume_from_ms = if matches!(
             next_entry.category,
@@ -254,7 +249,7 @@ impl PlaybackService {
             }
             drop(guard);
             self.check_reopen_owner(record, ctx)?;
-            self.descriptor_cache.lock().unwrap().evict_epoch(
+            crate::shared::sync::lock(&self.descriptor_cache).evict_epoch(
                 account,
                 ctx.epoch,
                 &next_entry.entry_id,
@@ -328,19 +323,13 @@ impl PlaybackService {
         key: &SessionKey,
         expected_session_id: &str,
     ) -> Result<(), DomainError> {
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owner_command(&record, key, &account).await?;
         if !record.claim_release() {
             return Err(DomainError::StaleSession);
         }
         {
-            let mut windows = self.windows.lock().unwrap();
+            let mut windows = crate::shared::sync::lock(&self.windows);
             if windows
                 .get(&key.window_label.0)
                 .is_some_and(|slot| Arc::ptr_eq(&slot.record, &record))

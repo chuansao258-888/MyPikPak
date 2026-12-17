@@ -12,14 +12,9 @@
 //!
 //! Remove this module once the API leg is understood.
 
-use std::sync::{Mutex, OnceLock};
+use crate::diag::BoundedRing;
 
-const CAP: usize = 256;
-
-fn ring() -> &'static Mutex<std::collections::VecDeque<String>> {
-    static RING: OnceLock<Mutex<std::collections::VecDeque<String>>> = OnceLock::new();
-    RING.get_or_init(|| Mutex::new(std::collections::VecDeque::new()))
-}
+static RING: BoundedRing = BoundedRing::new(crate::transport::tuning::API_DIAG_CAP);
 
 /// Records one redacted diagnostic line, keeping the newest `CAP` entries.
 /// LIB-R1-3: a PikPak `error` code is server text; only a short code-shaped
@@ -32,21 +27,12 @@ pub(crate) fn safe_server_code(code: &str) -> String {
 }
 
 pub fn record(line: String) {
-    let Ok(mut q) = ring().lock() else {
-        return;
-    };
-    if q.len() == CAP {
-        q.pop_front();
-    }
-    q.push_back(line);
+    RING.record(line);
 }
 
 /// Takes and returns all buffered lines.
 pub fn drain() -> Vec<String> {
-    let Ok(mut q) = ring().lock() else {
-        return Vec::new();
-    };
-    q.drain(..).collect()
+    RING.drain()
 }
 
 #[cfg(test)]

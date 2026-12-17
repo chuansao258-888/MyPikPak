@@ -18,7 +18,7 @@ use mypikpak_domain::session::AccountScope;
 use crate::transport::SecretText;
 
 /// THC-S8: the memory cap stays 2 048.
-pub(crate) const LINK_CACHE_CAP: usize = 2_048;
+pub(crate) const LINK_CACHE_CAP: usize = crate::transport::tuning::LINK_CACHE_CAP;
 
 pub(crate) type LinkCacheKey = (AccountScope, String, ThumbnailSize);
 

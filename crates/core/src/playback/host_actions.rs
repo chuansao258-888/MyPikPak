@@ -19,14 +19,8 @@ impl PlaybackService {
         action: ViewerHostAction,
     ) -> Result<bool, DomainError> {
         self.capability.require_enabled(HOST_ACTION_OPERATION)?;
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
-        let _command = record.command_lock.lock().await;
-        if !record.holds(key) || !Self::owns(&record, &account) {
-            return Err(DomainError::StaleSession);
-        }
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
+        let _command = self.lock_owner_command(&record, key, &account).await?;
         // M8-R26: the keep-long-edge toggle carries its value to the viewer.
         if let ViewerHostAction::KeepLongEdge(keep) = &action {
             record.send_event(PlaybackEvent {

@@ -1,6 +1,8 @@
 use mypikpak_domain::error::DomainError;
 use serde_json::Value;
 
+use crate::transport::classify;
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct WireError {
     pub status: u16,
@@ -47,61 +49,14 @@ pub fn parse(status: u16, body: &Value) -> WireError {
     }
 }
 
+/// Adapter for the public `WireError` shape; the classification table lives
+/// in [`crate::transport::classify::map_signal`] (BE-R1).
 pub fn map_error(error: &WireError) -> DomainError {
-    if let Some(password) = unzip_password_error(error) {
-        return password;
-    }
-    if error.status == 401 || error.code.as_deref() == Some("unauthenticated") {
-        return DomainError::AuthExpired;
-    }
-    if error.status == 403 {
-        return DomainError::PermissionDenied;
-    }
-    if error.status == 400
-        && error
-            .description
-            .as_deref()
-            .is_some_and(|text| text.to_ascii_lowercase().contains("already in recycler"))
-    {
-        return DomainError::DriveNotFound;
-    }
-    if error.status == 404
-        || error.code.as_deref() == Some("file_not_found")
-        || error.code.as_deref() == Some("phrase_not_exists_in_share")
-    {
-        return DomainError::DriveNotFound;
-    }
-    if error.status == 429 {
-        return DomainError::RateLimited;
-    }
-    if matches!(error.status, 500 | 502 | 503 | 504 | 509) {
-        return DomainError::NetworkFailed;
-    }
-    if error.code.as_deref() == Some("file_space_not_enough") {
-        return DomainError::UploadLimitExceeded;
-    }
-    if (400..500).contains(&error.status) {
-        DomainError::InvalidInput
-    } else {
-        DomainError::DriveInvalidResponse
-    }
-}
-
-/// The `unzip_password_*` family (ARC chain, §2.8) — the generic PV-04 table
-/// cannot express these and core prompts on the two distinct codes. Only the
-/// code name is inspected; server description text never leaves `WireError`
-/// (PV-03). `global_file_token_invalid` is NOT a password answer (PV4-10):
-/// `token_invalid` renews the chain instead.
-pub fn unzip_password_error(error: &WireError) -> Option<DomainError> {
-    let code = error.code.as_deref()?;
-    if code == "unzip_password_required" {
-        return Some(DomainError::ArchivePasswordRequired);
-    }
-    // Only `unzip_password_required` is evidenced; the other
-    // `unzip_password_*` values map to Incorrect inferentially (reported).
-    // `global_file_token_invalid` is NOT a password answer (PV4-10).
-    code.starts_with("unzip_password_")
-        .then_some(DomainError::ArchivePasswordIncorrect)
+    classify::map_signal(
+        &classify::signal_from_wire(error),
+        false,
+        classify::ErrorPolicy::Api,
+    )
 }
 
 /// `global_file_token_invalid`: the `x-global-file-token` of the chain

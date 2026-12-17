@@ -1,8 +1,3 @@
-use std::{
-    collections::hash_map::RandomState,
-    hash::{BuildHasher, Hasher},
-};
-
 use mypikpak_domain::{
     cloud::{CloudTaskRecord, CloudTaskState},
     error::DomainError,
@@ -74,15 +69,6 @@ pub fn display_label(value: &str) -> Option<String> {
 
 pub fn valid_token(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control)
-}
-
-pub fn random_tag(parts: &[&str]) -> String {
-    let mut hasher = RandomState::new().build_hasher();
-    for part in parts {
-        hasher.write(part.as_bytes());
-        hasher.write_u8(0x1f);
-    }
-    format!("{:016x}", hasher.finish())
 }
 
 pub fn digest(parts: &[&str]) -> String {

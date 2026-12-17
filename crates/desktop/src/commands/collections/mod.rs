@@ -17,12 +17,13 @@ pub use works::{
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, run_blocking},
+        dto::collections::*,
         error::{DriveContext, IpcError},
     },
     wiring::AppState,
 };
-use mypikpak_core::collections::CollectionService;
+use mypikpak_core::{collections::CollectionService, transfers::ports::Clock};
 use mypikpak_domain::error::DomainError;
 use std::sync::Arc;
 use tauri::{Runtime, State, WebviewWindow};
@@ -35,18 +36,16 @@ pub(super) fn service<R: Runtime>(
     state: &State<'_, AppState>,
     expected: &str,
 ) -> Result<Arc<CollectionService>, IpcError> {
-    access::require_window(window.label(), &["workspace"])?;
+    require_scope(window, WindowScope::Workspace)?;
     state.session.committed_account(expected).map_err(error)?;
     state
         .collections
         .clone()
         .ok_or_else(|| error(DomainError::StorageFailed))
 }
-pub(super) fn now_ms() -> Result<i64, DomainError> {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+pub(super) fn clock_now_ms(clock: &Arc<dyn Clock>) -> Result<i64, DomainError> {
+    i64::try_from(clock.unix_ms())
         .ok()
-        .and_then(|v| i64::try_from(v.as_millis()).ok())
         .ok_or(DomainError::StorageFailed)
 }
 pub(super) fn work_error(e: DomainError) -> IpcError {

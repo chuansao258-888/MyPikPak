@@ -86,10 +86,7 @@ impl PlaybackService {
         if result.is_err()
             && let Some(account) = account
         {
-            self.descriptor_cache
-                .lock()
-                .unwrap()
-                .evict(&account, &entry_id);
+            crate::shared::sync::lock(&self.descriptor_cache).evict(&account, &entry_id);
         }
         result
     }
@@ -114,11 +111,8 @@ impl PlaybackService {
         // paused time in the timeout regression tests.
         let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
         tokio::pin!(deadline);
-        let cached = self
-            .descriptor_cache
-            .lock()
-            .unwrap()
-            .get(&account, epoch, &entry_id);
+        let cached =
+            crate::shared::sync::lock(&self.descriptor_cache).get(&account, epoch, &entry_id);
         let cached_was_miss = cached.is_none();
         let ResolvedOpen {
             entry: metadata,
@@ -140,7 +134,7 @@ impl PlaybackService {
                     return Err(DomainError::SessionChanged);
                 }
                 if cached_was_miss && uses_controller(metadata.category) {
-                    self.descriptor_cache.lock().unwrap().insert(
+                    crate::shared::sync::lock(&self.descriptor_cache).insert(
                         &account,
                         epoch,
                         &entry_id,
@@ -286,9 +280,7 @@ impl PlaybackService {
             started = async {
                 self.still_owned(&record)
                     .map_err(DomainErrorKind::into_error)?;
-                self.descriptor_cache
-                    .lock()
-                    .unwrap()
+                crate::shared::sync::lock(&self.descriptor_cache)
                     .evict_epoch(&account, epoch, &entry_id);
                 let retry = self
                     .resolve_open_network(&account, &entry_id, deadline.as_mut())
@@ -315,7 +307,7 @@ impl PlaybackService {
                     .map_err(DomainErrorKind::into_error)?;
                 descriptor = retry.descriptor;
                 {
-                    let mut core = record.core.lock().unwrap();
+                    let mut core = crate::shared::sync::lock(&record.core);
                     core.variants.clone_from(&descriptor.variants);
                     core.state.duration_ms = descriptor.duration_ms;
                     core.state.variant_id = Some(variant.clone());
@@ -366,18 +358,22 @@ impl PlaybackService {
         let session = Arc::clone(&self.session);
         let bg_record = Arc::clone(&record);
         let bg_entry = metadata;
-        tokio::spawn(async move {
-            film::stream_into_record(
-                sibling_source,
-                session,
-                bg_record,
-                prefetch,
-                bg_entry,
-                sort_config,
-                local_seed,
-            )
-            .await;
-        });
+        self.tasks.spawn(
+            "playback.film-stream",
+            crate::shared::tasks::TaskScope::Global,
+            async move {
+                film::stream_into_record(
+                    sibling_source,
+                    session,
+                    bg_record,
+                    prefetch,
+                    bg_entry,
+                    sort_config,
+                    local_seed,
+                )
+                .await;
+            },
+        );
         Ok(OpenedPlayback {
             resume_from_ms,
             ..Self::snapshot(&record)
@@ -427,7 +423,7 @@ impl PlaybackService {
         resume_from_ms: Option<u64>,
         volume_preference: (u8, bool),
     ) -> (SessionKey, Arc<SessionRecord>, Option<WindowSlot>) {
-        let mut windows = self.windows.lock().unwrap();
+        let mut windows = crate::shared::sync::lock(&self.windows);
         let generation = windows
             .get(window)
             .map_or(0, |slot| slot.record.key().generation)

@@ -10,7 +10,7 @@ use tauri::{Runtime, State, WebviewWindow, ipc::Channel};
 
 use crate::{
     ipc::{
-        access,
+        command::{WindowScope, require_scope, run_blocking, timed_command},
         dto::{
             CreateFolderResultDto, DriveBatchInputDto, DriveBatchResultDto,
             DriveCancelThumbnailsInputDto, DriveChangeDto, DriveCreateFolderInputDto,

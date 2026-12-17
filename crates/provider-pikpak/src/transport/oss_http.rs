@@ -34,17 +34,13 @@ impl ReqwestOssHttpPort {
 impl OssHttpPort for ReqwestOssHttpPort {
     fn request<'a>(&'a self, request: OssHttpRequest) -> OssHttpFuture<'a> {
         Box::pin(async move {
-            let method = reqwest::Method::from_bytes(request.method.as_bytes())
-                .map_err(|_| TransportError)?;
-            let client = self.planes.client(crate::transport::planes::Plane::Oss);
-            let mut builder = client.request(method, &request.url);
-            for (name, value) in &request.headers {
-                let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
-                    .map_err(|_| TransportError)?;
-                let value = reqwest::header::HeaderValue::from_str(value.expose())
-                    .map_err(|_| TransportError)?;
-                builder = builder.header(name, value);
-            }
+            let mut builder = crate::transport::request_builder(
+                &self.planes,
+                crate::transport::planes::Plane::Oss,
+                &request.method,
+                &request.url,
+                &request.headers,
+            )?;
             if let Some(body) = request.body {
                 builder = builder.body(body);
             }

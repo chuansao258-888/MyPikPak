@@ -17,8 +17,7 @@ use crate::transfers::{
     engine::core::EngineCommand,
     ports::{InsertOutcome, TransferRemote},
     state::{
-        MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, item_key, random_tag, sanitize_segment, stable_code,
-        valid_key,
+        MAX_FOLDER_DEPTH, MAX_FOLDER_FILES, item_key, sanitize_segment, stable_code, valid_key,
     },
     store_call::store_call,
     views::{Destination, EnqueueOutcome, PartialFailure},
@@ -395,7 +394,10 @@ impl super::facade::TransferService {
         };
         let key = item_key(&entry_id.0, relative_dir);
         Ok(TransferTask {
-            transfer_id: TransferId(format!("t-{}", random_tag(&[account, request_id, &key]))),
+            transfer_id: TransferId(format!(
+                "t-{}",
+                crate::shared::ids::random_tag(&now.to_le_bytes(), &[account, request_id, &key])
+            )),
             account_scope: account.clone(),
             request_id: request_id.to_string(),
             source_entry_id: entry_id.clone(),

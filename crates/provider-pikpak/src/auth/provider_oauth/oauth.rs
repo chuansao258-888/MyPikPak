@@ -30,7 +30,7 @@ pub trait LoginBrowser: Send + Sync {
 
 pub fn state() -> Result<String, DomainError> {
     let mut bytes = [0u8; 16];
-    getrandom::getrandom(&mut bytes).map_err(|_| DomainError::LaunchFailed)?;
+    crate::platform::random::fill(&mut bytes).map_err(|_| DomainError::LaunchFailed)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 

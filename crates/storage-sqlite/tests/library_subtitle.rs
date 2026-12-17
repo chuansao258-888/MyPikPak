@@ -16,6 +16,7 @@ use mypikpak_core::library::subtitle::{
 use mypikpak_domain::{error::DomainError, library::UploadOutcome, transfers::SourceGrantId};
 use mypikpak_storage_sqlite::SqliteTransferStore;
 use rusqlite::{Connection, params};
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{
     Arc, Mutex,
@@ -46,6 +47,8 @@ fn picked() -> PickedSubtitle {
 struct CloudState {
     entries: Vec<CloudEntry>,
     enqueued: Vec<String>,
+    requests: Vec<String>,
+    outcomes: VecDeque<UploadOutcome>,
     uploaded_name: Option<String>,
 }
 
@@ -130,10 +133,12 @@ impl CloudWritePort for FakeCloud {
         &'a self,
         _session: &'a str,
         folder: &'a str,
-        _request: &'a str,
+        request: &'a str,
         _grant: SourceGrantId,
     ) -> LibraryFuture<'a, ()> {
-        self.state.lock().unwrap().enqueued.push(folder.to_owned());
+        let mut state = self.state.lock().unwrap();
+        state.enqueued.push(folder.to_owned());
+        state.requests.push(request.to_owned());
         Box::pin(async { Ok(()) })
     }
     fn upload_outcome<'a>(
@@ -141,19 +146,16 @@ impl CloudWritePort for FakeCloud {
         _account: &'a str,
         _request: &'a str,
     ) -> LibraryFuture<'a, UploadOutcome> {
-        let name = self
-            .state
-            .lock()
-            .unwrap()
-            .uploaded_name
-            .clone()
-            .unwrap_or_default();
-        Box::pin(async move {
-            Ok(UploadOutcome::Completed {
-                entry_id: "sub-1".into(),
-                final_name: name,
+        let outcome = {
+            let mut state = self.state.lock().unwrap();
+            state.outcomes.pop_front().unwrap_or_else(|| {
+                UploadOutcome::Completed {
+                    entry_id: "sub-1".into(),
+                    final_name: state.uploaded_name.clone().unwrap_or_default(),
+                }
             })
-        })
+        };
+        Box::pin(async move { Ok(outcome) })
     }
     fn trash<'a>(&'a self, _session: &'a str, _entry: &'a str) -> LibraryFuture<'a, ()> {
         Box::pin(async { Err(DomainError::UnsupportedCapability) })
@@ -634,4 +636,34 @@ async fn library_scrape_commit_with_subtitles_enqueues() {
     assert_eq!(jobs[0].folder_id, "w1");
     assert_eq!(jobs[0].state, SubtitleJobState::Pending);
     assert_eq!(jobs[0].attempts, 0);
+}
+
+// Fresh request id per subtitle upload attempt: a transient failure retries
+// with a new id, matching the legacy RandomState id behavior.
+#[tokio::test(start_paused = true)]
+async fn subtitle_upload_retry_issues_fresh_request() {
+    let harness = harness("w1");
+    harness.store.subtitle_enqueue("a", "w1", 1).unwrap();
+    let source = FakeSource::new(Behavior::Found);
+    let (cloud, staging, state) = empty_cloud();
+    state
+        .lock()
+        .unwrap()
+        .outcomes
+        .push_back(UploadOutcome::Failed {
+            code: "network_failed".into(),
+        });
+    worker(&harness.store, &source, cloud, staging)
+        .drain()
+        .await
+        .unwrap();
+    let (job, _, _, _) = job_state(&harness.store, "w1");
+    assert_eq!(job, SubtitleJobState::Done);
+    let requests = state.lock().unwrap().requests.clone();
+    assert_eq!(requests.len(), 2, "the failed attempt was retried once");
+    assert!(requests[0].starts_with("lib:sub:"));
+    assert_ne!(
+        requests[0], requests[1],
+        "each upload attempt must issue a fresh request id"
+    );
 }

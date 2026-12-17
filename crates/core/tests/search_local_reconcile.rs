@@ -1158,3 +1158,92 @@ async fn s19_l3_apply_still_stales_reconcile() {
     assert!(h.store.entry(&account, "ghost").unwrap().is_none());
     assert!(h.store.entry(&account, "l3-1").unwrap().is_some());
 }
+
+#[tokio::test]
+async fn retry_policy_reconcile() {
+    // Discarded commits get at most two retries (3 attempts) with zero delay.
+    let account: AccountScope = "acc-reconcile-policy".to_owned();
+    let (h, inner) = b19_fixture("acc-reconcile-policy").await;
+    let observed = remote(&inner, &h.service);
+    // First page paints local rows and kicks off the background L3 trigger;
+    // let that settle before measuring the reconcile retry sleeps.
+    let first = observed
+        .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
+        .await
+        .unwrap();
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    h.clock.sleeps.lock().unwrap().clear();
+    for _ in 0..3 {
+        inner.queue_reconcile(b19_page(&[("doc-1", "notes.txt")]));
+    }
+    let (g1_tx, g1_rx) = oneshot::channel();
+    let (g2_tx, g2_rx) = oneshot::channel();
+    let (g3_tx, g3_rx) = oneshot::channel();
+    *inner.inner.list_gates.lock().unwrap() = VecDeque::from([g1_rx, g2_rx, g3_rx]);
+    let running = {
+        let observed = Arc::clone(&observed);
+        let account = account.clone();
+        tokio::spawn(async move {
+            observed
+                .list_directory(
+                    &account,
+                    &drive_query("dir", FilterCategory::All, Some(cursor)),
+                )
+                .await
+        })
+    };
+    for (attempt, tx) in [(1usize, g1_tx), (2, g2_tx), (3, g3_tx)] {
+        b19_wait_calls(&inner.reconcile_calls, attempt).await;
+        h.service.apply_changes(
+            &account,
+            vec![b19_upsert(&format!("elsewhere-{attempt}"), "other-dir")],
+        );
+        let _ = tx.send(());
+    }
+    let stale = b19_join(running).await;
+    assert_eq!(
+        inner.reconcile_calls.load(Relaxed),
+        3,
+        "one initial crawl plus two retries"
+    );
+    assert_eq!(
+        sorted_ids(&stale.items),
+        vec!["doc-1".to_owned(), "ghost".to_owned()]
+    );
+    assert_eq!(
+        *h.clock.sleeps.lock().unwrap(),
+        vec![250],
+        "retry delay is zero; only the observed pre-crawl settle sleep runs"
+    );
+
+    // A fatal remote error is returned after one attempt without retry.
+    let account: AccountScope = "acc-reconcile-fatal".to_owned();
+    let (h, inner) = b19_fixture("acc-reconcile-fatal").await;
+    inner
+        .inner
+        .list_pages
+        .lock()
+        .unwrap()
+        .push_back(Err(DomainError::NetworkFailed));
+    let observed = remote(&inner, &h.service);
+    let first = observed
+        .list_directory(&account, &drive_query("dir", FilterCategory::All, None))
+        .await
+        .unwrap();
+    let cursor = first.next_cursor.expect("lr1 reconcile cursor");
+    let err = observed
+        .list_directory(
+            &account,
+            &drive_query("dir", FilterCategory::All, Some(cursor)),
+        )
+        .await;
+    assert_eq!(err.err(), Some(DomainError::NetworkFailed));
+    assert_eq!(
+        inner.reconcile_calls.load(Relaxed),
+        1,
+        "fatal errors are not retried"
+    );
+}

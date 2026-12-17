@@ -113,10 +113,7 @@ impl PlaybackService {
         expected_session_id: &str,
     ) -> Result<(String, Arc<SessionRecord>), DomainError> {
         self.capability.require_enabled(SUBTITLE_FETCH_OPERATION)?;
-        let (account, _) = self.fence(expected_session_id)?;
-        let Some(record) = self.slot(&key.window_label.0) else {
-            return Err(DomainError::StaleSession);
-        };
+        let (record, account, _) = self.command_target(key, expected_session_id)?;
         self.authorize_media_command(&record, key, &account)?;
         Ok((account, record))
     }

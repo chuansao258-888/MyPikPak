@@ -35,6 +35,8 @@ impl SessionSubscription {
 
 impl Drop for SessionSubscription {
     fn drop(&mut self) {
-        self.state.lock().unwrap().subscribers.remove(&self.key);
+        crate::shared::sync::lock(&self.state)
+            .subscribers
+            .remove(&self.key);
     }
 }

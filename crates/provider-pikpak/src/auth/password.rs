@@ -8,6 +8,7 @@ use super::{
     provider_oauth::AuthInner,
     tokens::{account_label, from_response},
 };
+use crate::{http_port::HttpResponse, transport::classify};
 
 /// LGN-03 (official `signIn`, verified statically in 2.16.1): the username
 /// shape picks the captcha meta key — country-code prefix → `phone_number`,
@@ -27,16 +28,46 @@ pub(super) fn captcha_meta_for_username(username: &str) -> Value {
 /// "Captcha required" is not a terminal class here: CAP-01 resolves it through
 /// the challenge window (`CaptchaCancelled` when the user quits it).
 pub(super) fn map_login_status(status: u16) -> DomainError {
-    if status == 429 {
-        DomainError::RateLimited
-    } else if (500..=599).contains(&status) {
-        DomainError::NetworkFailed
-    } else {
-        DomainError::AuthDenied
-    }
+    classify::map_signal(
+        &classify::signal_from_status(status),
+        false,
+        classify::ErrorPolicy::Login,
+    )
 }
 
 impl AuthInner {
+    /// One captcha-protected login attempt. A captcha-class rejection
+    /// invalidates the cached token once (`renewCaptchaTimes`); `None` asks
+    /// the caller's loop to resend.
+    pub(super) async fn captcha_step(
+        &self,
+        path: &str,
+        action: &str,
+        meta: &Value,
+        body: &Value,
+        resent: &mut bool,
+    ) -> Result<Option<HttpResponse>, DomainError> {
+        let token = self.captcha.token_for_meta(action, "", Some(meta)).await?;
+        let response = self
+            .post_json_captcha(path, body.clone(), None, Some(&token))
+            .await?;
+        if classify::is_success(&classify::signal_from_body(
+            response.status,
+            &response.body,
+        )) {
+            return Ok(Some(response));
+        }
+        if !*resent
+            && classify::is_rejection_status(response.status)
+            && looks_like_captcha_error(&response.body)
+        {
+            self.captcha.invalidate_meta(action, meta).await;
+            *resent = true;
+            return Ok(None);
+        }
+        Err(map_login_status(response.status))
+    }
+
     pub(super) async fn sign_in_password(
         &self,
         username: &str,
@@ -54,8 +85,6 @@ impl AuthInner {
     }
 
     /// `POST /v1/auth/signin` with the solved captcha token (LGN-03 + CAP-01).
-    /// A captcha-class rejection invalidates the cached token and resends
-    /// once (official `renewCaptchaTimes`), never more.
     pub(super) async fn post_signin_with_captcha(
         &self,
         body: Value,
@@ -65,22 +94,13 @@ impl AuthInner {
         let meta = captcha_meta_for_username(username);
         let mut resent = false;
         let response = loop {
-            let token = self
-                .captcha
-                .token_for_meta(&action, "", Some(&meta))
-                .await?;
-            let response = self
-                .post_json_captcha("/v1/auth/signin", body.clone(), None, Some(&token))
-                .await?;
-            if (200..=299).contains(&response.status) {
-                break response;
+            match self
+                .captcha_step("/v1/auth/signin", &action, &meta, &body, &mut resent)
+                .await?
+            {
+                Some(response) => break response,
+                None => continue,
             }
-            if !resent && looks_like_captcha_error(&response.body) {
-                self.captcha.invalidate_meta(&action, &meta).await;
-                resent = true;
-                continue;
-            }
-            return Err(map_login_status(response.status));
         };
         let tokens = from_response(&response.body, true, self.clock.now_secs())?;
         let label =

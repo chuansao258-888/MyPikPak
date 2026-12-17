@@ -29,7 +29,7 @@ const SHARE_PAGE_SIZE: &str = "100";
 /// `get` has no per-share endpoint (SHR-03 is the only list): the page walk
 /// over my shares is bounded to this many pages before the share counts as
 /// missing.
-pub const GET_SHARE_PAGE_CAP: usize = 50;
+pub const GET_SHARE_PAGE_CAP: usize = crate::transport::tuning::GET_SHARE_PAGE_CAP;
 
 /// Local UTC offset in seconds for formatting custom share expiration dates
 /// (`YYYY-MM-DDT23:59:59.000±HH:MM`).
