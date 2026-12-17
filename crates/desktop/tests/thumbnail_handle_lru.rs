@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::thumbnails::ThumbnailCancelToken;
 use mypikpak_desktop::wiring::{ThumbnailHandleRegistry, thumb_handle_url};
 use mypikpak_domain::{drive::EntryId, settings::SecretText};

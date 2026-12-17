@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! Pure-logic verification for the M8b probe modules. These run in
 //! `cargo test --workspace` without libmpv: every native seam is a fake
 //! table (TEST-01) and no window is created (M8-R4). Tests live in

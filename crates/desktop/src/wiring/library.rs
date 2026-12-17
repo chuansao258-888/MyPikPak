@@ -322,11 +322,12 @@ impl CloudWritePort for Cloud {
                     {
                         let staging = self.staging.clone();
                         let name = item.name.clone();
-                        sha1 =
-                            tokio::task::spawn_blocking(move || staging.cloud_sha1(&name, &gcid))
-                                .await
-                                .map_err(|_| DomainError::FileFailed)?
-                                .unwrap_or_default();
+                        sha1 = mypikpak_core::tasks::spawn_blocking(move || {
+                            staging.cloud_sha1(&name, &gcid)
+                        })
+                        .await
+                        .map_err(|_| DomainError::FileFailed)?
+                        .unwrap_or_default();
                     }
                     entries.push(CloudEntry {
                         id: item.id.0,

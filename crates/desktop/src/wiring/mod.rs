@@ -203,6 +203,16 @@ pub use media_handles::{
     is_valid_media_handle, media_handle_url,
 };
 pub(crate) use mypikpak_core::tasks::TaskScope;
+
+/// Desktop Tauri context entry: `tauri::generate_context!` expands to a
+/// panic-catching wrapper that prints with `eprintln!` (vendor macro code).
+#[allow(
+    clippy::disallowed_macros,
+    reason = "third-party tauri::generate_context! expansion logs its panic; BE-R4 desktop assembly entry"
+)]
+pub(crate) fn tauri_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
 pub use notifications::NotificationBridge;
 pub use pikpak::{PikPakPorts, build_pikpak_state, build_pikpak_state_with_catalog};
 #[doc(hidden)]

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! P-6b thumbnail content (PV-38, M8-R32): the thumbnail link only, its own
 //! budget and the never-fallback rule.
 

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! PERF-V2 Part 1 (VWR-B17 / PV2-P02) at the window-layer level: every open
 //! attempt flows a fresh reveal token through `TauriViewerWindows` (arm →
 //! create → page-paint ready), and a warm reopen re-arms without destroying

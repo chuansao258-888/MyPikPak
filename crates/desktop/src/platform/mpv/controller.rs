@@ -218,7 +218,7 @@ impl MpvController {
             "mpv.controller.prewarm",
             mypikpak_core::tasks::TaskScope::Global,
             async move {
-                let ran = tokio::task::spawn_blocking(move || {
+                let ran = mypikpak_core::tasks::spawn_blocking(move || {
                     super::prewarm::run_dummy_player(api, &proxy_option);
                 })
                 .await;
@@ -375,7 +375,7 @@ impl MpvController {
         };
         let inputs = self.player_inputs(&key);
         let start_paused = start.paused;
-        let built = tokio::task::spawn_blocking(move || {
+        let built = mypikpak_core::tasks::spawn_blocking(move || {
             super::swap::build_player_sync(
                 inputs.api,
                 inputs.allow_file,
@@ -439,7 +439,7 @@ impl MpvController {
     }
 
     pub(super) async fn discard_player(player: Arc<Player>, mut temp_subs: Vec<PathBuf>) {
-        let _ = tokio::task::spawn_blocking(move || player.close()).await;
+        let _ = mypikpak_core::tasks::spawn_blocking(move || player.close()).await;
         cleanup_temp_files(&mut temp_subs);
     }
 
@@ -456,7 +456,7 @@ impl MpvController {
         let key = key.clone();
         Box::pin(async move {
             let (player, _, _) = self.live_player(&key)?;
-            tokio::task::spawn_blocking(move || op(player))
+            mypikpak_core::tasks::spawn_blocking(move || op(player))
                 .await
                 .map_err(|_| DomainError::DriveNotFound)?
         })

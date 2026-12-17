@@ -641,7 +641,8 @@ pub async fn prune_wallpapers(
 ) {
     if let Ok(keep) = settings.collect_referenced_wallpaper_tokens() {
         let wallpaper = wallpaper.clone();
-        let _ = tokio::task::spawn_blocking(move || wallpaper.prune_unreferenced(&keep)).await;
+        let _ =
+            mypikpak_core::tasks::spawn_blocking(move || wallpaper.prune_unreferenced(&keep)).await;
     }
 }
 

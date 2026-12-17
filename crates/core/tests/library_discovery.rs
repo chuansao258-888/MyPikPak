@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::library::discovery_diff;
 use mypikpak_domain::library::{LibraryWork, WorkState};
 use std::collections::HashSet;

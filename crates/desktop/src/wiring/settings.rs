@@ -181,7 +181,7 @@ impl DirectoryGrantPort for DesktopDirectoryGrantPort {
     fn is_usable<'a>(&'a self, path: &'a PrivatePath) -> SettingsFuture<'a, bool> {
         let raw = path.0.clone();
         Box::pin(async move {
-            let check = tokio::task::spawn_blocking(move || {
+            let check = mypikpak_core::tasks::spawn_blocking(move || {
                 std::fs::metadata(&raw)
                     .map(|meta| meta.is_dir())
                     .unwrap_or(false)

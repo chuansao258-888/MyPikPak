@@ -42,7 +42,7 @@ fn fs_io<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, DomainError> + Send + 'static,
 ) -> TransferFuture<'static, T> {
     Box::pin(async move {
-        tokio::task::spawn_blocking(operation)
+        mypikpak_core::tasks::spawn_blocking(operation)
             .await
             .map_err(|_| DomainError::FileFailed)?
     })

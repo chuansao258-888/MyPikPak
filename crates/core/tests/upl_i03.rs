@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U05 (b)/(f): upload parts back off 1/2/4/8/16 s (5 retries, the
 //! download ceiling untouched, UPL-PR-3) and a network-failed run re-queues
 //! automatically while keeping the persisted breakpoint (TRF-U04).

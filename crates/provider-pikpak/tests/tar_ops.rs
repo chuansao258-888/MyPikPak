@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! DRV-11 / API-I29 tar adapter on the `CloudRemote` port: in-place
 //! `files/pack`, then read-back of the same ids. Fixtures are synthetic.
 

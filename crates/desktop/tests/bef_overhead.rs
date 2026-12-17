@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BEF micro-overhead baseline (plan F10 `bef_overhead`, BE-R1..BE-R10).
 //!
 //! Run release only:

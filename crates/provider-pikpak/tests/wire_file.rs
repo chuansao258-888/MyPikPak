@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_domain::drive::{EntryCategory, EntryKind};
 use mypikpak_provider_pikpak::wire::{decode_entry, decode_file, decode_page, decode_row_entries};
 use serde_json::json;

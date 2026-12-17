@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U06 (UPL-FIX I-07/I-08, UPL-PR-2): the engine notifies the upload
 //! completion slot on a `Completed` settle only, and the slot follows the
 //! session (empty after logout).

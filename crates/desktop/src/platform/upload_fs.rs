@@ -429,7 +429,7 @@ fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, DomainError> + Send + 'static,
 ) -> TransferFuture<'static, T> {
     Box::pin(async move {
-        tokio::task::spawn_blocking(job)
+        mypikpak_core::tasks::spawn_blocking(job)
             .await
             .map_err(|_| DomainError::SourceUnreadable)?
     })

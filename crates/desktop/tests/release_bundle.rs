@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! M8-R94 release bundle contract tests:
 //! - `crates/desktop/tauri.release.conf.json` maps `libmpv-2.dll` to the
 //!   resource root (`DLL_FILENAME`, i.e., exe dir on Windows) and maps

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! P-6b image reads (PV-37/PV-39): the byte budget, sniffed mime, the single
 //! link re-resolve and the retryable stream failures.
 

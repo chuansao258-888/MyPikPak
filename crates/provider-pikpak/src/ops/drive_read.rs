@@ -305,7 +305,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             let epoch = store.write_epoch(account);
             let account = account.clone();
             let put_store = Arc::clone(&store);
-            drop(tokio::task::spawn_blocking(move || {
+            drop(mypikpak_core::tasks::spawn_blocking(move || {
                 let _ = put_store.put_many(&account, &rows, epoch);
             }));
         }
@@ -322,7 +322,7 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         };
         if purge_now {
             let account = account.clone();
-            drop(tokio::task::spawn_blocking(move || {
+            drop(mypikpak_core::tasks::spawn_blocking(move || {
                 let _ = store.purge(&account, now);
             }));
         }

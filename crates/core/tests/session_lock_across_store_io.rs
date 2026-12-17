@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BA-09 (STU-B01..B06): collection and pin services must release the
 //! `SessionService` state mutex before they call into the store. The store
 //! fakes here prove it from another thread: a store call that tries to read

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U05 (a): the whole-file PUT retries transient failures in the worker
 //! (1/2/4/8 s), observes stop during the backoff, and maps an exhausted
 //! drive timeout to the retryable network code (I-06).

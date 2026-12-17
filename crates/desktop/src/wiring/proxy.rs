@@ -62,7 +62,7 @@ impl ProxyConsumer for PikPakProxyConsumer {
         let mpv = self.mpv.clone();
         let scrape = self.scrape.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            mypikpak_core::tasks::spawn_blocking(move || {
                 // Build before publishing. Planes::rebuild leaves its snapshot intact
                 // on failure. Only infallible swaps remain after it succeeds.
                 let builder = Default::default();

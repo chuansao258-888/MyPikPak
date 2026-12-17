@@ -39,7 +39,7 @@ impl ThumbnailOriginalFallback for SearchGatedOriginalFallback {
             let store = Arc::clone(&self.store);
             let lookup_account = account.clone();
             let lookup_entry = entry.0.clone();
-            let indexed = match tokio::task::spawn_blocking(move || {
+            let indexed = match mypikpak_core::tasks::spawn_blocking(move || {
                 store.entry(&lookup_account, &lookup_entry)
             })
             .await

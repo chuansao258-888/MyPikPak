@@ -177,7 +177,7 @@ mod windows_store {
         operation: impl FnOnce() -> Result<T, DomainError> + Send + 'static,
     ) -> PortResult<'static, T> {
         Box::pin(async move {
-            tokio::task::spawn_blocking(operation)
+            mypikpak_core::tasks::spawn_blocking(operation)
                 .await
                 .map_err(|_| DomainError::StorageFailed)?
         })

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! THC-S14: direct-load classification of grid handles requests
 //! (plan `thumb-scroll-latency.md` S14, rulings PR-1..PR-9).
 

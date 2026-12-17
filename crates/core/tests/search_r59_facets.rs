@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! R59-B: a superseded directory reconcile is a silent cancellation that
 //! re-serves the folder's local rows, supersession is scoped to one
 //! (account, parent) folder, and a partial crawl never reconciles (it would

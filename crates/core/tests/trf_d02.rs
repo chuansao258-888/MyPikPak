@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-D02 (audit #9): staging ownership is dropped only after the file is
 //! gone; a failed deletion keeps the record and is retried at startup.
 

@@ -1,4 +1,15 @@
 #![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        clippy::disallowed_macros,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic
+    )
+)]
+#![doc = "Core services, ports and domain-rule implementations."]
+#![cfg_attr(
     not(test),
     deny(
         clippy::unwrap_used,
@@ -9,7 +20,7 @@
         clippy::unimplemented
     )
 )]
-#![doc = "Core services, ports and domain-rule implementations."]
+#![doc = "Core layer: services, ports and shared backend policies."]
 
 pub mod account;
 pub mod capability;

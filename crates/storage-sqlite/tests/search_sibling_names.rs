@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::search::ports::{IndexedEntry, SearchIndexStore};
 use mypikpak_domain::{
     drive::{EntryCategory, EntryKind},

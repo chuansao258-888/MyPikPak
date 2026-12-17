@@ -11,7 +11,7 @@ pub(super) async fn store_call<T>(
 where
     T: Send + 'static,
 {
-    tokio::task::spawn_blocking(job)
+    crate::tasks::spawn_blocking(job)
         .await
         .map_err(|_| mypikpak_domain::error::DomainError::StorageFailed)?
 }

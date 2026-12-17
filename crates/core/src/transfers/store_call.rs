@@ -21,7 +21,7 @@ where
     T: Send + 'static,
 {
     let store = Arc::clone(store);
-    tokio::task::spawn_blocking(move || job(store.as_ref()))
+    crate::tasks::spawn_blocking(move || job(store.as_ref()))
         .await
         .map_err(|_| DomainError::StorageFailed)?
         .map_err(storage_error)

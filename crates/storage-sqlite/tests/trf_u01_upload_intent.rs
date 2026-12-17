@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::transfers::ports::TransferStore;
 use mypikpak_domain::transfers::{
     OperationId, PrivatePath, SourceFingerprint, SourceGrantId, TransferId, TransferRequestRecord,

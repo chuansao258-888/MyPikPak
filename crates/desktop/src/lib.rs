@@ -1,3 +1,13 @@
+#![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        clippy::disallowed_macros,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic
+    )
+)]
 pub mod bootstrap;
 pub mod commands;
 pub mod ipc;
@@ -403,7 +413,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!());
+        .build(wiring::tauri_context());
     let app = built.unwrap_or_else(|_| std::process::exit(1));
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {

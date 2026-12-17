@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BE-R1..BE-R10 hard gates (plan `docs/plans/backend-foundation.md` section R).
 //!
 //! Every rule scans non-test `crates/*/src` with `syn` (same file walker and
@@ -216,10 +223,12 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R2, "crates/provider-pikpak/src/transport/sleeper.rs"),
     (R4, "crates/core/src/shared/tasks.rs"),
     (R4, "crates/core/src/tasks.rs"),
+    (R4, "crates/desktop/src/wiring/mod.rs"),
     (R7, "crates/desktop/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/random.rs"),
     (R7, "crates/core/src/shared/ids.rs"),
+    (R7, "crates/storage-sqlite/src/store/mod.rs"),
     (R9, "crates/provider-pikpak/src/transport/planes/client.rs"),
     (R9, "crates/scrape/src/http.rs"),
     (R10, "crates/domain/src/limits.rs"),

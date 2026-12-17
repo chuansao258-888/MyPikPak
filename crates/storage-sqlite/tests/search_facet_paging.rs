@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BRW-B17 / BRW-B17a: SQL facet paging must reproduce the Rust sorter exactly.
 //!
 //! The reference path is the pre-B17 read (`facet_entries` + `filter_entries` +

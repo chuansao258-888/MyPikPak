@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! P08 / DESIGN-PREF-29 static evidence: the release build must contain no
 //! fake provider code path. These tests scan `crates/desktop/src` (production
 //! code, not tests) and assert every fake reference is compiled only under

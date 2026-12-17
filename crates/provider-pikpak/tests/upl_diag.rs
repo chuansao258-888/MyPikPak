@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U07: one redacted `[upload]` line per upload stage — codes and
 //! durations only, never keys, tokens, names, paths or ids.
 

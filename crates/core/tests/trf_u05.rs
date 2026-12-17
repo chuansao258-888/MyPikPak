@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U05 (f): engine-level automatic re-queue (5/15/45 s, max 3, UPL-PR-4)
 //! and the single automatic reconcile of an ambiguous run.
 

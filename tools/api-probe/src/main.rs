@@ -1,3 +1,8 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "BEF F2 recorded exemption: tools/api-probe is a dev-only evidence CLI, never shipped in release builds"
+)]
 mod auth;
 mod cli;
 mod manifest;

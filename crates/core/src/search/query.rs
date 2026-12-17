@@ -56,7 +56,7 @@ impl SearchService {
     ) -> Result<SearchPage, DomainError> {
         let store = self.store_ref()?.clone();
         let status_account = account.to_owned();
-        let status = tokio::task::spawn_blocking(move || store.status(&status_account))
+        let status = crate::tasks::spawn_blocking(move || store.status(&status_account))
             .await
             .map_err(|_| DomainError::StorageFailed)??;
         let active_gen = status.active.as_ref().map(|a| a.generation);
@@ -112,7 +112,7 @@ impl SearchService {
             let account = account.to_owned();
             let folded = folded.clone();
             let after = after.clone();
-            tokio::task::spawn_blocking(move || {
+            crate::tasks::spawn_blocking(move || {
                 store.query_generations_sorted(
                     &account,
                     &generations,
@@ -267,7 +267,7 @@ impl SearchService {
         };
         let display_store = display_store.clone();
         let account = account.to_owned();
-        let Ok((global, search)) = tokio::task::spawn_blocking(move || {
+        let Ok((global, search)) = crate::tasks::spawn_blocking(move || {
             (
                 display_store.get(&account, "global").ok().flatten(),
                 display_store.get(&account, "search").ok().flatten(),

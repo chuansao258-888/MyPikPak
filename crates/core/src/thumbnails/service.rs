@@ -661,7 +661,7 @@ impl ThumbnailService {
         size: ThumbnailSize,
     ) -> Vec<(String, Option<String>)> {
         let all = candidates.clone();
-        tokio::task::spawn_blocking(move || {
+        crate::tasks::spawn_blocking(move || {
             candidates
                 .into_iter()
                 .filter(|(entry_id, modified_at)| {
@@ -946,7 +946,7 @@ impl ThumbnailService {
             let account_id = account.clone();
             let entry = entry_id.0.clone();
             let modified = modified_key.clone();
-            let stored: Option<Vec<u8>> = tokio::task::spawn_blocking(move || {
+            let stored: Option<Vec<u8>> = crate::tasks::spawn_blocking(move || {
                 disk.get(&account_id, &entry, modified.as_deref(), size)
             })
             .await
@@ -1066,7 +1066,7 @@ impl ThumbnailService {
                     let account_id = account.clone();
                     let disk_entry = entry.0.clone();
                     let disk_modified = modified.clone();
-                    drop(tokio::task::spawn_blocking(move || {
+                    drop(crate::tasks::spawn_blocking(move || {
                         disk.put(
                             &account_id,
                             &disk_entry,
@@ -1165,7 +1165,7 @@ impl ThumbnailService {
         let remote = self.remote.clone();
         let store = self.link_store.clone();
         let account = account_id.to_owned();
-        let _ = tokio::task::spawn_blocking(move || {
+        let _ = crate::tasks::spawn_blocking(move || {
             if let Some(remote) = remote {
                 remote.clear_links(&account);
             }
@@ -1206,7 +1206,7 @@ impl ThumbnailService {
         match self.disk_cache.as_ref().map(Arc::clone) {
             Some(disk) => {
                 let account_id = account.clone();
-                tokio::task::spawn_blocking(move || disk.clear_account(&account_id))
+                crate::tasks::spawn_blocking(move || disk.clear_account(&account_id))
                     .await
                     .map_err(|_| DomainError::StorageFailed)?
             }
@@ -1232,7 +1232,7 @@ impl ThumbnailService {
         match self.disk_cache.as_ref().map(Arc::clone) {
             Some(disk) => {
                 let account_id = account.clone();
-                let bytes = tokio::task::spawn_blocking(move || disk.account_bytes(&account_id))
+                let bytes = crate::tasks::spawn_blocking(move || disk.account_bytes(&account_id))
                     .await
                     .map_err(|_| DomainError::StorageFailed)?;
                 Ok(bytes)

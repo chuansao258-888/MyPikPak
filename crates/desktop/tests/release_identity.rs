@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! DSK-REL-1 release identity contract: `tauri.release.conf.json` must carry the
 //! release product name, identifier, window titles, NSIS-only targets and
 //! per-user install mode, while the dev identity stays untouched.

@@ -138,7 +138,7 @@ impl CloudService {
         job: impl FnOnce(&dyn SubmissionLedgerStore) -> Result<T, DomainError> + Send + 'static,
     ) -> Result<T, DomainError> {
         let ledger = ledger.clone();
-        tokio::task::spawn_blocking(move || job(ledger.as_ref()))
+        crate::tasks::spawn_blocking(move || job(ledger.as_ref()))
             .await
             .map_err(|_| DomainError::StorageFailed)?
     }

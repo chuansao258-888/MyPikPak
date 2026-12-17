@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! BRW-B03a / BRW-B09a: the folder and starred reconciles must crawl the whole
 //! scope, then shape only the returned page by the caller's category filter.
 

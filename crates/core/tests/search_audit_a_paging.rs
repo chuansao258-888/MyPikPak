@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! SRC-B07a / BRW-B08a: search paging keeps one effective sort across pages, and
 //! Local Recent continuation pages ride a bounded ordered-id snapshot instead of
 //! re-reading and re-sorting the whole 30-day window.

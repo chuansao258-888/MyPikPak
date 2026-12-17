@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! P-6b redaction and independence guarantees (PV-12, PV-20, M8-R32): the
 //! content plane is header-free, signed links never render, and concurrent
 //! reads share no state.

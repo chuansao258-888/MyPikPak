@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::search::SearchIndexSource;
 use mypikpak_domain::session::AccountScope;
 use mypikpak_provider_pikpak::{ApiRequest, ApiResponse, ApiTransport, PikPakDrive};

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! DL-ENQ / TRF-D05: the identity a folder listing carries for a file is the
 //! same string PV-19 produces for that file, so a folder enqueue never resolves
 //! its children one by one.

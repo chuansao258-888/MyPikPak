@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 mod cloud_common;
 
 use cloud_common::{CloudFixture, TestClock, entry, row_has_secret};

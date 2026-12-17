@@ -1,4 +1,15 @@
 #![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        clippy::disallowed_macros,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic
+    )
+)]
+#![doc = "PikPak HTTP provider: transport planes, wire decoding and operations."]
+#![cfg_attr(
     not(test),
     deny(
         clippy::unwrap_used,
@@ -9,6 +20,7 @@
         clippy::unimplemented
     )
 )]
+#![doc = "Provider layer: PikPak transport, wire types and operations."]
 
 pub mod api_diag;
 pub mod auth;

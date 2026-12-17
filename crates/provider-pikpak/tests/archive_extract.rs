@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! `PikPakArchive` extraction (ARC-B5 `files:batchCopy`) and its status poll.
 
 mod archive_common;

@@ -113,7 +113,7 @@ fn retire_link_row(
     let now = clock.now_secs();
     // retire() captures and re-checks the TL-PR-1 epoch inside its single
     // background writer job.
-    drop(tokio::task::spawn_blocking(move || {
+    drop(mypikpak_core::tasks::spawn_blocking(move || {
         let _ = store.retire(&account, &entry, &url, now);
     }));
 }
@@ -243,8 +243,10 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
             let ids: Vec<String> = missing.iter().map(|id| id.0.clone()).collect();
             let account_id = account.clone();
             let load_now = now.saturating_add(EXPIRY_SKEW_SECS);
-            if let Ok(Ok(rows)) =
-                tokio::task::spawn_blocking(move || store.load(&account_id, &ids, load_now)).await
+            if let Ok(Ok(rows)) = mypikpak_core::tasks::spawn_blocking(move || {
+                store.load(&account_id, &ids, load_now)
+            })
+            .await
             {
                 store_loaded = rows.len();
                 let satisfied: HashSet<String> =
@@ -428,10 +430,16 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
         let account = account.clone();
         let entry = entry_id.0.clone();
         in_flight.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        tokio::spawn(async move {
-            let (status, live) =
-                match tokio::time::timeout(DEAD_LINK_PROBE_TIMEOUT, content.get_range(&url, 0, 0))
-                    .await
+        let registry = mypikpak_core::tasks::TaskRegistry::new();
+        registry.spawn(
+            "provider.drive_thumbs.dead_link_check",
+            mypikpak_core::tasks::TaskScope::Global,
+            async move {
+                let (status, live) = match tokio::time::timeout(
+                    DEAD_LINK_PROBE_TIMEOUT,
+                    content.get_range(&url, 0, 0),
+                )
+                .await
                 {
                     Ok(Ok(response)) => {
                         let code = response.status;
@@ -440,17 +448,18 @@ impl<T: ApiTransport, S: Sleeper> PikPakDrive<T, S> {
                     Ok(Err(_)) => ("error".to_owned(), false),
                     Err(_) => ("timeout".to_owned(), false),
                 };
-            if live {
-                thumb_diag::record(format!(
-                    "direct_dead status={status} skipped={skipped} kept=1"
-                ));
-            } else {
-                thumb_diag::record(format!("direct_dead status={status} skipped={skipped}"));
-                drop_memory_link(&links, &account, &entry, ThumbnailSize::Grid);
-                retire_link_row(&store, &clock, &account, &entry, &dead);
-            }
-            in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-        });
+                if live {
+                    thumb_diag::record(format!(
+                        "direct_dead status={status} skipped={skipped} kept=1"
+                    ));
+                } else {
+                    thumb_diag::record(format!("direct_dead status={status} skipped={skipped}"));
+                    drop_memory_link(&links, &account, &entry, ThumbnailSize::Grid);
+                    retire_link_row(&store, &clock, &account, &entry, &dead);
+                }
+                in_flight.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            },
+        );
         true
     }
 
@@ -766,9 +775,10 @@ impl<T: ApiTransport + 'static, S: Sleeper + 'static> ThumbnailContentRemote for
                 let ids: Vec<String> = rest.iter().map(|id| id.0.clone()).collect();
                 let account_id = account.clone();
                 let load_now = now.saturating_add(margin);
-                if let Ok(Ok(rows)) =
-                    tokio::task::spawn_blocking(move || store.load(&account_id, &ids, load_now))
-                        .await
+                if let Ok(Ok(rows)) = mypikpak_core::tasks::spawn_blocking(move || {
+                    store.load(&account_id, &ids, load_now)
+                })
+                .await
                 {
                     {
                         let mut cache = lock(&self.thumbnail_links);

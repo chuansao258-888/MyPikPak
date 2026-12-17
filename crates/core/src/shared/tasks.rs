@@ -178,6 +178,17 @@ impl RegistryState {
     }
 }
 
+/// BE-R4 blocking-task entry: the only workspace call to
+/// `tokio::task::spawn_blocking`.
+#[allow(clippy::disallowed_methods, reason = "BE-R4 entry point")]
+pub fn spawn_blocking<F, R>(f: F) -> JoinHandle<R>
+where
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+}
+
 #[derive(Default)]
 struct RegistryInner {
     runtime: OnceLock<Handle>,

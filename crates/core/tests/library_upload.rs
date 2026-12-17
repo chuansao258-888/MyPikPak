@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 #[path = "trf_common/mod.rs"]
 mod trf_common;
 use mypikpak_core::transfers::{ControlAction, UploadCompletionObserver};

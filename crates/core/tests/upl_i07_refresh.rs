@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! TRF-U06 / UPL-PR-5 (UPL-FIX I-07): the upload-completion observer on
 //! `ObservedDriveRemote` coalesces per (account, parent), clears the reconcile
 //! cooldown, runs one folder crawl at the current scope epoch, and publishes

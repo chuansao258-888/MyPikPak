@@ -102,7 +102,7 @@ impl SearchService {
                         };
                         let scan_account = account.clone();
                         let Ok(Ok(bytes)) =
-                            tokio::task::spawn_blocking(move || store.cache_bytes(&scan_account))
+                            crate::tasks::spawn_blocking(move || store.cache_bytes(&scan_account))
                                 .await
                         else {
                             service.finish_cache_bytes_schedule(&account);

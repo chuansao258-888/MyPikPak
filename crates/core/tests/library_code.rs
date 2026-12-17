@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 use mypikpak_core::library::{CodeKind, D2PassVariant, classify, extract_code};
 
 /// LIB-B03 still pins the normalized value; R6 added the factory kind, so the

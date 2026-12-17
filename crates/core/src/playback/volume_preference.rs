@@ -89,7 +89,7 @@ impl VolumePreference {
             state.value
         };
         let clock = self.clock.clone();
-        let _ = tokio::task::spawn_blocking(move || {
+        let _ = crate::tasks::spawn_blocking(move || {
             let timestamp = clock.as_ref().map_or(0, |clock| clock.now_ms());
             store.put(
                 &PreferenceScope::Device,

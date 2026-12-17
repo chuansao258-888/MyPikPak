@@ -85,7 +85,7 @@ impl DownloadingSubtitleFetcher {
         }
         let directory = self.directory.clone();
         let file_name = format!("{}.{}", found.name, format.extension());
-        tokio::task::spawn_blocking(move || {
+        mypikpak_core::tasks::spawn_blocking(move || {
             let file = write_download(&directory, format, &bytes)?;
             let bytes = read_limited_bytes(&file.0)?;
             Ok(PickedSubtitle { file_name, bytes })

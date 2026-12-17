@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! DL-ENQ / TRF-D05: a folder enqueue lists its children; it never resolves
 //! them one by one. The identity and size of a task come from the listing row,
 //! and only a row without an identity falls back to a resolve.

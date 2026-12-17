@@ -86,6 +86,7 @@ impl Planes {
 /// proxy rule. The only `reqwest::Client` construction point in the provider
 /// (BE-R9); timeouts are configured once on the client.
 // reuse-ignore: BE-R9 provider client factory (Planes::from_policies); desktop scrape_client is scrape wiring
+#[allow(clippy::disallowed_methods, reason = "BE-R9 entry point")]
 pub fn client_from_policy(
     rule: &ProxyRule,
     policy: &ClientPolicy,

@@ -243,21 +243,10 @@ mod windows_login_item {
         }
     }
 
-    impl LoginItemPort for WindowsLoginItemPort {
-        fn status(&self) -> SettingsFuture<'_, LoginItemState> {
-            Box::pin(async move {
-                Ok(tokio::task::spawn_blocking(query_status)
-                    .await
-                    .unwrap_or(LoginItemState::Unknown))
-            })
-        }
-
-        fn set(&self, enabled: bool) -> SettingsFuture<'_, LoginItemOutcome> {
-            Box::pin(async move {
-                Ok(tokio::task::spawn_blocking(move || apply_enabled(enabled))
-                    .await
-                    .unwrap_or(LoginItemOutcome::Unknown))
-            })
-        }
-    }
+    crate::platform::blocking_settings_port!(
+        LoginItemPort,
+        WindowsLoginItemPort,
+        query_status,
+        apply_enabled
+    );
 }

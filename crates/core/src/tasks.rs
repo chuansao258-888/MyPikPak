@@ -4,6 +4,6 @@
 pub use crate::shared::tasks::{
     AccountFence, AccountTransition, NextDelay, PollFuture, PollOutcome, PollSpec, PollState,
     PollTick, StopPredicate, TaskHandle, TaskRegistry, TaskScope, WithTasks, join_spawn,
-    run_poller, run_poller_with_state,
+    run_poller, run_poller_with_state, spawn_blocking,
 };
 pub use tokio::task::{AbortHandle, JoinHandle};

@@ -1,3 +1,10 @@
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic
+)]
 //! `media.subtitle.fetch` on the desktop side: IPC commands over the offline
 //! fake and the platform download into a private temp directory.
 
