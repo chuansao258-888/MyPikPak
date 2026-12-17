@@ -13,7 +13,7 @@ use crate::platform::{
     pickers::{CloudGrants, DestinationRegistry},
     upload_fs::NativeSources,
 };
-use crate::wiring::limits::DOWNLOAD_RATE_BYTES_PER_SEC;
+use crate::wiring::limits::TRANSFER_DOWNLOAD_RATE_BYTES_PER_SEC;
 use mypikpak_core::{
     capability::{AdapterKind, CatalogError},
     cloud::CloudService,
@@ -162,7 +162,7 @@ impl AppState {
             transfers.store,
             transfers.fs,
             transfers.clock.clone(),
-            DOWNLOAD_RATE_BYTES_PER_SEC,
+            TRANSFER_DOWNLOAD_RATE_BYTES_PER_SEC,
             upload_assembly,
             // TRF-D06: a supervised worker panic is recorded as one fixed-shape
             // warn line (no path, entry or link).

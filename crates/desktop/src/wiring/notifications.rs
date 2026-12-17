@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 pub use crate::platform::notifications::notification_copy;
 
-pub use super::limits::MAX_SEEN_TERMINAL_EVENTS;
+pub use super::limits::NOTIFICATION_MAX_SEEN_TERMINAL_EVENTS as MAX_SEEN_TERMINAL_EVENTS;
 
 #[derive(Default)]
 struct SeenRing {

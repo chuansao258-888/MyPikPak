@@ -37,6 +37,27 @@ mod thumbnail_handles;
 
 pub(crate) use proxy::read_boot_preferences;
 
+/// Wall-clock epoch milliseconds from the desktop Clock port (BE-R7).
+pub(crate) fn wall_clock_now_ms() -> i64 {
+    use mypikpak_core::transfers::ports::Clock;
+    i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
+}
+
+/// Delivers a one-shot browser/challenge outcome at most once: the first
+/// settle wins and reaches the waiter only while it is still registered.
+pub(crate) fn settle_once<T>(
+    sender: &std::sync::Mutex<Option<tokio::sync::oneshot::Sender<T>>>,
+    settled: &std::sync::atomic::AtomicBool,
+    outcome: T,
+) {
+    if settled.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if let Some(tx) = mypikpak_core::sync::lock(sender).take() {
+        let _ = tx.send(outcome);
+    }
+}
+
 pub use crate::platform::diag::{
     LogLevel as DiagLogLevel, playback_switch_return, playback_switch_start,
     playback_timeline_mark, playback_timeline_open_start,

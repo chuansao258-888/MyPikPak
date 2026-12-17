@@ -581,7 +581,10 @@ pub fn setup<R: Runtime>(
                             "setup.prewarm_timer",
                             crate::platform::tasks::TaskScope::Global,
                             async move {
-                                mypikpak_core::retry::sleep_for(super::limits::PREWARM_DELAY).await;
+                                mypikpak_core::retry::sleep_for(
+                                    super::limits::STARTUP_PREWARM_DELAY,
+                                )
+                                .await;
                                 mpv.prewarm();
                             },
                         );

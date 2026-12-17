@@ -30,9 +30,10 @@ use tokio::{
 };
 
 use super::limits::{
-    CHUNK_SIZE, MAX_CACHED_CHUNKS, MAX_CONCURRENT_CONNECTIONS, MAX_CONCURRENT_DEMAND,
-    MAX_CONCURRENT_PREFETCH, MAX_HEADER_BYTES, MAX_STREAMS, PREFETCH_AHEAD,
-    STREAM_ACCEPT_ERROR_DELAY_MS, STREAM_CHUNK_RETRY_POLICY,
+    STREAM_ACCEPT_ERROR_DELAY_MS, STREAM_ACCEPT_IMMEDIATE_DELAY_MS, STREAM_CHUNK_RETRY_POLICY,
+    STREAM_CHUNK_SIZE, STREAM_MAX_CACHED_CHUNKS, STREAM_MAX_CONCURRENT_CONNECTIONS,
+    STREAM_MAX_CONCURRENT_DEMAND, STREAM_MAX_CONCURRENT_PREFETCH, STREAM_MAX_HEADER_BYTES,
+    STREAM_MAX_STREAMS, STREAM_PREFETCH_AHEAD,
 };
 use crate::platform::diag::{DiagEvent, LogLevel, log_event};
 use mypikpak_domain::http::HttpClass;
@@ -128,7 +129,7 @@ impl StreamProxy {
             return Some(format!("http://127.0.0.1:{}/s/{token}", self.port));
         }
         let token = crate::platform::token::confirmation_token()?;
-        while guard.len() >= MAX_STREAMS {
+        while guard.len() >= STREAM_MAX_STREAMS {
             let pos = guard
                 .iter()
                 .position(|(_, entry)| entry.active_conns.load(Ordering::Relaxed) == 0)?;
@@ -139,7 +140,7 @@ impl StreamProxy {
         let entry = Arc::new(StreamEntry::new(
             upstream,
             Arc::clone(&self.content),
-            CHUNK_SIZE,
+            STREAM_CHUNK_SIZE,
             self.runtime.clone(),
         ));
         guard.push_back((token.clone(), entry));
@@ -266,8 +267,8 @@ impl StreamEntry {
             cache: Mutex::new(ChunkCache::default()),
             access_seq: AtomicU64::new(1),
             active_conns: AtomicUsize::new(0),
-            prefetch_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_PREFETCH)),
-            demand_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_DEMAND)),
+            prefetch_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_PREFETCH)),
+            demand_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_DEMAND)),
             runtime,
         }
     }
@@ -328,7 +329,7 @@ impl StreamEntry {
     }
 
     fn insert_ready_locked(&self, cache: &mut ChunkCache, idx: u64, bytes: Arc<[u8]>) {
-        while cache.ready.len() >= MAX_CACHED_CHUNKS && !cache.ready.contains_key(&idx) {
+        while cache.ready.len() >= STREAM_MAX_CACHED_CHUNKS && !cache.ready.contains_key(&idx) {
             if let Some((&oldest_idx, _)) = cache.ready.iter().min_by_key(|(_, (s, _))| *s) {
                 cache.ready.remove(&oldest_idx);
             } else {
@@ -454,6 +455,7 @@ impl StreamEntry {
         result.map_err(|_| ())
     }
 
+    // reuse-ignore: retry-attempt closure returning a future with its own chunk log fields; not the IPC diag record helper
     fn chunk_attempt<'a>(
         entry: Arc<Self>,
         offset: u64,
@@ -546,13 +548,13 @@ async fn accept_loop(
     runtime: tokio::runtime::Handle,
 ) {
     let stop_alive = Arc::clone(&alive);
-    let spec = PollSpec::new(0)
+    let spec = PollSpec::new(STREAM_ACCEPT_IMMEDIATE_DELAY_MS)
         .with_stop(move || !stop_alive.load(Ordering::SeqCst))
         .with_next_delay(|state| {
             Some(if state.idle_ticks > 0 {
                 STREAM_ACCEPT_ERROR_DELAY_MS
             } else {
-                0
+                STREAM_ACCEPT_IMMEDIATE_DELAY_MS
             })
         });
     let mut accept = AcceptState {
@@ -560,7 +562,7 @@ async fn accept_loop(
         streams,
         shutdown,
         runtime,
-        conn_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS)),
+        conn_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_CONNECTIONS)),
         alive,
     };
     let _ = run_poller_with_state(&mut accept, spec, |accept, _poll| -> PollFuture<'_> {
@@ -626,7 +628,7 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
             if let Some(pos) = find_header_end(&buf) {
                 return Ok(Some(pos));
             }
-            if buf.len() > MAX_HEADER_BYTES {
+            if buf.len() > STREAM_MAX_HEADER_BYTES {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     "headers too large",
@@ -724,14 +726,14 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
 
     let total_chunks = total_size.div_ceil(entry.chunk_size);
     let initial_chunk = start / entry.chunk_size;
-    entry.abort_stale_prefetches(initial_chunk, initial_chunk + PREFETCH_AHEAD);
+    entry.abort_stale_prefetches(initial_chunk, initial_chunk + STREAM_PREFETCH_AHEAD);
 
     let mut pos = start;
     while pos <= end {
         let chunk_idx = pos / entry.chunk_size;
         // Start demand chunk first (uses dedicated demand_sem), then arm background prefetches.
         let _ = entry.ensure_chunk_started(chunk_idx, total_size, false);
-        for ahead in 1..=PREFETCH_AHEAD {
+        for ahead in 1..=STREAM_PREFETCH_AHEAD {
             let target = chunk_idx + ahead;
             if target < total_chunks {
                 let _ = entry.ensure_chunk_started(target, total_size, true);

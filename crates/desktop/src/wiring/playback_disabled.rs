@@ -12,8 +12,7 @@ pub(super) struct WallPlaybackClock;
 
 impl PlaybackClock for WallPlaybackClock {
     fn now_ms(&self) -> i64 {
-        use mypikpak_core::transfers::ports::Clock;
-        i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
+        super::wall_clock_now_ms()
     }
 }
 

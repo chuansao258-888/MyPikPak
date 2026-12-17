@@ -21,6 +21,7 @@ use mypikpak_core::{
 };
 use mypikpak_domain::{error::DomainError, transfers::PrivatePath};
 
+use super::limits::SETTINGS_DIRECTORY_USABLE_TIMEOUT;
 use super::notifications::NotificationBridge;
 use crate::platform::pickers::DestinationRegistry;
 
@@ -114,8 +115,6 @@ impl RuntimeConsumers for DesktopRuntimeConsumers {
     }
 }
 
-use super::limits::DIRECTORY_USABLE_TIMEOUT;
-
 pub struct DesktopDirectoryGrantPort {
     destinations: Arc<DestinationRegistry>,
     default_directory: Option<(PathBuf, String)>,
@@ -187,7 +186,7 @@ impl DirectoryGrantPort for DesktopDirectoryGrantPort {
                     .map(|meta| meta.is_dir())
                     .unwrap_or(false)
             });
-            match tokio::time::timeout(DIRECTORY_USABLE_TIMEOUT, check).await {
+            match tokio::time::timeout(SETTINGS_DIRECTORY_USABLE_TIMEOUT, check).await {
                 Ok(Ok(usable)) => Ok(usable),
                 Ok(Err(_)) | Err(_) => Ok(false),
             }
@@ -248,8 +247,7 @@ pub struct DesktopSettingsClock;
 
 impl SettingsClock for DesktopSettingsClock {
     fn now_ms(&self) -> i64 {
-        use mypikpak_core::transfers::ports::Clock;
-        i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
+        super::wall_clock_now_ms()
     }
 }
 

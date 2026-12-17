@@ -10,13 +10,13 @@ use super::{routing::clipboard_now_ms, runtime::ClipboardPopupHost};
 use crate::{
     ipc::dto::ClipboardMagnetHitDto,
     platform::clipboard_listener,
+    wiring::limits::{CLIP_POPUP_HEIGHT_PX, CLIP_POPUP_STACK_OFFSET, CLIP_POPUP_WIDTH_PX},
     wiring::{AppState, ClipboardMagnetHit},
 };
 
-/// CLD-POP-2: the compact card window (official client uses 412×707 for its
-/// ambient preview; ours is sized to the card). CLD-PV-2 adds the preview
-/// line, so the height grows from 480 to 520 (R13 allows up to 560).
-use crate::wiring::limits::{POPUP_HEIGHT_PX, POPUP_STACK_OFFSET, POPUP_WIDTH_PX};
+// CLD-POP-2: the compact card window (official client uses 412×707 for its
+// ambient preview; ours is sized to the card). CLD-PV-2 adds the preview
+// line, so the height grows from 480 to 520 (R13 allows up to 560).
 const SUMMARY_POPUP_LABEL: &str = "clip-popup-summary";
 
 fn clamp_in(edge: f64, span: f64, size: f64, offset: f64) -> f64 {
@@ -35,12 +35,12 @@ fn popup_position(area: (i32, i32, u32, u32), scale: f64, stacked: usize) -> (f6
         area.2 as f64 / scale,
         area.3 as f64 / scale,
     );
-    let x = clamp_in(left, width, POPUP_WIDTH_PX, 0.0);
+    let x = clamp_in(left, width, CLIP_POPUP_WIDTH_PX, 0.0);
     let y = clamp_in(
         top,
         height,
-        POPUP_HEIGHT_PX,
-        stacked as f64 * POPUP_STACK_OFFSET,
+        CLIP_POPUP_HEIGHT_PX,
+        stacked as f64 * CLIP_POPUP_STACK_OFFSET,
     );
     (x, y)
 }
@@ -118,7 +118,7 @@ impl<R: Runtime> ClipboardPopupHost for TauriClipPopupHost<R> {
         let built =
             WebviewWindowBuilder::new(&self.app, &label, WebviewUrl::App("index.html".into()))
                 .title(title)
-                .inner_size(POPUP_WIDTH_PX, POPUP_HEIGHT_PX)
+                .inner_size(CLIP_POPUP_WIDTH_PX, CLIP_POPUP_HEIGHT_PX)
                 .resizable(false)
                 .decorations(false)
                 .transparent(true)

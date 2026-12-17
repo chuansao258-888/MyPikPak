@@ -11,8 +11,7 @@ use crate::{
 };
 
 pub fn clipboard_now_ms() -> i64 {
-    use mypikpak_core::transfers::ports::Clock;
-    i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
+    crate::wiring::wall_clock_now_ms()
 }
 
 fn kind_label(kind: ClipboardLinkKind) -> &'static str {
