@@ -340,7 +340,10 @@ impl MpvController {
             else {
                 return Ok(());
             };
-            slot.pending.take().unwrap()
+            let Some(pending) = slot.pending.take() else {
+                return Ok(());
+            };
+            pending
         };
         let (api, allow_file, ao_null, sink, k2, obs, reveal) = (
             self.api.clone(),

@@ -226,12 +226,16 @@ impl Player {
         Ok(guard.handle)
     }
 
+    fn api_error(&self, verb: &str, code: c_int) -> MpvError {
+        MpvError::Api(format!(
+            "{verb}: {}",
+            describe_error(self.api.as_ref(), code)
+        ))
+    }
+
     fn check(&self, verb: &str, code: c_int) -> Result<(), MpvError> {
         if code < 0 {
-            return Err(MpvError::Api(format!(
-                "{verb}: {}",
-                describe_error(self.api.as_ref(), code)
-            )));
+            return Err(self.api_error(verb, code));
         }
         Ok(())
     }
@@ -316,9 +320,9 @@ impl Player {
         if code < 0 {
             mypikpak_core::sync::lock(&self.shared.waiters).remove(&userdata);
             mypikpak_core::sync::lock(&self.shared.keep).remove(&userdata);
-            return Err(self
-                .check(args.first().copied().unwrap_or("async_command"), code)
-                .unwrap_err());
+            return Err(
+                self.api_error(args.first().copied().unwrap_or("async_command"), code)
+            );
         }
         Ok((userdata, rx))
     }
@@ -577,4 +581,82 @@ mod tests {
         );
         gate.release();
     }
+    struct FailingAsyncApi;
+
+    #[allow(clippy::missing_safety_doc)]
+    impl MpvApi for FailingAsyncApi {
+        unsafe fn create(&self) -> *mut MpvHandle {
+            std::ptr::dangling_mut::<MpvHandle>()
+        }
+        unsafe fn initialize(&self, _h: *mut MpvHandle) -> c_int {
+            0
+        }
+        unsafe fn terminate_destroy(&self, _h: *mut MpvHandle) {}
+        unsafe fn set_property_string(
+            &self,
+            _h: *mut MpvHandle,
+            _n: *const c_char,
+            _v: *const c_char,
+        ) -> c_int {
+            0
+        }
+        unsafe fn set_property(
+            &self,
+            _h: *mut MpvHandle,
+            _n: *const c_char,
+            _format: c_int,
+            _data: *const c_void,
+        ) -> c_int {
+            0
+        }
+        unsafe fn command(&self, _h: *mut MpvHandle, _args: *const *const c_char) -> c_int {
+            0
+        }
+        unsafe fn command_node_async(
+            &self,
+            _h: *mut MpvHandle,
+            _ud: u64,
+            _args: *const MpvNode,
+        ) -> c_int {
+            -11
+        }
+        unsafe fn observe_property(
+            &self,
+            _h: *mut MpvHandle,
+            _ud: u64,
+            _n: *const c_char,
+            _format: c_int,
+        ) -> c_int {
+            0
+        }
+        unsafe fn wait_event(&self, _h: *mut MpvHandle, _timeout: f64) -> *const MpvEvent {
+            std::ptr::null()
+        }
+        unsafe fn error_string(&self, _error: c_int) -> *const c_char {
+            c"fail".as_ptr()
+        }
+        unsafe fn free(&self, _ptr: *mut c_void) {}
+        unsafe fn free_node_contents(&self, _node: *mut MpvNode) {}
+        fn client_api_version(&self) -> u64 {
+            EXPECTED_CLIENT_API_VERSION
+        }
+    }
+
+    #[test]
+    fn async_command_submit_error_maps_api_error_with_verb() {
+        let player = Player::new(
+            Arc::new(FailingAsyncApi),
+            &[("vo", "gpu-next")],
+            0x1234,
+            Arc::new(|_| {}),
+        )
+        .unwrap();
+        let error = player
+            .command_async(&["seek", "1.000"], Duration::from_millis(10))
+            .expect_err("negative submit code must map to Api");
+        assert_eq!(error, MpvError::Api("seek: fail (-11)".into()));
+        assert_eq!(player.async_keep_len(), 0);
+        player.close().unwrap();
+    }
+
 }
