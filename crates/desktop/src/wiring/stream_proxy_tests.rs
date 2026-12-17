@@ -168,7 +168,7 @@ async fn proxy_serves_parallel_ranges_head_seeks_and_reuses_token() {
     assert_eq!(body.len(), payload.len());
     assert_eq!(body, payload);
     let p = peak.load(Ordering::SeqCst);
-    assert!((2..=MAX_CONCURRENT_PREFETCH + MAX_CONCURRENT_DEMAND).contains(&p));
+    assert!((2..=STREAM_MAX_CONCURRENT_PREFETCH + STREAM_MAX_CONCURRENT_DEMAND).contains(&p));
 
     let seek_start = 3 * 1024 * 1024 + 77;
     let seek_end = seek_start + 4096;

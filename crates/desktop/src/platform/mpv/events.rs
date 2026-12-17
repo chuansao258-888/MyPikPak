@@ -6,7 +6,7 @@ use std::ffi::CString;
 use std::os::raw::c_int;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc::Sender};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::ffi::{
     MPV_END_FILE_REASON_EOF, MPV_END_FILE_REASON_ERROR, MPV_ERROR_LOADING_FAILED,
@@ -23,7 +23,7 @@ use mypikpak_domain::playback::{
     SessionKey,
 };
 
-pub const CONTROLLER_TICK_MIN_INTERVAL: Duration = Duration::from_millis(100);
+pub use crate::limits::MPV_CONTROLLER_TICK_MIN_INTERVAL;
 
 /// Maps libmpv end-file error and source locality to `PlaybackFailure` (M8-R86).
 /// Local file sources always yield `MediaUnavailable`; network load/stream
@@ -164,8 +164,10 @@ pub(crate) fn event_loop(
                 break;
             }
             MPV_EVENT_COMMAND_REPLY => {
-                shared.keep.lock().unwrap().remove(&ev.reply_userdata);
-                if let Some(tx) = shared.waiters.lock().unwrap().remove(&ev.reply_userdata) {
+                mypikpak_core::sync::lock(&shared.keep).remove(&ev.reply_userdata);
+                if let Some(tx) =
+                    mypikpak_core::sync::lock(&shared.waiters).remove(&ev.reply_userdata)
+                {
                     let _ = tx.send(ev.error);
                 }
             }
@@ -176,7 +178,9 @@ pub(crate) fn event_loop(
                 diag::playback_switch_native_mark(shared.instance_id, "first_frame");
                 diag::diag_event!(diag::LogLevel::Debug, "mpv", "mpv.playback_restart", "ok");
                 shared.reveal.fire(true);
-                let waiters: Vec<_> = shared.restart_waiters.lock().unwrap().drain(..).collect();
+                let waiters: Vec<_> = mypikpak_core::sync::lock(&shared.restart_waiters)
+                    .drain(..)
+                    .collect();
                 for tx in waiters {
                     let _ = tx.send(());
                 }
@@ -186,7 +190,9 @@ pub(crate) fn event_loop(
                 diag::playback_timeline_mark_once(diag::PlaybackTimelineOnce::FileLoaded);
                 diag::playback_switch_native_mark(shared.instance_id, "file_loaded");
                 diag::diag_event!(diag::LogLevel::Info, "mpv", "mpv.file_loaded", "ok");
-                let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
+                let waiters: Vec<_> = mypikpak_core::sync::lock(&shared.loaded_waiters)
+                    .drain(..)
+                    .collect();
                 for tx in waiters {
                     let _ = tx.send(Ok(()));
                 }
@@ -218,7 +224,9 @@ pub(crate) fn event_loop(
                     },
                 );
                 if end.reason == MPV_END_FILE_REASON_ERROR {
-                    let waiters: Vec<_> = shared.loaded_waiters.lock().unwrap().drain(..).collect();
+                    let waiters: Vec<_> = mypikpak_core::sync::lock(&shared.loaded_waiters)
+                        .drain(..)
+                        .collect();
                     for tx in waiters {
                         let _ = tx.send(Err(end.error));
                     }
@@ -371,7 +379,7 @@ pub(crate) fn translate_event(
     decoded: MpvDecodedEvent,
 ) -> Vec<PlaybackEvent> {
     let mut out = Vec::new();
-    let mut st = state_lock.lock().unwrap();
+    let mut st = mypikpak_core::sync::lock(state_lock);
     match decoded {
         MpvDecodedEvent::Property(name, value) => match name.as_str() {
             "time-pos" => {
@@ -381,7 +389,7 @@ pub(crate) fn translate_event(
                     st.position_ms = (secs.max(0.0) * 1000.0).round() as u64;
                     let now = Instant::now();
                     let due = st.last_tick_at.is_none_or(|prev| {
-                        now.duration_since(prev) >= CONTROLLER_TICK_MIN_INTERVAL
+                        now.duration_since(prev) >= MPV_CONTROLLER_TICK_MIN_INTERVAL
                     });
                     if due {
                         st.last_tick_at = Some(now);

@@ -127,9 +127,10 @@ impl SessionService {
             .wait_for(Option::is_some)
             .await
             .map_err(|_| DomainError::SessionChanged)?;
-        match result.as_ref().unwrap() {
-            Ok(()) => Ok(()),
-            Err(error) => Err(*error),
+        match result.as_ref() {
+            Some(Ok(())) => Ok(()),
+            Some(Err(error)) => Err(*error),
+            None => Err(DomainError::SessionChanged),
         }
     }
 
@@ -152,9 +153,10 @@ impl SessionService {
             .wait_for(Option::is_some)
             .await
             .map_err(|_| DomainError::SessionChanged)?;
-        match result.as_ref().unwrap() {
-            Ok(()) => Ok(()),
-            Err(error) => Err(*error),
+        match result.as_ref() {
+            Some(Ok(())) => Ok(()),
+            Some(Err(error)) => Err(*error),
+            None => Err(DomainError::SessionChanged),
         }
     }
 
@@ -186,12 +188,14 @@ impl SessionService {
                 pending
             })
             .clone();
-        *pending
+        let result = pending
             .wait_for(Option::is_some)
             .await
-            .expect("initialization task closed")
-            .as_ref()
-            .unwrap()
+            .map_err(|_| (self.state().revision, DomainError::SessionChanged))?;
+        let Some(result) = result.as_ref() else {
+            return Err((self.state().revision, DomainError::SessionChanged));
+        };
+        *result
     }
 
     pub(in crate::session) async fn initialize(self: &Arc<Self>) -> Result<(), DomainError> {
@@ -225,8 +229,6 @@ impl SessionService {
         epoch: u64,
         credential: StoredCredential,
     ) {
-        const BASE_BACKOFF_MS: u64 = 1_000;
-        const MAX_BACKOFF_MS: u64 = 30_000;
         let service = Arc::clone(self);
         let stop_service = Arc::clone(self);
         let spec = crate::shared::tasks::PollSpec::new(0)
@@ -236,9 +238,9 @@ impl SessionService {
             })
             .with_next_delay(move |state| {
                 let attempt = state.tick.saturating_sub(1);
-                let delay_ms = BASE_BACKOFF_MS
+                let delay_ms = crate::limits::SESSION_RESTORE_BASE_BACKOFF_MS
                     .saturating_mul(1_u64 << attempt.min(5))
-                    .min(MAX_BACKOFF_MS);
+                    .min(crate::limits::SESSION_RESTORE_MAX_BACKOFF_MS);
                 Some(delay_ms)
             });
         self.tasks.spawn_poller(
@@ -348,7 +350,9 @@ impl SessionService {
                 return Ok(());
             }
             state.revoke_memory_with_gate_error(Some(scope), DomainError::AuthExpired);
-            state.cleanup.as_mut().unwrap().protected = marked;
+            if let Some(cleanup) = state.cleanup.as_mut() {
+                cleanup.protected = marked;
+            }
         }
         self.cleanup(epoch + 1, CleanupMode::Startup).await
     }
@@ -374,11 +378,10 @@ impl SessionService {
         state.identity += 1;
         let key = state.identity;
         let (sink, receiver) = mpsc::unbounded_channel();
-        sink.send(SessionEvent {
+        let _ = sink.send(SessionEvent {
             snapshot: true,
             projection: state.projection(),
-        })
-        .unwrap();
+        });
         state.subscribers.insert(key, sink);
         SessionSubscription {
             key,
@@ -401,7 +404,11 @@ impl SessionService {
             } else {
                 let (done, pending) = watch::channel(None);
                 state.refresh = Some(done.clone());
-                let credential = state.active.as_ref().unwrap().credential.clone();
+                let credential = state
+                    .active
+                    .as_ref()
+                    .map(|active| active.credential.clone())
+                    .ok_or(DomainError::SessionChanged)?;
                 let epoch = state.epoch;
                 let id = session_id.to_owned();
                 let service = Arc::clone(self);
@@ -418,12 +425,14 @@ impl SessionService {
         let Some(mut result) = result else {
             return self.wait_authenticated(session_id).await;
         };
-        *result
+        let outcome = result
             .wait_for(Option::is_some)
             .await
-            .expect("refresh task closed")
-            .as_ref()
-            .unwrap()
+            .map_err(|_| DomainError::SessionChanged)?;
+        match outcome.as_ref() {
+            Some(outcome) => *outcome,
+            None => Err(DomainError::SessionChanged),
+        }
     }
 
     pub(in crate::session) async fn run_refresh(
@@ -461,13 +470,10 @@ impl SessionService {
             if !state.is_session(id, epoch) {
                 return Err(DomainError::SessionChanged);
             }
-            let scope = state
-                .active
-                .as_ref()
-                .unwrap()
-                .snapshot
-                .account_scope
-                .clone();
+            let Some(active) = state.active.as_ref() else {
+                return Err(DomainError::SessionChanged);
+            };
+            let scope = active.snapshot.account_scope.clone();
             match result {
                 Ok(credential) if credential.account_scope == scope => Ok(credential),
                 invalid @ (Ok(_) | Err(DomainError::AuthDenied | DomainError::AuthExpired)) => {
@@ -500,7 +506,10 @@ impl SessionService {
             state.saving = None;
             if state.is_session(id, epoch) {
                 saved.map_err(|_| DomainError::StorageFailed)?;
-                state.active.as_mut().unwrap().credential = credential;
+                let Some(active) = state.active.as_mut() else {
+                    return Err(DomainError::SessionChanged);
+                };
+                active.credential = credential;
                 return Ok(());
             }
             state.cleanup.as_ref().map(|cleanup| cleanup.epoch)

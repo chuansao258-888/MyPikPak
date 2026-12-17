@@ -51,7 +51,7 @@
   border-radius: var(--radius-16);
   border: 1px solid var(--surface-hair-color);
   background:
-    radial-gradient(120% 90% at 18% 12%, rgba(88, 148, 255, 0.34) 0%, transparent 62%),
+    radial-gradient(120% 90% at 18% 12%, var(--color-clipboard-accent) 0%, transparent 62%),
     linear-gradient(150deg, var(--color-ink-strong) 0%, var(--color-ink-primary) 48%, var(--color-ink-location) 100%);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-primary-fg) 14%, transparent);
 }
@@ -111,7 +111,7 @@
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-22) var(--space-12) var(--space-10);
-  background: linear-gradient(to top, rgba(8, 10, 18, 0.92) 0%, rgba(8, 10, 18, 0.55) 55%, transparent 100%);
+  background: linear-gradient(to top, var(--color-clipboard-scrim-92) 0%, var(--color-clipboard-scrim-55) 55%, transparent 100%);
   color: var(--color-primary-fg);
   font-size: var(--font-size-12);
 }
@@ -125,7 +125,7 @@
 
 .mp-clipboard-preview-icon {
   display: inline-flex;
-  color: rgba(245, 246, 248, 0.82);
+  color: var(--color-clipboard-ink-82);
 }
 
 .mp-clipboard-preview-meta {
@@ -133,7 +133,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-5);
-  color: rgba(245, 246, 248, 0.72);
+  color: var(--color-clipboard-ink-72);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -149,7 +149,7 @@
 .mp-clipboard-preview-status {
   padding: var(--space-2) var(--space-7);
   border-radius: var(--radius-999);
-  background: rgba(39, 132, 72, 0.90);
+  background: var(--color-success-badge);
   color: var(--color-primary-fg);
   font-size: var(--font-size-11);
   white-space: nowrap;
@@ -166,7 +166,7 @@
   z-index: calc(var(--z-base) + 3);
   padding: var(--space-3) var(--space-9);
   border-radius: var(--radius-999);
-  background: rgba(16, 19, 31, 0.66);
+  background: var(--color-clipboard-overlay);
   color: var(--color-primary-fg);
   font-size: var(--font-size-11);
 }

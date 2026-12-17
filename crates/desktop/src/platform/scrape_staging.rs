@@ -168,7 +168,7 @@ pub(crate) fn cleanup(root: &Path, keep: &HashSet<String>) {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use mypikpak_core::transfers::ports::SourceGrants;

@@ -20,7 +20,7 @@ export function BatchRenameDialog({ controller, port, sessionId }: BatchRenameDi
   const request = controller.request;
   if (!request) return null;
   return (
-    <Dialog open={controller.dialogOpen} labelledBy="batch-rename-title"
+    <Dialog open={controller.dialogOpen} labelledBy="batch-rename-title" closeLabel={zhCN.common.close}
       title={<h2 id="batch-rename-title">{t.title}</h2>}
       className="mp-batch-rename"
       closeDisabled={false} onClose={controller.closeDialog}>

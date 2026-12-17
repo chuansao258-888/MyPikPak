@@ -28,7 +28,7 @@ export function MenuTrigger({
       data-active={active ? "true" : undefined}
       aria-label={label} aria-haspopup={haspopup} aria-expanded={expanded}
       onClick={onClick}>
-      <span className="mp-menu-trigger-value">{children}</span>
+      <span className="mp-menu-trigger-value mp-text-truncate" title={typeof children === "string" ? children : undefined}>{children}</span>
       <Icon name="chevron-down" size={14} />
     </button>
   );

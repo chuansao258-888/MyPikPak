@@ -206,7 +206,7 @@ export function FolderPickerDialog({
           <Icon name="chevron-left" size={18} />
         </button>
         <h2 id="folder-picker-title">{labels.title}</h2>
-        <span className="mp-dialog-location">{labels.currentLocationLabel(current.name)}</span>
+        <span className="mp-dialog-location mp-text-truncate" title={labels.currentLocationLabel(current.name)}>{labels.currentLocationLabel(current.name)}</span>
       </header>
       <div ref={listRef} className="mp-picker-list" role="listbox" aria-label={labels.title}>
         {allowRoot && path.length <= 1 ? (

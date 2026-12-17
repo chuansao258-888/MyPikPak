@@ -1,5 +1,6 @@
 use super::AppState;
 use crate::platform::{scrape_staging::Staging, token::confirmation_token};
+use mypikpak_core::sync::lock;
 use mypikpak_core::{
     drive::DriveService,
     library::{
@@ -22,6 +23,7 @@ use mypikpak_domain::{
     drive::*,
     error::DomainError,
     library::{UploadOutcome, WriteProgressEvent},
+    limits::SUBTITLE_MAX_BYTES,
     transfers::SourceGrantId,
 };
 use mypikpak_scrape::{
@@ -37,9 +39,6 @@ use mypikpak_scrape::{
 };
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
-
-/// SCRX C1: subtitle files are capped at 2 MiB.
-const SUBTITLE_MAX_BYTES: usize = 2 * 1024 * 1024;
 
 struct ScrapeDiagnostics;
 impl Diagnostics for ScrapeDiagnostics {
@@ -197,7 +196,7 @@ impl AppState {
         });
     }
     pub(crate) fn cancel_stale_preview(&self, active: Option<&str>) {
-        let mut slot = self.preview_job.lock().unwrap();
+        let mut slot = lock(&self.preview_job);
         if slot
             .as_ref()
             .is_some_and(|(s, _, _)| Some(s.as_str()) != active)
@@ -245,7 +244,7 @@ impl AppState {
     /// SCRX R2: start the per-account subtitle worker on a session change and
     /// stop it when the session clears or changes.
     pub(crate) fn reconcile_subtitle_worker(&self, session: Option<&str>, account: Option<&str>) {
-        let mut slot = self.subtitle_worker.lock().unwrap();
+        let mut slot = lock(&self.subtitle_worker);
         if slot
             .as_ref()
             .is_some_and(|(active, _)| Some(active.as_str()) == session)

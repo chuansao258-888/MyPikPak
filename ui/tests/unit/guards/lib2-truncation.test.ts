@@ -5,8 +5,8 @@ import { classNameTokens, hasJsxAttr, parseOpeningTags, SRC_ROOT } from "./guard
 
 // LIB2-7 / R-LIB7: the names that still missed truncation — poster card titles
 // (two lines), the collection page title and the sub-collection card — carry the
-// shared truncation class AND the full name in `title`. The work detail page
-// keeps the full, wrapping name and must not adopt a truncation class.
+// shared truncation class AND the full name in `title`. The work detail h1 keeps
+// the shared two-line clamp entry point with the full name in `title` (UIF shell item 7).
 function read(relative: string): string {
   return fs.readFileSync(path.join(SRC_ROOT, relative), "utf8");
 }
@@ -39,7 +39,7 @@ describe("lib2_7 collection names truncate", () => {
     const headings = parseOpeningTags(workPage, "h1");
     expect(headings).toHaveLength(1);
     const tokens = classNameTokens(headings[0]!.attrs);
-    expect(tokens).not.toContain("mp-text-clamp-2");
-    expect(tokens).not.toContain("mp-text-truncate");
+    expect(tokens).toContain("mp-text-clamp-2");
+    expect(hasJsxAttr(headings[0]!.attrs, "title")).toBe(true);
   });
 });

@@ -10,14 +10,11 @@ static CLIPBOARD_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 #[cfg(windows)]
 fn clipboard_lock() -> MutexGuard<'static, ()> {
-    CLIPBOARD_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    mypikpak_core::sync::lock(CLIPBOARD_LOCK.get_or_init(|| Mutex::new(())))
 }
 
 #[cfg(windows)]
-const MAX_CLIPBOARD_TEXT_CHARS: usize = 4096;
+use crate::limits::{CLIPBOARD_MARSHAL_TIMEOUT, MAX_CLIPBOARD_TEXT_CHARS};
 
 #[cfg(windows)]
 const CF_UNICODETEXT: u32 = 13;
@@ -45,8 +42,7 @@ pub fn write<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, text: &str) ->
     if dispatched.is_err() {
         return false;
     }
-    rx.recv_timeout(std::time::Duration::from_secs(2))
-        .unwrap_or(false)
+    rx.recv_timeout(CLIPBOARD_MARSHAL_TIMEOUT).unwrap_or(false)
 }
 
 #[cfg(not(windows))]
@@ -111,7 +107,7 @@ pub async fn read_text_on_window<R: tauri::Runtime>(
             let _ = tx.send(read_text_with_owner(owner_raw as _));
         })
         .ok()?;
-    tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+    tokio::time::timeout(CLIPBOARD_MARSHAL_TIMEOUT, rx)
         .await
         .ok()?
         .ok()?

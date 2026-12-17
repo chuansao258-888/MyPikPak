@@ -1,14 +1,15 @@
 import { useState } from "react";
-import type { DriveEntry } from "./types";
+import type { DriveEntry, WorkStillsLabels } from "./types";
 import { DriveMenu } from "../DriveMenu";
 import { Icon } from "../Icon";
+import { Thumb } from "../Thumb";
 
-interface Props { stills: DriveEntry[]; coverId: string | null; thumbnails: ReadonlyMap<string, string>; onOpen: (entry: DriveEntry) => void; onReveal?: (entry: DriveEntry) => void; onSetCover: (entry: DriveEntry) => void }
+interface Props { labels: WorkStillsLabels; stills: DriveEntry[]; coverId: string | null; thumbnails: ReadonlyMap<string, string>; onOpen: (entry: DriveEntry) => void; onReveal?: (entry: DriveEntry) => void; onSetCover: (entry: DriveEntry) => void }
 
 /** CONS-R14/R10/R17: a still selects on single click, opens the viewer on
  *  double-click or Enter, and right-click selects it before the menu. One
  *  roving tab stop; arrows move it, Space toggles, Esc clears. */
-export function WorkStills({ stills, coverId, thumbnails, onOpen, onReveal = () => {}, onSetCover }: Props) {
+export function WorkStills({ labels, stills, coverId, thumbnails, onOpen, onReveal = () => {}, onSetCover }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ entry: DriveEntry; anchor: HTMLElement; x: number; y: number } | null>(null);
@@ -26,11 +27,11 @@ export function WorkStills({ stills, coverId, thumbnails, onOpen, onReveal = () 
     setSelectedId(null);
     onOpen(entry);
   };
-  return <section className="mp-work-section"><h2>剧照 <small>{visible.length}</small></h2>
-    <div className="mp-work-stills" role="listbox" aria-label="剧照"
+  return <section className="mp-work-section"><h2>{labels.title} <small>{visible.length}</small></h2>
+    <div className="mp-work-stills" role="listbox" aria-label={labels.aria}
       onClick={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
       {visible.map((entry) => <button type="button" key={entry.id} role="option" aria-selected={selectedId === entry.id} tabIndex={activeId === entry.id ? 0 : -1}
-        aria-label={`剧照 ${entry.name}`} data-work-thumbnail={entry.id}
+        aria-label={labels.itemAria(entry.name)} data-work-thumbnail={entry.id}
         onClick={(event) => select(entry, event.ctrlKey || event.metaKey)}
         onDoubleClick={() => open(entry)}
         onKeyDown={(event) => {
@@ -56,12 +57,12 @@ export function WorkStills({ stills, coverId, thumbnails, onOpen, onReveal = () 
           event.preventDefault();
           select(entry, false);
           setMenu({ entry, anchor: event.currentTarget, x: event.clientX, y: event.clientY });
-        }}>{thumbnails.get(entry.id) ? <img src={thumbnails.get(entry.id)} alt={entry.name} /> : <span className="mp-work-still-placeholder"><Icon name="image" size={20} /></span>}</button>)}
+        }}>{thumbnails.get(entry.id) ? <Thumb className="mp-thumb-contents" src={thumbnails.get(entry.id)} alt={entry.name} fade={false} loading="eager" style={{ opacity: undefined }} /> : <span className="mp-work-still-placeholder"><Icon name="image" size={20} /></span>}</button>)}
     </div>
-    {menu && <DriveMenu className="mp-context-menu" label="剧照操作" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }} onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>
-      <button type="button" role="menuitem" onClick={() => { const entry = menu.entry; setMenu(null); open(entry); }}>打开</button>
-      <button type="button" role="menuitem" onClick={() => { onReveal(menu.entry); setMenu(null); }}>打开所在文件夹</button>
-      <button type="button" role="menuitem" onClick={() => { onSetCover(menu.entry); setMenu(null); }}>设为封面</button>
+    {menu && <DriveMenu className="mp-context-menu" label={labels.menuLabel} anchor={menu.anchor} point={{ x: menu.x, y: menu.y }} onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>
+      <button type="button" role="menuitem" onClick={() => { const entry = menu.entry; setMenu(null); open(entry); }}>{labels.open}</button>
+      <button type="button" role="menuitem" onClick={() => { onReveal(menu.entry); setMenu(null); }}>{labels.reveal}</button>
+      <button type="button" role="menuitem" onClick={() => { onSetCover(menu.entry); setMenu(null); }}>{labels.setCover}</button>
     </DriveMenu>}
   </section>;
 }

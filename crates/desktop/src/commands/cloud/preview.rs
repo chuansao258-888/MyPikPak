@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use mypikpak_core::cloud::ResourceStatus;
 use tauri::{Runtime, State, WebviewWindow};
 
@@ -34,24 +32,24 @@ pub async fn cloud_link_preview<R: Runtime>(
     input: CloudLinkPreviewInput,
 ) -> Result<CloudLinkPreviewDto, IpcError> {
     require_scope(&window, WindowScope::WorkspaceOrClipPopup)?;
-    let started = Instant::now();
-    let computed = async {
-        require_session(&state, &input.expected_session_id).await?;
-        state
-            .link_preview(window.label(), &input.expected_session_id, &input.grant_id)
-            .await
-    }
+    let computed = timed_command(
+        &state,
+        LINK_PREVIEW_OPERATION,
+        |error| IpcError::cloud(error, LINK_PREVIEW_OPERATION),
+        async {
+            require_session(&state, &input.expected_session_id).await?;
+            state
+                .link_preview(window.label(), &input.expected_session_id, &input.grant_id)
+                .await
+        },
+    )
     .await;
     match computed {
         Ok(result) => {
             diag_log(
                 DiagLogLevel::Info,
                 "link_preview",
-                &format!(
-                    "link_preview outcome={} elapsed_ms={}",
-                    result.outcome,
-                    started.elapsed().as_millis()
-                ),
+                &format!("link_preview outcome={}", result.outcome),
             );
             Ok(CloudLinkPreviewDto {
                 preview: result.preview.map(LinkPreviewDto::from),
@@ -62,12 +60,9 @@ pub async fn cloud_link_preview<R: Runtime>(
             diag_log(
                 DiagLogLevel::Warn,
                 "link_preview",
-                &format!(
-                    "link_preview outcome=failed elapsed_ms={}",
-                    started.elapsed().as_millis()
-                ),
+                "link_preview outcome=failed",
             );
-            Err(IpcError::cloud(error, LINK_PREVIEW_OPERATION))
+            Err(error)
         }
     }
 }

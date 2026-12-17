@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -69,7 +70,7 @@ pub struct ClipPopupRuntime {
 
 impl ClipPopupRuntime {
     pub fn admit(&self, group_digest: &str, now_ms: i64) -> bool {
-        self.dedup.lock().unwrap().admit(group_digest, now_ms)
+        lock(&self.dedup).admit(group_digest, now_ms)
     }
 
     pub fn next_seq(&self) -> u64 {
@@ -77,41 +78,38 @@ impl ClipPopupRuntime {
     }
 
     pub fn set_host(&self, host: Arc<dyn ClipboardPopupHost>) {
-        *self.host.lock().unwrap() = Some(host);
+        *lock(&self.host) = Some(host);
     }
 
     pub fn host(&self) -> Option<Arc<dyn ClipboardPopupHost>> {
-        self.host.lock().unwrap().clone()
+        lock(&self.host).clone()
     }
 
     pub fn store_payload(&self, label: &str, payload: ClipPopupPayload) {
-        self.payloads
-            .lock()
-            .unwrap()
-            .insert(label.to_owned(), payload);
+        lock(&self.payloads).insert(label.to_owned(), payload);
     }
 
     pub fn payload(&self, label: &str) -> Option<ClipPopupPayload> {
-        self.payloads.lock().unwrap().get(label).cloned()
+        lock(&self.payloads).get(label).cloned()
     }
 
     pub fn remove_payload(&self, label: &str) {
-        self.payloads.lock().unwrap().remove(label);
-        self.open_links.lock().unwrap().retain(|open| open != label);
+        lock(&self.payloads).remove(label);
+        lock(&self.open_links).retain(|open| open != label);
     }
 
     /// A per-link popup window exists now; it owns one slot of the cap.
     pub fn mark_link_open(&self, label: &str) {
-        self.open_links.lock().unwrap().push_back(label.to_owned());
+        lock(&self.open_links).push_back(label.to_owned());
     }
 
     pub fn link_open_count(&self) -> usize {
-        self.open_links.lock().unwrap().len()
+        lock(&self.open_links).len()
     }
 
     /// Oldest still-open per-link popup, removed from the slot list. The caller
     /// closes its window.
     pub fn evict_oldest_link(&self) -> Option<String> {
-        self.open_links.lock().unwrap().pop_front()
+        lock(&self.open_links).pop_front()
     }
 }

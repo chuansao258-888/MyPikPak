@@ -2,6 +2,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PosterCard } from "../../src/components/works/PosterCard";
+import { zhCN } from "../../src/locales/zh-CN";
 import { MetadataSection } from "../../src/features/library/components/MetadataSection";
 import { SubtitleBadge, isSubtitleFile } from "../../src/features/library/components/SubtitleBadge";
 import type { LibraryWorkDetail } from "../../src/domain/library";
@@ -17,12 +18,12 @@ const detail: LibraryWorkDetail = {
 
 describe("LIB2-5 subtitle surfaces", () => {
   it("lib2_5_card_shows_subtitle_badge", () => {
-    const view = render(<PosterCard entry={entry} selected={false} subtitleBadge={<SubtitleBadge />}
+    const view = render(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected={false} subtitleBadge={<SubtitleBadge />}
       onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     const badge = view.container.querySelector(".mp-work-poster-meta .mp-subtitle-badge");
     expect(badge?.textContent).toBe("字幕");
     view.unmount();
-    const plain = render(<PosterCard entry={entry} selected={false}
+    const plain = render(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected={false}
       onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     expect(plain.container.querySelector(".mp-subtitle-badge")).toBeNull();
   });

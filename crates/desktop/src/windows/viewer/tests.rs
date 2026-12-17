@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::windows::viewer::reveal::ViewerRevealGate;
+use std::time::Duration;
 
 #[test]
 fn r95_new_window_waits_for_ready_before_show() {

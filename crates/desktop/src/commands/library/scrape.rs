@@ -56,7 +56,7 @@ pub async fn library_scrape_preview<R: Runtime>(
         .scrape
         .as_ref()
         .ok_or(DomainError::UnsupportedCapability)?;
-    let mut slot = state.preview_job.lock().unwrap();
+    let mut slot = mypikpak_core::sync::lock(&state.preview_job);
     if let Some((session, request, job)) = slot.as_ref()
         && session == s
         && request == &input.request_id
@@ -114,7 +114,7 @@ pub async fn library_scrape_cancel<R: Runtime>(
 ) -> Result<(), IpcError> {
     let s = &input.expected_session_id;
     let svc = service(&window, &state, s)?;
-    let mut slot = state.preview_job.lock().unwrap();
+    let mut slot = mypikpak_core::sync::lock(&state.preview_job);
     svc.cancel(s, &input.job_id);
     if slot
         .as_ref()

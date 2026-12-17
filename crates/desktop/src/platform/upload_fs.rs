@@ -118,7 +118,7 @@ impl NativeSources {
     }
 
     pub fn select_session(&self, session: Option<&str>) {
-        let mut owner = self.grants.lock().unwrap();
+        let mut owner = mypikpak_core::sync::lock(&self.grants);
         if owner.session.as_deref() != session {
             owner.by_id.clear();
             owner.session = session.map(str::to_string);
@@ -134,7 +134,7 @@ impl NativeSources {
         let mut selection = scan(path, false)?;
         selection.files[0].name.clone_from(&name);
         selection.candidate.display_name = name;
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() != Some(session) {
             return Err(DomainError::SessionChanged);
         }
@@ -147,7 +147,7 @@ impl NativeSources {
         session: &str,
         selections: Vec<Selection>,
     ) -> Result<Vec<(UploadCandidate, u32)>, DomainError> {
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() != Some(session) {
             grants.by_id.clear();
             grants.session = Some(session.to_string());
@@ -441,7 +441,7 @@ impl SourceGrants for NativeSources {
         session: &str,
         id: &SourceGrantId,
     ) -> Result<(UploadCandidate, Vec<ResolvedUpload>, u32), DomainError> {
-        let grants = self.grants.lock().unwrap();
+        let grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() != Some(session) {
             return Err(DomainError::SourceUnreadable);
         }
@@ -450,7 +450,7 @@ impl SourceGrants for NativeSources {
     }
 
     fn consume(&self, session: &str, ids: &[SourceGrantId]) {
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         if grants.session.as_deref() == Some(session) {
             for id in ids {
                 grants.by_id.remove(id);

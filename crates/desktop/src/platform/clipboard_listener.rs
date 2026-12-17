@@ -10,6 +10,9 @@
 #[cfg(windows)]
 use std::sync::Arc;
 
+#[cfg(windows)]
+const CLIPBOARD_STOP_MESSAGE: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 1;
+
 pub struct ClipboardListener {
     #[cfg(windows)]
     thread_id: u32,
@@ -20,10 +23,9 @@ impl ClipboardListener {
     pub fn stop(&self) {
         #[cfg(windows)]
         if self.thread_id != 0 {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
-            let stop = WM_APP + 1;
+            use windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
             unsafe {
-                PostThreadMessageW(self.thread_id, stop, 0, 0);
+                PostThreadMessageW(self.thread_id, CLIPBOARD_STOP_MESSAGE, 0, 0);
             }
         }
     }
@@ -38,15 +40,30 @@ impl Drop for ClipboardListener {
 /// Starts the native listener. The returned handle stops it on drop.
 #[cfg(windows)]
 pub fn start(on_change: Arc<dyn Fn() + Send + Sync>) -> ClipboardListener {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
+
     let (ready, thread_id) = std::sync::mpsc::sync_channel(1);
-    let spawned = std::thread::Builder::new()
-        .name("mypikpak-clipboard".into())
-        .spawn(move || windows_listener::run(on_change, ready));
+    let running_id = Arc::new(AtomicU32::new(0));
+    let stop_id = running_id.clone();
+    let spawned = crate::platform::tasks::registry().spawn_os_thread_with_stop(
+        "mypikpak-clipboard",
+        crate::platform::tasks::TaskScope::Global,
+        move || {
+            let id = stop_id.load(Ordering::SeqCst);
+            if id != 0 {
+                unsafe {
+                    PostThreadMessageW(id, CLIPBOARD_STOP_MESSAGE, 0, 0);
+                }
+            }
+        },
+        move || windows_listener::run(on_change, ready, running_id),
+    );
     if spawned.is_err() {
         return ClipboardListener { thread_id: 0 };
     }
     let thread_id = thread_id
-        .recv_timeout(std::time::Duration::from_secs(2))
+        .recv_timeout(crate::limits::CLIPBOARD_READY_TIMEOUT)
         .unwrap_or(0);
     ClipboardListener { thread_id }
 }
@@ -59,8 +76,10 @@ pub fn start(_on_change: std::sync::Arc<dyn Fn() + Send + Sync>) -> ClipboardLis
 #[cfg(windows)]
 mod windows_listener {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::mpsc::SyncSender;
 
+    use super::CLIPBOARD_STOP_MESSAGE;
     use windows_sys::Win32::{
         Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
         System::{
@@ -70,33 +89,30 @@ mod windows_listener {
         },
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, MSG,
-            RegisterClassW, TranslateMessage, UnregisterClassW, WM_APP, WM_CLIPBOARDUPDATE,
-            WNDCLASSW, WS_POPUP,
+            RegisterClassW, TranslateMessage, UnregisterClassW, WM_CLIPBOARDUPDATE, WNDCLASSW,
+            WS_POPUP,
         },
     };
 
     const CLASS_NAME: &str = "MyPikPakClipboardListener";
-    const STOP_MESSAGE: u32 = WM_APP + 1;
 
     fn wide(value: &str) -> Vec<u16> {
         value.encode_utf16().chain([0]).collect()
     }
 
-    pub(super) fn run(on_change: Arc<dyn Fn() + Send + Sync>, ready: SyncSender<u32>) {
+    pub(super) fn run(
+        on_change: Arc<dyn Fn() + Send + Sync>,
+        ready: SyncSender<u32>,
+        running_id: Arc<AtomicU32>,
+    ) {
         let class = wide(CLASS_NAME);
         let instance: HINSTANCE = unsafe { GetModuleHandleW(std::ptr::null()) };
-        let window_class = WNDCLASSW {
-            style: 0,
-            lpfnWndProc: Some(window_proc),
-            cbClsExtra: 0,
-            cbWndExtra: 0,
-            hInstance: instance,
-            hIcon: std::ptr::null_mut(),
-            hCursor: std::ptr::null_mut(),
-            hbrBackground: std::ptr::null_mut(),
-            lpszMenuName: std::ptr::null(),
-            lpszClassName: class.as_ptr(),
-        };
+        // SAFETY: WNDCLASSW is a C POD struct; zeroing it leaves the
+        // optional handles null before the required fields are set.
+        let mut window_class: WNDCLASSW = unsafe { std::mem::zeroed() };
+        window_class.lpfnWndProc = Some(window_proc);
+        window_class.hInstance = instance;
+        window_class.lpszClassName = class.as_ptr();
         unsafe {
             let _ = RegisterClassW(&window_class);
         }
@@ -117,6 +133,7 @@ mod windows_listener {
             )
         };
         let thread_id = unsafe { GetCurrentThreadId() };
+        running_id.store(thread_id, Ordering::SeqCst);
         let _ = ready.send(thread_id);
         if window.is_null() {
             return;
@@ -132,7 +149,7 @@ mod windows_listener {
             }
             match message.message {
                 WM_CLIPBOARDUPDATE => on_change(),
-                STOP_MESSAGE => break,
+                CLIPBOARD_STOP_MESSAGE => break,
                 _ => unsafe {
                     TranslateMessage(&message);
                     DispatchMessageW(&message);

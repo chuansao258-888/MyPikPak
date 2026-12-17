@@ -7,7 +7,7 @@ import { LibraryImportAction } from "./components/LibraryImportAction";
 import type { DriveEntry } from "../../domain/drive";
 import { DriveMenu } from "../../components/DriveMenu";
 import { useThumbnails, type ThumbnailPort } from "../../components/useThumbnails";
-import { driveEntryToListItem } from "../../components/works/driveEntryToListItem";
+import { driveEntryToListItem as driveEntryToListItemBase } from "../../components/works/driveEntryToListItem";
 import { PosterWall } from "../../components/works/PosterWall";
 import { useWorkSummaries } from "../../components/works/useWorkSummaries";
 import { useWorkDetail } from "../../components/works/useWorkDetail";
@@ -85,6 +85,9 @@ const SEGMENT_LABEL: Record<LibrarySegment, string> = {
   tags: zhCN.library.segments.tags,
   collections: zhCN.library.segments.collections,
 };
+
+const DRIVE_ITEM_LABELS = { unknown: zhCN.unknownMeta, folder: zhCN.folderKindLabel } as const;
+const driveEntryToListItem = (entry: Parameters<typeof driveEntryToListItemBase>[0]) => driveEntryToListItemBase(entry, DRIVE_ITEM_LABELS);
 
 export function LibraryPage(props: Props) {
   return <LibrarySession key={props.sessionId} {...props} />;
@@ -513,6 +516,7 @@ function LibrarySession({
   };
 
   const wall = <PosterWall
+    labels={zhCN.shell.works.posterWall}
     entries={entries}
     summaries={summaries}
     thumbnailUrls={thumbs.thumbnailUrls}

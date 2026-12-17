@@ -1,3 +1,4 @@
+use mypikpak_core::sync::write;
 use std::sync::Arc;
 
 use mypikpak_core::settings::{ProxyConsumer, ProxyTester, SettingsFuture};
@@ -36,7 +37,10 @@ pub(crate) fn boot_proxy_config(config: Option<ProxyConfig>) -> ProxyConfig {
 }
 
 pub(super) fn scrape_client(rule: &ProxyRule) -> Result<Arc<ReqwestScrapeHttp>, DomainError> {
-    let builder = proxied(Default::default(), rule).map_err(|_| DomainError::NetworkFailed)?;
+    // ReqwestScrapeHttp::new applies domain::http::ClientPolicy through
+    // scrape::http::client_from_policy (BE-R9).
+    let builder = Default::default();
+    let builder = proxied(builder, rule).map_err(|_| DomainError::NetworkFailed)?;
     ReqwestScrapeHttp::new(builder).map(Arc::new)
 }
 
@@ -61,10 +65,11 @@ impl ProxyConsumer for PikPakProxyConsumer {
             tokio::task::spawn_blocking(move || {
                 // Build before publishing. Planes::rebuild leaves its snapshot intact
                 // on failure. Only infallible swaps remain after it succeeds.
+                let builder = Default::default();
                 let next = ReqwestScrapeHttp::build(
-                    proxied(Default::default(), &rule).map_err(|_| DomainError::NetworkFailed)?,
+                    proxied(builder, &rule).map_err(|_| DomainError::NetworkFailed)?,
                 )?;
-                let mut option = mpv.write().unwrap();
+                let mut option = write(&mpv);
                 scrape.rebuild_with(next, || {
                     planes
                         .rebuild(&rule)

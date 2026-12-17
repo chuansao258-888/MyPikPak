@@ -28,7 +28,7 @@ export function PageHeader({ title, ariaLabel, leading, meta, metaState = "ready
     <>
       <div className="mp-content-title-group">
         {leading}
-        <h1 className="mp-page-title" tabIndex={-1} aria-label={titleText} title={titleText}>{title}</h1>
+        <h1 className="mp-page-title mp-text-truncate" tabIndex={-1} aria-label={titleText} title={titleText}>{title}</h1>
         {trailing}
       </div>
       {rightSlot}

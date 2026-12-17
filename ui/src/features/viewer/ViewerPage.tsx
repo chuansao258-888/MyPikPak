@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Icon, IconButton, MediaStepButton } from "../../components";
+import { Thumb } from "../../components/Thumb";
 import { isReducedMotionActive } from "../../components/motion";
 import { useShortcut } from "../../components/shortcuts";
 import { zhCN } from "../../locales/zh-CN";
@@ -198,7 +199,7 @@ export function ViewerPage({
     context.event.preventDefault();
     void closeViewer();
   }, { scope: "window", preventDefault: false });
-  useShortcut("viewer.zoom-in", "=", (context) => {
+  useShortcut("viewer.zoom-in", ["=", "+"], (context) => {
     if (menuOpen || loadStatus !== "ready" || !image) return;
     context.event.preventDefault();
     dispatchTransform({ type: "zoom_in", ...getDims() });
@@ -316,23 +317,27 @@ export function ViewerPage({
           onPointerCancel={handlePointerUp}
         >
           {thumbPreviewUrl ? (
-            <img
+            <Thumb
               src={thumbPreviewUrl}
               alt={hasReadyImage ? "" : displayName}
-              aria-hidden={hasReadyImage || undefined}
-              className={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? " mp-viewer-image--preview-fading" : ""}`}
+              ariaHidden={hasReadyImage}
+              imgClassName={`mp-viewer-image mp-viewer-image--preview${hasReadyImage ? " mp-viewer-image--preview-fading" : ""}`}
               draggable={false}
-              onLoad={(event) => setThumbnailSize({ url: thumbPreviewUrl, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-              style={previewStyle}
+              fade={false}
+              loading="eager"
+              onLoad={(size) => setThumbnailSize({ url: thumbPreviewUrl, width: size.width, height: size.height })}
+              style={{ ...previewStyle, opacity: undefined }}
             />
           ) : null}
           {hasReadyImage && image ? (
-            <img
+            <Thumb
               src={image.blobUrl}
               alt={displayName}
-              className={`mp-viewer-image${thumbPreviewUrl ? " mp-viewer-image--entering" : ""}`}
-              style={imageStyle}
+              imgClassName={`mp-viewer-image${thumbPreviewUrl ? " mp-viewer-image--entering" : ""}`}
+              style={{ ...imageStyle, opacity: undefined }}
               draggable={false}
+              fade={false}
+              loading="eager"
             />
           ) : null}
         </div>

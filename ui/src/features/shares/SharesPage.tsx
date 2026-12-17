@@ -341,13 +341,13 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
           <span className={`mp-type-tile mp-tile-${visual.tileClass}`} aria-hidden="true">
             <Icon name={visual.icon} size={18} />
           </span>
-          <SelectionCircle badge entryId={record.id} name={record.name} selected={isSelected} onSelect={toggleRow} />
+          <SelectionCircle badge entryId={record.id} name={record.name} label={zhCN.shell.components.selectItem(record.name)} selected={isSelected} onSelect={toggleRow} />
         </span>
         {/* CONS-R2: the name is part of the row — a single click selects like files;
             double-click or Enter opens 分享详情. */}
         <button type="button" className="mp-share-row-name" title={record.name} tabIndex={-1}>
           <span className="mp-file-row-name-text">
-            <span className="mp-file-row-name" title={record.name}>{record.name}</span>
+            <span className="mp-file-row-name mp-text-truncate" title={record.name}>{record.name}</span>
             {record.fileCount !== null ? <span className="mp-file-row-secondary">{shares.fileCount(record.fileCount)}</span> : null}
           </span>
         </button>
@@ -422,7 +422,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
       // TOP-R1: tools → actions → summary, the summary last (DESIGN-PREF-44).
       rightSlot={<div className="mp-header-end">
         {/* SEL-R2: the group toggle sits before the destructive actions and the summary. */}
-        <SelectAllButton ids={visibleIds} selectedIds={selection.selectedIds}
+        <SelectAllButton ids={visibleIds} selectedIds={selection.selectedIds} label={zhCN.shell.components.selectAllLabel}
           onChange={(ids) => setSelection({ selectedIds: [...ids], anchorId: null })}
           disabled={visibleIds.length === 0} />
         {selection.selectedIds.length > 0 ? <div className="mp-header-actions">
@@ -508,7 +508,7 @@ export function SharesPage({ port, sessionId, contentRevision, onSessionChanged,
     /> : null}
     {notice ? <p role="status" className="mp-share-notice">{notice}</p> : null}
     {batch.length ? <BatchResultNotice results={batch}
-      groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
+      groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
       groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
       reconcileLabel={zhCN.files.reconcileLabel} closeLabel={shares.detail.close} onClose={() => { setBatch([]); setBatchError(null); }}
       onReconcile={receipt && !pending ? () => void reconcile() : undefined} /> : null}

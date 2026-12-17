@@ -123,7 +123,7 @@ export function SettingsModal({
           tone="error"
           message={t.loadError}
           action={
-            <Button variant="secondary" size="sm" onClick={() => void settings.reload()}>
+            <Button variant="secondary" size="sm" pending={settings.loading} onClick={() => void settings.reload()}>
               {t.retry}
             </Button>
           }
@@ -231,6 +231,7 @@ export function SettingsModal({
     <Dialog
       open={open}
       labelledBy="mp-settings-title"
+      closeLabel={zhCN.common.close}
       title={
         <h2 key={activeCategory} className="mp-settings-category-heading mp-settings-category-heading--enter">
           {t.categories[activeCategory]}

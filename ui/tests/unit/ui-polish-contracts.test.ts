@@ -41,7 +41,7 @@ it("ru_02_dialogs_single_close_button", () => {
   expect(detailsSource).toContain('id="drive-detail-title"');
   const dialogSource = readFileSync(path.join(sourceRoot, "components/Dialog.tsx"), "utf8");
   expect(dialogSource.match(/className="mp-detail-close"/g)).toHaveLength(1);
-  expect(dialogSource).toContain('aria-label="关闭"');
+  expect(dialogSource).toContain("aria-label={closeLabel}");
   expect(dialogSource).toContain('event.key === "Escape"');
   expect(dialogSource).toContain("restoreTarget.focus");
 });

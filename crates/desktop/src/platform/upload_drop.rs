@@ -5,10 +5,7 @@ use std::{
 
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 
-/// TRF-DD02: a drop claim is valid for 30 s and nothing longer.
-const DROP_TTL_MS: u64 = 30_000;
-/// Memory bound: the oldest record is evicted beyond this many live claims.
-const DROP_INBOX_CAPACITY: usize = 16;
+use crate::limits::{UPLOAD_DROP_INBOX_CAPACITY, UPLOAD_DROP_TTL_MS};
 
 pub(crate) type DroppedSources = Vec<(UploadCandidate, u32)>;
 
@@ -52,7 +49,7 @@ impl DropInbox {
         let drop_id =
             crate::platform::token::confirmation_token().ok_or(DomainError::InvalidInput)?;
         let now = (self.now_ms)();
-        let mut records = self.records.lock().unwrap();
+        let mut records = mypikpak_core::sync::lock(&self.records);
         let (map, order) = &mut *records;
         order.retain(|id| {
             let live = map.get(id).is_some_and(|r| r.expires_at_ms > now);
@@ -61,7 +58,7 @@ impl DropInbox {
             }
             live
         });
-        while order.len() >= DROP_INBOX_CAPACITY {
+        while order.len() >= UPLOAD_DROP_INBOX_CAPACITY {
             if let Some(oldest) = order.pop_front() {
                 map.remove(&oldest);
             }
@@ -72,7 +69,7 @@ impl DropInbox {
                 window: window.to_string(),
                 session: session.to_string(),
                 candidates,
-                expires_at_ms: now.saturating_add(DROP_TTL_MS),
+                expires_at_ms: now.saturating_add(UPLOAD_DROP_TTL_MS),
             },
         );
         order.push_back(drop_id.clone());
@@ -87,7 +84,7 @@ impl DropInbox {
         window: &str,
         session: &str,
     ) -> Result<DroppedSources, DomainError> {
-        let mut records = self.records.lock().unwrap();
+        let mut records = mypikpak_core::sync::lock(&self.records);
         let (map, order) = &mut *records;
         let Some(record) = map.get(drop_id) else {
             return Err(DomainError::InvalidInput);
@@ -179,7 +176,7 @@ mod tests {
         let clock = Arc::new(AtomicU64::new(500_000));
         let inbox = inbox_with(Arc::clone(&clock));
         let drop_id = inbox.put("workspace", "session-a", sources(2)).unwrap();
-        clock.store(500_000 + DROP_TTL_MS - 1, Ordering::Relaxed);
+        clock.store(500_000 + UPLOAD_DROP_TTL_MS - 1, Ordering::Relaxed);
         assert_eq!(
             inbox
                 .take(&drop_id, "workspace", "session-a")
@@ -188,7 +185,7 @@ mod tests {
             2
         );
         let other = inbox.put("workspace", "session-a", sources(1)).unwrap();
-        clock.store(500_000 + 30_000 + DROP_TTL_MS, Ordering::Relaxed);
+        clock.store(500_000 + 30_000 + UPLOAD_DROP_TTL_MS, Ordering::Relaxed);
         assert_eq!(
             inbox.take(&drop_id, "workspace", "session-a").unwrap_err(),
             DomainError::InvalidInput
@@ -205,7 +202,7 @@ mod tests {
         let clock = Arc::new(AtomicU64::new(0));
         let inbox = inbox_with(clock);
         let mut ids = Vec::new();
-        for _ in 0..DROP_INBOX_CAPACITY {
+        for _ in 0..UPLOAD_DROP_INBOX_CAPACITY {
             ids.push(inbox.put("workspace", "session-a", sources(1)).unwrap());
         }
         let newest = inbox.put("workspace", "session-a", sources(1)).unwrap();

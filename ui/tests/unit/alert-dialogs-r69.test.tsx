@@ -229,7 +229,7 @@ describe("ui_r69 alert CSS overrides page-level sizing", () => {
 
   it("ui_r69_alert_body_does_not_stretch_and_multi_paragraphs_get_spacing", () => {
     expect(css()).toMatch(/\.mp-dialog-panel--alert \.mp-dialog-body\s*\{[^}]*flex:\s*0 1 auto;/);
-    expect(css()).toMatch(/\.mp-dialog-panel--alert \.mp-dialog-desc \+ \.mp-dialog-desc\s*\{[^}]*margin-top:\s*6px;/);
+    expect(css()).toMatch(/\.mp-dialog-panel--alert \.mp-dialog-desc \+ \.mp-dialog-desc\s*\{[^}]*margin-top:\s*(?:6px|var\(--space-6\));/);
   });
 
   it("ui_r69_alert_footer_is_equal_width_grid", () => {

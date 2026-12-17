@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, FeedbackProvider, FeedbackRegion } from "../components";
+import { useShortcut } from "../components/shortcuts";
 import { ClipPopupView } from "../features/clipboard";
 import type { ClipPopupPayload } from "../domain/clipboard";
 import { zhCN } from "../locales/zh-CN";
@@ -41,13 +42,7 @@ function ClipPopupContent() {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && error) adapter.close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [adapter, error]);
+  useShortcut("clip-popup.escape", "Escape", () => { adapter.close(); }, { scope: "window", enabled: error, preventDefault: false });
 
   useEffect(() => {
     let cancelled = false;

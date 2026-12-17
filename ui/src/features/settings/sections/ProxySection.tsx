@@ -167,7 +167,7 @@ export function ProxySection({
                     disabled={busy}
                     onChange={(e) => setClearPassword(e.currentTarget.checked)}
                   />
-                  <span>清除已保存密码</span>
+                  <span>{t.clearSavedPassword}</span>
                 </label>
               ) : null}
             </div>
@@ -190,7 +190,7 @@ export function ProxySection({
       ) : null}
 
       <div className="mp-proxy-actions">
-        <Button variant="primary" disabled={busy} onClick={() => void handleSubmit()}>
+        <Button variant="primary" pending={busy} onClick={() => void handleSubmit()}>
           {/* PX-UX-01: none/system save without a network test (PX-PR-13). */}
           {busy ? (needsServer ? t.testing : zhCN.settings.saving) : needsServer ? t.testAndSave : t.save}
         </Button>

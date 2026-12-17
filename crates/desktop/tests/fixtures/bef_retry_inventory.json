@@ -47,18 +47,6 @@
     "planned": true
   },
   {
-    "site": "crates/desktop/src/wiring/stream_proxy.rs::fetch_chunk_with_retry",
-    "class": "run_retry",
-    "test": "retry_policy_desktop_stream_chunk",
-    "planned": true
-  },
-  {
-    "site": "crates/desktop/src/wiring/stream_proxy.rs::accept_loop",
-    "class": "named_poller",
-    "test": "retry_policy_desktop_stream_accept",
-    "planned": true
-  },
-  {
     "site": "crates/desktop/src/commands/library/entities.rs::schedule_nfo_writes",
     "class": "run_retry",
     "test": "retry_policy_desktop_nfo_rewrite",
@@ -80,12 +68,6 @@
     "site": "crates/desktop/src/platform/mpv/prewarm.rs::run_windows",
     "class": "protocol",
     "test": "retry_policy_protocol_mpv_prewarm_run_windows",
-    "planned": true
-  },
-  {
-    "site": "crates/desktop/src/wiring/setup.rs::setup",
-    "class": "protocol",
-    "test": "retry_policy_protocol_wiring_setup",
     "planned": true
   },
   {

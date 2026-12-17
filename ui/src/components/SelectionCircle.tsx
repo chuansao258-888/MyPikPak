@@ -7,8 +7,8 @@ export interface SelectionCircleProps {
   selected: boolean;
   /** Mixed state for group toggles (select-all headers). */
   indeterminate?: boolean;
-  /** Overrides the default `选择 ${name}` accessible name (e.g. the header's 全选). */
-  label?: string;
+  /** Caller-owned accessible name (locale `selectItem(name)` or the header label). */
+  label: string;
   /** In the tab order: for lists whose rows have no Space-to-toggle (e.g. My Shares). */
   focusable?: boolean;
   /** SEL-R1: row badge variant — rides the tile as a sibling overlay (full tile hit area). */
@@ -21,7 +21,7 @@ export interface SelectionCircleProps {
  * additively (same as Ctrl+click, moves the anchor); Shift+click extends a range.
  * Space on the focused row already toggles, so the control itself stays out of the tab order.
  */
-export function SelectionCircle({ entryId, name, selected, indeterminate = false, label, focusable = false, badge = false, onSelect }: SelectionCircleProps) {
+export function SelectionCircle({ entryId, selected, indeterminate = false, label, focusable = false, badge = false, onSelect }: SelectionCircleProps) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     onSelect(entryId, { additive: true, range: event.shiftKey });
@@ -32,7 +32,7 @@ export function SelectionCircle({ entryId, name, selected, indeterminate = false
       className={`mp-select-circle${badge ? " mp-select-circle--badge" : ""}`}
       role="checkbox"
       aria-checked={indeterminate ? "mixed" : selected}
-      aria-label={label ?? `选择 ${name}`}
+      aria-label={label}
       tabIndex={focusable ? 0 : -1}
       onClick={handleClick}
       onMouseDown={(event) => event.stopPropagation()}

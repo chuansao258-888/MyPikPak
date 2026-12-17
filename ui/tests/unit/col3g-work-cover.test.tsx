@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkPage } from "../../src/features/collections/components/works/WorkPage";
+import { zhCN } from "../../src/locales/zh-CN";
 import { useWorkCover } from "../../src/features/collections/components/works/useWorkCover";
 import { thumbnailUrlCache } from "../../src/components/thumbnailUrlCache";
 import type { DriveEntry } from "../../src/domain/drive";
@@ -18,12 +19,12 @@ describe("COL-3g work-page cover", () => {
   });
 
   it("col3g_work_cover_keeps_grid_until_original_loaded", () => {
-    const view = render(<WorkPage folder={folder} detail={detail(imageCover)} thumbnails={new Map([["cover.jpg", "http://mypikpak-thumb.localhost/grid"]])} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
+    const view = render(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={detail(imageCover)} thumbnails={new Map([["cover.jpg", "http://mypikpak-thumb.localhost/grid"]])} onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
     const hero = view.container.querySelector(".mp-work-cover")!;
     expect(hero.querySelector("img.mp-cover-foreground")?.getAttribute("src")).toBe("http://mypikpak-thumb.localhost/grid");
     expect(hero.querySelector(".mp-work-cover-sharp")).toBeNull();
 
-    view.rerender(<WorkPage folder={folder} detail={detail(imageCover)} thumbnails={new Map([["cover.jpg", "http://mypikpak-thumb.localhost/grid"]])} coverUrl="http://mypikpak-media.localhost/original" onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
+    view.rerender(<WorkPage labels={zhCN.shell.works.workPage} folder={folder} detail={detail(imageCover)} thumbnails={new Map([["cover.jpg", "http://mypikpak-thumb.localhost/grid"]])} coverUrl="http://mypikpak-media.localhost/original" onPlay={() => {}} onReveal={() => {}} onDownload={() => {}} onAdd={() => {}} onOpenStill={() => {}} onSetCover={() => {}} onRemove={() => {}} onAlsoIn={() => {}} />);
     const sharp = hero.querySelector(".mp-work-cover-sharp")!;
     expect(sharp.className).not.toContain("is-ready");
     // The grid layer keeps painting underneath: no flash to placeholder (COL-3g-3).

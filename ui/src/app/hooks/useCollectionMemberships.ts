@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { COLLECTION_MEMBERSHIP_CHANGED_EVENT } from "../../components/collectionMembershipEvents";
+import { zhCN } from "../../locales/zh-CN";
 import type { CollectionNode, CollectionsPort } from "../../domain/collections";
 import type { CollectionEntry, CollectionMembershipBadge } from "../../components";
 
@@ -115,7 +116,7 @@ export function useCollectionMemberships(port: CollectionsPort | undefined, sess
           const other = labels.length - shown.length;
           cache.set(membership.entryId, {
             count: labels.length,
-            tooltip: `已在 ${labels.length} 个合集：${shown.join("、")}${other > 0 ? `，另 ${other} 个` : ""}`,
+            tooltip: zhCN.shell.app.membershipTooltip(labels.length, shown.join("、"), other),
           });
         }
         for (const id of missing) {

@@ -10,6 +10,7 @@
 //! After the initial presentation, login↔workspace handovers show immediately
 //! with the DESK-R4 place take-over (the incoming page is already painted).
 
+use mypikpak_core::sync::lock;
 use std::collections::HashSet;
 
 use tauri::{AppHandle, Manager, Runtime};
@@ -18,27 +19,27 @@ use super::AppState;
 
 impl AppState {
     pub fn startup_select(&self, label: &'static str) -> SelectOutcome {
-        self.startup.lock().unwrap().select(label)
+        lock(&self.startup).select(label)
     }
 
     /// DSK-START-01: records the page paint; returns `true` when this signal
     /// completes the initial presentation (the caller shows the window).
     pub fn startup_main_painted(&self, label: &'static str) -> bool {
-        self.startup.lock().unwrap().main_painted(label).is_some()
+        lock(&self.startup).main_painted(label).is_some()
     }
 
     pub fn startup_fallback_due(&self, selection: u64) -> Option<&'static str> {
-        self.startup.lock().unwrap().fallback_due(selection)
+        lock(&self.startup).fallback_due(selection)
     }
 
     pub fn main_window_presented(&self) -> bool {
-        self.startup.lock().unwrap().is_presented()
+        lock(&self.startup).is_presented()
     }
 }
 
 /// DSK-START-01: the paint-wait fallback, matching the M8-R95 page fallback
 /// (a broken page must still appear).
-pub const MAIN_PRESENT_FALLBACK: std::time::Duration = std::time::Duration::from_millis(1_500);
+pub use crate::limits::STARTUP_MAIN_PRESENT_FALLBACK as MAIN_PRESENT_FALLBACK;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectOutcome {

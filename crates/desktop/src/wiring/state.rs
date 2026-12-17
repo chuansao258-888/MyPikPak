@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::VecDeque,
     path::PathBuf,
@@ -5,7 +6,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use mypikpak_core::{
@@ -41,6 +42,7 @@ use super::{
 };
 use crate::{
     ipc::{dto::CapabilitySnapshotDto, error::IpcError},
+    limits,
     platform::{
         diag,
         pickers::{CloudGrants, DestinationRegistry, DirectoryPicker, ResolvedCloudGrant},
@@ -59,7 +61,7 @@ type ClipboardSequenceSource = Arc<dyn Fn() -> Option<u32> + Send + Sync>;
 /// MAG-1b: memory-only cap for magnets handed over by the OS before the UI is
 /// ready; the oldest entry is dropped on overflow. Never persisted, never
 /// logged.
-pub const MAX_PENDING_EXTERNAL_MAGNETS: usize = 8;
+pub use crate::limits::MAGNET_MAX_PENDING_EXTERNAL as MAX_PENDING_EXTERNAL_MAGNETS;
 
 /// CLIP-2b / MAG-1c: a magnet the workspace may add, already converted into a
 /// one-shot grant. The raw URI deliberately does not leave this type.
@@ -298,9 +300,9 @@ impl AppState {
     /// TRF-DD01: `DragDropEvent::Over` arrives in a stream; the UI event is
     /// emitted at most once per 100 ms. `Enter` always passes and re-arms.
     pub(crate) fn allow_upload_drag_over(&self) -> bool {
-        let mut last = self.upload_drag_throttle.lock().unwrap();
+        let mut last = lock(&self.upload_drag_throttle);
         let now = Instant::now();
-        if last.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {
+        if last.is_some_and(|at| now.duration_since(at) < limits::UPLOAD_DRAG_THROTTLE) {
             return false;
         }
         *last = Some(now);
@@ -308,7 +310,7 @@ impl AppState {
     }
 
     pub(crate) fn reset_upload_drag_throttle(&self) {
-        *self.upload_drag_throttle.lock().unwrap() = None;
+        *lock(&self.upload_drag_throttle) = None;
     }
 
     /// TRF-DD02 (UPL-PR-9): process one native drop on the workspace window.
@@ -439,19 +441,19 @@ impl AppState {
         if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_magnet_throttle).allow(now_ms) {
             return None;
         }
         let link = match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_magnet_last_seq) == Some(sequence) {
                     return None;
                 }
                 let link = self
                     .read_clipboard_text()
                     .as_deref()
                     .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
-                *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_magnet_last_seq) = Some(sequence);
                 link
             }
             _ => self
@@ -474,12 +476,12 @@ impl AppState {
         if !self.clipboard_magnet_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_magnet_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_magnet_throttle).allow(now_ms) {
             return None;
         }
         let link = match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_magnet_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_magnet_last_seq) == Some(sequence) {
                     return None;
                 }
                 let link = self
@@ -487,7 +489,7 @@ impl AppState {
                     .await
                     .as_deref()
                     .and_then(mypikpak_core::clipboard::parse_clipboard_download_link);
-                *self.clipboard_magnet_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_magnet_last_seq) = Some(sequence);
                 link
             }
             _ => self
@@ -550,7 +552,7 @@ impl AppState {
 
     fn read_clipboard_magnet(&self) -> Option<mypikpak_core::clipboard::MagnetLink> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_share_source).clone();
             if let Some(source) = injected {
                 return source()
                     .as_deref()
@@ -571,7 +573,7 @@ impl AppState {
         let Some(link) = mypikpak_core::clipboard::extract_magnet_from_args(args) else {
             return 0;
         };
-        let mut pending = self.pending_external_magnets.lock().unwrap();
+        let mut pending = lock(&self.pending_external_magnets);
         pending.push_back(link);
         while pending.len() > MAX_PENDING_EXTERNAL_MAGNETS {
             pending.pop_front();
@@ -581,7 +583,7 @@ impl AppState {
 
     /// MAG-1c: pop one pending external magnet and turn it into a grant.
     pub fn take_pending_magnet(&self, window: &str, session: &str) -> Option<ClipboardMagnetHit> {
-        let link = self.pending_external_magnets.lock().unwrap().pop_front();
+        let link = lock(&self.pending_external_magnets).pop_front();
         self.magnet_hit(window, session, link)
     }
 
@@ -591,16 +593,16 @@ impl AppState {
         if !self.clipboard_share_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_share_throttle).allow(now_ms) {
             return None;
         }
         match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_share_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_share_last_seq) == Some(sequence) {
                     return None;
                 }
                 let text = self.read_clipboard_text();
-                *self.clipboard_share_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_share_last_seq) = Some(sequence);
                 mypikpak_core::clipboard::parse_share_link(&text?)
             }
             _ => {
@@ -620,16 +622,16 @@ impl AppState {
         if !self.clipboard_share_enabled.load(Ordering::Relaxed) {
             return None;
         }
-        if !self.clipboard_share_throttle.lock().unwrap().allow(now_ms) {
+        if !lock(&self.clipboard_share_throttle).allow(now_ms) {
             return None;
         }
         match self.clipboard_sequence_gate() {
             Some(Some(sequence)) => {
-                if *self.clipboard_share_last_seq.lock().unwrap() == Some(sequence) {
+                if *lock(&self.clipboard_share_last_seq) == Some(sequence) {
                     return None;
                 }
                 let text = self.read_clipboard_text_on_window(window).await;
-                *self.clipboard_share_last_seq.lock().unwrap() = Some(sequence);
+                *lock(&self.clipboard_share_last_seq) = Some(sequence);
                 mypikpak_core::clipboard::parse_share_link(&text?)
             }
             _ => {
@@ -641,7 +643,7 @@ impl AppState {
 
     pub(super) fn read_clipboard_text(&self) -> Option<String> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_share_source).clone();
             if let Some(source) = injected {
                 return source();
             }
@@ -654,7 +656,7 @@ impl AppState {
         window: &tauri::WebviewWindow<R>,
     ) -> Option<String> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_share_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_share_source).clone();
             if let Some(source) = injected {
                 return source();
             }
@@ -666,10 +668,9 @@ impl AppState {
     /// clipboard text but no sequence source); `Some(seq)` lets an unchanged
     /// counter skip the read.
     fn clipboard_sequence_gate(&self) -> Option<Option<u32>> {
-        let text_injected =
-            cfg!(debug_assertions) && self.clipboard_share_source.lock().unwrap().is_some();
+        let text_injected = cfg!(debug_assertions) && lock(&self.clipboard_share_source).is_some();
         let sequence_injected =
-            cfg!(debug_assertions) && self.clipboard_sequence_source.lock().unwrap().is_some();
+            cfg!(debug_assertions) && lock(&self.clipboard_sequence_source).is_some();
         if sequence_injected || !text_injected {
             Some(self.current_clipboard_sequence())
         } else {
@@ -679,7 +680,7 @@ impl AppState {
 
     fn current_clipboard_sequence(&self) -> Option<u32> {
         if cfg!(debug_assertions) {
-            let injected = self.clipboard_sequence_source.lock().unwrap().clone();
+            let injected = lock(&self.clipboard_sequence_source).clone();
             if let Some(source) = injected {
                 return source();
             }
@@ -695,7 +696,7 @@ impl AppState {
         &self,
         source: impl Fn() -> Option<String> + Send + Sync + 'static,
     ) {
-        *self.clipboard_share_source.lock().unwrap() = Some(Arc::new(source));
+        *lock(&self.clipboard_share_source) = Some(Arc::new(source));
     }
 
     /// Debug-only test seam for CLIP-WIN-3: injects the clipboard change
@@ -705,7 +706,7 @@ impl AppState {
         &self,
         source: impl Fn() -> Option<u32> + Send + Sync + 'static,
     ) {
-        *self.clipboard_sequence_source.lock().unwrap() = Some(Arc::new(source));
+        *lock(&self.clipboard_sequence_source) = Some(Arc::new(source));
     }
 
     pub fn read_wallpaper_token(
@@ -782,10 +783,17 @@ impl AppState {
                     ResolvedCloudGrant::Magnet { .. } => "magnet",
                     ResolvedCloudGrant::Link { .. } => "link",
                 };
-                crate::wiring::diag_log(
-                    crate::wiring::DiagLogLevel::Warn,
+                let message =
+                    format!("grant_rejected reason=kind held={held} expected={expected_kind:?}");
+                diag::log_event(
+                    diag::LogLevel::Warn,
                     "cloud",
-                    &format!("grant_rejected reason=kind held={held} expected={expected_kind:?}"),
+                    &diag::DiagEvent {
+                        op: "legacy",
+                        code: "-",
+                        elapsed_ms: None,
+                        fields: &[("msg", message.as_str())],
+                    },
                 );
                 Err(DomainError::InvalidInput)
             }
@@ -795,12 +803,12 @@ impl AppState {
     /// CLD-PV (R11): production installs the converter over the scrape client;
     /// the fake assembly installs its own source.
     pub(super) fn install_link_preview(&mut self, source: Arc<dyn LinkPreviewSource>) {
-        *self.link_preview_source.lock().unwrap() = Some(source);
+        *lock(&self.link_preview_source) = Some(source);
     }
 
     #[doc(hidden)]
     pub fn set_link_preview_source(&self, source: Arc<dyn LinkPreviewSource>) {
-        *self.link_preview_source.lock().unwrap() = Some(source);
+        *lock(&self.link_preview_source) = Some(source);
     }
 
     #[doc(hidden)]
@@ -815,7 +823,7 @@ impl AppState {
     }
 
     fn preview_link(&self) -> Option<Arc<dyn LinkPreviewSource>> {
-        self.link_preview_source.lock().unwrap().clone()
+        lock(&self.link_preview_source).clone()
     }
 
     /// CLD-PV-2/3 (R6/R10): resolve the grant (never consumed), join the
@@ -852,7 +860,7 @@ impl AppState {
                 // R5: one 5 s deadline for both legs; each leg keeps its own
                 // adapter timeout underneath.
                 let service = LinkPreviewService::new(source);
-                let joined = tokio::time::timeout(Duration::from_secs(5), async {
+                let joined = tokio::time::timeout(limits::LINK_PREVIEW_TIMEOUT, async {
                     tokio::join!(
                         service.preview(&link),
                         self.cloud.resource_status(session, &link),
@@ -881,7 +889,7 @@ impl AppState {
 
     async fn resource_status_within_budget(&self, session: &str, link: &str) -> ResourceStatus {
         match tokio::time::timeout(
-            Duration::from_secs(5),
+            limits::LINK_PREVIEW_TIMEOUT,
             self.cloud.resource_status(session, link),
         )
         .await

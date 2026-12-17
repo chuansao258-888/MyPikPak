@@ -117,7 +117,13 @@ function normalizeKeyName(raw: string): string {
 
 export function parseShortcutChord(chord: string): ParsedChord {
   const trimmed = chord.trim();
-  const rawParts = trimmed === "" ? [chord] : trimmed.split("+").map((part) => part.trim());
+  // A literal "+" key (viewer zoom-in) would otherwise be split into an empty
+  // modifier slot; accept it alone or as the trailing key of "ctrl++".
+  const rawParts = trimmed === "+"
+    ? ["+"]
+    : trimmed === ""
+      ? [chord]
+      : trimmed.split("+").map((part) => part.trim());
   let keyRaw = rawParts.pop() ?? "";
   if (keyRaw === "" && rawParts.length > 0) keyRaw = "+";
   let ctrl = false;
@@ -149,11 +155,16 @@ export function parseShortcutChord(chord: string): ParsedChord {
 function parsedChords(keys: string | readonly string[]): ParsedChord[] {
   const list = typeof keys === "string" ? [keys] : keys;
   return list.map(parseShortcutChord);
+
 }
 
 function matchesEvent(chord: ParsedChord, event: KeyboardEvent): boolean {
   if (normalizeKeyName(event.key) !== chord.key) return false;
-  if (event.altKey !== chord.alt || event.shiftKey !== chord.shift) return false;
+  // Shifted symbols such as "+" arrive with shiftKey=true on most layouts; the
+  // key itself already encodes the shift, so only compare shift when the chord
+  // names it explicitly or the key is alphanumeric.
+  const shiftedSymbol = chord.key === "+" && !chord.shift;
+  if (event.altKey !== chord.alt || (!shiftedSymbol && event.shiftKey !== chord.shift)) return false;
   if (chord.mod) {
     if (!event.ctrlKey && !event.metaKey) return false;
   } else if (event.ctrlKey !== chord.ctrl || event.metaKey !== chord.meta) {

@@ -359,7 +359,7 @@ export function HistoryPage({
         rightSlot={
           <div className="mp-header-end">
             {/* SEL-R2: the group toggle precedes the destructive actions. */}
-            <SelectAllButton ids={selectableIds} selectedIds={selectedIds}
+            <SelectAllButton ids={selectableIds} selectedIds={selectedIds} label={zhCN.shell.components.selectAllLabel}
               onChange={replaceHistorySelection}
               disabled={loadStatus !== "ready" || entries.length === 0} />
             {/* TOP-R2b: 清除播放历史 never hides on selection; the selection delete
@@ -518,7 +518,7 @@ export function HistoryPage({
                       ) : <Icon name={entryVisual("file", entry.category).icon} size={20} />}
                       {/* SEL-R1: the badge variant rides the thumb itself; the ring keeps
                           clear of the progress track (history.css override). */}
-                      <SelectionCircle badge entryId={entry.entryId} name={entry.name}
+                      <SelectionCircle badge entryId={entry.entryId} name={entry.name} label={zhCN.shell.components.selectItem(entry.name)}
                         selected={selected} onSelect={selectHistoryEntry} />
                       {entry.durationMs > 0 && !unavailable ? (
                         <>

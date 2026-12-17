@@ -7,6 +7,11 @@
 //! chunk prefetcher over `ContentTransport` (reusing the app's pooled `reqwest`
 //! client and proxy settings).
 
+use mypikpak_core::retry::{
+    PollFuture, RetryFuture, TokioSleeper, run_poller_with_state, run_retry,
+};
+use mypikpak_core::sync::lock;
+use mypikpak_core::tasks::{PollSpec, PollTick};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -24,17 +29,16 @@ use tokio::{
     task::AbortHandle,
 };
 
+use crate::limits::{
+    STREAM_ACCEPT_ERROR_DELAY_MS, STREAM_ACCEPT_IMMEDIATE_DELAY_MS, STREAM_CHUNK_RETRY_POLICY,
+    STREAM_CHUNK_SIZE, STREAM_MAX_CACHED_CHUNKS, STREAM_MAX_CONCURRENT_CONNECTIONS,
+    STREAM_MAX_CONCURRENT_DEMAND, STREAM_MAX_CONCURRENT_PREFETCH, STREAM_MAX_HEADER_BYTES,
+    STREAM_MAX_STREAMS, STREAM_PREFETCH_AHEAD,
+};
 use crate::platform::diag::{DiagEvent, LogLevel, log_event};
+use mypikpak_domain::http::HttpClass;
 use mypikpak_domain::limits::{HTTP_REQUEST_TIMEOUT_MS, SLOW_OPERATION_TIMEOUT_MS};
 
-const CHUNK_SIZE: u64 = 2 * 1024 * 1024;
-const PREFETCH_AHEAD: u64 = 5;
-const MAX_CONCURRENT_PREFETCH: usize = 5;
-const MAX_CONCURRENT_DEMAND: usize = 2;
-const MAX_CACHED_CHUNKS: usize = 20;
-const MAX_STREAMS: usize = 6;
-const MAX_CONCURRENT_CONNECTIONS: usize = 32;
-const MAX_HEADER_BYTES: usize = 16 * 1024;
 const HEADER_READ_TIMEOUT: Duration = Duration::from_millis(HTTP_REQUEST_TIMEOUT_MS);
 const SOCKET_WRITE_TIMEOUT: Duration = Duration::from_millis(SLOW_OPERATION_TIMEOUT_MS);
 
@@ -117,7 +121,7 @@ impl StreamProxy {
         if !self.alive.load(Ordering::SeqCst) {
             return None;
         }
-        let mut guard = self.streams.lock().unwrap();
+        let mut guard = lock(&self.streams);
         if let Some((token, _)) = guard
             .iter()
             .find(|(_, entry)| entry.upstream.expose() == upstream.expose())
@@ -125,7 +129,7 @@ impl StreamProxy {
             return Some(format!("http://127.0.0.1:{}/s/{token}", self.port));
         }
         let token = crate::platform::token::confirmation_token()?;
-        while guard.len() >= MAX_STREAMS {
+        while guard.len() >= STREAM_MAX_STREAMS {
             let pos = guard
                 .iter()
                 .position(|(_, entry)| entry.active_conns.load(Ordering::Relaxed) == 0)?;
@@ -136,7 +140,7 @@ impl StreamProxy {
         let entry = Arc::new(StreamEntry::new(
             upstream,
             Arc::clone(&self.content),
-            CHUNK_SIZE,
+            STREAM_CHUNK_SIZE,
             self.runtime.clone(),
         ));
         guard.push_back((token.clone(), entry));
@@ -162,18 +166,18 @@ impl InFlightChunk {
     }
 
     fn set_abort(&self, handle: AbortHandle) {
-        *self.abort.lock().unwrap() = Some(handle);
+        *lock(&self.abort) = Some(handle);
     }
 
     fn abort(&self) {
-        if let Some(handle) = self.abort.lock().unwrap().take() {
+        if let Some(handle) = lock(&self.abort).take() {
             handle.abort();
         }
         self.finish(Err(()));
     }
 
     fn finish(&self, outcome: Result<Arc<[u8]>, ()>) {
-        let mut slot = self.result.lock().unwrap();
+        let mut slot = lock(&self.result);
         if slot.is_none() {
             *slot = Some(outcome);
             drop(slot);
@@ -187,7 +191,7 @@ impl InFlightChunk {
             tokio::pin!(notified);
             // Register waiter BEFORE checking `result` to prevent lost wakeups.
             notified.as_mut().enable();
-            if let Some(outcome) = self.result.lock().unwrap().clone() {
+            if let Some(outcome) = lock(&self.result).clone() {
                 return outcome;
             }
             notified.await;
@@ -205,7 +209,7 @@ struct FlightGuard {
 impl Drop for FlightGuard {
     fn drop(&mut self) {
         if !self.finished {
-            let mut cache = self.entry.cache.lock().unwrap();
+            let mut cache = lock(&self.entry.cache);
             if cache
                 .in_flight
                 .get(&self.idx)
@@ -263,14 +267,14 @@ impl StreamEntry {
             cache: Mutex::new(ChunkCache::default()),
             access_seq: AtomicU64::new(1),
             active_conns: AtomicUsize::new(0),
-            prefetch_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_PREFETCH)),
-            demand_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_DEMAND)),
+            prefetch_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_PREFETCH)),
+            demand_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_DEMAND)),
             runtime,
         }
     }
 
     fn known_total_size(&self) -> Option<u64> {
-        *self.total_size.lock().unwrap()
+        *lock(&self.total_size)
     }
 
     /// Fast 1-byte probe (`bytes=0-0`) so `libmpv` receives `Content-Length`
@@ -303,7 +307,7 @@ impl StreamEntry {
             return Err(());
         }
         let total = parse_content_range_total(response.content_range.as_deref()).ok_or(())?;
-        *self.total_size.lock().unwrap() = Some(total);
+        *lock(&self.total_size) = Some(total);
         let host = redacted_host(self.upstream.expose());
         let total_text = total.to_string();
         let chunks = total.div_ceil(self.chunk_size).to_string();
@@ -325,7 +329,7 @@ impl StreamEntry {
     }
 
     fn insert_ready_locked(&self, cache: &mut ChunkCache, idx: u64, bytes: Arc<[u8]>) {
-        while cache.ready.len() >= MAX_CACHED_CHUNKS && !cache.ready.contains_key(&idx) {
+        while cache.ready.len() >= STREAM_MAX_CACHED_CHUNKS && !cache.ready.contains_key(&idx) {
             if let Some((&oldest_idx, _)) = cache.ready.iter().min_by_key(|(_, (s, _))| *s) {
                 cache.ready.remove(&oldest_idx);
             } else {
@@ -338,7 +342,7 @@ impl StreamEntry {
 
     fn abort_all_in_flight(&self) {
         let flights: Vec<Arc<InFlightChunk>> = {
-            let mut cache = self.cache.lock().unwrap();
+            let mut cache = lock(&self.cache);
             cache.in_flight.drain().map(|(_, f)| f).collect()
         };
         for f in flights {
@@ -350,7 +354,7 @@ impl StreamEntry {
     /// a seek never queues behind stale prefetches.
     fn abort_stale_prefetches(&self, window_start: u64, window_end: u64) {
         let stale: Vec<Arc<InFlightChunk>> = {
-            let mut cache = self.cache.lock().unwrap();
+            let mut cache = lock(&self.cache);
             let keys: Vec<u64> = cache
                 .in_flight
                 .iter()
@@ -377,7 +381,7 @@ impl StreamEntry {
             return None;
         }
         let len = self.chunk_size.min(total_size - offset);
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = lock(&self.cache);
         if cache.ready.contains_key(&idx) {
             return None;
         }
@@ -403,7 +407,7 @@ impl StreamEntry {
                 };
                 let outcome = entry.fetch_chunk_with_retry(offset, len, is_prefetch).await;
                 {
-                    let mut cache = entry.cache.lock().unwrap();
+                    let mut cache = lock(&entry.cache);
                     if cache
                         .in_flight
                         .get(&idx)
@@ -424,7 +428,7 @@ impl StreamEntry {
     }
 
     async fn fetch_chunk_with_retry(
-        &self,
+        self: &Arc<Self>,
         offset: u64,
         len: u64,
         is_prefetch: bool,
@@ -435,13 +439,37 @@ impl StreamEntry {
             &self.demand_sem
         };
         let _permit = sem.acquire().await.map_err(|_| ())?;
-        for attempt in 0..2 {
-            match self.fetch_chunk_once(offset, len).await {
-                Ok(bytes) => return Ok(Arc::from(bytes)),
+        let entry = Arc::clone(self);
+        let mut attempt: u32 = 0;
+        let result: Result<Arc<[u8]>, &'static str> = run_retry(
+            &STREAM_CHUNK_RETRY_POLICY,
+            false,
+            &TokioSleeper,
+            &mut attempt,
+            |attempt: &mut u32| Self::chunk_attempt(Arc::clone(&entry), offset, len, attempt),
+            |_reason: &&'static str| HttpClass::Retryable {
+                retry_after_ms: None,
+            },
+        )
+        .await;
+        result.map_err(|_| ())
+    }
+
+    // reuse-ignore: retry-attempt closure returning a future with its own chunk log fields; not the IPC diag record helper
+    fn chunk_attempt<'a>(
+        entry: Arc<Self>,
+        offset: u64,
+        len: u64,
+        attempt: &'a mut u32,
+    ) -> RetryFuture<'a, Arc<[u8]>, &'static str> {
+        let index = *attempt;
+        Box::pin(async move {
+            match entry.fetch_chunk_once(offset, len).await {
+                Ok(bytes) => Ok(Arc::from(bytes)),
                 Err(reason) => {
                     let offset_text = offset.to_string();
                     let len_text = len.to_string();
-                    let attempt_text = attempt.to_string();
+                    let attempt_text = index.to_string();
                     log_event(
                         LogLevel::Warn,
                         "stream_proxy",
@@ -457,10 +485,11 @@ impl StreamEntry {
                             ],
                         },
                     );
+                    *attempt = attempt.saturating_add(1);
+                    Err(reason)
                 }
             }
-        }
-        Err(())
+        })
     }
 
     async fn fetch_chunk_once(&self, offset: u64, len: u64) -> Result<Vec<u8>, &'static str> {
@@ -487,7 +516,7 @@ impl StreamEntry {
     async fn get_chunk(self: &Arc<Self>, idx: u64, total_size: u64) -> Result<Arc<[u8]>, ()> {
         for _ in 0..3 {
             {
-                let mut cache = self.cache.lock().unwrap();
+                let mut cache = lock(&self.cache);
                 if let Some((seq, bytes)) = cache.ready.get_mut(&idx) {
                     *seq = self.access_seq.fetch_add(1, Ordering::Relaxed);
                     return Ok(Arc::clone(bytes));
@@ -502,6 +531,15 @@ impl StreamEntry {
     }
 }
 
+struct AcceptState {
+    listener: TcpListener,
+    streams: StreamTable,
+    shutdown: Arc<Notify>,
+    runtime: tokio::runtime::Handle,
+    conn_sem: Arc<Semaphore>,
+    alive: Arc<AtomicBool>,
+}
+
 async fn accept_loop(
     listener: TcpListener,
     streams: StreamTable,
@@ -509,48 +547,72 @@ async fn accept_loop(
     shutdown: Arc<Notify>,
     runtime: tokio::runtime::Handle,
 ) {
-    let conn_sem = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
-    loop {
-        let accepted = tokio::select! {
-            biased;
-            _ = shutdown.notified() => break,
-            res = listener.accept() => res,
-        };
-        let (socket, _) = match accepted {
-            Ok(pair) => pair,
-            Err(err) => {
-                let err = err.to_string();
-                log_event(
-                    LogLevel::Warn,
-                    "stream_proxy",
-                    &DiagEvent {
-                        op: "stream_proxy.accept",
-                        code: "error",
-                        elapsed_ms: None,
-                        fields: &[("err", &err)],
-                    },
-                );
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                continue;
-            }
-        };
-        let _ = socket.set_nodelay(true);
-        let Ok(permit) = Arc::clone(&conn_sem).try_acquire_owned() else {
-            drop(socket);
-            continue;
-        };
-        let streams = Arc::clone(&streams);
-        crate::platform::tasks::registry().spawn_on(
-            &runtime,
-            "stream_proxy.connection",
-            crate::platform::tasks::TaskScope::Global,
-            async move {
-                let _permit = permit;
-                let _ = handle_connection(socket, streams).await;
-            },
-        );
-    }
-    alive.store(false, Ordering::SeqCst);
+    let stop_alive = Arc::clone(&alive);
+    let spec = PollSpec::new(STREAM_ACCEPT_IMMEDIATE_DELAY_MS)
+        .with_stop(move || !stop_alive.load(Ordering::SeqCst))
+        .with_next_delay(|state| {
+            Some(if state.idle_ticks > 0 {
+                STREAM_ACCEPT_ERROR_DELAY_MS
+            } else {
+                STREAM_ACCEPT_IMMEDIATE_DELAY_MS
+            })
+        });
+    let mut accept = AcceptState {
+        listener,
+        streams,
+        shutdown,
+        runtime,
+        conn_sem: Arc::new(Semaphore::new(STREAM_MAX_CONCURRENT_CONNECTIONS)),
+        alive,
+    };
+    let _ = run_poller_with_state(&mut accept, spec, |accept, _poll| -> PollFuture<'_> {
+        Box::pin(async move {
+            let accepted = {
+                let shutdown = &accept.shutdown;
+                let listener = &accept.listener;
+                tokio::select! {
+                    biased;
+                    _ = shutdown.notified() => return PollTick::Stop,
+                    res = listener.accept() => res,
+                }
+            };
+            let (socket, _) = match accepted {
+                Ok(pair) => pair,
+                Err(err) => {
+                    let err = err.to_string();
+                    log_event(
+                        LogLevel::Warn,
+                        "stream_proxy",
+                        &DiagEvent {
+                            op: "stream_proxy.accept",
+                            code: "error",
+                            elapsed_ms: None,
+                            fields: &[("err", &err)],
+                        },
+                    );
+                    return PollTick::Idle;
+                }
+            };
+            let _ = socket.set_nodelay(true);
+            let Ok(permit) = Arc::clone(&accept.conn_sem).try_acquire_owned() else {
+                drop(socket);
+                return PollTick::Active;
+            };
+            let streams = Arc::clone(&accept.streams);
+            crate::platform::tasks::registry().spawn_on(
+                &accept.runtime,
+                "stream_proxy.connection",
+                crate::platform::tasks::TaskScope::Global,
+                async move {
+                    let _permit = permit;
+                    let _ = handle_connection(socket, streams).await;
+                },
+            );
+            PollTick::Active
+        })
+    })
+    .await;
+    accept.alive.store(false, Ordering::SeqCst);
 }
 
 async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::io::Result<()> {
@@ -566,7 +628,7 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
             if let Some(pos) = find_header_end(&buf) {
                 return Ok(Some(pos));
             }
-            if buf.len() > MAX_HEADER_BYTES {
+            if buf.len() > STREAM_MAX_HEADER_BYTES {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     "headers too large",
@@ -599,7 +661,7 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
         return Ok(());
     };
     let entry = {
-        let guard = streams.lock().unwrap();
+        let guard = lock(&streams);
         guard
             .iter()
             .find(|(t, _)| constant_time_eq(t.as_bytes(), token.as_bytes()))
@@ -664,14 +726,14 @@ async fn handle_connection(mut socket: TcpStream, streams: StreamTable) -> std::
 
     let total_chunks = total_size.div_ceil(entry.chunk_size);
     let initial_chunk = start / entry.chunk_size;
-    entry.abort_stale_prefetches(initial_chunk, initial_chunk + PREFETCH_AHEAD);
+    entry.abort_stale_prefetches(initial_chunk, initial_chunk + STREAM_PREFETCH_AHEAD);
 
     let mut pos = start;
     while pos <= end {
         let chunk_idx = pos / entry.chunk_size;
         // Start demand chunk first (uses dedicated demand_sem), then arm background prefetches.
         let _ = entry.ensure_chunk_started(chunk_idx, total_size, false);
-        for ahead in 1..=PREFETCH_AHEAD {
+        for ahead in 1..=STREAM_PREFETCH_AHEAD {
             let target = chunk_idx + ahead;
             if target < total_chunks {
                 let _ = entry.ensure_chunk_started(target, total_size, true);

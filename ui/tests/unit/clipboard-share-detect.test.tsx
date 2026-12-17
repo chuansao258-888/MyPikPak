@@ -124,10 +124,10 @@ describe("CLIP-1 pure helpers", () => {
   it("shareHitKey separates distinct content; shareHitLabel masks the passcode", () => {
     expect(shareHitKey(HIT)).not.toBe(shareHitKey(OTHER));
     expect(shareHitKey(HIT)).toBe(shareHitKey({ ...HIT }));
-    const label = shareHitLabel(HIT);
+    const label = shareHitLabel(HIT, "已含提取码");
     expect(label).not.toContain("k7f2");
     expect(label).toContain("已含提取码");
-    expect(shareHitLabel(OTHER)).not.toContain("已含提取码");
+    expect(shareHitLabel(OTHER, "已含提取码")).not.toContain("已含提取码");
   });
 });
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import defaultWallpaperImg, { resolveBuiltinWallpaper } from "../../assets/wallpaper";
-import type { IconName } from "../../components";
+import { useOptionalFeedback, type IconName } from "../../components";
 import { useSettings, type LiveAppearance, type SettingsPort } from "../../features/settings";
 import { transparencyToGlassAlphaScale } from "../../features/settings";
 import type { AccountPort } from "../../features/account";
@@ -36,6 +36,7 @@ export function usePreferences({
   });
 
   const prevWallpaperRef = useRef<string>("default");
+  const inlineFeedback = useOptionalFeedback();
 
   useEffect(() => {
     setSettingsOpen(false);
@@ -98,8 +99,10 @@ export function usePreferences({
   const handleWallpaperError = useCallback(() => {
     if (liveAppearance.wallpaper.kind !== "custom" || wallpaperFallback) return;
     setWallpaperFallback(true);
-    publishFeedback(zhCN.settings.appearance.wallpaperFallbackNotice, "alert");
-  }, [liveAppearance.wallpaper.kind, wallpaperFallback, publishFeedback]);
+    const message = zhCN.settings.appearance.wallpaperFallbackNotice;
+    if (inlineFeedback) inlineFeedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
+    else publishFeedback(message);
+  }, [liveAppearance.wallpaper.kind, wallpaperFallback, publishFeedback, inlineFeedback]);
 
   const wallpaperSrc =
     !wallpaperFallback &&

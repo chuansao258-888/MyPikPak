@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use mypikpak_core::{
     cloud::ports::{CloudClock, CloudFuture},
@@ -6,6 +6,25 @@ use mypikpak_core::{
     transfers::ports::{Clock, TransferFuture},
 };
 use mypikpak_domain::time::CalendarDate;
+
+/// Wall-clock read entry point (BE-R7): every platform module reads the wall
+/// clock through here so the ban surface stays one file.
+pub(crate) fn now_utc() -> SystemTime {
+    SystemTime::now()
+}
+
+/// Opaque in-memory token tag from process-randomised hashing (BE-R7).
+pub(crate) fn random_hash_tag(parts: &[&[u8]], salt: u8) -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+
+    let mut hasher = RandomState::new().build_hasher();
+    for part in parts {
+        hasher.write(part);
+    }
+    hasher.write_u8(salt);
+    format!("{:016x}", hasher.finish())
+}
 
 /// Monotonic millisecond clock; the origin is arbitrary and never wall time.
 pub struct MonotonicClock {
@@ -75,7 +94,7 @@ impl Clock for MonotonicClock {
         let wait = deadline_ms.saturating_sub(<Self as Clock>::now_ms(self));
         Box::pin(async move {
             if wait > 0 {
-                tokio::time::sleep(Duration::from_millis(wait)).await;
+                mypikpak_core::retry::sleep_for(Duration::from_millis(wait)).await;
             }
             Ok(())
         })
@@ -128,7 +147,7 @@ impl CloudClock for MonotonicClock {
         let wait = deadline_ms.saturating_sub(<Self as Clock>::now_ms(self));
         Box::pin(async move {
             if wait > 0 {
-                tokio::time::sleep(Duration::from_millis(wait)).await;
+                mypikpak_core::retry::sleep_for(Duration::from_millis(wait)).await;
             }
             Ok(())
         })

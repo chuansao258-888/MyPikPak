@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { zhCN } from "../../locales/zh-CN";
 import brandMarkImg from "../../assets/mypikpak-mark.png";
+import { Thumb } from "../../components/Thumb";
 import wallpaperImg from "../../assets/wallpaper";
 import {
   ACTIVE_ATTEMPT_PHASES,
@@ -219,12 +220,12 @@ export function LoginPage({
   return (
     <div className="mp-login-screen" data-login-motion={motion.entrance}>
       <div className="mp-wallpaper" aria-hidden="true">
-        <img className="mp-wallpaper-img" src={wallpaperImg} alt="" />
+        <Thumb className="mp-thumb-contents" imgClassName="mp-wallpaper-img" src={wallpaperImg} alt="" fade={false} loading="eager" style={{ opacity: undefined }} />
       </div>
 
       <header className="mp-login-topbar" ref={motion.topbarRef}>
         <div className="mp-login-brand-mini">
-          <img src={brandMarkImg} alt="" width={32} height={32} style={{ borderRadius: 8 }} />
+          <Thumb className="mp-thumb-contents" src={brandMarkImg} alt="" fade={false} loading="eager" style={{ width: 32, height: 32, borderRadius: 8, opacity: undefined }} />
           <p className="mp-login-brand-mini-title">{zhCN.brandName}</p>
         </div>
       </header>

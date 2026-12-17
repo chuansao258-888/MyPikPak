@@ -7,6 +7,7 @@ import { Shelf, shelfCardCount } from "../../src/features/library/components/She
 import { useLibraryPrefs } from "../../src/features/library/hooks/useLibraryPrefs";
 import { filterLibraryWorks, hasActiveLibraryFilter } from "../../src/features/library/domain/facetQuery";
 import { PosterCard } from "../../src/components/works/PosterCard";
+import { zhCN } from "../../src/locales/zh-CN";
 import { useWorkSummaries } from "../../src/components/works/useWorkSummaries";
 import { FacetBar } from "../../src/features/library/components/FacetBar";
 import type { LibraryFacetFilter, LibraryWork } from "../../src/domain/library";
@@ -124,15 +125,15 @@ describe("LIB-1a library surfaces", () => {
     fireEvent.click(screen.getByRole("button", { name: "片单" })); expect(view.getByRole("button", { name: "片单" }).getAttribute("aria-pressed")).toBe("false");
   });
   it("lib_b22_hover_has_no_ring", () => {
-    const view = render(<PosterCard entry={entry} selected={false} onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    const view = render(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected={false} onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     const style = getComputedStyle(view.container.querySelector(".mp-work-poster")!); expect(style.outlineStyle).not.toBe("solid");
   });
   it("lib_b22_selected_inset_ring_and_check", () => {
-    const view = render(<PosterCard entry={entry} selected onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    const view = render(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     expect(Boolean(view.container.querySelector(".mp-work-selected-badge"))).toBe(true); expect(view.container.querySelector("article")?.getAttribute("aria-selected")).toBe("true");
   });
   it("lib_b22_focus_visible_only_keyboard", () => {
-    const view = render(<PosterCard entry={entry} selected={false} onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    const view = render(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected={false} onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     expect(view.container.querySelector("article")?.getAttribute("tabindex")).toBe("0");
   });
   it("lib_b24_import_dialog_has_no_column_header", () => {
@@ -147,10 +148,10 @@ describe("LIB-1a library surfaces", () => {
     expect(notice(0)).toBe("");
   });
   it("lib_b04_card_copy_separates_code_title_and_missing_hint", () => {
-    const view = render(<PosterCard entry={entry} selected={false} displayCode="ABP-123" displayTitle="作品标题" displayMeta="演员甲" onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    const view = render(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected={false} displayCode="ABP-123" displayTitle="作品标题" displayMeta="演员甲" onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     expect(view.container.querySelector(".mp-work-poster-code")?.textContent).toBe("ABP-123");
     expect(view.container.querySelector(".mp-work-poster-title")?.textContent).toBe("作品标题");
-    view.rerender(<PosterCard entry={entry} selected={false} displayTitle="文件夹名" displayMeta="无番号 · 2 个视频" onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
+    view.rerender(<PosterCard labels={zhCN.shell.works.poster} entry={entry} selected={false} displayTitle="文件夹名" displayMeta="无番号 · 2 个视频" onOpen={vi.fn()} onPlay={vi.fn()} onSelect={vi.fn()} onContext={vi.fn()} />);
     expect(view.container.querySelector(".mp-work-poster-title")?.textContent).toBe("文件夹名");
     expect(view.container.textContent).not.toContain("待填番号");
   });

@@ -1,6 +1,7 @@
 pub mod bootstrap;
 pub mod commands;
 pub mod ipc;
+pub(crate) mod limits;
 pub mod platform;
 pub mod windows;
 pub mod wiring;
@@ -403,9 +404,7 @@ pub fn run() {
             _ => {}
         })
         .build(tauri::generate_context!());
-    #[rustfmt::skip]
-    let app = built
-        .expect("desktop host startup failed");
+    let app = built.unwrap_or_else(|_| std::process::exit(1));
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
             wiring::shutdown_on_exit(app_handle);

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
 export interface BatchNoticeItem {
   entryId: string;
@@ -35,7 +35,7 @@ export function BatchResultNotice({
   results,
   groupSucceededLabel,
   groupFailedLabel,
-  groupSkippedLabel = (count) => `跳过 ${count} 项`,
+  groupSkippedLabel,
   groupUnknownLabel,
   retryFailedLabel,
   reconcileLabel,
@@ -54,13 +54,7 @@ export function BatchResultNotice({
   const unknown = results.filter((item) => item.outcome === "unknown");
 
   useEffect(() => {
-    runInterruptibleAnimation(
-      notice.current,
-      motion,
-      [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-    );
+    runSurfaceEnterAnimation(notice.current, motion, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], "normal");
     return () => motion.current?.cancel();
   }, []);
 
@@ -71,7 +65,7 @@ export function BatchResultNotice({
       isReducedMotionActive()
         ? [{ opacity: 1 }, { opacity: 0 }]
         : [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(8px)" }],
-      { duration: isReducedMotionActive() ? 120 : 154, easing: "cubic-bezier(0.3, 0, 1, 1)", fill: "both" },
+      { duration: isReducedMotionActive() ? DURATION.reduced : DURATION.exit, easing: EASE.exit, fill: "both" },
     );
     if (!exit) {
       onClose();
@@ -94,7 +88,7 @@ export function BatchResultNotice({
         </h3>
         <ul>
           {items.map((item) => (
-            <li key={item.entryId} title={item.name}>{item.name}</li>
+            <li key={item.entryId} className="mp-text-truncate" title={item.name}>{item.name}</li>
           ))}
         </ul>
       </section>
@@ -105,7 +99,7 @@ export function BatchResultNotice({
       <div className="mp-batch-groups">
         {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
         {group("error", failed, groupFailedLabel(failed.length), "error")}
-        {group("skipped", skipped, groupSkippedLabel(skipped.length), "unknown")}
+        {group("skipped", skipped, groupSkippedLabel ? groupSkippedLabel(skipped.length) : "", "unknown")}
         {group("unknown", unknown, groupUnknownLabel(unknown.length), "unknown")}
       </div>
       <div className="mp-batch-result-actions">

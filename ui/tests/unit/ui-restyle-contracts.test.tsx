@@ -155,7 +155,8 @@ it("STI-05 keeps restyle rules with their CSS owners", () => {
   expect(surfaces).not.toContain("Liquid-glass visual overrides");
   expect(surfaces).not.toContain("Stage D · demo v2 design pass");
   expect(tokens).not.toContain("--surface-menu-bg: rgba(246, 248, 251, 0.88)");
-  expect(surfaces.match(/--surface-menu-bg:/g)).toHaveLength(1);
+  expect(surfaces.match(/--surface-menu-bg:/g)).toBeNull();
+  expect(tokens).toContain("--surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));");
   expect(source("src/features/floating-bubble/floating-bubble.css")).toContain(".mp-bubble-anchor .mp-bubble-ball");
   expect(source("src/features/shares/shares.css")).toContain(".mp-share-row-action");
   expect(source("src/features/login/LoginPage.css")).not.toContain("4000ms");

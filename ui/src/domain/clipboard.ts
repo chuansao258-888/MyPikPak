@@ -55,8 +55,8 @@ export function shareHitKey(hit: ClipboardShareHit): string {
 }
 
 /** Toast text never exposes the passcode in plaintext (CLIP-1d). */
-export function shareHitLabel(hit: ClipboardShareHit): string {
+export function shareHitLabel(hit: ClipboardShareHit, passcodeLabel: string): string {
   const tail = hit.url.replace(/^https:\/\//, "");
   const short = tail.length > 32 ? `${tail.slice(0, 32)}…` : tail;
-  return hit.passcode ? `${short} · 已含提取码` : short;
+  return hit.passcode ? `${short} · ${passcodeLabel}` : short;
 }

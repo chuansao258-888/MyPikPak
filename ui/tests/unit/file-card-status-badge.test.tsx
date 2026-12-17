@@ -18,6 +18,8 @@ function renderBadge(entry: CollectionEntry) {
       selected={false}
       metaText="1 MB"
       starredLabel="已加星标"
+      pinnedLabel="已固定"
+      pinnedStarredLabel="已固定，已加星标"
       onSelect={vi.fn()}
       onOpen={vi.fn()}
       onArrowNav={vi.fn()}

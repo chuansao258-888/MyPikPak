@@ -75,7 +75,7 @@
 }
 
 .mp-archive-extract-icon--completed {
-  background: rgba(39, 132, 72, 0.12);
+  background: var(--color-success-badge-tint);
   color: var(--color-success);
 }
 

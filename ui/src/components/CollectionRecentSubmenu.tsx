@@ -4,10 +4,17 @@ import { spanAnchor, useFloatingPlacement } from "./floating";
 
 export interface RecentCollection { id: string; name: string }
 
-export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker }: {
+export interface CollectionRecentSubmenuLabels {
+  add: string;
+  recentAria: string;
+  choose: string;
+}
+
+export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker, labels }: {
   recent: RecentCollection[];
   onChoose: (id: string) => void;
   onChoosePicker: () => void;
+  labels: CollectionRecentSubmenuLabels;
 }) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -51,11 +58,11 @@ export function CollectionRecentSubmenu({ recent, onChoose, onChoosePicker }: {
   useLayoutEffect(() => () => cancelClose(), [cancelClose]);
 
   return <div ref={wrapperRef} className="mp-collection-recent-menu" onMouseLeave={scheduleClose} onMouseEnter={() => { cancelClose(); setOpen(true); }}>
-    <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "ArrowRight") setOpen(true); }}><Icon name="collection" size={16} />{"加入合集"}<Icon className="mp-collection-recent-chevron" name="chevron-right" size={14} /></button>
-    {open && <div ref={submenuRef} role="menu" aria-label="最近使用的合集" className="mp-drive-menu mp-glass mp-glass-menu mp-context-menu mp-collection-recent-submenu" style={position ?? undefined} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
-      {recent.slice(0, 5).map((collection) => <button key={collection.id} type="button" role="menuitem" title={collection.name} onClick={() => onChoose(collection.id)}><Icon name="collection" size={16} /><span>{collection.name}</span></button>)}
+    <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "ArrowRight") setOpen(true); }}><Icon name="collection" size={16} />{labels.add}<Icon className="mp-collection-recent-chevron" name="chevron-right" size={14} /></button>
+    {open && <div ref={submenuRef} role="menu" aria-label={labels.recentAria} className="mp-drive-menu mp-glass mp-glass-menu mp-context-menu mp-collection-recent-submenu" style={position ?? undefined} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
+      {recent.slice(0, 5).map((collection) => <button key={collection.id} type="button" role="menuitem" title={collection.name} onClick={() => onChoose(collection.id)}><Icon name="collection" size={16} /><span className="mp-text-truncate" title={collection.name}>{collection.name}</span></button>)}
       {recent.length > 0 && <div role="separator" className="mp-menu-separator" />}
-      <button type="button" role="menuitem" onClick={onChoosePicker}><Icon name="plus" size={16} />选择合集…</button>
+      <button type="button" role="menuitem" onClick={onChoosePicker}><Icon name="plus" size={16} />{labels.choose}</button>
     </div>}
   </div>;
 }

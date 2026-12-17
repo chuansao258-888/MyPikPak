@@ -157,10 +157,14 @@ describe("uif_tokens", () => {
     const radiusLiterals = new Set<string>();
     const shadowLiterals = new Set<string>();
 
-    for (const file of collectCssFiles(SRC_ROOT)) {
-      if (file === TOKENS_FILE) continue;
+    // Non-vacuity (UIF Phase 2, ruling R2): literal counts shrink to ~0 as
+    // features migrate to tokens, so the scan itself must prove it ran.
+    const cssFiles = collectCssFiles(SRC_ROOT).filter((file) => file !== TOKENS_FILE);
+    let scannedDecls = 0;
+    for (const file of cssFiles) {
       const root = postcss.parse(fs.readFileSync(file, "utf8"));
       root.walkDecls((decl) => {
+        scannedDecls += 1;
         const prop = decl.prop.toLowerCase();
         if (prop === "font-size") {
           for (const value of pxValues(decl.value)) fontLiterals.add(value);
@@ -179,10 +183,8 @@ describe("uif_tokens", () => {
       });
     }
 
-    expect(fontLiterals.size).toBeGreaterThan(10);
-    expect(spaceLiterals.size).toBeGreaterThan(20);
-    expect(radiusLiterals.size).toBeGreaterThan(10);
-    expect(shadowLiterals.size).toBeGreaterThan(10);
+    expect(cssFiles.length).toBeGreaterThan(20);
+    expect(scannedDecls).toBeGreaterThan(1000);
 
     const missingFonts = [...fontLiterals].filter((value) => !fontValues.has(value));
     const missingSpaces = [...spaceLiterals].filter((value) => !spaceValues.has(value));
@@ -538,5 +540,18 @@ describe("uif_tokens", () => {
     unmount();
     press("m", { ctrlKey: true });
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("shortcut_literal_plus_chord_parses_and_matches_shifted_or_numpad_plus", () => {
+    const registry = createShortcutRegistry();
+    registries.push(registry);
+    const zoom = vi.fn();
+    const reg = registry.register({ id: "viewer.zoom-in", keys: ["=", "+"], handler: zoom });
+    expect(reg.conflicts).toEqual([]);
+    press("+", { shiftKey: true });
+    press("+");
+    press("=");
+    expect(zoom).toHaveBeenCalledTimes(3);
+    expect(zoom.mock.calls[0]?.[0]).toMatchObject({ id: "viewer.zoom-in", phase: "down" });
   });
 });

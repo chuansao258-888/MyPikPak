@@ -80,14 +80,16 @@ for (const width of [1440, 980]) {
     expect(posterStyle.lineClamp).toBe("2");
     expect(posterStyle.clippedHeight).toBe(true);
 
-    // The work detail page keeps the full, wrapping name (LIB2-7).
+    // UIF shell item 7 (supersedes LIB2-7): the work detail h1 carries the shared
+    // two-line clamp entry point and keeps the full name in `title`.
     await posterTitle.first().dblclick();
     const workTitle = stage(page).getByRole("heading", { name: LONG_WORK, exact: true, level: 1 });
     await expect(workTitle).toBeVisible();
     expect(await workTitle.textContent()).toBe(LONG_WORK);
+    expect(await workTitle.getAttribute("title")).toBe(LONG_WORK);
     const workStyle = await styleOf(workTitle);
-    expect(workStyle.lineClamp).toBe("none");
+    expect(workStyle.lineClamp).toBe("2");
     expect(workStyle.whiteSpace).toBe("normal");
-    expect(workStyle.textOverflow).not.toBe("ellipsis");
+    expect(workStyle.clippedHeight).toBe(true);
   });
 }

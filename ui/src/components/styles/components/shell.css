@@ -17,7 +17,7 @@ body {
   padding: 0;
   min-height: 100%;
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 1.5;
   color: var(--color-ink-primary);
   background: var(--color-wall-solid);
@@ -88,13 +88,13 @@ a:focus-visible,
   pointer-events: none;
   background: radial-gradient(
     120px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 255, 255, 0.52),
-    rgba(255, 255, 255, 0) 70%
+    var(--color-white-52),
+    var(--color-white-0) 70%
   );
   opacity: 0;
   transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
   mix-blend-mode: soft-light;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
 }
 
 .mp-lit:hover::after {
@@ -119,11 +119,11 @@ a:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   height: 40px;
-  padding: 0 18px;
+  padding: 0 var(--space-18);
   border-radius: var(--radius-control);
-  font-size: 15px;
+  font-size: var(--font-size-15);
   font-weight: 500;
   line-height: 24px;
   cursor: pointer;
@@ -138,17 +138,17 @@ a:focus-visible,
 
 .mp-btn--sm {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border-radius: var(--radius-card);
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 20px;
 }
 
 .mp-btn--md {
   height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   border-radius: var(--radius-control);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 20px;
 }
 
@@ -171,8 +171,8 @@ a:focus-visible,
 .mp-btn--secondary {
   background: var(--surface-secondary-btn-bg);
   color: var(--color-ink-strong);
-  border-color: rgba(15, 23, 41, 0.14);
-  box-shadow: 0 1px 2px rgba(15, 23, 43, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border-color: var(--color-btn-secondary-border);
+  box-shadow: var(--shadow-btn-secondary);
 }
 
 .mp-btn--secondary:hover:not(:disabled) {
@@ -184,16 +184,16 @@ a:focus-visible,
 }
 
 .mp-btn--glass {
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--surface-inset-bg);
   -webkit-backdrop-filter: var(--surface-backdrop-filter);
   backdrop-filter: var(--surface-backdrop-filter);
   color: var(--color-ink-strong);
   border-color: var(--surface-border-color);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-btn-glass);
 }
 
 .mp-btn--glass:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--color-white-78);
 }
 
 .mp-btn--ghost {
@@ -209,10 +209,10 @@ a:focus-visible,
 .mp-input {
   width: 100%;
   height: 40px;
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   border-radius: var(--radius-control);
   border: 1px solid var(--surface-hair-color);
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--color-white-82);
   color: var(--color-ink-primary);
 }
 
@@ -255,7 +255,7 @@ a:focus-visible,
 
 .mp-shell-layout {
   position: relative;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -273,12 +273,19 @@ a:focus-visible,
   height: 100%;
 }
 
+.mp-thumb-contents { display: contents; }
+
 .mp-sr-only {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
+  margin: 0;
   padding: 0;
+  border: 0;
   overflow: hidden;
+  clip: rect(0, 0, 0, 0);
   clip-path: inset(50%);
   white-space: nowrap;
 }
@@ -295,21 +302,21 @@ a:focus-visible,
 /* Red primary confirm (Figma 105 / 174) */
 .mp-btn-danger-solid {
   background: var(--color-danger);
-  color: #ffffff;
+  color: var(--color-primary-fg);
 }
 
 .mp-btn-danger-solid:hover:not(:disabled) {
-  background: #b02b28;
+  background: var(--color-danger-text);
 }
 
 .mp-btn-danger-solid:active:not(:disabled) {
-  background: #932522;
+  background: var(--color-danger-press);
 }
 
 /* Single-member copy of the shared rule (.mp-task-btn--danger, .mp-btn--danger-tint): identical declarations. The .mp-btn--danger-tint member lives here because it must precede the .mp-btn--secondary restyle below; the .mp-task-btn--danger member lives in features/transfers.css after .mp-task-btn. */
 .mp-btn--danger-tint {
-  background: #cc33301f;
-  color: #b52d29;
+  background: var(--color-danger-tint-bg);
+  color: var(--color-danger-tint-ink);
 }
 
 /* Narrow / Compact AppShell (980x700 baseline aligned with Figma Compact 373:1932) */
@@ -328,58 +335,6 @@ a:focus-visible,
 
 /* Stage I restyle owner section (UI-R49 / TD-UI-01: merge into the owning rules during M7b, one component per step, gate 91/91). */
 
-:root {
-  /* Ink: prototype primary, but secondary/subtle keep the verified darker values because our
-     text sits on the wallpaper, not on the prototype's #EDF1F5 page (apple-design review AD-01). */
-  --color-ink-primary: #202124;
-  --color-ink-strong: #1d2430;
-  /* --color-ink-secondary/muted/subtle: unchanged from tokens.css (#405462 / #556270 / #595959) */
-  /* Filled primary: #0066CC keeps white 14px/500 labels at 5.57:1 (#007AFF is 4.02:1) — AD-02 */
-  --color-primary-bg: #0066cc;
-  --color-primary-hover: #0058b8;
-  --color-primary-press: #004c9e;
-  /* Accent used as TEXT (selected nav, links, selected chips) — AD-03 */
-  --color-accent-text: #004c9e; /* 5.5:1 on the selected-nav tint, 4.8:1 on the selected chip */
-  --color-ok-text: #1a7a50;
-
-  /* Glass tiers — --glass-opacity-eff / blur / alpha derived in the §8 floor block below. */
-  --glass-opacity: 1;
-  --surface-glass-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-toolbar-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-panel-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));
-  --surface-login-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-backdrop-filter: blur(calc(28px * var(--glass-blur-scale))) saturate(1.4);
-  --surface-border-color: rgba(255, 255, 255, 0.72);
-  --surface-hair-color: rgba(15, 23, 42, 0.07);
-  --surface-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
-  --surface-highlight-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --surface-elevated-bg: rgb(246 248 251 / var(--glass-el-alpha));
-  --surface-elevated-filter: blur(calc(44px * var(--glass-blur-scale))) saturate(1.5);
-  --surface-elevated-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 18px 48px rgba(15, 23, 42, 0.18), inset 0 1px 0 #fff;
-  --surface-inset-bg: rgba(255, 255, 255, 0.62);
-  --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
-
-  /* Cards: soft drop, no gradient stroke */
-  --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
-  --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(1 * var(--glass-alpha-scale)))));
-  --surface-card-stroke: none;
-  --surface-card-border-color: transparent;
-  --surface-row-separator: rgba(15, 23, 42, 0.07);
-
-  --surface-secondary-btn-bg: #ffffff;
-  --surface-secondary-btn-hover: #f6f8fa;
-  --surface-secondary-btn-press: #edf0f4;
-
-  /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
-  --tint-video: #eceafb;    --hue-video: #6b5bd6;
-  --tint-image: #e4f2ea;    --hue-image: #2e7d55;
-  --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
-  --tint-audio: #fbede8;    --hue-audio: #c2523b;
-  --tint-archive: #f6efe3;  --hue-archive: #a2651a;
-  --tint-other: #eef1f4;    --hue-other: #5f6b7a;
-}
-
 /* ---------- shared glass ---------- */
 .mp-glass,
 .mp-glass-panel {
@@ -394,45 +349,19 @@ a:focus-visible,
 }
 
 .mp-btn--secondary {
-  background: #ffffff;
+  background: var(--color-primary-fg);
   border-color: transparent;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-ring);
 }
 
 /* Content and shared-component refinements. */
 
 /* AD-08: folder hue distinct from the accent (selection/primary) blue */
-:root {
-  --tint-folder: #e3f1f6;
-  --hue-folder: #1f7fa3;
-  --color-ok-icon: #1f8a5b;
-  --surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
-  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
-}
 
 /* §8 transparency floor: the user multiplier is clamped to 0.5..2; thinner-than-default glass switches glass text
    to the primary ink via [data-glass-thin] (set by the M7b setting together with --glass-opacity). */
-:root {
-  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
-  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
-  --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
-  --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
-}
 /* OS high-contrast / forced-colors: elevated surfaces drop glass blur (matches the
    token overrides; declared after the default elevation so source order wins). */
-@media (prefers-contrast: more) {
-  :root {
-    --surface-elevated-bg: #ffffff;
-    --surface-elevated-filter: none;
-  }
-}
-
-@media (forced-colors: active) {
-  :root {
-    --surface-elevated-bg: Canvas;
-    --surface-elevated-filter: none;
-  }
-}
 
 /* UI-R45 (§8, §13.2): thin glass ink switch applies to the `glass` tier only.
    glass-el consumers keep their ink; floor-0.5 contrast is asserted via e2e. */
@@ -452,31 +381,6 @@ a:focus-visible,
   --color-ink-location: var(--color-ink-primary);
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --surface-glass-bg: #f4f6f9;
-    --surface-toolbar-bg: var(--surface-glass-bg);
-    --surface-login-bg: var(--surface-glass-bg);
-    /* menu background keeps its single definition above (STI-05); opaque via its alpha */
-    --glass-el-alpha: 1;
-    --surface-elevated-bg: #ffffff;
-    --surface-elevated-filter: none;
-    --surface-card-bg: #ffffff;
-    --surface-card-hover-bg: #f8fafc;
-    --surface-card-selected-bg: #e8f3fd;
-    --surface-panel-bg: #ffffff;
-    --surface-content-bg: #ffffff;
-    --surface-secondary-btn-bg: #edf0f5;
-    --surface-secondary-btn-hover: #e2e7ef;
-    --surface-secondary-btn-press: #d7dee8;
-    --surface-notice-base-bg: #ffffff;
-  }
-}
-
-:root[data-reduced-transparency="true"] {
-  --surface-elevated-bg: #ffffff;
-  --surface-elevated-filter: none;
-}
 /* Shared secondary vertical scrollers use the same six-pixel symmetric capsule (UI-R64a). */
 :is(
   .mp-settings-scroll,
@@ -518,7 +422,7 @@ a:focus-visible,
 )::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb-bg);
   border: 2px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-5);
   background-clip: padding-box;
   box-shadow: var(--scrollbar-thumb-halo);
 }

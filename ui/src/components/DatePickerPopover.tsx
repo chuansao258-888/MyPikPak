@@ -1,20 +1,32 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
-import { isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
+import { formatDetailTime } from "../domain/format";
 
 const DAY_MS = 86_400_000;
 export function civilDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
 }
 export function dateLabel(day: number): string {
-  return new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeZone: "UTC" }).format(day * DAY_MS);
+  return formatDetailTime(day * DAY_MS, { dateOnly: true, utc: true, style: "long" });
 }
 
-export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, presets }: {
+export interface DatePickerLabels {
+  presetsAria: string;
+  calendarAria: string;
+  prevMonth: string;
+  nextMonth: string;
+  weekdays: readonly string[];
+  hint: string;
+  monthTitle: (year: number, month: number) => string;
+}
+
+export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, presets, labels }: {
   firstDay: number; lastDay: number; value: number | null;
   onPick: (day: number) => void; onClose: () => void;
   presets: ReactNode;
+  labels: DatePickerLabels;
 }) {
   const popover = useRef<HTMLDivElement>(null);
   const motion = useRef<Animation | null>(null);
@@ -29,13 +41,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
   const previousMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1);
   const nextMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1);
   useEffect(() => {
-    runInterruptibleAnimation(
-      popover.current,
-      motion,
-      [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }],
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-    );
+    runSurfaceEnterAnimation(popover.current, motion, [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }], "fast");
     return () => motion.current?.cancel();
   }, []);
 
@@ -45,7 +51,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
     const panel = popover.current;
     const exit = panel?.animate?.(
       isReducedMotionActive() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }],
-      { duration: isReducedMotionActive() ? 120 : 100, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both" },
+      { duration: isReducedMotionActive() ? DURATION.reduced : DURATION.popoverExit, easing: EASE.standard, fill: "both" },
     );
     if (!exit) {
       onClose();
@@ -60,18 +66,18 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
       event.stopPropagation();
       requestClose();
     }}>
-    <div className="mp-share-calendar-presets" role="group" aria-label="预设有效期"
+    <div className="mp-share-calendar-presets" role="group" aria-label={labels.presetsAria}
       onClick={(event) => { if ((event.target as HTMLElement).closest("button")) requestClose(); }}>{presets}</div>
-    <div className="mp-share-calendar" role="group" aria-label="自定义有效期">
+    <div className="mp-share-calendar" role="group" aria-label={labels.calendarAria}>
     <div className="mp-share-month">
-      <IconButton size="md" label="上个月" disabled={firstInMonth <= firstDay}
+      <IconButton size="md" label={labels.prevMonth} disabled={firstInMonth <= firstDay}
         onClick={() => setMonth(previousMonth)}><Icon name="chevron-left" size={20} /></IconButton>
-      <span aria-live="polite">{date.getUTCFullYear()}年{date.getUTCMonth() + 1}月</span>
-      <IconButton size="md" label="下个月" disabled={nextMonth / DAY_MS > lastDay}
+      <span aria-live="polite">{labels.monthTitle(date.getUTCFullYear(), date.getUTCMonth() + 1)}</span>
+      <IconButton size="md" label={labels.nextMonth} disabled={nextMonth / DAY_MS > lastDay}
         onClick={() => setMonth(nextMonth)}><Icon name="chevron-right" size={20} /></IconButton>
     </div>
     <div className="mp-share-days">
-      {["日", "一", "二", "三", "四", "五", "六"].map((day) => <span key={day}>{day}</span>)}
+      {labels.weekdays.map((day) => <span key={day}>{day}</span>)}
       {Array.from({ length: monthOffset }, (_, index) => <span key={`blank-${index}`} />)}
       {Array.from({ length: (nextMonth - month) / DAY_MS }, (_, index) => {
         const day = firstInMonth + index;
@@ -81,7 +87,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
       {Array.from({ length: (7 - new Date(nextMonth).getUTCDay()) % 7 }, (_, index) =>
         <span className="mp-share-next-month-day" key={index} aria-hidden="true">{index + 1}</span>)}
     </div>
-    <p>仅可选择今天及之后的日期</p>
+    <p>{labels.hint}</p>
     </div>
   </div>;
 }

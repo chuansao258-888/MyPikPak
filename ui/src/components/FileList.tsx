@@ -10,6 +10,8 @@ import { FileCard, type CollectionEntry, type CollectionPreviewChild } from "./F
 import { FileRow } from "./FileRow";
 import type { CollectionViewMode } from "./ContentHeader";
 import {
+  DURATION,
+  EASE,
   isReducedMotionActive,
   runInterruptibleAnimation,
   VIEW_SWITCH_KEYFRAMES,
@@ -35,6 +37,9 @@ export interface FileListLabels {
   colAddedAt?: string;
   folderKindLabel: string;
   starredLabel: string;
+  selectItemLabel?: (name: string) => string;
+  pinnedLabel?: string;
+  pinnedStarredLabel?: string;
 }
 
 export interface FileListProps {
@@ -284,7 +289,7 @@ export function FileList({
       if (!firstContentPaintedRef.current && items.length > 0) {
         if (!suppressArrivalFade) {
           containerRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
-            duration: 140, easing: "ease-out",
+            duration: DURATION.fast, easing: EASE.reduced,
           });
         }
         firstContentPaintedRef.current = true;
@@ -292,7 +297,7 @@ export function FileList({
         for (const [id, node] of itemRefs.current) {
           if (!paintedIdsRef.current.has(id)) {
             node.animate?.([{ opacity: 0 }, { opacity: 1 }], {
-              duration: 120, easing: "ease-out",
+              duration: DURATION.reduced, easing: EASE.reduced,
             });
           }
         }
@@ -520,7 +525,7 @@ export function FileList({
               metaText={[primaryMeta, entry.modifiedLabel, entry.secondaryLabel]
                 .filter(Boolean)
                 .join("  ·  ")}
-              starredLabel={labels.starredLabel}
+              starredLabel={labels.starredLabel} selectItemLabel={labels.selectItemLabel} pinnedLabel={labels.pinnedLabel} pinnedStarredLabel={labels.pinnedStarredLabel}
               thumbnailUrl={thumbnailUrls?.get(entry.id)}
               previewThumbs={getPreviewThumbs(entry)}
               onThumbnailError={onThumbnailError}
@@ -572,7 +577,7 @@ export function FileList({
             entry={entry}
             collectionMembership={collectionMemberships?.get(entry.id)}
             selected={selectedSet.has(entry.id)}
-            starredLabel={labels.starredLabel}
+            starredLabel={labels.starredLabel} selectItemLabel={labels.selectItemLabel} pinnedLabel={labels.pinnedLabel}
             thumbnailUrl={thumbnailUrls?.get(entry.id)}
             onThumbnailError={onThumbnailError}
             onThumbnailLoad={onThumbnailLoad}

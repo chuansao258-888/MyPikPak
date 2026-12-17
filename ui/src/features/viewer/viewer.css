@@ -1,12 +1,12 @@
 /* M8a Viewer shell, image stage, collapsible filmstrip, and more menu (29/323). */
 
 .mp-viewer-root {
-  --v-glass-bg: rgba(20, 24, 32, 0.55);
+  --v-glass-bg: var(--color-viewer-glass);
   --v-glass-filter: var(--surface-backdrop-filter);
   --v-glass-fg: var(--color-primary-fg);
   --v-glass-fg-muted: var(--color-primary-fg);
   --v-glass-border: color-mix(in srgb, var(--color-primary-fg) 16%, transparent);
-  --v-elevated-bg: rgba(246, 248, 251, 0.8);
+  --v-elevated-bg: var(--color-viewer-surface);
   --v-elevated-filter: var(--surface-elevated-filter);
   position: relative;
   display: grid;
@@ -194,7 +194,7 @@
 .mp-viewer-side-nav--prev { left: 16px; }
 .mp-viewer-side-nav--next { right: 16px; }
 .mp-viewer-side-nav:hover,
-.mp-viewer-side-nav:focus-visible { background: rgba(20, 24, 32, 0.78); }
+.mp-viewer-side-nav:focus-visible { background: var(--color-viewer-glass-strong); }
 
 /* UI-R65: image-viewer edge nav uses the shared .mp-viewer-side-nav base visuals (same as the
    player stage edges) and is always visible while available; no image-only override. */
@@ -210,7 +210,7 @@
   max-width: 360px;
   padding: var(--space-20) var(--space-24);
   border-radius: var(--radius-18);
-  background: rgba(12, 16, 22, 0.86);
+  background: var(--color-viewer-scrim);
   border: 1px solid color-mix(in srgb, var(--color-primary-fg) 22%, transparent);
   color: var(--color-primary-fg);
   text-align: center;
@@ -378,7 +378,7 @@
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-14);
-  background: rgba(20, 24, 32, 0.92);
+  background: var(--color-viewer-glass-heavy);
   border-bottom: 1px solid var(--v-glass-border);
 }
 .mp-text-reader-toolbar button {

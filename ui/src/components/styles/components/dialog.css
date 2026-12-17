@@ -10,9 +10,9 @@
 }
 
 .mp-dialog::backdrop {
-  background: rgba(255, 255, 255, 0.03);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: var(--color-white-3);
+  -webkit-backdrop-filter: var(--blur-18);
+  backdrop-filter: var(--blur-18);
 }
 
 .mp-dialog-surface {
@@ -22,7 +22,7 @@
 }
 
 .mp-dialog-surface .mp-dialog-body {
-  padding: 16px 20px 18px;
+  padding: var(--space-16) var(--space-20) var(--space-18);
 }
 
 /* ===== M4: shared dialog shell (M-02) ===== */
@@ -32,10 +32,10 @@
   z-index: var(--z-dialog);
   display: grid;
   place-items: center;
-  padding: 16px;
-  background: rgb(25 42 65 / 18%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  padding: var(--space-16);
+  background: var(--color-mask-cool);
+  -webkit-backdrop-filter: var(--blur-8);
+  backdrop-filter: var(--blur-8);
 }
 
 .mp-dialog-panel {
@@ -53,12 +53,12 @@
 .mp-dialog-header {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
   flex: 0 0 auto;
   height: 60px;
   min-height: 60px;
-  padding: 0 20px;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  padding: 0 var(--space-20);
+  border-bottom: 1px solid var(--glass-border-subtle);
   justify-content: center;
 }
 
@@ -66,19 +66,19 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-16);
   height: 60px;
   min-height: 60px;
-  padding: 0 20px;
+  padding: 0 var(--space-20);
 }
 
 .mp-dialog-heading { min-width: 0; }
 .mp-dialog-title { min-width: 0; }
 .mp-dialog-description {
   flex: 0 0 auto;
-  padding: 12px 20px 0;
+  padding: var(--space-12) var(--space-20) 0;
   color: var(--color-ink-secondary);
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 1.6;
 }
 .mp-dialog-header--slots .mp-detail-close {
@@ -101,12 +101,12 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 20px 12px;
+  padding: var(--space-4) var(--space-20) var(--space-12);
 }
 
 .mp-dialog-desc {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 1.6;
   color: var(--color-ink-secondary);
 }
@@ -137,9 +137,9 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: var(--space-10);
   flex: 0 0 auto;
-  padding: 12px 20px 18px;
+  padding: var(--space-12) var(--space-20) var(--space-18);
 }
 
 .mp-dialog-footer .mp-btn {
@@ -179,18 +179,17 @@
 .mp-folder-picker .mp-dialog-header {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 
 .mp-dialog-location {
   margin-left: auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-12);
   line-height: 18px;
   color: var(--color-ink-secondary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-picker-list {
@@ -199,17 +198,17 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 31px 8px;
+  gap: var(--space-2);
+  padding: 0 var(--space-31) var(--space-8);
 }
 
 .mp-picker-status {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   margin: 0;
-  padding: 10px 12px;
-  font-size: 13px;
+  padding: var(--space-10) var(--space-12);
+  font-size: var(--font-size-13);
   color: var(--color-ink-secondary);
 }
 
@@ -217,17 +216,17 @@
 .mp-list-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   flex: 0 0 auto;
   min-height: 54px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border-radius: var(--radius-control);
   cursor: pointer;
   user-select: none;
 }
 
 .mp-list-item:hover {
-  background: rgba(15, 23, 42, 0.045);
+  background: var(--color-slate-045);
 }
 
 .mp-list-item--selected {
@@ -247,11 +246,10 @@
 .mp-list-item-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   line-height: 20px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-list-item-chevron {
@@ -277,11 +275,11 @@
 .mp-form-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .mp-form-field-label {
-  font-size: 13px;
+  font-size: var(--font-size-13);
   font-weight: 500;
   line-height: 20px;
   color: var(--color-ink-secondary);
@@ -289,7 +287,7 @@
 
 .mp-form-field-error {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 18px;
   color: var(--color-danger);
 }
@@ -302,14 +300,14 @@
   .mp-dialog-mask {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgb(25 42 65 / 32%);
+    background: var(--color-mask-cool-strong);
   }
 }
 
 :root[data-reduced-transparency="true"] .mp-dialog-mask {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background: rgb(25 42 65 / 32%);
+  background: var(--color-mask-cool-strong);
 }
 
 .mp-upload-confirm,
@@ -318,25 +316,25 @@
   max-width: none;
   box-sizing: border-box;
   border-radius: var(--radius-shell);
-  padding: 24px 29px 20px;
+  padding: var(--space-24) var(--space-29) var(--space-20);
 }
 
 .mp-upload-confirm {
   max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .mp-upload-target {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 60px;
-  padding: 8px 10px 8px 15px;
-  border: 1px solid rgba(81, 106, 129, 0.2);
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-15);
+  border: 1px solid var(--color-upload-border);
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.46);
+  background: var(--color-white-46);
 }
 
 .mp-upload-target > div {
@@ -349,13 +347,13 @@
 .mp-upload-draft-tools > div {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-upload-draft-tools {
   justify-content: space-between;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--font-size-13);
 }
 
 .mp-upload-draft-tools > p,
@@ -368,12 +366,12 @@
   margin: 0;
   max-height: 216px;
   overflow-y: auto;
-  background: rgba(255, 255, 255, 0.46);
+  background: var(--color-white-46);
 }
 
 .mp-upload-draft-list .mp-batch-item {
   min-height: 54px;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .mp-upload-source-name {
@@ -386,7 +384,6 @@
   display: block;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .mp-upload-admission-errors {
@@ -397,22 +394,22 @@
 
 .mp-upload-confirm .mp-dialog-footer,
 .mp-upload-remove .mp-dialog-footer {
-  margin-top: 8px;
-  padding-top: 15px;
-  border-top: 1px solid rgba(81, 106, 129, 0.2);
+  margin-top: var(--space-8);
+  padding-top: var(--space-15);
+  border-top: 1px solid var(--color-upload-border);
   padding-inline: 0;
   padding-bottom: 0;
 }
 
 .mp-upload-remove {
   min-height: 245px;
-  padding-inline: 33px;
+  padding-inline: var(--space-33);
 }
 
 .mp-upload-remove p {
-  font-size: 13px;
+  font-size: var(--font-size-13);
   color: var(--color-ink-secondary);
-  margin: 16px 0;
+  margin: var(--space-16) 0;
 }
 
 /* Elevated glass for floating layers: dialogs, menus, toasts (.glass-el) */
@@ -422,15 +419,15 @@
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--color-white-85);
   box-shadow: var(--surface-elevated-shadow);
 }
 
 /* Prototype backdrop: a very light veil with blur, not a dark tint */
 .mp-dialog-mask {
-  background: rgba(255, 255, 255, 0.03);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: var(--color-white-3);
+  -webkit-backdrop-filter: var(--blur-18);
+  backdrop-filter: var(--blur-18);
 }
 
 /* ---------- dialogs (prototype .dialog) ---------- */
@@ -457,22 +454,22 @@
   height: 28px;
   padding: 0;
   border: 0;
-  margin-right: -6px;
+  margin-right: var(--space-neg-6);
   border-radius: var(--radius-inner);
   background: transparent;
   color: var(--color-ink-secondary);
-  font-size: 20px;
+  font-size: var(--font-size-20);
   line-height: 1;
   cursor: pointer;
   transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .mp-detail-close:hover {
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--color-slate-06);
 }
 
 .mp-dialog-footer {
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border-top: 1px solid var(--glass-border-subtle);
 }
 
 /* UI-R69: compact confirmation alerts (macOS-style card, borderless, equal-width footer). */
@@ -488,12 +485,12 @@
 .mp-dialog-panel--alert .mp-dialog-header {
   height: auto;
   min-height: 0;
-  padding: 22px 24px 0;
+  padding: var(--space-22) var(--space-24) 0;
   border-bottom: 0;
 }
 
 .mp-dialog-panel--alert .mp-dialog-header h2 {
-  font-size: 17px;
+  font-size: var(--font-size-17);
   font-weight: 600;
   line-height: 1.35;
   color: var(--color-ink-primary);
@@ -502,26 +499,26 @@
 
 .mp-dialog-panel--alert .mp-dialog-body {
   flex: 0 1 auto;
-  padding: 8px 24px 20px;
+  padding: var(--space-8) var(--space-24) var(--space-20);
 }
 
 .mp-dialog-panel--alert .mp-dialog-desc {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-13-5);
   line-height: 1.55;
   color: var(--color-ink-secondary);
 }
 
 .mp-dialog-panel--alert .mp-dialog-desc + .mp-dialog-desc {
-  margin-top: 6px;
+  margin-top: var(--space-6);
 }
 
 .mp-dialog-panel.mp-dialog-panel--alert .mp-dialog-footer {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: var(--space-10);
   min-height: 0;
-  padding: 0 24px 20px;
+  padding: 0 var(--space-24) var(--space-20);
   border-top: 0;
 }
 
@@ -573,16 +570,16 @@
 :root[data-reduced-transparency="true"] .mp-glass-menu,
 :root[data-reduced-transparency="true"] .mp-upload-menu,
 :root[data-reduced-transparency="true"] .mp-toast {
-  background: #ffffff;
+  background: var(--color-primary-fg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  border-color: #c9d1db;
+  border-color: var(--color-border-solid);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-dialog-mask,
   .mp-dialog::backdrop {
-    background: rgba(15, 23, 42, 0.24);
+    background: var(--color-slate-24);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -590,7 +587,7 @@
 
 :root[data-reduced-transparency="true"] .mp-dialog-mask,
 :root[data-reduced-transparency="true"] .mp-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.24);
+  background: var(--color-slate-24);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -602,24 +599,24 @@
 .mp-dialog-panel input[type="text"],
 .mp-dialog-panel textarea {
   min-height: 40px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border: 0;
   border-radius: var(--radius-control);
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+  background: var(--color-primary-fg);
+  box-shadow: var(--shadow-ring-strong);
   color: var(--color-ink-primary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-14);
   outline: none;
   transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .mp-form-field textarea,
 .mp-dialog-panel textarea {
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   resize: none;
   scrollbar-width: thin;
-  scrollbar-color: rgb(26 26 26 / 32%) transparent;
+  scrollbar-color: var(--color-scrollbar-field) transparent;
 }
 
 .mp-form-field textarea::-webkit-scrollbar,
@@ -637,8 +634,8 @@
 .mp-form-field textarea::-webkit-scrollbar-thumb,
 .mp-dialog-panel textarea::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  border-radius: 4px;
-  background: rgb(26 26 26 / 32%);
+  border-radius: var(--radius-4);
+  background: var(--color-scrollbar-field);
   background-clip: padding-box;
 }
 
@@ -648,10 +645,10 @@
 .mp-dialog-panel input[type="text"]:focus-visible,
 .mp-dialog-panel textarea:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
 }
 
 .mp-form-field[aria-invalid="true"] input,
 .mp-form-field input[aria-invalid="true"] {
-  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px rgba(204, 51, 48, 0.14);
+  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px var(--color-danger-ring);
 }

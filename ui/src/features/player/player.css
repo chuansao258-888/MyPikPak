@@ -46,7 +46,7 @@ html.mp-player-transparent #root {
 .mp-player-loading-cover--buffering .mp-player-loading-status {
   padding: var(--space-12) var(--space-18);
   border-radius: var(--radius-14);
-  background: rgba(15, 23, 42, 0.58);
+  background: var(--color-slate-58);
   -webkit-backdrop-filter: blur(calc(8px * var(--glass-blur-scale)));
   backdrop-filter: blur(calc(8px * var(--glass-blur-scale)));
 }
@@ -132,7 +132,7 @@ html.mp-player-transparent #root {
   margin-top: var(--space-neg-4);
   border-radius: var(--radius-999);
   background: var(--color-primary-fg)fff;
-  border: 1px solid rgba(15, 23, 42, 0.2);
+  border: 1px solid var(--color-slate-2);
   box-shadow: var(--shadow-slider-thumb-strong);
 }
 .mp-player-progress-slider:focus-visible {
@@ -344,7 +344,7 @@ html.mp-player-transparent #root {
   max-width: min(400px, calc(100% - 32px));
   padding: var(--space-20) var(--space-24);
   border-radius: var(--radius-18);
-  background: rgba(12, 16, 22, 0.62);
+  background: var(--color-player-scrim);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 1px solid color-mix(in srgb, var(--color-primary-fg) 18%, transparent);

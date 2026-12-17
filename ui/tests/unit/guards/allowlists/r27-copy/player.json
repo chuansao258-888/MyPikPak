@@ -1,7 +1,1 @@
-[
-  {
-    "file": "domain/clipboard.ts",
-    "snippet": "return hit.passcode ? `${short} · 已含提取码` : short;",
-    "reason": "domain/clipboard.ts is outside the player lane file set (allowlist-dir-partition maps it here); needs the passcode label passed in by the shell lane — passcodeBadge key already exists in locales/zh-CN/clipboard.ts"
-  }
-]
+[]

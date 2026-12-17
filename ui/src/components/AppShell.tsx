@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Sidebar, type SidebarNavEntry, type SidebarToolEntry } from "./Sidebar";
+import { Thumb } from "./Thumb";
 import { Toolbar } from "./Toolbar";
 import { PinnedHeaderSlotProvider, usePinnedHeaderController } from "./PinnedHeaderSlot";
-import { runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, runInterruptibleAnimation } from "./motion";
 
 function isHiddenInTree(element: HTMLElement): boolean {
   let node: HTMLElement | null = element;
@@ -97,7 +98,7 @@ export function AppShell({
       animRef,
       [{ opacity: 0, transform: `translateX(${transitionDirection === "back" ? -8 : 8}px)` }, { opacity: 1, transform: "translateX(0)" }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.fast, easing: EASE.standard },
     );
   }, [transitionDirection, transitionKey]);
 
@@ -115,7 +116,7 @@ export function AppShell({
   return (
     <div className="mp-shell" style={wallpaperStyle}>
       <div className="mp-wallpaper" aria-hidden="true">
-        <img className="mp-wallpaper-img" src={wallpaperSrc} alt="" onError={onWallpaperError} />
+        <Thumb className="mp-thumb-contents" imgClassName="mp-wallpaper-img" src={wallpaperSrc} alt="" fade={false} loading="eager" style={{ opacity: undefined }} onError={() => onWallpaperError?.()} />
       </div>
 
       <div className="mp-shell-layout">

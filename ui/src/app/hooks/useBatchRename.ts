@@ -200,7 +200,7 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
             if (mounted.current) owner.onRenamed(item.entryId, kind === "undo" ? item.originalName : item.newName, outcome.entry);
             return { ...item, outcome: "succeeded", direction: kind };
           }
-          return { ...item, outcome: "failed", direction: kind, error: `已存在同名条目（${outcome.suggestedName}）` };
+          return { ...item, outcome: "failed", direction: kind, error: zhCN.shell.app.batchRename.duplicateExists(outcome.suggestedName) };
         } catch (error) {
           if (token !== runToken.current) return null;
           const { code, retry } = errorInfo(error);
@@ -261,24 +261,24 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
         try {
           currentName = (await activePort.getEntry({ expectedSessionId: sid, entryId: item.entryId })).name;
         } catch {
-          results.push({ ...item, outcome: "skipped", direction: "undo", error: "无法读取当前名称，跳过" });
+          results.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoNameUnreadable });
           continue;
         }
         if (currentName !== item.newName) {
-          results.push({ ...item, outcome: "skipped", direction: "undo", error: "名称已变化，跳过" });
+          results.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoNameChanged });
           continue;
         }
         if (!siblings) {
-          results.push({ ...item, outcome: "skipped", direction: "undo", error: "无法检查同名，跳过" });
+          results.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoDuplicateCheckFailed });
           continue;
         }
         const sibling = siblings.get(item.entryId);
         if (!sibling) {
-          results.push({ ...item, outcome: "skipped", direction: "undo", error: "无法检查同名，跳过" });
+          results.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoDuplicateCheckFailed });
           continue;
         }
         if (sibling.siblingNames.includes(item.originalName)) {
-          results.push({ ...item, outcome: "skipped", direction: "undo", error: "原名与现有条目重名，跳过" });
+          results.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoOriginalConflict });
           continue;
         }
         // Undo renames back to the original name; the run item carries both.
@@ -316,16 +316,16 @@ export function useBatchRename({ sessionId, drivePort, siblingNames, onContentRe
         try {
           const currentName = (await activePort.getEntry({ expectedSessionId: sid, entryId: item.entryId })).name;
           if (currentName !== item.newName) {
-            skipped.push({ ...item, outcome: "skipped", direction: "undo", error: "名称已变化，跳过" });
+            skipped.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoNameChanged });
           } else if (!rows?.has(item.entryId)) {
-            skipped.push({ ...item, outcome: "skipped", direction: "undo", error: "无法检查同名，跳过" });
+            skipped.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoDuplicateCheckFailed });
           } else if (rows.get(item.entryId)!.siblingNames.includes(item.originalName)) {
-            skipped.push({ ...item, outcome: "skipped", direction: "undo", error: "原名与现有条目重名，跳过" });
+            skipped.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoOriginalConflict });
           } else {
             eligible.push(item);
           }
         } catch {
-          skipped.push({ ...item, outcome: "skipped", direction: "undo", error: "无法读取当前名称，跳过" });
+          skipped.push({ ...item, outcome: "skipped", direction: "undo", error: zhCN.shell.app.batchRename.undoNameUnreadable });
         }
       }
       await run(eligible, "undo", [...skippedBeforeRetry, ...skipped], []);

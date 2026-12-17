@@ -168,7 +168,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             ViewerKind::Media
         };
         {
-            let mut warm = self.warm.lock().unwrap();
+            let mut warm = mypikpak_core::sync::lock(&self.warm);
             warm.remove_warm(label);
             warm.active_kinds.insert(label.to_owned(), kind);
         }
@@ -216,7 +216,9 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
             .map(|_| ())
             .map_err(|_| {
                 self.reveal.cancel(label);
-                self.warm.lock().unwrap().active_kinds.remove(label);
+                mypikpak_core::sync::lock(&self.warm)
+                    .active_kinds
+                    .remove(label);
                 IpcError::window_failed()
             })
     }
@@ -241,13 +243,15 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
 
     fn take_warm(&self, kind: ViewerKind) -> Option<String> {
         let candidate = {
-            let mut warm = self.warm.lock().unwrap();
+            let mut warm = mypikpak_core::sync::lock(&self.warm);
             warm.slot_mut(kind).take()
         }?;
         if self.is_alive(&candidate) {
             Some(candidate)
         } else {
-            self.warm.lock().unwrap().active_kinds.remove(&candidate);
+            mypikpak_core::sync::lock(&self.warm)
+                .active_kinds
+                .remove(&candidate);
             None
         }
     }
@@ -255,13 +259,13 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     fn hide_or_close(&self, label: &str) {
         self.reveal.cancel(label);
         let Some(window) = self.app.get_webview_window(label) else {
-            let mut warm = self.warm.lock().unwrap();
+            let mut warm = mypikpak_core::sync::lock(&self.warm);
             warm.remove_warm(label);
             warm.active_kinds.remove(label);
             return;
         };
         let should_hide = {
-            let mut warm = self.warm.lock().unwrap();
+            let mut warm = mypikpak_core::sync::lock(&self.warm);
             let kind = warm
                 .active_kinds
                 .get(label)
@@ -306,7 +310,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
     fn close(&self, label: &str) {
         self.reveal.cancel(label);
         {
-            let mut warm = self.warm.lock().unwrap();
+            let mut warm = mypikpak_core::sync::lock(&self.warm);
             warm.remove_warm(label);
             warm.active_kinds.remove(label);
         }
@@ -323,7 +327,7 @@ impl<R: Runtime> ViewerWindows for TauriViewerWindows<R> {
 
     fn destroy_all(&self) {
         let labels: Vec<String> = {
-            let mut warm = self.warm.lock().unwrap();
+            let mut warm = mypikpak_core::sync::lock(&self.warm);
             let mut labels: Vec<String> = warm.active_kinds.keys().cloned().collect();
             if let Some(label) = warm.warm_media.take()
                 && !labels.contains(&label)
