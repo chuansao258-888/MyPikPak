@@ -216,8 +216,6 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R2, "crates/provider-pikpak/src/transport/sleeper.rs"),
     (R4, "crates/core/src/shared/tasks.rs"),
     (R4, "crates/core/src/tasks.rs"),
-    // Transitional desktop boundary until Phase 2 points it at TaskRegistry.
-    (R4, "crates/desktop/src/platform/tasks.rs"),
     (R7, "crates/desktop/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/clock.rs"),
     (R7, "crates/provider-pikpak/src/platform/random.rs"),

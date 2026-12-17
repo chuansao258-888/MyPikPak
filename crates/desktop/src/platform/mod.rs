@@ -15,7 +15,6 @@ pub(crate) mod scrape_staging;
 pub mod secrets;
 pub mod server_subtitle;
 pub mod subtitle_picker;
-pub(crate) mod tasks;
 pub mod thumbnail_cache;
 pub mod token;
 pub mod transfer_fs;

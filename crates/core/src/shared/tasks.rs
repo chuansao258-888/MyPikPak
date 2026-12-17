@@ -285,12 +285,6 @@ impl TaskRegistry {
         Self::with_optional_runtime(Some(runtime.clone()))
     }
 
-    /// Binds an explicit runtime handle when the registry was created outside
-    /// a runtime context.
-    pub fn bind_runtime(&self, runtime: &Handle) {
-        let _ = self.inner.runtime.set(runtime.clone());
-    }
-
     fn resolve_runtime(&self) -> Handle {
         if let Some(handle) = self.inner.runtime.get() {
             return handle.clone();

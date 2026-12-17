@@ -147,10 +147,10 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    crate::platform::tasks::registry().spawn_poller(
+    registry().spawn_poller(
         "wiring.diag_pump",
-        crate::platform::tasks::TaskScope::Global,
-        crate::platform::tasks::PollSpec::new(crate::limits::DIAG_PUMP_PERIOD_MS)
+        mypikpak_core::tasks::TaskScope::Global,
+        mypikpak_core::tasks::PollSpec::new(crate::limits::DIAG_PUMP_PERIOD_MS)
             .with_next_delay(|_| Some(crate::limits::DIAG_PUMP_PERIOD_MS)),
         |_| async {
             if diag_is_debug_enabled() {
@@ -158,7 +158,7 @@ pub(crate) fn start_diag_pump() {
                 drain_api_diag();
             }
             drain_provider_diag();
-            crate::platform::tasks::PollTick::Active
+            mypikpak_core::tasks::PollTick::Active
         },
     );
 }
@@ -186,7 +186,18 @@ pub(crate) fn diag_export_bundle() -> Result<String, mypikpak_domain::error::Dom
 pub(crate) fn qr_svg(value: &str) -> Result<String, ()> {
     crate::platform::qr::svg(value).map_err(|_| ())
 }
-pub(crate) use crate::platform::tasks::{TaskScope, registry};
+static DESKTOP_TASKS: std::sync::OnceLock<mypikpak_core::tasks::TaskRegistry> =
+    std::sync::OnceLock::new();
+
+/// The desktop-wide registry bound to Tauri's runtime handle, so spawning is
+/// safe from setup, window events, protocol handlers and plain OS threads.
+/// It also owns the single source of truth for the active account scope.
+pub(crate) fn registry() -> &'static mypikpak_core::tasks::TaskRegistry {
+    DESKTOP_TASKS.get_or_init(|| {
+        mypikpak_core::tasks::TaskRegistry::with_runtime(tauri::async_runtime::handle().inner())
+    })
+}
+pub(crate) use mypikpak_core::tasks::TaskScope;
 pub use assemblies::{DesktopUploads, SearchAssembly, TransferAssembly, UploadPicker};
 pub use media_handles::{
     MEDIA_HANDLE_MAX_BYTES, MEDIA_HANDLE_MAX_ITEMS, MediaHandleRegistry, extract_media_handle,

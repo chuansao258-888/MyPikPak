@@ -212,7 +212,7 @@ impl AppState {
             // reactor: the registry's stored runtime handle spawns from any thread.
             self.tasks.spawn(
                 "library.import_nfos",
-                crate::platform::tasks::TaskScope::Global,
+                mypikpak_core::tasks::TaskScope::Global,
                 async move {
                     if service.nfo_import(&session, reader.as_ref()).await.is_err() {
                         crate::platform::diag::log_event(

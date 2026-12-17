@@ -414,7 +414,7 @@ pub fn setup<R: Runtime>(
     let wallpaper_prune = state.wallpaper_store.clone();
     state.tasks.spawn(
         "setup.settings_apply",
-        crate::platform::tasks::TaskScope::Global,
+        mypikpak_core::tasks::TaskScope::Global,
         async move {
             let _ = settings_service.apply_persisted().await;
             if let Some(wallpaper) = wallpaper_prune {
@@ -425,7 +425,7 @@ pub fn setup<R: Runtime>(
     let session_init = state.session.clone();
     state.tasks.spawn(
         "setup.session_restore",
-        crate::platform::tasks::TaskScope::Global,
+        mypikpak_core::tasks::TaskScope::Global,
         async move {
             let _ = session_init.restore_or_get_session().await;
         },
@@ -496,7 +496,7 @@ pub fn setup<R: Runtime>(
     let commit_loop_tasks = watcher_tasks.clone();
     watcher_tasks.spawn(
         "setup.commit_watcher",
-        crate::platform::tasks::TaskScope::Global,
+        mypikpak_core::tasks::TaskScope::Global,
         async move {
             let watcher_tasks = commit_loop_tasks;
             let mut prewarm_scheduled = false;
@@ -579,7 +579,7 @@ pub fn setup<R: Runtime>(
                     {
                         watcher_tasks.spawn(
                             "setup.prewarm_timer",
-                            crate::platform::tasks::TaskScope::Global,
+                            mypikpak_core::tasks::TaskScope::Global,
                             async move {
                                 mypikpak_core::retry::sleep_for(
                                     crate::limits::STARTUP_PREWARM_DELAY,
@@ -599,7 +599,7 @@ pub fn setup<R: Runtime>(
                         let timer_handle = handle.clone();
                         watcher_tasks.spawn(
                             "setup.present_fallback",
-                            crate::platform::tasks::TaskScope::Global,
+                            mypikpak_core::tasks::TaskScope::Global,
                             async move {
                                 mypikpak_core::retry::sleep_for(
                                     super::startup::MAIN_PRESENT_FALLBACK,

@@ -17,9 +17,9 @@ impl WindowsPowerPort {
     pub fn new() -> Self {
         let (sender, receiver) = mpsc::channel();
         let stop_sender = sender.clone();
-        let spawned = crate::platform::tasks::registry().spawn_os_thread_with_stop(
+        let spawned = crate::wiring::registry().spawn_os_thread_with_stop(
             "mypikpak-power",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             move || {
                 let _ = stop_sender.send(PowerCommand::Stop);
             },

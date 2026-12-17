@@ -99,15 +99,15 @@ impl NotificationBridge {
 
     pub fn spawn_stream(
         self: &Arc<Self>,
-        tasks: &crate::platform::tasks::TaskRegistry,
+        tasks: &mypikpak_core::tasks::TaskRegistry,
         baseline: Vec<TerminalEvent>,
         mut rx: mpsc::UnboundedReceiver<TerminalEvent>,
-    ) -> crate::platform::tasks::TaskHandle<()> {
+    ) -> mypikpak_core::tasks::TaskHandle<()> {
         self.record_baseline(&baseline);
         let bridge = Arc::clone(self);
         tasks.spawn(
             "notifications.stream",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             async move {
                 while let Some(event) = rx.recv().await {
                     let _ = bridge.handle_event(event).await;
@@ -118,7 +118,7 @@ impl NotificationBridge {
 
     pub fn start_observers(
         self: &Arc<Self>,
-        tasks: &crate::platform::tasks::TaskRegistry,
+        tasks: &mypikpak_core::tasks::TaskRegistry,
         transfer: Arc<TransferService>,
         cloud: Arc<CloudService>,
     ) {
@@ -129,7 +129,7 @@ impl NotificationBridge {
         let tasks = tasks.clone();
         tasks.spawn(
             "notifications.transfer_observer",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             async move {
                 if let Ok((baseline, mut rx)) = transfer.observe_terminal().await {
                     bridge.record_baseline(&baseline);

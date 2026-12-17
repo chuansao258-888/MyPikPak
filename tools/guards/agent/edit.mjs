@@ -71,7 +71,7 @@ const RUST_RULES = [
       /tokio::time::interval\(/,
       /(?:std::)?process::Command::new\(/,
     ],
-    hint: 'use the shared task launcher (crates/core/src/tasks.rs or crates/desktop/src/platform/tasks.rs)',
+    hint: 'use the shared task launcher (crates/core/src/tasks.rs; desktop wiring::registry())',
   },
   {
     id: 'BE-R8',

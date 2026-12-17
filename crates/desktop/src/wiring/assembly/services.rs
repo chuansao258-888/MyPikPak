@@ -83,7 +83,7 @@ impl AppState {
             display_store.unwrap_or_else(|| Arc::new(InMemoryFolderDisplayStore::default()));
         let viewer_windows =
             super::super::playback::default_viewer_windows(playback.viewer_windows.take());
-        let tasks = crate::platform::tasks::registry().clone();
+        let tasks = super::super::registry().clone();
         let session = Arc::new(
             SessionService::new(instance, capability.clone(), remote, store)
                 .with_tasks(tasks.clone()),

@@ -12,7 +12,8 @@ use std::{
 use mypikpak_core::thumbnails::{ThumbnailCacheStore, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::error::DomainError;
 
-use crate::platform::tasks::{TaskScope, registry};
+use crate::wiring::registry;
+use mypikpak_core::tasks::TaskScope;
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 

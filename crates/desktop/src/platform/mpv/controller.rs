@@ -214,8 +214,9 @@ impl MpvController {
         }
         let api = self.api.clone();
         let proxy_option = mypikpak_core::sync::read(&self.proxy_option).0.clone();
-        crate::platform::tasks::spawn_tokio(
-            crate::platform::tasks::mpv_prewarm_site(),
+        crate::wiring::registry().spawn(
+            "mpv.controller.prewarm",
+            mypikpak_core::tasks::TaskScope::Global,
             async move {
                 let ran = tokio::task::spawn_blocking(move || {
                     super::prewarm::run_dummy_player(api, &proxy_option);
@@ -298,9 +299,10 @@ impl MpvController {
             let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
             a2.fetch_add(1, Ordering::SeqCst);
             let drop_guard = TimerDrop(a2);
-            let join = crate::platform::tasks::spawn_on(
+            let join = crate::wiring::registry().spawn_on(
                 rt,
-                crate::platform::tasks::mpv_timer_site(),
+                "mpv.controller.pause_timer",
+                mypikpak_core::tasks::TaskScope::Global,
                 async move {
                     let _drop_guard = drop_guard;
                     tokio::select! {

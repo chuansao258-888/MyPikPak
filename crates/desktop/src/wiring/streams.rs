@@ -20,22 +20,22 @@ pub enum StreamKind {
 }
 
 type StreamKey = (String, StreamKind);
-type StreamEntry = (u64, crate::platform::tasks::TaskHandle<()>);
+type StreamEntry = (u64, mypikpak_core::tasks::TaskHandle<()>);
 
 pub struct WindowStreams {
     slots: Arc<Mutex<HashMap<StreamKey, StreamEntry>>>,
     generation: AtomicU64,
-    tasks: crate::platform::tasks::TaskRegistry,
+    tasks: mypikpak_core::tasks::TaskRegistry,
 }
 
 impl Default for WindowStreams {
     fn default() -> Self {
-        Self::new(crate::platform::tasks::TaskRegistry::new())
+        Self::new(mypikpak_core::tasks::TaskRegistry::new())
     }
 }
 
 impl WindowStreams {
-    pub fn new(tasks: crate::platform::tasks::TaskRegistry) -> Self {
+    pub fn new(tasks: mypikpak_core::tasks::TaskRegistry) -> Self {
         Self {
             slots: Arc::default(),
             generation: AtomicU64::default(),
@@ -63,7 +63,7 @@ impl WindowStreams {
         }
         let handle = self.tasks.spawn(
             "stream.replace",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             async move {
                 forward.await;
                 let mut slots = lock(&slots);
@@ -120,7 +120,7 @@ impl WindowStreams {
         }
         let handle = self.tasks.spawn(
             "stream.replace_ready",
-            crate::platform::tasks::TaskScope::Global,
+            mypikpak_core::tasks::TaskScope::Global,
             async move {
                 forward(ready).await;
                 let mut slots = lock(&slots);
