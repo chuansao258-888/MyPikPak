@@ -83,10 +83,6 @@
   color: var(--color-danger-text);
   font-size: var(--font-size-12);
 }
-.mp-task-meta {
-  overflow: hidden;
-  white-space: nowrap;
-}
 .mp-task-name, .mp-delete-item-name { font-size: var(--font-size-14); font-weight: 500; }
 .mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: var(--font-size-12); }
 .mp-task-meta, .mp-download-meta { opacity: .75; }
