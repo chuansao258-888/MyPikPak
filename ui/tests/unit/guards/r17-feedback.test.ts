@@ -5,7 +5,7 @@ import {
   findCallExpressions,
   lineNumberAt,
   lineSnippetAt,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
   readSources,
@@ -20,9 +20,9 @@ import {
 // UIF R17 / DESIGN T0-T4: one feedback entry point (`useFeedback()`), a toast is
 // only rendered by the app host, errors are never a 4 s transient toast, and no
 // feature owns a local toast state store. Frozen stock sites are in
-// r17-feedback-allowlist.json and may only shrink.
+// allowlists/r17-feedback/<folder>.json and may only shrink.
 
-export const R17_ALLOWLIST = path.join(import.meta.dirname, "r17-feedback-allowlist.json");
+export const R17_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r17-feedback");
 
 const TOAST_HOST_FILES = new Set(["components/Toast.tsx"]);
 const LOCAL_TOAST_STATE_HOSTS = new Set(["app/hooks/useAppFeedback.ts"]);
@@ -106,6 +106,6 @@ describe("uif_r17_feedback", () => {
   });
 
   it("r17_feedback_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR17Violations(), loadSiteAllowlist(R17_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR17Violations(), loadSiteAllowlistDir(R17_ALLOWLIST))).toEqual([]);
   });
 });

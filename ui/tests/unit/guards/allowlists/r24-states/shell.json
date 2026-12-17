@@ -1,0 +1,7 @@
+[
+  {
+    "file": "app/WorkspacePages/pageShells.tsx",
+    "snippet": "<EmptyState icon=\"clock\" title=\"正在加载…\" description=\"\" />",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {
+    "file": "features/duplicates/components/CleanupDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={pending || count === 0} onClick={onConfirm}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint mp-share-revoke-lead\" disabled={pending} onClick={() => onRevoke(record)}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/SharesPage.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" disabled={pending} onClick={() => void revoke()}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/trash/dialogs/TrashConfirmDialog.tsx",
+    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint\" onClick={onSubmit}>",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

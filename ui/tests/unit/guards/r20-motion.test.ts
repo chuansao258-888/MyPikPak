@@ -5,7 +5,7 @@ import {
   evaluateSiteAllowlist,
   lineNumberAt,
   lineSnippetAt,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseCssTrees,
   readSources,
@@ -20,9 +20,9 @@ import {
 // (shorthand and duration/delay longhands), JS `duration:` values come from the
 // motion module's constants, and reduced-motion exception blocks live in one
 // file (`components/styles/motion-reduced.css` plus the token defaults in
-// tokens.css). Frozen stock sites live in r20-motion-allowlist.json.
+// tokens.css). Frozen stock sites live in allowlists/r20-motion/<folder>.json.
 
-export const R20_ALLOWLIST = path.join(import.meta.dirname, "r20-motion-allowlist.json");
+export const R20_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r20-motion");
 
 const DURATION_PROPS = new Set([
   "transition",
@@ -155,6 +155,6 @@ describe("uif_r20_motion", () => {
   });
 
   it("r20_motion_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR20Violations(), loadSiteAllowlist(R20_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR20Violations(), loadSiteAllowlistDir(R20_ALLOWLIST))).toEqual([]);
   });
 });

@@ -1,0 +1,157 @@
+[
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-group-title { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-row-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-thumb-duration { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/history/history.css",
+    "snippet": ".mp-history-unavailable-tag { font-size: 11px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-delete-desc { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-caption, .mp-download-change { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-download-name { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-btn { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-failure { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-meta, .mp-task-status, .mp-download-meta, .mp-delete-item-state { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-name, .mp-delete-item-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-task-row .mp-task-btn { font-size: 12.5px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-transfer-total-speed { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/transfers/transfers.css",
+    "snippet": ".mp-upload-source-name small, .mp-upload-target small, .mp-upload-hint { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-lines { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-loaded-count { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending h2 { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-pending-row { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-result-name { font-size: 13px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-results h3 { font-size: 15px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row-text > span { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-row-text small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-summary { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-target small { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-error { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-meta { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-name { font-size: 14px; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/cloud-downloads/cloud.css",
+    "snippet": ".mp-cloud-task-status { font-size: 12px; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

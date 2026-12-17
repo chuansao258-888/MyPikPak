@@ -1,0 +1,67 @@
+[
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-cinema-fan > span:nth-child(2) { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-cinema-header { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-cover-foreground { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-cover-placeholder { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-work-cover .mp-work-cover-sharp { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-work-poster-card:focus-visible::before { z-index: 4; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-work-poster-card[aria-selected=\"true\"] .mp-work-poster-frame::after { z-index: 3; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections-works.css",
+    "snippet": ".mp-work-selected-badge { z-index: 3; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/collections/collections.css",
+    "snippet": ".mp-collection-resize-hit { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-fan-slot--2 { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library-entities.css",
+    "snippet": ".mp-lib-tag-suggest { z-index: 20; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-library-sticky { z-index: 5; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/library/library.css",
+    "snippet": ".mp-scrape-dock { z-index: 8; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

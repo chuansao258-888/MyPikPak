@@ -1,0 +1,47 @@
+[
+  {
+    "file": "features/archive/archive.css",
+    "snippet": ".mp-archive-entry-name > span { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/duplicates.css",
+    "snippet": ".mp-duplicate-name { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/duplicates.css",
+    "snippet": ".mp-duplicate-path { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/duplicates/duplicates.css",
+    "snippet": ".mp-duplicate-skipped-list li { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-field-value { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-hero-title { -webkit-line-clamp: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-hero-title { line-clamp: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-link { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/shares/shares.css",
+    "snippet": ".mp-share-table td { text-overflow: ellipsis; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

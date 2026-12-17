@@ -1,0 +1,12 @@
+[
+  {
+    "file": "components/works/WorkPage.tsx",
+    "snippet": "{menu && menuRect && <DriveMenu className=\"mp-context-menu\" label=\"作品操作\" anchor={menu} position={{ left: Math.max(0, Math.min(menuRect.right - 223, window.innerWidth - 223)), top: Math.max(0, Math.min(menuRect.bottom, window.innerHeight - 260)) }} onClose={(restore) => { if (restore) menu.focus({ preventScroll: true }); setMenu(null); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/works/WorkStills.tsx",
+    "snippet": "{menu && <DriveMenu className=\"mp-context-menu\" label=\"剧照操作\" anchor={menu.anchor} position={{ left: Math.max(0, Math.min(menu.x, window.innerWidth - 223)), top: Math.max(0, Math.min(menu.y, window.innerHeight - 160)) }} onClose={(restore) => { if (restore) menu.anchor.focus({ preventScroll: true }); setMenu(null); }}>",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

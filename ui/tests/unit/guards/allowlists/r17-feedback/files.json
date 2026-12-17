@@ -1,0 +1,7 @@
+[
+  {
+    "file": "features/files/hooks/useBatchOperations.ts",
+    "snippet": "showToast(resolveMessage(parsed.messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "file": "features/cloud-downloads/dialogs/CloudCreateDialog.tsx",
+    "instance": "CloudCreateDialog",
+    "close": "header ✕",
+    "via": "Dialog title",
+    "ruling": "stage-i §2.5: CloudCreate keeps shared Dialog header ✕ (single aria-label 关闭)"
+  },
+  {
+    "file": "features/transfers/dialogs/DownloadConfirmDialog.tsx",
+    "instance": "DownloadConfirmDialog",
+    "close": "header ✕",
+    "via": "native close button",
+    "ruling": "stage-i §2.5: download confirm keeps header ✕ and ✕ first focus"
+  },
+  {
+    "file": "features/transfers/dialogs/TransferDeleteDialog.tsx",
+    "instance": "TransferDeleteDialog",
+    "close": "header ✕",
+    "via": "native close button",
+    "ruling": "stage-i §2.5: upload and download transfer-delete keep header ✕"
+  }
+]

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   cssDeclarationSite,
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   parseCssTrees,
   readSources,
   SRC_ROOT,
@@ -14,9 +14,9 @@ import {
 
 // UIF R22 / UIF-07: the type scale is `--font-size-*` tokens; feature and
 // component CSS must not declare literal px font sizes. Frozen stock sites are
-// in r22-type-allowlist.json and may only shrink.
+// in allowlists/r22-type/<folder>.json and may only shrink.
 
-export const R22_ALLOWLIST = path.join(import.meta.dirname, "r22-type-allowlist.json");
+export const R22_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r22-type");
 const TOKENS_CSS = "components/styles/tokens.css";
 
 export function findR22Violations(sources: SourceMap): SiteViolation[] {
@@ -63,6 +63,6 @@ describe("uif_r22_type", () => {
   });
 
   it("r22_type_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR22Violations(), loadSiteAllowlist(R22_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR22Violations(), loadSiteAllowlistDir(R22_ALLOWLIST))).toEqual([]);
   });
 });

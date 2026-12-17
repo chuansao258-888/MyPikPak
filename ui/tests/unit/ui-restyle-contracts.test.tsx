@@ -125,8 +125,8 @@ it("UI-R56-12 routes every page state through the shared centering container", (
   expect(content).not.toContain(":has(> .mp-empty-state)");
   expect(content).not.toContain("min-height: 480px");
   expect(source("src/components/styles/tokens.css")).toContain("--empty-optical-offset: -4%");
-  expect(source("src/components/styles/features/history.css")).not.toContain(".mp-history-empty");
-  expect(source("src/components/styles/features/transfers.css")).not.toContain(".mp-page-canvas { margin-top");
+  expect(source("src/features/history/history.css")).not.toContain(".mp-history-empty");
+  expect(source("src/features/transfers/transfers.css")).not.toContain(".mp-page-canvas { margin-top");
 
   for (const page of [
     "src/features/files/FilesPage.tsx", // the files column owns exactly one .mp-page (its keep-alive wrapper in WorkspacePages)

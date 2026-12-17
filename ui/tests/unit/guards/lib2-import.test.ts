@@ -21,7 +21,7 @@ describe("lib2_6 import_toolbar_action guard", () => {
     // and the action grows to its content so the plus and label never clip.
     expect(action).toContain("mp-library-import-action");
     expect(action).toContain("aria-label={zhCN.library.import}");
-    const overlays = read("components/styles/features/library-overlays.css");
+    const overlays = read("features/library/library-overlays.css");
     expect(overlays).toContain(".mp-toolbar .mp-toolbar-action.mp-library-import-action");
     expect(overlays).toMatch(/\.mp-toolbar \.mp-library-import-action svg \{[^}]*flex: none/);
     const buttons = parseOpeningTags(action, "Button").filter((tag) => classNameTokens(tag.attrs).includes("mp-toolbar-action"));

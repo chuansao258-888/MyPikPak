@@ -1,0 +1,117 @@
+[
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-busy { z-index: 3; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-glyph { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-image { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/clipboard/clipboard.css",
+    "snippet": ".mp-clipboard-preview-veil { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-bottom-bar { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-bottom-dock { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-failure-card { z-index: 20; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-loading-cover { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-loading-status { z-index: 1; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-popover { z-index: 30; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/player/player.css",
+    "snippet": ".mp-player-resume-pill { z-index: 14; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer-filmstrip.css",
+    "snippet": ".mp-viewer-filmstrip { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-band { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-bottom-bar { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-floating-toolbar { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-more-menu { z-index: 30; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-overlay-card { z-index: 11; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-recovered-pill { z-index: 11; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-side-nav { z-index: 10; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-top-reveal { z-index: 40; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/viewer/viewer.css",
+    "snippet": ".mp-viewer-topbar { z-index: 12; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-confirm { z-index: 2; }",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/floating-bubble/floating-bubble.css",
+    "snippet": ".mp-bubble-layer { z-index: 25; }",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

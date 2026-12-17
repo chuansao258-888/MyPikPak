@@ -8,7 +8,7 @@ function read(relative: string): string {
   return fs.readFileSync(path.join(SRC_ROOT, relative), "utf8");
 }
 
-const overlays = () => read("components/styles/features/library-overlays.css");
+const overlays = () => read("features/library/library-overlays.css");
 
 describe("h0 review lane H-B guards", () => {
   it("h0_l02_menu_has_viewport_cap_and_scroll", () => {

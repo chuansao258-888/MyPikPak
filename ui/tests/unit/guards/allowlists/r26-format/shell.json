@@ -1,0 +1,37 @@
+[
+  {
+    "file": "components/DatePickerPopover.tsx",
+    "snippet": "return new Intl.DateTimeFormat(\"zh-CN\", { dateStyle: \"medium\", timeZone: \"UTC\" }).format(day * DAY_MS);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/motion.ts",
+    "snippet": "points.push(value.toFixed(4));",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/works/WorkPage.tsx",
+    "snippet": "\"--cover-max\": `${(HERO_COVER_MAX_HEIGHT * ratio).toFixed(2)}px`,",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/hooks/useSettings.ts",
+    "snippet": "const mb = (result.cacheBytes / (1024 * 1024)).toFixed(1);",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/sections/NotificationsSection.tsx",
+    "snippet": "? `${(cacheBytes / (1024 * 1024)).toFixed(1)} MB`",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/state/helpers.ts",
+    "snippet": "return Number((1.0 - ((clamped - 50) / 50) * 0.65).toFixed(4));",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "features/settings/state/helpers.ts",
+    "snippet": "return Number((1.6 - (clamped / 50) * 0.6).toFixed(4));",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]

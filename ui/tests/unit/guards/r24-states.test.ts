@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   classNameTokens,
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseAllOpeningTags,
   parseCssTrees,
@@ -17,9 +17,9 @@ import {
 
 // UIF R24 / UIF-11: `EmptyState` is not a loading state (use `LoadingState`)
 // and custom `mp-*-empty` state classes live only in `components/states/**`.
-// Frozen stock sites are in r24-states-allowlist.json.
+// Frozen stock sites are in allowlists/r24-states/<folder>.json.
 
-export const R24_ALLOWLIST = path.join(import.meta.dirname, "r24-states-allowlist.json");
+export const R24_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r24-states");
 const STATES_PREFIX = "components/states/";
 const LOADING_EMPTY_STATE = /LOADING_COPY|loadingTitle|loadingDesc|正在加载/;
 
@@ -106,6 +106,6 @@ describe("uif_r24_states", () => {
   });
 
   it("r24_states_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR24Violations(), loadSiteAllowlist(R24_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR24Violations(), loadSiteAllowlistDir(R24_ALLOWLIST))).toEqual([]);
   });
 });

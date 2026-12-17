@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   cssDeclarationSite,
   evaluateSiteAllowlist,
-  loadSiteAllowlist,
+  loadSiteAllowlistDir,
   normalizeSnippet,
   parseCssTrees,
   readSources,
@@ -17,11 +17,11 @@ import {
 
 // UIF R21: z-index uses layering tokens (`--z-*`) or the two structural values
 // `-1` (decorative back layer) and `0`; literals duplicate or exceed the layer
-// map. Frozen stock sites live in r21-zindex-allowlist.json. R21 note: keep
+// map. Frozen stock sites live in allowlists/r21-zindex/<folder>.json. R21 note: keep
 // `--z-menu` as the alias of `--z-popover` until Phase 3 and keep
 // `--z-dialog-popover` above `--z-dialog`.
 
-export const R21_ALLOWLIST = path.join(import.meta.dirname, "r21-zindex-allowlist.json");
+export const R21_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r21-zindex");
 const TOKENS_CSS = "components/styles/tokens.css";
 
 function isAllowedZValue(value: string): boolean {
@@ -129,6 +129,6 @@ describe("uif_r21_zindex", () => {
   });
 
   it("r21_zindex_guard_passes_stock_tree_with_shrink_only_allowlist", () => {
-    expect(evaluateSiteAllowlist(stockR21Violations(), loadSiteAllowlist(R21_ALLOWLIST))).toEqual([]);
+    expect(evaluateSiteAllowlist(stockR21Violations(), loadSiteAllowlistDir(R21_ALLOWLIST))).toEqual([]);
   });
 });

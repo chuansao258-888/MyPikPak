@@ -1,0 +1,57 @@
+[
+  {
+    "file": "app/App.tsx",
+    "snippet": "feedback.publishFeedback(\"无法打开所在文件夹，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/App.tsx",
+    "snippet": "feedback.publishFeedback(resolveMessage(parseDrivePortError(error).messageKey), \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useCollectionQuickAdd.ts",
+    "snippet": "publishFeedback(\"撤销失败，请重试\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useCollectionQuickAdd.ts",
+    "snippet": "publishFeedback(\"加入合集失败，请重试\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/usePreferences.ts",
+    "snippet": "publishFeedback(zhCN.settings.appearance.wallpaperFallbackNotice, \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(\"固定的项目已不存在，正在移除固定。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(\"无法打开固定的项目，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(\"无法打开所在文件夹，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "app/hooks/useWorkspaceEntryActions.ts",
+    "snippet": "publishFeedback(code === \"drive_not_found\" || code === \"not_found\" ? \"该项目在云盘中已不存在。\" : \"无法打开，请重试。\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/CollectionImportHost.tsx",
+    "snippet": "publishFeedback(\"撤销失败，请重试\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  },
+  {
+    "file": "components/import/CollectionImportHost.tsx",
+    "snippet": "publishFeedback(\"合集已不存在\", \"alert\")",
+    "reason": "stock-freeze 2026-12-16"
+  }
+]
