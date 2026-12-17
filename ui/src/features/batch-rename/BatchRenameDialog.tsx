@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Dialog, InlineNotice } from "../../components";
+import { Truncate } from "../../components/Truncate";
 import { zhCN } from "../../locales/zh-CN";
 import type { BatchRenameController, BatchRenameOpenRequest, BatchRenamePort } from "../../domain/batchRename";
 import { RuleList } from "./components/RuleList";
@@ -45,7 +46,7 @@ function FailedView({ controller }: { controller: BatchRenameController }) {
         <ul className="mp-batch-failed-list">
           {targets.map((target) => (
             <li key={target.entryId}>
-              <span className="mp-batch-failed-name" title={target.originalName}>{target.originalName}</span>
+              <Truncate className="mp-batch-failed-name" text={target.originalName} title={target.originalName} />
               <span className="mp-batch-failed-reason">{target.error}</span>
             </li>
           ))}

@@ -1080,6 +1080,36 @@ test('commit_msg_ui_allowlist_split_compares_rule_union', () => {
   }
 });
 
+test('commit_msg_ui_allowlist_prose_update_is_not_growth', () => {
+  const file = 'ui/tests/unit/guards/allowlists/r98-demo/files.json';
+  const body = (items) => `${JSON.stringify(items, null, 2)}\n`;
+  const item = (extra) => ({ file: 'features/files/A.tsx', instance: 'A', close: 'header ✕', ...extra });
+  const dir = initHookRepo({ [file]: body([item({ via: 'native close button', ruling: 'old', count: 2 })]) });
+  try {
+    // The code migrated: `via` and the ruling text change, identity and count stay.
+    writeFixtureFile(dir, file, body([item({ via: 'Dialog title', ruling: 'migrated', count: 2 })]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const updated = gitCommit(dir, 'refactor: dialog close via shared title');
+    assert.equal(updated.status, 0, updated.stdout + updated.stderr);
+    // A higher count is still growth.
+    writeFixtureFile(dir, file, body([item({ via: 'Dialog title', ruling: 'migrated', count: 3 })]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const before = commitCount(dir);
+    const grown = gitCommit(dir, 'chore: grow count');
+    assert.notEqual(grown.status, 0, grown.stdout + grown.stderr);
+    assert.match(grown.stdout + grown.stderr, /allowlists\/r98-demo/);
+    assert.equal(commitCount(dir), before);
+    // So is a new identity.
+    writeFixtureFile(dir, file, body([item({ via: 'Dialog title', ruling: 'migrated', count: 2 }), { file: 'features/files/B.tsx', instance: 'B', close: 'header ✕', via: 'x', ruling: 'y' }]));
+    assert.equal(runGit(dir, 'add', '-A').status, 0);
+    const added = gitCommit(dir, 'chore: add entry');
+    assert.notEqual(added.status, 0, added.stdout + added.stderr);
+    assert.equal(commitCount(dir), before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('commit_msg_path_keyed_baseline_follows_renames', () => {
   const rel = 'tools/guards/ui-baseline.json';
   const oldCss = 'ui/src/components/styles/features/player.css';

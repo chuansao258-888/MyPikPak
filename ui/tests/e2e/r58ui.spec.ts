@@ -195,13 +195,13 @@ test.describe("B5 — details-close layout flash", () => {
 
     await page.getByRole("option").first().press("Shift+F10");
     await page.getByRole("menuitem", { name: "详细信息" }).click();
-    const dialog = page.locator("dialog[data-dialog='file-detail']");
+    const dialog = page.locator("[data-dialog='file-detail']");
     await expect(dialog).toBeVisible();
 
     const widthBefore = await page.locator(".mp-content-scroll").evaluate((n) => n.getBoundingClientRect().width);
     const samples = await page.evaluate(async () => {
       const el = document.querySelector(".mp-content-scroll")!;
-      const closeBtn = document.querySelector("dialog[data-dialog='file-detail'] .mp-detail-close") as HTMLButtonElement | null;
+      const closeBtn = document.querySelector("[data-dialog='file-detail'] .mp-detail-close") as HTMLButtonElement | null;
       const out: number[] = [];
       let stop = false;
       const record = () => {
@@ -211,7 +211,7 @@ test.describe("B5 — details-close layout flash", () => {
       requestAnimationFrame(record);
       await new Promise((r) => requestAnimationFrame(r));
       closeBtn?.click();
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 900));
       stop = true;
       return out;
     });

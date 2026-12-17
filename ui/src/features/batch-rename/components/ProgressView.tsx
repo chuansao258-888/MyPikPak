@@ -1,4 +1,5 @@
 import { Button, ProgressBar } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { zhCN } from "../../../locales/zh-CN";
 import type { BatchRenameProgress } from "../../../domain/batchRename";
 
@@ -19,7 +20,7 @@ export function ProgressView({ progress, onStop }: ProgressViewProps) {
     <div className="mp-batch-progress" role="status" aria-live="polite">
       <p className="mp-batch-progress-text">{progress.stopped && !progress.running ? t.progressStopped : label}</p>
       {progress.currentName && progress.running ? (
-        <p className="mp-batch-progress-current" title={progress.currentName}>{progress.currentName}</p>
+        <Truncate as="p" className="mp-batch-progress-current" text={progress.currentName} title={progress.currentName} />
       ) : null}
       <ProgressBar value={value} label={label} />
       <div className="mp-batch-progress-actions">
