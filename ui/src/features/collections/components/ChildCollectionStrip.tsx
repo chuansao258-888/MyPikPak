@@ -28,7 +28,7 @@ export function ChildCollectionStrip({ children, allNodes = children, previews, 
         onDoubleClick={() => onOpen(node.collectionId)}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onOpen(node.collectionId); } }}
         onContextMenu={(event) => { event.preventDefault(); onContext?.(node.collectionId, node.name, event.currentTarget, event.clientX, event.clientY); }}>
-        <Icon name="collection" size={16} /><span className="mp-collection-card-copy"><span className="mp-collection-card-name mp-text-truncate" title={node.name}>{node.name}</span><span className="mp-child-collection-summary" title={t.directItems(node.directItemCount)}>{t.childSummary(allNodes.filter((item) => item.parentId === node.collectionId).length, node.itemCount)}</span></span>
+        <Icon name="collection" size={16} /><span className="mp-collection-card-copy"><span className="mp-collection-card-name mp-text-truncate" title={node.name}>{node.name}</span><span className="mp-child-collection-summary mp-text-truncate" title={t.directItems(node.directItemCount)}>{t.childSummary(allNodes.filter((item) => item.parentId === node.collectionId).length, node.itemCount)}</span></span>
         <span className="mp-collection-card-mosaic" aria-hidden="true">{(previews?.get(node.collectionId) ?? []).slice(0, 3).map((url) => <Thumb key={url} src={url} />)}</span>
       </Button>)}
     </div>

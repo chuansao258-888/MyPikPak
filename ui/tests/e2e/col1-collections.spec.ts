@@ -260,9 +260,14 @@ for (const width of [1440, 980]) {
     await showCollectionTreeIfNeeded(page, width);
     await page.getByRole("button", { name: "下载测试", exact: true }).click();
     const row = page.getByRole("option", { name: new RegExp(name) });
-    const before = (await row.boundingBox())!.y;
+    const stage = page.locator(".mp-collections-content");
+    // Measure against the list scroller: Playwright's click can scroll the document by 1 px
+    // while the shell's sr-only live region overflows the viewport; the contract is that the
+    // list does not move inside its stage.
+    const rowOffset = async () => (await row.boundingBox())!.y - (await stage.boundingBox())!.y;
+    const before = await rowOffset();
     await row.click();
-    expect((await row.boundingBox())!.y).toBe(before);
+    expect(await rowOffset()).toBe(before);
     await expect(page.locator('.mp-collections-content .mp-selection-bar[data-open="true"]')).toBeVisible();
     await page.locator('.mp-collections-content .mp-selection-bar').evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)));

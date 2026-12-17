@@ -194,7 +194,7 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
       <ul role="list">
         {[...coverage.entries()].sort((a, b) => b[1].folders.size - a[1].folders.size || a[1].name.localeCompare(b[1].name)).map(([entityId, entry]) => (
           <li key={entityId}>
-            <span>{entry.name}</span>
+            <span className="mp-text-truncate" title={entry.name}>{entry.name}</span>
             <span className="mp-lib-batch-coverage">{entry.folders.size >= works.length ? text.coverageAll : text.coverage(entry.folders.size, works.length)}</span>
             <button type="button" aria-label={text.batchRemove(entry.name)} disabled={pending}
               onClick={() => remove(entityId)}>×</button>
