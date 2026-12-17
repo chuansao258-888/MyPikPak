@@ -8,6 +8,19 @@
         clippy::panic
     )
 )]
+#![doc = "MyPikPak desktop host: Tauri commands, IPC, platform adapters and wiring."]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+#![doc = "Desktop crate root: non-test code is panic-free by deny gate; tests opt out under cfg(test)."]
 pub mod bootstrap;
 pub mod commands;
 pub mod ipc;
