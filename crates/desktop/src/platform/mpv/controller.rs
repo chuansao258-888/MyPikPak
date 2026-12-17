@@ -189,7 +189,7 @@ impl MpvController {
     /// M8-R98-A: wiring installs the window-reveal notification here; every
     /// player built by this controller gets it before its `loadfile`.
     pub fn set_reveal_hook(&self, notify: LabelRevealNotify) {
-        *self.reveal_hook.lock().unwrap() = Some(notify);
+        *mypikpak_core::sync::lock(&self.reveal_hook) = Some(notify);
     }
 
     /// M8-R98b-3: one-shot, silent GPU/VO pre-warm (measured cold-first-frame
@@ -201,7 +201,7 @@ impl MpvController {
             return;
         }
         let api = self.api.clone();
-        let proxy_option = self.proxy_option.read().unwrap().0.clone();
+        let proxy_option = mypikpak_core::sync::read(&self.proxy_option).0.clone();
         crate::platform::tasks::spawn_tokio(
             crate::platform::tasks::mpv_prewarm_site(),
             async move {
@@ -218,7 +218,7 @@ impl MpvController {
 
     #[doc(hidden)]
     pub fn session_count(&self) -> usize {
-        self.sessions.lock().unwrap().len()
+        mypikpak_core::sync::lock(&self.sessions).len()
     }
 
     #[doc(hidden)]
@@ -228,7 +228,7 @@ impl MpvController {
 
     #[doc(hidden)]
     pub fn released_key_count(&self) -> usize {
-        self.released_keys.lock().unwrap().len()
+        mypikpak_core::sync::lock(&self.released_keys).len()
     }
 
     pub(super) fn pause_observer(&self) -> Option<PauseObserver> {
@@ -252,7 +252,7 @@ impl MpvController {
         is_paused: bool,
     ) {
         let map_key = (key.window_label.0.clone(), key.generation);
-        let mut guard = sessions.lock().unwrap();
+        let mut guard = mypikpak_core::sync::lock(&sessions);
         let Some(slot) = guard.get_mut(&map_key) else {
             return;
         };
@@ -282,7 +282,7 @@ impl MpvController {
                         _ = c2.sleep(PAUSE_SILENCE_TIMEOUT) => {}
                     }
                     let (player, slock) = {
-                        let mut g = s2.lock().unwrap();
+                        let mut g = mypikpak_core::sync::lock(&s2);
                         let Some(sl) = g.get_mut(&map_key) else {
                             return;
                         };
@@ -295,10 +295,8 @@ impl MpvController {
                     if let Some(p) = player {
                         let _ = rt2
                             .spawn_blocking(move || {
-                                let _guard = slock.lock().unwrap();
-                                let still_disabled = s2
-                                    .lock()
-                                    .unwrap()
+                                let _guard = mypikpak_core::sync::lock(&slock);
+                                let still_disabled = mypikpak_core::sync::lock(&s2)
                                     .get(&map_key)
                                     .is_some_and(|sl| !sl.released && !sl.silence_active);
                                 if still_disabled {
@@ -318,10 +316,8 @@ impl MpvController {
                     let slock = slot.silence_lock.clone();
                     let s2 = sessions.clone();
                     rt.spawn_blocking(move || {
-                        let _guard = slock.lock().unwrap();
-                        let still_active = s2
-                            .lock()
-                            .unwrap()
+                        let _guard = mypikpak_core::sync::lock(&slock);
+                        let still_active = mypikpak_core::sync::lock(&s2)
                             .get(&map_key)
                             .is_some_and(|sl| !sl.released && sl.silence_active);
                         if still_active {
@@ -337,7 +333,7 @@ impl MpvController {
     /// creates the window after `PlaybackService::open` called `start` (M8-R85).
     pub async fn attach_window(&self, window_label: &str, wid: u64) -> Result<(), DomainError> {
         let (key, start, resolved_url) = {
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = mypikpak_core::sync::lock(&self.sessions);
             let Some((_, slot)) = guard
                 .iter_mut()
                 .find(|((w, _), s)| w == window_label && !s.released && s.pending.is_some())
@@ -353,10 +349,10 @@ impl MpvController {
             self.event_sink.clone(),
             key.clone(),
             self.pause_observer(),
-            self.reveal_hook.lock().unwrap().clone(),
+            mypikpak_core::sync::lock(&self.reveal_hook).clone(),
         );
         let start_paused = start.paused;
-        let proxy_option = self.proxy_option.read().unwrap().0.clone();
+        let proxy_option = mypikpak_core::sync::read(&self.proxy_option).0.clone();
         let built = tokio::task::spawn_blocking(move || {
             super::swap::build_player_sync(
                 api,
@@ -380,23 +376,19 @@ impl MpvController {
         let (player, fwd, track_state, mut temp_subs, _) = match built {
             Ok(Ok(b)) => b,
             Ok(Err(err)) => {
-                self.sessions
-                    .lock()
-                    .unwrap()
+                mypikpak_core::sync::lock(&self.sessions)
                     .remove(&(key.window_label.0.clone(), key.generation));
                 return Err(err);
             }
             Err(_) => {
-                self.sessions
-                    .lock()
-                    .unwrap()
+                mypikpak_core::sync::lock(&self.sessions)
                     .remove(&(key.window_label.0.clone(), key.generation));
                 return Err(DomainError::DriveNotFound);
             }
         };
 
         let inserted = {
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = mypikpak_core::sync::lock(&self.sessions);
             if let Some(slot) = guard.get_mut(&(window_label.to_owned(), key.generation))
                 && !slot.released
             {
@@ -447,7 +439,7 @@ impl MpvController {
     }
 
     pub(super) fn live_player(&self, key: &SessionKey) -> Result<LiveSlot, DomainError> {
-        let guard = self.sessions.lock().unwrap();
+        let guard = mypikpak_core::sync::lock(&self.sessions);
         let Some(slot) = guard.get(&(key.window_label.0.clone(), key.generation)) else {
             return Err(DomainError::StaleSession);
         };

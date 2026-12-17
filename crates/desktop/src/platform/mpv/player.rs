@@ -155,7 +155,7 @@ impl Player {
             .name("mypikpak-mpv-events".into())
             .spawn(move || event_loop(api, raw, shared, forward));
         match spawned {
-            Ok(thread) => *self.event_thread.lock().unwrap() = Some(thread),
+            Ok(thread) => *mypikpak_core::sync::lock(&self.event_thread) = Some(thread),
             Err(_) => self.shared.stopped.store(true, Ordering::SeqCst),
         }
     }
@@ -167,7 +167,7 @@ impl Player {
         }
         let wid_val = wid as i64;
         {
-            let guard = self.slot.read().unwrap();
+            let guard = mypikpak_core::sync::read(&self.slot);
             let handle = Self::open_handle(&guard)?;
             // SAFETY: `guard` holds shared handle lock; `wid_val` outlives call.
             let code = unsafe {
@@ -212,7 +212,7 @@ impl Player {
         if self.shared.closing.load(Ordering::SeqCst) {
             return Err(MpvError::Closed);
         }
-        let guard = self.slot.read().unwrap();
+        let guard = mypikpak_core::sync::read(&self.slot);
         if guard.life != Life::Open || guard.handle.is_null() {
             return Err(MpvError::Closed);
         }
@@ -272,7 +272,7 @@ impl Player {
     fn submit_async(&self, args: &[&str]) -> Result<(u64, mpsc::Receiver<c_int>), MpvError> {
         let userdata = self.shared.next_userdata.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel();
-        self.shared.waiters.lock().unwrap().insert(userdata, tx);
+        mypikpak_core::sync::lock(&self.shared.waiters).insert(userdata, tx);
         let strings: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
         let nodes: Vec<MpvNode> = strings
             .iter()
@@ -292,7 +292,7 @@ impl Player {
             u: MpvNodeUnion { list: &mut *list },
             format: MPV_FORMAT_NODE_ARRAY,
         };
-        self.shared.keep.lock().unwrap().insert(
+        mypikpak_core::sync::lock(&self.shared.keep).insert(
             userdata,
             ArgKeep {
                 _strings: strings,
@@ -304,8 +304,8 @@ impl Player {
             let guard = match self.read_open_slot() {
                 Ok(g) => g,
                 Err(e) => {
-                    self.shared.waiters.lock().unwrap().remove(&userdata);
-                    self.shared.keep.lock().unwrap().remove(&userdata);
+                    mypikpak_core::sync::lock(&self.shared.waiters).remove(&userdata);
+                    mypikpak_core::sync::lock(&self.shared.keep).remove(&userdata);
                     return Err(e);
                 }
             };
@@ -314,8 +314,8 @@ impl Player {
             unsafe { self.api.command_node_async(handle, userdata, &node) }
         };
         if code < 0 {
-            self.shared.waiters.lock().unwrap().remove(&userdata);
-            self.shared.keep.lock().unwrap().remove(&userdata);
+            mypikpak_core::sync::lock(&self.shared.waiters).remove(&userdata);
+            mypikpak_core::sync::lock(&self.shared.keep).remove(&userdata);
             return Err(self
                 .check(args.first().copied().unwrap_or("async_command"), code)
                 .unwrap_err());
@@ -332,23 +332,23 @@ impl Player {
             Err(_) => Err(MpvError::Timeout(verb.to_string())),
         };
         if !matches!(res, Err(MpvError::Timeout(_))) {
-            self.shared.keep.lock().unwrap().remove(&userdata);
+            mypikpak_core::sync::lock(&self.shared.keep).remove(&userdata);
         }
-        self.shared.waiters.lock().unwrap().remove(&userdata);
+        mypikpak_core::sync::lock(&self.shared.waiters).remove(&userdata);
         res
     }
 
     pub fn register_restart_waiter(&self) -> Result<mpsc::Receiver<()>, MpvError> {
         let _guard = self.read_open_slot()?;
         let (tx, rx) = mpsc::channel();
-        self.shared.restart_waiters.lock().unwrap().push(tx);
+        mypikpak_core::sync::lock(&self.shared.restart_waiters).push(tx);
         Ok(rx)
     }
 
     pub fn register_loaded_waiter(&self) -> Result<mpsc::Receiver<Result<(), c_int>>, MpvError> {
         let _guard = self.read_open_slot()?;
         let (tx, rx) = mpsc::channel();
-        self.shared.loaded_waiters.lock().unwrap().push(tx);
+        mypikpak_core::sync::lock(&self.shared.loaded_waiters).push(tx);
         Ok(rx)
     }
 
@@ -366,11 +366,11 @@ impl Player {
     }
 
     pub fn event_thread_joined(&self) -> bool {
-        self.event_thread.lock().unwrap().is_none()
+        mypikpak_core::sync::lock(&self.event_thread).is_none()
     }
 
     pub fn is_closed(&self) -> bool {
-        self.slot.read().unwrap().life == Life::Closed
+        mypikpak_core::sync::read(&self.slot).life == Life::Closed
     }
 
     pub fn in_wait_event(&self) -> bool {
@@ -378,7 +378,7 @@ impl Player {
     }
 
     pub fn async_keep_len(&self) -> usize {
-        self.shared.keep.lock().unwrap().len()
+        mypikpak_core::sync::lock(&self.shared.keep).len()
     }
 
     /// Stops and joins the event thread, waits for all in-flight API callers
@@ -386,17 +386,17 @@ impl Player {
     /// and frees pinned async argument buffers AFTER `terminate_destroy` (M8-R87).
     pub fn close(&self) -> Result<(), MpvError> {
         self.shared.closing.store(true, Ordering::SeqCst);
-        for (_, tx) in self.shared.waiters.lock().unwrap().drain() {
+        for (_, tx) in mypikpak_core::sync::lock(&self.shared.waiters).drain() {
             let _ = tx.send(-1);
         }
-        for tx in self.shared.loaded_waiters.lock().unwrap().drain(..) {
+        for tx in mypikpak_core::sync::lock(&self.shared.loaded_waiters).drain(..) {
             let _ = tx.send(Err(-1));
         }
-        self.shared.restart_waiters.lock().unwrap().clear();
+        mypikpak_core::sync::lock(&self.shared.restart_waiters).clear();
 
         self.shared.stopped.store(true, Ordering::SeqCst);
         {
-            let mut event_thread = self.event_thread.lock().unwrap();
+            let mut event_thread = mypikpak_core::sync::lock(&self.event_thread);
             if let Some(thread) = event_thread.take() {
                 let deadline = Instant::now() + CLOSE_JOIN_TIMEOUT;
                 while !thread.is_finished() && Instant::now() < deadline {
@@ -412,7 +412,7 @@ impl Player {
             }
         }
         {
-            let mut slot = self.slot.write().unwrap();
+            let mut slot = mypikpak_core::sync::write(&self.slot);
             if slot.life == Life::Closed {
                 return Ok(());
             }
@@ -427,7 +427,7 @@ impl Player {
             }
         }
         // M8-R87: async argument buffers are freed AFTER `terminate_destroy` returns.
-        self.shared.keep.lock().unwrap().clear();
+        mypikpak_core::sync::lock(&self.shared.keep).clear();
         Ok(())
     }
 }

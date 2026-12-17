@@ -19,9 +19,7 @@ pub struct InMemorySecretStore {
 
 impl InMemorySecretStore {
     pub fn peek(&self, slot: &str) -> Option<String> {
-        self.slots
-            .lock()
-            .unwrap()
+        mypikpak_core::sync::lock(&self.slots)
             .get(slot)
             .map(|secret| secret.expose().to_owned())
     }
@@ -30,21 +28,19 @@ impl InMemorySecretStore {
 impl SecretStore for InMemorySecretStore {
     fn set<'a>(&'a self, slot: &'a str, secret: &'a SecretText) -> SettingsFuture<'a, ()> {
         Box::pin(async move {
-            self.slots
-                .lock()
-                .unwrap()
+            mypikpak_core::sync::lock(&self.slots)
                 .insert(slot.to_owned(), secret.clone());
             Ok(())
         })
     }
 
     fn get<'a>(&'a self, slot: &'a str) -> SettingsFuture<'a, Option<SecretText>> {
-        Box::pin(async move { Ok(self.slots.lock().unwrap().get(slot).cloned()) })
+        Box::pin(async move { Ok(mypikpak_core::sync::lock(&self.slots).get(slot).cloned()) })
     }
 
     fn clear<'a>(&'a self, slot: &'a str) -> SettingsFuture<'a, ()> {
         Box::pin(async move {
-            self.slots.lock().unwrap().remove(slot);
+            mypikpak_core::sync::lock(&self.slots).remove(slot);
             Ok(())
         })
     }

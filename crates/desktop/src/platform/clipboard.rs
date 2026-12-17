@@ -10,10 +10,7 @@ static CLIPBOARD_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 #[cfg(windows)]
 fn clipboard_lock() -> MutexGuard<'static, ()> {
-    CLIPBOARD_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    mypikpak_core::sync::lock(CLIPBOARD_LOCK.get_or_init(|| Mutex::new(())))
 }
 
 #[cfg(windows)]

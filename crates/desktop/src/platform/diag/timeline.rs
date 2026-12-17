@@ -165,9 +165,7 @@ mod playback_timeline {
                     fields: &fields,
                 },
             );
-            let mut ring = LINES
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut ring = mypikpak_core::sync::lock(&LINES);
             if ring.len() >= 256 {
                 ring.pop_front();
             }
@@ -177,28 +175,18 @@ mod playback_timeline {
 
     #[doc(hidden)]
     pub fn timeline_lines() -> Vec<String> {
-        LINES
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .iter()
-            .cloned()
-            .collect()
+        mypikpak_core::sync::lock(&LINES).iter().cloned().collect()
     }
 
     #[doc(hidden)]
     pub fn reset_timeline() {
         *timeline() = OpenTimeline::empty();
-        LINES
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clear();
+        mypikpak_core::sync::lock(&LINES).clear();
         super::switch::reset();
     }
 
     fn timeline() -> std::sync::MutexGuard<'static, OpenTimeline> {
-        TIMELINE
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        mypikpak_core::sync::lock(&TIMELINE)
     }
 
     pub fn open_start() {

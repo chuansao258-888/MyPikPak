@@ -43,16 +43,13 @@ impl FakeDirectoryPicker {
     }
 
     pub fn push(&self, response: FakePick) {
-        self.responses.lock().unwrap().push_back(response);
+        mypikpak_core::sync::lock(&self.responses).push_back(response);
     }
 }
 
 impl DirectoryPicker for FakeDirectoryPicker {
     fn pick<'a>(&'a self) -> TransferFuture<'a, Option<PathBuf>> {
-        let response = self
-            .responses
-            .lock()
-            .unwrap()
+        let response = mypikpak_core::sync::lock(&self.responses)
             .pop_front()
             .unwrap_or_else(|| self.fallback.clone());
         Box::pin(async move {
@@ -91,7 +88,7 @@ impl DestinationRegistry {
 
     pub fn issue(&self, window: &str, session: &str, path: PathBuf, label: String) -> String {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         grants.retain(|_, grant| grant.expires_at_ms > now);
         let seq = self.counter.fetch_add(1, Ordering::Relaxed);
         let token = random_token(&path.to_string_lossy(), session, seq);
@@ -117,7 +114,7 @@ impl DestinationRegistry {
         session: &str,
     ) -> Result<Destination, DomainError> {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         let grant = grants
             .get(token)
             .ok_or(DomainError::DestinationUnavailable)?;
@@ -171,7 +168,7 @@ impl CloudGrants {
 
     fn issue(&self, window: &str, session: &str, value: ResolvedCloudGrant) -> String {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         grants.retain(|_, grant| grant.expires_at_ms > now);
         let seq = self.counter.fetch_add(1, Ordering::Relaxed);
         let token = random_token("cloud-grant", session, seq);
@@ -216,7 +213,7 @@ impl CloudGrants {
         session: &str,
     ) -> Result<ResolvedCloudGrant, DomainError> {
         let now = self.clock.now_ms();
-        let mut grants = self.grants.lock().unwrap();
+        let mut grants = mypikpak_core::sync::lock(&self.grants);
         let reject = |reason: &str| {
             crate::platform::diag::log_event(
                 crate::platform::diag::LogLevel::Warn,

@@ -213,7 +213,7 @@ pub(crate) fn enable_forwarding_with_snapshot(
     fwd: &AtomicBool,
     ts: &Mutex<EventTrackState>,
 ) {
-    let mut st = ts.lock().unwrap();
+    let mut st = mypikpak_core::sync::lock(&ts);
     fwd.store(true, Ordering::SeqCst);
     for ev in st.snapshot_if_needed(key) {
         let _ = sink.send(ev);
@@ -459,7 +459,7 @@ pub(crate) fn switch_candidate_sync(
         cleanup_temp_files(&mut subs);
         return Err(DomainError::NetworkFailed);
     }
-    let pos_ms = old_ts.lock().unwrap().position_ms();
+    let pos_ms = mypikpak_core::sync::lock(&old_ts).position_ms();
     // `apply_start_properties` already positioned the candidate via `start=+pos`;
     // only issue a follow-up seek when the old stream moved meaningfully while
     // loading. If the candidate already loaded at a non-zero `start.position_ms`,

@@ -37,8 +37,8 @@ impl WindowsWallpaperStore {
     }
 
     pub fn mark_committed(&self, token: &str) {
-        self.committed.lock().unwrap().insert(token.to_owned());
-        let mut pending = self.uncommitted.lock().unwrap();
+        mypikpak_core::sync::lock(&self.committed).insert(token.to_owned());
+        let mut pending = mypikpak_core::sync::lock(&self.uncommitted);
         if pending.as_deref() == Some(token) {
             *pending = None;
         }
@@ -68,11 +68,11 @@ impl WindowsWallpaperStore {
 
     pub fn prune_unreferenced(&self, keep_tokens: &[String]) {
         let mut keep: HashSet<String> = keep_tokens.iter().cloned().collect();
-        if let Some(pending) = self.uncommitted.lock().unwrap().clone() {
+        if let Some(pending) = mypikpak_core::sync::lock(&self.uncommitted).clone() {
             keep.insert(pending);
         }
         for token in keep_tokens {
-            self.committed.lock().unwrap().insert(token.clone());
+            mypikpak_core::sync::lock(&self.committed).insert(token.clone());
         }
         let Ok(entries) = fs::read_dir(&self.root_dir) else {
             return;
@@ -122,13 +122,13 @@ impl WallpaperStore for WindowsWallpaperStore {
                     .map_err(|_| DomainError::StorageFailed)??;
 
             let previous = {
-                let mut pending = self.uncommitted.lock().unwrap();
+                let mut pending = mypikpak_core::sync::lock(&self.uncommitted);
                 let prev = pending.take();
                 *pending = Some(picked.token.clone());
                 prev
             };
             if let Some(old_token) = previous
-                && !self.committed.lock().unwrap().contains(&old_token)
+                && !mypikpak_core::sync::lock(&self.committed).contains(&old_token)
             {
                 let root_dir = self.root_dir.clone();
                 let _ =
@@ -149,7 +149,7 @@ impl WallpaperStore for WindowsWallpaperStore {
 
     fn discard<'a>(&'a self, token: &'a str) -> SettingsFuture<'a, ()> {
         Box::pin(async move {
-            self.committed.lock().unwrap().remove(token);
+            mypikpak_core::sync::lock(&self.committed).remove(token);
             let root_dir = self.root_dir.clone();
             let token = token.to_owned();
             let _ = tokio::task::spawn_blocking(move || discard_sync(&root_dir, &token)).await;

@@ -129,7 +129,7 @@ impl DiskThumbnailCache {
     /// first write counts the tree once instead. Returns whether the cap is
     /// exceeded and an eviction is due.
     fn record_write(&self, added: u64, replaced: u64) -> bool {
-        let mut total = self.state.total.lock().unwrap();
+        let mut total = mypikpak_core::sync::lock(&self.state.total);
         // The file is already renamed into place, so a first count covers it.
         let next = match *total {
             None => self.scan().1,
@@ -154,7 +154,7 @@ impl DiskThumbnailCache {
                 }
             }
         }
-        *self.state.total.lock().unwrap() = Some(total);
+        *mypikpak_core::sync::lock(&self.state.total) = Some(total);
     }
 
     /// THC-B09: runs one eviction pass on a blocking worker thread; the adapter
@@ -265,7 +265,7 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
         fs::remove_dir_all(&dir).map_err(|_| DomainError::StorageFailed)?;
         // THC-B09: the maintained total follows the freed bytes; an uncounted
         // cache stays uncounted (the next write counts the truth).
-        let mut total = self.state.total.lock().unwrap();
+        let mut total = mypikpak_core::sync::lock(&self.state.total);
         if let Some(current) = *total {
             *total = Some(current.saturating_sub(freed));
         }

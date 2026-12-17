@@ -55,9 +55,7 @@ impl FakeCredentialStore {
         let (signal, entered) = oneshot::channel();
         let (release, proceed) = oneshot::channel();
         assert!(
-            self.0
-                .lock()
-                .unwrap()
+            mypikpak_core::sync::lock(&self.0)
                 .pauses
                 .insert(step, (signal, proceed))
                 .is_none()
@@ -66,17 +64,15 @@ impl FakeCredentialStore {
     }
 
     pub fn fail_next(&self, step: StoreStep) {
-        self.0.lock().unwrap().failures.insert(step);
+        mypikpak_core::sync::lock(&self.0).failures.insert(step);
     }
 
     pub fn calls(&self) -> Vec<StoreStep> {
-        self.0.lock().unwrap().calls.clone()
+        mypikpak_core::sync::lock(&self.0).calls.clone()
     }
 
     pub fn account_scope(&self) -> Option<AccountScope> {
-        self.0
-            .lock()
-            .unwrap()
+        mypikpak_core::sync::lock(&self.0)
             .stored
             .as_ref()
             .map(|cred| cred.account_scope.clone())
@@ -88,7 +84,7 @@ impl FakeCredentialStore {
         operation: impl FnOnce(&mut FakeState) -> T,
     ) -> Result<T, DomainError> {
         let (gate, fail) = {
-            let mut state = self.0.lock().unwrap();
+            let mut state = mypikpak_core::sync::lock(&self.0);
             state.calls.push(step);
             (state.pauses.remove(&step), state.failures.remove(&step))
         };
@@ -99,7 +95,7 @@ impl FakeCredentialStore {
         if fail {
             return Err(DomainError::StorageFailed);
         }
-        Ok(operation(&mut self.0.lock().unwrap()))
+        Ok(operation(&mut mypikpak_core::sync::lock(&self.0)))
     }
 }
 

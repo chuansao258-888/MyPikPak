@@ -52,7 +52,7 @@ impl DropInbox {
         let drop_id =
             crate::platform::token::confirmation_token().ok_or(DomainError::InvalidInput)?;
         let now = (self.now_ms)();
-        let mut records = self.records.lock().unwrap();
+        let mut records = mypikpak_core::sync::lock(&self.records);
         let (map, order) = &mut *records;
         order.retain(|id| {
             let live = map.get(id).is_some_and(|r| r.expires_at_ms > now);
@@ -87,7 +87,7 @@ impl DropInbox {
         window: &str,
         session: &str,
     ) -> Result<DroppedSources, DomainError> {
-        let mut records = self.records.lock().unwrap();
+        let mut records = mypikpak_core::sync::lock(&self.records);
         let (map, order) = &mut *records;
         let Some(record) = map.get(drop_id) else {
             return Err(DomainError::InvalidInput);

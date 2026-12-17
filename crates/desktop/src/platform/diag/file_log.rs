@@ -242,9 +242,7 @@ fn write_line(level: LogLevel, target: &str, clean_message: &str) {
         "{timestamp} [{}] [{clean_target}] {clean_message}\n",
         level.tag()
     );
-    if let Ok(mut guard) = logger.lock() {
-        guard.write_line(&line);
-    }
+    mypikpak_core::sync::lock(logger).write_line(&line);
 }
 
 pub fn open_logs_dir() -> Result<(), DomainError> {
