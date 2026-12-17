@@ -1298,6 +1298,35 @@ function testMetrics(rel, content) {
   };
 }
 
+// Rust: `#[ignore]` weakens coverage only when it lands on a test that already
+// existed un-ignored. A NEW test that is ignored by design (release-profile
+// benchmark, at-scale query-plan measurement) adds coverage and is allowed.
+function rustIgnoredFnNames(content) {
+  const names = new Set();
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!/#\[ignore\b/.test(lines[i])) continue;
+    for (let j = i; j < Math.min(lines.length, i + 12); j += 1) {
+      const fn = /\bfn\s+(\w+)/.exec(lines[j]);
+      if (fn) {
+        names.add(fn[1]);
+        break;
+      }
+    }
+  }
+  return names;
+}
+
+function rustFnNames(content) {
+  return new Set([...content.matchAll(/\bfn\s+(\w+)/g)].map((m) => m[1]));
+}
+
+function rustNewlyIgnoredExistingTests(oldContent, newContent) {
+  const before = rustIgnoredFnNames(oldContent);
+  const existed = rustFnNames(oldContent);
+  return [...rustIgnoredFnNames(newContent)].filter((name) => !before.has(name) && existed.has(name));
+}
+
 function scanTestWeakening(root, entries) {
   const findings = [];
   for (const entry of entries) {
@@ -1321,7 +1350,10 @@ function scanTestWeakening(root, entries) {
         always: true,
       });
     }
-    if (newMetrics.skips > oldMetrics.skips) {
+    const rustSkipWeakens = isRustSourcePath(rel)
+      ? rustNewlyIgnoredExistingTests(oldContent, newContent).length > 0
+      : true;
+    if (newMetrics.skips > oldMetrics.skips && rustSkipWeakens) {
       findings.push({
         rule: 'G13',
         file: rel,
