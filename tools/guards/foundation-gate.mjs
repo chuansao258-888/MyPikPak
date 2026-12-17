@@ -1327,7 +1327,7 @@ function rustNewlyIgnoredExistingTests(oldContent, newContent) {
   return [...rustIgnoredFnNames(newContent)].filter((name) => !before.has(name) && existed.has(name));
 }
 
-function scanTestWeakening(root, entries) {
+function testWeakeningFindings(entries) {
   const findings = [];
   for (const entry of entries) {
     const rel = entry.path;
@@ -1335,10 +1335,8 @@ function scanTestWeakening(root, entries) {
     const relevant =
       isUiTestPath(rel) || isRustSourcePath(rel) || isUiTestPath(oldRel) || isRustSourcePath(oldRel);
     if (!relevant) continue;
-    const oldContent =
-      entry.status === 'A' ? '' : headContent(root, oldRel) ?? '';
-    const newContent =
-      entry.status === 'D' ? '' : indexContent(root, rel) ?? '';
+    const oldContent = entry.oldContent ?? '';
+    const newContent = entry.newContent ?? '';
     const oldMetrics = testMetrics(rel, oldContent);
     const newMetrics = testMetrics(rel, newContent);
     if (newMetrics.only > 0) {
@@ -1373,6 +1371,16 @@ function scanTestWeakening(root, entries) {
     }
   }
   return findings;
+}
+
+function scanTestWeakening(root, entries) {
+  const prepared = entries.map((entry) => ({
+    ...entry,
+    oldPath: entry.oldPath || entry.path,
+    oldContent: entry.status === 'A' ? '' : headContent(root, entry.oldPath || entry.path) ?? '',
+    newContent: entry.status === 'D' ? '' : indexContent(root, entry.path) ?? '',
+  }));
+  return testWeakeningFindings(prepared);
 }
 
 // G14: a `pub fn` line is contract surface only when that function carries
@@ -1647,6 +1655,67 @@ function workspaceCargoDeps(root) {
   return parseCargoDeps(text);
 }
 
+function newDependencyFindings(rel, isCargo, oldText, newText, wsDeps) {
+  const findings = [];
+  let oldDeps;
+  let newDeps;
+  try {
+    oldDeps = isCargo ? parseCargoDeps(oldText) : parsePackageDeps(oldText);
+    newDeps = isCargo ? parseCargoDeps(newText) : parsePackageDeps(newText);
+  } catch (err) {
+    findings.push({
+      rule: 'G16',
+      file: rel,
+      message: `cannot parse manifest: ${err.message}`,
+      fix: FIX_G16,
+    });
+    return findings;
+  }
+  for (const name of Object.keys(newDeps)) {
+    if (Object.prototype.hasOwnProperty.call(oldDeps, name)) continue;
+    const spec = newDeps[name];
+    let version = spec.version;
+    let pinned;
+    if (isCargo) {
+      if (version === undefined && spec.workspace) {
+        const ws = wsDeps[name];
+        if (ws && ws.version !== undefined) {
+          version = ws.version;
+          pinned = CARGO_EXACT_RE.test(version);
+        } else if (ws && ws.path) {
+          version = ws.path;
+          pinned = true;
+        } else {
+          version = 'workspace';
+          pinned = false;
+        }
+      } else if (version === undefined || version === '') {
+        if (spec.path) {
+          version = spec.path;
+          pinned = true;
+        } else {
+          version = 'unspecified';
+          pinned = false;
+        }
+      } else {
+        pinned = CARGO_EXACT_RE.test(version);
+      }
+    } else {
+      pinned = NPM_EXACT_RE.test(version);
+    }
+    findings.push({
+      rule: 'G16',
+      file: rel,
+      message: `new dependency ${name}@${normalizeVersion(version)}`,
+      fix: FIX_G16,
+      depName: name,
+      depVersion: normalizeVersion(version),
+      pinned,
+    });
+  }
+  return findings;
+}
+
 function findG16(root, entries) {
   const findings = [];
   const wsDeps = workspaceCargoDeps(root);
@@ -1660,62 +1729,7 @@ function findG16(root, entries) {
     const oldRel = entry.oldPath || rel;
     const oldText = headContent(root, oldRel) ?? '';
     const newText = indexContent(root, rel) ?? '';
-    let oldDeps;
-    let newDeps;
-    try {
-      oldDeps = isCargo ? parseCargoDeps(oldText) : parsePackageDeps(oldText);
-      newDeps = isCargo ? parseCargoDeps(newText) : parsePackageDeps(newText);
-    } catch (err) {
-      findings.push({
-        rule: 'G16',
-        file: rel,
-        message: `cannot parse manifest: ${err.message}`,
-        fix: FIX_G16,
-      });
-      continue;
-    }
-    for (const name of Object.keys(newDeps)) {
-      if (Object.prototype.hasOwnProperty.call(oldDeps, name)) continue;
-      const spec = newDeps[name];
-      let version = spec.version;
-      let pinned;
-      if (isCargo) {
-        if (version === undefined && spec.workspace) {
-          const ws = wsDeps[name];
-          if (ws && ws.version !== undefined) {
-            version = ws.version;
-            pinned = CARGO_EXACT_RE.test(version);
-          } else if (ws && ws.path) {
-            version = ws.path;
-            pinned = true;
-          } else {
-            version = 'workspace';
-            pinned = false;
-          }
-        } else if (version === undefined || version === '') {
-          if (spec.path) {
-            version = spec.path;
-            pinned = true;
-          } else {
-            version = 'unspecified';
-            pinned = false;
-          }
-        } else {
-          pinned = CARGO_EXACT_RE.test(version);
-        }
-      } else {
-        pinned = NPM_EXACT_RE.test(version);
-      }
-      findings.push({
-        rule: 'G16',
-        file: rel,
-        message: `new dependency ${name}@${normalizeVersion(version)}`,
-        fix: FIX_G16,
-        depName: name,
-        depVersion: normalizeVersion(version),
-        pinned,
-      });
-    }
+    findings.push(...newDependencyFindings(rel, isCargo, oldText, newText, wsDeps));
   }
   return findings;
 }
@@ -2261,6 +2275,28 @@ export {
   loadBackendBaseline,
   loadUiBaseline,
   isProtectedBranch,
+  testMetrics,
+  testWeakeningFindings,
+  isUiTestPath,
+  isRustSourcePath,
+  isDedicatedRustTestPath,
+  rustNewlyIgnoredExistingTests,
+  scanSecretsForLines,
+  newDependencyFindings,
+  parseCargoDeps,
+  parsePackageDeps,
+  hasIncrease,
+  entryListHasIncrease,
+  structuredHasIncrease,
+  isGuardedBaselinePath,
+  UI_ALLOWLIST_DIR_RE,
+  parseAllowlistItems,
+  stripUiAllowlistProse,
+  remapAllowlistItem,
+  FIX_G13,
+  FIX_G16,
+  FIX_G17,
+  FIX_WAIVER,
 };
 
 

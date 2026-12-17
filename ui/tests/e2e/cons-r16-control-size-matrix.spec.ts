@@ -52,13 +52,17 @@ function expectSame(samples: readonly Sample[], height: number, fontSize: number
   }
 }
 
-function expectIcons(samples: readonly Sample[], size = 28): void {
-  expect(samples.length, "at least one icon sample").toBeGreaterThan(0);
+function expectSquare(samples: readonly Sample[], size: number, label: string): void {
+  expect(samples.length, `at least one ${label} sample`).toBeGreaterThan(0);
   for (const item of samples) {
     const context = `${item.page} ${item.selector} [${item.index}]`;
-    expect(Math.abs(item.width - size), `${context} icon width ${item.width}`).toBeLessThanOrEqual(TOLERANCE);
-    expect(Math.abs(item.height - size), `${context} icon height ${item.height}`).toBeLessThanOrEqual(TOLERANCE);
+    expect(Math.abs(item.width - size), `${context} ${label} width ${item.width}`).toBeLessThanOrEqual(TOLERANCE);
+    expect(Math.abs(item.height - size), `${context} ${label} height ${item.height}`).toBeLessThanOrEqual(TOLERANCE);
   }
+}
+
+function expectIcons(samples: readonly Sample[], size = 28): void {
+  expectSquare(samples, size, "icon");
 }
 
 async function signIn(page: Page, heading = "全部文件"): Promise<void> {
@@ -67,7 +71,15 @@ async function signIn(page: Page, heading = "全部文件"): Promise<void> {
   await expect(page.locator(".mp-login-toast")).toHaveCount(0);
 }
 
-async function measureFiles(page: Page, width: number, chips: Sample[], triggers: Sample[], icons: Sample[]): Promise<void> {
+async function measureFiles(
+  page: Page,
+  width: number,
+  chips: Sample[],
+  triggers: Sample[],
+  icons: Sample[],
+  actions: Sample[],
+  toolbarMore: Sample[],
+): Promise<void> {
   await open(page, width, width === 980 ? 720 : 900, "m7a");
   await signIn(page);
   await pushSamples(chips, "files", ".mp-filter-chip", page.locator(".mp-files-root .mp-filter-chip"));
@@ -75,6 +87,10 @@ async function measureFiles(page: Page, width: number, chips: Sample[], triggers
     await pushSamples(triggers, "files", ".mp-sort-trigger", page.locator(".mp-sort-trigger"));
   }
   await pushSamples(icons, "files", 'button[aria-label="刷新"]', page.getByRole("button", { name: "刷新", exact: true }));
+  await pushSamples(actions, "files", ".mp-toolbar-action", page.locator(".mp-toolbar-action"));
+  if (width <= 1120) {
+    await pushSamples(toolbarMore, "files", ".mp-toolbar-more", page.locator(".mp-toolbar-more"));
+  }
 
   const field = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
   await field.fill("海边");
@@ -183,14 +199,16 @@ async function measureCloud(page: Page, width: number, chips: Sample[], icons: S
 }
 
 async function assertMatrix(page: Page, width: number): Promise<{
-  chips: Sample[]; triggers: Sample[]; segments: Sample[]; icons: Sample[];
+  chips: Sample[]; triggers: Sample[]; segments: Sample[]; icons: Sample[]; actions: Sample[]; toolbarMore: Sample[];
 }> {
   const chips: Sample[] = [];
   const triggers: Sample[] = [];
   const segments: Sample[] = [];
   const icons: Sample[] = [];
+  const actions: Sample[] = [];
+  const toolbarMore: Sample[] = [];
 
-  await measureFiles(page, width, chips, triggers, icons);
+  await measureFiles(page, width, chips, triggers, icons, actions, toolbarMore);
   await measureTransfers(page, width, chips, segments);
   await measureTrash(page, width, icons);
   await measureShares(page, width, chips, icons);
@@ -198,12 +216,15 @@ async function assertMatrix(page: Page, width: number): Promise<{
   await measureLibrary(page, width, chips, triggers, segments, icons);
   await measureCloud(page, width, chips, icons);
 
-  // CONS-R16 standard: chips 30/13, dropdowns/sort/segments 36/13, refresh icons 28.
+  // CONS-R16 standard: chips 30/13, dropdowns/sort/segments 36/13, refresh icons 28,
+  // toolbar actions 36/14, compact more button 40×40.
   expectSame(chips, 30, 13);
   expectSame(triggers, 36, 13);
   expectSame(segments, 36, 13);
+  expectSame(actions, 36, 14);
   expectIcons(icons);
-  return { chips, triggers, segments, icons };
+  if (width <= 1120) expectSquare(toolbarMore, 40, "toolbar more");
+  return { chips, triggers, segments, icons, actions, toolbarMore };
 }
 
 for (const width of [1440, 980]) {

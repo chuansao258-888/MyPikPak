@@ -19,6 +19,8 @@ import { BACKEND_ENTRY_PATHS, BACKEND_RULES } from './foundation-gate.mjs';
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
 // run from a hook they would write to the real repository (2026-12-17 incident).
 for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
+delete process.env.CI;
+delete process.env.GITHUB_ACTIONS;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(here, 'foundation-gate.mjs');
@@ -303,6 +305,7 @@ function stubGateContent(name) {
 
 function writeStubGates(dir) {
   for (const name of [
+    'range.mjs',
     'eslint-gate.mjs',
     'cpd-diff.mjs',
     'reuse.mjs',
@@ -311,6 +314,24 @@ function writeStubGates(dir) {
     writeFixtureFile(dir, `tools/guards/${name}`, stubGateContent(name));
   }
   writeFixtureFile(dir, 'ui/node_modules/vitest/vitest.mjs', stubGateContent('vitest'));
+}
+
+function initFixtureGit(dir, branch = 'master') {
+  assert.equal(runGit(dir, 'init', '-q').status, 0);
+  const current = runGit(dir, 'symbolic-ref', '--short', 'HEAD').stdout.trim();
+  if (current && current !== branch) {
+    assert.equal(runGit(dir, 'checkout', '-q', '-b', branch).status, 0);
+  }
+  assert.equal(runGit(dir, 'config', 'user.name', 'test').status, 0);
+  assert.equal(runGit(dir, 'config', 'user.email', 'dev@local').status, 0);
+  assert.equal(runGit(dir, 'config', 'core.autocrlf', 'false').status, 0);
+  assert.equal(runGit(dir, 'config', 'commit.gpgsign', 'false').status, 0);
+}
+
+function commitFixtureAll(dir, message = 'init') {
+  assert.equal(runGit(dir, 'add', '-A').status, 0);
+  const res = runGit(dir, 'commit', '-q', '-m', message);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
 }
 
 function installHookTemplates(dir) {
@@ -1439,19 +1460,14 @@ test('run_all_merge_runs_migrations_append_only', () => {
       'exit 0',
       '',
     ].join('\r\n');
-    writeFixtureFile(dir, 'heavy-stub.ps1', heavyStub);
-    const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
-    const runnerSrc = readFileSync(runner, 'utf8');
-    const patched = runnerSrc.replace(
-      /const HEAVY_PS1 = '[^']*';/,
-      `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`
-    );
-    assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
-    writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+    writeFixtureFile(dir, '.local/tools/heavy.ps1', heavyStub);
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
     writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
     const migrationsRel = 'crates/storage-sqlite/tests/migrations_append_only.rs';
     writeFixtureFile(dir, migrationsRel, 'fn placeholder() {}\n');
+    initFixtureGit(dir);
+    commitFixtureAll(dir);
     const env = { ...process.env, GATE_TEST_LOG: logPath };
     const runnerPath = path.join(dir, 'tools/guards/run-all.mjs');
     const res = spawnSync(process.execPath, [runnerPath, '--merge'], {
@@ -1679,10 +1695,12 @@ test('install_hooks_worktree_subdir_preserves_hooks_and_runs_on_windows', () => 
 
 test('run_all_cargo_line_goes_through_cmd_c', () => {
   // heavy.ps1 is PowerShell: a bare `-p` argument is parsed as its own
-  // (ambiguous) parameter, so the cargo line must be wrapped in cmd /c "...".
+  // (ambiguous) parameter, so the cargo line must be wrapped in cmd /c "..." locally.
   const source = readFileSync(new URL('./run-all.mjs', import.meta.url), 'utf8');
-  assert.match(source, /HEAVY_PS1, 'cmd', '\/c', cargoLine\]/);
-  assert.doesNotMatch(source, /HEAVY_PS1, \.\.\.cargoArgs/);
+  assert.match(source, /heavyPs1, 'cmd', '\/c', cargoLine\]/);
+  assert.doesNotMatch(source, /heavyPs1, \.\.\.cargoArgs/);
+  assert.doesNotMatch(source, /C:\/Users\/|C:\\\\Users\\\\/);
+  assert.match(source, /isGitHubHostedWindows\(\)/);
 });
 
 test('ui_entry_paths_exempt_only_their_files', () => {
@@ -1839,18 +1857,13 @@ test('run_all_merge_runs_clippy_gate', () => {
       'exit 0',
       '',
     ].join('\r\n');
-    writeFixtureFile(dir, 'heavy-stub.ps1', heavyStub);
-    const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
-    const runnerSrc = readFileSync(runner, 'utf8');
-    const patched = runnerSrc.replace(
-      /const HEAVY_PS1 = '[^']*';/,
-      `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`
-    );
-    assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
-    writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+    writeFixtureFile(dir, '.local/tools/heavy.ps1', heavyStub);
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
     writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
+    initFixtureGit(dir);
+    commitFixtureAll(dir);
     const env = { ...process.env, GATE_TEST_LOG: logPath };
     const runnerPath = path.join(dir, 'tools/guards/run-all.mjs');
     const res = spawnSync(process.execPath, [runnerPath, '--merge'], {
@@ -1872,15 +1885,13 @@ function mergeRunnerFixture(prefix) {
   writeFixtureFile(dir, 'tools/guards/ui-baseline.json', '{"ui":{}}\n');
   writeStubGates(dir);
   writeFixtureFile(dir, 'tools/guards/foundation-gate.mjs', stubGateContent('foundation-gate.mjs'));
-  writeFixtureFile(dir, 'heavy-stub.ps1', 'exit 0\r\n');
-  const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
-  const runnerSrc = readFileSync(runner, 'utf8');
-  const patched = runnerSrc.replace(/const HEAVY_PS1 = '[^']*';/, `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`);
-  assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
-  writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+  writeFixtureFile(dir, '.local/tools/heavy.ps1', 'exit 0\r\n');
+  writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
   writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
   writeFixtureFile(dir, 'crates/storage-sqlite/tests/migrations_append_only.rs', 'fn placeholder() {}\n');
+  initFixtureGit(dir);
+  commitFixtureAll(dir);
   const run = (extraEnv = {}) =>
     spawnSync(process.execPath, [path.join(dir, 'tools/guards/run-all.mjs'), '--merge'], {
       cwd: dir,
@@ -1926,7 +1937,7 @@ test('run_all_merge_runs_guard_selftests', () => {
       "import test from 'node:test';\nimport assert from 'node:assert/strict';\n" +
         "test('no git env', () => { assert.equal(process.env.GIT_DIR, undefined); assert.equal(process.env.GIT_INDEX_FILE, undefined); });\n"
     );
-    const hooked = run({ GIT_DIR: path.join(dir, 'not-a-repo'), GIT_INDEX_FILE: path.join(dir, 'not-an-index') });
+    const hooked = run({ GIT_DIR: path.join(dir, '.git'), GIT_INDEX_FILE: path.join(dir, '.git', 'index') });
     assert.match(hooked.stdout + hooked.stderr, /GATE OK guard-selftests/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -1947,15 +1958,8 @@ test('run_all_merge_runs_bindings_are_current', () => {
       'exit 0',
       '',
     ].join('\r\n');
-    writeFixtureFile(dir, 'heavy-stub.ps1', heavyStub);
-    const heavyPath = path.join(dir, 'heavy-stub.ps1').replace(/\\/g, '/');
-    const runnerSrc = readFileSync(runner, 'utf8');
-    const patched = runnerSrc.replace(
-      /const HEAVY_PS1 = '[^']*';/,
-      `const HEAVY_PS1 = ${JSON.stringify(heavyPath)};`
-    );
-    assert.notEqual(patched, runnerSrc, 'run-all.mjs HEAVY_PS1 constant not found');
-    writeFixtureFile(dir, 'tools/guards/run-all.mjs', patched);
+    writeFixtureFile(dir, '.local/tools/heavy.ps1', heavyStub);
+    writeFixtureFile(dir, 'tools/guards/run-all.mjs', readFileSync(runner, 'utf8'));
     writeFixtureFile(dir, 'crates/desktop/tests/backend_foundation.rs', 'fn placeholder() {}\n');
     writeFixtureFile(dir, 'crates/desktop/tests/ipc_permissions.rs', 'fn placeholder() {}\n');
     writeFixtureFile(
@@ -1963,6 +1967,8 @@ test('run_all_merge_runs_bindings_are_current', () => {
       'crates/storage-sqlite/tests/migrations_append_only.rs',
       'fn placeholder() {}\n'
     );
+    initFixtureGit(dir);
+    commitFixtureAll(dir);
     const env = { ...process.env, GATE_TEST_LOG: logPath };
     const runnerPath = path.join(dir, 'tools/guards/run-all.mjs');
     const res = spawnSync(process.execPath, [runnerPath, '--merge'], {

@@ -415,6 +415,12 @@ function cmdDupCheck(args) {
     else if (arg === "--base") {
       base = args[i + 1];
       i += 1;
+      if (!base || base.startsWith("--")) {
+        console.error(`dup-check: --base requires a git ref\n${USAGE}`);
+        process.exit(2);
+      }
+    } else if (arg.startsWith("--base=")) {
+      base = arg.slice("--base=".length);
       if (!base) {
         console.error(`dup-check: --base requires a git ref\n${USAGE}`);
         process.exit(2);
@@ -428,6 +434,18 @@ function cmdDupCheck(args) {
     console.error(`dup-check: use either --staged or --base <ref>\n${USAGE}`);
     process.exit(2);
   }
+  if (base) {
+    if (base.startsWith("-") || /\s/.test(base)) {
+      console.error(`dup-check: invalid --base ref ${JSON.stringify(base)}\n${USAGE}`);
+      process.exit(2);
+    }
+    const verify = git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]);
+    if (verify.error || verify.status !== 0 || !verify.stdout.trim()) {
+      console.error(`dup-check: invalid --base ref ${JSON.stringify(base)}\n${USAGE}`);
+      process.exit(2);
+    }
+    base = verify.stdout.trim();
+  }
   let threshold;
   try {
     threshold = resolveThreshold({ gated: true });
@@ -439,7 +457,7 @@ function cmdDupCheck(args) {
   const added = new Map();
   let diffArgs;
   if (staged) diffArgs = ["diff", "--cached", "--unified=0", "--no-color"];
-  else if (base) diffArgs = ["diff", base, "--unified=0", "--no-color"];
+  else if (base) diffArgs = ["diff", "--find-renames", "--unified=0", "--no-color", base];
   else diffArgs = ["diff", "HEAD", "--unified=0", "--no-color"];
   const diffRes = git(diffArgs);
   if (diffRes.error || diffRes.status !== 0) {
@@ -480,10 +498,18 @@ function cmdDupCheck(args) {
     return a.line - b.line;
   });
 
-  // G11-MOD: a symbol the HEAD version of the SAME file already defines is an
-  // edit, not a new symbol. Compare with HEAD source, never the working tree
-  // (which already contains the change's own new symbols).
-  symbols = symbols.filter((symbol) => !headDefines(symbol.path, symbol.name));
+  // G11-MOD: a symbol the same file already defined is an edit, not a new
+  // symbol. With --base compare against the trusted base (so committed and
+  // multi-commit changes stay in the range); otherwise compare against HEAD.
+  // Renamed files keep their base path for this lookup.
+  const renameMap = base ? baseRenameMap(base) : new Map();
+  if (base) {
+    symbols = symbols.filter(
+      (symbol) => !baseDefines(base, renameMap.get(symbol.path) ?? symbol.path, symbol.name),
+    );
+  } else {
+    symbols = symbols.filter((symbol) => !headDefines(symbol.path, symbol.name));
+  }
   const dupIndex = new BM25(entries.map((entry) => dupTokens(entry, cache)));
   const failures = [];
   const ignored = [];
@@ -545,6 +571,44 @@ if (invokedPath && path.resolve(fileURLToPath(import.meta.url)) === invokedPath)
   main();
 }
 
+function baseRenameMap(base) {
+  const res = git(["diff", "--name-status", "-z", "-M", base]);
+  if (res.error || res.status !== 0) {
+    const detail = (res.stderr || res.error?.message || "git diff failed").trim().split(/\r?\n/)[0];
+    console.error(`dup-check: cannot detect renames against base ${base}: ${detail}`);
+    process.exit(2);
+  }
+  const map = new Map();
+  const parts = res.stdout.split("\0");
+  let i = 0;
+  while (i < parts.length) {
+    const rawStatus = parts[i];
+    if (!rawStatus) {
+      i += 1;
+      continue;
+    }
+    const status = rawStatus[0];
+    if (status === "R" || status === "C") {
+      const oldPath = parts[i + 1];
+      const newPath = parts[i + 2];
+      i += 3;
+      if (status === "R" && oldPath && newPath) map.set(newPath, oldPath);
+    } else {
+      i += 2;
+    }
+  }
+  return map;
+}
+
+function definesInSource(source, name) {
+  if (!source) return false;
+  const escaped = name.replace(/[$]/g, '\\$');
+  const definition = new RegExp(
+    `(^|\\n)\\s*(?:export\\s+)?(?:default\\s+)?(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe)\\s+)*(?:function|fn|const|let|struct|enum|trait|type|interface|class)\\s+${escaped}\\b`,
+  );
+  return definition.test(source);
+}
+
 function headDefines(relPath, name) {
   // function property, not a module-level const: main() runs before the end of the module
   const headSourceCache = (headDefines.cache ??= new Map());
@@ -552,11 +616,19 @@ function headDefines(relPath, name) {
     const res = spawnSync('git', ['show', `HEAD:${relPath}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     headSourceCache.set(relPath, res.status === 0 ? res.stdout : null);
   }
-  const source = headSourceCache.get(relPath);
-  if (!source) return false;
-  const escaped = name.replace(/[$]/g, '\\$');
-  const definition = new RegExp(
-    `(^|\\n)\\s*(?:export\\s+)?(?:default\\s+)?(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe)\\s+)*(?:function|fn|const|let|struct|enum|trait|type|interface|class)\\s+${escaped}\\b`,
-  );
-  return definition.test(source);
+  return definesInSource(headSourceCache.get(relPath), name);
+}
+
+function baseDefines(base, relPath, name) {
+  const cache = (baseDefines.cache ??= new Map());
+  const key = `${base}\0${relPath}`;
+  if (!cache.has(key)) {
+    const res = spawnSync('git', ['show', `${base}:${relPath}`], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    cache.set(key, res.status === 0 ? res.stdout : null);
+  }
+  return definesInSource(cache.get(key), name);
 }
