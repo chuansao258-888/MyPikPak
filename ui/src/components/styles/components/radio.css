@@ -20,7 +20,7 @@
   margin: var(--space-2) 0 0;
   border-radius: var(--radius-999);
   border: 1.5px solid var(--surface-toolbar-action-border);
-  background: #ffffff;
+  background: var(--color-primary-fg);
   display: grid;
   place-items: center;
   cursor: inherit;

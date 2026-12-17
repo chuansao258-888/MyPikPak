@@ -16,7 +16,7 @@
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--color-white-85);
   box-shadow: var(--surface-elevated-shadow);
   color: var(--color-ink-primary);
   font-size: var(--font-size-14);
@@ -43,7 +43,7 @@ body:has(.mp-scrape-dock) .mp-toast {
 
 /* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
 .mp-toast svg {
-  color: #1f8a5b;
+  color: var(--color-ok-icon);
 }
 
 .mp-toast--error svg {
@@ -60,8 +60,8 @@ body:has(.mp-scrape-dock) .mp-toast {
 }
 
 .mp-notice-icon--ok {
-  background: rgba(31, 138, 91, 0.12);
-  color: #1f8a5b;
+  background: var(--color-ok-tint);
+  color: var(--color-ok-icon);
 }
 
 .mp-notice-close {
@@ -78,12 +78,12 @@ body:has(.mp-scrape-dock) .mp-toast {
 }
 
 .mp-notice-close:hover {
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--color-slate-06);
 }
 
 /* §9 T2 toast parts: icon chip, text, single action */
-.mp-toast .mp-notice-icon--ok { background: rgba(31, 138, 91, 0.12); color: #1f8a5b; }
-.mp-toast .mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }
+.mp-toast .mp-notice-icon--ok { background: var(--color-ok-tint); color: var(--color-ok-icon); }
+.mp-toast .mp-notice-icon--error { background: var(--color-danger-soft); color: var(--color-danger); }
 .mp-toast .mp-toast-text { white-space: nowrap; }
 .mp-toast-action {
   height: 30px;
@@ -99,5 +99,5 @@ body:has(.mp-scrape-dock) .mp-toast {
   cursor: pointer;
 }
 .mp-toast-action:hover,
-.mp-toast-action:focus-visible { background: rgba(0, 122, 255, 0.1); }
-.mp-notice-icon--error { background: rgba(204, 51, 48, 0.12); color: var(--color-danger); }
+.mp-toast-action:focus-visible { background: var(--color-accent-tint-row); }
+.mp-notice-icon--error { background: var(--color-danger-soft); color: var(--color-danger); }

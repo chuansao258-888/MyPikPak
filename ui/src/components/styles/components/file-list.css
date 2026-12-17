@@ -25,7 +25,7 @@
 
 .mp-list-header {
   height: 36px;
-  background: rgb(255 255 255 / 9.41%);
+  background: var(--color-white-9-41);
   font-size: var(--font-size-13);
   font-weight: 400;
   color: var(--color-ink-subtle);
@@ -51,7 +51,7 @@
 }
 
 .mp-file-row:hover {
-  background: rgba(15, 23, 42, 0.04);
+  background: var(--color-slate-04);
 }
 
 .mp-file-row[aria-selected="true"] {

@@ -10,9 +10,9 @@
 }
 
 .mp-dialog::backdrop {
-  background: rgba(255, 255, 255, 0.03);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: var(--color-white-3);
+  -webkit-backdrop-filter: var(--blur-18);
+  backdrop-filter: var(--blur-18);
 }
 
 .mp-dialog-surface {
@@ -33,9 +33,9 @@
   display: grid;
   place-items: center;
   padding: var(--space-16);
-  background: rgb(25 42 65 / 18%);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: var(--color-mask-cool);
+  -webkit-backdrop-filter: var(--blur-8);
+  backdrop-filter: var(--blur-8);
 }
 
 .mp-dialog-panel {
@@ -58,7 +58,7 @@
   height: 60px;
   min-height: 60px;
   padding: 0 var(--space-20);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid var(--glass-border-subtle);
   justify-content: center;
 }
 
@@ -227,7 +227,7 @@
 }
 
 .mp-list-item:hover {
-  background: rgba(15, 23, 42, 0.045);
+  background: var(--color-slate-045);
 }
 
 .mp-list-item--selected {
@@ -302,14 +302,14 @@
   .mp-dialog-mask {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgb(25 42 65 / 32%);
+    background: var(--color-mask-cool-strong);
   }
 }
 
 :root[data-reduced-transparency="true"] .mp-dialog-mask {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background: rgb(25 42 65 / 32%);
+  background: var(--color-mask-cool-strong);
 }
 
 .mp-upload-confirm,
@@ -334,9 +334,9 @@
   gap: var(--space-12);
   min-height: 60px;
   padding: var(--space-8) var(--space-10) var(--space-8) var(--space-15);
-  border: 1px solid rgba(81, 106, 129, 0.2);
+  border: 1px solid var(--color-upload-border);
   border-radius: var(--radius-control);
-  background: rgba(255, 255, 255, 0.46);
+  background: var(--color-white-46);
 }
 
 .mp-upload-target > div {
@@ -368,7 +368,7 @@
   margin: 0;
   max-height: 216px;
   overflow-y: auto;
-  background: rgba(255, 255, 255, 0.46);
+  background: var(--color-white-46);
 }
 
 .mp-upload-draft-list .mp-batch-item {
@@ -399,7 +399,7 @@
 .mp-upload-remove .mp-dialog-footer {
   margin-top: var(--space-8);
   padding-top: var(--space-15);
-  border-top: 1px solid rgba(81, 106, 129, 0.2);
+  border-top: 1px solid var(--color-upload-border);
   padding-inline: 0;
   padding-bottom: 0;
 }
@@ -422,15 +422,15 @@
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--color-white-85);
   box-shadow: var(--surface-elevated-shadow);
 }
 
 /* Prototype backdrop: a very light veil with blur, not a dark tint */
 .mp-dialog-mask {
-  background: rgba(255, 255, 255, 0.03);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: var(--color-white-3);
+  -webkit-backdrop-filter: var(--blur-18);
+  backdrop-filter: var(--blur-18);
 }
 
 /* ---------- dialogs (prototype .dialog) ---------- */
@@ -468,11 +468,11 @@
 }
 
 .mp-detail-close:hover {
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--color-slate-06);
 }
 
 .mp-dialog-footer {
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border-top: 1px solid var(--glass-border-subtle);
 }
 
 /* UI-R69: compact confirmation alerts (macOS-style card, borderless, equal-width footer). */
@@ -573,16 +573,16 @@
 :root[data-reduced-transparency="true"] .mp-glass-menu,
 :root[data-reduced-transparency="true"] .mp-upload-menu,
 :root[data-reduced-transparency="true"] .mp-toast {
-  background: #ffffff;
+  background: var(--color-primary-fg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  border-color: #c9d1db;
+  border-color: var(--color-border-solid);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-dialog-mask,
   .mp-dialog::backdrop {
-    background: rgba(15, 23, 42, 0.24);
+    background: var(--color-slate-24);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -590,7 +590,7 @@
 
 :root[data-reduced-transparency="true"] .mp-dialog-mask,
 :root[data-reduced-transparency="true"] .mp-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.24);
+  background: var(--color-slate-24);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -605,7 +605,7 @@
   padding: 0 var(--space-12);
   border: 0;
   border-radius: var(--radius-control);
-  background: #ffffff;
+  background: var(--color-primary-fg);
   box-shadow: var(--shadow-ring-strong);
   color: var(--color-ink-primary);
   font: inherit;
@@ -619,7 +619,7 @@
   padding: var(--space-10) var(--space-12);
   resize: none;
   scrollbar-width: thin;
-  scrollbar-color: rgb(26 26 26 / 32%) transparent;
+  scrollbar-color: var(--color-scrollbar-field) transparent;
 }
 
 .mp-form-field textarea::-webkit-scrollbar,
@@ -638,7 +638,7 @@
 .mp-dialog-panel textarea::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: var(--radius-4);
-  background: rgb(26 26 26 / 32%);
+  background: var(--color-scrollbar-field);
   background-clip: padding-box;
 }
 
@@ -648,10 +648,10 @@
 .mp-dialog-panel input[type="text"]:focus-visible,
 .mp-dialog-panel textarea:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
 }
 
 .mp-form-field[aria-invalid="true"] input,
 .mp-form-field input[aria-invalid="true"] {
-  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px rgba(204, 51, 48, 0.14);
+  box-shadow: 0 0 0 1px var(--color-danger), 0 0 0 4px var(--color-danger-ring);
 }

@@ -508,3 +508,194 @@
     --fx-specular-display: none;
   }
 }
+
+/* Shell restyle token layer (moved from components/shell.css, UIF Phase 2 shell lane; order preserved after tokens.css defaults). */
+:root {
+  /* Ink: prototype primary, but secondary/subtle keep the verified darker values because our
+     text sits on the wallpaper, not on the prototype's #EDF1F5 page (apple-design review AD-01). */
+  --color-ink-primary: #202124;
+  --color-ink-strong: #1d2430;
+  /* --color-ink-secondary/muted/subtle: unchanged from tokens.css (#405462 / #556270 / #595959) */
+  /* Filled primary: #0066CC keeps white 14px/500 labels at 5.57:1 (#007AFF is 4.02:1) — AD-02 */
+  --color-primary-bg: #0066cc;
+  --color-primary-hover: #0058b8;
+  --color-primary-press: #004c9e;
+  /* Accent used as TEXT (selected nav, links, selected chips) — AD-03 */
+  --color-accent-text: #004c9e; /* 5.5:1 on the selected-nav tint, 4.8:1 on the selected chip */
+  --color-ok-text: #1a7a50;
+
+  /* Glass tiers — --glass-opacity-eff / blur / alpha derived in the §8 floor block below. */
+  --glass-opacity: 1;
+  --surface-glass-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-toolbar-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-panel-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-login-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-backdrop-filter: blur(calc(28px * var(--glass-blur-scale))) saturate(1.4);
+  --surface-border-color: rgba(255, 255, 255, 0.72);
+  --surface-hair-color: rgba(15, 23, 42, 0.07);
+  --surface-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --surface-highlight-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --surface-elevated-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-elevated-filter: blur(calc(44px * var(--glass-blur-scale))) saturate(1.5);
+  --surface-elevated-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 18px 48px rgba(15, 23, 42, 0.18), inset 0 1px 0 #fff;
+  --surface-inset-bg: rgba(255, 255, 255, 0.62);
+  --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
+
+  /* Cards: soft drop, no gradient stroke */
+  --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
+  --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(1 * var(--glass-alpha-scale)))));
+  --surface-card-stroke: none;
+  --surface-card-border-color: transparent;
+  --surface-row-separator: rgba(15, 23, 42, 0.07);
+
+  --surface-secondary-btn-bg: #ffffff;
+  --surface-secondary-btn-hover: #f6f8fa;
+  --surface-secondary-btn-press: #edf0f4;
+
+  /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
+  --tint-video: #eceafb;    --hue-video: #6b5bd6;
+  --tint-image: #e4f2ea;    --hue-image: #2e7d55;
+  --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
+  --tint-audio: #fbede8;    --hue-audio: #c2523b;
+  --tint-archive: #f6efe3;  --hue-archive: #a2651a;
+  --tint-other: #eef1f4;    --hue-other: #5f6b7a;
+}
+
+:root {
+  --tint-folder: #e3f1f6;
+  --hue-folder: #1f7fa3;
+  --color-ok-icon: #1f8a5b;
+  --surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+:root {
+  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
+  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
+  --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
+  --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --surface-elevated-bg: #ffffff;
+    --surface-elevated-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --surface-elevated-bg: Canvas;
+    --surface-elevated-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-glass-bg: #f4f6f9;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    /* menu background keeps its single definition above (STI-05); opaque via its alpha */
+    --glass-el-alpha: 1;
+    --surface-elevated-bg: #ffffff;
+    --surface-elevated-filter: none;
+    --surface-card-bg: #ffffff;
+    --surface-card-hover-bg: #f8fafc;
+    --surface-card-selected-bg: #e8f3fd;
+    --surface-panel-bg: #ffffff;
+    --surface-content-bg: #ffffff;
+    --surface-secondary-btn-bg: #edf0f5;
+    --surface-secondary-btn-hover: #e2e7ef;
+    --surface-secondary-btn-press: #d7dee8;
+    --surface-notice-base-bg: #ffffff;
+  }
+}
+
+:root[data-reduced-transparency="true"] {
+  --surface-elevated-bg: #ffffff;
+  --surface-elevated-filter: none;
+}
+
+/* UIF Phase 2 shell lane: exact literal values (UI-R67 / orchestrator 2026-12-17 items 1, 10). */
+:root {
+  --color-white-0: rgba(255, 255, 255, 0);
+  --color-white-3: rgba(255, 255, 255, 0.03);
+  --color-white-46: rgba(255, 255, 255, 0.46);
+  --color-white-52: rgba(255, 255, 255, 0.52);
+  --color-white-55: rgb(255 255 255 / 55%);
+  --color-white-60: rgb(255 255 255 / 60%);
+  --color-white-75: rgb(255 255 255 / 75%);
+  --color-white-78: rgba(255, 255, 255, 0.78);
+  --color-white-82: rgba(255, 255, 255, 0.82);
+  --color-white-85: rgba(255, 255, 255, 0.85);
+  --color-white-94: rgba(255, 255, 255, 0.94);
+  --color-white-9-41: rgb(255 255 255 / 9.41%);
+  --color-white-90: rgba(255, 255, 255, 0.9);
+  --color-white-90-98: rgb(255 255 255 / 90.98%);
+  --color-white-96: rgb(250 250 250 / 96%);
+  --color-slate-04: rgba(15, 23, 42, 0.04);
+  --color-slate-045: rgba(15, 23, 42, 0.045);
+  --color-slate-055: rgba(15, 23, 42, 0.055);
+  --color-slate-06: rgba(15, 23, 42, 0.06);
+  --color-slate-10: rgba(15, 23, 42, 0.1);
+  --color-slate-12: rgba(15, 23, 42, 0.12);
+  --color-slate-14: rgba(15, 23, 42, 0.14);
+  --color-slate-18: rgba(15, 23, 42, 0.18);
+  --color-slate-2: rgba(15, 23, 42, 0.2);
+  --color-slate-24: rgba(15, 23, 42, 0.24);
+  --color-slate-58: rgba(15, 23, 42, 0.58);
+  --color-black-6: rgb(0 0 0 / 6%);
+  --color-black-32: rgba(0, 0, 0, .32);
+  --color-black-35: rgba(0, 0, 0, .35);
+  --color-black-62: rgb(0 0 0 / 62%);
+  --color-pin-ink: #174c87;
+  --color-star-ink: #c27a00;
+  --color-danger-press: #932522;
+  --color-danger-tint-ink: #b52d29;
+  --color-danger-tint-bg: #cc33301f;
+  --color-switch-off: #d0d7e2;
+  --color-border-solid: #c9d1db;
+  --color-avatar-from: #5aa9ff;
+  --color-avatar-to: #7c6cf0;
+  --color-progress-track: #3c3c435c;
+  --color-progress-overlay: rgb(255 255 255 / 28%);
+  --color-overlay-scrim: rgb(0 0 0 / 28%);
+  --color-overlay-scrim-strong: rgb(0 0 0 / 55%);
+  --color-overlay-border: rgb(255 255 255 / 18%);
+  --color-hover-ink: rgb(20 32 48 / 8%);
+  --color-quota-track: rgb(64 84 98 / 18%);
+  --color-scrollbar-field: rgb(26 26 26 / 32%);
+  --color-mask-cool: rgb(25 42 65 / 18%);
+  --color-mask-cool-strong: rgb(25 42 65 / 32%);
+  --surface-menu-solid-bg: rgb(248 249 252 / 96%);
+  --color-shadow-cool-1: rgb(19 51 79 / 7.733%);
+  --color-shadow-cool-2: rgb(50 79 104 / 8.188%);
+  --color-accent-focus-halo: rgba(0, 122, 255, 0.18);
+  --color-track-neutral: rgba(120, 120, 128, 0.24);
+  --color-btn-secondary-border: rgba(15, 23, 41, 0.14);
+  --color-upload-border: rgba(81, 106, 129, 0.2);
+  --color-danger-ring: rgba(204, 51, 48, 0.14);
+  --color-danger-soft: rgba(204, 51, 48, 0.12);
+  --color-ok-tint: rgba(31, 138, 91, 0.12);
+  --color-neutral-25: rgb(127 127 127 / 25%);
+  --color-neutral-40: rgb(127 127 127 / 40%);
+  --color-success-badge-tint: rgba(39, 132, 72, 0.12);
+  --color-success-badge: rgba(39, 132, 72, 0.90);
+  --color-clipboard-overlay: rgba(16, 19, 31, 0.66);
+  --color-clipboard-ink-72: rgba(245, 246, 248, 0.72);
+  --color-clipboard-ink-82: rgba(245, 246, 248, 0.82);
+  --color-clipboard-scrim-55: rgba(8, 10, 18, 0.55);
+  --color-clipboard-scrim-92: rgba(8, 10, 18, 0.92);
+  --color-clipboard-accent: rgba(88, 148, 255, 0.34);
+  --color-player-scrim: rgba(12, 16, 22, 0.62);
+  --color-viewer-scrim: rgba(12, 16, 22, 0.86);
+  --color-viewer-glass: rgba(20, 24, 32, 0.55);
+  --color-viewer-glass-strong: rgba(20, 24, 32, 0.78);
+  --color-viewer-glass-heavy: rgba(20, 24, 32, 0.92);
+  --color-viewer-surface: rgba(246, 248, 251, 0.8);
+  --color-work-code: #e6e9ee;
+  --blur-8: blur(8px);
+  --blur-18: blur(18px);
+  --blur-64: blur(64px);
+}

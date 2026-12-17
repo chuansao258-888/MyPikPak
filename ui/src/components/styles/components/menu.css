@@ -12,7 +12,7 @@
   overflow: auto;
   border-radius: var(--radius-card);
   padding: var(--space-6);
-  background: rgb(248 249 252 / 96%);
+  background: var(--surface-menu-solid-bg);
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb-bg) transparent;
 }

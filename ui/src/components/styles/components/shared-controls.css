@@ -1,11 +1,11 @@
 .mp-icon-button { display: inline-grid; flex: 0 0 auto; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); color: var(--color-ink-secondary); background: transparent; cursor: pointer; transition: color var(--motion-duration-fast) var(--motion-ease-standard), background-color var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-icon-button--sm { width: 28px; height: 28px; }
 .mp-icon-button--md { width: 32px; height: 32px; }
-.mp-icon-button:hover:not(:disabled) { color: var(--color-ink-primary); background: rgb(20 32 48 / 8%); }
+.mp-icon-button:hover:not(:disabled) { color: var(--color-ink-primary); background: var(--color-hover-ink); }
 .mp-icon-button:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 2px; }
 .mp-icon-button:disabled { opacity: .5; cursor: default; }
-.mp-icon-button--overlay { color: #fff; background: rgb(0 0 0 / 28%); border-color: rgb(255 255 255 / 18%); }
-.mp-icon-button--overlay:hover:not(:disabled) { color: #fff; background: rgb(0 0 0 / 55%); }
+.mp-icon-button--overlay { color: var(--color-primary-fg); background: var(--color-overlay-scrim); border-color: var(--color-overlay-border); }
+.mp-icon-button--overlay:hover:not(:disabled) { color: var(--color-primary-fg); background: var(--color-overlay-scrim-strong); }
 .mp-icon-button--glass { flex: none; display: grid; place-items: center; border: var(--surface-border-width) solid var(--surface-border-color); border-radius: 50%; color: var(--color-ink-strong); background: var(--surface-glass-bg); -webkit-backdrop-filter: var(--surface-backdrop-filter); backdrop-filter: var(--surface-backdrop-filter); box-shadow: 0 0 0 1px var(--surface-hair-color), var(--surface-panel-shadow); transition: background-color var(--motion-duration-fast) var(--motion-ease-standard), box-shadow var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-icon-button--glass:hover:not(:disabled) { background: var(--surface-card-hover-bg); }
 @media (forced-colors: active) {

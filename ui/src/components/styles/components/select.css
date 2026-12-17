@@ -59,7 +59,7 @@
   padding: 0 var(--space-10) 0 var(--space-12);
   border: 0;
   border-radius: var(--radius-12);
-  background: #ffffff;
+  background: var(--color-primary-fg);
   box-shadow: var(--shadow-ring-strong);
   color: var(--color-ink-primary);
   font: inherit;
@@ -84,7 +84,7 @@
 .mp-select-trigger:focus-visible,
 .mp-select-trigger[aria-expanded="true"] {
   outline: none;
-  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px rgba(0, 122, 255, 0.18);
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
 }
 
 .mp-select-list {
@@ -97,7 +97,7 @@
   background: var(--surface-elevated-bg);
   -webkit-backdrop-filter: var(--surface-elevated-filter);
   backdrop-filter: var(--surface-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--color-white-85);
   box-shadow: var(--surface-elevated-shadow);
   outline: none;
 }
@@ -115,22 +115,22 @@
   cursor: pointer;
 }
 
-.mp-select-option[data-active="true"] { background: rgba(15, 23, 42, 0.06); }
+.mp-select-option[data-active="true"] { background: var(--color-slate-06); }
 .mp-select-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 500; }
 .mp-select-option svg { color: var(--color-accent-text); }
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-select-list {
-    background: #ffffff;
+    background: var(--color-primary-fg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    border-color: #c9d1db;
+    border-color: var(--color-border-solid);
   }
 }
 
 :root[data-reduced-transparency="true"] .mp-select-list {
-  background: #ffffff;
+  background: var(--color-primary-fg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  border-color: #c9d1db;
+  border-color: var(--color-border-solid);
 }

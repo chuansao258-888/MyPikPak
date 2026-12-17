@@ -9,7 +9,7 @@
   align-items: stretch;
   height: 36px;
   border-radius: var(--radius-control);
-  background: rgb(255 255 255 / 60%);
+  background: var(--color-white-60);
   box-shadow: 0 0 0 1px var(--surface-hair-color);
 }
 
@@ -40,7 +40,7 @@
 
 .mp-segmented-item[aria-pressed="true"],
 .mp-segmented-item[aria-selected="true"] {
-  background: rgb(255 255 255 / 90.98%);
+  background: var(--color-white-90-98);
   color: var(--surface-view-icon-active);
   box-shadow: var(--shadow-raised);
 }

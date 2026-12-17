@@ -8,7 +8,7 @@
   padding: var(--space-2);
   border-radius: var(--radius-999);
   border: 1px solid var(--surface-hair-color);
-  background: rgba(120, 120, 128, 0.24);
+  background: var(--color-track-neutral);
   cursor: pointer;
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
@@ -35,7 +35,7 @@
   width: 20px;
   height: 20px;
   border-radius: var(--radius-999);
-  background: #ffffff;
+  background: var(--color-primary-fg);
   box-shadow: var(--shadow-thumb);
   transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 }
@@ -58,7 +58,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-switch {
-    background: #d0d7e2;
+    background: var(--color-switch-off);
     border-color: var(--surface-border-color);
   }
   .mp-switch[aria-checked="true"] {
@@ -67,7 +67,7 @@
 }
 
 :root[data-reduced-transparency="true"] .mp-switch {
-  background: #d0d7e2;
+  background: var(--color-switch-off);
   border-color: var(--surface-border-color);
 }
 

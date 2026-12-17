@@ -40,7 +40,7 @@
   height: 82px;
   border-radius: var(--radius-10);
   overflow: hidden;
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--color-slate-06);
 }
 
 .mp-wallpaper-tile-img {
@@ -84,7 +84,7 @@
   height: 18px;
   border-radius: var(--radius-999);
   background: var(--color-accent);
-  color: #ffffff;
+  color: var(--color-primary-fg);
   flex: 0 0 auto;
 }
 
@@ -100,7 +100,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .mp-wallpaper-tile {
-    background: #ffffff;
+    background: var(--color-primary-fg);
     border-color: var(--surface-border-color);
   }
   .mp-wallpaper-tile--selected {
@@ -109,7 +109,7 @@
 }
 
 :root[data-reduced-transparency="true"] .mp-wallpaper-tile {
-  background: #ffffff;
+  background: var(--color-primary-fg);
   border-color: var(--surface-border-color);
 }
 

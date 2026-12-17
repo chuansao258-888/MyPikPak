@@ -95,6 +95,6 @@
 .mp-menu-trigger,
 .mp-toolbar-more {
   border: 0;
-  background: rgba(255, 255, 255, 0.75);
+  background: var(--color-white-75);
   box-shadow: var(--shadow-ring-soft);
 }

@@ -11,7 +11,7 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--space-14) var(--space-24) var(--space-12);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+  border-bottom: 1px solid var(--color-slate-10);
 }
 
 .mp-account-body {
@@ -113,7 +113,7 @@
   height: 44px;
   padding: 0 var(--space-14);
   border: 0;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid var(--glass-border-subtle);
   background: transparent;
   color: var(--color-ink-primary);
   font-size: var(--font-size-14);
@@ -151,7 +151,7 @@
   justify-content: flex-end;
   gap: var(--space-10);
   padding: var(--space-12) var(--space-24) var(--space-16);
-  border-top: 1px solid rgba(15, 23, 42, 0.1);
+  border-top: 1px solid var(--color-slate-10);
 }
 
 .mp-account-body { align-content: start; }
