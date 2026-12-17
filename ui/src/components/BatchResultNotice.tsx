@@ -88,7 +88,7 @@ export function BatchResultNotice({
         </h3>
         <ul>
           {items.map((item) => (
-            <li key={item.entryId} title={item.name}>{item.name}</li>
+            <li key={item.entryId} className="mp-text-truncate" title={item.name}>{item.name}</li>
           ))}
         </ul>
       </section>

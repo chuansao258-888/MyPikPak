@@ -120,7 +120,7 @@ export function ConfirmDialog({
         <div className="mp-batch-list" role="list">
           {items.map((item) => (
             <div key={item.id} role="listitem" className="mp-batch-item">
-              <span className="mp-batch-item-name" title={item.name}>{item.name}</span>
+              <span className="mp-batch-item-name mp-text-truncate" title={item.name}>{item.name}</span>
               <span className="mp-batch-item-size">{item.meta}</span>
               {item.onRemove ? (
                 <IconButton

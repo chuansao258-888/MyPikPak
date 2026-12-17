@@ -86,12 +86,12 @@ export function TaskRow({
         <SelectionCircle badge entryId={taskId} name={name} label={selectItemLabel ? selectItemLabel(name) : name} selected={selected} onSelect={(id) => onSelect(id, true)} />
       </span>
       <span className="mp-task-info">
-        <span className="mp-task-name" title={name}>{name}</span>
+        <span className="mp-task-name mp-text-truncate" title={name}>{name}</span>
         {/* UX-13a: the fixed 56 px (windowed) row fits two lines, so a failure reason
             takes the meta line's place; size/direction stay in the tooltip and for screen readers. */}
         {failureReason ? (
           <>
-            <span className="mp-task-failure" title={`${failureReason}\n${metaText}`}>{failureReason}</span>
+            <span className="mp-task-failure mp-text-truncate" title={`${failureReason}\n${metaText}`}>{failureReason}</span>
             <span className="mp-task-meta mp-sr-only">{metaText}</span>
           </>
         ) : (
