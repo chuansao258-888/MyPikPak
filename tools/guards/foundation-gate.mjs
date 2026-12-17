@@ -1846,6 +1846,148 @@ function structuredHasIncrease(oldVal, newVal) {
   return false;
 }
 
+// eslint-gate baseline identity (UP2-04): identity is (file, ruleId, tag) where
+// tag is the stable rule tag each restricted message carries, e.g. (G7) or
+// (UI-R30). Legacy full-message entries map to the tag they contain so a
+// baseline format migration or a message reword is not growth; real per-tag
+// count increases still fail.
+const ESLINT_TAG_CORE_RE = /^(?:G\d+|(?:UI|FE|CONS)-[A-Z0-9]+(?:-[A-Z0-9]+)*)$/;
+const ESLINT_TAG_TOKEN_SOURCE = String.raw`\(\s*((?:G\d+|(?:UI|FE|CONS)-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?:\s*\/\s*(?:G\d+|(?:UI|FE|CONS)-[A-Z0-9]+(?:-[A-Z0-9]+)*))*)\s*\)`;
+
+function eslintEntryRaw(entry) {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object') {
+    if (typeof entry.tag === 'string') return entry.tag;
+    if (typeof entry.text === 'string') return entry.text;
+  }
+  return String(entry ?? '');
+}
+
+export function eslintMessageTags(message) {
+  const out = [];
+  const regex = new RegExp(ESLINT_TAG_TOKEN_SOURCE, 'g');
+  let match = regex.exec(String(message ?? ''));
+  while (match !== null) {
+    for (const part of match[1].split('/')) {
+      const tag = part.trim();
+      if (ESLINT_TAG_CORE_RE.test(tag)) out.push(tag);
+    }
+    match = regex.exec(String(message ?? ''));
+  }
+  return out;
+}
+
+function pickEslintTag(tags) {
+  if (tags.length === 0) return null;
+  return tags.find((tag) => !/^G\d+$/.test(tag)) ?? tags[0];
+}
+
+export function eslintEntryIdentity(entry) {
+  const trimmed = eslintEntryRaw(entry).trim();
+  if (ESLINT_TAG_CORE_RE.test(trimmed)) return trimmed;
+  const whole = /^\(\s*([^()]+)\s*\)$/.exec(trimmed);
+  if (whole) {
+    const parts = whole[1]
+      .split('/')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length > 0 && parts.every((part) => ESLINT_TAG_CORE_RE.test(part))) {
+      return pickEslintTag(parts);
+    }
+  }
+  const tags = eslintMessageTags(trimmed);
+  if (tags.length > 0) return pickEslintTag(tags);
+  return trimmed.replace(/\s+/g, ' ').trim();
+}
+
+export function validateEslintRestrictedMessages(config) {
+  const errors = [];
+  const restricted = new Set([
+    'no-restricted-syntax',
+    'no-restricted-imports',
+    'no-restricted-properties',
+  ]);
+  const checkMessage = (ruleName, message, where) => {
+    if (typeof message !== 'string' || !message.trim()) {
+      errors.push(`${ruleName}${where}: restricted rule message is missing`);
+      return;
+    }
+    const tags = eslintMessageTags(message);
+    if (tags.length !== 1) {
+      errors.push(
+        `${ruleName}${where}: message must carry exactly one rule tag (e.g. (G7), (UI-R30)); found ${tags.length}`
+      );
+    }
+  };
+  if (!Array.isArray(config)) return ['eslint config must be an array of flat config objects'];
+  for (const entry of config) {
+    const rules = entry && typeof entry === 'object' ? entry.rules : null;
+    if (!rules || typeof rules !== 'object') continue;
+    for (const [ruleName, ruleConf] of Object.entries(rules)) {
+      if (!restricted.has(ruleName) || !Array.isArray(ruleConf)) continue;
+      const options = ruleConf.slice(1);
+      if (ruleName === 'no-restricted-syntax') {
+        options.forEach((option, index) => {
+          if (typeof option === 'string') {
+            errors.push(
+              `no-restricted-syntax[${index}]: restricted selector needs a message with one tag`
+            );
+            return;
+          }
+          checkMessage(ruleName, option?.message, `[${index}]`);
+        });
+      } else if (ruleName === 'no-restricted-imports') {
+        options.forEach((option, index) => {
+          if (!option || typeof option !== 'object') return;
+          for (const group of ['paths', 'patterns']) {
+            const list = option[group];
+            if (!Array.isArray(list)) continue;
+            list.forEach((item, itemIndex) => {
+              const message = typeof item === 'string' ? undefined : item?.message;
+              checkMessage(ruleName, message, `[${index}].${group}[${itemIndex}]`);
+            });
+          }
+        });
+      } else if (ruleName === 'no-restricted-properties') {
+        options.forEach((option, index) =>
+          checkMessage(ruleName, option?.message, `[${index}]`)
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function eslintBaselineCounts(value) {
+  let parsed = value;
+  if (typeof value === 'string') {
+    parsed = value.trim() ? JSON.parse(value) : {};
+  }
+  const counts = new Map();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return counts;
+  for (const [ruleId, byFile] of Object.entries(parsed)) {
+    if (!byFile || typeof byFile !== 'object' || Array.isArray(byFile)) continue;
+    for (const [file, list] of Object.entries(byFile)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        const identity = eslintEntryIdentity(item);
+        const key = `${ruleId}\u0000${file}\u0000${identity}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  return counts;
+}
+
+export function eslintBaselineHasIncrease(oldValue, newValue) {
+  const before = eslintBaselineCounts(oldValue);
+  const now = eslintBaselineCounts(newValue);
+  for (const [key, count] of now) {
+    if (count > (before.get(key) ?? 0)) return true;
+  }
+  return false;
+}
+
 function hasIncrease(oldText, newText) {
   let oldJson = null;
   if (oldText) {
@@ -2000,6 +2142,10 @@ function findBaselineIncreases(root, entries) {
       oldText && renames.size > 0
         ? JSON.stringify(remapBaselineKeys(JSON.parse(oldText), renames))
         : oldText;
+    if (rel === 'tools/guards/eslint-baseline.json') {
+      if (eslintBaselineHasIncrease(comparableOld, newText)) increases.push(rel);
+      continue;
+    }
     if (hasIncrease(comparableOld, newText)) increases.push(rel);
   }
   return increases;

@@ -319,6 +319,66 @@ test('range_flags_secrets_and_new_deps_without_self_waiver', () => {
   }
 });
 
+test('range_eslint_baseline_old_text_to_new_tag_is_not_growth', () => {
+  const oldButton =
+    'Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts.';
+  const oldImg =
+    'Raw <img> is restricted in ui/src/features/** (G7/UI-R30). fix: use Thumb from ui/src/components/Thumb.tsx.';
+  const body = (rule) =>
+    `${JSON.stringify(
+      {
+        'no-restricted-syntax': {
+          'ui/src/features/a/Foo.tsx': rule,
+        },
+      },
+      null,
+      2
+    )}\n`;
+  const repo = makeRepo({
+    'tools/guards/eslint-baseline.json': body([oldButton, oldImg]),
+  });
+  try {
+    const base = repo.head();
+    repo.write('tools/guards/eslint-baseline.json', body(['G7', 'UI-R30']));
+    repo.commit('chore: migrate eslint baseline to tag form');
+
+    const res = runRange(repo.root, '--base', base);
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE OK/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test('range_eslint_baseline_tag_count_growth_fails', () => {
+  const body = (rule) =>
+    `${JSON.stringify(
+      {
+        'no-restricted-syntax': {
+          'ui/src/features/a/Foo.tsx': rule,
+        },
+      },
+      null,
+      2
+    )}\n`;
+  const repo = makeRepo({
+    'tools/guards/eslint-baseline.json': body(['G7']),
+  });
+  try {
+    const base = repo.head();
+    repo.write('tools/guards/eslint-baseline.json', body(['G7', 'G7']));
+    repo.commit('chore: grow eslint baseline tag count');
+
+    const res = runRange(repo.root, '--base', base);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE FAIL/);
+    assert.match(res.stdout, /eslint-baseline\.json/);
+    assert.match(res.stdout, /growth/);
+  } finally {
+    repo.cleanup();
+  }
+});
+
 function writeRunnerSource() {
   // Copy the real runner into the fixture so the fixture stays isolated.
   return readFileSync(runner, 'utf8');

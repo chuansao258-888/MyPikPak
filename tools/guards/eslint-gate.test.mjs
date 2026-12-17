@@ -11,7 +11,8 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { validateEslintRestrictedMessages } from './foundation-gate.mjs';
 
 // Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
 // run from a hook they would write to the real repository (2026-12-17 incident).
@@ -138,7 +139,7 @@ test('same_file_site_substitution_fails', () => {
     writeFixtureFile(
       dir,
       'ui/src/features/demo/SiteButton.tsx',
-      'export function SiteButton() {\n  return <input value="go" onChange={() => {}} />;\n}\n'
+      'export function SiteButton() {\n  return <img src="/x.png" alt="" />;\n}\n'
     );
     const res = runGate(dir, '--check');
     assert.equal(res.status, 1, res.stdout + res.stderr);
@@ -146,10 +147,109 @@ test('same_file_site_substitution_fails', () => {
       res.stdout,
       /GATE FAIL no-restricted-syntax ui\/src\/features\/demo\/SiteButton\.tsx: baseline 1 → now 1/
     );
-    assert.match(res.stdout, /Raw <input>/);
+    assert.match(res.stdout, /Raw <img>/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function rewriteConfigMessage(dir, from, to) {
+  const configPath = path.join(dir, 'ui', 'eslint.config.js');
+  const source = readFileSync(configPath, 'utf8');
+  assert.ok(source.includes(from), `fixture config lacks: ${from}`);
+  writeFileSync(configPath, source.replace(from, to));
+}
+
+test('eslint_baseline_reword_is_not_growth', () => {
+  const dir = makeFixture(
+    {
+      'demo/Reword.tsx':
+        'export function Reword() {\n  return <button type="button">go</button>;\n}\n',
+    },
+    null
+  );
+  try {
+    writeFixtureFile(
+      dir,
+      BASELINE_REL,
+      `${JSON.stringify(
+        {
+          'no-restricted-syntax': {
+            'ui/src/features/demo/Reword.tsx': ['G7'],
+          },
+        },
+        null,
+        2
+      )}\n`
+    );
+    rewriteConfigMessage(
+      dir,
+      'Raw <button> is restricted in ui/src/features/** (G7). fix: use Button from ui/src/components/index.ts',
+      'Raw <button> is restricted in ui/src/features/** (G7). fix: reworded guidance still points at ui/src/components/index.ts'
+    );
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE OK/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('eslint_baseline_tag_count_growth_fails', () => {
+  const dir = makeFixture(
+    {
+      'demo/TwoButtons.tsx':
+        'export function TwoButtons() {\n  return <><button type="button">a</button><button type="button">b</button></>;\n}\n',
+    },
+    {
+      'no-restricted-syntax': {
+        'ui/src/features/demo/TwoButtons.tsx': ['G7'],
+      },
+    }
+  );
+  try {
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(
+      res.stdout,
+      /GATE FAIL no-restricted-syntax ui\/src\/features\/demo\/TwoButtons\.tsx: baseline 1 → now 2/
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('eslint_message_without_tag_fails', () => {
+  const dir = makeFixture(
+    {
+      'demo/Untagged.tsx':
+        'export function Untagged() {\n  return <button type="button">go</button>;\n}\n',
+    },
+    {
+      'no-restricted-syntax': {
+        'ui/src/features/demo/Untagged.tsx': ['G7'],
+      },
+    }
+  );
+  try {
+    rewriteConfigMessage(
+      dir,
+      'Raw <button> is restricted in ui/src/features/** (G7).',
+      'Raw <button> is restricted in ui/src/features/**.'
+    );
+    const res = runGate(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout + res.stderr, /ui\/eslint\.config\.js/);
+    assert.match(res.stdout + res.stderr, /exactly one rule tag/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('eslint_config_messages_have_exactly_one_tag', async () => {
+  const configModule = await import(`${pathToFileURL(realConfig).href}?t=${Date.now()}`);
+  const config = configModule.default ?? configModule;
+  assert.deepEqual(validateEslintRestrictedMessages(config), []);
 });
 
 test('eslint_line_shift_preserves_sites', () => {
