@@ -267,20 +267,22 @@ where
 
 impl TaskRegistry {
     pub fn new() -> Self {
+        Self::with_optional_runtime(Handle::try_current().ok())
+    }
+
+    fn with_optional_runtime(runtime: Option<Handle>) -> Self {
         let registry = Self {
             inner: Arc::new(RegistryInner::default()),
         };
-        if let Ok(handle) = Handle::try_current() {
-            let _ = registry.inner.runtime.set(handle);
+        if let Some(runtime) = runtime {
+            let _ = registry.inner.runtime.set(runtime);
         }
         registry
     }
 
     /// Creates a registry bound to an explicit host runtime handle.
     pub fn with_runtime(runtime: &Handle) -> Self {
-        let registry = Self::new();
-        let _ = registry.inner.runtime.set(runtime.clone());
-        registry
+        Self::with_optional_runtime(Some(runtime.clone()))
     }
 
     /// Binds an explicit runtime handle when the registry was created outside
@@ -1041,6 +1043,32 @@ mod tests {
         });
         spawning.join().expect("OS thread finishes");
         assert!(ran.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn with_runtime_binds_explicit_handle_not_current() {
+        let current_id = Handle::current().id();
+        let second = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("second runtime");
+        let registry = TaskRegistry::with_runtime(second.handle());
+        let stored = registry
+            .runtime_handle()
+            .expect("explicit runtime handle is stored");
+        assert_eq!(stored.id(), second.handle().id());
+        assert_ne!(stored.id(), current_id);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let _handle = registry.spawn("explicit-runtime", TaskScope::Global, async move {
+            let _ = tx.send(Handle::current().id());
+        });
+        let observed = tokio::time::timeout(Duration::from_secs(2), rx)
+            .await
+            .expect("task spawned on explicit runtime runs")
+            .expect("task reports its runtime");
+        assert_eq!(observed, second.handle().id());
+        second.shutdown_background();
     }
 
     #[tokio::test]
