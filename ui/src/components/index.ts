@@ -32,6 +32,7 @@ export {
   FeedbackProvider,
   FeedbackRegion,
   useFeedback,
+  useOptionalFeedback,
   type FeedbackAction,
   type FeedbackActions,
   type FeedbackKind,

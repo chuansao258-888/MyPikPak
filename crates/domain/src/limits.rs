@@ -70,3 +70,45 @@ pub const WHATSLINK_JSON_MAX_BYTES: usize = 64 * 1024;
 /// Per-request timeout for whatslink lookups (`6 s`).
 /// Sites: `crates/scrape/src/whatslink.rs:17`.
 pub const WHATSLINK_TIMEOUT_MS: u64 = 6_000;
+
+/// Maximum submitted search keyword length (`128` chars).
+pub const SEARCH_KEYWORD_MAX_CHARS: usize = 128;
+
+/// Collection membership id chunk for `IN (...)` reads (`500`).
+pub const COLLECTION_ENTRY_MEMBERSHIPS_CHUNK_ROWS: usize = 500;
+
+/// Per-account folder display-mode cap (`2 000`) and trim target (`1 000`).
+pub const FOLDER_DISPLAY_MODE_CAP_ROWS: i64 = 2_000;
+pub const FOLDER_DISPLAY_MODE_KEEP_ROWS: i64 = 1_000;
+
+/// Facet page snapshot row cap (`100`).
+pub const FACET_PAGE_SNAPSHOT_MAX_ROWS: usize = 100;
+
+/// Library discovery batch rows, subtree depth and ancestor-chain rounds.
+pub const LIBRARY_DISCOVERY_BATCH_ROWS: usize = 500;
+pub const LIBRARY_DISCOVERY_MAX_DEPTH: i64 = 8;
+pub const LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS: usize = 10;
+
+/// SQLite writer/read-pool configuration.
+pub const STORE_BUSY_TIMEOUT_MS: u64 = 5_000;
+pub const STORE_READ_POOL_SIZE: usize = 3;
+pub const STORE_WAL_SIZE_LIMIT_BYTES: i64 = 64 * 1024 * 1024;
+pub const STORE_IDLE_CHECKPOINT_DELAY_MS: u64 = 30_000;
+pub const STORE_IDLE_CHECKPOINT_MIN_MS: u64 = 1;
+/// Yield between background purge chunks (`1 ms`).
+pub const STORE_PURGE_CHUNK_YIELD_MS: u64 = 1;
+/// Gate helper timeout for a held write transaction (`60 s`).
+pub const STORE_GATE_WRITE_TIMEOUT_SECS: u64 = 60;
+
+/// Search index purge chunk rows, location walk depth cap and FTS candidate cap.
+pub const SEARCH_PURGE_CHUNK_ROWS: i64 = 1_000;
+pub const SEARCH_LOCATION_WALK_DEPTH_CAP: usize = 64;
+pub const SEARCH_FTS_CANDIDATE_LIMIT: usize = 5_000;
+/// Upper bound for one sibling-name lookup batch (`500` ids).
+pub const SEARCH_SIBLING_NAMES_MAX_IDS: usize = 500;
+
+/// Thumbnail-link store chunk sizes and URL length cap.
+pub const THUMBNAIL_LINK_LOAD_ID_CHUNK_ROWS: usize = 200;
+pub const THUMBNAIL_LINK_PURGE_CHUNK_ROWS: usize = 1_000;
+pub const THUMBNAIL_LINK_PUT_CHUNK_ROWS: usize = 500;
+pub const THUMBNAIL_LINK_MAX_URL_LEN: usize = 4_096;

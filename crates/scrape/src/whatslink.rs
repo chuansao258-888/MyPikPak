@@ -48,7 +48,7 @@ impl LinkPreviewSource for WhatsLinkPreview {
                 return Err(DomainError::InvalidInput);
             }
             let client = self.http.client();
-            let body = fetch(&client, &api_url(link), JSON_MAX_BYTES).await?;
+            let body = fetch(&client, &api_url(link)?, JSON_MAX_BYTES).await?;
             let Some(parsed) = parse_body(&body)? else {
                 return Ok(None);
             };
@@ -69,10 +69,10 @@ impl LinkPreviewSource for WhatsLinkPreview {
 
 /// R2: the only API URL shape this adapter ever sends. `url` is the sole
 /// parameter and `Url` percent-encodes it.
-fn api_url(link: &str) -> Url {
-    let mut url = Url::parse(WHATSLINK_API).expect("static whatslink api url");
+fn api_url(link: &str) -> Result<Url, DomainError> {
+    let mut url = Url::parse(WHATSLINK_API).map_err(|_| DomainError::DriveInvalidResponse)?;
     url.query_pairs_mut().append_pair("url", link);
-    url
+    Ok(url)
 }
 
 /// R2: screenshot URL allowlist — https, exact host, no port/user/query/
@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn whatslink_api_url_has_single_url_pair() {
         let link = "magnet:?xt=urn:btih:demo&dn=a b#fragment";
-        let url = api_url(link);
+        let url = api_url(link).unwrap();
         assert_eq!(url.scheme(), "https");
         assert_eq!(url.host_str(), Some("whatslink.info"));
         assert_eq!(url.path(), "/api/v1/link");

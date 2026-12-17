@@ -2,20 +2,17 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{params, params_from_iter, types::Value};
+use rusqlite::{params, params_from_iter};
 
 use mypikpak_core::search::ports::SiblingNames;
-use mypikpak_domain::error::DomainError;
+use mypikpak_domain::{error::DomainError, limits};
 
 use crate::store::SqliteTransferStore;
 
-use super::{query::selected_generation, rows::storage_error};
-
-/// Host parameters per batched id read; well under SQLite's smallest limit.
-const ENTRIES_BY_IDS_CHUNK: usize = 400;
-
-/// BRN-05: upper bound for one sibling lookup batch.
-const SIBLING_NAMES_MAX_IDS: usize = 500;
+use super::{
+    query::selected_generation,
+    rows::{account_generation_values, in_placeholders, storage_error},
+};
 
 impl SqliteTransferStore {
     /// BRN-05: parent + other child names for each requested entry, read from
@@ -26,7 +23,7 @@ impl SqliteTransferStore {
         account: &str,
         entry_ids: &[String],
     ) -> Result<Vec<SiblingNames>, DomainError> {
-        if entry_ids.is_empty() || entry_ids.len() > SIBLING_NAMES_MAX_IDS {
+        if entry_ids.is_empty() || entry_ids.len() > limits::SEARCH_SIBLING_NAMES_MAX_IDS {
             return Err(DomainError::InvalidInput);
         }
         let account = account.to_owned();
@@ -37,22 +34,16 @@ impl SqliteTransferStore {
                 return Err(storage_error());
             };
             let mut parents: HashMap<String, Option<String>> = HashMap::new();
-            for chunk in entry_ids.chunks(ENTRIES_BY_IDS_CHUNK) {
-                let placeholders = (0..chunk.len())
-                    .map(|index| format!("?{}", index + 3))
-                    .collect::<Vec<_>>()
-                    .join(",");
+            for chunk in entry_ids.chunks(limits::SQL_IN_CHUNK_ROWS) {
+                let placeholders = in_placeholders(3, chunk.len());
                 let sql = format!(
                     "SELECT entry_id, parent_id FROM search_index_entries
                      WHERE account_scope = ?1 AND generation = ?2 AND entry_id IN ({placeholders})"
                 );
-                let mut values = Vec::with_capacity(chunk.len() + 2);
-                values.push(Value::Text(account.clone()));
-                values.push(Value::Integer(generation));
-                values.extend(chunk.iter().cloned().map(Value::Text));
+                let values = account_generation_values(&account, generation, chunk);
                 let mut statement = conn.prepare_cached(&sql).map_err(|_| storage_error())?;
                 let rows = statement
-                    .query_map(params_from_iter(values), |row| {
+                    .query_map(params_from_iter(values.iter()), |row| {
                         Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
                     })
                     .map_err(|_| storage_error())?;
