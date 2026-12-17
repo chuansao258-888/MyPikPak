@@ -17,7 +17,7 @@ import type { CollectionDeletePreview, CollectionsPort, DeletedCollectionSnapsho
 import type { DriveEntry } from "../../domain/drive";
 import { newRequestId } from "../../domain/id";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
-import { zhCN } from "../../locales/zh-CN";
+import { fileListLabels, zhCN } from "../../locales/zh-CN";
 import { useCollections } from "./hooks/useCollections";
 import { useThumbnails } from "../../components/useThumbnails";
 import { CollectionTree } from "./components/CollectionTree";
@@ -749,7 +749,7 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
               ? null
               : <EmptyState icon="folder-open" title={t.emptyCollection} description={t.emptyHint} action={drivePort.listDirectory ? <Button variant="primary" onClick={() => setImportOpen(true)}>{t.importFromDrive}</Button> : undefined} />)
         : view === "grid" ? <PosterWall labels={zhCN.shell.works.posterWall} entries={visibleEntries} summaries={effectiveSummaries} thumbnailUrls={thumbnailUrls} selectedIds={selected} onVisible={(start, end) => { workSummaries.onVisible(start, end); const handles = visibleEntries.slice(start, end + 1).flatMap((entry) => { const cover = effectiveSummaries[entry.id]?.cover; return cover ? [{ ...toCollectionEntry({ ...entry, id: cover.entryId, kind: "file", category: cover.source === "videoFrame" ? "video" : "image", modifiedAt: cover.modifiedAt }), id: cover.entryId }] : entry.kind === "file" ? [toCollectionEntry(entry)] : []; }); onVisibleEntriesChange(handles); }} onOpen={openRoutedEntry} onPlay={(entry) => { void quickPlay(entry); }} onSelect={(id, modifiers) => openSelection(id, modifiers)} onClearSelection={() => setSelected([])} onContext={(entry, anchor, x, y) => { if (!selectedSet.has(entry.id)) setSelected([entry.id]); setContext({ anchor, x, y }); }} /> : <FileList scopeKey={collections.activeId ?? "root"} items={visibleEntries.map((entry) => ({ ...toCollectionEntry(entry), addedAtLabel: addedAtLabel(addedAt.get(entry.id)), changeHighlighted: highlightedEntryIds.includes(entry.id) }))} selectedIds={selected} viewMode={view} scrollSelector=".mp-cinema-stage"
-        labels={{ collectionAriaLabel: zhCN.files.collectionAriaLabel, colName: zhCN.files.colName, colSize: zhCN.files.colSize, colModified: zhCN.files.colModified, colAddedAt: t.addedAtLabel, folderKindLabel: zhCN.folderKindLabel, starredLabel: zhCN.files.starredLabel, selectItemLabel: zhCN.shell.components.selectItem, pinnedLabel: zhCN.shell.components.pinned, pinnedStarredLabel: zhCN.shell.components.pinnedStarred }}
+        labels={{ ...fileListLabels, colAddedAt: t.addedAtLabel }}
         onSelect={openSelection}
         onSelectAllKey={selectAllFromKeyboard}
         onDeleteKey={() => { void remove(); }}

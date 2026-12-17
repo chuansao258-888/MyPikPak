@@ -77,7 +77,7 @@ export const shell = {
     backToFolder: "返回文件夹",
     cancel: "取消",
     retry: "重试",
-    confirm: (count: number) => `导入 ${count} 项`,
+    confirmSelected: (count: number) => `导入 ${count} 项`,
     dialogTitle: (collectionName: string) => `导入到「${collectionName}」`,
     listAria: "云盘项目",
     crumbsAria: "云盘位置",

@@ -59,4 +59,46 @@ export const zhCN = {
   window,
 } as const;
 
+
+const fileListSelection = {
+  selectItemLabel: shell.components.selectItem,
+  pinnedLabel: shell.components.pinned,
+  pinnedStarredLabel: shell.components.pinnedStarred,
+};
+
+export const fileListLabels = {
+  collectionAriaLabel: files.collectionAriaLabel,
+  colName: files.colName,
+  colSize: files.colSize,
+  colModified: files.colModified,
+  folderKindLabel,
+  starredLabel: files.starredLabel,
+  ...fileListSelection,
+};
+
+export const pinnedFileListLabels = {
+  ...fileListLabels,
+  collectionAriaLabel: files.pinnedListAriaLabel,
+};
+
+export const trashFileListLabels = {
+  collectionAriaLabel: trash.collectionAriaLabel,
+  colName: trash.colName,
+  colSize: trash.colSize,
+  colModified: trash.colDeletedAt,
+  folderKindLabel,
+  starredLabel: files.starredLabel,
+  ...fileListSelection,
+};
+
+export const batchResultLabels = {
+  groupSucceededLabel: files.batchSucceededLabel,
+  groupFailedLabel: files.batchFailedLabel,
+  groupSkippedLabel: shell.components.batchSkipped,
+  groupUnknownLabel: files.batchUnknownLabel,
+  retryFailedLabel: files.retryFailedLabel,
+  reconcileLabel: files.reconcileLabel,
+  closeLabel: files.closeLabel,
+};
+
 export { resolveMessage };

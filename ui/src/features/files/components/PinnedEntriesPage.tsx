@@ -14,7 +14,7 @@ import {
   type SelectionAction,
   type CollectionEntry,
 } from "../../../components";
-import { zhCN } from "../../../locales/zh-CN";
+import { pinnedFileListLabels, zhCN } from "../../../locales/zh-CN";
 import type { LocalPin } from "../state/types";
 
 export interface PinnedEntriesPageProps {
@@ -79,17 +79,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
           items={items}
           selectedIds={selection}
           viewMode="list"
-          labels={{
-            collectionAriaLabel: zhCN.files.pinnedListAriaLabel,
-            colName: zhCN.files.colName,
-            colSize: zhCN.files.colSize,
-            colModified: zhCN.files.colModified,
-            folderKindLabel: zhCN.folderKindLabel,
-            starredLabel: zhCN.files.starredLabel,
-            selectItemLabel: zhCN.shell.components.selectItem,
-            pinnedLabel: zhCN.shell.components.pinned,
-            pinnedStarredLabel: zhCN.shell.components.pinnedStarred,
-          }}
+          labels={pinnedFileListLabels}
           onSelect={handleSelect}
           onClearSelection={() => { setSelectedIds([]); setAnchorId(null); }}
           onContext={(entry, anchor, x, y) => {

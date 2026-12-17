@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useRef } from "react";
-import { useOptionalFeedback } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
 import { openDriveEntry, type OpenDriveEntryDeps } from "../openDriveEntry";
+import { usePublishError } from "./usePublishError";
 import type { DriveEntry, DrivePort, LocalPin } from "../../features/files";
 import type { WorkspacePlaybackPort } from "../../ipc/playbackAdapter";
 import type { AppRoute } from "../routes";
+
+const MISSING_ENTRY_CODES = new Set(["drive_not_found", "not_found"]);
 
 export function useWorkspaceEntryActions({
   sessionId,
@@ -30,11 +32,7 @@ export function useWorkspaceEntryActions({
   publishFeedback: (message: string, tone?: "check" | "alert") => void;
 }) {
   const navSeqRef = useRef(0);
-  const feedback = useOptionalFeedback();
-  const publishError = useCallback((message: string) => {
-    if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
-    else publishFeedback(message);
-  }, [feedback, publishFeedback]);
+  const publishError = usePublishError(publishFeedback);
   const entryOpenDeps = useMemo<OpenDriveEntryDeps>(() => ({
     sessionId,
     getEntry: drivePort.getEntry,
@@ -49,7 +47,7 @@ export function useWorkspaceEntryActions({
 
   const handleOpenPinnedEntry = useCallback((pin: LocalPin) => {
     openDriveEntry(entryOpenDeps, { id: pin.entryId, kind: pin.entryKind, category: pin.category }, (code) => {
-      if (code === "drive_not_found" || code === "not_found") {
+      if (MISSING_ENTRY_CODES.has(code ?? "")) {
         void unpinEntries([pin.entryId]);
         publishError(zhCN.shell.app.pinnedRemoved);
       } else publishError(zhCN.shell.app.openPinnedFailed);
@@ -60,7 +58,7 @@ export function useWorkspaceEntryActions({
   }, [entryOpenDeps, publishError]);
   const handleOpenCollectionEntry = useCallback((entry: DriveEntry) => {
     openDriveEntry(entryOpenDeps, { id: entry.id, kind: entry.kind, category: entry.category }, (code) => {
-      publishError(code === "drive_not_found" || code === "not_found" ? zhCN.shell.app.entryMissing : zhCN.shell.app.openFailed);
+      publishError(MISSING_ENTRY_CODES.has(code ?? "") ? zhCN.shell.app.entryMissing : zhCN.shell.app.openFailed);
     });
   }, [entryOpenDeps, publishError]);
 

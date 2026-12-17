@@ -43,7 +43,7 @@ export function CollectionImportHost({ open, port, listDirectory, searchDrive, s
     wasOpen.current = open;
   }, [open, sessionId, accountKey, collection.id, onClose]);
 
-  const confirm = async () => {
+  const submitImport = async () => {
     if (pending || !browser.selected.size) return;
     if (sessionAtOpen.current.sessionId !== sessionId || sessionAtOpen.current.accountKey !== accountKey || sessionAtOpen.current.collectionId !== collection.id) { onClose(); return; }
     const ids = [...browser.selected.keys()];
@@ -63,5 +63,5 @@ export function CollectionImportHost({ open, port, listDirectory, searchDrive, s
     } finally { setPending(false); }
   };
 
-  return <CollectionImportDialog open={open} collectionName={collection.name} browser={browser} originElement={originElement} pending={pending} error={error} onClose={onClose} onConfirm={() => void confirm()} labels={labels} />;
+  return <CollectionImportDialog open={open} collectionName={collection.name} browser={browser} originElement={originElement} pending={pending} error={error} onClose={onClose} onConfirm={() => void submitImport()} labels={labels} />;
 }

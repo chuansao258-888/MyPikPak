@@ -226,6 +226,19 @@ function clearAnimatedInlineStyles(element: HTMLElement): void {
   }
 }
 
+/** Entry motion for notice/popover surfaces: transform+fade in, opacity-only under reduced motion. */
+export function runSurfaceEnterAnimation(
+  element: HTMLElement | null,
+  activeRef: { current: Animation | null },
+  keyframes: Keyframe[],
+  duration: MotionDuration,
+): void {
+  runInterruptibleAnimation(element, activeRef, keyframes, [{ opacity: 0 }, { opacity: 1 }], {
+    duration: DURATION[duration],
+    easing: EASE.standard,
+  });
+}
+
 /**
  * Runs an interruptible Web Animation on an element.
  * Commits current computed styles on live interruption so the next animation continues

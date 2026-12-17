@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
-import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
 export interface BatchNoticeItem {
   entryId: string;
@@ -54,13 +54,7 @@ export function BatchResultNotice({
   const unknown = results.filter((item) => item.outcome === "unknown");
 
   useEffect(() => {
-    runInterruptibleAnimation(
-      notice.current,
-      motion,
-      [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: DURATION.normal, easing: EASE.standard },
-    );
+    runSurfaceEnterAnimation(notice.current, motion, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], "normal");
     return () => motion.current?.cancel();
   }, []);
 

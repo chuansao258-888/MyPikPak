@@ -173,7 +173,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
         <span className="mp-import-stack" aria-hidden="true">{selected.slice(0, 3).map((entry) => <span key={entry.id}><EntryIcon entry={entry} size={16} /></span>)}</span>
         <span>{labels.trayPrefix}<strong>{selected.length}</strong>{labels.trayMiddle}<strong>{folderCount}</strong>{labels.traySuffix}</span>
       </div>
-      <div className="mp-import-actions"><Button variant="secondary" data-dialog-cancel disabled={pending}>{labels.cancel}</Button><Button variant="primary" disabled={selected.length === 0 || pending} onClick={onConfirm}>{labels.confirm(selected.length)}</Button></div>
+      <div className="mp-import-actions"><Button variant="secondary" data-dialog-cancel disabled={pending}>{labels.cancel}</Button><Button variant="primary" disabled={selected.length === 0 || pending} onClick={onConfirm}>{labels.confirmSelected(selected.length)}</Button></div>
     </footer>}
   </Dialog>;
 }

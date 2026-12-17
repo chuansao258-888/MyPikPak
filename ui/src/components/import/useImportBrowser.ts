@@ -41,7 +41,7 @@ export interface ImportLabels {
   backToFolder: string;
   cancel: string;
   retry: string;
-  confirm: (count: number) => string;
+  confirmSelected: (count: number) => string;
   dialogTitle: (collectionName: string) => string;
   listAria: string;
   crumbsAria: string;

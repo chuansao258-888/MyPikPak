@@ -9,7 +9,7 @@ import {
   type BreadcrumbItem,
   type CollectionEntry,
 } from "../../../components";
-import { resolveMessage, zhCN } from "../../../locales/zh-CN";
+import { fileListLabels, resolveMessage, zhCN } from "../../../locales/zh-CN";
 import { FAST_PAINT_MS } from "../hooks/useDirectoryListing";
 import type { FilesState } from "../state/types";
 
@@ -141,18 +141,6 @@ export function FilesBody({
     );
   }
 
-  const listLabels = {
-    collectionAriaLabel: zhCN.files.collectionAriaLabel,
-    colName: zhCN.files.colName,
-    colSize: zhCN.files.colSize,
-    colModified: zhCN.files.colModified,
-    folderKindLabel: zhCN.folderKindLabel,
-    starredLabel: zhCN.files.starredLabel,
-    selectItemLabel: zhCN.shell.components.selectItem,
-    pinnedLabel: zhCN.shell.components.pinned,
-    pinnedStarredLabel: zhCN.shell.components.pinnedStarred,
-  };
-
   return (
     <>
       <FileList
@@ -161,7 +149,7 @@ export function FilesBody({
         selectedIds={state.selectedIds}
         viewMode={state.viewMode}
         scopeKey={`${state.facet ?? "files"}:${state.parentId ?? "root"}:${state.collectionEpoch}`}
-        labels={listLabels}
+        labels={fileListLabels}
         onSelect={(entryId, modifiers) => { if (!entryId.startsWith("pending:")) onSelectEntry(entryId, modifiers); }}
         onClearSelection={onClearSelection}
         onOpen={(entry) => { if (!isPendingFolder(entry)) onOpenEntry(entry); }}

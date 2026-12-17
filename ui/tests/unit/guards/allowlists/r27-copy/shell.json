@@ -2,21 +2,6 @@
   {
     "file": "domain/format.ts",
     "snippet": "export const LOADING_COPY = \"正在加载…\";",
-    "reason": "permanent (architecture): shared formatting defaults imported by component-layer modules that cannot import locales (architecture-boundaries Rule 2) and pinned by unit/e2e tests; needs an architecture ruling to move"
-  },
-  {
-    "file": "domain/format.ts",
-    "snippet": "if (dayDelta < 7) return [\"周日\", \"周一\", \"周二\", \"周三\", \"周四\", \"周五\", \"周六\"][date.getDay()] ?? absoluteDate(date);",
-    "reason": "permanent (architecture): shared formatting defaults imported by component-layer modules that cannot import locales (architecture-boundaries Rule 2) and pinned by unit/e2e tests; needs an architecture ruling to move"
-  },
-  {
-    "file": "domain/format.ts",
-    "snippet": "if (dayDelta === 0) return `今天 ${pad(date.getHours())}:${pad(date.getMinutes())}`;",
-    "reason": "permanent (architecture): shared formatting defaults imported by component-layer modules that cannot import locales (architecture-boundaries Rule 2) and pinned by unit/e2e tests; needs an architecture ruling to move"
-  },
-  {
-    "file": "domain/format.ts",
-    "snippet": "if (dayDelta === 1) return \"昨天\";",
-    "reason": "permanent (architecture): shared formatting defaults imported by component-layer modules that cannot import locales (architecture-boundaries Rule 2) and pinned by unit/e2e tests; needs an architecture ruling to move"
+    "reason": "permanent (architecture): LOADING_COPY is the shared default label of Spinner/ProgressBar/LoadingState in components/** (which cannot import locales per architecture-boundaries Rule 2) and is imported by e2e/unit tests from domain/format; moving it needs an architecture ruling"
   }
 ]

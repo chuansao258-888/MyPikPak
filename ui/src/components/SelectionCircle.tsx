@@ -7,7 +7,7 @@ export interface SelectionCircleProps {
   selected: boolean;
   /** Mixed state for group toggles (select-all headers). */
   indeterminate?: boolean;
-  /** Caller-owned accessible name (locale `selectItem(name)` or the header's 全选). */
+  /** Caller-owned accessible name (locale `selectItem(name)` or the header label). */
   label: string;
   /** In the tab order: for lists whose rows have no Space-to-toggle (e.g. My Shares). */
   focusable?: boolean;

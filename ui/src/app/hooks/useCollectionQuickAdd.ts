@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
-import { useOptionalFeedback } from "../../components";
 import { zhCN } from "../../locales/zh-CN";
+import { usePublishError } from "./usePublishError";
 import type { CollectionsPort } from "../../domain/collections";
 import { readRecentCollections, rememberRecentCollections, type RecentCollection } from "../../components";
 
 export function useCollectionQuickAdd(port: CollectionsPort | undefined, sessionId: string, accountKey: string, publishFeedback: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void) {
   const [recent, setRecent] = useState<RecentCollection[]>(() => readRecentCollections(accountKey));
-  const feedback = useOptionalFeedback();
-  const publishError = useCallback((message: string) => {
-    if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
-    else publishFeedback(message);
-  }, [feedback, publishFeedback]);
+  const publishError = usePublishError(publishFeedback);
   useEffect(() => {
     const refresh = (event: Event) => {
       if ((event as CustomEvent<string>).detail === accountKey) setRecent(readRecentCollections(accountKey));

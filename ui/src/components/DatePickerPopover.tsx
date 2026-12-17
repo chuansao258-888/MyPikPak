@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
-import { DURATION, EASE, isReducedMotionActive, runInterruptibleAnimation } from "./motion";
+import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 import { formatDetailTime } from "../domain/format";
 
 const DAY_MS = 86_400_000;
@@ -41,13 +41,7 @@ export function DatePickerPopover({ firstDay, lastDay, value, onPick, onClose, p
   const previousMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1);
   const nextMonth = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1);
   useEffect(() => {
-    runInterruptibleAnimation(
-      popover.current,
-      motion,
-      [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }],
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: DURATION.fast, easing: EASE.standard },
-    );
+    runSurfaceEnterAnimation(popover.current, motion, [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "scale(1)" }], "fast");
     return () => motion.current?.cancel();
   }, []);
 
