@@ -13444,15 +13444,15 @@
       "kind": "rust-fn",
       "name": "with_uploads_and_tasks",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 169,
+      "line": 170,
       "signature": "pub fn with_uploads_and_tasks( tasks: crate::shared::tasks::TaskRegistry, capability: Arc<CapabilityService>, session: Arc<SessionService>, remote: Option<Arc<dyn TransferRemote>>, store: Option<Arc<dyn TransferStore>>, files: Arc<dyn TransferFileSystem>, clock: Arc<dyn Clock>, rate_bytes_per_sec:…",
-      "doc": "Same as [`Self::with_uploads`] but shares a host-wide task registry so"
+      "doc": ""
     },
     {
       "kind": "rust-fn",
       "name": "store",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 258,
+      "line": 259,
       "signature": "pub(in crate::transfers) fn store(&self) -> Result<Arc<dyn TransferStore>, DomainError>",
       "doc": ""
     },
@@ -13460,7 +13460,7 @@
       "kind": "rust-fn",
       "name": "remote",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 262,
+      "line": 263,
       "signature": "pub(in crate::transfers) fn remote(&self) -> Result<Arc<dyn TransferRemote>, DomainError>",
       "doc": ""
     },
@@ -13468,7 +13468,7 @@
       "kind": "rust-fn",
       "name": "request",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 269,
+      "line": 270,
       "signature": "pub(in crate::transfers) async fn request<T>( &self, make: impl FnOnce(oneshot::Sender<Result<T, DomainError>>) -> EngineCommand, ) -> Result<T, DomainError>",
       "doc": ""
     },
@@ -13476,7 +13476,7 @@
       "kind": "rust-fn",
       "name": "set_download_rate",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 280,
+      "line": 281,
       "signature": "pub fn set_download_rate(&self, rate_bytes_per_sec: u64)",
       "doc": ""
     },
@@ -13484,7 +13484,7 @@
       "kind": "rust-fn",
       "name": "set_max_concurrent",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 286,
+      "line": 287,
       "signature": "pub async fn set_max_concurrent(&self, max: usize) -> Result<(), DomainError>",
       "doc": "Updates the running scheduler concurrency limit. Raising admits queued"
     },
@@ -13492,7 +13492,7 @@
       "kind": "rust-fn",
       "name": "set_prevent_sleep",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 294,
+      "line": 295,
       "signature": "pub fn set_prevent_sleep(&self, enabled: bool)",
       "doc": ""
     },
@@ -13500,7 +13500,7 @@
       "kind": "rust-fn",
       "name": "queue_counts",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 298,
+      "line": 299,
       "signature": "pub fn queue_counts(&self) -> (usize, usize)",
       "doc": ""
     },
@@ -13508,7 +13508,7 @@
       "kind": "rust-fn",
       "name": "observe_power",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 305,
+      "line": 306,
       "signature": "pub fn observe_power(&self) -> watch::Receiver<bool>",
       "doc": ""
     },
@@ -13516,7 +13516,7 @@
       "kind": "rust-fn",
       "name": "observe_terminal",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 309,
+      "line": 310,
       "signature": "pub async fn observe_terminal( &self, ) -> Result< ( Vec<mypikpak_domain::settings::TerminalEvent>, mpsc::UnboundedReceiver<mypikpak_domain::settings::TerminalEvent>, ), DomainError, >",
       "doc": ""
     },
@@ -13524,7 +13524,7 @@
       "kind": "rust-fn",
       "name": "snapshot",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 322,
+      "line": 323,
       "signature": "pub async fn snapshot(&self, expected: &str) -> Result<TransferSnapshot, DomainError>",
       "doc": ""
     },
@@ -13532,7 +13532,7 @@
       "kind": "rust-fn",
       "name": "subscribe",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 332,
+      "line": 333,
       "signature": "pub async fn subscribe( &self, expected: &str, ) -> Result<mpsc::Receiver<TransferEvent>, DomainError>",
       "doc": ""
     },
@@ -13540,7 +13540,7 @@
       "kind": "rust-fn",
       "name": "control",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 345,
+      "line": 346,
       "signature": "pub async fn control( &self, expected: &str, action: ControlAction, ids: Vec<TransferId>, ) -> Result<ControlOutcome, DomainError>",
       "doc": ""
     },
@@ -13548,7 +13548,7 @@
       "kind": "rust-fn",
       "name": "remove",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 375,
+      "line": 376,
       "signature": "pub async fn remove( &self, expected: &str, ids: Vec<TransferId>, delete_local_files: bool, ) -> Result<RemoveOutcome, DomainError>",
       "doc": ""
     },
@@ -13556,7 +13556,7 @@
       "kind": "rust-fn",
       "name": "reveal",
       "path": "crates/core/src/transfers/service/facade.rs",
-      "line": 395,
+      "line": 396,
       "signature": "pub async fn reveal( &self, expected: &str, id: &TransferId, ) -> Result<RevealResult, DomainError>",
       "doc": ""
     },
