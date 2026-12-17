@@ -12,17 +12,13 @@ pub enum PlaybackTimelineOnce {
 /// only the no-op shims below and print nothing.
 #[cfg(debug_assertions)]
 mod playback_timeline {
-    use std::{
-        sync::Mutex,
-        time::{Duration, Instant},
-    };
+    use std::{sync::Mutex, time::Instant};
 
     use super::super::{DiagEvent, LogLevel, log_event};
     use super::PlaybackTimelineOnce;
+    use crate::platform::limits::TIMELINE_CLICK_FRESH_WINDOW as CLICK_FRESH_WINDOW;
 
     const UI_MARK_EVENT: &str = "diag:playback-mark";
-    const CLICK_FRESH_WINDOW: Duration = Duration::from_secs(2);
-    const UI_LEAD_CAP: Duration = Duration::from_secs(60);
 
     pub fn line(mark: &str, t_ms: i64, open: u64) -> String {
         format!("mypikpak-diag op=playback_timeline mark={mark} t_ms={t_ms} open={open}")
@@ -208,9 +204,7 @@ mod playback_timeline {
             return;
         }
         let at = now
-            .checked_sub(Duration::from_secs_f64(
-                lead.clamp(0.0, UI_LEAD_CAP.as_millis() as f64) / 1000.0,
-            ))
+            .checked_sub(crate::platform::limits::timeline_ui_lead(lead))
             .unwrap_or(now);
         emit(timeline().note_ui_mark_at(name, at, now));
     }
@@ -248,6 +242,8 @@ mod playback_timeline {
 
     #[cfg(test)]
     mod tests {
+        use std::time::Duration;
+
         use super::*;
 
         #[test]

@@ -48,8 +48,20 @@ impl Drop for TimerHandle {
     }
 }
 
-pub(super) const MAX_RELEASED_KEYS: usize = 256;
 pub(super) type ReleasedKeys = Mutex<VecDeque<(String, String, u64)>>;
+
+/// Snapshot of the controller fields every player build takes into its
+/// blocking construct call.
+pub(super) struct PlayerInputs {
+    pub api: Arc<dyn MpvApi>,
+    pub allow_file: bool,
+    pub ao_null: bool,
+    pub sink: mpsc::UnboundedSender<PlaybackEvent>,
+    pub key: SessionKey,
+    pub observer: Option<PauseObserver>,
+    pub reveal: Option<LabelRevealNotify>,
+    pub proxy_option: String,
+}
 pub(super) type SessionMap = Arc<Mutex<HashMap<(String, u64), SessionSlot>>>;
 
 struct TimerDrop(Arc<AtomicUsize>);
@@ -231,6 +243,19 @@ impl MpvController {
         mypikpak_core::sync::lock(&self.released_keys).len()
     }
 
+    pub(super) fn player_inputs(&self, key: &SessionKey) -> PlayerInputs {
+        PlayerInputs {
+            api: self.api.clone(),
+            allow_file: self.allow_file_in_debug,
+            ao_null: self.ao_null,
+            sink: self.event_sink.clone(),
+            key: key.clone(),
+            observer: self.pause_observer(),
+            reveal: mypikpak_core::sync::lock(&self.reveal_hook).clone(),
+            proxy_option: mypikpak_core::sync::read(&self.proxy_option).0.clone(),
+        }
+    }
+
     pub(super) fn pause_observer(&self) -> Option<PauseObserver> {
         let rt = tokio::runtime::Handle::try_current().ok()?;
         let (sessions, clock, active_timers) = (
@@ -252,7 +277,7 @@ impl MpvController {
         is_paused: bool,
     ) {
         let map_key = (key.window_label.0.clone(), key.generation);
-        let mut guard = mypikpak_core::sync::lock(&sessions);
+        let mut guard = mypikpak_core::sync::lock(sessions);
         let Some(slot) = guard.get_mut(&map_key) else {
             return;
         };
@@ -345,33 +370,24 @@ impl MpvController {
             };
             pending
         };
-        let (api, allow_file, ao_null, sink, k2, obs, reveal) = (
-            self.api.clone(),
-            self.allow_file_in_debug,
-            self.ao_null,
-            self.event_sink.clone(),
-            key.clone(),
-            self.pause_observer(),
-            mypikpak_core::sync::lock(&self.reveal_hook).clone(),
-        );
+        let inputs = self.player_inputs(&key);
         let start_paused = start.paused;
-        let proxy_option = mypikpak_core::sync::read(&self.proxy_option).0.clone();
         let built = tokio::task::spawn_blocking(move || {
             super::swap::build_player_sync(
-                api,
-                allow_file,
-                ao_null,
-                sink,
-                &k2,
+                inputs.api,
+                inputs.allow_file,
+                inputs.ao_null,
+                inputs.sink,
+                &inputs.key,
                 wid,
                 &start,
                 &resolved_url,
                 false,
                 true,
                 PlaybackPhase::Loading,
-                obs,
-                reveal,
-                &proxy_option,
+                inputs.observer,
+                inputs.reveal,
+                &inputs.proxy_option,
             )
         })
         .await;

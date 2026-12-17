@@ -18,8 +18,22 @@ pub struct InMemorySecretStore {
 }
 
 impl InMemorySecretStore {
-    pub fn peek(&self, slot: &str) -> Option<String> {
+    fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<String, SecretText>> {
         mypikpak_core::sync::lock(&self.slots)
+    }
+
+    fn with_slots<'a, T: Send + 'a>(
+        &'a self,
+        op: impl FnOnce(&mut HashMap<String, SecretText>) -> T + Send + 'a,
+    ) -> SettingsFuture<'a, T> {
+        Box::pin(async move {
+            let mut slots = self.slots();
+            Ok(op(&mut slots))
+        })
+    }
+
+    pub fn peek(&self, slot: &str) -> Option<String> {
+        self.slots()
             .get(slot)
             .map(|secret| secret.expose().to_owned())
     }
@@ -27,21 +41,18 @@ impl InMemorySecretStore {
 
 impl SecretStore for InMemorySecretStore {
     fn set<'a>(&'a self, slot: &'a str, secret: &'a SecretText) -> SettingsFuture<'a, ()> {
-        Box::pin(async move {
-            mypikpak_core::sync::lock(&self.slots)
-                .insert(slot.to_owned(), secret.clone());
-            Ok(())
+        self.with_slots(|slots| {
+            slots.insert(slot.to_owned(), secret.clone());
         })
     }
 
     fn get<'a>(&'a self, slot: &'a str) -> SettingsFuture<'a, Option<SecretText>> {
-        Box::pin(async move { Ok(mypikpak_core::sync::lock(&self.slots).get(slot).cloned()) })
+        self.with_slots(|slots| slots.get(slot).cloned())
     }
 
     fn clear<'a>(&'a self, slot: &'a str) -> SettingsFuture<'a, ()> {
-        Box::pin(async move {
-            mypikpak_core::sync::lock(&self.slots).remove(slot);
-            Ok(())
+        self.with_slots(|slots| {
+            slots.remove(slot);
         })
     }
 }

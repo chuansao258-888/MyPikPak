@@ -13,8 +13,6 @@ use mypikpak_domain::playback::{
 };
 use tokio::sync::mpsc;
 
-pub(crate) const PAUSE_SILENCE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-
 /// Test seam for the M8-R90 10-minute pause timer.
 pub trait PauseClock: Send + Sync {
     fn sleep(&self, dur: Duration) -> PinFuture<'_, ()>;
@@ -24,7 +22,7 @@ pub(crate) struct SystemPauseClock;
 
 impl PauseClock for SystemPauseClock {
     fn sleep(&self, dur: Duration) -> PinFuture<'_, ()> {
-        Box::pin(tokio::time::sleep(dur))
+        Box::pin(mypikpak_core::retry::sleep_for(dur))
     }
 }
 
@@ -213,7 +211,7 @@ pub(crate) fn enable_forwarding_with_snapshot(
     fwd: &AtomicBool,
     ts: &Mutex<EventTrackState>,
 ) {
-    let mut st = mypikpak_core::sync::lock(&ts);
+    let mut st = mypikpak_core::sync::lock(ts);
     fwd.store(true, Ordering::SeqCst);
     for ev in st.snapshot_if_needed(key) {
         let _ = sink.send(ev);
@@ -245,10 +243,10 @@ pub(crate) fn handoff_older_sync(
     }
 }
 
-pub(crate) const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
-pub(crate) const SWITCH_READY_TIMEOUT: Duration = Duration::from_secs(20);
-pub(crate) const SWITCH_SEEK_TIMEOUT: Duration = Duration::from_secs(15);
-const SWITCH_SEEK_SKIP_DRIFT_MS: u64 = 500;
+use crate::platform::limits::SWITCH_SEEK_SKIP_DRIFT_MS;
+pub(crate) use crate::platform::limits::{
+    COMMAND_TIMEOUT, PAUSE_SILENCE_TIMEOUT, SWITCH_READY_TIMEOUT, SWITCH_SEEK_TIMEOUT,
+};
 
 pub(crate) type BuiltPlayer = (
     Arc<Player>,
@@ -459,7 +457,7 @@ pub(crate) fn switch_candidate_sync(
         cleanup_temp_files(&mut subs);
         return Err(DomainError::NetworkFailed);
     }
-    let pos_ms = mypikpak_core::sync::lock(&old_ts).position_ms();
+    let pos_ms = mypikpak_core::sync::lock(old_ts).position_ms();
     // `apply_start_properties` already positioned the candidate via `start=+pos`;
     // only issue a follow-up seek when the old stream moved meaningfully while
     // loading. If the candidate already loaded at a non-zero `start.position_ms`,

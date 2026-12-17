@@ -9,7 +9,7 @@ use std::{
 use mypikpak_core::settings::{PickedWallpaper, SettingsFuture, WallpaperStore};
 use mypikpak_domain::error::DomainError;
 
-pub const MAX_WALLPAPER_BYTES: u64 = 20 * 1024 * 1024;
+pub use crate::platform::limits::MAX_WALLPAPER_BYTES;
 const ALLOWED_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const WALLPAPERS_DIR: &str = "wallpapers";
 
@@ -312,15 +312,9 @@ fn generate_token() -> Result<String, DomainError> {
     }
     #[cfg(not(windows))]
     {
-        use std::{
-            collections::hash_map::RandomState,
-            hash::{BuildHasher, Hasher},
-        };
         let mut token = String::with_capacity(64);
         for salt in 0..4u8 {
-            let mut hasher = RandomState::new().build_hasher();
-            hasher.write_u8(salt);
-            token.push_str(&format!("{:016x}", hasher.finish()));
+            token.push_str(&crate::platform::clock::random_hash_tag(&[], salt));
         }
         Ok(token)
     }

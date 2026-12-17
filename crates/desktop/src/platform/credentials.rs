@@ -140,7 +140,7 @@ mod windows_store {
         io::{self, Write},
         path::{Path, PathBuf},
         sync::atomic::{AtomicU64, Ordering},
-        time::{SystemTime, UNIX_EPOCH},
+        time::UNIX_EPOCH,
     };
     use windows_sys::Win32::{
         Foundation::{ERROR_NOT_FOUND, GetLastError},
@@ -262,7 +262,7 @@ mod windows_store {
     }
 
     fn write_marker(path: &Path, scope: AccountScope) -> Result<(), DomainError> {
-        let timestamp = SystemTime::now()
+        let timestamp = crate::platform::clock::now_utc()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| DomainError::StorageFailed)?
             .as_secs();

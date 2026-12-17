@@ -5,10 +5,7 @@ use std::{
 
 use mypikpak_domain::{error::DomainError, transfers::UploadCandidate};
 
-/// TRF-DD02: a drop claim is valid for 30 s and nothing longer.
-const DROP_TTL_MS: u64 = 30_000;
-/// Memory bound: the oldest record is evicted beyond this many live claims.
-const DROP_INBOX_CAPACITY: usize = 16;
+use crate::platform::limits::{DROP_INBOX_CAPACITY, DROP_TTL_MS};
 
 pub(crate) type DroppedSources = Vec<(UploadCandidate, u32)>;
 

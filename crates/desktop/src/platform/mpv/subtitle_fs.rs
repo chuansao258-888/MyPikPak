@@ -9,7 +9,6 @@ use mypikpak_core::playback::SubtitleSource;
 use mypikpak_domain::error::DomainError;
 
 pub(crate) const SUBTITLE_TEMP_PREFIX: &str = "mypikpak-sub-";
-const STALE_SUBTITLE_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub(crate) fn write_private_subtitle_file(source: &SubtitleSource) -> Result<PathBuf, DomainError> {
     let ext = source.format.extension();
@@ -50,8 +49,8 @@ pub(crate) fn cleanup_temp_files(paths: &mut Vec<PathBuf>) {
 pub(crate) fn cleanup_stale_subtitle_temp_files() {
     cleanup_stale_subtitle_temp_files_in(
         &std::env::temp_dir(),
-        SystemTime::now(),
-        STALE_SUBTITLE_AGE,
+        crate::platform::clock::now_utc(),
+        crate::platform::limits::STALE_SUBTITLE_FILE_AGE,
     );
 }
 

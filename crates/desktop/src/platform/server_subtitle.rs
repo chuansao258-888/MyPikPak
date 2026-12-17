@@ -23,8 +23,9 @@ use super::{
     subtitle_picker::read_limited_bytes,
 };
 
-const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-const STALE_DOWNLOAD_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+use crate::platform::limits::{
+    STALE_SUBTITLE_FILE_AGE as STALE_DOWNLOAD_AGE, SUBTITLE_FETCH_TIMEOUT as FETCH_TIMEOUT,
+};
 
 /// One plain GET of a presigned link, without any account header. Returns the
 /// whole body, failing once it exceeds `max_bytes`. The composition root
@@ -103,7 +104,7 @@ fn write_download(
     std::fs::create_dir_all(directory).map_err(failed)?;
     cleanup_stale_subtitle_temp_files_in(
         directory,
-        std::time::SystemTime::now(),
+        crate::platform::clock::now_utc(),
         STALE_DOWNLOAD_AGE,
     );
     let token = super::token::confirmation_token().ok_or(DomainError::SubtitleUnavailable)?;

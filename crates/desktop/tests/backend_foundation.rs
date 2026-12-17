@@ -226,6 +226,7 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R9, "crates/scrape/src/http.rs"),
     (R10, "crates/domain/src/limits.rs"),
     (R10, "crates/core/src/limits.rs"),
+    (R10, "crates/desktop/src/limits.rs"),
     (R10, "crates/provider-pikpak/src/transport/tuning.rs"),
     (R10, "crates/domain/src/retry_policy.rs"),
 ];

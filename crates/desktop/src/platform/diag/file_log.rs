@@ -6,7 +6,7 @@ use std::{
         Mutex, Once, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::UNIX_EPOCH,
 };
 
 use mypikpak_domain::error::DomainError;
@@ -14,9 +14,7 @@ use mypikpak_domain::error::DomainError;
 const LOG_FILE_NAME: &str = "mypikpak.log";
 const DEBUG_MARKER_FILE: &str = ".debug_enabled";
 const DEBUG_CHOICE_MARKER_FILE: &str = ".debug_choice";
-const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
-const MAX_BACKUP_FILES: usize = 4;
-const MAX_MESSAGE_BYTES: usize = 512;
+use crate::platform::limits::{MAX_BACKUP_FILES, MAX_LOG_BYTES, MAX_MESSAGE_BYTES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogLevel {
@@ -542,14 +540,14 @@ fn truncate_utf8(input: &str, max_bytes: usize) -> String {
 }
 
 fn utc_timestamp_now() -> String {
-    let dur = SystemTime::now()
+    let dur = crate::platform::clock::now_utc()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     format_utc_millis(dur.as_secs(), dur.subsec_millis())
 }
 
 pub(super) fn utc_now_stamp_and_iso() -> (String, String) {
-    let dur = SystemTime::now()
+    let dur = crate::platform::clock::now_utc()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     let secs = dur.as_secs();

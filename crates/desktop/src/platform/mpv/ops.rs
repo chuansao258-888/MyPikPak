@@ -11,7 +11,7 @@ use mypikpak_domain::{
     playback::{PlaybackRate, SessionKey, TrackKind},
 };
 
-use super::controller::{MAX_RELEASED_KEYS, MpvController};
+use super::controller::MpvController;
 use super::events::EventTrackState;
 use super::player::Player;
 use super::subtitle_fs::{cleanup_temp_files, write_private_subtitle_file};
@@ -19,6 +19,7 @@ use super::swap::{
     COMMAND_TIMEOUT, SessionSlot, handoff_older_sync, map_cmd_err, set_audio_silence,
     start_and_wait_sync, switch_candidate_sync,
 };
+use crate::platform::limits::MAX_RELEASED_KEYS;
 
 impl MediaSessionController for MpvController {
     fn start<'a>(
@@ -64,36 +65,26 @@ impl MediaSessionController for MpvController {
                 return Ok(());
             };
 
-            let has_older =
-                mypikpak_core::sync::lock(&self.sessions).iter().any(|((w, g), s)| {
-                    w == &key.window_label.0 && *g != key.generation && !s.released
-                });
-            let (api, allow_file, ao_null, sink, k2, obs, reveal, proxy_option) = (
-                self.api.clone(),
-                self.allow_file_in_debug,
-                self.ao_null,
-                self.event_sink.clone(),
-                key.clone(),
-                self.pause_observer(),
-                mypikpak_core::sync::lock(&self.reveal_hook).clone(),
-                mypikpak_core::sync::read(&self.proxy_option).0.clone(),
-            );
+            let has_older = mypikpak_core::sync::lock(&self.sessions)
+                .iter()
+                .any(|((w, g), s)| w == &key.window_label.0 && *g != key.generation && !s.released);
+            let inputs = self.player_inputs(&key);
             let start_c = start.clone();
             let (player, fwd, track_state, mut temp_subs, _) =
                 tokio::task::spawn_blocking(move || {
                     start_and_wait_sync(
-                        api,
-                        allow_file,
-                        ao_null,
-                        sink,
-                        &k2,
+                        inputs.api,
+                        inputs.allow_file,
+                        inputs.ao_null,
+                        inputs.sink,
+                        &inputs.key,
                         wid,
                         &start_c,
                         &resolved_url,
                         has_older,
-                        obs,
-                        reveal,
-                        &proxy_option,
+                        inputs.observer,
+                        inputs.reveal,
+                        &inputs.proxy_option,
                     )
                 })
                 .await
@@ -103,15 +94,15 @@ impl MediaSessionController for MpvController {
                 let older: Vec<(Arc<Player>, Arc<AtomicBool>)> =
                     mypikpak_core::sync::lock(&self.sessions)
                         .iter()
-                    .filter(|((w, g), s)| {
-                        w == &key.window_label.0 && *g != key.generation && !s.released
-                    })
-                    .filter_map(|(_, s)| {
-                        s.player
-                            .as_ref()
-                            .map(|p| (p.clone(), s.forward_enabled.clone()))
-                    })
-                    .collect();
+                        .filter(|((w, g), s)| {
+                            w == &key.window_label.0 && *g != key.generation && !s.released
+                        })
+                        .filter_map(|(_, s)| {
+                            s.player
+                                .as_ref()
+                                .map(|p| (p.clone(), s.forward_enabled.clone()))
+                        })
+                        .collect();
                 let (p_swap, fwd_swap, ts_swap, sink_swap, k_swap) = (
                     player.clone(),
                     fwd.clone(),

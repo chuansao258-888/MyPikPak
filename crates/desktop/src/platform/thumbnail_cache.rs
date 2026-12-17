@@ -168,9 +168,11 @@ impl DiskThumbnailCache {
             let _flight = EvictionFlight(Arc::clone(&cache.state));
             cache.evict_to_cap();
         };
-        let spawned = std::thread::Builder::new()
-            .name("mypikpak-thumb-evict".to_owned())
-            .spawn(worker);
+        let spawned = crate::platform::tasks::registry().spawn_os_thread(
+            "mypikpak-thumb-evict",
+            crate::platform::tasks::TaskScope::Global,
+            worker,
+        );
         if spawned.is_err() {
             // No thread available: evict on this one, which is already off the
             // async request path, so the cap still holds.
@@ -194,7 +196,7 @@ impl ThumbnailCacheStore for DiskThumbnailCache {
             return None;
         }
         if let Ok(file) = fs::OpenOptions::new().write(true).open(&path) {
-            let _ = file.set_modified(SystemTime::now());
+            let _ = file.set_modified(crate::platform::clock::now_utc());
         }
         Some(bytes)
     }
@@ -291,23 +293,6 @@ fn dir_bytes(dir: &Path) -> u64 {
         .filter(|meta| meta.is_file())
         .map(|meta| meta.len())
         .sum()
-}
-
-fn sha256_hex(input: &[u8]) -> String {
-    let digest = sha256(input);
-    let mut out = String::with_capacity(64);
-    for byte in digest {
-        out.push(hex_nibble(byte >> 4));
-        out.push(hex_nibble(byte & 0x0f));
-    }
-    out
-}
-
-fn hex_nibble(n: u8) -> char {
-    match n {
-        0..=9 => (b'0' + n) as char,
-        _ => (b'a' + (n - 10)) as char,
-    }
 }
 
 #[rustfmt::skip]

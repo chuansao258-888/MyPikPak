@@ -1,6 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque, hash_map::RandomState},
-    hash::{BuildHasher, Hasher},
+    collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{
         Mutex,
@@ -15,7 +14,7 @@ use mypikpak_core::transfers::{
 use mypikpak_domain::{cloud::CloudTaskKind, error::DomainError, transfers::PrivatePath};
 
 /// Grants live only in Rust memory for this long; they never encode a path.
-pub const DESTINATION_GRANT_TTL_MS: u64 = 1_800_000;
+pub use crate::platform::limits::DESTINATION_GRANT_TTL_MS;
 
 pub trait DirectoryPicker: Send + Sync {
     /// `None` means the user cancelled the native dialog.
@@ -135,7 +134,7 @@ impl DestinationRegistry {
 
 /// One-shot in-memory grants for native torrents and clipboard magnets.
 /// Tokens never encode the underlying text; both expire with the window session.
-pub const CLOUD_GRANT_TTL_MS: u64 = 1_800_000;
+pub use crate::platform::limits::CLOUD_GRANT_TTL_MS;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolvedCloudGrant {
@@ -246,14 +245,13 @@ impl CloudGrants {
 }
 
 fn random_token(path: &str, session: &str, seq: u64) -> String {
-    let mut token = String::new();
+    let mut token = String::with_capacity(32);
+    let seq = seq.to_le_bytes();
     for salt in [0x1f_u8, 0x7a] {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write(path.as_bytes());
-        hasher.write(session.as_bytes());
-        hasher.write_u64(seq);
-        hasher.write_u8(salt);
-        token.push_str(&format!("{:016x}", hasher.finish()));
+        token.push_str(&crate::platform::clock::random_hash_tag(
+            &[path.as_bytes(), session.as_bytes(), &seq],
+            salt,
+        ));
     }
     token
 }
