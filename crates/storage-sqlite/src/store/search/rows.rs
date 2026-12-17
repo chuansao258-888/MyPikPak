@@ -1,27 +1,43 @@
-use mypikpak_core::search::ports::GenerationState;
+use std::cmp::Reverse;
+
+use rusqlite::types::Value;
+
+use mypikpak_core::search::ports::{GenerationState, IndexedRow};
 use mypikpak_domain::{
-    drive::EntryKind,
     error::DomainError,
     search::{CoverageCompleteness, CoverageReason, CoverageSource, SearchCoverage, SearchFilter},
 };
+
+pub(super) use crate::store::rows::{kind_from, kind_str};
 
 pub(super) fn storage_error() -> DomainError {
     DomainError::StorageFailed
 }
 
-pub(super) fn kind_str(kind: EntryKind) -> &'static str {
-    match kind {
-        EntryKind::Folder => "folder",
-        EntryKind::File => "file",
-    }
+pub(super) fn newest_first_key(row: &IndexedRow) -> (Reverse<i64>, &str) {
+    (
+        Reverse(row.modified_at_ms.unwrap_or(-1)),
+        row.entry_id.as_str(),
+    )
 }
 
-pub(super) fn kind_from(value: &str) -> Result<EntryKind, DomainError> {
-    match value {
-        "folder" => Ok(EntryKind::Folder),
-        "file" => Ok(EntryKind::File),
-        _ => Err(storage_error()),
-    }
+pub(super) fn in_placeholders(first: usize, count: usize) -> String {
+    (0..count)
+        .map(|index| format!("?{}", index + first))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+pub(super) fn account_generation_values(
+    account: &str,
+    generation: i64,
+    ids: &[String],
+) -> Vec<Value> {
+    let mut values = Vec::with_capacity(ids.len() + 2);
+    values.push(Value::Text(account.to_owned()));
+    values.push(Value::Integer(generation));
+    values.extend(ids.iter().cloned().map(Value::Text));
+    values
 }
 
 pub(super) fn state_from(value: &str) -> Result<GenerationState, DomainError> {

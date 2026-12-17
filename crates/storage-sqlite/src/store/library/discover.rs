@@ -4,6 +4,7 @@ use mypikpak_core::library::{SyncStats, discovery_diff, extract_code, parent_ref
 use mypikpak_domain::{
     error::DomainError,
     library::{LibraryRoot, LibraryWork, WorkState},
+    limits,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter, types::Value};
 
@@ -48,13 +49,6 @@ struct ObservedFolder {
     /// inserted as works by a patch sync.
     in_scope: bool,
 }
-
-/// Max ids per `IN (...)` batch and max rows per write transaction (STU-B04).
-const BATCH: usize = 500;
-/// Discovery subtree depth cap (LIB-B02).
-const MAX_DEPTH: i64 = 8;
-/// Rounds allowed to fetch ancestor rows and to walk a parent chain.
-const MAX_CHAIN_ROUNDS: usize = 10;
 
 const ACTIVE_GENERATION_SQL: &str =
     "SELECT generation FROM search_index_generations WHERE account_scope=?1 AND state='active'";
@@ -105,7 +99,8 @@ fn folder_row(row: &Row<'_>) -> rusqlite::Result<ObservedFolder> {
     })
 }
 
-/// Fetch folder rows for `ids` into the observed map (batches of `BATCH`).
+/// Fetch folder rows for `ids` into the observed map (batches of
+/// `LIBRARY_DISCOVERY_BATCH_ROWS`).
 fn observe_folders(
     conn: &Connection,
     account: &str,
@@ -113,7 +108,7 @@ fn observe_folders(
     ids: &[String],
     folders: &mut HashMap<String, ObservedFolder>,
 ) -> Result<(), DomainError> {
-    for chunk in ids.chunks(BATCH) {
+    for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         if chunk.is_empty() {
             continue;
         }
@@ -149,7 +144,7 @@ fn scan_root_subtree(
         Value::Text(account.to_owned()),
         Value::Text(root.to_owned()),
         Value::Integer(generation),
-        Value::Integer(MAX_DEPTH + 1),
+        Value::Integer(limits::LIBRARY_DISCOVERY_MAX_DEPTH + 1),
     ];
     let rows = stmt
         .query_map(params_from_iter(values.iter()), |row| {
@@ -168,7 +163,7 @@ fn scan_root_subtree(
     let mut names = HashMap::new();
     let mut video_by_parent: HashMap<String, (i64, String, String)> = HashMap::new();
     let mut covered = HashSet::new();
-    for chunk in ids.chunks(BATCH) {
+    for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         if chunk.is_empty() {
             continue;
         }
@@ -254,7 +249,7 @@ fn direct_children(
 ) -> Result<HashSet<String>, DomainError> {
     let ids: Vec<String> = parents.iter().cloned().collect();
     let mut children = HashSet::new();
-    for chunk in ids.chunks(BATCH) {
+    for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         let sql = CHILD_FOLDERS_SQL.replace("__IDS__", &placeholders(chunk.len()));
         let values = batch_params(account, generation, chunk);
         let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
@@ -279,7 +274,7 @@ fn fetch_missing_parents(
     folders: &mut HashMap<String, ObservedFolder>,
 ) -> Result<(), DomainError> {
     let mut absent: HashSet<String> = HashSet::new();
-    for _ in 0..MAX_CHAIN_ROUNDS {
+    for _ in 0..limits::LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS {
         let mut frontier: Vec<String> = folders
             .values()
             .filter(|folder| !folder.root_resolved)
@@ -291,7 +286,7 @@ fn fetch_missing_parents(
         if frontier.is_empty() {
             break;
         }
-        for chunk in frontier.chunks(BATCH) {
+        for chunk in frontier.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
             let sql = PARENT_ROWS_SQL.replace("__IDS__", &placeholders(chunk.len()));
             let values = batch_params(account, generation, chunk);
             let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
@@ -330,13 +325,17 @@ fn assign_roots(folders: &mut HashMap<String, ObservedFolder>, root_ids: &HashSe
             continue;
         }
         if root_ids.contains(&folder_id) {
-            let folder = folders.get_mut(&folder_id).expect("checked above");
+            let Some(folder) = folders.get_mut(&folder_id) else {
+                continue;
+            };
             folder.root_id = Some(folder_id.clone());
             folder.root_resolved = true;
             continue;
         }
         let verdict = walk_to_root(folders, &folder_id, root_ids);
-        let folder = folders.get_mut(&folder_id).expect("checked above");
+        let Some(folder) = folders.get_mut(&folder_id) else {
+            continue;
+        };
         if let Some(resolved) = verdict {
             folder.root_id = resolved;
             folder.root_resolved = true;
@@ -352,7 +351,7 @@ fn walk_to_root(
     root_ids: &HashSet<String>,
 ) -> Option<Option<String>> {
     let mut current = folder_id.to_owned();
-    for _ in 0..MAX_CHAIN_ROUNDS {
+    for _ in 0..limits::LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS {
         let folder = folders.get(&current)?;
         let Some(parent) = folder.parent_id.clone() else {
             return Some(None);
@@ -479,7 +478,7 @@ fn covered_parents(
     parents.sort();
     parents.dedup();
     let mut covered = HashSet::new();
-    for chunk in parents.chunks(BATCH) {
+    for chunk in parents.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         let sql = COVERED_PARENTS_SQL.replace("__IDS__", &placeholders(chunk.len()));
         let values = batch_params(account, generation, chunk);
         let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
@@ -561,7 +560,7 @@ pub(super) fn affected_targets(
         .iter()
         .filter_map(|id| known.get(id).and_then(|p| p.clone()))
         .collect();
-    for _ in 0..MAX_CHAIN_ROUNDS {
+    for _ in 0..limits::LIBRARY_DISCOVERY_MAX_CHAIN_ROUNDS {
         frontier.sort();
         frontier.dedup();
         frontier.retain(|id| !chain.contains(id));
@@ -596,7 +595,7 @@ fn last_parented_in(
     scope: &[String],
 ) -> Result<Vec<String>, DomainError> {
     let mut folder_ids = Vec::new();
-    for chunk in scope.chunks(BATCH) {
+    for chunk in scope.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         let sql = format!(
             "SELECT folder_id FROM library_works WHERE account_scope=? AND last_parent_id IN ({})",
             placeholders(chunk.len())
@@ -623,7 +622,7 @@ fn observe_parents(
     ids: &[String],
     known: &mut HashMap<String, Option<String>>,
 ) -> Result<(), DomainError> {
-    for chunk in ids.chunks(BATCH) {
+    for chunk in ids.chunks(limits::LIBRARY_DISCOVERY_BATCH_ROWS) {
         let missing: Vec<String> = chunk
             .iter()
             .filter(|id| !known.contains_key(*id))
@@ -634,14 +633,10 @@ fn observe_parents(
         }
         let sql = PARENT_ROWS_SQL.replace("__IDS__", &placeholders(missing.len()));
         let values = batch_params(account, generation, &missing);
-        let mut stmt = conn.prepare(&sql).map_err(|_| DomainError::StorageFailed)?;
-        let rows = stmt
-            .query_map(params_from_iter(values.iter()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-            })
-            .map_err(|_| DomainError::StorageFailed)?;
-        for row in rows {
-            let (entry_id, parent_id) = row.map_err(|_| DomainError::StorageFailed)?;
+        let rows = super::query_rows(conn, &sql, &values, |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?;
+        for (entry_id, parent_id) in rows {
             known.insert(entry_id, parent_id);
         }
         for id in &missing {
@@ -724,7 +719,7 @@ fn sync_roots(
     patch_parents: Option<&[String]>,
 ) -> Result<SyncStats, DomainError> {
     let roots = super::roots::roots(store, account)?;
-    let now = now_ms();
+    let now = crate::store::now_ms() as i64;
     let Some(outcome) = sync_snapshot(store, account, &roots, patch_parents, now)? else {
         return Ok(SyncStats::default());
     };
@@ -752,13 +747,6 @@ pub(super) fn sync_parents(
         return Ok(SyncStats::default());
     }
     sync_roots(store, account, Some(parent_ids))
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 #[cfg(test)]
