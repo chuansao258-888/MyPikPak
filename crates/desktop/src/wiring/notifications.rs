@@ -1,3 +1,4 @@
+use mypikpak_core::sync::lock;
 use std::{
     collections::{HashSet, VecDeque},
     sync::{Arc, Mutex},
@@ -11,7 +12,7 @@ use tokio::sync::mpsc;
 
 pub use crate::platform::notifications::notification_copy;
 
-pub const MAX_SEEN_TERMINAL_EVENTS: usize = 4096;
+pub use super::limits::NOTIFICATION_MAX_SEEN_TERMINAL_EVENTS as MAX_SEEN_TERMINAL_EVENTS;
 
 #[derive(Default)]
 struct SeenRing {
@@ -58,15 +59,15 @@ impl NotificationBridge {
     }
 
     pub fn set_enabled(&self, completed: bool, failed: bool) {
-        *self.switches.lock().unwrap() = (completed, failed);
+        *lock(&self.switches) = (completed, failed);
     }
 
     pub fn seen_len(&self) -> usize {
-        self.seen.lock().unwrap().len()
+        lock(&self.seen).len()
     }
 
     pub fn record_baseline(&self, baseline: &[TerminalEvent]) {
-        let mut seen = self.seen.lock().unwrap();
+        let mut seen = lock(&self.seen);
         for event in baseline {
             seen.insert((event.task_id.clone(), event.revision));
         }
@@ -78,7 +79,7 @@ impl NotificationBridge {
         if !Self::accept_event(&event) {
             return false;
         }
-        let (completed_on, failed_on) = *self.switches.lock().unwrap();
+        let (completed_on, failed_on) = *lock(&self.switches);
         let allowed = match event.kind {
             NotificationKind::TaskCompleted => completed_on,
             NotificationKind::TaskFailed => failed_on,
@@ -86,12 +87,7 @@ impl NotificationBridge {
         if !allowed {
             return false;
         }
-        if !self
-            .seen
-            .lock()
-            .unwrap()
-            .insert((event.task_id, event.revision))
-        {
+        if !lock(&self.seen).insert((event.task_id, event.revision)) {
             return false;
         }
         match self.port.permission().await {

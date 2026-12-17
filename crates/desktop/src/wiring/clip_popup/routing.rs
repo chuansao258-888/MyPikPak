@@ -11,12 +11,7 @@ use crate::{
 };
 
 pub fn clipboard_now_ms() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or(0)
+    crate::wiring::wall_clock_now_ms()
 }
 
 fn kind_label(kind: ClipboardLinkKind) -> &'static str {
@@ -69,7 +64,9 @@ impl AppState {
             // through the summary 「在主窗口查看」 event instead of dropping
             // every link but the first.
             if links.len() == 1 {
-                let first = links.into_iter().next().expect("links is not empty");
+                let Some(first) = links.into_iter().next() else {
+                    return;
+                };
                 if let Some(hit) =
                     self.clipboard_link_hit("workspace", &session.session_id, Some(first))
                 {

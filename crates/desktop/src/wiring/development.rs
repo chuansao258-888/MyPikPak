@@ -1,7 +1,7 @@
+use mypikpak_core::sync::lock;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
-    time::Duration,
 };
 
 use mypikpak_core::{
@@ -98,7 +98,9 @@ pub(super) fn development_state<R: Runtime>(
     }
     let auth = Arc::new(FakeAuth::with_browser_return(|| {
         // Gives the development window a chance to exercise cancel with synthetic authorization.
-        Box::pin(async { tokio::time::sleep(Duration::from_secs(2)).await })
+        Box::pin(async {
+            mypikpak_core::retry::sleep_ms(super::limits::DEVELOPMENT_AUTH_DELAY_MS).await
+        })
     }));
     if scenario == "lgn-qr-denied" {
         // R12 repro: the QR attempt settles with access_denied after one pending poll.
@@ -213,7 +215,7 @@ pub(super) fn development_state<R: Runtime>(
     let search_scenario = SearchScenario::parse(&scenario);
     let search_clock: Arc<dyn SearchClock> = Arc::new(SearchClockAdapter(clock.clone()));
     let search_source = if scenario == "col3-cinema" {
-        FakeSearchSource::for_drive_tree(&tree.lock().unwrap(), search_clock.clone())
+        FakeSearchSource::for_drive_tree(&lock(&tree), search_clock.clone())
     } else {
         FakeSearchSource::new(search_scenario, Some(search_clock.clone()))
     };

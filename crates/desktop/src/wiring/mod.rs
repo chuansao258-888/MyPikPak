@@ -10,6 +10,8 @@ mod development;
 mod identity_source;
 mod library;
 pub(crate) mod library_sync;
+#[path = "../limits.rs"]
+pub mod limits;
 mod media_handles;
 pub mod notifications;
 mod pikpak;
@@ -34,6 +36,27 @@ mod thumbnail_fallback;
 mod thumbnail_handles;
 
 pub(crate) use proxy::read_boot_preferences;
+
+/// Wall-clock epoch milliseconds from the desktop Clock port (BE-R7).
+pub(crate) fn wall_clock_now_ms() -> i64 {
+    use mypikpak_core::transfers::ports::Clock;
+    i64::try_from(crate::platform::clock::MonotonicClock::new().unix_ms()).unwrap_or(0)
+}
+
+/// Delivers a one-shot browser/challenge outcome at most once: the first
+/// settle wins and reaches the waiter only while it is still registered.
+pub(crate) fn settle_once<T>(
+    sender: &std::sync::Mutex<Option<tokio::sync::oneshot::Sender<T>>>,
+    settled: &std::sync::atomic::AtomicBool,
+    outcome: T,
+) {
+    if settled.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if let Some(tx) = mypikpak_core::sync::lock(sender).take() {
+        let _ = tx.send(outcome);
+    }
+}
 
 pub use crate::platform::diag::{
     LogLevel as DiagLogLevel, playback_switch_return, playback_switch_start,
@@ -126,12 +149,11 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    const DIAG_PUMP_PERIOD: u64 = 2_000;
     crate::platform::tasks::registry().spawn_poller(
         "wiring.diag_pump",
         crate::platform::tasks::TaskScope::Global,
-        crate::platform::tasks::PollSpec::new(DIAG_PUMP_PERIOD)
-            .with_next_delay(|_| Some(DIAG_PUMP_PERIOD)),
+        crate::platform::tasks::PollSpec::new(limits::DIAG_PUMP_PERIOD_MS)
+            .with_next_delay(|_| Some(limits::DIAG_PUMP_PERIOD_MS)),
         |_| async {
             if diag_is_debug_enabled() {
                 drain_thumb_diag();

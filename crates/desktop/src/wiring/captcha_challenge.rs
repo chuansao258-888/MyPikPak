@@ -1,7 +1,4 @@
-use std::sync::{
-    Arc, Mutex as StdMutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, Mutex as StdMutex, atomic::AtomicBool};
 
 use mypikpak_core::session::PortFuture;
 use mypikpak_provider_pikpak::auth::{ChallengeOutcome, ChallengeRequest, ChallengeSolver};
@@ -28,15 +25,6 @@ fn is_redirect(url: &tauri::Url, redirect: &tauri::Url) -> bool {
 }
 
 type Sender = Arc<StdMutex<Option<oneshot::Sender<ChallengeOutcome>>>>;
-
-fn settle(sender: &Sender, settled: &Arc<AtomicBool>, event: ChallengeOutcome) {
-    if settled.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    if let Some(tx) = sender.lock().unwrap().take() {
-        let _ = tx.send(event);
-    }
-}
 
 impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
     fn solve(&self, request: ChallengeRequest) -> PortFuture<'static, ChallengeOutcome> {
@@ -73,7 +61,7 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
                     .incognito(true)
                     .on_navigation(move |url| {
                         if is_redirect(url, &redirect_nav) {
-                            settle(
+                            super::settle_once(
                                 &nav_sender,
                                 &nav_settled,
                                 ChallengeOutcome::Completed(url.to_string()),
@@ -92,7 +80,7 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
                     event,
                     WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
                 ) {
-                    settle(&close_sender, &close_settled, ChallengeOutcome::Cancelled);
+                    super::settle_once(&close_sender, &close_settled, ChallengeOutcome::Cancelled);
                 }
             });
             // Guard the build race: a redirect that fired before the handler
@@ -100,7 +88,7 @@ impl<R: Runtime> ChallengeSolver for TauriChallengeSolver<R> {
             if let Ok(current) = window.url()
                 && is_redirect(&current, &redirect)
             {
-                settle(
+                super::settle_once(
                     &sender,
                     &settled,
                     ChallengeOutcome::Completed(current.to_string()),

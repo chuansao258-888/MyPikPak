@@ -1,7 +1,4 @@
-use std::sync::{
-    Arc, Mutex as StdMutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, Mutex as StdMutex, atomic::AtomicBool};
 
 use mypikpak_core::session::{PortFuture, PortResult};
 use mypikpak_domain::session::OAuthProvider;
@@ -55,15 +52,6 @@ fn window_title(provider: OAuthProvider) -> &'static str {
 
 type Sender = Arc<StdMutex<Option<oneshot::Sender<LoginBrowserEvent>>>>;
 
-fn settle(sender: &Sender, settled: &Arc<AtomicBool>, event: LoginBrowserEvent) {
-    if settled.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    if let Some(tx) = sender.lock().unwrap().take() {
-        let _ = tx.send(event);
-    }
-}
-
 impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
     fn open(&self, request: LoginBrowserRequest) -> PortFuture<'static, LoginBrowserEvent> {
         let handle = self.handle.clone();
@@ -105,7 +93,7 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
                     .incognito(true)
                     .on_navigation(move |url| {
                         if matches_redirect(url, &redirect_nav, alt_nav.as_ref()) {
-                            settle(
+                            super::settle_once(
                                 &nav_sender,
                                 &nav_settled,
                                 LoginBrowserEvent::Callback(url.to_string()),
@@ -124,7 +112,7 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
                     event,
                     WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
                 ) {
-                    settle(&close_sender, &close_settled, LoginBrowserEvent::Cancelled);
+                    super::settle_once(&close_sender, &close_settled, LoginBrowserEvent::Cancelled);
                 }
             });
             // Guard the build race: if the redirect navigation fired before the
@@ -132,7 +120,7 @@ impl<R: Runtime> LoginBrowser for TauriLoginBrowser<R> {
             if let Ok(current) = window.url()
                 && matches_redirect(&current, &redirect, alt_redirect.as_ref())
             {
-                settle(
+                super::settle_once(
                     &sender,
                     &settled,
                     LoginBrowserEvent::Callback(current.to_string()),

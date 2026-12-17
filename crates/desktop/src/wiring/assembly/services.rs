@@ -13,6 +13,7 @@ use crate::platform::{
     pickers::{CloudGrants, DestinationRegistry},
     upload_fs::NativeSources,
 };
+use crate::wiring::limits::TRANSFER_DOWNLOAD_RATE_BYTES_PER_SEC;
 use mypikpak_core::{
     capability::{AdapterKind, CatalogError},
     cloud::CloudService,
@@ -36,9 +37,6 @@ use std::{
         atomic::{AtomicBool, AtomicUsize},
     },
 };
-
-/// M3 ships the limiter without a rate UI (M7); 0 means unlimited.
-const DOWNLOAD_RATE_BYTES_PER_SEC: u64 = 0;
 impl AppState {
     #[allow(clippy::too_many_arguments)]
     pub(in crate::wiring) fn with_all_services_with_catalog(
@@ -164,7 +162,7 @@ impl AppState {
             transfers.store,
             transfers.fs,
             transfers.clock.clone(),
-            DOWNLOAD_RATE_BYTES_PER_SEC,
+            TRANSFER_DOWNLOAD_RATE_BYTES_PER_SEC,
             upload_assembly,
             // TRF-D06: a supervised worker panic is recorded as one fixed-shape
             // warn line (no path, entry or link).
