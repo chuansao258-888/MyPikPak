@@ -4,7 +4,7 @@
   position: fixed;
   /* Body-portal menus must win over the in-shell selection bar, including when
      backdrop-filter gives either surface its own stacking context. */
-  z-index: var(--z-menu);
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   /* L02: a menu never outgrows the viewport; long lists scroll inside it. */

@@ -17,15 +17,16 @@ import {
 
 // UIF R21: z-index uses layering tokens (`--z-*`) or the two structural values
 // `-1` (decorative back layer) and `0`; literals duplicate or exceed the layer
-// map. Frozen stock sites live in allowlists/r21-zindex/<folder>.json. R21 note: keep
-// `--z-menu` as the alias of `--z-popover` until Phase 3 and keep
-// `--z-dialog-popover` above `--z-dialog`.
+// map. Frozen stock sites live in allowlists/r21-zindex/<folder>.json. Phase 3
+// migrated the last `--z-menu` uses to `--z-popover` and removed the alias;
+// keep `--z-dialog-popover` above `--z-dialog`.
 
 export const R21_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r21-zindex");
 const TOKENS_CSS = "components/styles/tokens.css";
 
 function isAllowedZValue(value: string): boolean {
   const normalized = normalizeSnippet(value);
+  if (/var\(--z-menu\)/i.test(normalized)) return false;
   if (/^(?:var\(--z-[a-z0-9-]+\)|-1|0)$/i.test(normalized)) return true;
   return /^calc\(\s*var\(--z-[a-z0-9-]+\)\s*[-+]\s*\d+\s*\)$/i.test(normalized);
 }
@@ -61,8 +62,8 @@ export function findZTokenOrderErrors(css: string): string[] {
   });
   const errors: string[] = [];
   const ordered: [string, string][] = [
-    ["--z-selection-bar", "--z-menu"],
-    ["--z-menu", "--z-dialog"],
+    ["--z-selection-bar", "--z-popover"],
+    ["--z-popover", "--z-dialog"],
     ["--z-dialog", "--z-toast"],
   ];
   for (const [below, above] of ordered) {
@@ -79,12 +80,8 @@ export function findZTokenOrderErrors(css: string): string[] {
       errors.push(`--z-dialog-popover (${nested}) must stay above --z-dialog (${dialog})`);
     }
   }
-  if (vars.has("--z-popover")) {
-    const popover = vars.get("--z-popover");
-    const menu = vars.get("--z-menu");
-    if (menu !== undefined && menu !== "var(--z-popover)" && menu !== popover) {
-      errors.push(`--z-menu (${menu}) must remain an alias of --z-popover (${popover})`);
-    }
+  if (vars.has("--z-menu")) {
+    errors.push("--z-menu was retired in Phase 3; use --z-popover");
   }
   return errors;
 }
@@ -101,8 +98,9 @@ describe("uif_r21_zindex", () => {
       [
         ".bad { z-index: 20; }",
         ".bad2 { z-index: 60; }",
+        ".bad3 { z-index: var(--z-menu); }",
         ".ok { z-index: var(--z-dialog); }",
-        ".ok2 { z-index: calc(var(--z-menu) - 1); }",
+        ".ok2 { z-index: calc(var(--z-popover) - 1); }",
         ".ok3 { z-index: -1; }",
         ".ok4 { z-index: 0; }",
       ].join("\n"),
@@ -111,8 +109,9 @@ describe("uif_r21_zindex", () => {
     expect(violations.map((v) => v.snippet)).toEqual([
       ".bad { z-index: 20; }",
       ".bad2 { z-index: 60; }",
+      ".bad3 { z-index: var(--z-menu); }",
     ]);
-    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(2);
+    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(3);
   });
 
   it("dialog_nested_popover_above_dialog", () => {
@@ -120,12 +119,16 @@ describe("uif_r21_zindex", () => {
     expect(findZTokenOrderErrors(":root { --z-dialog: 40; --z-dialog-popover: 30; }")).toEqual([
       "--z-dialog-popover (30) must stay above --z-dialog (40)",
     ]);
-    expect(findZTokenOrderErrors(":root { --z-popover: 30; --z-menu: 30; --z-dialog: 40; --z-toast: 50; }")).toEqual([]);
-    expect(findZTokenOrderErrors(":root { --z-popover: 30; --z-menu: 20; }")).toEqual([
-      "--z-menu (20) must remain an alias of --z-popover (30)",
+    expect(findZTokenOrderErrors(":root { --z-popover: 30; --z-dialog: 40; --z-toast: 50; }")).toEqual([]);
+    expect(findZTokenOrderErrors(":root { --z-popover: 40; --z-dialog: 40; }")).toEqual([
+      "--z-popover (40) must stay below --z-dialog (40)",
+    ]);
+    expect(findZTokenOrderErrors(":root { --z-popover: 30; --z-menu: 30; }")).toEqual([
+      "--z-menu was retired in Phase 3; use --z-popover",
     ]);
     const stockTokens = fs.readFileSync(path.join(SRC_ROOT, TOKENS_CSS), "utf8");
     expect(findZTokenOrderErrors(stockTokens)).toEqual([]);
+    expect(stockTokens).not.toMatch(/--z-menu\s*:/);
   });
 
   it("r21_zindex_guard_passes_stock_tree_with_shrink_only_allowlist", () => {

@@ -73,7 +73,7 @@
 .mp-context-menu > .mp-collection-recent-menu { width: 100%; }
 .mp-context-menu > .mp-collection-recent-menu > button[role="menuitem"] { width: 100%; }
 .mp-collection-recent-chevron { margin-left: auto; }
-.mp-context-menu.mp-collection-recent-submenu { position: absolute; z-index: var(--z-menu); }
+.mp-context-menu.mp-collection-recent-submenu { position: absolute; z-index: var(--z-popover); }
 .mp-collection-recent-submenu button span { overflow: hidden; white-space: nowrap; }
 .mp-collection-tree-name[data-drop-mode="child"] { outline-width: 2px; outline-style: solid; outline-color: var(--color-accent); background: var(--color-accent-tint-row); }
 .mp-collection-tree-name[data-drop-mode="before"]::before, .mp-collection-tree-name[data-drop-mode="after"]::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--color-accent); }
@@ -83,8 +83,8 @@
 :root[data-reduced-transparency="true"] .mp-collections-sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-card-bg); }
 @media (max-width: 1024px) {
   .mp-collection-resize-hit { display: none; }
-  .mp-collections-sidebar { position: fixed; z-index: var(--z-menu); inset: var(--topbar-height, 0) auto 0 var(--sidebar-width); width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; border-radius: 0 var(--radius-shell) var(--radius-shell) 0; box-shadow: var(--shadow-sidebar); }
-  .mp-collection-drawer-scrim { display: block; position: fixed; z-index: calc(var(--z-menu) - 1); inset: 0 0 0 var(--sidebar-width); border: 0; background: var(--color-black-32); }
+  .mp-collections-sidebar { position: fixed; z-index: var(--z-popover); inset: var(--topbar-height, 0) auto 0 var(--sidebar-width); width: min(340px, calc(100vw - var(--sidebar-width) - 24px)) !important; max-height: none; border-radius: 0 var(--radius-shell) var(--radius-shell) 0; box-shadow: var(--shadow-sidebar); }
+  .mp-collection-drawer-scrim { display: block; position: fixed; z-index: calc(var(--z-popover) - 1); inset: 0 0 0 var(--sidebar-width); border: 0; background: var(--color-black-32); }
 }
 
 

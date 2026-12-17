@@ -42,7 +42,6 @@
   --z-raised: 10;
   --z-selection-bar: 20;
   --z-popover: 30;
-  --z-menu: 30; /* alias of --z-popover until Phase 3 */
   --z-dialog: 40;
   --z-toast: 50;
   --z-dialog-popover: 60;
