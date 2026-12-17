@@ -344,7 +344,7 @@ describe("VWR-B20 rapid prev/next stepping", () => {
       e2Thumb!.resolve({ blobUrl: "blob:thumb-e2", byteSize: 64 });
     });
     await waitFor(() => {
-      const images = Array.from(document.querySelectorAll("img.mp-viewer-thumb-img"));
+      const images = Array.from(document.querySelectorAll(".mp-viewer-thumb-img img"));
       expect(images.some((img) => img.getAttribute("src") === "blob:thumb-e2")).toBe(true);
     });
 

@@ -80,8 +80,9 @@ impl ShareService {
                             let matches_identity = if let Some(id) = &id {
                                 *id == record.id
                             } else {
+                                let before = before.as_deref();
                                 Some(&record.name) == name.as_ref()
-                                    && !before.as_ref().unwrap().contains(&record.id)
+                                    && before.is_some_and(|before| !before.contains(&record.id))
                             };
                             matches_identity
                                 && record.status == ShareStatus::Active

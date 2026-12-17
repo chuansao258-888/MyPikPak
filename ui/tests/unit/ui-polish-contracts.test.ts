@@ -33,10 +33,12 @@ it("ru_02_dialogs_single_close_button", () => {
     expect(source, relativePath).toContain("<Dialog");
     expect(source, relativePath).toContain("title=");
   }
-  const nativeDetails = readFileSync(path.join(sourceRoot, "features/files/DriveDetails.tsx"), "utf8");
-  expect(nativeDetails).toContain('<dialog');
-  expect(nativeDetails).toContain('data-dialog="file-detail"');
-  expect(nativeDetails).toContain('label="关闭"');
+  const detailsSource = readFileSync(path.join(sourceRoot, "features/files/DriveDetails.tsx"), "utf8");
+  expect(detailsSource).not.toContain("mp-detail-close");
+  expect(detailsSource).toContain("<Dialog");
+  expect(detailsSource).toContain('"data-dialog": "file-detail"');
+  expect(detailsSource).toContain('labelledBy="drive-detail-title"');
+  expect(detailsSource).toContain('id="drive-detail-title"');
   const dialogSource = readFileSync(path.join(sourceRoot, "components/Dialog.tsx"), "utf8");
   expect(dialogSource.match(/className="mp-detail-close"/g)).toHaveLength(1);
   expect(dialogSource).toContain('aria-label="关闭"');
@@ -101,10 +103,18 @@ it("ux_20_native_transfer_dialogs", () => {
   const download = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/DownloadConfirmDialog.tsx"), "utf8");
   const removal = readFileSync(path.join(sourceRoot, "features/transfers/dialogs/TransferDeleteDialog.tsx"), "utf8");
   const transferCss = readFileSync(path.join(sourceRoot, "features/transfers/transfers.css"), "utf8");
-  expect(download).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-download-dialog"');
-  expect(download).toContain('aria-label="关闭"');
-  expect(removal).toContain('<dialog ref={dialog} className="mp-dialog mp-glass mp-delete-dialog"');
-  expect(removal).toContain('aria-label="关闭"');
+  // UIF-06: both transfer dialogs render through the shared shell — the destination
+  // picker on Dialog with a titled header (single shared close), removal on the
+  // destructive ConfirmDialog (no header close button).
+  expect(download).not.toContain("<dialog");
+  expect(download).toContain("<Dialog");
+  expect(download).toContain('className="mp-download-dialog"');
+  expect(download).toContain('title={<h2 id="download-confirm-title">');
+  expect(removal).not.toContain("<dialog");
+  expect(removal).toContain("<ConfirmDialog");
+  expect(removal).toContain('tier="destructive"');
+  expect(removal).toContain('className="mp-delete-dialog"');
+  expect(removal).not.toContain("mp-detail-close");
   // CHK-1 / TRF-D04: upload-only (and pure cancel) still render no delete-files option.
   expect(removal).toContain("if (uploadOnly || mode === \"cancel\") {");
   expect(transferCss).toContain("width: min(520px, calc(100vw - 32px))");
@@ -119,21 +129,17 @@ it("mo_01_css_uses_motion_tokens", () => {
   for (const { file, line, index } of declarations) {
     const context = `${path.relative(sourceRoot, file)}:${index + 1}: ${line}`;
     const isInfiniteLoader = /\banimation\s*:/.test(line) && /\binfinite\b/.test(line) && /\blinear\b/.test(line);
-    const relativeFile = path.relative(sourceRoot, file).replaceAll("\\", "/");
-    const isVwrB04CrossFade = relativeFile === "features/viewer/viewer.css" &&
-      (line.trim() === "transition: opacity 120ms var(--motion-ease-standard);" ||
-        line.trim() === "animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;");
     const durations = line.match(/(?<![\w-])(?:\d+(?:\.\d+)?|\.\d+)(?:ms|s)\b/g) ?? [];
     for (const duration of durations) {
-      expect(duration === "0ms" || isInfiniteLoader || (duration === "120ms" && isVwrB04CrossFade), context).toBe(true);
+      expect(duration === "0ms" || isInfiniteLoader, context).toBe(true);
     }
     if (file !== path.join(sourceRoot, "components/styles/tokens.css")) {
       expect(line, context).not.toMatch(/(?<![\w-])ease(?:-in|-out|-in-out)?(?![\w-])/);
     }
   }
   const viewerCss = readFileSync(path.join(sourceRoot, "features/viewer/viewer.css"), "utf8");
-  expect(viewerCss).toMatch(/\/\* VWR-B04 requires an exact 120 ms cross-fade and image entrance\. \*\/\r?\n  transition: opacity 120ms var\(--motion-ease-standard\);/);
-  expect(viewerCss).toContain("animation: mp-viewer-image-fade-in 120ms var(--motion-ease-standard) both;");
+  expect(viewerCss).toMatch(/\/\* VWR-B04 requires an exact 120 ms cross-fade and image entrance\. \*\/\r?\n  transition: opacity var\(--motion-duration-fade-in\) var\(--motion-ease-standard\);/);
+  expect(viewerCss).toContain("animation: mp-viewer-image-fade-in var(--motion-duration-fade-in) var(--motion-ease-standard) both;");
 });
 
 it("ru_03_features_reuse_shared_form_controls", () => {

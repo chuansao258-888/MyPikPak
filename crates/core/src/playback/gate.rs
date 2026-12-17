@@ -12,7 +12,7 @@ pub(super) struct OpenGate {
 pub(super) struct OpenGateGuard<'a> {
     pub(super) service: &'a PlaybackService,
     pub(super) window: String,
-    pub(super) _permit: tokio::sync::OwnedSemaphorePermit,
+    pub(super) _permit: Option<tokio::sync::OwnedSemaphorePermit>,
 }
 
 impl Drop for OpenGateGuard<'_> {
@@ -44,7 +44,9 @@ impl PlaybackService {
         let (lock, window) = {
             let mut gates = crate::shared::sync::lock(&self.open_gates);
             let gate = gates.entry(window.to_owned()).or_insert_with(|| OpenGate {
-                lock: Arc::new(tokio::sync::Semaphore::new(1)),
+                lock: Arc::new(tokio::sync::Semaphore::new(
+                    crate::limits::OPEN_GATE_PERMITS,
+                )),
                 waiters: 0,
             });
             gate.waiters += 1;
@@ -55,7 +57,7 @@ impl PlaybackService {
             window: window.clone(),
             consumed: false,
         };
-        let _permit = lock.acquire_owned().await.expect("open gate never closed");
+        let _permit = lock.acquire_owned().await.ok();
         // From here the guard's drop owns the waiter count.
         registered.consumed = true;
         OpenGateGuard {

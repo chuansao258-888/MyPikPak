@@ -2,12 +2,12 @@
 /* Collapsible filmstrip (1320x112 landscape, 544x112 portrait) */
 .mp-viewer-filmstrip {
   position: relative;
-  z-index: 12;
+  z-index: calc(var(--z-raised) + 2);
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 112px;
-  padding: 8px 22px 10px;
+  padding: var(--space-8) var(--space-22) var(--space-10);
   background: var(--v-glass-bg);
   -webkit-backdrop-filter: var(--v-glass-filter);
   backdrop-filter: var(--v-glass-filter);
@@ -18,7 +18,7 @@
 .mp-viewer-filmstrip--collapsed {
   height: 44px;
   justify-content: center;
-  padding: 4px 22px;
+  padding: var(--space-4) var(--space-22);
 }
 
 .mp-viewer-filmstrip-header {
@@ -32,7 +32,7 @@
 .mp-viewer-filmstrip-page {
   min-width: 28px;
   height: 20px;
-  font-size: 12px;
+  font-size: var(--font-size-12);
   line-height: 20px;
   font-weight: 500;
   text-align: center;
@@ -44,7 +44,7 @@
   align-items: center;
   justify-content: center;
   width: 36px;
-  margin-left: 8px;
+  margin-left: var(--space-8);
   color: inherit;
   cursor: pointer;
 }
@@ -53,7 +53,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
   height: 58px;
 }
 
@@ -66,8 +66,8 @@
   height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-10);
+  background: color-mix(in srgb, var(--color-primary-fg) 12%, transparent);
   color: inherit;
   cursor: pointer;
 }
@@ -77,7 +77,7 @@
 .mp-viewer-filmstrip-items {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
@@ -98,26 +98,27 @@
   height: 56px;
   padding: 0;
   border: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--color-primary-fg) 10%, transparent);
   cursor: pointer;
 }
 
 .mp-viewer-thumb-btn--active { border-color: var(--color-accent); }
-.mp-viewer-thumb-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mp-viewer-thumb-img { display: block; width: 100%; height: 100%; overflow: hidden; }
+.mp-viewer-thumb-img .mp-thumb-img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .mp-viewer-thumb-placeholder {
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--color-primary-fg) 72%, transparent);
 }
 
 @media (max-width: 640px) {
-  .mp-viewer-bottom-band { padding: 3px 12px 8px; }
-  .mp-viewer-bottom-band--collapsed { padding: 3px 12px 4px; }
+  .mp-viewer-bottom-band { padding: var(--space-3) var(--space-12) var(--space-8); }
+  .mp-viewer-bottom-band--collapsed { padding: var(--space-3) var(--space-12) var(--space-4); }
   .mp-viewer-bottom-band-row1 { grid-template-columns: minmax(0, 1fr) auto; }
   .mp-viewer-bottom-band-row1 > .mp-viewer-floating-toolbar { grid-column: 1; justify-self: start; }
   .mp-viewer-bottom-counter { grid-column: 2; }

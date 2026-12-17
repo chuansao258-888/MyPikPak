@@ -136,7 +136,7 @@ impl ShareService {
             });
         match self.settle(session, epoch, request, result)? {
             Settlement::Saved(saved) => Ok(saved),
-            _ => unreachable!("save settles item results"),
+            _ => Err(DomainError::StorageFailed),
         }
     }
 }

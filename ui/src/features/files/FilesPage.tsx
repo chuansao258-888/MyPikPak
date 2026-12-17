@@ -38,7 +38,7 @@ import type { DriveDisplayModesController } from "./state/displayModeMemory";
 import type { BatchItemResult, DriveEntry, DriveFacet, DrivePort, DrivePortError } from "./state/types";
 import type { BatchRenameOpenRequest } from "../../domain/batchRename";
 import type { TarPackInput, TarPackResult, TarTaskSnapshot } from "../../domain/cloud";
-import { runInterruptibleAnimation } from "../../components/motion";
+import { DURATION, EASE, runInterruptibleAnimation } from "../../components/motion";
 
 const systemNow = () => new Date();
 export type { TrashUndoResult };
@@ -143,7 +143,7 @@ export function FilesPage({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const { announcement, announce, showToast } = useFilesAnnouncements({ onPublishFeedback });
+  const { announcement, announce, showToast, showError } = useFilesAnnouncements({ onPublishFeedback });
   useFacetSnapshotPrefetch({ sessionId, drivePort, canList, displayModes });
   const listing = useDirectoryListing({
     sessionId, drivePort, canList, facet, rootResetSignal, contentRevision, trashRestore,
@@ -184,7 +184,7 @@ export function FilesPage({
       listTransitionRef,
       [{ opacity: 0, transform: `translateX(${offset}px)` }, { opacity: 1, transform: "translateX(0)" }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.normal, easing: EASE.standard },
     );
   }, [folderTransition, state.loadStatus, state.items, state.viewMode]);
 
@@ -223,7 +223,7 @@ export function FilesPage({
   const batchOps = useBatchOperations({
     sessionId, drivePort, stateRef, mountedRef, onSessionChangedRef, updateFiles,
     selectedEntries, allSelectedStarred, moveToTrash, reconcileTrashMutation,
-    onTrashSucceeded, onUndoTrash, announce, showToast, navigateToFolder: nav.navigateToFolder,
+    onTrashSucceeded, onUndoTrash, announce, showToast, showError, navigateToFolder: nav.navigateToFolder,
   });
   const nameDlg = useNameDialog({
     sessionId, drivePort, stateRef, mountedRef, updateFiles, announce,
@@ -336,10 +336,6 @@ export function FilesPage({
     + Number(Boolean(drivePort.listFolders && drivePort.copyEntries)) + Number(Boolean(onDownload)) + Number(Boolean(onShare))
     + Number(Boolean(createTarPack)) + Number(Boolean(onFindDuplicates))
     + Number(Boolean(openContext?.entry.kind === "folder" && onFindDuplicates));
-  const contextTrashAction = Boolean(moveToTrash);
-  const contextGroups = [Number(contextOpenAction) + Number(contextDetailsAction), contextMiddleCount,
-    contextFileActionCount, Number(contextTrashAction)].filter((count) => count > 0);
-  const contextItemCount = contextGroups.reduce((sum, count) => sum + count, 0) + Math.max(0, contextGroups.length - 1);
   const selectionBarProps = {
     open: selectionBarOpen || Boolean((localPins || onAddToCollections || onFindDuplicates) && selectedEntries.length),
     onAddToCollections: onAddToCollections ? () => onAddToCollections(state.selectedIds) : undefined,
@@ -407,7 +403,7 @@ export function FilesPage({
               size="sm"
               className="mp-glass mp-lit mp-press"
               label={zhCN.files.refreshLabel}
-              disabled={state.loadStatus === "loading"}
+              pending={state.loadStatus === "loading"}
               onClick={() => {
                 void drivePort.forceSync?.({ expectedSessionId: sessionId });
                 listing.handleRetryInitial();
@@ -431,7 +427,7 @@ export function FilesPage({
         )}
       </PageHeader>
       <div className="mp-page-canvas">
-        {canList ? <FilterChips ariaLabel="筛选类别">
+        {canList ? <FilterChips ariaLabel={zhCN.files.filterAriaLabel}>
           {filters.map((filter) => <button type="button" className="mp-filter-chip mp-press" key={filter}
             aria-pressed={state.query.filterCategory === filter} onClick={() => listing.changeQuery({ filterCategory: filter })}>
             {zhCN.files.filter[filter]}
@@ -491,18 +487,15 @@ export function FilesPage({
         onRemoveTarTask={onRemoveTarTask}
       />
       {openContext ? (
-        <DriveMenu className="mp-context-menu" label="条目操作" anchor={openContext.anchor} dismissOnAnchorClick
-          position={{
-            left: Math.min(openContext.x, window.innerWidth - 223),
-            top: Math.min(openContext.y, window.innerHeight - (contextItemCount * 34 + 20)),
-          }}
+        <DriveMenu className="mp-context-menu" label={zhCN.files.contextEntryLabel} anchor={openContext.anchor} dismissOnAnchorClick
+          point={{ x: openContext.x, y: openContext.y }}
           onClose={(restore) => { if (restore) openContext.anchor.focus({ preventScroll: true }); nav.setContext(null); }}>
           {(openContext.entry.kind === "folder" || canOpenMediaEntry(openContext.entry, onOpenMedia)) && singleContextEntry ? (
             <button type="button" role="menuitem" onClick={() => {
               const { entry, anchor } = openContext; nav.setContext(null);
               if (entry.kind === "folder") nav.focusAfterNavigation.current = true; else anchor.focus({ preventScroll: true });
               nav.handleOpenEntry(entry);
-            }}><Icon name="folder-open" size={16} />打开</button>
+            }}><Icon name="folder-open" size={16} />{zhCN.files.open}</button>
           ) : null}
           {drivePort.getEntry && contextSelectedIds.length === 1 ? (
             <button type="button" role="menuitem" onClick={() => {
@@ -521,7 +514,7 @@ export function FilesPage({
             const ids = contextSelectedEntries.map((entry) => entry.id);
             if (contextAllSelectedPinned) void localPins.unpinEntries(ids);
             else void localPins.pinEntries(contextSelectedEntries.filter((entry) => !localPins.pinnedIds.has(entry.id)), state.parentId);
-          }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? "取消固定" : "固定"}</button> : null}
+          }}><Icon name="pin" size={16} />{contextAllSelectedPinned ? zhCN.files.unpin : zhCN.files.pin}</button> : null}
           {onAddToCollections ? <CollectionRecentSubmenu recent={recentCollections} onChoose={(id) => { onQuickAddToCollection?.(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id], id); nav.setContext(null); }} onChoosePicker={() => { onAddToCollections(state.selectedIds.includes(openContext.entry.id) ? state.selectedIds : [openContext.entry.id]); nav.setContext(null); }} /> : null}
           {onImportToLibrary && contextSelectedEntries.length > 0 && contextSelectedEntries.every((entry) => entry.kind === "folder") ? (
             <button type="button" role="menuitem" onClick={() => {
@@ -568,7 +561,7 @@ export function FilesPage({
             onSelect={(action) => { nav.setContext(null); action.onSelect(); }} /> : null}
           {openContext.entry.kind === "folder" && onFindDuplicates ? <button type="button" role="menuitem" onClick={() => {
             const id = openContext.entry.id; nav.setContext(null); onFindDuplicates({ kind: "folder", id, recursive: true });
-          }}><Icon name="search" size={16} />在此文件夹中查重</button> : null}
+          }}><Icon name="search" size={16} />{zhCN.files.findDuplicatesInFolder}</button> : null}
           {moveToTrash && contextFirstGroupCount + contextMiddleCount + contextFileActionCount > 0 ? <DriveMenuSeparator /> : null}
           {moveToTrash ? (
             <button type="button" role="menuitem" className="mp-menu-danger" onClick={() => { nav.setContext(null); batchOps.openTrashConfirmForEntries(contextSelectedEntries, openContext.anchor); }}>
@@ -578,8 +571,8 @@ export function FilesPage({
         </DriveMenu>
       ) : null}
       {openBlankContext ? (
-        <DriveMenu className="mp-context-menu" label="空白处操作" anchor={openBlankContext.anchor} dismissOnAnchorClick
-          position={{ left: Math.max(8, Math.min(openBlankContext.x, window.innerWidth - 223)), top: Math.max(8, Math.min(openBlankContext.y, window.innerHeight - 134)) }}
+        <DriveMenu className="mp-context-menu" label={zhCN.files.contextBlankLabel} anchor={openBlankContext.anchor} dismissOnAnchorClick
+          point={{ x: openBlankContext.x, y: openBlankContext.y }}
           onClose={(restore) => { if (restore) openBlankContext.anchor.focus({ preventScroll: true }); nav.setBlankContext(null); }}>
           {!facetList && drivePort.createFolder ? (
             <button type="button" role="menuitem" onClick={() => {
@@ -591,7 +584,7 @@ export function FilesPage({
             nav.handleChangeViewMode(state.viewMode === "grid" ? "list" : "grid");
           }}>
             <Icon name={state.viewMode === "grid" ? "list" : "grid"} size={16} />
-            {state.viewMode === "grid" ? "切换为列表视图" : "切换为网格视图"}
+            {state.viewMode === "grid" ? zhCN.files.viewToList : zhCN.files.viewToGrid}
           </button>
           <button type="button" role="menuitem" onClick={() => {
             nav.setBlankContext(null);

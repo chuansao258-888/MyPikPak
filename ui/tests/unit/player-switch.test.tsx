@@ -272,7 +272,7 @@ describe("PERF-V1 Phase B (VWR-B16) immediate switch cover", () => {
       entryId === "e-2" ? "blob:filmstrip-e2" : null,
     );
     h.clickNext();
-    const img = document.querySelector<HTMLImageElement>(".mp-player-loading-cover-poster");
+    const img = document.querySelector<HTMLImageElement>(".mp-player-loading-cover-poster img");
     expect(img).not.toBeNull();
     expect(img?.getAttribute("src")).toBe("blob:filmstrip-e2");
     expect(h.posterCalls).toHaveLength(0);
@@ -286,7 +286,7 @@ describe("PERF-V1 Phase B (VWR-B16) immediate switch cover", () => {
     expect(h.posterCalls).toHaveLength(1);
     expect(h.posterCalls[0]!.input).toMatchObject({ entryId: "e-2", large: true });
     await h.settlePoster(0, "blob:cold-e2");
-    const img = document.querySelector<HTMLImageElement>(".mp-player-loading-cover-poster");
+    const img = document.querySelector<HTMLImageElement>(".mp-player-loading-cover-poster img");
     expect(img?.getAttribute("src")).toBe("blob:cold-e2");
     h.clickFilm("e-4");
     expect(h.release).toHaveBeenCalledWith("blob:cold-e2");

@@ -118,15 +118,14 @@ pub(in crate::transfers) async fn run_worker(context: WorkerContext) {
     let mut total = context.task.total_bytes.unwrap_or(0);
     let offset = context.task.transferred_bytes;
     let resumable = offset > 0 || !context.segments.is_empty();
-    let source =
+    let token =
         match resolve_valid_source(&context, &remote, &mut identity, &mut total, resumable).await {
-            Ok(source) => source,
+            Ok((_source, token)) => token,
             Err(report) => {
                 let _ = context.reports.send(report);
                 return;
             }
         };
-    let token = source.token.unwrap();
     let mut run = Run {
         id: context.task.transfer_id.clone(),
         attempt: context.attempt,
@@ -434,7 +433,7 @@ impl Run {
                     )
                     .await
                     {
-                        Ok(src) => cur_token = src.token.unwrap(),
+                        Ok((_, token)) => cur_token = token,
                         Err(report) => {
                             let _ = self.context.reports.send(report);
                             return Step::Done;
@@ -535,7 +534,7 @@ impl Run {
                     )
                     .await
                     {
-                        Ok(src) => cur_token = src.token.unwrap(),
+                        Ok((_, token)) => cur_token = token,
                         Err(report) => {
                             let _ = self.context.reports.send(report);
                             return Probe::Aborted;

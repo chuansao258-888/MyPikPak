@@ -12,6 +12,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+// Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
+// run from a hook they would write to the real repository (2026-12-17 incident).
+for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cpd = path.join(here, 'cpd-diff.mjs');
 const repoRoot = path.resolve(here, '..', '..');
@@ -509,6 +513,56 @@ test('cpd_rust_trait_impl_signature_mirror_is_not_a_clone', () => {
   try {
     const res = runCpd(dir, '--check');
     assert.equal(res.status, 0, res.stdout + res.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const RUST_SHARED_IMPORTS = `use std::collections::{HashMap, VecDeque};
+use mypikpak_core::transfers::ports::{Clock, TransferFuture, TransferRemote};
+use mypikpak_domain::{
+    drive::{DriveEntry, EntryCategory, EntryId, EntryKind},
+    error::DomainError,
+    session::AccountScope,
+    transfers::{
+        ChunkFuture, ChunkSource, DownloadSource, DownloadSourceKind, DownloadSourceToken,
+        DownloadStream, FolderItem, FolderPage, FolderCursor, FolderRequest,
+    },
+};
+
+`;
+
+function rustImportFixture(tail) {
+  const dir = makeFixture();
+  assert.equal(runGit(dir, '-c', 'core.autocrlf=false', 'init', '-q').status, 0);
+  writeFixtureFile(dir, 'crates/core/src/base.rs', 'pub const VALUE: u32 = 1;\n');
+  const write = runCpd(dir, '--write-baseline');
+  assert.equal(write.status, 0, write.stdout + write.stderr);
+  writeFixtureFile(dir, 'crates/fake/src/download.rs', `${RUST_SHARED_IMPORTS}${tail.fake}`);
+  writeFixtureFile(dir, 'crates/real/src/download.rs', `${RUST_SHARED_IMPORTS}${tail.real}`);
+  return dir;
+}
+
+test('cpd_rust_shared_import_list_is_not_a_clone', () => {
+  const dir = rustImportFixture({
+    fake: 'pub struct FakeRemote;\n',
+    real: 'pub struct LiveRemote { client: Client }\n',
+  });
+  try {
+    const res = runCpd(dir, '--check');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('cpd_rust_copied_body_after_shared_imports_still_fails', () => {
+  const body = `fn total(generations: &[i64], sort: Sort, filter: Option<u8>, after: Option<u8>, limit: u32) -> Result<(Vec<u8>, bool), ()> {\n${RUST_SHARED_BODY}}\n`;
+  const dir = rustImportFixture({ fake: body, real: body });
+  try {
+    const res = runCpd(dir, '--check');
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stdout, /GATE FAIL CPD /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

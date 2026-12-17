@@ -3,9 +3,8 @@ use specta::Type;
 
 use crate::drive::{EntryCategory, EntryKind, SortDirection, SortField};
 
-/// Upper bound for a submitted keyword; registered here because the plan
-/// leaves the exact value to implementation (M7-D01, `实施前核验`).
-pub const SEARCH_KEYWORD_MAX_CHARS: usize = 128;
+/// Upper bound for a submitted keyword; named in `domain::limits`.
+pub use crate::limits::SEARCH_KEYWORD_MAX_CHARS;
 
 /// A submitted, already-trimmed non-empty search keyword.
 #[derive(Clone, PartialEq, Eq)]

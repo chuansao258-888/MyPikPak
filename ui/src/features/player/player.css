@@ -13,8 +13,7 @@ html.mp-player-transparent #root {
   overflow: hidden;
 }
 .mp-player-root--controls-hidden { cursor: none; }
-/* VWR-B21: the root only holds focus as the picture-side shortcut target after pointer use. */
-.mp-viewer-root.mp-player-root:focus { outline: none; }
+/* VWR-B21: the player root suppresses its own focus ring in PlayerPage.tsx (R29: no outline in feature CSS). */
 .mp-viewer-stage.mp-player-stage {
   position: absolute;
   inset: 0;
@@ -31,7 +30,7 @@ html.mp-player-transparent #root {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 12;
+  z-index: calc(var(--z-raised) + 2);
   display: flex;
   flex-direction: column;
 }
@@ -39,23 +38,24 @@ html.mp-player-transparent #root {
   border-top: 0;
 }
 .mp-player-surface { position: absolute; inset: 0; background: transparent; pointer-events: none; }
-.mp-player-loading-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
+.mp-player-loading-cover { position: absolute; inset: 0; z-index: calc(var(--z-base) + 1); display: grid; place-items: center; overflow: hidden; background: transparent; pointer-events: none; opacity: 1; transition: opacity var(--motion-duration-fast) var(--motion-ease-standard); }
 .mp-player-loading-cover--leaving { opacity: 0; }
 .mp-player-loading-cover--loading { background: var(--color-ink-primary); }
 /* M8-R96c: mid-play buffering keeps the video visible; a subtle dark glass pill keeps the spinner legible on bright frames. */
 .mp-player-loading-cover--buffering { background: transparent; }
 .mp-player-loading-cover--buffering .mp-player-loading-status {
-  padding: 12px 18px;
-  border-radius: 14px;
+  padding: var(--space-12) var(--space-18);
+  border-radius: var(--radius-14);
   background: rgba(15, 23, 42, 0.58);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(calc(8px * var(--glass-blur-scale)));
+  backdrop-filter: blur(calc(8px * var(--glass-blur-scale)));
 }
 /* VWR-B16: the switch target's thumbnail sits behind the spinner, dimmed with
    opacity only (no new colours); static, so reduced motion needs no variant. */
-.mp-player-loading-cover-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.5; }
-.mp-player-loading-status { position: relative; z-index: 1; display: inline-flex; flex-direction: column; align-items: center; gap: 10px; color: var(--color-primary-fg); font-size: 14px; }
-.mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid rgb(255 255 255 / 28%); border-top-color: var(--color-primary-fg); border-radius: 50%; animation: mp-player-loading-spin 900ms linear infinite; }
+.mp-player-loading-cover-poster { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: hidden; opacity: 0.5; }
+.mp-player-loading-cover-poster .mp-thumb-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.mp-player-loading-status { position: relative; z-index: calc(var(--z-base) + 1); display: inline-flex; flex-direction: column; align-items: center; gap: var(--space-10); color: var(--color-primary-fg); font-size: var(--font-size-14); }
+.mp-player-loading-ring { width: 36px; height: 36px; box-sizing: border-box; border: 3px solid color-mix(in srgb, var(--color-primary-fg) 28%, transparent); border-top-color: var(--color-primary-fg); border-radius: 50%; animation: mp-player-loading-spin var(--motion-duration-player-spin) linear infinite; }
 /* M-11: 200 ms fade out, 120 ms opacity-only in reduced motion */
 .mp-player-chrome,
 .mp-player-bottom-bar {
@@ -69,12 +69,12 @@ html.mp-player-transparent #root {
 /* Dark glass bottom bar (M8-R30) */
 .mp-player-bottom-bar {
   position: relative;
-  z-index: 12;
+  z-index: calc(var(--z-raised) + 2);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-4);
   width: 100%;
-  padding: 8px 28px 10px;
+  padding: var(--space-8) var(--space-28) var(--space-10);
   background: var(--v-glass-bg);
   -webkit-backdrop-filter: var(--v-glass-filter);
   backdrop-filter: var(--v-glass-filter);
@@ -84,7 +84,7 @@ html.mp-player-transparent #root {
 .mp-player-progress-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   width: 100%;
   min-width: 0;
 }
@@ -94,7 +94,7 @@ html.mp-player-transparent #root {
   height: 20px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: var(--font-size-12);
   line-height: 20px;
   color: var(--v-glass-fg);
   text-align: left;
@@ -115,13 +115,13 @@ html.mp-player-transparent #root {
 }
 .mp-player-progress-slider::-webkit-slider-runnable-track {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-999);
   background: linear-gradient(
     to right,
     var(--color-accent) 0%,
     var(--color-accent) var(--mp-slider-pct, 0%),
-    rgba(255, 255, 255, 0.28) var(--mp-slider-pct, 0%),
-    rgba(255, 255, 255, 0.28) 100%
+    color-mix(in srgb, var(--color-primary-fg) 28%, transparent) var(--mp-slider-pct, 0%),
+    color-mix(in srgb, var(--color-primary-fg) 28%, transparent) 100%
   );
 }
 .mp-player-progress-slider::-webkit-slider-thumb {
@@ -129,22 +129,21 @@ html.mp-player-transparent #root {
   appearance: none;
   width: 14px;
   height: 14px;
-  margin-top: -4px;
-  border-radius: 999px;
+  margin-top: var(--space-neg-4);
+  border-radius: var(--radius-999);
   background: var(--color-primary-fg)fff;
   border: 1px solid rgba(15, 23, 42, 0.2);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-slider-thumb-strong);
 }
 .mp-player-progress-slider:focus-visible {
-  outline: 2px solid var(--color-accent-ring);
-  outline-offset: 2px;
-  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--color-accent-ring);
+  border-radius: var(--radius-6);
 }
 .mp-player-controls-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   min-width: 0;
 }
@@ -153,7 +152,7 @@ html.mp-player-transparent #root {
 .mp-player-right-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 .mp-player-icon-btn {
   display: inline-flex;
@@ -169,19 +168,19 @@ html.mp-player-transparent #root {
   justify-content: center;
   min-width: 62px;
   height: 44px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
   background: transparent;
   color: var(--v-glass-fg);
-  font-size: 13px;
+  font-size: var(--font-size-13);
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
   cursor: pointer;
 }
 .mp-player-text-btn:hover, .mp-player-text-btn:focus-visible {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--media-overlay-hover-strong);
 }
 .mp-player-icon-btn:disabled,
 .mp-player-text-btn:disabled {
@@ -194,7 +193,7 @@ html.mp-player-transparent #root {
 .mp-player-volume-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 44px;
 }
 .mp-player-volume-slider-wrap {
@@ -212,7 +211,7 @@ html.mp-player-transparent #root {
 /* Portrait geometry (frame 14, 544x992 & 480x480) */
 @media (max-width: 640px) {
   .mp-player-bottom-bar {
-    padding: 8px 16px 10px;
+    padding: var(--space-8) var(--space-16) var(--space-10);
   }
   .mp-player-transport-btn {
     width: 36px;
@@ -221,8 +220,8 @@ html.mp-player-transparent #root {
   .mp-player-rate-btn {
     min-width: 40px;
     height: 32px;
-    padding: 0 6px;
-    font-size: 12px;
+    padding: 0 var(--space-6);
+    font-size: var(--font-size-12);
   }
   .mp-player-subtitle-btn,
   .mp-player-settings-btn,
@@ -238,48 +237,49 @@ html.mp-player-transparent #root {
   }
 }
 /* glass-el Popovers (32 Quality, 33 Rate, 34/35 Settings) */
-.mp-player-popover {
-  position: fixed;
-  right: 24px;
-  bottom: 224px;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 180px;
-  padding: 8px;
-  border-radius: 14px;
+.mp-player-popover,
+.mp-player-resume-pill {
   background: var(--v-elevated-bg);
   -webkit-backdrop-filter: var(--v-elevated-filter);
   backdrop-filter: var(--v-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
+  border: 1px solid color-mix(in srgb, var(--color-primary-fg) 85%, transparent);
   color: var(--color-ink-primary);
+}
+.mp-player-popover {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 180px;
+  padding: var(--space-8);
+  border-radius: var(--radius-14);
+  box-shadow: var(--shadow-popover);
 }
 .mp-player-popover--settings {
   width: 300px;
-  padding: 12px;
-  gap: 10px;
+  padding: var(--space-12);
+  gap: var(--space-10);
 }
 .mp-player-popover-title {
-  padding: 4px 10px 6px;
-  font-size: 12px;
+  padding: var(--space-4) var(--space-10) var(--space-6);
+  font-size: var(--font-size-12);
   font-weight: 600;
   color: var(--color-ink-secondary);
 }
 .mp-player-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: 100%;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 var(--space-10);
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: transparent;
   color: var(--color-ink-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-13);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -302,57 +302,52 @@ html.mp-player-transparent #root {
   width: 16px;
   height: 16px;
 }
-.mp-player-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(15, 23, 42, 0.06); }
-.mp-player-tab { flex: 1 1 0; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink-secondary); font-size: 13px; font-weight: 500; cursor: pointer; }
-.mp-player-tab--active { background: var(--color-primary-fg)fff; color: var(--color-ink-primary); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); }
-.mp-player-tabpanel { display: flex; flex-direction: column; gap: 10px; }
-.mp-player-section-label, .mp-player-field-label { font-size: 12px; font-weight: 600; color: var(--color-ink-secondary); }
-.mp-player-field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.mp-player-field-value { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
-.mp-player-radio-group { display: flex; flex-direction: column; gap: 8px; }
+.mp-player-tabs { display: flex; gap: var(--space-4); padding: var(--space-3); border-radius: var(--radius-10); background: color-mix(in srgb, var(--glass-border-subtle) 75%, transparent); }
+.mp-player-tab { flex: 1 1 0; height: 30px; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--color-ink-secondary); font-size: var(--font-size-13); font-weight: 500; cursor: pointer; }
+.mp-player-tab--active { background: var(--color-primary-fg)fff; color: var(--color-ink-primary); box-shadow: var(--shadow-tab); }
+.mp-player-tabpanel { display: flex; flex-direction: column; gap: var(--space-10); }
+.mp-player-section-label, .mp-player-field-label { font-size: var(--font-size-12); font-weight: 600; color: var(--color-ink-secondary); }
+.mp-player-field-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.mp-player-field-value { font-size: var(--font-size-12); font-variant-numeric: tabular-nums; color: var(--color-ink-primary); }
+.mp-player-radio-group { display: flex; flex-direction: column; gap: var(--space-8); }
 .mp-player-subtitle-actions { display: flex; align-items: center; }
-.mp-player-server-subtitles { display: flex; flex-direction: column; gap: 8px; }
-.mp-player-server-subtitle-note { margin: 0; font-size: 12px; color: var(--color-ink-secondary); }
+.mp-player-server-subtitles { display: flex; flex-direction: column; gap: var(--space-8); }
+.mp-player-server-subtitle-note { margin: 0; font-size: var(--font-size-12); color: var(--color-ink-secondary); }
 .mp-player-server-subtitle-list { margin: 0; padding: 0; list-style: none; max-height: 148px; overflow-y: auto; }
-.mp-player-server-subtitle-name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.mp-player-server-subtitle-ext { font-size: 12px; color: var(--color-ink-secondary); }
-.mp-player-subtitle-style, .mp-player-audio-tracks { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.mp-player-server-subtitle-name { flex: 1; min-width: 0; overflow: hidden; text-align: left; white-space: nowrap; }
+.mp-player-server-subtitle-ext { font-size: var(--font-size-12); color: var(--color-ink-secondary); }
+.mp-player-subtitle-style, .mp-player-audio-tracks { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-4); }
 /* 30 Resume notice pill (glass-el) */
 .mp-player-resume-pill {
   position: absolute;
   left: 24px;
   bottom: 224px;
-  z-index: 14;
+  z-index: calc(var(--z-raised) + 4);
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 10px 8px 16px;
-  border-radius: 14px;
-  background: var(--v-elevated-bg);
-  -webkit-backdrop-filter: var(--v-elevated-filter);
-  backdrop-filter: var(--v-elevated-filter);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
-  color: var(--color-ink-primary);
-  font-size: 13px;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-16);
+  border-radius: var(--radius-14);
+  box-shadow: var(--shadow-pill);
+  font-size: var(--font-size-13);
   font-weight: 500;
 }
 /* 194 / 195 / 197 / 198 Failure cards: 62% dark non-refractive panel (DEC-023) */
 .mp-player-failure-card {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-selection-bar);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--space-12);
   max-width: min(400px, calc(100% - 32px));
-  padding: 20px 24px;
-  border-radius: 18px;
+  padding: var(--space-20) var(--space-24);
+  border-radius: var(--radius-18);
   background: rgba(12, 16, 22, 0.62);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid color-mix(in srgb, var(--color-primary-fg) 18%, transparent);
   color: var(--color-primary-fg)fff;
   text-align: center;
 }
@@ -362,22 +357,22 @@ html.mp-player-transparent #root {
 }
 .mp-player-failure-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-size-16);
   font-weight: 600;
   line-height: 22px;
   color: var(--color-primary-fg)fff;
 }
 .mp-player-failure-desc {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-13);
   line-height: 19px;
-  color: rgba(255, 255, 255, 0.9);
+  color: color-mix(in srgb, var(--color-primary-fg) 90%, transparent);
 }
 .mp-player-failure-actions {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-10);
 }
 .mp-player-external-dialog {
   width: min(620px, calc(100vw - 32px));
@@ -409,4 +404,4 @@ html.mp-player-transparent #root {
   }
 }
 /* VWR-B19 menu: the oversized/failed notice sits on the line under its file, aligned with the label (orchestrator review 2026-12-06). */
-.mp-player-subtitle-notice { margin: 0 0 4px 28px; font-size: 12px; line-height: 1.4; color: var(--color-ink-secondary); }
+.mp-player-subtitle-notice { margin: 0 0 var(--space-4) var(--space-28); font-size: var(--font-size-12); line-height: 1.4; color: var(--color-ink-secondary); }

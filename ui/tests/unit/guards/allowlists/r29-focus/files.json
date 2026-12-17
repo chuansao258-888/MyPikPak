@@ -1,17 +1,1 @@
-[
-  {
-    "file": "features/search/hooks/useSearchWorkspace.ts",
-    "snippet": "window.addEventListener(\"keydown\", onKeyDown);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/search/search.css",
-    "snippet": ".mp-search-field-input:focus { outline: none; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/search/search.css",
-    "snippet": ".mp-search-field:focus-within, .mp-search-field[data-active=\"true\"] { outline: none; }",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

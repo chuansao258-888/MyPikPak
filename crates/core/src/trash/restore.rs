@@ -111,7 +111,7 @@ impl TrashService {
                         outcome: Some(outcome),
                         ..
                     } => Ok(outcome),
-                    _ => unreachable!("restore settlement returns its own outcome"),
+                    _ => Err(DomainError::StorageFailed),
                 }
             }
             Err(DomainError::MutationUnknown) => {

@@ -30,25 +30,25 @@ pub use service::SearchService;
 
 pub const QUERY_OPERATION: &str = "search.query";
 
+pub use crate::limits::SEARCH_HISTORY_LIMIT;
 /// Registered bounded constants (M7-D01/D03 `实施前核验`, SIMP-02: each bound
 /// keeps one build pass finite and one page small).
-pub const SEARCH_PAGE_SIZE: u64 = 50;
-pub const SEARCH_HISTORY_LIMIT: usize = 20;
-pub const LIST_ALL_PAGE_SIZE: usize = 500;
-pub const INDEX_ENTRY_LIMIT: u64 = 5_000_000;
-pub const INDEX_DIRECTORY_LIMIT: u64 = 1_000;
+pub use crate::limits::SEARCH_PAGE_SIZE;
+pub const LIST_ALL_PAGE_SIZE: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize;
 /// Full rebuild interval (L4, M7-R2/R3): 3 days in milliseconds.
-pub const FULL_REBUILD_AFTER_MS: i64 = 3 * 24 * 60 * 60 * 1000;
-pub const L3_THROTTLE_MS: i64 = 1_000;
+pub use crate::limits::FULL_REBUILD_AFTER_MS;
+pub use crate::limits::INDEX_DIRECTORY_LIMIT;
+pub use crate::limits::INDEX_ENTRY_LIMIT;
+pub use crate::limits::L3_THROTTLE_MS;
 pub const FOCUS_L3_THROTTLE_MS: i64 = L3_THROTTLE_MS;
-pub const L3_RETRY_DELAY_MS: u32 = 2_000;
-pub const L3_MAX_RETRIES: u8 = 10;
+pub use crate::limits::L3_MAX_RETRIES;
+pub use crate::limits::L3_RETRY_DELAY_MS;
 /// PR-9: max patches per `apply_changes_with_sync` call within an L3 per-page
 /// apply, bounding how long the mutation gate is held for one page chunk.
-pub const L3_APPLY_CHUNK: usize = 500;
+pub const L3_APPLY_CHUNK: usize = mypikpak_domain::limits::API_PAGE_SCAN_ITEMS as usize;
 /// PR-3: minimum monotonic spacing between an L3 run's cache/mutation
 /// invalidation and drive-change publishes (they coalesce within one run).
-pub const L3_SIDE_EFFECT_COALESCE_MS: i64 = 2_000;
+pub use crate::limits::L3_SIDE_EFFECT_COALESCE_MS;
 
 /// D9c (S9): fold a page's `sync_time` into the running watermark, defined as the
 /// page whose instant (per `mypikpak_domain::time::parse_rfc3339_utc_ms`) is

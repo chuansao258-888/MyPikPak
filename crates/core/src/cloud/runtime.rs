@@ -8,7 +8,7 @@ use mypikpak_domain::{
 };
 use tokio::sync::mpsc;
 
-pub const MAX_CLOUD_TERMINAL_BASELINE: usize = 4096;
+pub use crate::limits::MAX_CLOUD_TERMINAL_BASELINE;
 
 use crate::cloud::views::{CloudEvent, CloudSnapshot, CloudTaskView};
 
@@ -195,7 +195,10 @@ pub(in crate::cloud) fn runtime_locked<'a>(
         let generation = inner.next_generation;
         inner.runtime = Some(Runtime::new(expected.to_string(), epoch, generation));
     }
-    inner.runtime.as_mut().unwrap()
+    let generation = inner.next_generation;
+    inner
+        .runtime
+        .get_or_insert_with(|| Runtime::new(expected.to_string(), epoch, generation))
 }
 
 pub(in crate::cloud) fn session_runtime<'a>(

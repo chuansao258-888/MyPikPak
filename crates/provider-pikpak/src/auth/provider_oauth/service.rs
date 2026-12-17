@@ -11,6 +11,7 @@ use crate::{
     identity::{Identity, web_config::WebConfigSource},
     transport::{SecretText, classify},
 };
+use mypikpak_core::sync::lock;
 use mypikpak_domain::{
     error::DomainError,
     session::{CredentialRecord, OAuthProvider},
@@ -88,7 +89,7 @@ impl PikPakAuth {
     }
 
     pub fn set_web_config(&self, source: Arc<dyn WebConfigSource>) {
-        *self.inner.web_config.lock().unwrap() = Some(source);
+        *lock(&self.inner.web_config) = Some(source);
     }
 
     /// Desktop logout hook: server-side revoke of the live session token
@@ -116,10 +117,7 @@ impl AuthInner {
             .login_web_origin
             .as_deref()
             .ok_or(DomainError::IdentityUnavailable)?;
-        let source = self
-            .web_config
-            .lock()
-            .unwrap()
+        let source = lock(&self.web_config)
             .clone()
             .ok_or(DomainError::AppleWebConfigUnavailable)?;
         let resolved = source.resolve_client_id(login_url).await?;

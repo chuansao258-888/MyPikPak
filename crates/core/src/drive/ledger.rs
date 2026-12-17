@@ -1,14 +1,10 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 
-use mypikpak_domain::drive::{
-    BatchItemResult, EntryId, FolderCreateOutcome, MutationReceiptId, RenameOutcome,
-};
+use mypikpak_domain::drive::{BatchItemResult, EntryId, FolderCreateOutcome, RenameOutcome};
 
-use crate::shared::write_ledger::{ReplayEntry, SessionLedger};
+use crate::shared::write_ledger::{ReceiptEntry, ReceiptLedger};
 
 use super::write::Capture;
-
-const LEDGER_CAPACITY: usize = 512;
 
 #[derive(Clone, Debug)]
 pub(super) enum BatchKind {
@@ -43,103 +39,23 @@ pub(super) enum LedgerOutcome {
     },
 }
 
-pub(super) struct LedgerEntry {
-    pub(super) digest: String,
-    pub(super) receipt: MutationReceiptId,
-    pub(super) outcome: LedgerOutcome,
-    pub(super) captures: HashMap<EntryId, Capture>,
-}
+pub(super) type LedgerEntry = ReceiptEntry<LedgerOutcome, HashMap<EntryId, Capture>>;
 
-#[derive(Default)]
-pub(super) struct WriteLedger {
-    session_id: String,
-    sequence: u64,
-    entries: HashMap<String, LedgerEntry>,
-    order: VecDeque<String>,
-}
+pub(super) type WriteLedger = ReceiptLedger<LedgerEntry>;
 
-impl WriteLedger {
-    pub(super) fn select_session(&mut self, session_id: &str) {
-        if self.session_id != session_id {
-            self.entries.clear();
-            self.order.clear();
-            self.sequence = 0;
-            self.session_id = session_id.to_owned();
-        }
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    pub(super) fn lookup(&self, request_id: &str) -> Option<&LedgerEntry> {
-        self.entries.get(request_id)
-    }
-
-    pub(super) fn receipt_for(&self, request_id: &str) -> Option<&MutationReceiptId> {
-        self.entries.get(request_id).map(|entry| &entry.receipt)
-    }
-
-    pub(super) fn reconcile_entry(
-        &self,
-        receipt: &MutationReceiptId,
-    ) -> Option<(LedgerOutcome, HashMap<EntryId, Capture>)> {
-        self.entries
-            .values()
-            .find(|entry| &entry.receipt == receipt)
-            .map(|entry| (entry.outcome.clone(), entry.captures.clone()))
-    }
-
-    pub(super) fn reconcile_entry_mut(
-        &mut self,
-        receipt: &MutationReceiptId,
-    ) -> Option<&mut LedgerEntry> {
-        self.entries
-            .values_mut()
-            .find(|entry| &entry.receipt == receipt)
-    }
-
-    pub(super) fn record(&mut self, request_id: &str, entry: LedgerEntry) {
-        if self.entries.len() == LEDGER_CAPACITY
-            && let Some(oldest) = self.order.pop_front()
-        {
-            self.entries.remove(&oldest);
-        }
-        if self.entries.insert(request_id.to_owned(), entry).is_none() {
-            self.order.push_back(request_id.to_owned());
-        }
-    }
-
-    pub(super) fn fresh_receipt(&mut self) -> MutationReceiptId {
-        let receipt = MutationReceiptId(format!("{}:{}", self.session_id, self.sequence));
-        self.sequence = self
-            .sequence
-            .checked_add(1)
-            .expect("write receipt sequence exhausted");
-        receipt
-    }
-}
-
-impl ReplayEntry for LedgerEntry {
-    type Outcome = LedgerOutcome;
-
-    fn digest(&self) -> &str {
-        &self.digest
-    }
-
-    fn outcome(&self) -> &LedgerOutcome {
-        &self.outcome
-    }
-}
-
-impl SessionLedger for WriteLedger {
-    type Entry = LedgerEntry;
-
-    fn select_session(&mut self, session_id: &str) {
-        WriteLedger::select_session(self, session_id);
-    }
-
-    fn fresh_receipt(&mut self) -> MutationReceiptId {
-        WriteLedger::fresh_receipt(self)
-    }
-
-    fn lookup(&self, request_id: &str) -> Option<&LedgerEntry> {
-        WriteLedger::lookup(self, request_id)
+    #[test]
+    fn write_ledger_alias_formats_receipt_in_session() {
+        let mut ledger = WriteLedger::default();
+        ledger.select_session("drive-session");
+        let receipt = ledger.fresh_receipt();
+        assert_eq!(
+            receipt.map(|receipt| receipt.0).ok().as_deref(),
+            Some("drive-session:0")
+        );
+        assert!(ledger.lookup("missing").is_none());
     }
 }

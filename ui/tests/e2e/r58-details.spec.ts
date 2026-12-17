@@ -11,7 +11,7 @@ test("R58-C DriveDetails renders official FileDetailInfo layout and navigates on
   await page.getByRole("option", { name: /旅行照片/ }).click();
   await page.getByRole("button", { name: "详细信息" }).click();
 
-  const dialog = page.locator("dialog[data-dialog='file-detail']");
+  const dialog = page.locator("[data-dialog='file-detail']");
   await expect(dialog).toBeVisible();
   await expectDialogCentred(page, dialog);
   await expect(dialog.locator(".mp-detail-thumb")).toBeVisible();

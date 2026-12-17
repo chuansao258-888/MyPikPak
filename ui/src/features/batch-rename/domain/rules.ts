@@ -1,3 +1,5 @@
+import { zhCN } from "../../../locales/zh-CN";
+
 /** BRN-03/BRN-PR-11: pure rule engine. No React, no IPC. */
 
 export type RenameRule =
@@ -40,13 +42,14 @@ export function defaultRule(id: string, kind: RenameRuleKind): RenameRule {
 }
 
 export function ruleSummary(rule: RenameRule): string {
+  const t = zhCN.batchRename;
   switch (rule.kind) {
-    case "replace": return `替换 ${rule.find || "…"} → ${rule.replacement}`;
-    case "add": return rule.position === "prefix" ? `添加前缀 ${rule.text}` : `添加后缀 ${rule.text}`;
-    case "number": return `编号 ${rule.template}，从 ${rule.start} 起，步长 ${rule.step}`;
-    case "delete": return rule.mode === "brackets" ? "删除括号及内容"
-      : rule.mode === "start" ? `删除前 ${rule.count} 字符` : `删除后 ${rule.count} 字符`;
-    case "case": return rule.mode === "upper" ? "全大写" : rule.mode === "lower" ? "全小写" : "首字母大写";
+    case "replace": return t.summaryReplace(rule.find, rule.replacement);
+    case "add": return rule.position === "prefix" ? t.summaryAddPrefix(rule.text) : t.summaryAddSuffix(rule.text);
+    case "number": return t.summaryNumber(rule.template, rule.start, rule.step);
+    case "delete": return rule.mode === "brackets" ? t.summaryDeleteBrackets
+      : rule.mode === "start" ? t.summaryDeleteStart(rule.count) : t.summaryDeleteEnd(rule.count);
+    case "case": return rule.mode === "upper" ? t.summaryUpper : rule.mode === "lower" ? t.summaryLower : t.summaryCapitalize;
   }
 }
 
@@ -62,12 +65,12 @@ export function evaluateRuleInputIssues(
   for (const rule of rules) {
     if (rule.kind !== "replace") continue;
     if (rule.find.length === 0) {
-      issues.set(rule.id, "查找内容不能为空");
+      issues.set(rule.id, zhCN.batchRename.issueFindEmpty);
       continue;
     }
     if (!rule.regex) continue;
     if (rule.find.length > MAX_REGEX_INPUT) {
-      issues.set(rule.id, "表达式过长");
+      issues.set(rule.id, zhCN.batchRename.issueRegexTooLong);
       continue;
     }
   }

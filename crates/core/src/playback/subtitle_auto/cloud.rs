@@ -8,7 +8,7 @@ use crate::playback::{PlaybackService, TEXT_MAX_BYTES, session::SessionRecord};
 use super::super::{ports::TextBytes, tracks::decode_subtitle_text};
 
 pub const AUTO_SUBTITLE_CACHE_ENTRIES: usize = 16;
-pub const AUTO_SUBTITLE_CACHE_BYTES: usize = 8 * 1024 * 1024;
+pub use crate::limits::AUTO_SUBTITLE_CACHE_BYTES;
 
 pub fn decode_auto_subtitle(value: TextBytes, file_name: &str) -> Option<(SubtitleFormat, String)> {
     if value.truncated || value.bytes.is_empty() || value.bytes.len() > super::super::TEXT_MAX_BYTES

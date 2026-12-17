@@ -1,6 +1,6 @@
 use mypikpak_domain::playback::MediaCategory;
 
-pub const REPORT_INTERVAL_MS: u64 = 5_000;
+pub use crate::limits::REPORT_INTERVAL_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayProgress {

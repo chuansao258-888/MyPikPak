@@ -5,13 +5,12 @@ use mypikpak_domain::{
         is_valid_folder_display_key,
     },
     error::DomainError,
+    limits,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::store::SqliteTransferStore;
 
-const DISPLAY_MODE_CAP: i64 = 2_000;
-const DISPLAY_MODE_KEEP: i64 = 1_000;
 const GLOBAL_KEY: &str = "global";
 
 fn sort_field_str(field: SortField) -> &'static str {
@@ -259,7 +258,7 @@ impl FolderDisplayStore for SqliteTransferStore {
                     |row| row.get(0),
                 )
                 .map_err(|_| crate::transfers_storage_failed())?;
-            if count > DISPLAY_MODE_CAP {
+            if count > limits::FOLDER_DISPLAY_MODE_CAP_ROWS {
                 tx.execute(
                     "DELETE FROM folder_display_modes
                      WHERE account_scope = ?1
@@ -271,7 +270,7 @@ impl FolderDisplayStore for SqliteTransferStore {
                          ORDER BY updated_at DESC, folder_key DESC
                          LIMIT ?3
                        )",
-                    params![account, GLOBAL_KEY, DISPLAY_MODE_KEEP],
+                    params![account, GLOBAL_KEY, limits::FOLDER_DISPLAY_MODE_KEEP_ROWS],
                 )
                 .map_err(|_| crate::transfers_storage_failed())?;
             }

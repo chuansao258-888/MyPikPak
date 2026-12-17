@@ -28,12 +28,12 @@ use super::{
     browse_diff::BrowseTracker, folder_reconcile, reconcile_scope::ScopeEpochs, upload_refresh,
 };
 
-const RECONCILE_COOLDOWN_MS: i64 = 30_000;
 /// THC-S16e (user 2026-12-11 「缩到 0.25 秒」, was 1 000 ms): a folder with
 /// local rows waits this long before its reconcile, so a fast click-through
 /// still skips passing folders while the first page's signed links arrive
 /// early enough for the first screen's direct upgrade.
-pub const FOLDER_RECONCILE_SETTLE_MS: u32 = 250;
+pub use crate::limits::FOLDER_RECONCILE_SETTLE_MS;
+use crate::limits::RECONCILE_COOLDOWN_MS;
 
 fn to_indexed(entry: &DriveEntry, parent_id: Option<&EntryId>) -> IndexedEntry {
     IndexedEntry {
@@ -73,7 +73,7 @@ pub struct ObservedDriveRemote {
 }
 
 /// Upper bound per Recent chain; beyond it the root filter stops recording.
-const RECENT_SERVER_CHAIN_MAX: usize = 20_000;
+use crate::limits::RECENT_SERVER_CHAIN_MAX;
 
 impl ObservedDriveRemote {
     pub fn new(inner: Arc<dyn DriveRemote>, search: Arc<SearchService>) -> Self {

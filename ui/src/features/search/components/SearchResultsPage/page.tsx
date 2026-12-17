@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CollectionEntry } from "../../../../components";
-import { runInterruptibleAnimation } from "../../../../components/motion";
+import { DURATION, EASE, runInterruptibleAnimation } from "../../../../components/motion";
 import {
   canOpenMediaEntry,
   getSelectedEntries,
@@ -125,7 +125,7 @@ export function SearchResultsPage({
       pageMotion,
       [{ opacity: 0 }, { opacity: 1 }],
       [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      { duration: DURATION.fast, easing: EASE.standard },
     );
   }, [query.token]);
 

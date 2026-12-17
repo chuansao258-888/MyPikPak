@@ -16,7 +16,7 @@ export const BACKEND_ENTRY_PATHS = {
   'BE-R4': ['crates/core/src/shared/tasks.rs', 'crates/core/src/tasks.rs', 'crates/desktop/src/platform/tasks.rs'],
   'BE-R7': ['crates/desktop/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/clock.rs', 'crates/provider-pikpak/src/platform/random.rs', 'crates/core/src/shared/ids.rs'],
   'BE-R9': ['crates/provider-pikpak/src/transport/planes/client.rs', 'crates/scrape/src/http.rs'],
-  'BE-R10': ['crates/domain/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
+  'BE-R10': ['crates/domain/src/limits.rs', 'crates/core/src/limits.rs', 'crates/provider-pikpak/src/transport/tuning.rs', 'crates/domain/src/retry_policy.rs'],
 };
 
 // UI entry points (docs/plans/ui-foundation.md R; same exemptions as the vitest
@@ -1267,8 +1267,19 @@ function isDedicatedRustTestPath(rel) {
 
 function rustTestRegion(rel, content) {
   if (isDedicatedRustTestPath(rel)) return content;
+  // The test region is a `#[cfg(test)] mod …` block; a `#[cfg(test)]` helper
+  // fn/impl in production code holds no assertions (its lock `.expect(` is not one).
   const lines = content.split(/\r?\n/);
-  const idx = lines.findIndex((line) => line.includes('#[cfg(test)]'));
+  const idx = lines.findIndex((line, i) => {
+    if (!line.includes('#[cfg(test)]')) return false;
+    if (/#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\b/.test(line)) return true;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const next = lines[j].trim();
+      if (next === '' || next.startsWith('#[') || next.startsWith('//')) continue;
+      return /^(?:pub(?:\([^)]*\))?\s+)?mod\b/.test(next);
+    }
+    return false;
+  });
   return idx === -1 ? '' : lines.slice(idx).join('\n');
 }
 
@@ -1924,6 +1935,19 @@ function stagedRenameMap(root) {
   return map;
 }
 
+// Not part of an entry's identity: prose, `via` (checked against code by the
+// rule's guard) and the source snippet — an allowlisted line edited in place
+// keeps its slot; a second entry for the same file still counts (per-file
+// ratchet, as G0).
+const UI_ALLOWLIST_NON_IDENTITY_FIELDS = ['reason', 'ruling', 'via', 'snippet'];
+
+function stripUiAllowlistProse(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const copy = { ...item };
+  for (const field of UI_ALLOWLIST_NON_IDENTITY_FIELDS) delete copy[field];
+  return copy;
+}
+
 function remapAllowlistItem(item, renames) {
   if (!item || typeof item !== 'object') return item;
   const copy = { ...item };
@@ -1962,7 +1986,9 @@ function findUiAllowlistGroupIncreases(root, entries) {
     const oldItems = oldFiles
       .flatMap((rel) => parseAllowlistItems(headContent(root, rel)))
       .map((item) => remapAllowlistItem(item, renames));
-    if (entryListHasIncrease(oldItems, newItems)) increases.push(dir);
+    // Growth = a new identity or a higher count (see UI_ALLOWLIST_NON_IDENTITY_FIELDS).
+    const identity = (item) => stripUiAllowlistProse(item);
+    if (entryListHasIncrease(oldItems.map(identity), newItems.map(identity))) increases.push(dir);
   }
   return increases;
 }

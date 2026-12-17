@@ -13,6 +13,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+// Fixture repos must never inherit a caller's git hook variables (GIT_DIR, GIT_INDEX_FILE, ...):
+// run from a hook they would write to the real repository (2026-12-17 incident).
+for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const gate = path.join(here, 'eslint-gate.mjs');
 const repoRoot = path.resolve(here, '..', '..');

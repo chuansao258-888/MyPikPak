@@ -18,8 +18,8 @@ pub const SHARE_OPERATIONS: [&str; 7] = [
     SHARE_RESOLVE_OPERATION,
     SHARE_SAVE_OPERATION,
 ];
-pub const SHARE_BATCH_MAX: usize = 128;
+pub use crate::limits::SHARE_BATCH_MAX;
 
-pub(in crate::share) const OBSERVATION_MAX_PAGES: usize = 4097;
+pub(in crate::share) use crate::limits::OBSERVATION_MAX_PAGES;
 
 pub type TokenSource = Arc<dyn Fn() -> Option<String> + Send + Sync>;

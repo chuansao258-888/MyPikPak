@@ -1,4 +1,5 @@
 /** BRN-05: pure validation and conflict checks. No React, no IPC. */
+import { zhCN } from "../../../locales/zh-CN";
 import type { BatchRenameEntry } from "../../../domain/batchRename";
 
 export interface SiblingLookup {
@@ -38,9 +39,9 @@ const CASE_ONLY_SAME = (left: string, right: string) =>
 
 /** BRN-05 name rules (the 255-character limit is left to the server). */
 export function validateNewName(name: string): string | null {
-  if (name.trim().length === 0) return "名称不能为空";
-  if (name === "." || name === "..") return "名称不能为 . 或 ..";
-  if (CONTROL_OR_SEPARATOR.test(name)) return "名称不能包含 / \\ 或控制字符";
+  if (name.trim().length === 0) return zhCN.batchRename.nameEmpty;
+  if (name === "." || name === "..") return zhCN.batchRename.nameDotReserved;
+  if (CONTROL_OR_SEPARATOR.test(name)) return zhCN.batchRename.nameInvalidChars;
   return null;
 }
 
@@ -88,23 +89,23 @@ export function validateBatch(
     const key = parentKey(row, siblings);
     if (key !== null && duplicateNames.get(key)?.has(row.newName)) {
       errorCount += 1;
-      return { ...row, status: "error", error: "与本批其它项重名" };
+      return { ...row, status: "error", error: zhCN.batchRename.errorDuplicateBatch };
     }
     const indexed = siblings?.get(row.entry.id);
     if (!indexed && !lookupPending) {
       warningCount += 1;
       readyCount += 1;
-      return { ...row, status: "ready", warning: "无法检查与现有文件重名" };
+      return { ...row, status: "ready", warning: zhCN.batchRename.warningSiblingUnavailable };
     }
     if (indexed && indexed.siblingNames.includes(row.newName)) {
       errorCount += 1;
-      return { ...row, status: "error", error: "与同目录现有条目重名" };
+      return { ...row, status: "error", error: zhCN.batchRename.errorDuplicateExisting };
     }
     const caseOnly = indexed?.siblingNames.some((name) => CASE_ONLY_SAME(name, row.newName)) ?? false;
     if (caseOnly) {
       warningCount += 1;
       readyCount += 1;
-      return { ...row, status: "ready", warning: "仅大小写不同" };
+      return { ...row, status: "ready", warning: zhCN.batchRename.warningCaseOnly };
     }
     readyCount += 1;
     return { ...row, status: "ready" };

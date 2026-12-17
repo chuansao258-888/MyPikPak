@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../../../components";
+import { isReducedMotionActive } from "../../../components/motion";
+import { Thumb } from "../../../components/Thumb";
+import { Truncate } from "../../../components/Truncate";
 import { formatByteSize } from "../../../domain/format";
 import type {
   CloudAdmissionItem,
@@ -68,6 +71,7 @@ export function ClipboardLinkCard({
   const resultName = admission?.fileName ?? hit.displayName;
   const resultSize = admission?.fileSize ?? null;
   const [brokenCover, setBrokenCover] = useState<string | null>(null);
+  const reducedMotion = isReducedMotionActive();
   const coverUrl =
     preview?.coverDataUrl && preview.coverDataUrl !== brokenCover
       ? preview.coverDataUrl
@@ -105,28 +109,30 @@ export function ClipboardLinkCard({
       <div className="mp-clipboard-preview" data-phase={phase}
         data-thumbnail={thumbnail ? "true" : "false"} data-cover={coverUrl ? "true" : "false"}>
         {phase === "confirm" && coverUrl ? (
-          <img className="mp-clipboard-preview-image" src={coverUrl} alt=""
+          <Thumb className="mp-clipboard-preview-image" src={coverUrl} fade={false} loading="eager"
             onError={() => setBrokenCover(coverUrl)} />
         ) : thumbnail && phase !== "confirm" ? (
           <img className="mp-clipboard-preview-ambient" src={thumbnail} alt="" aria-hidden="true" />
         ) : null}
         {phase === "confirm" ? (
           coverUrl ? null : (
-            <span className="mp-clipboard-preview-glyph" aria-hidden="true">
+            <span className="mp-clipboard-preview-glyph" aria-hidden="true"
+              style={reducedMotion ? { transition: "none", transform: "none" } : undefined}>
               <Icon name="download" size={40} />
             </span>
           )
         ) : thumbnail ? (
-          <img className="mp-clipboard-preview-image" src={thumbnail} alt="" />
+          <Thumb className="mp-clipboard-preview-image" src={thumbnail} fade={false} loading="eager" />
         ) : (
-          <span className="mp-clipboard-preview-glyph" aria-hidden="true">
+          <span className="mp-clipboard-preview-glyph" aria-hidden="true"
+            style={reducedMotion ? { transition: "none", transform: "none" } : undefined}>
             <Icon name="download" size={40} />
           </span>
         )}
         <div className="mp-clipboard-preview-veil">
           {phase === "confirm" ? (
             <>
-              <span className="mp-clipboard-preview-name" title={confirmName}>{confirmName}</span>
+              <Truncate text={confirmName} className="mp-clipboard-preview-name" />
               {meta ? (
                 <span className="mp-clipboard-preview-meta">{meta}</span>
               ) : hit.kind === "magnet" ? (
@@ -141,7 +147,7 @@ export function ClipboardLinkCard({
               <span className="mp-clipboard-preview-icon" aria-hidden="true">
                 <Icon name="doc" size={16} />
               </span>
-              <span className="mp-clipboard-preview-name" title={resultName}>{resultName}</span>
+              <Truncate text={resultName} className="mp-clipboard-preview-name" />
               {/* Without an admission (add failed) the link's own display name already
                   carries its size hint, so no second, contradicting size is shown. */}
               {admission ? (

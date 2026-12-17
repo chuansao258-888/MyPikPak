@@ -125,6 +125,45 @@ async fn probe_5xx_is_ambiguous() {
 }
 
 #[tokio::test]
+async fn retry_policy_upload_send_create_body() {
+    // BE-R2 protocol parity: the create write-reconcile re-sends only on
+    // MutationUnknown, at most 4 sends (initial + 3) with 1/2/4 s delays;
+    // a definite rejection is never re-sent and never sleeps.
+    let h = tcommon::harness_with_api(
+        common::Fake::make(vec![
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+            Ok(empty_page()),
+            Ok(err_5xx()),
+        ]),
+        tcommon::ObjectFake::new(),
+    );
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::OutcomeUnknown);
+    assert_eq!(*h.delays.lock().unwrap(), vec![1_000, 2_000, 4_000]);
+    assert_eq!(
+        h.api
+            .requests()
+            .iter()
+            .filter(|request| request.method == "POST")
+            .count(),
+        4
+    );
+
+    let h = tcommon::harness_with_api(
+        common::Fake::make(vec![Ok(resp(400, json!({"error": "invalid_argument"})))]),
+        tcommon::ObjectFake::new(),
+    );
+    let error = plan_err(probe(&h, "op-1", &target(""), 100).await);
+    assert_eq!(error, DomainError::InvalidInput);
+    assert_eq!(h.api.count(), 1);
+    assert!(h.delays.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn upl_i02_create_transport_error_resends_and_succeeds() {
     // TRF-U05 (c): a create whose transport died once is re-sent (after one
     // empty by-name check) and the resumable answer opens exactly one task.

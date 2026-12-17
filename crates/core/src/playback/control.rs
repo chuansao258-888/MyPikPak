@@ -175,7 +175,7 @@ impl PlaybackService {
         stepped: FilmQueue,
         next_entry: MediaEntryRef,
     ) -> Result<OpenedPlayback, DomainError> {
-        let deadline = tokio::time::sleep(PLAYBACK_OPEN_TIMEOUT);
+        let deadline = crate::shared::retry::sleep_for(PLAYBACK_OPEN_TIMEOUT);
         tokio::pin!(deadline);
         record.abort_subtitle_auto();
         let mut prefetch = SwitchPrefetch::new(self, record, &next_entry.entry_id);

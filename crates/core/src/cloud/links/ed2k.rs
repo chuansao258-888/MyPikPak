@@ -17,14 +17,16 @@ pub(super) fn parse(text: &str) -> Option<Option<Ed2kLink>> {
         return Some(None);
     }
     let name = decode_percent(parts[2]);
-    let size = parts[3].parse::<u64>().ok();
+    let Ok(size) = parts[3].parse::<u64>() else {
+        return Some(None);
+    };
     let hash = parts[4];
-    if name.is_empty() || !is_hex_hash(hash) || size.is_none() {
+    if name.is_empty() || !is_hex_hash(hash) {
         return Some(None);
     }
     Some(Some(Ed2kLink {
         name,
-        size: size.unwrap(),
+        size,
         hash: hash.to_string(),
     }))
 }
@@ -77,10 +79,33 @@ fn replace_encoded_pipes(text: &str) -> String {
             out.push('|');
             index += 3;
         } else {
-            let ch = text[index..].chars().next().expect("valid UTF-8 boundary");
+            let Some(rest) = text.get(index..) else {
+                break;
+            };
+            let Some(ch) = rest.chars().next() else {
+                break;
+            };
             out.push(ch);
             index += ch.len_utf8();
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_rejects_invalid_size_and_decodes_unicode_names() {
+        assert!(matches!(
+            parse("ed2k://|file|name.bin|nope|0123456789abcdef0123456789abcdef|/"),
+            Some(None)
+        ));
+        let parsed = parse("ed2k://|file|caf%C3%A9.bin|10|0123456789abcdef0123456789abcdef|/")
+            .flatten()
+            .expect("valid ed2k link");
+        assert_eq!(parsed.name, "café.bin");
+        assert_eq!(parsed.size, 10);
+    }
 }

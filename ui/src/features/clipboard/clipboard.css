@@ -3,21 +3,21 @@
    contracts keep addressing them. */
 .mp-clipboard-dialog {
   width: min(460px, calc(100vw - 48px));
-  padding: 18px;
-  border-radius: 22px;
+  padding: var(--space-18);
+  border-radius: var(--radius-22);
   color: var(--color-ink-primary);
 }
 
 .mp-clipboard-dialog-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: var(--space-8);
+  margin-bottom: var(--space-14);
 }
 
 .mp-clipboard-dialog-head strong {
   margin-right: auto;
-  font-size: 15px;
+  font-size: var(--font-size-15);
   letter-spacing: -0.01em;
 }
 
@@ -27,11 +27,11 @@
 }
 
 .mp-clipboard-dialog-badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(0, 113, 227, 0.12);
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-999);
+  background: color-mix(in srgb, var(--color-accent-hover) 12%, transparent);
   color: var(--color-accent);
-  font-size: 11px;
+  font-size: var(--font-size-11);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -48,12 +48,12 @@
   place-items: center;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   border: 1px solid var(--surface-hair-color);
   background:
-    radial-gradient(120% 90% at 18% 12%, rgba(88, 148, 255, 0.34) 0%, rgba(24, 32, 54, 0) 62%),
+    radial-gradient(120% 90% at 18% 12%, rgba(88, 148, 255, 0.34) 0%, transparent 62%),
     linear-gradient(150deg, var(--color-ink-strong) 0%, var(--color-ink-primary) 48%, var(--color-ink-location) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-primary-fg) 14%, transparent);
 }
 
 .mp-clipboard-preview-ambient {
@@ -62,31 +62,39 @@
   width: 124%;
   height: 124%;
   object-fit: cover;
-  filter: blur(15px) saturate(1.06);
+  filter: blur(calc(15px * var(--glass-blur-scale))) saturate(1.06);
   opacity: 0.85;
 }
 
 .mp-clipboard-preview-image {
   position: relative;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.mp-clipboard-preview-image .mp-thumb-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .mp-clipboard-preview-glyph {
   position: relative;
-  z-index: 1;
+  z-index: calc(var(--z-base) + 1);
   display: grid;
   place-items: center;
   width: 74px;
   height: 74px;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.10);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.92);
+  border-radius: var(--radius-22);
+  background: color-mix(in srgb, var(--color-primary-fg) 10%, transparent);
+  -webkit-backdrop-filter: blur(calc(6px * var(--glass-blur-scale)));
+  backdrop-filter: blur(calc(6px * var(--glass-blur-scale)));
+  border: 1px solid color-mix(in srgb, var(--color-primary-fg) 18%, transparent);
+  color: color-mix(in srgb, var(--color-primary-fg) 92%, transparent);
   transition: transform var(--motion-duration-normal) var(--motion-ease-standard), opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
@@ -98,20 +106,19 @@
 .mp-clipboard-preview-veil {
   position: absolute;
   inset: auto 0 0 0;
-  z-index: 2;
+  z-index: calc(var(--z-base) + 2);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 22px 12px 10px;
-  background: linear-gradient(to top, rgba(8, 10, 18, 0.92) 0%, rgba(8, 10, 18, 0.55) 55%, rgba(8, 10, 18, 0) 100%);
+  gap: var(--space-8);
+  padding: var(--space-22) var(--space-12) var(--space-10);
+  background: linear-gradient(to top, rgba(8, 10, 18, 0.92) 0%, rgba(8, 10, 18, 0.55) 55%, transparent 100%);
   color: var(--color-primary-fg);
-  font-size: 12px;
+  font-size: var(--font-size-12);
 }
 
 .mp-clipboard-preview-name {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
 }
@@ -125,26 +132,26 @@
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-5);
   color: rgba(245, 246, 248, 0.72);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .mp-clipboard-preview-meta code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.14);
+  padding: var(--space-1) var(--space-5);
+  border-radius: var(--radius-5);
+  background: color-mix(in srgb, var(--color-primary-fg) 14%, transparent);
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
+  font-size: var(--font-size-11);
 }
 
 .mp-clipboard-preview-status {
-  padding: 2px 7px;
-  border-radius: 999px;
+  padding: var(--space-2) var(--space-7);
+  border-radius: var(--radius-999);
   background: rgba(39, 132, 72, 0.90);
   color: var(--color-primary-fg);
-  font-size: 11px;
+  font-size: var(--font-size-11);
   white-space: nowrap;
 }
 
@@ -156,38 +163,38 @@
   position: absolute;
   top: 10px;
   left: 12px;
-  z-index: 3;
-  padding: 3px 9px;
-  border-radius: 999px;
+  z-index: calc(var(--z-base) + 3);
+  padding: var(--space-3) var(--space-9);
+  border-radius: var(--radius-999);
   background: rgba(16, 19, 31, 0.66);
   color: var(--color-primary-fg);
-  font-size: 11px;
+  font-size: var(--font-size-11);
 }
 
 .mp-clipboard-target {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.045);
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-12);
+  background: color-mix(in srgb, var(--glass-border-subtle) 56.25%, transparent);
   border: 1px solid var(--surface-hair-color);
-  font-size: 13px;
+  font-size: var(--font-size-13);
 }
 
 /* CLD-PV-7: the success line under the result card names the destination. */
 .mp-clipboard-preview-arrival {
-  margin: 8px 0 0;
+  margin: var(--space-8) 0 0;
   color: var(--color-ink-secondary);
   font-size: var(--font-size-meta);
 }
 
 /* CLD-PV-3: CLD-09 said the link cannot be saved; the reason sits under the card. */
 .mp-clipboard-preview-blocked {
-  margin: 8px 0 0;
-  padding: 6px 10px;
-  border-radius: 8px;
+  margin: var(--space-8) 0 0;
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-8);
   background: var(--color-danger-tint);
   color: var(--color-danger-text);
   font-size: var(--font-size-meta);
@@ -202,7 +209,6 @@
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
 }
@@ -211,17 +217,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.mp-clipboard-share-url {
-  color: var(--color-ink-secondary);
-  direction: rtl;
-  unicode-bidi: plaintext;
-  max-width: 340px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: var(--space-8);
+  margin-top: var(--space-14);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -236,19 +233,6 @@
   backdrop-filter: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mp-clipboard-preview-glyph,
-  .mp-clipboard-preview[data-phase="result"] .mp-clipboard-preview-glyph {
-    transition: none;
-    transform: none;
-  }
-}
-
-:root[data-reduced-motion="true"] .mp-clipboard-preview-glyph,
-:root[data-reduced-motion="true"] .mp-clipboard-preview[data-phase="result"] .mp-clipboard-preview-glyph {
-  transition: none;
-  transform: none;
-}
 
 /* CLD-POP-2/3: the independent popup window. Frameless and transparent, so
    the body must not paint the opaque wall colour; the card itself carries the
@@ -262,12 +246,12 @@ body.mp-clip-popup-body {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
   min-height: 100vh;
   max-height: 100vh;
   overflow-y: auto;
-  padding: 16px;
-  border-radius: 18px;
+  padding: var(--space-16);
+  border-radius: var(--radius-18);
   border: 1px solid var(--surface-hair-color);
   background: var(--color-wall-solid);
   color: var(--color-ink-primary);
@@ -277,7 +261,7 @@ body.mp-clip-popup-body {
 .mp-clip-popup-titlebar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   color: var(--color-ink-secondary);
   cursor: grab;
   -webkit-user-select: none;
@@ -292,7 +276,7 @@ body.mp-clip-popup-body {
 .mp-clip-popup-summary {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .mp-clip-popup-summary-hint {
@@ -303,7 +287,7 @@ body.mp-clip-popup-body {
 .mp-clip-popup-summary ul {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
   margin: 0;
   padding: 0;
   max-height: min(52vh, 320px);
@@ -318,14 +302,14 @@ body.mp-clip-popup-body {
 }
 
 .mp-clip-popup-summary ul::-webkit-scrollbar-thumb {
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--scrollbar-thumb-bg);
 }
 
 .mp-clip-popup-summary li {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   min-width: 0;
 }
 
@@ -349,7 +333,6 @@ body.mp-clip-popup-body {
 .mp-clip-popup-summary-name {
   flex: 1 1 auto;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-ink-secondary);
 }
@@ -361,8 +344,8 @@ body.mp-clip-popup-body {
 
 .mp-clip-popup-error {
   margin: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-8);
   background: var(--color-danger-tint);
   color: var(--color-danger-text);
   font-size: var(--font-size-meta);
@@ -370,7 +353,7 @@ body.mp-clip-popup-body {
 
 .mp-clip-popup-loading {
   margin: 0;
-  padding: 24px;
+  padding: var(--space-24);
   color: var(--color-ink-muted);
   text-align: center;
 }

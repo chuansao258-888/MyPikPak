@@ -325,7 +325,9 @@ async fn thc_s14_direct_ids_get_no_ticket_and_no_refresh() {
     .unwrap();
     assert!(svc.has_prepare_ticket_for_test(&account, "plain-id", ThumbnailSize::Grid));
     assert!(!svc.has_prepare_ticket_for_test(&account, "link-id", ThumbnailSize::Grid));
-    svc.wait_prepares_idle_for_test().await;
+    svc.wait_prepares_idle_for_test()
+        .await
+        .expect("thumbnail prepares must settle");
     let refreshed = remote.refresh_ids.lock().unwrap();
     assert!(refreshed.contains("plain-id"));
     assert!(

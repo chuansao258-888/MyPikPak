@@ -1,17 +1,1 @@
-[
-  {
-    "file": "features/history/history.css",
-    "snippet": ".mp-history-group-title { z-index: 2; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/history/history.css",
-    "snippet": ".mp-history-thumb-duration { z-index: 1; }",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
-    "file": "features/transfers/transfers.css",
-    "snippet": ".mp-task-actions { z-index: 1; }",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

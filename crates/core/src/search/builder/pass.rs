@@ -179,7 +179,9 @@ impl SearchService {
                 return Err(ListAllOutcome::Failed("duplicate_cursor"));
             }
             self.foreground_gate
-                .yield_if_busy(std::time::Duration::from_millis(250))
+                .yield_if_busy(std::time::Duration::from_millis(
+                    crate::limits::FOREGROUND_YIELD_MS,
+                ))
                 .await;
             page_token = Some(next);
         }
@@ -213,7 +215,9 @@ impl SearchService {
             let mut cursor: Option<String> = None;
             loop {
                 self.foreground_gate
-                    .yield_if_busy(std::time::Duration::from_millis(250))
+                    .yield_if_busy(std::time::Duration::from_millis(
+                        crate::limits::FOREGROUND_YIELD_MS,
+                    ))
                     .await;
                 if build.cancel.load(Relaxed) {
                     return Err("cancelled");
