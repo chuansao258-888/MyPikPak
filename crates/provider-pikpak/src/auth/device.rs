@@ -97,10 +97,7 @@ impl AuthInner {
                 None,
             )
             .await?;
-        if classify::is_success(&classify::signal_from_body(
-            response.status,
-            &response.body,
-        )) {
+        if classify::is_success(&classify::signal_from_body(response.status, &response.body)) {
             let tokens = from_response(&response.body, true, self.clock.now_secs())?;
             let label =
                 account_label(&*self.http, &self.identity, &self.device_id, &tokens.access).await;

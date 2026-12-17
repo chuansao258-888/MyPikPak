@@ -126,20 +126,17 @@ pub(crate) fn drain_provider_diag() {
 /// so a slow API leg is visible without a failed request. Runs on the app's
 /// own async runtime; one task, started from `wiring::setup`.
 pub(crate) fn start_diag_pump() {
-    crate::platform::tasks::spawn_tauri(
-        crate::platform::tasks::diag_pump_site(),
-        async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
-            loop {
-                tick.tick().await;
-                if diag_is_debug_enabled() {
-                    drain_thumb_diag();
-                    drain_api_diag();
-                }
-                drain_provider_diag();
+    crate::platform::tasks::spawn_tauri(crate::platform::tasks::diag_pump_site(), async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            tick.tick().await;
+            if diag_is_debug_enabled() {
+                drain_thumb_diag();
+                drain_api_diag();
             }
-        },
-    );
+            drain_provider_diag();
+        }
+    });
 }
 
 pub(crate) fn diag_set_debug_enabled(enabled: bool) -> bool {

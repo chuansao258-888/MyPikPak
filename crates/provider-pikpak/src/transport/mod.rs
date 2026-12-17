@@ -5,6 +5,7 @@ pub mod oss;
 pub mod oss_http;
 pub mod planes;
 pub mod proxy;
+pub mod sleeper;
 pub mod tuning;
 pub mod unavailable;
 
@@ -51,10 +52,10 @@ pub(crate) fn request_builder(
     let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| TransportError)?;
     let mut builder = client.request(method, url);
     for (name, value) in headers {
-        let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
-            .map_err(|_| TransportError)?;
-        let value = reqwest::header::HeaderValue::from_str(value.expose())
-            .map_err(|_| TransportError)?;
+        let name =
+            reqwest::header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| TransportError)?;
+        let value =
+            reqwest::header::HeaderValue::from_str(value.expose()).map_err(|_| TransportError)?;
         builder = builder.header(name, value);
     }
     Ok(builder)

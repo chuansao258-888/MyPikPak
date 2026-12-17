@@ -14,9 +14,7 @@ use crate::ops::task_wait::{TaskOutcome, wait_for_task};
 use crate::wire::{self, FileWire, WireError, decode_file};
 use crate::{
     http_port::RETRY_AFTER_MS_FIELD,
-    transport::{
-        ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper, classify,
-    },
+    transport::{ApiHost, ApiRequest, ApiResponse, ApiTransport, Sleeper, TokioSleeper, classify},
 };
 
 /// Registered batch limit (PV-08 rule set): larger id batches are split in
@@ -257,11 +255,7 @@ impl<T: ApiTransport, S: Sleeper> Client<T, S> {
                     // `[api]` line so a 4xx that collapses into InvalidInput
                     // still says why (e.g. file_not_found, quota_scope_invalid).
                     diag.server_code = wire.code.clone();
-                    let error = classify::map_signal(
-                        &signal,
-                        false,
-                        classify::ErrorPolicy::Api,
-                    );
+                    let error = classify::map_signal(&signal, false, classify::ErrorPolicy::Api);
                     Err((error, Some(wire)))
                 };
             }

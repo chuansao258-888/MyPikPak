@@ -38,8 +38,7 @@ impl DriveService {
             expected_session_id,
             &self.cursors,
             |chains| {
-                crate::shared::sync::lock(&self.facet_cursors)
-                    .select_session(expected_session_id);
+                crate::shared::sync::lock(&self.facet_cursors).select_session(expected_session_id);
                 cursor
                     .as_deref()
                     .map(|cursor| chains.resolve(&query, cursor))

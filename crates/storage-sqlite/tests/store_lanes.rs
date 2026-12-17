@@ -13,9 +13,7 @@ const FOREGROUND_BOUND: Duration = Duration::from_millis(50);
 #[test]
 fn store_lane_read_uses_pool() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteTransferStore::open(&dir.path().join("lane-read.sqlite3")).unwrap(),
-    );
+    let store = Arc::new(SqliteTransferStore::open(&dir.path().join("lane-read.sqlite3")).unwrap());
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let writer_store = Arc::clone(&store);
@@ -60,16 +58,18 @@ fn store_lane_read_uses_pool() {
         .expect("Read lane must answer while the writer holds its transaction")
         .unwrap();
     assert_eq!(value, 42);
-    assert_eq!(query_only, 1, "Read lane must use a read-only pool connection");
+    assert_eq!(
+        query_only, 1,
+        "Read lane must use a read-only pool connection"
+    );
 }
 
 /// STU-B05: a foreground write queued after background batches runs first.
 #[test]
 fn store_lane_foreground_ahead_of_background() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteTransferStore::open(&dir.path().join("lane-priority.sqlite3")).unwrap(),
-    );
+    let store =
+        Arc::new(SqliteTransferStore::open(&dir.path().join("lane-priority.sqlite3")).unwrap());
     let log = Arc::new(Mutex::new(Vec::<&'static str>::new()));
 
     let (entered_tx, entered_rx) = mpsc::channel();

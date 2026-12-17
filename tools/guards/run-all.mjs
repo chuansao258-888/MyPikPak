@@ -181,6 +181,41 @@ function runCargoTest(root, { name, packageName, test, testRel, filter = null })
   return true;
 }
 
+function runCargoClippy(root) {
+  const name = 'clippy';
+  if (!existsSync(HEAVY_PS1)) {
+    console.error(
+      `GATE FAIL: ${name} gate needs heavy.ps1 at ${HEAVY_PS1}; fix: restore the heavy lock helper`
+    );
+    return false;
+  }
+  // Same heavy.ps1 cmd /c wrapping as runCargoTest (PK-008).
+  const cargoLine = 'cargo clippy --workspace --all-targets -- -D warnings';
+  const powershellArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HEAVY_PS1, 'cmd', '/c', cargoLine];
+  let res = spawnSync('pwsh', powershellArgs, {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 1800000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (res.error && res.error.code === 'ENOENT') {
+    res = spawnSync('powershell', powershellArgs, {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 1800000,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  }
+  if (res.stdout) process.stdout.write(res.stdout);
+  if (res.stderr) process.stderr.write(res.stderr);
+  if (res.error || res.status !== 0) {
+    const why = res.error ? `crashed: ${res.error.message}` : `failed (exit ${res.status})`;
+    console.error(`GATE FAIL: ${name} gate ${why}`);
+    return false;
+  }
+  return true;
+}
+
 function currentBranch(root) {
   const res = git(['symbolic-ref', '--short', 'HEAD'], root);
   return res.status === 0 ? res.stdout.trim() : '';
@@ -282,6 +317,7 @@ async function main() {
     for (const gate of cargoGates) {
       if (!runCargoTest(root, gate)) ok = false;
     }
+    if (!runCargoClippy(root)) ok = false;
   }
   if (!ok) {
     console.error('GATE FAIL: run-all failed');

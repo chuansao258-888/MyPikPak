@@ -518,6 +518,17 @@ fn checks_all_rust_source_boundaries_and_negative_cases() {
             "{mutation}"
         );
     }
+    // P2R-01: provider-pikpak may depend on the core shared facade (retry).
+    assert!(
+        violations(
+            "provider-pikpak",
+            Path::new("transport/sleeper.rs"),
+            "use mypikpak_core::retry::{Sleeper, run_retry};",
+            &core_areas,
+        )
+        .is_empty(),
+        "provider-pikpak -> mypikpak_core::retry must stay allowed"
+    );
     // CA-1: `shared` is the one cross-area whitelist for every core area. The
     // inner segment deliberately uses a guarded name (`cursors`) so removing
     // the carve-out flips these assertions into violations.

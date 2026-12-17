@@ -7,8 +7,12 @@ use std::{
 
 use mypikpak_core::thumbnails::{ThumbnailCancelToken, ThumbnailSize, normalize_modified_at};
 use mypikpak_domain::{
-    drive::EntryId, error::DomainError, http::{ErrorSignal, HttpClass, classify_http},
-    limits::THUMBNAIL_MAX_BYTES, session::AccountScope, settings::SecretText,
+    drive::EntryId,
+    error::DomainError,
+    http::{ErrorSignal, HttpClass, classify_http},
+    limits::THUMBNAIL_MAX_BYTES,
+    session::AccountScope,
+    settings::SecretText,
 };
 use mypikpak_provider_pikpak::ContentTransport;
 

@@ -38,9 +38,8 @@ pub(super) fn ambiguous(error: DomainError) -> DomainError {
 /// PV-25 status helper: an object-storage 403 means the session's
 /// temporary credentials are no longer accepted.
 pub(super) fn credentials_expired(error: &ObjectError) -> bool {
-    classify::object_status_code(error).is_some_and(|status| {
-        classify::status_class(status, false) == HttpClass::PermissionDenied
-    })
+    classify::object_status_code(error)
+        .is_some_and(|status| classify::status_class(status, false) == HttpClass::PermissionDenied)
 }
 
 pub struct PikPakUpload<T: ApiTransport, O: ObjectStorage + ?Sized, S: Sleeper = TokioSleeper> {

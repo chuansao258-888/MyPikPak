@@ -35,8 +35,8 @@ impl TaskScope {
     }
 }
 
-    // TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
-    #[allow(dead_code)]
+// TODO(BEF-P2): account-switch cancel_scope wiring is deferred to Phase 2.
+#[allow(dead_code)]
 enum TaskEntry {
     Async {
         name: String,
@@ -413,14 +413,9 @@ mod tests {
         }
     }
 
-    fn pending_task(
-        order: Arc<Mutex<Vec<&'static str>>>,
-        label: &'static str,
-    ) -> impl Future<Output = ()> + Send + 'static {
-        async move {
-            let _record = DropRecord { order, label };
-            std::future::pending::<()>().await;
-        }
+    async fn pending_task(order: Arc<Mutex<Vec<&'static str>>>, label: &'static str) {
+        let _record = DropRecord { order, label };
+        std::future::pending::<()>().await;
     }
 
     #[tokio::test]

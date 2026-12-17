@@ -99,10 +99,7 @@ impl AuthInner {
                 None,
             )
             .await?;
-        if !classify::is_success(&classify::signal_from_body(
-            response.status,
-            &response.body,
-        )) {
+        if !classify::is_success(&classify::signal_from_body(response.status, &response.body)) {
             return Err(map_login_status(response.status));
         }
         let root = response.body.get("data").unwrap_or(&response.body);

@@ -494,107 +494,107 @@ pub fn setup<R: Runtime>(
     crate::platform::tasks::spawn_tauri(
         crate::platform::tasks::setup_commit_watcher_site(),
         async move {
-        let mut prewarm_scheduled = false;
-        let mut active_session: Option<String> = None;
-        let mut active_account: Option<String> = None;
-        let mut search_signed_in: Option<String> = None;
-        while let Some(event) = commits.recv().await {
-            share.clear_ended_session();
-            let session = event.projection.session.as_ref();
-            let active = session.map(|session| session.session_id.as_str());
-            let account = session.map(|session| session.account_scope.as_str());
-            // THC-B11: thumbnail handles are scoped to one session/account; a
-            // switch must drop them so a stale URL can never answer a lookup
-            // for the next account.
-            if active != active_session.as_deref() || account != active_account.as_deref() {
-                let phase = format!("{:?}", event.projection.phase);
-                let has_session = if active.is_some() { "true" } else { "false" };
-                diag::log_event(
-                    diag::LogLevel::Info,
-                    "session",
-                    &diag::DiagEvent {
-                        op: "session.transition",
-                        code: "ok",
-                        elapsed_ms: None,
-                        fields: &[("phase", &phase), ("has_session", has_session)],
-                    },
-                );
-                active_session = active.map(str::to_owned);
-                active_account = account.map(str::to_owned);
-                search_signed_in = None;
-                let app_state = handle.state::<AppState>();
-                app_state.cancel_stale_preview(active);
-                app_state.thumbnail_handles.clear_all();
-                app_state.clear_link_preview_cache();
-                app_state.sync_playback_login_session(active).await;
-            }
-            if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated
-                && let Some(session_id) = active
-                && search_signed_in.as_deref() != Some(session_id)
-            {
-                search_signed_in = Some(session_id.to_owned());
-                handle.state::<AppState>().search.on_sign_in(session_id);
-            }
-            upload_sources.select_session(active);
-            // SCRX R2: one subtitle worker per account; a session change stops
-            // the old one and starts a fresh one.
-            handle
-                .state::<AppState>()
-                .reconcile_subtitle_worker(active, account);
-            // TRF-U06 (UPL-PR-2): the upload completion slot follows the
-            // session selection; a cleared session empties it.
-            handle
-                .state::<AppState>()
-                .select_upload_observer(active.is_some());
-            // DSK-START-01 (PV2-P04): the commit loop records the latest
-            // selected main label and never awaits paint. The window shows
-            // when its page reports first paint (`window_main_ready`) or when
-            // the fallback for exactly this selection fires; a newer
-            // selection supersedes the older timer.
-            let label = if event.projection.session.is_some() {
-                "workspace"
-            } else {
-                "login"
-            };
-            // M8-R98b-3: once, about 3 s after the workspace was selected,
-            // at idle, silently pre-warm the player (no visible window).
-            if label == "workspace" && !prewarm_scheduled {
-                prewarm_scheduled = true;
-                if let Some(mpv) = handle
-                    .try_state::<AppState>()
-                    .and_then(|state| state.mpv_controller.clone())
+            let mut prewarm_scheduled = false;
+            let mut active_session: Option<String> = None;
+            let mut active_account: Option<String> = None;
+            let mut search_signed_in: Option<String> = None;
+            while let Some(event) = commits.recv().await {
+                share.clear_ended_session();
+                let session = event.projection.session.as_ref();
+                let active = session.map(|session| session.session_id.as_str());
+                let account = session.map(|session| session.account_scope.as_str());
+                // THC-B11: thumbnail handles are scoped to one session/account; a
+                // switch must drop them so a stale URL can never answer a lookup
+                // for the next account.
+                if active != active_session.as_deref() || account != active_account.as_deref() {
+                    let phase = format!("{:?}", event.projection.phase);
+                    let has_session = if active.is_some() { "true" } else { "false" };
+                    diag::log_event(
+                        diag::LogLevel::Info,
+                        "session",
+                        &diag::DiagEvent {
+                            op: "session.transition",
+                            code: "ok",
+                            elapsed_ms: None,
+                            fields: &[("phase", &phase), ("has_session", has_session)],
+                        },
+                    );
+                    active_session = active.map(str::to_owned);
+                    active_account = account.map(str::to_owned);
+                    search_signed_in = None;
+                    let app_state = handle.state::<AppState>();
+                    app_state.cancel_stale_preview(active);
+                    app_state.thumbnail_handles.clear_all();
+                    app_state.clear_link_preview_cache();
+                    app_state.sync_playback_login_session(active).await;
+                }
+                if event.projection.phase == mypikpak_domain::session::SessionPhase::Authenticated
+                    && let Some(session_id) = active
+                    && search_signed_in.as_deref() != Some(session_id)
                 {
-                    crate::platform::tasks::spawn_tauri(
-                        crate::platform::tasks::setup_prewarm_site(),
-                        async move {
-                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                            mpv.prewarm();
-                        },
-                    );
+                    search_signed_in = Some(session_id.to_owned());
+                    handle.state::<AppState>().search.on_sign_in(session_id);
+                }
+                upload_sources.select_session(active);
+                // SCRX R2: one subtitle worker per account; a session change stops
+                // the old one and starts a fresh one.
+                handle
+                    .state::<AppState>()
+                    .reconcile_subtitle_worker(active, account);
+                // TRF-U06 (UPL-PR-2): the upload completion slot follows the
+                // session selection; a cleared session empties it.
+                handle
+                    .state::<AppState>()
+                    .select_upload_observer(active.is_some());
+                // DSK-START-01 (PV2-P04): the commit loop records the latest
+                // selected main label and never awaits paint. The window shows
+                // when its page reports first paint (`window_main_ready`) or when
+                // the fallback for exactly this selection fires; a newer
+                // selection supersedes the older timer.
+                let label = if event.projection.session.is_some() {
+                    "workspace"
+                } else {
+                    "login"
+                };
+                // M8-R98b-3: once, about 3 s after the workspace was selected,
+                // at idle, silently pre-warm the player (no visible window).
+                if label == "workspace" && !prewarm_scheduled {
+                    prewarm_scheduled = true;
+                    if let Some(mpv) = handle
+                        .try_state::<AppState>()
+                        .and_then(|state| state.mpv_controller.clone())
+                    {
+                        crate::platform::tasks::spawn_tauri(
+                            crate::platform::tasks::setup_prewarm_site(),
+                            async move {
+                                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                                mpv.prewarm();
+                            },
+                        );
+                    }
+                }
+                match handle.state::<AppState>().startup_select(label) {
+                    super::startup::SelectOutcome::Unchanged => {}
+                    super::startup::SelectOutcome::ShowNow => {
+                        super::startup::present_main_window(&handle, label);
+                    }
+                    super::startup::SelectOutcome::Wait { selection } => {
+                        let timer_handle = handle.clone();
+                        crate::platform::tasks::spawn_tauri(
+                            crate::platform::tasks::setup_present_fallback_site(),
+                            async move {
+                                tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
+                                if let Some(label) = timer_handle
+                                    .state::<AppState>()
+                                    .startup_fallback_due(selection)
+                                {
+                                    super::startup::present_main_window(&timer_handle, label);
+                                }
+                            },
+                        );
+                    }
                 }
             }
-            match handle.state::<AppState>().startup_select(label) {
-                super::startup::SelectOutcome::Unchanged => {}
-                super::startup::SelectOutcome::ShowNow => {
-                    super::startup::present_main_window(&handle, label);
-                }
-                super::startup::SelectOutcome::Wait { selection } => {
-                    let timer_handle = handle.clone();
-                    crate::platform::tasks::spawn_tauri(
-                        crate::platform::tasks::setup_present_fallback_site(),
-                        async move {
-                            tokio::time::sleep(super::startup::MAIN_PRESENT_FALLBACK).await;
-                            if let Some(label) = timer_handle
-                                .state::<AppState>()
-                                .startup_fallback_due(selection)
-                            {
-                                super::startup::present_main_window(&timer_handle, label);
-                            }
-                        },
-                    );
-                }
-            }
-        }
         },
     );
     Ok(())

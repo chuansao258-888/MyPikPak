@@ -89,9 +89,8 @@ impl ReqwestHttpPort {
     /// a second client and without a second timeout layer (BE-R9).
     pub fn with_timeout(timeout: std::time::Duration) -> Result<Self, TransportError> {
         let mut policies = crate::transport::tuning::plane_policies();
-        policies.json.request_timeout_ms = Some(
-            u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
-        );
+        policies.json.request_timeout_ms =
+            Some(u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX));
         let planes = crate::transport::planes::Planes::from_policies(
             &crate::transport::proxy::ProxyRule::System,
             &policies,

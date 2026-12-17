@@ -63,7 +63,10 @@ mod tests {
             assert_ne!(tag, random_tag(b"seed-0002", parts));
         }
         assert_eq!(stable_tag(&[1, 2, 3], &["a", "b"]), "de5b85871df39a93");
-        assert_eq!(stable_tag(&[1, 2, 3], &["a", "b"]), stable_tag(&[1, 2, 3], &["a", "b"]));
+        assert_eq!(
+            stable_tag(&[1, 2, 3], &["a", "b"]),
+            stable_tag(&[1, 2, 3], &["a", "b"])
+        );
         let id = new_id(b"entropy");
         assert!(is_tag(&id));
         assert_ne!(id, new_id(b"entropy"));

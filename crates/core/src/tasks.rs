@@ -1,0 +1,8 @@
+//! Public task facade (P2R-01): the BE-R4 registry, scopes, pollers and
+//! handles from `shared`.
+
+pub use crate::shared::tasks::{
+    NextDelay, PollFuture, PollOutcome, PollSpec, PollState, PollTick, StopPredicate, TaskRegistry,
+    TaskScope, join_spawn, run_poller, run_poller_with_state,
+};
+pub use tokio::task::{AbortHandle, JoinHandle};

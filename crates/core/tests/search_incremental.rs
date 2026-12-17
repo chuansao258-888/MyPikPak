@@ -436,7 +436,8 @@ async fn retry_policy_l3_sync() {
     }
     let baseline = source.changes_calls.load(Relaxed);
     h.clock.sleeps.lock().unwrap().clear();
-    h.service.trigger_l3_for_account(&"acc-l3-policy".to_owned());
+    h.service
+        .trigger_l3_for_account(&"acc-l3-policy".to_owned());
     for _ in 0..150 {
         tokio::task::yield_now().await;
     }
@@ -460,7 +461,8 @@ async fn retry_policy_l3_sync() {
     h.clock.advance(2_000);
     let baseline = source.changes_calls.load(Relaxed);
     h.clock.sleeps.lock().unwrap().clear();
-    h.service.trigger_l3_for_account(&"acc-l3-policy".to_owned());
+    h.service
+        .trigger_l3_for_account(&"acc-l3-policy".to_owned());
     for _ in 0..50 {
         tokio::task::yield_now().await;
     }

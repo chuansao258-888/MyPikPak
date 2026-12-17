@@ -8,8 +8,7 @@ use super::media_content::{ContentLink, PikPakMediaContent, Purpose, collect_bod
 use crate::transport::{ApiTransport, ContentTransport, SecretText, Sleeper};
 
 /// Originals larger than 2 MiB are fetched as 4 parallel Range slices (I1-b).
-pub(super) const PARALLEL_THRESHOLD_BYTES: u64 =
-    crate::transport::tuning::PARALLEL_THRESHOLD_BYTES;
+pub(super) const PARALLEL_THRESHOLD_BYTES: u64 = crate::transport::tuning::PARALLEL_THRESHOLD_BYTES;
 const PARALLEL_SLICES: u64 = 4;
 
 enum SliceError {

@@ -212,7 +212,10 @@ const ENTRY_PATHS: &[(&str, &str)] = &[
     (R1, "crates/scrape/src/http.rs"),
     (R2, "crates/domain/src/retry.rs"),
     (R2, "crates/core/src/shared/retry.rs"),
+    (R2, "crates/core/src/retry.rs"),
+    (R2, "crates/provider-pikpak/src/transport/sleeper.rs"),
     (R4, "crates/core/src/shared/tasks.rs"),
+    (R4, "crates/core/src/tasks.rs"),
     // Transitional desktop boundary until Phase 2 points it at TaskRegistry.
     (R4, "crates/desktop/src/platform/tasks.rs"),
     (R7, "crates/desktop/src/platform/clock.rs"),
@@ -4088,7 +4091,10 @@ fn seeded_violation_fails_be_r4_current_handle_and_executor() {
     let path = "crates/desktop/src/wiring/custom.rs";
     let source = "fn f(executor: &tauri::async_runtime::RuntimeHandle) { tokio::runtime::Handle::current().spawn(async {}); executor.spawn(async {}); }\n";
     let findings = assert_seeded_fails(R4, path, source);
-    assert!(findings.len() >= 2, "both spawn forms must be found: {findings:?}");
+    assert!(
+        findings.len() >= 2,
+        "both spawn forms must be found: {findings:?}"
+    );
 }
 
 #[test]
