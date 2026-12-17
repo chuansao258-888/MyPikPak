@@ -1935,6 +1935,15 @@ function stagedRenameMap(root) {
   return map;
 }
 
+const UI_ALLOWLIST_PROSE_FIELDS = ['reason', 'ruling', 'via'];
+
+function stripUiAllowlistProse(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const copy = { ...item };
+  for (const field of UI_ALLOWLIST_PROSE_FIELDS) delete copy[field];
+  return copy;
+}
+
 function remapAllowlistItem(item, renames) {
   if (!item || typeof item !== 'object') return item;
   const copy = { ...item };
@@ -1973,7 +1982,11 @@ function findUiAllowlistGroupIncreases(root, entries) {
     const oldItems = oldFiles
       .flatMap((rel) => parseAllowlistItems(headContent(root, rel)))
       .map((item) => remapAllowlistItem(item, renames));
-    if (entryListHasIncrease(oldItems, newItems)) increases.push(dir);
+    // Growth = a new identity or a higher count. Prose fields (reason, ruling)
+    // and `via`, which the rule's own guard checks against the code, may be
+    // updated in place when the code migrates.
+    const identity = (item) => stripUiAllowlistProse(item);
+    if (entryListHasIncrease(oldItems.map(identity), newItems.map(identity))) increases.push(dir);
   }
   return increases;
 }
