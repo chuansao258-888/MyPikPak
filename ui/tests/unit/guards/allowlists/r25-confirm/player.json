@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/floating-bubble/components/BubbleConfirm.tsx",
-    "snippet": "<Button variant={destructive ? \"secondary\" : \"primary\"} size=\"sm\" className={destructive ? \"mp-btn--danger-tint\" : undefined} disabled={busy} onClick={() => onConfirm({ deleteLocalFiles, deleteCloudFiles })} >",
-    "reason": "stock-freeze 2026-12-16"
-  }
-]
+[]

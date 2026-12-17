@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, FolderPickerDialog, Icon, IconButton } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
+import { useShortcut } from "../../../components/shortcuts";
 import { newRequestId } from "../../../domain/id";
 import { clipPopupCreateKind } from "../../../domain/clipboard";
 import type { ClipPopupPayload } from "../../../domain/clipboard";
 import type { CloudAdmissionItem, CloudTarget } from "../../../domain/cloud";
 import { zhCN } from "../../../locales/zh-CN";
 import type { PickerFolder } from "../../../components";
+import type { ClipboardCreatePort } from "../state/types";
 import { ClipboardLinkCard, type ClipboardCardPhase } from "./ClipboardLinkCard";
-import { useLinkPreview, type LinkPreviewPort } from "../hooks/useLinkPreview";
+import { ClipboardTargetRow } from "./ClipboardTargetRow";
+import { useLinkPreview } from "../hooks/useLinkPreview";
 
 const labels = zhCN.clipboard;
 const cloudLabels = zhCN.cloud;
@@ -19,14 +23,7 @@ const cloudLabels = zhCN.cloud;
 export const AUTO_SUBMIT_ON_OPEN = false;
 
 /** The create surface the popup needs, structurally a slice of `CloudPort`. */
-export interface ClipPopupCreatePort extends LinkPreviewPort {
-  createTasks(input: {
-    expectedSessionId: string;
-    requestId: string;
-    targetFolderId: string | null;
-    lines: { index: number; kind: "magnet" | "url"; grantId: string; operationId: string }[];
-  }): Promise<CloudAdmissionItem[]>;
-}
+export type ClipPopupCreatePort = ClipboardCreatePort;
 
 export interface ClipPopupViewProps {
   payload: ClipPopupPayload;
@@ -103,16 +100,11 @@ export function ClipPopupView({
 
   // L06: the window is frameless, always-on-top and taskbar-less, so Escape is
   // the only keyboard exit a user can always reach.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !choosingTarget) {
-        event.preventDefault();
-        dismiss();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dismiss, choosingTarget]);
+  useShortcut("clip-popup.dismiss", "Escape", (context) => {
+    if (choosingTarget) return;
+    context.event.preventDefault();
+    dismiss();
+  }, { scope: "window", preventDefault: false });
 
   const submit = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -159,6 +151,7 @@ export function ClipPopupView({
   }, []);
 
   const succeeded = phase === "result" && !failed;
+  const submitting = phase === "submitting";
   useEffect(() => {
     if (!succeeded) return;
     setCountdown(Math.max(1, Math.ceil(closeDelayMs / 1000)));
@@ -207,7 +200,7 @@ export function ClipPopupView({
                 <span className="mp-clipboard-dialog-badge" data-tone={item.kind}>
                   {labels.linkType(item.kind)}
                 </span>
-                <span className="mp-clip-popup-summary-name">{item.displayName}</span>
+                <Truncate text={item.displayName} className="mp-clip-popup-summary-name" />
                 {phase === "confirm" ? (
                   <IconButton size="sm" tone="danger"
                     label={labels.popupRemove(item.displayName)} onClick={() => removeItem(item.grantId)}>
@@ -222,16 +215,7 @@ export function ClipPopupView({
       )}
 
       {phase === "confirm" ? (
-        <div className="mp-clipboard-target">
-          <span className="mp-clipboard-target-label">{labels.targetFolder}</span>
-          <span className="mp-clipboard-target-name" title={target.name}>{target.name}</span>
-          {listFolders ? (
-            <Button variant="ghost" size="sm" className="mp-clipboard-target-pick"
-              onClick={() => setChoosingTarget(true)}>
-              {labels.chooseFolder}
-            </Button>
-          ) : null}
-        </div>
+        <ClipboardTargetRow target={target} canChoose={Boolean(listFolders)} onChoose={() => setChoosingTarget(true)} />
       ) : null}
 
       {failed ? <p className="mp-clip-popup-error" role="alert">{reason ? labels.popupFailedWithReason(reason) : labels.popupFailed}</p> : null}
@@ -240,7 +224,7 @@ export function ClipPopupView({
         {succeeded ? <span className="mp-clip-popup-countdown" role="status">{labels.popupCountdown(countdown)}</span> : null}
         {phase === "confirm" && payload.summary ? (
           <>
-            <Button variant="primary" className="mp-clip-popup-add-all" onClick={() => { void submit(); }}>
+            <Button variant="primary" className="mp-clip-popup-add-all" pending={submitting} onClick={() => { void submit(); }}>
               {labels.popupAddAll}
             </Button>
             {onOpenMain ? (
@@ -252,7 +236,7 @@ export function ClipPopupView({
           </>
         ) : phase === "confirm" ? (
           <>
-            <Button variant="primary" className="mp-clip-popup-add" disabled={blocked}
+            <Button variant="primary" className="mp-clip-popup-add" pending={submitting} disabled={blocked}
               onClick={() => { void submit(); }}>
               {labels.popupAddNow}
             </Button>
@@ -265,7 +249,7 @@ export function ClipPopupView({
           </>
         ) : failed ? (
           <>
-            <Button variant="primary" className="mp-clip-popup-retry" onClick={() => { void submit(); }}>
+            <Button variant="primary" className="mp-clip-popup-retry" pending={submitting} onClick={() => { void submit(); }}>
               {labels.popupRetry}
             </Button>
             <Button variant="ghost" onClick={dismiss}>{labels.ignore}</Button>

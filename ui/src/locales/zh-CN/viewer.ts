@@ -81,4 +81,5 @@ export const viewer = {
   copyText: "复制",
   textLoading: "正在读取文本…",
   textLoadFailed: "文本读取失败",
+  textTruncatedNotice: "仅显示前 2 MB",
 } as const;

@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Icon, IconButton } from "../../../components";
+import { Thumb } from "../../../components/Thumb";
 import { zhCN } from "../../../locales/zh-CN";
 import {
   computeFilmstripWindow,
@@ -381,7 +382,7 @@ export const Filmstrip = memo(function Filmstrip({
               onClick={() => handleThumbClick(item.entryId)}
             >
               {thumbUrl ? (
-                <img src={thumbUrl} alt={item.name} className="mp-viewer-thumb-img" />
+                <Thumb src={thumbUrl} alt={item.name} className="mp-viewer-thumb-img" fade={false} loading="eager" />
               ) : (
                 <span className="mp-viewer-thumb-placeholder" aria-hidden="true">
                   <Icon name="image" size={18} />

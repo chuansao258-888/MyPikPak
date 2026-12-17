@@ -1,4 +1,5 @@
 import { Button } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { zhCN } from "../../../locales/zh-CN";
 import type { ServerSubtitleView } from "../hooks/useServerSubtitles";
 
@@ -44,9 +45,7 @@ export function ServerSubtitleSection({ view, onSelect, onRetry }: ServerSubtitl
                 aria-busy={view.loadingMatchId === match.matchId || undefined}
                 onClick={() => onSelect(match.matchId)}
               >
-                <span className="mp-player-server-subtitle-name" title={match.name}>
-                  {match.name}
-                </span>
+                <Truncate text={match.name} className="mp-player-server-subtitle-name" />
                 <span className="mp-player-server-subtitle-ext">{match.ext}</span>
               </button>
             </li>

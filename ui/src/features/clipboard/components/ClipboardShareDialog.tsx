@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Icon } from "../../../components";
+import { Truncate } from "../../../components/Truncate";
 import { shareCodeFromMatchedUrl, shareHitLabel, type ClipboardShareHit } from "../../../domain/clipboard";
 import { zhCN } from "../../../locales/zh-CN";
 
@@ -104,7 +105,7 @@ export function ClipboardShareDialog({
           <Icon name="link" size={40} />
         </span>
         <div className="mp-clipboard-preview-veil">
-          <span className="mp-clipboard-preview-name" title={hit.url}>{title}</span>
+          <Truncate text={title} title={hit.url} className="mp-clipboard-preview-name" />
           <span className="mp-clipboard-preview-meta">
             {loading
               ? labels.previewLoading
