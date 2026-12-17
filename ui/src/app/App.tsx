@@ -1,6 +1,6 @@
 import { PinnedEntriesPage, parseDrivePortError, useLocalPins } from "../features/files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, Toast } from "../components";
+import { AppShell, BatchResultNotice, Button, FeedbackProvider, FeedbackRegion, InlineNotice, Toast, useOptionalFeedback } from "../components";
 import type { DriveEntry } from "../features/files";
 import { ExternalSharePage } from "../features/shares";
 import { FloatingBubble } from "../features/floating-bubble";
@@ -113,6 +113,11 @@ function WorkspaceApp({
   const onSessionResetRef = useRef<() => void>(() => undefined);
 
   const feedback = useAppFeedback({ onBeforePublish: () => clearTrashUndoRef.current() });
+  const inlineFeedback = useOptionalFeedback();
+  const publishError = useCallback((message: string) => {
+    if (inlineFeedback) inlineFeedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
+    else feedback.publishFeedback(message);
+  }, [inlineFeedback, feedback.publishFeedback]);
   const sessionLife = useSessionLifecycle({
     sessionPort, sessionControl, windowLabel,
     enableSignedOutCard: Boolean(accountPort),
@@ -220,7 +225,7 @@ function WorkspaceApp({
   const duplicatesFlow = useDuplicatesFlow({ sessionId: sessionId ?? "", port: duplicatesPort, activePage, setActivePage });
   // CONS-R7: a rolled-back pin/unpin shows the write error (T3) instead of failing silently.
   const localPins = useLocalPins(isRestoring ? undefined : sessionId, drivePort,
-    (error) => feedback.publishFeedback(resolveMessage(parseDrivePortError(error).messageKey), "alert"));
+    (error) => publishError(resolveMessage(parseDrivePortError(error).messageKey)));
   const mediaFeedback = useWorkspaceFeedback({
     sessionId, activeSessionIdRef, workspacePlayback, drivePort, setActivePage,
     onShare: (entries, origin) => setShareRequest({ sessionId: sessionId!, entries, origin }),
@@ -320,7 +325,7 @@ function WorkspaceApp({
       storageQuota={accountPort ? <StorageQuotaCard summary={sidebarAccount.summary} accountLabel={session.accountLabel} restoringStatus={isRestoring ? restoringHint : undefined} onOpenAccount={prefs.openAccount} onOpenSettings={settingsPort ? prefs.openSettings : undefined} /> : undefined}
       navItems={navItems}
       toolbarLeading={searchPort ? <div id="mp-search-toolbar-slot" /> : (
-        <span className="mp-toolbar-account" title={session.accountLabel}>{session.accountLabel}</span>
+        <span className="mp-toolbar-account mp-text-truncate" title={session.accountLabel}>{session.accountLabel}</span>
       )}
       toolbarTrailing={<>
         <div className="mp-toolbar-trailing-group">
@@ -361,7 +366,7 @@ function WorkspaceApp({
           filesNav.handleOpenExtractFolder(folderId, folderName);
         }}
         onOpenLocation={drivePort.getEntry ? (hit) => openDriveEntry(entryActions.entryOpenDeps, hit, () => {
-          feedback.publishFeedback("无法打开所在文件夹，请重试。", "alert");
+          publishError(zhCN.shell.app.openFolderFailed);
         }, (folderId) => setFilesSearchOrigin({ folderId })) : undefined}
         onShare={sharePort?.create && !isRestoring ? appActions.handleShareEntries : undefined}
         moveToTrash={!isRestoring ? quotaAwareTrashPort?.moveToTrash : undefined}
@@ -405,7 +410,7 @@ function WorkspaceApp({
         {trash.trashRestoreNotice?.kind === "unknown" ? (
           <BatchResultNotice key={trash.trashRestoreNotice.key}
             results={trash.trashRestoreNotice.results}
-            groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel}
+            groupSucceededLabel={zhCN.files.batchSucceededLabel} groupFailedLabel={zhCN.files.batchFailedLabel} groupSkippedLabel={zhCN.shell.components.batchSkipped}
             groupUnknownLabel={zhCN.files.batchUnknownLabel} retryFailedLabel={zhCN.files.retryFailedLabel}
             reconcileLabel={zhCN.files.reconcileLabel} closeLabel={zhCN.files.openTrashAction}
             onReconcile={trashPort?.reconcileMutation ? () => { void trash.reconcileTrashRestore(); } : undefined}

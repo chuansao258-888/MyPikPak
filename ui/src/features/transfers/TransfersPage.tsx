@@ -214,7 +214,7 @@ export function TransfersPage({
   // worst case (upload queue, segmented control, 取消全选 selected) the full-label row
   // fits one line at 980, so no icon-only collapse is needed.
   const pageActions = (
-    <SelectAllButton ids={visible.map((task) => task.transferId)} selectedIds={state.selectedIds}
+    <SelectAllButton ids={visible.map((task) => task.transferId)} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
       onChange={(ids) => updateTransfers((prev) => replaceTransferSelection(prev, ids))}
       disabled={visible.length === 0} />
   );
@@ -350,6 +350,7 @@ export function TransfersPage({
               metaText={`${formatBytes(task.totalBytes ?? task.transferredBytes)} · ${task.destinationLabel}`}
               state={task.state}
               selected={selectedIdSet.has(task.transferId)}
+              selectItemLabel={zhCN.shell.components.selectItem}
               onSelect={(id, additive) => updateTransfers((prev) => selectTransferTask(prev, id, additive))}
               onContextMenu={(id, anchor, x, y) => {
                 if (!selectedIdSet.has(id)) updateTransfers((prev) => selectTransferTask(prev, id, false));

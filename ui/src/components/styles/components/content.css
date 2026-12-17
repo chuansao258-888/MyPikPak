@@ -205,7 +205,6 @@
   line-height: 20px;
   color: var(--color-ink-primary);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -355,7 +354,6 @@
   min-width: 0;
   max-width: 240px;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -373,7 +371,6 @@
   min-width: 0;
   max-width: 240px;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -446,7 +443,6 @@
 .mp-crumb-menu-item span {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

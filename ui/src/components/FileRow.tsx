@@ -9,6 +9,10 @@ export interface FileRowProps {
   entry: CollectionEntry;
   selected: boolean;
   starredLabel: string;
+  /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
+  selectItemLabel?: (name: string) => string;
+  /** Caller-owned pinned badge accessible name. */
+  pinnedLabel?: string;
   thumbnailUrl?: string | null;
   /** THC-B11: the image failed, so the owner can drop and re-request it once. */
   onThumbnailError?: (entryId: string, url: string) => void;
@@ -38,6 +42,8 @@ export const FileRow = memo(function FileRow({
   entry,
   selected,
   starredLabel,
+  selectItemLabel,
+  pinnedLabel,
   thumbnailUrl,
   onThumbnailError,
   onThumbnailLoad,
@@ -115,20 +121,20 @@ export const FileRow = memo(function FileRow({
               />
             ) : null}
           </span>
-          <SelectionCircle badge entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
+          <SelectionCircle badge entryId={entry.id} name={entry.name} label={selectItemLabel ? selectItemLabel(entry.name) : entry.name} selected={selected} onSelect={onSelect} />
         </span>
         <div className="mp-file-row-name-text">
-          <span className="mp-file-row-name-line"><span className="mp-file-row-name" title={entry.name}>{renderEntryName(entry)}</span>
-            {entry.pinned ? <span className="mp-pin-mark mp-pin-mark--inline" role="img" aria-label="已固定"><Icon name="pin" size={14} /></span> : null}
+          <span className="mp-file-row-name-line"><span className="mp-file-row-name mp-text-truncate" title={entry.name}>{renderEntryName(entry)}</span>
+            {entry.pinned ? <span className="mp-pin-mark mp-pin-mark--inline" role="img" aria-label={pinnedLabel ?? starredLabel}><Icon name="pin" size={14} /></span> : null}
             {entry.starred ? <span className="mp-star-mark mp-star-mark--inline" role="img" aria-label={starredLabel}><Icon name="star" size={12} /></span> : null}
             {membership ? <span className="mp-collection-membership" title={membership.tooltip} aria-label={membership.tooltip}><Icon name="collection" size={12} />{membership.count}</span> : null}
           </span>
           {entry.secondaryLabel ? <span className="mp-file-row-secondary">{entry.secondaryLabel}</span> : null}
         </div>
       </div>
-      <span className="mp-file-row-cell mp-list-size" title={entry.sizeTitle}>{entry.sizeLabel}</span>
-      <span className="mp-file-row-cell" title={entry.modifiedTitle}>{entry.modifiedLabel}</span>
-      {entry.addedAtLabel !== undefined ? <span className="mp-file-row-cell">{entry.addedAtLabel}</span> : null}
+      <span className="mp-file-row-cell mp-text-truncate mp-list-size" title={entry.sizeTitle}>{entry.sizeLabel}</span>
+      <span className="mp-file-row-cell mp-text-truncate" title={entry.modifiedTitle}>{entry.modifiedLabel}</span>
+      {entry.addedAtLabel !== undefined ? <span className="mp-file-row-cell mp-text-truncate" title={entry.addedAtLabel}>{entry.addedAtLabel}</span> : null}
       {actions !== undefined ? (
         <span
           className="mp-file-row-actions"

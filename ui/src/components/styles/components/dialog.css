@@ -190,7 +190,6 @@
   color: var(--color-ink-secondary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-picker-list {
@@ -251,7 +250,6 @@
   line-height: 20px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-list-item-chevron {
@@ -386,7 +384,6 @@
   display: block;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .mp-upload-admission-errors {

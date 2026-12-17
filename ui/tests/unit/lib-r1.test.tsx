@@ -15,6 +15,7 @@ function detailWithCover(cover: WorkDetail["cover"]): WorkDetail {
 
 function renderPage(detail: WorkDetail | null, onOpenStill: (entry: DriveEntry) => void) {
   return render(<WorkPage
+    labels={zhCN.shell.works.workPage}
     folder={folder}
     detail={detail}
     thumbnails={new Map()}

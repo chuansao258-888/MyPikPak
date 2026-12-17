@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { dispatchCollectionMembershipChanged } from "../../components/collectionMembershipEvents";
+import { useOptionalFeedback } from "../../components";
+import { zhCN } from "../../locales/zh-CN";
 import type { CollectionsPort } from "../../domain/collections";
 import { readRecentCollections, rememberRecentCollections, type RecentCollection } from "../../components";
 
 export function useCollectionQuickAdd(port: CollectionsPort | undefined, sessionId: string, accountKey: string, publishFeedback: (message: string, icon?: "check" | "alert", action?: { label: string; onClick: () => void }) => void) {
   const [recent, setRecent] = useState<RecentCollection[]>(() => readRecentCollections(accountKey));
+  const feedback = useOptionalFeedback();
+  const publishError = useCallback((message: string) => {
+    if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
+    else publishFeedback(message);
+  }, [feedback, publishFeedback]);
   useEffect(() => {
     const refresh = (event: Event) => {
       if ((event as CustomEvent<string>).detail === accountKey) setRecent(readRecentCollections(accountKey));
@@ -26,10 +33,10 @@ export function useCollectionQuickAdd(port: CollectionsPort | undefined, session
       await port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [collectionId], removeCollectionIds: [] });
       dispatchCollectionMembershipChanged();
       rememberRecentCollections(accountKey, tree, [collectionId]);
-      publishFeedback(`已加入 ${node.name} 等 ${addedIds.length} 个合集`, "check", { label: "撤销", onClick: () => {
-        void port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [], removeCollectionIds: [collectionId] }).then(() => dispatchCollectionMembershipChanged()).catch(() => publishFeedback("撤销失败，请重试", "alert"));
+      publishFeedback(zhCN.shell.app.quickAdded(node.name, addedIds.length), "check", { label: zhCN.shell.app.undo, onClick: () => {
+        void port.setMemberships({ expectedSessionId: sessionId, entryIds: addedIds, addCollectionIds: [], removeCollectionIds: [collectionId] }).then(() => dispatchCollectionMembershipChanged()).catch(() => publishError(zhCN.shell.app.undoFailed));
       } });
-    } catch { publishFeedback("加入合集失败，请重试", "alert"); }
-  }, [port, sessionId, accountKey, publishFeedback]);
+    } catch { publishError(zhCN.shell.app.quickAddFailed); }
+  }, [port, sessionId, accountKey, publishFeedback, publishError]);
   return { recent, quickAdd };
 }

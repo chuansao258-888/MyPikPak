@@ -137,6 +137,9 @@ export function SearchResultsCanvas({
               colModified: zhCN.files.colModified,
               folderKindLabel: zhCN.folderKindLabel,
               starredLabel: zhCN.files.starredLabel,
+              selectItemLabel: zhCN.shell.components.selectItem,
+              pinnedLabel: zhCN.shell.components.pinned,
+              pinnedStarredLabel: zhCN.shell.components.pinnedStarred,
             }}
             onSelect={(entryId, modifiers) => setState((prev) => prev.request && !isMatchingSearchRequest(prev, prev.request)
               ? prev

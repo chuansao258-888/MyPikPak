@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BatchResultNotice } from "../../src/components/BatchResultNotice";
 import { DatePickerPopover } from "../../src/components/DatePickerPopover";
+import { zhCN } from "../../src/locales/zh-CN";
 import { FilterChips } from "../../src/components/FilterChips";
 import { Select } from "../../src/components/Select";
 import { closeNativeDialogAnimated, openNativeDialogAnimated } from "../../src/components/motion";
@@ -102,7 +103,7 @@ it("UI-R55 Select animates its first portal open after its rect is available", (
 it("UI-R55 date picker uses M-07 enter and exit motion", () => {
   const { calls } = installAnimate();
   const onClose = vi.fn();
-  render(<DatePickerPopover firstDay={20_000} lastDay={20_030} value={null} onPick={vi.fn()} onClose={onClose} presets={null} />);
+  render(<DatePickerPopover labels={zhCN.shell.components.datePicker} firstDay={20_000} lastDay={20_030} value={null} onPick={vi.fn()} onClose={onClose} presets={null} />);
   expect(calls[0]?.options.duration).toBe(140);
   fireEvent.keyDown(document.querySelector(".mp-share-calendar-shell")!, { key: "Escape" });
   expect(calls.at(-1)?.options.duration).toBe(100);

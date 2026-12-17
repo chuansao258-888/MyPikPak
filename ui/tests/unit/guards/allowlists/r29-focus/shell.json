@@ -1,10 +1,5 @@
 [
   {
-    "file": "app/ClipPopupApp.tsx",
-    "snippet": "window.addEventListener(\"keydown\", onKey);",
-    "reason": "stock-freeze 2026-12-16"
-  },
-  {
     "file": "components/useDismissOnOutsideClick.ts",
     "snippet": "document.addEventListener(\"keydown\", handleKeyDown, capture);",
     "reason": "stock-freeze 2026-12-16"

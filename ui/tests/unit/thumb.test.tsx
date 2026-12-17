@@ -36,4 +36,33 @@ describe("Thumb (R30)", () => {
     const img = container.querySelector("img")!;
     expect(img.style.transition).toBe("");
   });
+
+  it("forwards img class, inline style, draggable, aria-hidden and natural size on load", () => {
+    let natural: { width: number; height: number } | null = null;
+    const { container } = render(
+      <Thumb
+        src="http://mypikpak-thumb.localhost/d.jpg"
+        imgClassName="mp-viewer-image"
+        className="viewer-wrap"
+        style={{ transform: "scale(2)", opacity: undefined }}
+        draggable={false}
+        ariaHidden
+        fade={false}
+        onLoad={(size) => { natural = size; }}
+      />,
+    );
+    const img = container.querySelector("img")!;
+    expect(img.className).toContain("mp-thumb-img");
+    expect(img.className).toContain("mp-viewer-image");
+    expect(img.style.transform).toBe("scale(2)");
+    expect(img.style.opacity).toBe("");
+    expect(img).toHaveAttribute("draggable", "false");
+    expect(img).toHaveAttribute("aria-hidden", "true");
+    Object.defineProperties(img, {
+      naturalWidth: { value: 1600, configurable: true },
+      naturalHeight: { value: 900, configurable: true },
+    });
+    fireEvent.load(img);
+    expect(natural).toEqual({ width: 1600, height: 900 });
+  });
 });

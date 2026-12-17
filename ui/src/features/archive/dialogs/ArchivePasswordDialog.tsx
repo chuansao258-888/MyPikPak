@@ -15,7 +15,7 @@ export function ArchivePasswordDialog({ passwordOpen, unlocking, passwordInput, 
   submitPassword: () => void;
 }) {
   return (
-    <Dialog open={passwordOpen} labelledBy="archive-password-title" className="mp-archive-password"
+    <Dialog open={passwordOpen} labelledBy="archive-password-title" closeLabel={zhCN.common.close} className="mp-archive-password"
       title={<h2 id="archive-password-title">{labels.passwordTitle}</h2>}
       originElement={null} closeDisabled={unlocking} pending={unlocking} dirty={passwordInput.length > 0} onClose={() => {
         setPasswordOpen(false);

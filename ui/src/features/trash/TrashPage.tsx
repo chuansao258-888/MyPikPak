@@ -184,7 +184,7 @@ export function TrashPage({
         rightSlot={<>
           <div className="mp-header-end">
             {/* SEL-R2: 全选/取消全选 precedes the destructive actions and the trailing summary. */}
-            {canList ? <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds}
+            {canList ? <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds} label={zhCN.shell.components.selectAllLabel}
                 disabled={state.items.length === 0}
                 onChange={(ids) => updateTrash((prev) => ({ ...prev, selectedIds: ids, selectionAnchorId: null }))} /> : null}
             {/* TOP-R2b: selecting never removes a page-level button — 清空回收站 stays;
@@ -258,6 +258,9 @@ export function TrashPage({
                   colModified: zhCN.trash.colDeletedAt,
                   folderKindLabel: zhCN.folderKindLabel,
                   starredLabel: zhCN.files.starredLabel,
+                  selectItemLabel: zhCN.shell.components.selectItem,
+                  pinnedLabel: zhCN.shell.components.pinned,
+                  pinnedStarredLabel: zhCN.shell.components.pinnedStarred,
                 }}
                 onSelect={handleSelectEntry}
                 onOpen={() => undefined}
@@ -356,6 +359,7 @@ export function TrashPage({
           results={batch.results}
           groupSucceededLabel={zhCN.files.batchSucceededLabel}
           groupFailedLabel={zhCN.files.batchFailedLabel}
+          groupSkippedLabel={zhCN.shell.components.batchSkipped}
           groupUnknownLabel={zhCN.files.batchUnknownLabel}
           retryFailedLabel={zhCN.files.retryFailedLabel}
           reconcileLabel={zhCN.files.reconcileLabel}

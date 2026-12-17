@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Button, Dialog, InlineNotice, Toggle } from "../../../components";
 import { zhCN } from "../../../locales/zh-CN";
+import { formatByteSize } from "../../../domain/format";
 import type { KeyFeedback } from "../hooks/useSettings";
 import type { PreferenceKey, SettingsValues } from "../state/types";
 import { SettingRow } from "../components/SettingRow";
@@ -83,7 +84,7 @@ export function NotificationsSection({
             title={t.clearCacheTitle}
             description={`${t.clearCacheDesc} ${t.clearCacheSize(
               cacheBytes !== null
-                ? `${(cacheBytes / (1024 * 1024)).toFixed(1)} MB`
+                ? formatByteSize(cacheBytes, "file", "", { unit: "MB", fractionDigits: 1 })
                 : t.clearCacheCalculating,
             )}`}
             persistentNotice={
@@ -127,7 +128,7 @@ export function NotificationsSection({
           </Button>
           <Button
             variant="primary"
-            disabled={cacheClearing}
+            pending={cacheClearing}
             onClick={() => {
               void onClearCache().then(() => setConfirmOpen(false));
             }}

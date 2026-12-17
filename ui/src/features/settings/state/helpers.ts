@@ -1,4 +1,5 @@
 import { zhCN } from "../../../locales/zh-CN";
+import { formatFixed } from "../../../domain/format";
 import type {
   PreferenceKey,
   ProxyPreference,
@@ -31,9 +32,9 @@ export interface LiveAppearance {
 export function transparencyToGlassAlphaScale(value: number): number {
   const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 50));
   if (clamped <= 50) {
-    return Number((1.6 - (clamped / 50) * 0.6).toFixed(4));
+    return Number(formatFixed(1.6 - (clamped / 50) * 0.6, 4));
   }
-  return Number((1.0 - ((clamped - 50) / 50) * 0.65).toFixed(4));
+  return Number(formatFixed(1.0 - ((clamped - 50) / 50) * 0.65, 4));
 }
 
 export function toPreferenceValue(key: PreferenceKey, raw: SettingsValues[PreferenceKey]): UserPreferenceValue {

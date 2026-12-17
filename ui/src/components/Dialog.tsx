@@ -21,6 +21,8 @@ export interface DialogProps {
   panelData?: Readonly<Partial<Record<`data-${string}`, string>>>;
   footer?: ReactNode;
   labelledBy?: string;
+  /** Accessible name of the header ✕ button when `title` is set (caller locale copy). */
+  closeLabel?: string;
   className?: string;
   headerClassName?: string;
   footerClassName?: string;
@@ -89,6 +91,7 @@ export function Dialog({
   className = "",
   pending = false,
   dirty = false,
+  closeLabel,
   title,
   description,
   body,
@@ -267,7 +270,7 @@ export function Dialog({
           <div className="mp-dialog-heading">
             <div id={labelledBy ? undefined : generatedTitleId} className="mp-dialog-title">{title}</div>
           </div>
-          <button type="button" className="mp-detail-close" aria-label="关闭" disabled={closeDisabled}
+          <button type="button" className="mp-detail-close" aria-label={closeLabel} disabled={closeDisabled}
             onClick={requestClose}>
             <Icon name="x" size={16} />
           </button>

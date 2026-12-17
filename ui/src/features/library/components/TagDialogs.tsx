@@ -47,7 +47,7 @@ export function TagRenameDialog({ open, tag, port, sessionId, originElement, onC
     }
   };
 
-  return <Dialog open={open} title={text.renameTitle} originElement={originElement} onClose={onClose}
+  return <Dialog open={open} closeLabel={zhCN.common.close} title={text.renameTitle} originElement={originElement} onClose={onClose}
     footer={<>
       <Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.cancel}</Button>
       <Button variant="primary" pending={pending} disabled={!name.trim()}
@@ -181,7 +181,7 @@ export function BatchTagDialog({ open, works, port, sessionId, tagOptions, origi
     void edit([], [entityId], (next) => { next.delete(entityId); });
   };
 
-  return <Dialog open={open} title={text.batchTitle} originElement={originElement} onClose={onClose}
+  return <Dialog open={open} closeLabel={zhCN.common.close} title={text.batchTitle} originElement={originElement} onClose={onClose}
     footer={<Button variant="secondary" onClick={onClose}>{zhCN.library.scrape.close}</Button>}>
     <div className="mp-lib-tag-dialog mp-lib-batch-tags">
       <p>{text.batchHint(works.length)}</p>

@@ -37,6 +37,9 @@ export interface FileListLabels {
   colAddedAt?: string;
   folderKindLabel: string;
   starredLabel: string;
+  selectItemLabel?: (name: string) => string;
+  pinnedLabel?: string;
+  pinnedStarredLabel?: string;
 }
 
 export interface FileListProps {
@@ -522,7 +525,7 @@ export function FileList({
               metaText={[primaryMeta, entry.modifiedLabel, entry.secondaryLabel]
                 .filter(Boolean)
                 .join("  ·  ")}
-              starredLabel={labels.starredLabel}
+              starredLabel={labels.starredLabel} selectItemLabel={labels.selectItemLabel} pinnedLabel={labels.pinnedLabel} pinnedStarredLabel={labels.pinnedStarredLabel}
               thumbnailUrl={thumbnailUrls?.get(entry.id)}
               previewThumbs={getPreviewThumbs(entry)}
               onThumbnailError={onThumbnailError}
@@ -574,7 +577,7 @@ export function FileList({
             entry={entry}
             collectionMembership={collectionMemberships?.get(entry.id)}
             selected={selectedSet.has(entry.id)}
-            starredLabel={labels.starredLabel}
+            starredLabel={labels.starredLabel} selectItemLabel={labels.selectItemLabel} pinnedLabel={labels.pinnedLabel}
             thumbnailUrl={thumbnailUrls?.get(entry.id)}
             onThumbnailError={onThumbnailError}
             onThumbnailLoad={onThumbnailLoad}

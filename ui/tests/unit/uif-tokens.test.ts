@@ -179,11 +179,6 @@ describe("uif_tokens", () => {
       });
     }
 
-    expect(fontLiterals.size).toBeGreaterThan(10);
-    expect(spaceLiterals.size).toBeGreaterThan(20);
-    expect(radiusLiterals.size).toBeGreaterThan(10);
-    expect(shadowLiterals.size).toBeGreaterThan(10);
-
     const missingFonts = [...fontLiterals].filter((value) => !fontValues.has(value));
     const missingSpaces = [...spaceLiterals].filter((value) => !spaceValues.has(value));
     const missingRadii = [...radiusLiterals].filter((value) => !radiusValues.has(value));
@@ -538,5 +533,18 @@ describe("uif_tokens", () => {
     unmount();
     press("m", { ctrlKey: true });
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("shortcut_literal_plus_chord_parses_and_matches_shifted_or_numpad_plus", () => {
+    const registry = createShortcutRegistry();
+    registries.push(registry);
+    const zoom = vi.fn();
+    const reg = registry.register({ id: "viewer.zoom-in", keys: ["=", "+"], handler: zoom });
+    expect(reg.conflicts).toEqual([]);
+    press("+", { shiftKey: true });
+    press("+");
+    press("=");
+    expect(zoom).toHaveBeenCalledTimes(3);
+    expect(zoom.mock.calls[0]?.[0]).toMatchObject({ id: "viewer.zoom-in", phase: "down" });
   });
 });

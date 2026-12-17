@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CollectionsPort } from "../../src/domain/collections";
 import type { DriveEntry } from "../../src/domain/drive";
 import { CollectionImportHost } from "../../src/features/collections/components/import/CollectionImportHost";
+import { zhCN } from "../../src/locales/zh-CN";
 import type { DriveListInput, DriveListOutput, ImportSearchInput, ImportSearchOutput } from "../../src/features/collections/components/import/useImportBrowser";
 
 const entry = (id: string, name = id, kind: DriveEntry["kind"] = "file"): DriveEntry => ({
@@ -44,7 +45,7 @@ function Harness({
     <button ref={trigger} onClick={() => setOpen(true)}>导入…</button>
     <CollectionImportHost open={open} port={port} listDirectory={listDirectory} searchDrive={searchDrive} sessionId={sessionId} accountKey="account-a"
       collection={{ id: "collection-a", name: "电影" }} originElement={trigger.current}
-      onClose={() => setOpen(false)} onImported={onImported} publishFeedback={publishFeedback} />
+      onClose={() => setOpen(false)} onImported={onImported} publishFeedback={publishFeedback} labels={zhCN.shell.import} />
     <output>{feedback}</output>{feedbackAction ? <button onClick={feedbackAction.onClick}>{feedbackAction.label}</button> : null}
   </>;
 }

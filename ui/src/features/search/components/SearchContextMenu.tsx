@@ -86,7 +86,7 @@ export function SearchContextMenu(p: SearchContextMenuProps) {
         </button>
       ) : null}
       {onAddToCollections ? (
-        <CollectionRecentSubmenu recent={p.recentCollections ?? []} onChoose={(id) => { p.onQuickAddToCollection?.(scopedIds, id); p.onDismiss(); }} onChoosePicker={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })} />
+        <CollectionRecentSubmenu labels={zhCN.shell.components.recentSubmenu} recent={p.recentCollections ?? []} onChoose={(id) => { p.onQuickAddToCollection?.(scopedIds, id); p.onDismiss(); }} onChoosePicker={run(() => { anchor.focus({ preventScroll: true }); onAddToCollections(scopedIds); })} />
       ) : null}
       {fileActionCount > 0 && firstGroupCount + middleGroupCount > 0 ? <DriveMenuSeparator /> : null}
       <SelectionActionMenuItems groups={[["rename", "batch-rename", "move", "copy", "download", "share"]

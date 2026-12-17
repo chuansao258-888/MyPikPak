@@ -3,6 +3,7 @@ import { Button } from "../../../components";
 import { Select } from "../../../components/Select";
 import { civilDay, dateLabel, DatePickerPopover } from "../../../components/DatePickerPopover";
 import { shares } from "../../../locales/zh-CN/shares";
+import { zhCN } from "../../../locales/zh-CN";
 import type { CalendarDate, ShareExpiration, SharePresetDays } from "../state/types";
 
 export interface ExpirationDraft { option: string; day: number | null }
@@ -59,7 +60,7 @@ export function ExpirationField({ draft, today, onChange, current, hideLabel }: 
       {draft.option === "custom" && !open ? <Button variant="secondary" aria-expanded={false} onClick={() => setOpen(true)}>
         {draft.day === null ? shares.expiration.selectDate : dateLabel(draft.day)}
       </Button> : null}
-      {open ? <DatePickerPopover firstDay={today} lastDay={today + 3650} value={draft.day} onClose={closeCalendar}
+      {open ? <DatePickerPopover labels={zhCN.shell.components.datePicker} firstDay={today} lastDay={today + 3650} value={draft.day} onClose={closeCalendar}
         presets={presets.map(({ value, label }) => <Button key={value} variant="ghost" size="sm"
           onClick={() => { onChange({ option: value, day: null }); }}>{label}</Button>)}
         onPick={(day) => { onChange({ option: "custom", day }); }} /> : null}

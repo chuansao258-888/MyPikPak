@@ -114,7 +114,6 @@
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   font-size: var(--font-size-14);
   font-weight: 400;
   color: var(--color-ink-primary);
@@ -125,7 +124,6 @@
   color: var(--color-ink-subtle);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Trash rows (DEC-125): trailing inline action capsules, no row-tail ⋯ menu. */

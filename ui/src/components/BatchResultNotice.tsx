@@ -35,7 +35,7 @@ export function BatchResultNotice({
   results,
   groupSucceededLabel,
   groupFailedLabel,
-  groupSkippedLabel = (count) => `跳过 ${count} 项`,
+  groupSkippedLabel,
   groupUnknownLabel,
   retryFailedLabel,
   reconcileLabel,
@@ -105,7 +105,7 @@ export function BatchResultNotice({
       <div className="mp-batch-groups">
         {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
         {group("error", failed, groupFailedLabel(failed.length), "error")}
-        {group("skipped", skipped, groupSkippedLabel(skipped.length), "unknown")}
+        {group("skipped", skipped, groupSkippedLabel ? groupSkippedLabel(skipped.length) : "", "unknown")}
         {group("unknown", unknown, groupUnknownLabel(unknown.length), "unknown")}
       </div>
       <div className="mp-batch-result-actions">

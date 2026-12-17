@@ -42,6 +42,11 @@ export interface FileCardProps {
   selected: boolean;
   metaText: string;
   starredLabel: string;
+  /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
+  selectItemLabel?: (name: string) => string;
+  /** Caller-owned pinned badge accessible names. */
+  pinnedLabel?: string;
+  pinnedStarredLabel?: string;
   thumbnailUrl?: string | null;
   previewThumbs?: readonly { id: string; url: string }[];
   /** THC-B11: the image failed, so the owner can drop and re-request it once. */
@@ -67,6 +72,9 @@ export const FileCard = memo(function FileCard({
   selected,
   metaText,
   starredLabel,
+  selectItemLabel,
+  pinnedLabel,
+  pinnedStarredLabel,
   thumbnailUrl,
   previewThumbs,
   onThumbnailError,
@@ -134,7 +142,7 @@ export const FileCard = memo(function FileCard({
       onKeyDown={handleKeyDown}
     >
       <div className={`mp-file-card-thumb mp-cat-${entry.category}`}>
-        <SelectionCircle entryId={entry.id} name={entry.name} selected={selected} onSelect={onSelect} />
+        <SelectionCircle entryId={entry.id} name={entry.name} label={selectItemLabel ? selectItemLabel(entry.name) : entry.name} selected={selected} onSelect={onSelect} />
         {activePreviewThumbs.length > 0 ? (
           <div
             className={`mp-folder-preview mp-folder-preview--${activePreviewThumbs.length}`}
@@ -175,17 +183,17 @@ export const FileCard = memo(function FileCard({
           <span
             className={`mp-file-card-status-badge${entry.starred && entry.pinned ? " mp-file-card-status-badge--combined" : ""}`}
             role="img"
-            aria-label={entry.pinned && entry.starred ? "已固定，已加星标" : entry.pinned ? "已固定" : starredLabel}
+            aria-label={entry.pinned && entry.starred ? (pinnedStarredLabel ?? starredLabel) : entry.pinned ? (pinnedLabel ?? starredLabel) : starredLabel}
           >
             {entry.pinned ? <Icon name="pin" size={14} className="mp-file-card-status-icon--pin" /> : null}
             {entry.starred ? <Icon name="star" size={14} className="mp-file-card-status-icon--star" /> : null}
           </span>
         ) : null}
       </div>
-      <p className="mp-file-card-name" title={entry.name}>
+      <p className="mp-file-card-name mp-text-truncate" title={entry.name}>
         {renderEntryName(entry)}{membership && <span className="mp-collection-membership" title={membership.tooltip} aria-label={membership.tooltip}><Icon name="collection" size={12} />{membership.count}</span>}
       </p>
-      <p className="mp-file-card-meta">{metaText}</p>
+      <p className="mp-file-card-meta mp-text-truncate" title={metaText}>{metaText}</p>
     </div>
   );
 });

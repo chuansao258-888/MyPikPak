@@ -1,7 +1,1 @@
-[
-  {
-    "file": "features/shares/dialogs/ShareDetailDialog.tsx",
-    "snippet": "<Button variant=\"secondary\" className=\"mp-btn--danger-tint mp-share-revoke-lead\" disabled={pending} onClick={() => onRevoke(record)}>",
-    "reason": "CONS-R13 lead button that opens the T4 revoke confirm from the share detail dialog; ConfirmDialog only covers confirmation dialogs; shr_ui_r5_footer_order asserts mp-btn--danger-tint; needs a shared Button danger-tint variant (shell-owned) - orchestrator to rule permanent"
-  }
-]
+[]

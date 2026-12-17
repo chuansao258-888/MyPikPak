@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef } from "react";
+import { useOptionalFeedback } from "../../components";
+import { zhCN } from "../../locales/zh-CN";
 import { openDriveEntry, type OpenDriveEntryDeps } from "../openDriveEntry";
 import type { DriveEntry, DrivePort, LocalPin } from "../../features/files";
 import type { WorkspacePlaybackPort } from "../../ipc/playbackAdapter";
@@ -28,6 +30,11 @@ export function useWorkspaceEntryActions({
   publishFeedback: (message: string, tone?: "check" | "alert") => void;
 }) {
   const navSeqRef = useRef(0);
+  const feedback = useOptionalFeedback();
+  const publishError = useCallback((message: string) => {
+    if (feedback) feedback.publish({ kind: "error", tone: "error", message, region: "app", replaceKey: "app-error" });
+    else publishFeedback(message);
+  }, [feedback, publishFeedback]);
   const entryOpenDeps = useMemo<OpenDriveEntryDeps>(() => ({
     sessionId,
     getEntry: drivePort.getEntry,
@@ -44,18 +51,18 @@ export function useWorkspaceEntryActions({
     openDriveEntry(entryOpenDeps, { id: pin.entryId, kind: pin.entryKind, category: pin.category }, (code) => {
       if (code === "drive_not_found" || code === "not_found") {
         void unpinEntries([pin.entryId]);
-        publishFeedback("固定的项目已不存在，正在移除固定。", "alert");
-      } else publishFeedback("无法打开固定的项目，请重试。", "alert");
+        publishError(zhCN.shell.app.pinnedRemoved);
+      } else publishError(zhCN.shell.app.openPinnedFailed);
     });
-  }, [entryOpenDeps, unpinEntries, publishFeedback]);
+  }, [entryOpenDeps, unpinEntries, publishError]);
   const handleRevealCollectionEntry = useCallback((entry: DriveEntry) => {
-    openDriveEntry(entryOpenDeps, entry, () => publishFeedback("无法打开所在文件夹，请重试。", "alert"), true);
-  }, [entryOpenDeps, publishFeedback]);
+    openDriveEntry(entryOpenDeps, entry, () => publishError(zhCN.shell.app.openFolderFailed), true);
+  }, [entryOpenDeps, publishError]);
   const handleOpenCollectionEntry = useCallback((entry: DriveEntry) => {
     openDriveEntry(entryOpenDeps, { id: entry.id, kind: entry.kind, category: entry.category }, (code) => {
-      publishFeedback(code === "drive_not_found" || code === "not_found" ? "该项目在云盘中已不存在。" : "无法打开，请重试。", "alert");
+      publishError(code === "drive_not_found" || code === "not_found" ? zhCN.shell.app.entryMissing : zhCN.shell.app.openFailed);
     });
-  }, [entryOpenDeps, publishFeedback]);
+  }, [entryOpenDeps, publishError]);
 
   return { entryOpenDeps, handleOpenPinnedEntry, handleRevealCollectionEntry, handleOpenCollectionEntry };
 }

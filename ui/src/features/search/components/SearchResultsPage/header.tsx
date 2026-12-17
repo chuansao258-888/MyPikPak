@@ -76,7 +76,7 @@ export function SearchResultsHeader({
         rightSlot={<div className="mp-header-end">
           {/* SEL-R2: 全选/取消全选 is an independent action before the trailing summary. */}
           <SelectAllButton ids={loadedIds} selectedIds={state.selectedIds}
-            disabled={state.items.length === 0} onChange={onSelectAll} />
+            label={zhCN.shell.components.selectAllLabel} disabled={state.items.length === 0} onChange={onSelectAll} />
           <SelectionSummary count={state.selectedIds.length}
             text={zhCN.files.selectionCountText(state.selectedIds.length)} clearLabel={zhCN.bubble.clearSelection}
             onClear={onClearSelection} />

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Sidebar, type SidebarNavEntry, type SidebarToolEntry } from "./Sidebar";
+import { Thumb } from "./Thumb";
 import { Toolbar } from "./Toolbar";
 import { PinnedHeaderSlotProvider, usePinnedHeaderController } from "./PinnedHeaderSlot";
 import { DURATION, EASE, runInterruptibleAnimation } from "./motion";
@@ -115,7 +116,7 @@ export function AppShell({
   return (
     <div className="mp-shell" style={wallpaperStyle}>
       <div className="mp-wallpaper" aria-hidden="true">
-        <img className="mp-wallpaper-img" src={wallpaperSrc} alt="" onError={onWallpaperError} />
+        <Thumb className="mp-thumb-contents" imgClassName="mp-wallpaper-img" src={wallpaperSrc} alt="" fade={false} loading="eager" style={{ opacity: undefined }} onError={() => onWallpaperError?.()} />
       </div>
 
       <div className="mp-shell-layout">

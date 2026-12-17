@@ -1,3 +1,5 @@
+import { formatFixed } from "../domain/format";
+
 /**
  * Checks whether reduced motion is active via standard media query or root attribute.
  */
@@ -90,7 +92,7 @@ export function createSpringEasing(stiffness: number, damping: number, steps = 3
       const decay = Math.exp(-w0 * t);
       value = 1 - decay * (1 + w0 * t);
     }
-    points.push(value.toFixed(4));
+    points.push(formatFixed(value, 4));
   }
   return `linear(${points.join(",")})`;
 }

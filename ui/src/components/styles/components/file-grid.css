@@ -91,7 +91,6 @@
   color: var(--color-ink-primary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mp-file-card-meta {
@@ -101,7 +100,6 @@
   color: var(--color-ink-secondary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 @media (max-width: 720px) {

@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 import { Spinner } from "./Spinner";
 import { usePointerSpecular } from "./usePointerSpecular";
 
-export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "glass" | "ghost" | "dangerTint";
 export type ButtonSize = "regular" | "md" | "sm";
 export type ButtonTone = "default" | "danger";
 
@@ -34,8 +34,10 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const usesSpecular = variant === "glass" || variant === "secondary";
-  const usesPressScale = variant !== "primary";
+  const dangerTint = variant === "dangerTint";
+  const baseVariant = dangerTint ? "secondary" : variant;
+  const usesSpecular = baseVariant === "glass" || baseVariant === "secondary";
+  const usesPressScale = baseVariant !== "primary";
   const specularHandlers = usePointerSpecular<HTMLButtonElement>();
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (pending) {
@@ -48,7 +50,8 @@ export function Button({
   const sizeClass = size === "regular" ? "" : `mp-btn--${size}`;
   const classes = [
     "mp-btn",
-    `mp-btn--${variant}`,
+    `mp-btn--${baseVariant}`,
+    dangerTint ? "mp-btn--danger-tint" : "",
     tone === "danger" ? "mp-btn--danger-tone" : "",
     sizeClass,
     pending ? "mp-btn--pending" : "",

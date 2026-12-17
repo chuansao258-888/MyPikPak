@@ -11,6 +11,8 @@ export interface TaskRowProps {
   metaText: string;
   state: string;
   selected: boolean;
+  /** Caller-owned accessible name for the selection badge (locale `selectItem`). */
+  selectItemLabel?: (name: string) => string;
   onSelect: (taskId: string, additive: boolean) => void;
   onContextMenu?: (taskId: string, anchor: HTMLElement, x: number, y: number) => void;
   onArrowNav: (currentId: string, direction: "next" | "prev") => void;
@@ -31,6 +33,7 @@ export function TaskRow({
   metaText,
   state,
   selected,
+  selectItemLabel,
   onSelect,
   onContextMenu,
   onArrowNav,
@@ -80,7 +83,7 @@ export function TaskRow({
         </span>
         {/* CONS-R2: the badge discards SelectionCircle's modifiers on purpose — transfers
             never range-select, so Shift here equals a plain badge click (additive toggle). */}
-        <SelectionCircle badge entryId={taskId} name={name} selected={selected} onSelect={(id) => onSelect(id, true)} />
+        <SelectionCircle badge entryId={taskId} name={name} label={selectItemLabel ? selectItemLabel(name) : name} selected={selected} onSelect={(id) => onSelect(id, true)} />
       </span>
       <span className="mp-task-info">
         <span className="mp-task-name" title={name}>{name}</span>

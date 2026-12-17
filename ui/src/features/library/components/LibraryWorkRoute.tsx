@@ -63,6 +63,7 @@ export function LibraryWorkRoute({
         <LibraryTrail crumbs={trail} onSelect={onTrail} />
       </div>
       <WorkPage
+        labels={zhCN.shell.works.workPage}
         extraActions={<>
           <IncompleteWrites job={job} folderId={work.folderId} />
           {editing && <form className="mp-library-code" onSubmit={(event) => {

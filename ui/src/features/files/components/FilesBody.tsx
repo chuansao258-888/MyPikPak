@@ -148,6 +148,9 @@ export function FilesBody({
     colModified: zhCN.files.colModified,
     folderKindLabel: zhCN.folderKindLabel,
     starredLabel: zhCN.files.starredLabel,
+    selectItemLabel: zhCN.shell.components.selectItem,
+    pinnedLabel: zhCN.shell.components.pinned,
+    pinnedStarredLabel: zhCN.shell.components.pinnedStarred,
   };
 
   return (

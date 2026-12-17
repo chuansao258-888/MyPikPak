@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { CollectionRecentSubmenu } from "../../src/components/CollectionRecentSubmenu";
 
 const recent = [{ id: "recent", name: "最近合集" }];
+const labels = { add: "加入合集", recentAria: "最近使用的合集", choose: "选择合集…" };
 
 function rect(left: number, top: number, width: number, height: number) {
   return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) } as DOMRect;
@@ -15,7 +16,7 @@ function mockRect(element: Element, getRect: () => DOMRect) {
 function renderPositionedMenu(parent: DOMRect, viewportWidth: number) {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: viewportWidth });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: 700 });
-  render(<div role="menu" aria-label="条目操作" className="mp-context-menu"><CollectionRecentSubmenu recent={recent} onChoose={vi.fn()} onChoosePicker={vi.fn()} /></div>);
+  render(<div role="menu" aria-label="条目操作" className="mp-context-menu"><CollectionRecentSubmenu labels={labels} recent={recent} onChoose={vi.fn()} onChoosePicker={vi.fn()} /></div>);
   const wrapper = screen.getByRole("menuitem", { name: "加入合集" }).parentElement!;
   const trigger = screen.getByRole("menuitem", { name: "加入合集" });
   fireEvent.mouseEnter(wrapper);
@@ -36,7 +37,7 @@ afterEach(() => {
 
 it("COL-4-R2 keeps the trigger label, trailing chevron, hover, click, keyboard, surface, and picker", () => {
   const onChoosePicker = vi.fn();
-  render(<CollectionRecentSubmenu recent={recent} onChoose={vi.fn()} onChoosePicker={onChoosePicker} />);
+  render(<CollectionRecentSubmenu labels={labels} recent={recent} onChoose={vi.fn()} onChoosePicker={onChoosePicker} />);
   const trigger = screen.getByRole("menuitem", { name: "加入合集" });
   expect(trigger.textContent).toBe("加入合集");
   expect(trigger.lastElementChild).toHaveAttribute("data-icon", "chevron-right");

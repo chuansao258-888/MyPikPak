@@ -31,7 +31,6 @@
 .mp-toolbar-account {
   display: block;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-14);
   font-weight: 400;

@@ -183,7 +183,7 @@ export function useTransferHub({
         totalBytes: entry.kind === "file" ? entry.sizeBytes : null,
         speedBytesPerSec: null,
         state: isRejected ? "failed" as const : pending.status === "preparing" ? "preparing" as const : "notAdded" as const,
-        destinationLabel: "下载",
+        destinationLabel: zhCN.shell.app.download,
         completedAt: null,
         canDeleteLocalFile: false,
         pendingKind: pending.status,
@@ -333,7 +333,7 @@ export function useTransferHub({
   }, [sessionId, cloudPort, canListCloud, cloudSnapshot, canUpload, transferPort, canDownload, hubTransferTasks, pendingRows]);
 
   const viewTransfersAction = useCallback(() => ({
-    label: "查看",
+    label: zhCN.shell.app.view,
     onClick: () => { setQueueKind("download"); setTransferFilter(undefined); setActivePage("transfers"); },
   }), [setActivePage]);
 
@@ -453,7 +453,7 @@ export function useTransferHub({
     if (!transferPort || !canDownload || !sessionId || entries.length === 0) return;
     const entryIds = entries.map((entry) => entry.id);
     if (findPendingDownload(pendingDownloadsRef.current, entryIds)) {
-      onEnqueuedNotice?.("正在加入下载队列", "check", viewTransfersAction());
+      onEnqueuedNotice?.(zhCN.shell.app.downloadQueued, "check", viewTransfersAction());
       return;
     }
     const pending: PendingDownload = {
@@ -479,7 +479,7 @@ export function useTransferHub({
     if (!pending) return;
     if (pending.status === "rejected") {
       updatePendingDownloads((items) => clearPendingDownload(items, requestId));
-      const destination = pending.destinationGrant ? { destinationGrant: pending.destinationGrant, destinationLabel: "下载" } : undefined;
+      const destination = pending.destinationGrant ? { destinationGrant: pending.destinationGrant, destinationLabel: zhCN.shell.app.download } : undefined;
       startDownload(pending.entries, destination);
       return;
     }

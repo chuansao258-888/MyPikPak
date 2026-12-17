@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { DriveEntry, WorkSummary } from "./types";
+import type { DriveEntry, PosterWallLabels, WorkSummary } from "./types";
 import { useVirtualRows } from "../useVirtualRows";
 import { useRowPitch } from "../useRowPitch";
 import { useBlankClickClear } from "../useBlankClickClear";
@@ -8,6 +8,7 @@ import { PosterCard } from "./PosterCard";
 import { planAnchorRestore, anchorRowScrollTop, readListOffset, readPosterColumns, readRowGap, type PosterRestoreAnchor } from "./restoreAnchor";
 
 interface Props {
+  labels: PosterWallLabels;
   entries: DriveEntry[];
   summaries: Record<string, WorkSummary>;
   thumbnailUrls: ReadonlyMap<string, string>;
@@ -29,7 +30,7 @@ interface Props {
   restoreAnchor?: PosterRestoreAnchor | null;
 }
 
-export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-cinema-stage", onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext, loading = false, onLoadMore, restoreAnchor }: Props) {
+export function PosterWall({ labels, entries, summaries, thumbnailUrls, selectedIds, cardDetails = {}, scrollSelector = ".mp-cinema-stage", onVisible, onOpen, onPlay, onSelect, onClearSelection, onContext, loading = false, onLoadMore, restoreAnchor }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleClearKey = useBlankClickClear(containerRef, onClearSelection);
   const listRef = useRef<HTMLDivElement>(null);
@@ -201,12 +202,12 @@ export function PosterWall({ entries, summaries, thumbnailUrls, selectedIds, car
   }, [anchorKey, restoreAnchor, canLoadMore, entries, loading, rowHeight, scrollSelector]);
 
   return <div className="mp-work-poster-scroll" ref={containerRef}>
-    {anchorMissing && <p className="mp-work-anchor-missing" role="status">原位置的作品已不在当前列表</p>}
-    <div className="mp-work-poster-wall" role="listbox" aria-label="文件与文件夹列表" ref={listRef} style={spacerStyle} onKeyDown={handleWallKeyDown}>
+    {anchorMissing && <p className="mp-work-anchor-missing" role="status">{labels.anchorMissing}</p>}
+    <div className="mp-work-poster-wall" role="listbox" aria-label={labels.listAria} ref={listRef} style={spacerStyle} onKeyDown={handleWallKeyDown}>
       {entries.slice(startIndex, endIndex + 1).map((entry) => {
         const summary = summaries[entry.id];
         const coverId = summary?.cover?.entryId ?? entry.id;
-        return <PosterCard key={entry.id} entry={entry} summary={summary} thumbnailUrl={thumbnailUrls.get(coverId)} {...cardDetails[entry.id]}
+        return <PosterCard key={entry.id} labels={labels} entry={entry} summary={summary} thumbnailUrl={thumbnailUrls.get(coverId)} {...cardDetails[entry.id]}
           selected={selectedIds.includes(entry.id)} tabStop={activeId === entry.id} onOpen={() => onOpen(entry)} onPlay={() => onPlay(entry)}
           onSelect={(additive, range) => onSelect(entry.id, { additive, range })} onContext={(anchor, x, y) => onContext(entry, anchor, x, y)} />;
       })}

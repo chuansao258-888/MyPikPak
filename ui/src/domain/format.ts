@@ -55,6 +55,17 @@ export function formatByteSize(
   return `${gb.toFixed(2)} GB`;
 }
 
+/** Shared fixed-decimal formatting (R26): display precision stays behind one entry point. */
+export function formatFixed(value: number, fractionDigits: number): string {
+  return value.toFixed(fractionDigits);
+}
+
+/** Rating with one decimal place and no trailing zero truncation (e.g. 7.5, 8.0 -> 8.0). */
+export function formatRating(value: number): string {
+  const tenths = Math.round(value * 10);
+  return `${Math.trunc(tenths / 10)}.${Math.abs(tenths % 10)}`;
+}
+
 export const LOADING_COPY = "正在加载…";
 
 function pad(value: number): string {

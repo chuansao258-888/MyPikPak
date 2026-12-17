@@ -140,6 +140,7 @@ export function BatchDialogs({
           }))}
           groupSucceededLabel={zhCN.files.batchSucceededLabel}
           groupFailedLabel={zhCN.files.batchFailedLabel}
+          groupSkippedLabel={zhCN.shell.components.batchSkipped}
           groupUnknownLabel={zhCN.files.batchUnknownLabel}
           retryFailedLabel={zhCN.files.retryFailedLabel}
           reconcileLabel={zhCN.files.reconcileLabel}

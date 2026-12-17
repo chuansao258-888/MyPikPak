@@ -66,7 +66,7 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
         title={zhCN.files.pinnedTitle}
         rightSlot={<div className="mp-header-end">
           {/* SEL-R2: 全选/取消全选 before the trailing summary; SEL-R3 resets the anchor. */}
-          <SelectAllButton ids={entryIds} selectedIds={selection} disabled={items.length === 0}
+          <SelectAllButton ids={entryIds} selectedIds={selection} label={zhCN.shell.components.selectAllLabel} disabled={items.length === 0}
             onChange={(ids) => { setSelectedIds(ids); setAnchorId(null); }} />
           <SelectionSummary count={selection.length} text={zhCN.files.selectionCountText(selection.length)}
             clearLabel={zhCN.bubble.clearSelection} onClear={() => { setSelectedIds([]); setAnchorId(null); }} />
@@ -86,6 +86,9 @@ export function PinnedEntriesPage({ pins, canUnpin = true, knownMeta, onOpen, on
             colModified: zhCN.files.colModified,
             folderKindLabel: zhCN.folderKindLabel,
             starredLabel: zhCN.files.starredLabel,
+            selectItemLabel: zhCN.shell.components.selectItem,
+            pinnedLabel: zhCN.shell.components.pinned,
+            pinnedStarredLabel: zhCN.shell.components.pinnedStarred,
           }}
           onSelect={handleSelect}
           onClearSelection={() => { setSelectedIds([]); setAnchorId(null); }}

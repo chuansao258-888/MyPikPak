@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const longName = "旅行照片非常长的文件夹名称".repeat(18);
@@ -257,3 +258,139 @@ test("hdr_2_collection_title_single_line", async ({ page }) => {
   expect(metrics.whiteSpace).toBe("nowrap");
   expect(metrics.hasTitle).toBe(true);
 });
+
+// UIF shell item 7: shared components carry the truncation entry point themselves
+// (poster code, work reel name, work detail h1 two-line clamp, recent collection
+// submenu label, checkbox label). Long text must ellipsize/clamp, never overflow
+// or wrap unexpectedly, at both 1440 and 980.
+const sharedLongText = "这是一个用于验证共享组件文字截断与完整标题提示的超长名称并且继续延伸确保它一定会溢出可用宽度";
+for (const width of [1440, 980]) {
+  test(`shared_truncation_work_surfaces_at_${width}`, async ({ page }) => {
+    const height = width === 980 ? 720 : 900;
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=col3-cinema&chrome=hidden&delayMs=0&driveTest=1", { timeout: 15_000 });
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "影库", exact: true }).click();
+    await page.getByRole("button", { name: "片单", exact: true }).click();
+    const stage = page.locator(".mp-cinema-stage");
+    await stage.getByRole("button", { name: /^私人影库 .*部作品/ }).dblclick();
+    await expect(stage.getByRole("heading", { name: "私人影库", exact: true, level: 2 })).toBeVisible();
+
+    const longWork = `${sharedLongText}${sharedLongText}`;
+    await page.evaluate((name) => window.previewDriveChangeTest?.changeCinemaFolder?.("col3-work-2", { name }), longWork);
+
+    const poster = page.locator(".mp-work-poster-card").filter({ hasText: longWork.slice(0, 12) }).first();
+    await expect.poll(async () => {
+      if (await poster.count()) return true;
+      await stage.evaluate((element) => { element.scrollTop += Math.max(240, element.clientHeight - 160); });
+      return false;
+    }, { timeout: 10_000, intervals: [120] }).toBe(true);
+
+    const code = poster.locator(".mp-work-poster-code");
+    await expect(code).toHaveClass(/mp-text-truncate/);
+    const codeMetrics = await code.evaluate((node, value) => {
+      node.textContent = value;
+      node.setAttribute("title", value);
+      const style = getComputedStyle(node);
+      return {
+        whiteSpace: style.whiteSpace, textOverflow: style.textOverflow,
+        clipped: node.scrollWidth > node.clientWidth + 1, title: node.getAttribute("title"),
+      };
+    }, sharedLongText);
+    expect(codeMetrics.whiteSpace).toBe("nowrap");
+    expect(codeMetrics.textOverflow).toBe("ellipsis");
+    expect(codeMetrics.clipped).toBe(true);
+    expect(codeMetrics.title).toBe(sharedLongText);
+
+    await poster.locator(".mp-work-poster-title").dblclick();
+    const workTitle = stage.getByRole("heading", { name: longWork, exact: true, level: 1 });
+    await expect(workTitle).toBeVisible();
+    const titleMetrics = await workTitle.evaluate((node) => {
+      const style = getComputedStyle(node) as CSSStyleDeclaration & { webkitLineClamp: string };
+      return {
+        lineClamp: style.webkitLineClamp, whiteSpace: style.whiteSpace,
+        title: node.getAttribute("title"), clippedHeight: node.scrollHeight > node.clientHeight + 1,
+      };
+    });
+    expect(titleMetrics.lineClamp).toBe("2");
+    expect(titleMetrics.whiteSpace).toBe("normal");
+    expect(titleMetrics.title).toBe(longWork);
+    expect(titleMetrics.clippedHeight).toBe(true);
+
+    const reelName = stage.locator(".mp-work-reel-name").first();
+    await expect(reelName).toBeVisible();
+    const reelMetrics = await reelName.evaluate((node, value) => {
+      node.textContent = value;
+      node.setAttribute("title", value);
+      const style = getComputedStyle(node);
+      return {
+        whiteSpace: style.whiteSpace, textOverflow: style.textOverflow,
+        clipped: node.scrollWidth > node.clientWidth + 1, title: node.getAttribute("title"),
+      };
+    }, sharedLongText);
+    expect(reelMetrics.whiteSpace).toBe("nowrap");
+    expect(reelMetrics.textOverflow).toBe("ellipsis");
+    expect(reelMetrics.clipped).toBe(true);
+    expect(reelMetrics.title).toBe(sharedLongText);
+  });
+
+  test(`shared_truncation_shell_surfaces_at_${width}`, async ({ page }) => {
+    const height = width === 980 ? 720 : 900;
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?scenario=m7b&chrome=hidden&delayMs=0");
+    await page.getByRole("button", { name: "使用 Google 登录" }).click();
+    await expect(page.getByRole("heading", { name: "全部文件", exact: true })).toBeVisible();
+
+    await page.evaluate((name) => {
+      localStorage.setItem(`mypikpak.collections.recent:${encodeURIComponent("演示账号 A")}`, JSON.stringify([{ id: "recent-long", name }]));
+      window.dispatchEvent(new CustomEvent("mypikpak:collection-recent", { detail: "演示账号 A" }));
+    }, sharedLongText);
+    await page.getByRole("option").first().click({ button: "right" });
+    const trigger = page.getByRole("menuitem", { name: "加入合集", exact: true });
+    await expect(trigger).toBeVisible();
+    await trigger.hover();
+    const submenu = page.getByRole("menu", { name: "最近使用的合集" });
+    await expect(submenu).toBeVisible();
+    const submenuLabel = submenu.locator("button span").filter({ hasText: sharedLongText.slice(0, 10) }).first();
+    await expect(submenuLabel).toHaveAttribute("title", sharedLongText);
+    const submenuMetrics = await submenuLabel.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { whiteSpace: style.whiteSpace, textOverflow: style.textOverflow, clipped: node.scrollWidth > node.clientWidth + 1 };
+    });
+    expect(submenuMetrics.whiteSpace).toBe("nowrap");
+    expect(submenuMetrics.textOverflow).toBe("ellipsis");
+    expect(submenuMetrics.clipped).toBe(true);
+    await page.keyboard.press("Escape");
+
+    const checkboxModulePath = `/@fs/${path.resolve(import.meta.dirname, "../../src/components/Checkbox.tsx").replaceAll("\\", "/")}`;
+    await page.evaluate(async ({ modulePath, label }) => {
+      const moduleGraph = await fetch("/main.tsx").then((response) => response.text());
+      const reactUrl = moduleGraph.match(/from "([^"]*react\.js\?v=[^"]+)"/)?.[1];
+      const clientUrl = moduleGraph.match(/from "([^"]*react-dom_client\.js\?v=[^"]+)"/)?.[1];
+      if (!reactUrl || !clientUrl) throw new Error("Vite React entrypoints were not found");
+      const reactModule = await import(reactUrl);
+      const clientModule = await import(clientUrl);
+      const react = reactModule.default ?? reactModule;
+      const client = clientModule.default ?? clientModule;
+      const { Checkbox } = await import(modulePath);
+      const host = document.createElement("div");
+      host.id = "trunc-checkbox-host";
+      host.style.cssText = "position: fixed; left: 20px; bottom: 20px; width: 220px; background: white; padding: 8px; z-index: 9999;";
+      document.body.append(host);
+      client.createRoot(host).render(react.createElement(Checkbox, { checked: false, onChange() {}, label }));
+    }, { modulePath: checkboxModulePath, label: sharedLongText });
+    const checkboxLabel = page.locator("#trunc-checkbox-host .mp-checkbox-label");
+    await expect(checkboxLabel).toBeVisible();
+    await expect(checkboxLabel).toHaveAttribute("title", sharedLongText);
+    const checkboxMetrics = await checkboxLabel.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { whiteSpace: style.whiteSpace, textOverflow: style.textOverflow, clipped: node.scrollWidth > node.clientWidth + 1 };
+    });
+    expect(checkboxMetrics.whiteSpace).toBe("nowrap");
+    expect(checkboxMetrics.textOverflow).toBe("ellipsis");
+    expect(checkboxMetrics.clipped).toBe(true);
+  });
+}

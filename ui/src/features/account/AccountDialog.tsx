@@ -25,7 +25,7 @@ function StatusRow({ icon, label, value }: { icon: IconName; label: string; valu
         <Icon name={icon} size={20} />
         <span className="mp-account-row-label">{label}</span>
       </span>
-      <span className="mp-account-row-value">{value}</span>
+      <span className="mp-account-row-value mp-text-truncate" title={value}>{value}</span>
     </div>
   );
 }
@@ -43,6 +43,7 @@ export function AccountDialog({
   onRequestLogout,
 }: AccountDialogProps) {
   const [quotaOpen, setQuotaOpen] = useState(false);
+  const [webPending, setWebPending] = useState(false);
   const quotaBtnRef = useRef<HTMLButtonElement | null>(null);
   // ACC-Q02: the dialog reads the app-level summary; opening it never re-reads by itself.
   const { summary, loading, error, reload } = summaryState;
@@ -71,6 +72,7 @@ export function AccountDialog({
       <Dialog
         open={open}
         labelledBy="mp-account-title"
+        closeLabel={zhCN.common.close}
         title={<h2 id="mp-account-title">{t.title}</h2>}
         headerClassName="mp-account-header"
         footer={<>
@@ -83,8 +85,8 @@ export function AccountDialog({
               {zhCN.duplicates.findAction}
             </Button>
           ) : null}
-          {port.openWebManagement ? <Button variant="secondary"
-            onClick={() => void port.openWebManagement?.({ expectedSessionId: sessionId })}>
+          {port.openWebManagement ? <Button variant="secondary" pending={webPending}
+            onClick={() => { setWebPending(true); void port.openWebManagement?.({ expectedSessionId: sessionId }).finally(() => setWebPending(false)); }}>
             {t.webManagementAction}
           </Button> : null}
           <Button variant="secondary" disabled={logoutPending}
@@ -99,7 +101,7 @@ export function AccountDialog({
           <div className="mp-account-profile-row">
             <Avatar label={displayName} size={44} />
             <div className="mp-account-profile-meta">
-              <div className="mp-account-name">{displayName}</div>
+              <div className="mp-account-name mp-text-truncate" title={displayName}>{displayName}</div>
               <span className="mp-account-badge">{tierText}</span>
             </div>
           </div>
@@ -119,7 +121,7 @@ export function AccountDialog({
                 tone="error"
                 message={t.loadError}
                 action={
-                  <Button variant="secondary" size="sm" onClick={() => void reload()}>
+                  <Button variant="secondary" size="sm" pending={loading} onClick={() => void reload()}>
                     {t.retry}
                   </Button>
                 }

@@ -140,14 +140,14 @@ describe("BRW-B22a shared circle: mixed state and label override (group select-a
 
   it("brw_b22c_selected_and_plain_states_keep_check_and_default_label", () => {
     const onSelect = vi.fn();
-    render(<SelectionCircle entryId="a" name="a.mp4" selected onSelect={onSelect} />);
+    render(<SelectionCircle entryId="a" name="a.mp4" label="选择 a.mp4" selected onSelect={onSelect} />);
     const circle = screen.getByRole("checkbox", { name: "选择 a.mp4" });
     expect(circle).toHaveAttribute("aria-checked", "true");
     expect(circle.querySelector("svg[data-icon=\"check\"]")).not.toBeNull();
     fireEvent.click(circle);
     expect(onSelect).toHaveBeenCalledWith("a", { additive: true, range: false });
 
-    render(<SelectionCircle entryId="b" name="b.mp4" selected={false} indeterminate={false} onSelect={vi.fn()} />);
+    render(<SelectionCircle entryId="b" name="b.mp4" label="选择 b.mp4" selected={false} indeterminate={false} onSelect={vi.fn()} />);
     const unchecked = screen.getByRole("checkbox", { name: "选择 b.mp4" });
     expect(unchecked).toHaveAttribute("aria-checked", "false");
     expect(unchecked.querySelector(".mp-select-circle-dash")).toBeNull();

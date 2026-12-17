@@ -110,6 +110,7 @@ export function DownloadConfirmDialog({
     <Dialog
       open
       labelledBy="download-confirm-title"
+      closeLabel={zhCN.common.close}
       className="mp-download-dialog"
       surfaceClassName=""
       title={<h2 id="download-confirm-title">{labels.title}</h2>}

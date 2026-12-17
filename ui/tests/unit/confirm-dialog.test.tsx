@@ -169,6 +169,7 @@ it("dialog_hosts_details_and_picker_content", () => {
       className="mp-dialog--details"
       panelData={{ "data-dialog": "file-detail" }}
       surfaceClassName="mp-detail-content"
+      closeLabel="关闭"
       title={<h2 id="host-details-title">Details</h2>}
       body={<div className="mp-detail-meta"><p>clip.mp4</p><p>1.5 KB</p></div>}
       onClose={onDetailsClose}

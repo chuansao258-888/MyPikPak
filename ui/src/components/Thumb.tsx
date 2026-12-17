@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, SyntheticEvent } from "react";
 import { useThumbImageState } from "./useThumbImageState";
 
 export type ThumbKind = "thumb" | "cover" | "avatar";
@@ -11,9 +11,16 @@ export interface ThumbProps {
   fade?: boolean;
   alt?: string;
   className?: string;
+  /** Extra class on the inner `<img>` (e.g. viewer transform/animation classes). */
+  imgClassName?: string;
+  /** Inline style merged onto the inner `<img>` (for transform/fit overrides). */
+  style?: CSSProperties;
+  draggable?: boolean;
+  /** Render `aria-hidden` on the inner `<img>` (decorative / superseded placeholder). */
+  ariaHidden?: boolean;
   loading?: "lazy" | "eager";
   decoding?: "async" | "sync" | "auto";
-  onLoad?: () => void;
+  onLoad?: (naturalSize: { width: number; height: number }) => void;
   onError?: (src: string) => void;
 }
 
@@ -31,17 +38,27 @@ export function Thumb({
   fade = true,
   alt = "",
   className,
+  imgClassName,
+  style,
+  draggable,
+  ariaHidden,
   loading = "lazy",
   decoding = "async",
   onLoad,
   onError,
 }: ThumbProps) {
   const url = src ?? null;
-  const thumb = useThumbImageState(url, onLoad);
+  const thumb = useThumbImageState(url);
   const failed = !url || thumb.failed;
   const imageStyle: CSSProperties = {
     opacity: thumb.loaded ? 1 : 0,
     ...(fade && !thumb.cached ? { transition: FADE_TRANSITION } : {}),
+    ...style,
+  };
+  const handleLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+    thumb.onLoad();
+    const target = event.currentTarget;
+    onLoad?.({ width: target.naturalWidth, height: target.naturalHeight });
   };
   return (
     <span
@@ -52,13 +69,15 @@ export function Thumb({
       {failed ? fallback : (
         <img
           ref={thumb.imgRef}
-          className="mp-thumb-img"
+          className={`mp-thumb-img${imgClassName ? ` ${imgClassName}` : ""}`}
           src={url}
           alt={alt}
+          aria-hidden={ariaHidden || undefined}
+          draggable={draggable}
           loading={loading}
           decoding={decoding}
           style={imageStyle}
-          onLoad={thumb.onLoad}
+          onLoad={handleLoad}
           onError={() => {
             thumb.onError();
             if (url) onError?.(url);

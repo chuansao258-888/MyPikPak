@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { LibraryEntityRef, LibraryFacetValue, LibraryPort, LibrarySubtitleStatus, LibraryWorkDetail } from "../../../domain/library";
 import { foldLibraryName } from "../../../domain/library";
+import { formatRating } from "../../../domain/format";
 import { zhCN } from "../../../locales/zh-CN";
 import { Icon } from "../../../components";
 import { SubtitleBadge } from "./SubtitleBadge";
@@ -25,11 +26,6 @@ interface Props {
 
 const text = zhCN.library.metadata;
 const COPY_RESET_MS = 1500;
-
-function formatRating(value: number): string {
-  const tenths = Math.round(value * 10);
-  return `${Math.trunc(tenths / 10)}.${Math.abs(tenths % 10)}`;
-}
 
 export function MetadataSection({ detail, subtitleCount, subtitleNames, subtitleStatus, onRetrySubtitle, thumbnailUrls, tagOptions, port, sessionId, onOpenEntity, onOpenTag, onChanged }: Props) {
   const [tags, setTags] = useState<LibraryEntityRef[]>(detail.tags);

@@ -26,7 +26,7 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
   const bytes = candidates.reduce((sum, item) => sum + item.totalBytes, 0);
   const hasEmpty = candidates.some((item) => item.emptyDirectoryCount > 0);
   return (
-    <Dialog open={!hidden} closeDisabled={busy} labelledBy="upload-confirm-title"
+    <Dialog open={!hidden} closeDisabled={busy} labelledBy="upload-confirm-title" closeLabel={zhCN.common.close}
       title={<h2 id="upload-confirm-title">{labels.confirmTitle}</h2>}
       footer={<>
         <Button variant="secondary" disabled={busy} data-dialog-cancel>{labels.cancel}</Button>
@@ -52,8 +52,9 @@ export function UploadConfirmDialog({ candidates, target, chooseTarget, onPick, 
               <Icon name={item.kind === "directory" ? "folder" : "doc"} size={16} />
             </span>
             <span className="mp-upload-source-name">
-              <span title={item.displayName}>{item.displayName}</span>
-              <small>{[item.relativeDir, item.kind === "directory" ? labels.fileCount(item.fileCount) : null,
+              <span className="mp-text-truncate" title={item.displayName}>{item.displayName}</span>
+              <small className="mp-text-truncate" title={[item.relativeDir, item.kind === "directory" ? labels.fileCount(item.fileCount) : null,
+                formatBytes(item.totalBytes)].filter(Boolean).join(" · ")}>{[item.relativeDir, item.kind === "directory" ? labels.fileCount(item.fileCount) : null,
                 formatBytes(item.totalBytes)].filter(Boolean).join(" · ")}</small>
             </span>
             <IconButton size="sm" tone="danger" className="mp-press" disabled={busy}
@@ -89,6 +90,7 @@ export function UploadAdmissionNotice({ result, onClose }: { result: UploadAdmis
       }))}
       groupSucceededLabel={labels.accepted}
       groupFailedLabel={labels.rejected}
+      groupSkippedLabel={zhCN.shell.components.batchSkipped}
       groupUnknownLabel={labels.unknownCount}
       retryFailedLabel={labels.retryFailed}
       reconcileLabel={labels.reconcile}
