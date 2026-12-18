@@ -6,6 +6,36 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.1] - 2026-12-18
+
+Pre-release: a large internal rework of background work, retries, logging, dialogs, menus and loading/error states. Behaviour should be unchanged, but it needs live checks on a real account (see Live checks in the release notes). Includes everything in 0.11.0-beta.1 to beta.4.
+
+### Changed
+
+- **Background work has one owner.** Sync, search indexing, playback, subtitle and thumbnail jobs and transfers now start and stop through one task registry, so closing the app stops them cleanly instead of leaving work running.
+- **One retry rule for network calls.** Every PikPak and scraper request that can be retried uses the same policy (back-off, limits and the reason it gives up), and errors are classified in one place.
+- **Logs are redacted in one place.** Every log line passes through the same redactor (tokens, emails, account ids, user-profile paths), not only the diagnostics export.
+- **Dialogs, menus and states look and behave the same everywhere.** Confirmation dialogs, pop-up menus, loading placeholders, error messages with 重试, and pending buttons now come from one shared implementation each; reduced-motion settings apply to every animation.
+- Database reads and user writes go through one access path, keeping user actions ahead of background batches.
+
+### Fixed
+
+- Creating a folder in Files keeps you in the current folder.
+- Long transfer task details are cut off with an ellipsis instead of overflowing; hovering shows the full text.
+- Lists keep their bottom spacing so the last rows are never hidden behind the floating button.
+
+### Live checks
+
+Please try these on your real account and report each one:
+
+1. **Background work stops cleanly.** Start a Library scrape with 同时下载字幕 ticked and a cloud download, then quit MyPikPak from the tray. It closes within a few seconds and no MyPikPak process is left in Task Manager. After reopening, Files, Library and Transfers work normally and no task appears twice.
+2. **Sign out and back in.** While a sync or scrape is running, sign out, then sign in again. No error appears, and the file list and Library load normally.
+3. **Retries after a network drop.** Turn Wi-Fi off for about 30 seconds while browsing Files and opening a video, then turn it back on. MyPikPak shows an error with 重试 (not a frozen page), and 重试 works once the network is back.
+4. **Dialogs and menus.** Delete a file (confirmation dialog), open the right-click menu near the bottom-right edge of the window, and open the sort menu. Each opens in place without being cut off; Esc closes it and focus returns where it was.
+5. **Loading and error states.** Open Files, Library, 片单 and Transfers right after start-up. Each shows its content or a loading placeholder at once, never a blank page.
+6. **New folder.** In a subfolder of Files, create a new folder. You stay in that subfolder and the new folder appears there.
+7. **Diagnostics.** 设置 › 关于与更新 › 导出诊断包 still creates a folder on the desktop; the logs contain no email address, token or Windows user path.
+
 ## [0.11.0-beta.4] - 2026-12-16
 
 Pre-release: subtitle download, uncensored scraping, the clipboard link preview and the random open failures fix need live checks on a real account (see Live checks in the release notes). Includes everything in 0.11.0-beta.1 to beta.3.
