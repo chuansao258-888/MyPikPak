@@ -2,12 +2,8 @@ import { Channel } from "@tauri-apps/api/core";
 import type { PlayerPort, PlayerState } from "../features/player";
 import type { OpenedPlayback, PlaybackSessionKey } from "../features/viewer";
 import { callIpc } from "./client";
-import {
-  commands,
-  type OpenedPlaybackDto_Deserialize,
-  type OpenedPlaybackDto_Serialize,
-  type PlaybackEventDto_Deserialize,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type OpenedPlaybackDto_Deserialize, type OpenedPlaybackDto_Serialize, type PlaybackEventDto_Deserialize } from "./generated/bindings";
 import { sendPlaybackTimelineMark } from "./playbackTimeline";
 import {
   UI_TO_IPC_RATE,
@@ -105,9 +101,8 @@ export function createPlaybackEventMultiplexer(getSessionId: () => string): Play
         entry = { key, highestGen: key.generation, channel, listeners, closed: false };
         channels.set(id, entry);
 
-        void callIpc(() =>
-          commands.playbackEvent({ ...key, expectedSessionId: getSessionId() }, channel),
-        ).catch((err) => {
+        void callIpc("playback_event", () =>
+          commands.playbackEvent({ ...key, expectedSessionId: getSessionId() }, channel)).catch((err) => {
           const current = channels.get(id);
           if (!current || current !== entry || current.closed) return;
           const activeListeners = Array.from(current.listeners.values());
@@ -165,75 +160,68 @@ export function createPlayerPort({
     },
     async seek({ key, positionMs, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const dto = await callIpc(() =>
-        commands.playbackSeek({ ...key, targetPositionMs: positionMs, expectedSessionId }),
-      );
+      const dto = await callIpc("playback_seek", () =>
+        commands.playbackSeek({ ...key, targetPositionMs: positionMs, expectedSessionId }));
       stateCache.setFromOpened(dto);
       return { positionMs: dto.state.positionMs };
     },
     async setRate({ key, rate, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const dto = await callIpc(() =>
-        commands.playbackSetRate({ ...key, rate: UI_TO_IPC_RATE[rate], expectedSessionId }),
-      );
+      const dto = await callIpc("playback_set_rate", () =>
+        commands.playbackSetRate({ ...key, rate: UI_TO_IPC_RATE[rate], expectedSessionId }));
       stateCache.setFromOpened(dto);
       return { rate: mapPlaybackRate(dto.state.rate) ?? rate };
     },
     async setVolume({ key, volume, muted, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const dto = await callIpc(() =>
-        commands.playbackSetVolume({ ...key, volume, muted, expectedSessionId }),
-      );
+      const dto = await callIpc("playback_set_volume", () =>
+        commands.playbackSetVolume({ ...key, volume, muted, expectedSessionId }));
       stateCache.setFromOpened(dto);
       return { volume: dto.state.volume, muted: dto.state.muted };
     },
     async switchVariant({ key, variantId, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const res = await callIpc(() =>
-        commands.playbackSwitchVariant({ ...key, variantId, expectedSessionId }),
-      );
+      const res = await callIpc("playback_switch_variant", () =>
+        commands.playbackSwitchVariant({ ...key, variantId, expectedSessionId }));
       stateCache.setFromOpened(res.opened);
       return { variantId: res.fellBack.toVariantId, fellBack: res.fellBack.occurred };
     },
     async selectTrack({ key, kind, trackId, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const dto = await callIpc(() =>
-        commands.playbackSelectTrack({ ...key, kind, trackId, expectedSessionId }),
-      );
+      const dto = await callIpc("playback_select_track", () =>
+        commands.playbackSelectTrack({ ...key, kind, trackId, expectedSessionId }));
       stateCache.setFromOpened(dto);
       const selected = kind === "audio" ? dto.state.audioTrack : dto.state.subtitleTrack;
       return selected ? { trackId: selected } : {};
     },
     async pickSubtitle({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const res = await callIpc(() => commands.playbackPickSubtitle({ ...key, expectedSessionId }));
+      const res = await callIpc("playback_pick_subtitle", () => commands.playbackPickSubtitle({ ...key, expectedSessionId }));
       return res ? { grantId: res.grantId, fileName: res.fileName, trackId: res.grantId } : null;
     },
     async listServerSubtitles({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const res = await callIpc(() =>
-        commands.playbackListServerSubtitles({ ...key, expectedSessionId }),
-      );
+      const res = await callIpc("playback_list_server_subtitles", () =>
+        commands.playbackListServerSubtitles({ ...key, expectedSessionId }));
       return res.matches.map(({ matchId, name, ext }) => ({ matchId, name, ext }));
     },
     async subtitleCandidates({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      return callIpc(() => commands.playbackSubtitleCandidates({ ...key, expectedSessionId }));
+      return callIpc("playback_subtitle_candidates", () => commands.playbackSubtitleCandidates({ ...key, expectedSessionId }));
     },
     async selectSubtitleCandidate({ key, candidateId, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      await callIpc(() => commands.playbackSelectSubtitleCandidate({ ...key, expectedSessionId }, candidateId));
+      await callIpc("playback_select_subtitle_candidate", () => commands.playbackSelectSubtitleCandidate({ ...key, expectedSessionId }, candidateId));
     },
     async loadServerSubtitle({ key, matchId, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const res = await callIpc(() =>
-        commands.playbackLoadServerSubtitle({ ...key, matchId, expectedSessionId }),
-      );
+      const res = await callIpc("playback_load_server_subtitle", () =>
+        commands.playbackLoadServerSubtitle({ ...key, matchId, expectedSessionId }));
       return { grantId: res.grantId, fileName: res.fileName, trackId: res.grantId };
     },
     async refreshStream({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const dto = await callIpc(() => commands.playbackRefreshStream({ ...key, expectedSessionId }));
+      const dto = await callIpc("playback_refresh_stream", () => commands.playbackRefreshStream({ ...key, expectedSessionId }));
       stateCache.setFromOpened(dto);
       return {
         ...mapOpened(dto),
@@ -242,22 +230,19 @@ export function createPlayerPort({
     },
     async listExternalPlayers({ key, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      const res = await callIpc(() =>
-        commands.playbackListExternalPlayers({ ...key, expectedSessionId }),
-      );
+      const res = await callIpc("playback_list_external_players", () =>
+        commands.playbackListExternalPlayers({ ...key, expectedSessionId }));
       return res.candidates.map((c) => ({ id: c.appId, name: c.displayName }));
     },
     async launchExternal({ key, playerId, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      return callIpc(() =>
-        commands.playbackLaunchExternal({ ...key, appId: playerId, expectedSessionId }),
-      );
+      return callIpc("playback_launch_external", () =>
+        commands.playbackLaunchExternal({ ...key, appId: playerId, expectedSessionId }));
     },
     async setFullscreen({ key, fullscreen, expectedSessionId }) {
       setSessionId?.(expectedSessionId);
-      return callIpc(() =>
-        commands.playbackSetFullscreen({ ...key, fullscreen, expectedSessionId }),
-      );
+      return callIpc("playback_set_fullscreen", () =>
+        commands.playbackSetFullscreen({ ...key, fullscreen, expectedSessionId }));
     },
     subscribePlayerEvents(key, listener, onError) {
       return multiplexer.subscribe(

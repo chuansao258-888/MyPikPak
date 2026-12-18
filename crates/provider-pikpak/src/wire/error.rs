@@ -7,6 +7,7 @@ use crate::transport::classify;
 pub struct WireError {
     pub status: u16,
     pub code: Option<String>,
+    pub error_code: Option<i64>,
     pub description: Option<String>,
 }
 
@@ -15,6 +16,7 @@ impl std::fmt::Debug for WireError {
         f.debug_struct("WireError")
             .field("status", &self.status)
             .field("code", &self.code)
+            .field("error_code", &self.error_code)
             .field("description", &"[REDACTED]")
             .finish()
     }
@@ -22,6 +24,11 @@ impl std::fmt::Debug for WireError {
 
 pub fn parse(status: u16, body: &Value) -> WireError {
     let code = body.get("error").and_then(Value::as_str).map(str::to_owned);
+    let error_code = body.get("error_code").and_then(|value| {
+        value
+            .as_i64()
+            .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+    });
     let description = body
         .get("error_description")
         .and_then(Value::as_str)
@@ -45,6 +52,7 @@ pub fn parse(status: u16, body: &Value) -> WireError {
     WireError {
         status,
         code,
+        error_code,
         description,
     }
 }

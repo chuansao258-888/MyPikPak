@@ -27,6 +27,31 @@ fn parses_all_four_error_envelopes_with_precedence() {
         parse(400, &cases[3]).description.as_deref(),
         Some("message")
     );
+    assert_eq!(parse(401, &cases[0]).error_code, Some(16));
+    assert_eq!(
+        parse(400, &json!({"error_code": "1001"})).error_code,
+        Some(1001)
+    );
+    assert_eq!(parse(400, &json!({})).error_code, None);
+}
+
+#[test]
+fn numeric_error_codes_are_not_special_cased() {
+    // 1001/1005/1006/601 belong to the official client's local PC-download task
+    // dedupe, not to a PikPak server response contract, so the shared
+    // classifier keeps them on the status/code table.
+    for error_code in [1001, 1005, 1006, 601, 1002] {
+        assert_eq!(
+            map_error(&WireError {
+                status: 400,
+                code: None,
+                error_code: Some(error_code),
+                description: None
+            }),
+            DomainError::InvalidInput,
+            "error_code {error_code}"
+        );
+    }
 }
 
 #[test]
@@ -35,6 +60,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         map_error(&WireError {
             status: 401,
             code: None,
+            error_code: None,
             description: Some("secret".into())
         }),
         DomainError::AuthExpired
@@ -43,6 +69,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         map_error(&WireError {
             status: 403,
             code: None,
+            error_code: None,
             description: None
         }),
         DomainError::PermissionDenied
@@ -51,6 +78,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         map_error(&WireError {
             status: 404,
             code: Some("file_not_found".into()),
+            error_code: None,
             description: None
         }),
         DomainError::DriveNotFound
@@ -59,6 +87,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         map_error(&WireError {
             status: 400,
             code: None,
+            error_code: None,
             description: Some("Entry is already in recycler".into()),
         }),
         DomainError::DriveNotFound
@@ -67,6 +96,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         map_error(&WireError {
             status: 429,
             code: None,
+            error_code: None,
             description: None,
         }),
         DomainError::RateLimited
@@ -76,6 +106,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             map_error(&WireError {
                 status,
                 code: None,
+                error_code: None,
                 description: None
             }),
             DomainError::NetworkFailed
@@ -85,6 +116,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
         map_error(&WireError {
             status: 400,
             code: Some("file_space_not_enough".into()),
+            error_code: None,
             description: None
         }),
         DomainError::UploadLimitExceeded
@@ -95,6 +127,7 @@ fn maps_status_and_code_without_leaking_description_in_debug() {
             WireError {
                 status: 400,
                 code: None,
+                error_code: None,
                 description: Some("secret".into())
             }
         )

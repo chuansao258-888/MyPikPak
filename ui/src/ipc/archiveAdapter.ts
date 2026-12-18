@@ -1,6 +1,7 @@
 import type { ArchivePort } from "../features/archive";
 import { callIpc, hasCapability } from "./client";
-import { commands, type CapabilitySnapshotDto } from "./generated/bindings";
+import { commands } from "./commands";
+import { type CapabilitySnapshotDto } from "./generated/bindings";
 
 export function createArchiveAdapter(
   capabilities: CapabilitySnapshotDto,
@@ -10,7 +11,7 @@ export function createArchiveAdapter(
   if (!canArchive) return { canArchive, canExtractArchive };
 
   const archivePort: ArchivePort = {
-    listEntries: (input) => callIpc(() => commands.archiveListEntries(input)).then((dto) => ({
+    listEntries: (input) => callIpc("archive_list_entries", () => commands.archiveListEntries(input)).then((dto) => ({
       archiveName: dto.archiveName,
       encrypted: dto.encrypted,
       passwordRequired: dto.passwordRequired,
@@ -23,15 +24,15 @@ export function createArchiveAdapter(
       })),
       nextCursor: dto.nextCursor ?? null,
     })),
-    issueOperationId: (input) => callIpc(() => commands.archiveIssueOperationId(input)).then(
+    issueOperationId: (input) => callIpc("archive_issue_operation_id", () => commands.archiveIssueOperationId(input)).then(
       (dto) => dto.operationId,
     ),
-    startExtract: (input) => callIpc(() => commands.archiveStartExtract(input)).then((dto) => ({
+    startExtract: (input) => callIpc("archive_start_extract", () => commands.archiveStartExtract(input)).then((dto) => ({
       operationId: dto.operationId,
       extractId: dto.extractId ?? null,
       state: dto.state,
     })),
-    getStatus: (input) => callIpc(() => commands.archiveGetStatus(input)).then((dto) => ({
+    getStatus: (input) => callIpc("archive_get_status", () => commands.archiveGetStatus(input)).then((dto) => ({
       state: dto.state,
       completedCount: dto.completedCount,
       totalCount: dto.totalCount,

@@ -1,18 +1,18 @@
 import type { DuplicatesPort } from "../domain/duplicates";
 import { callIpc } from "./client";
-import { commands } from "./generated/bindings";
+import { commands } from "./commands";
 
 export function createDuplicatesAdapter(): { duplicatesPort: DuplicatesPort } {
   return {
     duplicatesPort: {
-      find: (input) => callIpc(() => commands.duplicatesFind(input)),
-      verify: (input) => callIpc(() => commands.duplicatesVerify(input)),
-      entryMemberships: (input) => callIpc(() => commands.collectionEntryMemberships(input)),
-      listCollectionIds: (input) => callIpc(() => commands.collectionListTree(input)).then((nodes) => nodes.map((node) => node.collectionId)),
-      setMemberships: (input) => callIpc(() => commands.collectionSetMemberships(input)),
-      moveToTrash: (input) => callIpc(() => commands.trashMove(input)).then((result) => result.results),
-      restore: (input) => callIpc(() => commands.trashRestore(input)),
-      reconcileMutation: (input) => callIpc(() => commands.trashReconcileMutation(input)),
+      find: (input) => callIpc("duplicates_find", () => commands.duplicatesFind(input)),
+      verify: (input) => callIpc("duplicates_verify", () => commands.duplicatesVerify(input)),
+      entryMemberships: (input) => callIpc("collection_entry_memberships", () => commands.collectionEntryMemberships(input)),
+      listCollectionIds: (input) => callIpc("collection_list_tree", () => commands.collectionListTree(input)).then((nodes) => nodes.map((node) => node.collectionId)),
+      setMemberships: (input) => callIpc("collection_set_memberships", () => commands.collectionSetMemberships(input)),
+      moveToTrash: (input) => callIpc("trash_move", () => commands.trashMove(input)).then((result) => result.results),
+      restore: (input) => callIpc("trash_restore", () => commands.trashRestore(input)),
+      reconcileMutation: (input) => callIpc("trash_reconcile_mutation", () => commands.trashReconcileMutation(input)),
     },
   };
 }

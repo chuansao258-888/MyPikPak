@@ -73,7 +73,13 @@ impl ScrapeHttp for Capture {
         }
         .as_bytes()
         .to_vec();
-        Box::pin(async move { Ok(HttpResponse { status: 200, body }) })
+        Box::pin(async move {
+            Ok(HttpResponse {
+                status: 200,
+                body,
+                location: None,
+            })
+        })
     }
 }
 struct Responder {
@@ -105,7 +111,13 @@ impl ScrapeHttp for Responder {
             .unwrap()
             .pop_front()
             .unwrap_or((404, Vec::new()));
-        Box::pin(async move { Ok(HttpResponse { status, body }) })
+        Box::pin(async move {
+            Ok(HttpResponse {
+                status,
+                body,
+                location: None,
+            })
+        })
     }
 }
 

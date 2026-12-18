@@ -16,18 +16,8 @@ import {
   createPlayerStateCache,
 } from "./playerAdapter";
 import { callIpc, hasCapability, ipcError } from "./client";
-import {
-  commands,
-  type CapabilitySnapshotDto,
-  type OpenedPlaybackDto_Deserialize,
-  type OpenedPlaybackDto_Serialize,
-  type PlaybackControlActionDto,
-  type PlaybackEventKind,
-  type PlaybackPhase,
-  type ViewerHostAction as IpcViewerHostAction,
-  type ViewerHostActionNameDto,
-  type WorkspaceFeedbackDto_Deserialize,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type CapabilitySnapshotDto, type OpenedPlaybackDto_Deserialize, type OpenedPlaybackDto_Serialize, type PlaybackControlActionDto, type PlaybackEventKind, type PlaybackPhase, type ViewerHostAction as IpcViewerHostAction, type ViewerHostActionNameDto, type WorkspaceFeedbackDto_Deserialize } from "./generated/bindings";
 
 export const IMAGE_LOAD_TIMEOUT_MS = 15_000;
 
@@ -236,11 +226,11 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
 
   const releaseUrl = (url: string, expectedSessionId = activeSessionId) => {
     if (!url || !expectedSessionId) return;
-    void callIpc(() => commands.playbackReleaseMedia({ url, expectedSessionId })).catch(() => undefined);
+    void callIpc("playback_release_media", () => commands.playbackReleaseMedia({ url, expectedSessionId })).catch(() => undefined);
   };
 
   const bootstrap = async (): Promise<PlaybackBootstrapResult> => {
-    const res = await callIpc(() => commands.playbackBootstrap());
+    const res = await callIpc("playback_bootstrap", () => commands.playbackBootstrap());
     activeSessionId = res.expectedSessionId;
     stateCache.setFromOpened(res.opened);
     return {
@@ -254,36 +244,34 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     bootstrap,
     async control(input) {
       activeSessionId = input.expectedSessionId;
-      const dto = await callIpc(() =>
+      const dto = await callIpc("playback_control", () =>
         commands.playbackControl({
           playbackId: input.playbackId,
           windowId: input.windowId,
           generation: input.generation,
           action: mapControlAction(input.action, input.entryId),
           expectedSessionId: input.expectedSessionId,
-        }),
-      );
+        }));
       stateCache.setFromOpened(dto);
       return mapOpenedPlayback(dto);
     },
     async close(input) {
       activeSessionId = input.expectedSessionId;
-      const res = await callIpc(() => commands.playbackClose(input));
+      const res = await callIpc("playback_close", () => commands.playbackClose(input));
       return { closed: Boolean(res.closed) as true };
     },
     closeWindow: closeCurrentViewerWindow,
     async requestHostAction(input) {
       activeSessionId = input.expectedSessionId;
       const nextKeep = !keepLongEdgeState;
-      const res = await callIpc(() =>
+      const res = await callIpc("playback_request_host_action", () =>
         commands.playbackRequestHostAction({
           playbackId: input.playbackId,
           windowId: input.windowId,
           generation: input.generation,
           action: mapUiHostActionToIpc(input.action, nextKeep),
           expectedSessionId: input.expectedSessionId,
-        }),
-      );
+        }));
       if (res.accepted && input.action === "keepLongEdge") {
         keepLongEdgeState = nextKeep;
       }
@@ -314,7 +302,7 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     },
     async readImage({ key, expectedSessionId }) {
       activeSessionId = expectedSessionId;
-      const { url, byteSize } = await callIpc(() => commands.playbackReadImage({ ...key, expectedSessionId }));
+      const { url, byteSize } = await callIpc("playback_read_image", () => commands.playbackReadImage({ ...key, expectedSessionId }));
       try {
         const { width, height } = await loadDimensions(url);
         return { blobUrl: url, width, height, ...(byteSize != null ? { byteSize } : {}) };
@@ -325,9 +313,8 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     },
     async prefetchImage({ key, entryId, expectedSessionId }) {
       activeSessionId = expectedSessionId;
-      const { url, byteSize } = await callIpc(() =>
-        commands.playbackReadImage({ ...key, entryId, expectedSessionId }),
-      );
+      const { url, byteSize } = await callIpc("playback_read_image", () =>
+        commands.playbackReadImage({ ...key, entryId, expectedSessionId }));
       try {
         const { width, height } = await loadDimensions(url);
         return { blobUrl: url, width, height, ...(byteSize != null ? { byteSize } : {}) };
@@ -339,23 +326,22 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
     async readThumbnail({ key, entryId, expectedSessionId, large }) {
       const sid = expectedSessionId ?? activeSessionId;
       activeSessionId = sid;
-      const { url, byteSize } = await callIpc(() =>
+      const { url, byteSize } = await callIpc("playback_read_thumbnail", () =>
         commands.playbackReadThumbnail({
           ...key,
           entryId,
           expectedSessionId: sid,
           ...(large ? { large: true } : {}),
-        }),
-      );
+        }));
       return { blobUrl: url, ...(byteSize != null ? { byteSize } : {}) };
     },
     async readText({ key, expectedSessionId }) {
       activeSessionId = expectedSessionId;
-      return callIpc(() => commands.playbackReadText({ ...key, expectedSessionId }));
+      return callIpc("playback_read_text", () => commands.playbackReadText({ ...key, expectedSessionId }));
     },
     async fitWindow({ key, width, height, expectedSessionId }) {
       activeSessionId = expectedSessionId;
-      return callIpc(() => commands.playbackFitWindow({ ...key, width, height, expectedSessionId }));
+      return callIpc("playback_fit_window", () => commands.playbackFitWindow({ ...key, width, height, expectedSessionId }));
     },
     release(blobUrl: string) {
       releaseUrl(blobUrl);
@@ -381,11 +367,11 @@ export function createViewerPlaybackAdapter(options: CreateViewerPlaybackAdapter
 export async function notifyViewerStageReady(attempt: number): Promise<void> {
   // PV2-P02: echo the open attempt's reveal token; the host ignores a ready
   // carrying any other token.
-  await callIpc(() => commands.playbackViewerReady({ attempt }));
+  await callIpc("playback_viewer_ready", () => commands.playbackViewerReady({ attempt }));
 }
 
 export async function closeCurrentViewerWindow(): Promise<void> {
-  await callIpc(() => commands.playbackCloseWindow()).catch(() => undefined);
+  await callIpc("playback_close_window", () => commands.playbackCloseWindow()).catch(() => undefined);
 }
 
 export type WorkspaceFeedbackEvent = WorkspaceFeedbackDto_Deserialize;
@@ -414,11 +400,11 @@ export function createWorkspacePlaybackAdapter(capabilities: CapabilitySnapshotD
     canOpenMedia: true,
     workspacePlayback: {
       async openMedia(input) {
-        const dto = await callIpc(() => commands.playbackOpen(input));
+        const dto = await callIpc("playback_open", () => commands.playbackOpen(input));
         return mapOpenedPlayback(dto);
       },
       async openDefaultApp(input) {
-        return callIpc(() => commands.mediaOpenDefaultApp(input));
+        return callIpc("media_open_default_app", () => commands.mediaOpenDefaultApp(input));
       },
       subscribeFeedback(expectedSessionId, listener, onError) {
         let unsubscribed = false;
@@ -426,7 +412,7 @@ export function createWorkspacePlaybackAdapter(capabilities: CapabilitySnapshotD
           if (unsubscribed || event.expectedSessionId !== expectedSessionId) return;
           listener(event);
         });
-        void callIpc(() => commands.workspaceFeedback({ expectedSessionId }, channel)).catch((err) => {
+        void callIpc("workspace_feedback", () => commands.workspaceFeedback({ expectedSessionId }, channel)).catch((err) => {
           if (!unsubscribed) {
             onError?.(err);
           }

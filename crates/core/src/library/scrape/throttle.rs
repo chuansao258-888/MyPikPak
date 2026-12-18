@@ -118,6 +118,7 @@ mod tests {
                 Ok(HttpResponse {
                     status: self.status,
                     body: vec![],
+                    location: None,
                 })
             })
         }

@@ -41,14 +41,29 @@ pub fn signal_from_status(status: u16) -> ErrorSignal {
     }
 }
 
+/// Marker carrying the numeric provider `error_code` through `ErrorSignal.details`
+/// without extending the shared domain signal type (FB-24).
+const ERROR_CODE_MARKER: &str = "error_code:";
+
+fn error_code_marker(code: i64) -> String {
+    format!("{ERROR_CODE_MARKER}{code}")
+}
+
 /// Signal adapter for the public `WireError` shape.
 pub fn signal_from_wire(error: &WireError) -> ErrorSignal {
+    let mut details = Vec::new();
+    if let Some(description) = &error.description {
+        details.push(description.clone());
+    }
+    if let Some(code) = error.error_code {
+        details.push(error_code_marker(code));
+    }
     ErrorSignal {
         status: error.status,
         code: error.code.clone(),
         error: error.code.clone(),
         description: error.description.clone(),
-        details: error.description.iter().cloned().collect(),
+        details,
     }
 }
 
@@ -56,6 +71,13 @@ pub fn signal_from_wire(error: &WireError) -> ErrorSignal {
 pub fn signal_from_body(status: u16, body: &Value) -> ErrorSignal {
     let mut details = Vec::new();
     collect_reasons(body, &mut details);
+    if let Some(code) = body.get("error_code").and_then(|value| {
+        value
+            .as_i64()
+            .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+    }) {
+        details.push(error_code_marker(code));
+    }
     ErrorSignal {
         status,
         code: body

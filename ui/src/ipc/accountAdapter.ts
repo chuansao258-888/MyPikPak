@@ -1,10 +1,7 @@
 import type { AccountPort, AccountQuotaSummary, AccountSecuritySummary, QuotaUsage } from "../features/account";
 import { callIpc } from "./client";
-import {
-  commands,
-  type AccountQuotaDto_Serialize as IpcAccountQuotaDto,
-  type AccountSecuritySummaryDto_Serialize as IpcAccountSecuritySummaryDto,
-} from "./generated/bindings";
+import { commands } from "./commands";
+import { type AccountQuotaDto_Serialize as IpcAccountQuotaDto, type AccountSecuritySummaryDto_Serialize as IpcAccountSecuritySummaryDto } from "./generated/bindings";
 
 function mapUsage(used: number | null, total: number | null): QuotaUsage | null {
   if (used === null || total === null) return null;
@@ -40,7 +37,7 @@ export function mapAccountSummaryDto(dto: IpcAccountSecuritySummaryDto): Account
 export function createAccountAdapter(): { accountPort: AccountPort } {
   const accountPort: AccountPort = {
     async getSecuritySummary({ expectedSessionId }) {
-      const dto = await callIpc(() => commands.accountGetSecuritySummary({ expectedSessionId }));
+      const dto = await callIpc("account_get_security_summary", () => commands.accountGetSecuritySummary({ expectedSessionId }));
       return mapAccountSummaryDto(dto);
     },
   };

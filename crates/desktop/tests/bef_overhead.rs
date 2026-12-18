@@ -46,6 +46,7 @@ fn bef_overhead() {
     let wire_error = WireError {
         status: 429,
         code: Some("too_many_requests".into()),
+        error_code: None,
         description: Some("rate limited".into()),
     };
     let mut best_map_error = Duration::MAX;

@@ -3,7 +3,7 @@ use mypikpak_core::share::{
     SHARE_REVOKE_OPERATION, SHARE_SAVE_OPERATION, SHARE_UPDATE_OPERATION,
 };
 use mypikpak_domain::{
-    drive::{EntryId, MutationOutcome, MutationReceiptId},
+    drive::{EntryId, MutationOutcome},
     error::DomainError,
     share::{ShareId, ShareListQuery, ShareSort, ShareStatusFilter},
 };
@@ -12,7 +12,7 @@ use tauri::{Runtime, State, WebviewWindow};
 use crate::{
     commands::page_snapshot::{load_page_snapshot, save_page_snapshot},
     ipc::{
-        command::{WindowScope, require_scope},
+        command::{WindowScope, reconcile_mutation_command, require_scope, timed_command},
         dto::{
             BatchResultsDto, ReconcileInputDto, ReconcileResultDto, ShareCopiedDto,
             ShareCopyInputDto, ShareCreateInputDto, ShareCreatedDto, ShareDetailDto,
@@ -25,6 +25,10 @@ use crate::{
     },
     wiring::AppState,
 };
+
+const SHARE_COPY_LINK_OPERATION: &str = "share.copy_link";
+const SHARE_ISSUE_REVOKE_CONFIRMATION_OPERATION: &str = "share.issue_revoke_confirmation";
+const SHARE_RECONCILE_MUTATION_OPERATION: &str = "share.reconcile_mutation";
 
 fn write_error(
     state: &AppState,
@@ -93,38 +97,43 @@ pub async fn share_create<R: Runtime>(
     input: ShareCreateInputDto,
 ) -> Result<ShareCreatedDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let detail = state
-        .share
-        .create(
-            &input.expected_session_id,
-            &input.request_id,
-            input.entry_ids,
-            input.expiration,
-            input.require_password,
-        )
-        .await
-        .map_err(|error| {
-            write_error(
-                &state,
-                error,
-                SHARE_CREATE_OPERATION,
+    timed_command(&state, SHARE_CREATE_OPERATION, |error| error, async {
+        let detail = state
+            .share
+            .create(
                 &input.expected_session_id,
                 &input.request_id,
+                input.entry_ids,
+                input.expiration,
+                input.require_password,
             )
+            .await
+            .map_err(|error| {
+                write_error(
+                    &state,
+                    error,
+                    SHARE_CREATE_OPERATION,
+                    &input.expected_session_id,
+                    &input.request_id,
+                )
+            })?;
+        let detail = ShareDetailDto::try_from(detail).map_err(|error| {
+            IpcError::share(error, SHARE_CREATE_OPERATION, "share.mutation_failed")
         })?;
-    let detail = ShareDetailDto::try_from(detail)
-        .map_err(|error| IpcError::share(error, SHARE_CREATE_OPERATION, "share.mutation_failed"))?;
-    let clipboard_copied =
-        state
-            .share
-            .copy_creation_once(&input.expected_session_id, &input.request_id, || {
+        let clipboard_copied = state.share.copy_creation_once(
+            &input.expected_session_id,
+            &input.request_id,
+            || {
                 clipboard_payload(&detail.share_url, detail.passcode.as_deref())
                     .is_ok_and(|payload| state.copy_share_text(&window, &payload))
-            })?;
-    Ok(ShareCreatedDto {
-        detail,
-        clipboard_copied,
+            },
+        )?;
+        Ok(ShareCreatedDto {
+            detail,
+            clipboard_copied,
+        })
     })
+    .await
 }
 
 #[tauri::command]
@@ -135,15 +144,18 @@ pub async fn share_copy_link<R: Runtime>(
     input: ShareCopyInputDto,
 ) -> Result<ShareCopiedDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    Ok(ShareCopiedDto {
-        copied: copy(
-            &window,
-            &state,
-            &input.expected_session_id,
-            &input.share_url,
-            input.passcode.as_deref(),
-        )?,
+    timed_command(&state, SHARE_COPY_LINK_OPERATION, |error| error, async {
+        Ok(ShareCopiedDto {
+            copied: copy(
+                &window,
+                &state,
+                &input.expected_session_id,
+                &input.share_url,
+                input.passcode.as_deref(),
+            )?,
+        })
     })
+    .await
 }
 
 #[tauri::command]
@@ -227,26 +239,29 @@ pub async fn share_update<R: Runtime>(
     input: ShareUpdateInputDto,
 ) -> Result<ShareUpdatedDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let record = state
-        .share
-        .update(
-            &input.expected_session_id,
-            &input.request_id,
-            ShareId(input.share_id),
-            input.expiration,
-        )
-        .await
-        .and_then(ShareRecordDto::try_from)
-        .map_err(|error| {
-            write_error(
-                &state,
-                error,
-                SHARE_UPDATE_OPERATION,
+    timed_command(&state, SHARE_UPDATE_OPERATION, |error| error, async {
+        let record = state
+            .share
+            .update(
                 &input.expected_session_id,
                 &input.request_id,
+                ShareId(input.share_id),
+                input.expiration,
             )
-        })?;
-    Ok(ShareUpdatedDto { record })
+            .await
+            .and_then(ShareRecordDto::try_from)
+            .map_err(|error| {
+                write_error(
+                    &state,
+                    error,
+                    SHARE_UPDATE_OPERATION,
+                    &input.expected_session_id,
+                    &input.request_id,
+                )
+            })?;
+        Ok(ShareUpdatedDto { record })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -257,20 +272,28 @@ pub async fn share_issue_revoke_confirmation<R: Runtime>(
     input: ShareIssueInputDto,
 ) -> Result<ShareTicketDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let ticket = state
-        .share
-        .issue_revoke_confirmation(&input.expected_session_id, input.share_ids)
-        .map_err(|error| {
-            IpcError::share(
-                error,
-                "share.issue_revoke_confirmation",
-                "share.mutation_failed",
-            )
-        })?;
-    Ok(ShareTicketDto {
-        confirmation_token: ticket.token,
-        share_ids: ticket.share_ids.into_iter().map(|id| id.0).collect(),
-    })
+    timed_command(
+        &state,
+        SHARE_ISSUE_REVOKE_CONFIRMATION_OPERATION,
+        |error| error,
+        async {
+            let ticket = state
+                .share
+                .issue_revoke_confirmation(&input.expected_session_id, input.share_ids)
+                .map_err(|error| {
+                    IpcError::share(
+                        error,
+                        SHARE_ISSUE_REVOKE_CONFIRMATION_OPERATION,
+                        "share.mutation_failed",
+                    )
+                })?;
+            Ok(ShareTicketDto {
+                confirmation_token: ticket.token,
+                share_ids: ticket.share_ids.into_iter().map(|id| id.0).collect(),
+            })
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -281,14 +304,19 @@ pub async fn share_revoke<R: Runtime>(
     input: ShareRevokeInputDto,
 ) -> Result<BatchResultsDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let results = state
-        .share
-        .revoke(&input.expected_session_id, &input.confirmation_token)
-        .await
-        .map_err(|error| IpcError::share(error, SHARE_REVOKE_OPERATION, "share.mutation_failed"))?;
-    Ok(BatchResultsDto {
-        results: batch_results(results),
+    timed_command(&state, SHARE_REVOKE_OPERATION, |error| error, async {
+        let results = state
+            .share
+            .revoke(&input.expected_session_id, &input.confirmation_token)
+            .await
+            .map_err(|error| {
+                IpcError::share(error, SHARE_REVOKE_OPERATION, "share.mutation_failed")
+            })?;
+        Ok(BatchResultsDto {
+            results: batch_results(results),
+        })
     })
+    .await
 }
 
 #[tauri::command]
@@ -298,18 +326,24 @@ pub async fn share_reconcile_mutation<R: Runtime>(
     state: State<'_, AppState>,
     input: ReconcileInputDto,
 ) -> Result<ReconcileResultDto, IpcError> {
-    require_scope(&window, WindowScope::Workspace)?;
-    state
-        .share
-        .reconcile(
-            &input.expected_session_id,
-            MutationReceiptId(input.mutation_receipt_id),
-        )
-        .await
-        .map(ReconcileResultDto::from)
-        .map_err(|error| {
-            IpcError::share(error, "share.reconcile_mutation", "share.reconcile_failed")
-        })
+    let share = state.share.clone();
+    reconcile_mutation_command(
+        &window,
+        &state,
+        SHARE_RECONCILE_MUTATION_OPERATION,
+        input,
+        move |expected_session_id, receipt| async move {
+            share.reconcile(&expected_session_id, receipt).await
+        },
+        |error| {
+            IpcError::share(
+                error,
+                SHARE_RECONCILE_MUTATION_OPERATION,
+                "share.reconcile_failed",
+            )
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -340,34 +374,37 @@ pub async fn share_save<R: Runtime>(
     input: ShareSaveInputDto,
 ) -> Result<ShareSavedDto, IpcError> {
     require_scope(&window, WindowScope::Workspace)?;
-    let saved = state
-        .share
-        .save(
-            &input.expected_session_id,
-            &input.request_id,
-            &input.share_code,
-            input.passcode.as_deref(),
-            input.item_ids,
-            input.target_folder_id.map(EntryId),
-        )
-        .await
-        .map_err(|error| {
-            write_error(
-                &state,
-                error,
-                SHARE_SAVE_OPERATION,
+    timed_command(&state, SHARE_SAVE_OPERATION, |error| error, async {
+        let saved = state
+            .share
+            .save(
                 &input.expected_session_id,
                 &input.request_id,
+                &input.share_code,
+                input.passcode.as_deref(),
+                input.item_ids,
+                input.target_folder_id.map(EntryId),
             )
-        })?;
-    let saved_count = saved
-        .results
-        .iter()
-        .filter(|item| item.outcome == MutationOutcome::Succeeded)
-        .count() as u32;
-    Ok(ShareSavedDto {
-        results: batch_results(saved.results),
-        saved_count,
-        target_path_label: saved.target_label,
+            .await
+            .map_err(|error| {
+                write_error(
+                    &state,
+                    error,
+                    SHARE_SAVE_OPERATION,
+                    &input.expected_session_id,
+                    &input.request_id,
+                )
+            })?;
+        let saved_count = saved
+            .results
+            .iter()
+            .filter(|item| item.outcome == MutationOutcome::Succeeded)
+            .count() as u32;
+        Ok(ShareSavedDto {
+            results: batch_results(saved.results),
+            saved_count,
+            target_path_label: saved.target_label,
+        })
     })
+    .await
 }

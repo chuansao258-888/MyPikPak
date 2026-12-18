@@ -294,6 +294,8 @@ pub struct HttpRequest {
 pub struct HttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
+    /// Redirect target from 301/302/303/307/308 responses; `None` otherwise.
+    pub location: Option<String>,
 }
 pub trait ScrapeHttp: Send + Sync {
     fn send(&self, request: HttpRequest) -> LibraryFuture<'_, HttpResponse>;

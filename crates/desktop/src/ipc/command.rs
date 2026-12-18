@@ -1,10 +1,15 @@
 use std::{future::Future, time::Instant};
 
-use mypikpak_domain::error::DomainError;
-use tauri::{Runtime, WebviewWindow};
+use mypikpak_core::drive::ReconcileOutcome;
+use mypikpak_domain::{drive::MutationReceiptId, error::DomainError};
+use tauri::{Runtime, State, WebviewWindow};
 
 use crate::{
-    ipc::{access, error::IpcError},
+    ipc::{
+        access,
+        dto::{ReconcileInputDto, ReconcileResultDto},
+        error::IpcError,
+    },
     wiring::AppState,
 };
 
@@ -117,4 +122,32 @@ where
     let result = future.await.map_err(map);
     state.diag_report(operation, started, &result);
     result
+}
+
+/// BE-R3: the shared reconcile-mutation command shell; checks the workspace
+/// scope, times the service call once and maps the outcome to the DTO.
+pub async fn reconcile_mutation_command<R, F, Fut, M>(
+    window: &WebviewWindow<R>,
+    state: &State<'_, AppState>,
+    operation: &'static str,
+    input: ReconcileInputDto,
+    reconcile: F,
+    map_error: M,
+) -> Result<ReconcileResultDto, IpcError>
+where
+    R: Runtime,
+    F: FnOnce(String, MutationReceiptId) -> Fut,
+    Fut: Future<Output = Result<ReconcileOutcome, DomainError>>,
+    M: FnOnce(DomainError) -> IpcError,
+{
+    require_scope(window, WindowScope::Workspace)?;
+    let expected_session_id = input.expected_session_id;
+    let receipt = MutationReceiptId(input.mutation_receipt_id);
+    timed_command(state, operation, |error| error, async {
+        reconcile(expected_session_id, receipt)
+            .await
+            .map(ReconcileResultDto::from)
+            .map_err(map_error)
+    })
+    .await
 }

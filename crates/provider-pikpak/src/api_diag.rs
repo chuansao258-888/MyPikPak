@@ -197,4 +197,59 @@ mod diag2_tests {
         assert!(line.contains("server_code=quota_scope_invalid"), "{line}");
         assert!(!line.contains("secret-description-text"), "{line}");
     }
+
+    /// FB-24: the numeric `error_code` is logged on the failed read line so a
+    /// future live response can be read from the log without classifying it.
+    #[tokio::test]
+    async fn failed_read_logs_numeric_error_code() {
+        let _serial = ring_lock().await;
+        let body = serde_json::json!({
+            "error": "invalid_argument",
+            "error_code": 1001,
+            "error_description": "secret-description-text",
+        });
+        let client = Client::with_sleeper(FixedReply(400, body), NoWait);
+        let error = client
+            .read(request("GET", "/diag2/fail-code", vec![], None))
+            .await
+            .unwrap_err();
+        assert_eq!(error, mypikpak_domain::error::DomainError::InvalidInput);
+
+        let lines = lines_for("/diag2/fail-code");
+        assert_eq!(lines.len(), 1, "one line per read: {lines:?}");
+        let line = &lines[0];
+        assert!(line.contains("status=400"), "{line}");
+        assert!(line.contains("server_code=invalid_argument"), "{line}");
+        assert!(line.contains("server_error_code=1001"), "{line}");
+        assert!(!line.contains("secret-description-text"), "{line}");
+    }
+
+    /// FB-24: the numeric `error_code` is logged on the failed write line too.
+    #[tokio::test]
+    async fn failed_write_logs_numeric_error_code() {
+        let _serial = ring_lock().await;
+        let body = serde_json::json!({
+            "error": "invalid_argument",
+            "error_code": 601,
+            "error_description": "secret-description-text",
+        });
+        let client = Client::with_sleeper(FixedReply(400, body), NoWait);
+        let failure = client
+            .send_write_detailed(request("POST", "/diag2/fail-write-code", vec![], None))
+            .await
+            .err()
+            .expect("write must fail");
+        assert_eq!(
+            failure.error,
+            mypikpak_domain::error::DomainError::InvalidInput
+        );
+
+        let lines = lines_for("/diag2/fail-write-code");
+        assert_eq!(lines.len(), 1, "one line per write: {lines:?}");
+        let line = &lines[0];
+        assert!(line.contains("status=400"), "{line}");
+        assert!(line.contains("server_code=invalid_argument"), "{line}");
+        assert!(line.contains("server_error_code=601"), "{line}");
+        assert!(!line.contains("secret-description-text"), "{line}");
+    }
 }
