@@ -13,7 +13,9 @@ const localFeature = /^ui\/src\/features\/(duplicates|trash)\/[\w/-]+\.(?:ts|tsx
 const spec = /^ui\/tests\/e2e\/[\w/-]+\.spec\.ts$/;
 
 function gitRun(...args) {
-  const output = execFileSync('git', args, { encoding: 'utf8' });
+  // `git show <base>:<new file>` fails by design for added files; keep that expected
+  // stderr out of the CI log (readAt turns the failure into null).
+  const output = execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   return args[0] === 'show' ? output : output.trimEnd();
 }
 
