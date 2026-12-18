@@ -71,6 +71,15 @@ async function signIn(page: Page, heading = "全部文件"): Promise<void> {
   await expect(page.locator(".mp-login-toast")).toHaveCount(0);
 }
 
+// A lazy page chunk paints PageShell (the page title and no controls) until it resolves —
+// see first-paint.spec.ts. Its heading matches the page title, so title visibility alone
+// does not prove the real page mounted.
+async function pageSettled(page: Page): Promise<void> {
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+  await expect(page.locator(".mp-content-title-row:visible button:visible").first()).toBeVisible();
+  await expect(page.locator("[data-page-shell]")).toHaveCount(0);
+}
+
 async function measureFiles(
   page: Page,
   width: number,
@@ -107,6 +116,7 @@ async function measureTransfers(page: Page, width: number, chips: Sample[], segm
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible({ timeout: 10_000 });
+  await pageSettled(page);
   await pushSamples(chips, "transfers", ".mp-filter-chip", page.locator(".mp-transfers-page .mp-filter-chip"));
   await pushSamples(segments, "transfers", ".mp-segmented-item", page.locator(".mp-transfers-page .mp-transfer-scope .mp-segmented-item"));
 }
@@ -116,6 +126,7 @@ async function measureTrash(page: Page, width: number, icons: Sample[]): Promise
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
   await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible({ timeout: 10_000 });
+  await pageSettled(page);
   await pushSamples(icons, "trash", 'button[aria-label="刷新"]', page.getByRole("button", { name: "刷新", exact: true }));
 }
 
@@ -145,6 +156,7 @@ async function setupLibrary(page: Page, width: number): Promise<void> {
   await signIn(page);
   await page.getByRole("button", { name: "影库", exact: true }).click();
   await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible({ timeout: 15_000 });
+  await pageSettled(page);
   await openLibraryImport(page, width);
   const dialog = page.getByRole("dialog", { name: "导入到影库" });
   await expect(dialog).toBeVisible();
