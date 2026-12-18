@@ -31,7 +31,7 @@ defaults:
     shell: pwsh
 
 env:
-  CI: '1'
+  CI: 'true'
 
 jobs:
   fast:

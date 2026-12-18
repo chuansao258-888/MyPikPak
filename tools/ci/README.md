@@ -91,7 +91,8 @@ Every composite run step sets `$ErrorActionPreference = 'Stop'` and checks
 
 - Repository variable (Settings → Variables): `MPV_ARCHIVE_URL`, passed into the
   `rust` and `app` jobs via job env.
-- Workflow/job env: `CI=1`, `BASE_SHA` (resolved base SHA passed to the visual
+- Workflow/job env: `CI=true` (the Tauri CLI reads `CI` as its `--ci` flag and accepts
+  only `true`/`false`), `BASE_SHA` (resolved base SHA passed to the visual
   compare), `MYPIKPAK_PREVIEW_PORT=5173` for Playwright.
 - `INPUT_BASE`/`PR_BASE_REF`/`PUSH_BEFORE` feed `tools/ci/ci-base.mjs`.
 - No GitHub secrets are referenced by the workflow or the setup action.
