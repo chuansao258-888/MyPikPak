@@ -447,6 +447,27 @@ it("col_r10_06_context_menu_keyboard_and_escape", async () => {
   expect(document.activeElement).toBe(row);
 });
 
+it("col_r10_06b_late_route_focus_frame_keeps_keyboard_menu_focus", async () => {
+  // Slow machines (2-core CI) run the route-change focus frame after a keyboard menu has opened.
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => window.setTimeout(() => cb(performance.now()), 150));
+  const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => window.clearTimeout(id));
+  try {
+    const { port } = await setup();
+    render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} onOpenMedia={vi.fn()} onPublishFeedback={() => {}} />);
+    fireEvent.click(await within(await screen.findByRole("tree", { name: "合集树" })).getByRole("button", { name: "演员" }));
+    const row = await screen.findByRole("option", { name: /说明/ });
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    const menu = await screen.findByRole("menu", { name: "条目操作" });
+    const first = within(menu).getAllByRole("menuitem")[0];
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+    expect(document.activeElement).toBe(first);
+  } finally {
+    raf.mockRestore();
+    caf.mockRestore();
+  }
+});
+
 it("col_r10_07_trash_confirm_is_destructive_with_body", async () => {
   const { port } = await setup(); const trash = vi.fn().mockResolvedValue([]);
   render(<CollectionsPage port={port} sessionId="s" drivePort={drivePort()} trashPort={{ moveToTrash: trash }} onPublishFeedback={() => {}} />);

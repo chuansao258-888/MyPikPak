@@ -2,6 +2,10 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
+// Unit tests format local dates; pin the zone so CI runners (UTC) and dev machines (UTC+8)
+// render the same text. Workers inherit process.env.
+process.env.TZ = "Asia/Shanghai";
+
 export default defineConfig({
   plugins: [react()],
   test: {

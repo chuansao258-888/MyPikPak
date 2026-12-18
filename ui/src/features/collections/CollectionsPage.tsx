@@ -250,11 +250,15 @@ export function CollectionsPage({ port, sessionId, drivePort, trashPort, hostedI
     setSelected([]);
     setSelectionAnchorId(null);
     setContext(null);
+    const focusAtRoute = document.activeElement;
     const frame = requestAnimationFrame(() => {
       const content = contentRef.current;
       if (!content) return;
       content.scrollTop = 0;
       setStageScrolled(false);
+      // Focus moved before this frame (e.g. a menu opened by keyboard): leave it there.
+      const now = document.activeElement;
+      if (now !== focusAtRoute && now && now !== document.body) return;
       // LIB-B28: hosted in 影库 the collection title is an h2 (one h1 per page).
       content.querySelector<HTMLElement>("h1, .mp-cinema-title h2")?.focus({ preventScroll: true });
     });
