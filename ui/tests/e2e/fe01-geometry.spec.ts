@@ -20,7 +20,7 @@ test("45 login geometry and its shared decoded wallpaper", async ({ page }) => {
     // AUTH-2B UI-L1: three provider buttons + quick-operation row replace the single CTA (R5).
     measure(page.locator(".mp-login-card"), "登录卡片", [480, 222, 480, 456], "多方式登录后高度 230→456"),
     measure(page.locator(".mp-login-card-brand img"), "卡内 Logo", [654, 251, 40, 40], "卡片居中"),
-    measure(page.locator(".mp-login-card-brand span"), "卡内字标", [704, 259, 82, 24], "卡片居中"),
+    measure(page.locator(".mp-login-card-brand .mp-login-brand-mini-title"), "卡内字标", [704, 259, 82, 24], "卡片居中"),
     measure(page.locator(".mp-login-title"), "标题", [513, 311, 414, 26], "卡片居中"),
     measure(page.locator(".mp-login-subtitle"), "副标题", [513, 345, 414, 16], "卡片居中"),
     measure(page.getByRole("button", { name: "使用 Google 登录" }), "Google 按钮", [513, 377, 414, 44], "AUTH-2B 全宽按钮"),

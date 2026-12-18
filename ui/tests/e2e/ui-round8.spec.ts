@@ -129,7 +129,7 @@ test("G3: shared and native dialogs share 60px header, title scale, and full-ble
   await page.getByRole("button", { name: "传输", exact: true }).click();
   await page.getByRole("button", { name: "更多操作 拍摄清单.pdf" }).click();
   await page.getByRole("menuitem", { name: "删除", exact: true }).click();
-  const transferDelete = page.locator("dialog.mp-dialog.mp-delete-dialog");
+  const transferDelete = page.getByRole("dialog", { name: "移除下载记录" });
   await expect(transferDelete).toBeVisible();
   results.push({ name: "transfer-delete", metrics: await readDialogHeaderMetrics(transferDelete) });
 
