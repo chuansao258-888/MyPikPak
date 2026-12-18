@@ -484,8 +484,10 @@ describe("LUR2-8 navigation stack", () => {
     fireEvent.click(more);
     await screen.findByRole("menu", { name: "作品操作" });
     fireEvent.keyDown(document.activeElement ?? window, { key: "Escape" });
-    await viWaitFor(() => container.querySelector(".mp-work-heading"));
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    // Wait for the menu itself to close: the heading was already present before Esc,
+    // so waiting on it raced the asynchronous menu close under CI load (run 24).
+    await viWaitFor(() => document.querySelector('[role="menu"]') === null);
+    expect(container.querySelector(".mp-work-heading")).toBeTruthy();
 
     // R15: Esc pops one level.
     fireEvent.keyDown(window, { key: "Escape" });
