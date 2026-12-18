@@ -6,6 +6,30 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ## [Unreleased]
 
+## [0.12.0-beta.2] - 2026-12-18
+
+### Changed
+
+- The Windows release now uses the installer verified by CI. The release job checks its source commit and SHA-256 before publishing.
+
+### Fixed
+
+- Opening a collection item menu with the keyboard just after switching collections keeps focus in the menu.
+- Developer tools now recognize Windows short paths in the Agent hook. Browser and Rust tests wait for asynchronous work to finish more reliably.
+
+### Live checks
+
+Please try these on your real account and report each one:
+
+1. **Background work stops cleanly.** Start a Library scrape with 同时下载字幕 ticked and a cloud download, then quit MyPikPak from the tray. It closes within a few seconds and no MyPikPak process is left in Task Manager. After reopening, Files, Library and Transfers work normally and no task appears twice.
+2. **Sign out and back in.** While a sync or scrape is running, sign out, then sign in again. No error appears, and the file list and Library load normally.
+3. **Retries after a network drop.** Turn Wi-Fi off for about 30 seconds while browsing Files and opening a video, then turn it back on. MyPikPak shows an error with 重试 (not a frozen page), and 重试 works once the network is back.
+4. **Dialogs and menus.** Delete a file (confirmation dialog), open the right-click menu near the bottom-right edge of the window, and open the sort menu. Each opens in place without being cut off; Esc closes it and focus returns where it was.
+5. **Loading and error states.** Open Files, Library, 片单 and Transfers right after start-up. Each shows its content or a loading placeholder at once, never a blank page.
+6. **New folder.** In a subfolder of Files, create a new folder. You stay in that subfolder and the new folder appears there.
+7. **Diagnostics.** 设置 › 关于与更新 › 导出诊断包 still creates a folder on the desktop; the logs contain no email address, token or Windows user path.
+8. **Keyboard focus.** Switch collections, select a row and immediately press Shift+F10. Use the arrow keys in the menu, then press Esc. Focus should return to the row.
+
 ## [0.12.0-beta.1] - 2026-12-18
 
 Pre-release: a large internal rework of background work, retries, logging, dialogs, menus and loading/error states. Behaviour should be unchanged, but it needs live checks on a real account (see Live checks in the release notes). Includes everything in 0.11.0-beta.1 to beta.4.
