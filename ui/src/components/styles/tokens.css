@@ -284,6 +284,114 @@
   }
 }
 
+/* Shell restyle token layer (moved from components/shell.css, UIF Phase 2 shell lane; order preserved after tokens.css defaults). */
+:root {
+  /* Ink: prototype primary, but secondary/subtle keep the verified darker values because our
+     text sits on the wallpaper, not on the prototype's #EDF1F5 page (apple-design review AD-01). */
+  --color-ink-primary: #202124;
+  --color-ink-strong: #1d2430;
+  /* --color-ink-secondary/muted/subtle: unchanged from tokens.css (#405462 / #556270 / #595959) */
+  /* Filled primary: #0066CC keeps white 14px/500 labels at 5.57:1 (#007AFF is 4.02:1) — AD-02 */
+  --color-primary-bg: #0066cc;
+  --color-primary-hover: #0058b8;
+  --color-primary-press: #004c9e;
+  /* Accent used as TEXT (selected nav, links, selected chips) — AD-03 */
+  --color-accent-text: #004c9e; /* 5.5:1 on the selected-nav tint, 4.8:1 on the selected chip */
+  --color-ok-text: #1a7a50;
+
+  /* Glass tiers — --glass-opacity-eff / blur / alpha derived in the §8 floor block below. */
+  --glass-opacity: 1;
+  --surface-glass-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-toolbar-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-panel-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-login-bg: rgb(255 255 255 / var(--glass-alpha));
+  --surface-backdrop-filter: blur(calc(28px * var(--glass-blur-scale))) saturate(1.4);
+  --surface-border-color: rgba(255, 255, 255, 0.72);
+  --surface-hair-color: rgba(15, 23, 42, 0.07);
+  --surface-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
+  --surface-highlight-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --surface-elevated-bg: rgb(246 248 251 / var(--glass-el-alpha));
+  --surface-elevated-filter: blur(calc(44px * var(--glass-blur-scale))) saturate(1.5);
+  --surface-elevated-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 18px 48px rgba(15, 23, 42, 0.18), inset 0 1px 0 #fff;
+  --surface-inset-bg: rgba(255, 255, 255, 0.62);
+  --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
+
+  /* Cards: soft drop, no gradient stroke */
+  --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
+  --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(1 * var(--glass-alpha-scale)))));
+  --surface-card-stroke: none;
+  --surface-card-border-color: transparent;
+  --surface-row-separator: rgba(15, 23, 42, 0.07);
+
+  --surface-secondary-btn-bg: #ffffff;
+  --surface-secondary-btn-hover: #f6f8fa;
+  --surface-secondary-btn-press: #edf0f4;
+
+  /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
+  --tint-video: #eceafb;    --hue-video: #6b5bd6;
+  --tint-image: #e4f2ea;    --hue-image: #2e7d55;
+  --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
+  --tint-audio: #fbede8;    --hue-audio: #c2523b;
+  --tint-archive: #f6efe3;  --hue-archive: #a2651a;
+  --tint-other: #eef1f4;    --hue-other: #5f6b7a;
+}
+
+:root {
+  --tint-folder: #e3f1f6;
+  --hue-folder: #1f7fa3;
+  --color-ok-icon: #1f8a5b;
+  --surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
+  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+:root {
+  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
+  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
+  --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
+  --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --surface-elevated-bg: #ffffff;
+    --surface-elevated-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --surface-elevated-bg: Canvas;
+    --surface-elevated-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface-glass-bg: #f4f6f9;
+    --surface-toolbar-bg: var(--surface-glass-bg);
+    --surface-login-bg: var(--surface-glass-bg);
+    /* menu background keeps its single definition above (STI-05); opaque via its alpha */
+    --glass-el-alpha: 1;
+    --surface-elevated-bg: #ffffff;
+    --surface-elevated-filter: none;
+    --surface-card-bg: #ffffff;
+    --surface-card-hover-bg: #f8fafc;
+    --surface-card-selected-bg: #e8f3fd;
+    --surface-panel-bg: #ffffff;
+    --surface-content-bg: #ffffff;
+    --surface-secondary-btn-bg: #edf0f5;
+    --surface-secondary-btn-hover: #e2e7ef;
+    --surface-secondary-btn-press: #d7dee8;
+    --surface-notice-base-bg: #ffffff;
+  }
+}
+
+:root[data-reduced-transparency="true"] {
+  --surface-elevated-bg: #ffffff;
+  --surface-elevated-filter: none;
+}
+
 /* Reduced transparency — shared between @media and root attribute [FE-01-PR-03] */
 @media (prefers-reduced-transparency: reduce) {
   :root {
@@ -506,114 +614,6 @@
     --surface-highlight-shadow: 0 0 transparent;
     --fx-specular-display: none;
   }
-}
-
-/* Shell restyle token layer (moved from components/shell.css, UIF Phase 2 shell lane; order preserved after tokens.css defaults). */
-:root {
-  /* Ink: prototype primary, but secondary/subtle keep the verified darker values because our
-     text sits on the wallpaper, not on the prototype's #EDF1F5 page (apple-design review AD-01). */
-  --color-ink-primary: #202124;
-  --color-ink-strong: #1d2430;
-  /* --color-ink-secondary/muted/subtle: unchanged from tokens.css (#405462 / #556270 / #595959) */
-  /* Filled primary: #0066CC keeps white 14px/500 labels at 5.57:1 (#007AFF is 4.02:1) — AD-02 */
-  --color-primary-bg: #0066cc;
-  --color-primary-hover: #0058b8;
-  --color-primary-press: #004c9e;
-  /* Accent used as TEXT (selected nav, links, selected chips) — AD-03 */
-  --color-accent-text: #004c9e; /* 5.5:1 on the selected-nav tint, 4.8:1 on the selected chip */
-  --color-ok-text: #1a7a50;
-
-  /* Glass tiers — --glass-opacity-eff / blur / alpha derived in the §8 floor block below. */
-  --glass-opacity: 1;
-  --surface-glass-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-toolbar-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-panel-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-menu-bg: rgb(246 248 251 / var(--glass-el-alpha));
-  --surface-login-bg: rgb(255 255 255 / var(--glass-alpha));
-  --surface-backdrop-filter: blur(calc(28px * var(--glass-blur-scale))) saturate(1.4);
-  --surface-border-color: rgba(255, 255, 255, 0.72);
-  --surface-hair-color: rgba(15, 23, 42, 0.07);
-  --surface-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
-  --surface-highlight-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --surface-elevated-bg: rgb(246 248 251 / var(--glass-el-alpha));
-  --surface-elevated-filter: blur(calc(44px * var(--glass-blur-scale))) saturate(1.5);
-  --surface-elevated-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 18px 48px rgba(15, 23, 42, 0.18), inset 0 1px 0 #fff;
-  --surface-inset-bg: rgba(255, 255, 255, 0.62);
-  --surface-inset-ring: 0 0 0 1px rgba(15, 23, 42, 0.05);
-
-  /* Cards: soft drop, no gradient stroke */
-  --surface-card-hover-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.92 * var(--glass-alpha-scale)))));
-  --surface-card-selected-bg: rgb(234 244 251 / max(0.30, min(0.98, calc(1 * var(--glass-alpha-scale)))));
-  --surface-card-stroke: none;
-  --surface-card-border-color: transparent;
-  --surface-row-separator: rgba(15, 23, 42, 0.07);
-
-  --surface-secondary-btn-bg: #ffffff;
-  --surface-secondary-btn-hover: #f6f8fa;
-  --surface-secondary-btn-press: #edf0f4;
-
-  /* File category: light tint + coloured glyph (prototype T map; audio/archive/other extrapolated) */
-  --tint-video: #eceafb;    --hue-video: #6b5bd6;
-  --tint-image: #e4f2ea;    --hue-image: #2e7d55;
-  --tint-doc: #eaecf8;      --hue-doc: #4f5bb0;
-  --tint-audio: #fbede8;    --hue-audio: #c2523b;
-  --tint-archive: #f6efe3;  --hue-archive: #a2651a;
-  --tint-other: #eef1f4;    --hue-other: #5f6b7a;
-}
-
-:root {
-  --tint-folder: #e3f1f6;
-  --hue-folder: #1f7fa3;
-  --color-ok-icon: #1f8a5b;
-  --surface-content-bg: rgb(255 255 255 / max(0.30, min(0.98, calc(0.86 * var(--glass-alpha-scale)))));
-  --surface-content-ring: 0 0 0 1px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06);
-}
-
-:root {
-  --glass-opacity-eff: clamp(0.5, var(--glass-opacity), 2);
-  --glass-blur-scale: max(0.6, calc(1.6 - 0.6 * var(--glass-opacity-eff)));
-  --glass-alpha: clamp(0, calc(0.42 * var(--glass-opacity-eff) * var(--glass-alpha-scale)), 0.98);
-  --glass-el-alpha: max(0.30, min(0.98, calc(0.8 * (0.5 + 0.5 * var(--glass-opacity-eff)) * var(--glass-alpha-scale))));
-}
-
-@media (prefers-contrast: more) {
-  :root {
-    --surface-elevated-bg: #ffffff;
-    --surface-elevated-filter: none;
-  }
-}
-
-@media (forced-colors: active) {
-  :root {
-    --surface-elevated-bg: Canvas;
-    --surface-elevated-filter: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --surface-glass-bg: #f4f6f9;
-    --surface-toolbar-bg: var(--surface-glass-bg);
-    --surface-login-bg: var(--surface-glass-bg);
-    /* menu background keeps its single definition above (STI-05); opaque via its alpha */
-    --glass-el-alpha: 1;
-    --surface-elevated-bg: #ffffff;
-    --surface-elevated-filter: none;
-    --surface-card-bg: #ffffff;
-    --surface-card-hover-bg: #f8fafc;
-    --surface-card-selected-bg: #e8f3fd;
-    --surface-panel-bg: #ffffff;
-    --surface-content-bg: #ffffff;
-    --surface-secondary-btn-bg: #edf0f5;
-    --surface-secondary-btn-hover: #e2e7ef;
-    --surface-secondary-btn-press: #d7dee8;
-    --surface-notice-base-bg: #ffffff;
-  }
-}
-
-:root[data-reduced-transparency="true"] {
-  --surface-elevated-bg: #ffffff;
-  --surface-elevated-filter: none;
 }
 
 /* UIF Phase 2 shell lane: exact literal values (UI-R67 / orchestrator 2026-12-17 items 1, 10). */
