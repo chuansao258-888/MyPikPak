@@ -80,7 +80,7 @@ export function selectPreviousTag({ version, tags, requestedTag = '' }) {
     .filter((entry) => entry.parsed && compareReleaseVersions(entry.parsed, target) < 0);
   if (candidates.length === 0) fail(`no prior release tag exists older than ${version}`);
   const stable = candidates.filter((entry) => entry.parsed.isStable);
-  const pool = stable.length > 0 ? stable : candidates;
+  const pool = target.isStable && stable.length > 0 ? stable : candidates;
   pool.sort((a, b) => compareReleaseVersions(b.parsed, a.parsed));
   return pool[0].tag;
 }

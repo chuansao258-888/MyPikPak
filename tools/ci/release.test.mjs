@@ -385,7 +385,8 @@ test('release-policy negative: version/channel mismatch and stale lock are rejec
 
 test('release-policy negative: prior tag must exist and be older; versions are never reused', () => {
   const tags = ['v0.11.0', 'v0.12.0-beta.1', 'v0.12.0-beta.2'];
-  assert.equal(selectPreviousTag({ version: '0.12.0-beta.3', tags }), 'v0.11.0');
+  assert.equal(selectPreviousTag({ version: '0.12.0-beta.3', tags }), 'v0.12.0-beta.2');
+  assert.equal(selectPreviousTag({ version: '0.12.0', tags }), 'v0.11.0');
   assert.equal(
     selectPreviousTag({ version: '0.12.0-beta.3', tags, requestedTag: 'v0.12.0-beta.2' }),
     'v0.12.0-beta.2'
