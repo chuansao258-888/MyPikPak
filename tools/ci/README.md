@@ -29,8 +29,9 @@ Branch protection should require the final `ci-required` check.
 ## CI tiers (CD1 and CD2)
 
 Fast gates run on every trigger. A nightly run at 18:17 UTC checks the full
-suite against the nearest reachable release tag before HEAD. A master push
-touching any version manifest also uses this release base. Manual and reusable
+suite against the nearest reachable release tag before HEAD. Every master push
+with a version manifest change since that tag runs the full suite against
+the same release base, including follow-up fixes. Manual and reusable
 runs always use the supplied base and the full suite.
 
 | Changes on PR or push | Additional jobs after fast |

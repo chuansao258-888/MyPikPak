@@ -28,11 +28,14 @@ export function resolvePlan(context, base, run = git) {
   if (event === 'push' && ref.startsWith('refs/heads/int/') &&
       sha === run('rev-parse', 'origin/master')) return { tier: 'duplicate', base };
   const files = changes(base, run);
-  if (event === 'push' && ref === 'refs/heads/master' &&
-      files.some(file => ['Cargo.toml','ui/package.json','crates/desktop/tauri.conf.json'].includes(file))) {
+  if (event === 'push' && ref === 'refs/heads/master') {
     const tag = run('describe','--tags','--abbrev=0','--match','v[0-9]*','HEAD^');
-    base = run('rev-parse', '--verify', '--end-of-options', tag + '^{commit}');
-    if (!hash.test(base)) throw new Error('Invalid release base');
+    const prior = run('rev-parse', '--verify', '--end-of-options', tag + '^{commit}');
+    // A follow-up push can be part of the same unpublished release candidate.
+    if (changes(prior, run).some(file =>
+      ['Cargo.toml','ui/package.json','crates/desktop/tauri.conf.json'].includes(file))) {
+      return { tier: 'full', base: prior };
+    }
   }
   return { tier: classify(context, files), base };
 }

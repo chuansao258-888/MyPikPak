@@ -50,6 +50,9 @@ test('CD2 version bump and schedule use previous tag, manual keeps explicit base
     return tag;
   };
   assert.deepEqual(resolvePlan(master, base, git), { tier: 'full', base: tag });
+  const followup = (...args) => args[0] === 'diff' && args.includes(base)
+    ? 'ui/tests/e2e/example.spec.ts\0' : git(...args);
+  assert.deepEqual(resolvePlan(master, base, followup), { tier: 'full', base: tag });
   assert.equal(resolvePlan({ ...master, event:'workflow_dispatch' }, base, git).base, base);
   assert.equal(resolveBaseSha({ eventName:'schedule', runGit: () => ({status:0,stdout:tag}) }),tag);
 });
