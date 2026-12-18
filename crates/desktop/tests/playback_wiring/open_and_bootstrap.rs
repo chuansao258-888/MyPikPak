@@ -2,6 +2,7 @@ use mypikpak_desktop::windows::viewer::{VIEWER_MAX_WINDOWS, ViewerWindows};
 use mypikpak_provider_fake::playback::PlaybackScenario;
 
 use super::kit::*;
+use super::vwr_b17a::wait_until;
 use crate::ipc_common::*;
 
 #[test]
@@ -65,6 +66,12 @@ fn open_over_viewer_max_windows_returns_too_many_viewers() {
             viewer_windows.created.lock().unwrap().len(),
             VIEWER_MAX_WINDOWS
         );
+        // Each open loads its sibling list in the background; settle all of
+        // them so the snapshot only measures the rejected 17th open.
+        wait_until(std::time::Duration::from_secs(2), || {
+            fake_pb.counts().siblings == VIEWER_MAX_WINDOWS
+        })
+        .await;
         let before = fake_pb.counts();
 
         let err = invoke(

@@ -251,7 +251,7 @@ fn gated_remote(
     )
 }
 
-async fn wait_until(timeout: std::time::Duration, mut predicate: impl FnMut() -> bool) {
+pub(super) async fn wait_until(timeout: std::time::Duration, mut predicate: impl FnMut() -> bool) {
     let deadline = std::time::Instant::now() + timeout;
     while !predicate() && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
