@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CollectionsPage } from "../../src/features/collections/CollectionsPage";
 import { CollectionTrashDialog } from "../../src/features/collections/components/CollectionTrashDialog";
@@ -110,6 +110,8 @@ it("SEL-A03 FolderBrowse Shift on badge equals Shift on body (range forwards)", 
   fireEvent.doubleClick(await screen.findByRole("option", { name: new RegExp(folder.name) }));
   // The route change is async; wait for the folder rows (same listbox label as before).
   await screen.findByRole("option", { name: new RegExp(rows[2]!.name) });
+  // The rows paint before the route effect clears the old selection; flush it before clicking.
+  await act(async () => {});
   const listBox = screen.getByRole("listbox", { name: "文件与文件夹列表" });
   // Badge Shift: first badge, then Shift the third → range over display order (3 items).
   const badges = () => within(listBox).getAllByRole("checkbox");
