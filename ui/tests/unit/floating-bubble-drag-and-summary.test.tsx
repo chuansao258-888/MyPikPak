@@ -89,6 +89,8 @@ it("click under 5px opens the create dialog while deeper moves drag and clamp pe
   expect(ball()).toHaveAttribute("data-ball-x", "932");
   expect(anchor().style.right).toBe("28px");
   expect(anchor().style.bottom).toBe("12px");
+  // FB-06 user 2026-12-19 (PR-18): settled data-dragged drives the 104 px toast lift.
+  expect(anchor()).toHaveAttribute("data-dragged", "false");
   fireEvent.pointerDown(ball(), { button: 0, pointerId: 1, clientX: 500, clientY: 500 });
   fireEvent.pointerUp(ball(), { pointerId: 1, clientX: 503, clientY: 502 });
   expect(onOpenCreate).toHaveBeenCalledTimes(1);
@@ -96,8 +98,10 @@ it("click under 5px opens the create dialog while deeper moves drag and clamp pe
   expect(onOpenCreate).toHaveBeenCalledTimes(1);
   expect(ball()).toHaveAttribute("data-ball-x", "960");
   expect(anchor().style.right).toBe("0px");
+  expect(anchor()).toHaveAttribute("data-dragged", "true");
   drag(3, [500, 500], [500, 300]);
   expect(anchor().style.bottom).toBe("212px");
+  expect(anchor()).toHaveAttribute("data-dragged", "true");
   fireEvent.pointerDown(ball(), { button: 0, pointerId: 4, clientX: 300, clientY: 300 });
   fireEvent.pointerMove(ball(), { pointerId: 4, clientX: 400, clientY: 300 });
   fireEvent.pointerCancel(ball(), { pointerId: 4, clientX: 400, clientY: 300 });
@@ -147,4 +151,17 @@ it("reclamps on resize, drops stale session summaries and restores on pointercan
     window.innerHeight = 768;
     window.dispatchEvent(new Event("resize"));
   });
+});
+
+it("clears data-dragged when the ball is moved back to the default corner", () => {
+  renderBubble(summary({ cloud: section(), upload: section({ activeCount: 0 }), download: section() }));
+  expect(anchor()).toHaveAttribute("data-dragged", "false");
+  drag(1, [500, 500], [560, 500]);
+  expect(anchor().style.right).toBe("0px");
+  expect(anchor()).toHaveAttribute("data-dragged", "true");
+  // current insets right 8, bottom 20; moving dx -28 returns right 36 and bottom 20.
+  drag(2, [560, 500], [532, 500]);
+  expect(anchor().style.right).toBe("28px");
+  expect(anchor().style.bottom).toBe("12px");
+  expect(anchor()).toHaveAttribute("data-dragged", "false");
 });

@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  ActionTray,
   Button,
   EmptyState,
+  HeaderActionButton,
   ErrorState,
   FilterChips,
   FolderPickerDialog,
@@ -11,6 +13,8 @@ import {
   PageHeader,
   LoadingState,
   ProgressBar,
+  SortMenu,
+  useCompactViewport,
 } from "../../components";
 import { Truncate } from "../../components/Truncate";
 import { useThumbnails } from "../../components/useThumbnails";
@@ -22,6 +26,7 @@ import { useDuplicates } from "./hooks/useDuplicates";
 import { useDuplicateCleanup } from "./hooks/useDuplicateCleanup";
 import { GroupCard } from "./components/GroupCard";
 import { DuplicatesToolbar } from "./components/DuplicatesToolbar";
+import { MIN_SIZE_OPTIONS, STRATEGY_OPTIONS } from "./components/duplicatesFilterOptions";
 import { CleanupDialog } from "./components/CleanupDialog";
 import { zhCN } from "../../locales/zh-CN";
 import "./duplicates.css";
@@ -50,6 +55,7 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
   onOpenFolder?: (entry: DuplicateEntry) => void; onContentRevision: () => void;
 }) {
   const initialFolderScopeRef = useRef<DuplicateScope | null>(scope.kind === "folder" ? scope : null);
+  const compact = useCompactViewport();
   const [category, setCategory] = useState<DuplicateCategory | "">("");
   const [minSize, setMinSize] = useState(1_048_576);
   const [viewScope, setViewScope] = useState(scope);
@@ -175,47 +181,80 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         tools={
           <div className="mp-duplicates-header-actions">
             {groups.length > 1 ? (
-              <Button
-                variant="glass"
-                size="sm"
+              <HeaderActionButton
                 onClick={() => setSkippedGroups(allIncluded ? new Set(groups.map(duplicateGroupKey)) : new Set())}
               >
                 {allIncluded ? t.clearAllGroups : t.selectAllGroups}
-              </Button>
+              </HeaderActionButton>
             ) : null}
             <IconButton size="sm" label={t.rescan} className="mp-glass mp-lit mp-press" disabled={query.loading} onClick={query.reload}>
               <Icon name="refresh" size={15} />
             </IconButton>
+            {compact ? (
+              <SortMenu
+                label={t.filterAriaLabel}
+                compact
+                popoverClassName="mp-sort-popover mp-duplicates-filter-menu"
+                compactTrigger={{
+                  icon: "filter",
+                  iconSize: 15,
+                  buttonSize: "sm",
+                  className: "mp-glass mp-lit mp-press mp-duplicates-filter-trigger",
+                }}
+                groups={[
+                  {
+                    key: "min-size",
+                    heading: t.minSizeLabel,
+                    value: String(minSize),
+                    options: MIN_SIZE_OPTIONS.map((option) => ({ value: String(option.value), label: option.label })),
+                    onChange: (next) => { setMinSize(Number(next)); setVisibleLimit(PAGE_STEP); },
+                  },
+                  {
+                    key: "strategy",
+                    heading: t.strategyLabel,
+                    value: strategy,
+                    options: STRATEGY_OPTIONS,
+                    onChange: (next) => {
+                      const nextStrategy = next as KeepStrategy;
+                      setStrategy(nextStrategy);
+                      if (nextStrategy === "preferred-folder") setFolderPickerOpen(true);
+                    },
+                  },
+                ]}
+              />
+            ) : null}
           </div>
         }
         filters={
-          <FilterChips ariaLabel={t.categoryLabel}>
-            {CATEGORY_CHIPS.map((chip) => (
-              <button
-                key={chip.value || "all"}
-                type="button"
-                className="mp-filter-chip mp-press"
-                aria-pressed={category === chip.value}
-                onClick={() => { setCategory(chip.value); setVisibleLimit(PAGE_STEP); }}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </FilterChips>
-        }
-        controls={
-          <DuplicatesToolbar
-            scope={viewScope}
-            folderScope={initialFolderScopeRef.current}
-            onScope={(next) => { setViewScope(next); setVisibleLimit(PAGE_STEP); }}
-            minSize={minSize}
-            onMinSize={(next) => { setMinSize(next); setVisibleLimit(PAGE_STEP); }}
-            strategy={strategy}
-            onStrategy={(next) => { setStrategy(next); if (next === "preferred-folder") setFolderPickerOpen(true); }}
-          />
+          <div className="mp-duplicates-filters">
+            <FilterChips ariaLabel={t.categoryLabel}>
+              {CATEGORY_CHIPS.map((chip) => (
+                <button
+                  key={chip.value || "all"}
+                  type="button"
+                  className="mp-filter-chip mp-press"
+                  aria-pressed={category === chip.value}
+                  onClick={() => { setCategory(chip.value); setVisibleLimit(PAGE_STEP); }}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </FilterChips>
+            <DuplicatesToolbar
+              compact={compact}
+              scope={viewScope}
+              folderScope={initialFolderScopeRef.current}
+              onScope={(next) => { setViewScope(next); setVisibleLimit(PAGE_STEP); }}
+              minSize={minSize}
+              onMinSize={(next) => { setMinSize(next); setVisibleLimit(PAGE_STEP); }}
+              strategy={strategy}
+              onStrategy={(next) => { setStrategy(next); if (next === "preferred-folder") setFolderPickerOpen(true); }}
+            />
+          </div>
         }
       />
 
+      <div className="mp-duplicates-canvas">
       {strategy === "preferred-folder" && preferredFolder ? (
         <div className="mp-duplicate-preferred-folder">
           <span>{t.preferredFolderPrefix}{preferredFolder.name}</span>
@@ -325,30 +364,27 @@ export function DuplicatesView({ port, drivePort, sessionId, scope, active = tru
         </>
       ) : null}
 
-      {deleteIds.length || cleanup.progress ? (
-        <div className="mp-duplicates-cleanup-bar mp-glass mp-lit">
-          <div className="mp-duplicates-cleanup-info">
-            <span>{t.cleanupBar(deleteIds.length, formatByteSize(deleteBytes, "file", "", { compact: true }))}</span>
-            {cleanup.progress && progressLabel ? (
-              <div className="mp-duplicates-progress">
-                <ProgressBar
-                  value={cleanup.progress.total > 0 ? cleanup.progress.done / cleanup.progress.total : 0}
-                  label={progressLabel}
-                />
-                <span>{progressLabel}</span>
-              </div>
-            ) : null}
+      <ActionTray
+        open={Boolean(deleteIds.length || cleanup.progress)}
+        summary={t.cleanupBar(deleteIds.length, formatByteSize(deleteBytes, "file", "", { compact: true }))}
+        progress={cleanup.progress && progressLabel ? (
+          <div className="mp-duplicates-progress">
+            <ProgressBar
+              value={cleanup.progress.total > 0 ? cleanup.progress.done / cleanup.progress.total : 0}
+              label={progressLabel}
+            />
+            <span>{progressLabel}</span>
           </div>
-          <Button
-            variant="secondary"
-            tone="danger"
-            disabled={cleanup.pending || deleteIds.length === 0}
-            onClick={() => { setPendingSingleGroup(null); cleanup.setConfirmation(true); }}
-          >
-            {t.moveToTrash}
-          </Button>
-        </div>
-      ) : null}
+        ) : undefined}
+        actions={[{
+          id: "trash",
+          label: t.moveToTrash,
+          tone: "danger",
+          disabled: cleanup.pending || deleteIds.length === 0,
+          onSelect: () => { setPendingSingleGroup(null); cleanup.setConfirmation(true); },
+        }]}
+      />
+      </div>
 
       <CleanupDialog
         open={cleanup.confirmation}

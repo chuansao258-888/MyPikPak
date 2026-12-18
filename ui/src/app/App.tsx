@@ -14,7 +14,7 @@ import type { HistoryEntry } from "../features/history";
 import type { AppRoute } from "./routes";
 import { resolveMessage, zhCN } from "../locales/zh-CN";
 import brandMarkImg from "../assets/mypikpak-mark.png";
-import { useAppFeedback } from "./hooks/useAppFeedback";
+import { useAppFeedback, useSelectionBarExitGate } from "./hooks/useAppFeedback";
 import { useTrashUndo } from "./hooks/useTrashUndo";
 import { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import { useLocalTransferCount } from "./hooks/useLocalTransferCount";
@@ -60,7 +60,7 @@ export function App(props: AppProps) {
     );
   }
   return (
-    <FeedbackProvider>
+    <FeedbackProvider dismissLabel={zhCN.common.close}>
       <WorkspaceApp {...props} />
     </FeedbackProvider>
   );
@@ -175,6 +175,9 @@ function WorkspaceApp({
     announceApp: feedback.announceApp, clearAppToast: feedback.clearAppToast,
   });
   clearTrashUndoRef.current = trash.clearTrashUndo;
+  // FB-06 (user 2026-12-19): the trash undo capsule shares the bottom-centre slot with the
+  // selection bar and waits for its exit window before mounting.
+  const trashToastReady = useSelectionBarExitGate(trash.trashUndo?.toast ? trash.trashUndo.key : null);
 
   const cloud = useCloudFeed({
     sessionId, cloudPort, canListCloud: canListCloud && !isRestoring,
@@ -197,6 +200,7 @@ function WorkspaceApp({
     setActivePage, setContentRevision, onUploadCompleted: notifyStorageChanged,
     onSessionChanged: sessionLife.handleSessionChanged,
     onEnqueuedNotice: feedback.publishFeedback,
+    onWithdrawNotice: feedback.withdrawAppToast,
   });
   onSessionResetRef.current = () => { transfers.setTransferNotice(null); transfers.setDownloadRequest(null); };
   useEffect(() => { setArchiveRequest(null); setFilesSearchOrigin(null); setCurrentFilesFolderId(null); clipboard.setClipboardHit(null); clipboard.setMagnetHit(null); clipboard.setShareCodePrefill(null); feedback.clearAppToast(); }, [sessionId]);
@@ -498,7 +502,7 @@ function WorkspaceApp({
             onClose={() => setCollectionPickerRequest(null)}
           />
         ) : null}
-        {trash.trashUndo?.toast ? (
+        {trash.trashUndo?.toast && trashToastReady ? (
           <Toast key={trash.trashUndo.key} message={zhCN.files.trashedToast(trash.trashUndo.ids.length)}
             action={{ label: zhCN.files.undoAction, onClick: () => { void trash.handleUndoTrash(); } }}
             onDone={trash.clearTrashUndo} />

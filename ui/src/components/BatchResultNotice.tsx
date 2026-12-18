@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { NoticeCard, type NoticeCardTone } from "./NoticeCard";
 import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
 export interface BatchNoticeItem {
@@ -94,35 +95,45 @@ export function BatchResultNotice({
       </section>
     );
 
+  const tone: NoticeCardTone = failed.length > 0 || unknown.length > 0 ? "error" : skipped.length > 0 ? "warning" : "success";
+
   return (
-    <div ref={notice} className="mp-batch-result mp-glass" role="status">
-      <div className="mp-batch-groups">
-        {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
-        {group("error", failed, groupFailedLabel(failed.length), "error")}
-        {group("skipped", skipped, groupSkippedLabel ? groupSkippedLabel(skipped.length) : "", "unknown")}
-        {group("unknown", unknown, groupUnknownLabel(unknown.length), "unknown")}
-      </div>
-      <div className="mp-batch-result-actions">
-        {action ? (
-          <Button variant="secondary" size="sm" onClick={action.onClick}>
-            <Icon name="retry" size={14} />
-            <span>{action.label}</span>
-          </Button>
-        ) : null}
-        {failed.length + skipped.length > 0 && onRetryFailed ? (
-          <Button variant="secondary" size="sm" onClick={() => onRetryFailed(failed)}>
-            <Icon name="retry" size={14} />
-            <span>{retryFailedLabel}</span>
-          </Button>
-        ) : null}
-        {unknown.length > 0 && onReconcile ? (
-          <Button variant="secondary" size="sm" onClick={onReconcile}>
-            <Icon name="refresh" size={14} />
-            <span>{reconcileLabel}</span>
-          </Button>
-        ) : null}
-        <Button variant="ghost" size="sm" onClick={requestClose}>{closeLabel}</Button>
-      </div>
-    </div>
+    <NoticeCard
+      ref={notice}
+      className="mp-batch-result mp-notice-slot"
+      role="status"
+      tone={tone}
+      message={(
+        <div className="mp-batch-groups">
+          {group("ok", succeeded, groupSucceededLabel(succeeded.length), "ok")}
+          {group("error", failed, groupFailedLabel(failed.length), "error")}
+          {group("skipped", skipped, groupSkippedLabel ? groupSkippedLabel(skipped.length) : "", "unknown")}
+          {group("unknown", unknown, groupUnknownLabel(unknown.length), "unknown")}
+        </div>
+      )}
+      action={(
+        <div className="mp-batch-result-actions">
+          {action ? (
+            <Button variant="secondary" size="sm" onClick={action.onClick}>
+              <Icon name="retry" size={14} />
+              <span>{action.label}</span>
+            </Button>
+          ) : null}
+          {failed.length + skipped.length > 0 && onRetryFailed ? (
+            <Button variant="secondary" size="sm" onClick={() => onRetryFailed(failed)}>
+              <Icon name="retry" size={14} />
+              <span>{retryFailedLabel}</span>
+            </Button>
+          ) : null}
+          {unknown.length > 0 && onReconcile ? (
+            <Button variant="secondary" size="sm" onClick={onReconcile}>
+              <Icon name="refresh" size={14} />
+              <span>{reconcileLabel}</span>
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="sm" onClick={requestClose}>{closeLabel}</Button>
+        </div>
+      )}
+    />
   );
 }

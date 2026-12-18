@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, type IconName } from "./Icon";
+import type { IconName } from "./Icon";
+import { NoticeCard } from "./NoticeCard";
 import { DURATION, EASE, isReducedMotionActive, runSurfaceEnterAnimation } from "./motion";
 
 export interface ToastAction {
@@ -53,8 +54,9 @@ export function FeedbackToastHost({ item, onDone }: FeedbackToastHostProps) {
 export const TOAST_VISIBLE_MS = 4000;
 
 /**
- * §9 T2 capsule: one line, ✓ + result + optional action, bottom-centre, role="status".
+ * §9 T2 capsule: one line, leading icon chip + result + optional action, bottom-centre, role="status".
  * The countdown pauses on hover and on focus-within so the action stays reachable by mouse and keyboard.
+ * FB-21 option A (user 2026-12-19): visuals come from the shared NoticeCard surface.
  */
 export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: ToastProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -113,18 +115,24 @@ export function Toast({ message, icon = "check", action, onDone, renewal = 0 }: 
   const hold = () => setHeld((value) => value + 1);
   const release = () => setHeld((value) => Math.max(0, value - 1));
 
+  const isError = icon === "alert";
   return (
-    <div ref={host} className={`mp-toast mp-glass${icon === "alert" ? " mp-toast--error" : ""}`} role="status"
-      onMouseEnter={hold} onMouseLeave={release} onFocus={hold} onBlur={release}>
-      <span className={`mp-notice-icon ${icon === "alert" ? "mp-notice-icon--error" : "mp-notice-icon--ok"}`}>
-        <Icon name={icon} size={16} />
-      </span>
-      <span className="mp-toast-text">{message}</span>
-      {action ? (
+    <NoticeCard
+      ref={host}
+      tone={isError ? "error" : "success"}
+      icon={icon}
+      message={<span className="mp-toast-text">{message}</span>}
+      className={`mp-toast${isError ? " mp-toast--error" : ""}`}
+      role="status"
+      action={action ? (
         <button type="button" className="mp-toast-action" onClick={() => { action.onClick(); onDoneRef.current(); }}>
           {action.label}
         </button>
-      ) : null}
-    </div>
+      ) : undefined}
+      onMouseEnter={hold}
+      onMouseLeave={release}
+      onFocus={hold}
+      onBlur={release}
+    />
   );
 }

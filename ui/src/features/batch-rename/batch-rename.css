@@ -377,15 +377,21 @@
   justify-content: flex-end;
 }
 
-.mp-batch-rename-status {
-  position: fixed;
-  left: 50%;
-  bottom: 40px;
-  z-index: var(--z-dialog-popover);
-  width: min(420px, calc(100vw - 48px));
-  padding: var(--space-12) var(--space-18) var(--space-8);
-  border-radius: var(--radius-card);
-  transform: translateX(-50%);
+/* UIF-R33: the running status renders through the shared ActionTray; layout only here. */
+.mp-batch-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.mp-batch-status-current {
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-meta);
+}
+
+.mp-action-tray-progress .mp-batch-status-bar {
+  width: 140px;
 }
 
 .mp-batch-failed-list {

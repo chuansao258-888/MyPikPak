@@ -1,11 +1,14 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  classNameTokens,
   cssDeclarationSite,
   evaluateSiteAllowlist,
   lineNumberAt,
   lineSnippetAt,
   loadSiteAllowlistDir,
+  normalizeSnippet,
+  parseAllOpeningTags,
   parseCssTrees,
   readSources,
   SRC_ROOT,
@@ -15,17 +18,40 @@ import {
   type SourceMap,
 } from "./guard-helpers";
 
-// UIF R29 / UIF-10: focus rings come from the shared components / `--focus-ring`
-// (feature CSS declares no `outline`), and global keydown listeners live in the
-// shortcut registry (future `components/shortcuts/**`); existing bootstrap,
-// Escape-dismiss and drag listeners are frozen in allowlists/r29-focus/<folder>.json.
+// UIF R29 / UIF-10 + GATE-D3 (FB-02, 2026-12-19): focus rings come from the shared
+// components / `--focus-ring` (feature CSS declares no `outline`), and global keydown
+// listeners live in the shortcut registry (future `components/shortcuts/**`); existing
+// bootstrap, Escape-dismiss and drag listeners are frozen in allowlists/r29-focus/<folder>.json.
+// Composite input shells (`FieldShell`/`Input` classes) own `:focus-within` and suppress the
+// inner input outline in shared CSS: feature CSS may not declare `:focus-within` on a field
+// shell or any `outline`/`outline-style`/`outline-width`/`outline-color` there (zero allowlist).
 
 export const R29_ALLOWLIST = path.join(import.meta.dirname, "allowlists", "r29-focus");
 const SHORTCUTS_PREFIX = "components/shortcuts/";
 const KEYDOWN_LISTENER = /(?:window|document)\.addEventListener\(\s*["']key(?:down|up|press)["']/g;
+const FIELD_SHELL_COMPONENTS = new Set(["FieldShell", "Input"]);
+const OUTLINE_PROPS = new Set(["outline", "outline-style", "outline-width", "outline-color"]);
 
 function isFeatureCss(file: string): boolean {
   return file.startsWith("features/");
+}
+
+/** Class tokens passed to the shared FieldShell/Input entry points (plus their base classes). */
+export function collectFieldShellClasses(sources: SourceMap): Set<string> {
+  const classes = new Set(["mp-field-shell", "mp-input"]);
+  for (const [file, raw] of sources) {
+    if (!file.endsWith(".tsx")) continue;
+    const source = stripTsComments(raw);
+    for (const tag of parseAllOpeningTags(source)) {
+      if (!FIELD_SHELL_COMPONENTS.has(tag.name)) continue;
+      for (const token of classNameTokens(tag.attrs)) classes.add(token);
+    }
+  }
+  return classes;
+}
+
+function selectorClassTokens(selector: string): string[] {
+  return [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1] as string);
 }
 
 export function findR29Violations(sources: SourceMap): SiteViolation[] {
@@ -34,12 +60,28 @@ export function findR29Violations(sources: SourceMap): SiteViolation[] {
   for (const [file, raw] of sources) {
     if (file.endsWith(".css") && isFeatureCss(file)) cssSources.set(file, raw);
   }
+  const fieldShellClasses = collectFieldShellClasses(sources);
   for (const { file, root } of parseCssTrees(cssSources)) {
     root.walkRules((rule) => {
       const selector = rule.selectors.join(", ");
+      const fieldRule = rule.selectors.some((one) =>
+        selectorClassTokens(one).some((token) => fieldShellClasses.has(token)));
+      if (fieldRule && rule.selectors.some((one) => /:focus-within\b/.test(one))) {
+        violations.push({
+          file,
+          snippet: normalizeSnippet(`${selector} { :focus-within }`),
+          line: rule.source?.start?.line,
+        });
+      }
       rule.walkDecls((decl) => {
-        if (decl.prop.toLowerCase() !== "outline") return;
-        violations.push({ file, snippet: cssDeclarationSite(selector, decl), line: decl.source?.start?.line });
+        const prop = decl.prop.toLowerCase();
+        if (prop === "outline") {
+          violations.push({ file, snippet: cssDeclarationSite(selector, decl), line: decl.source?.start?.line });
+          return;
+        }
+        if (OUTLINE_PROPS.has(prop) && fieldRule) {
+          violations.push({ file, snippet: cssDeclarationSite(selector, decl), line: decl.source?.start?.line });
+        }
       });
     });
   }
@@ -66,22 +108,36 @@ export function stockR29Violations(): SiteViolation[] {
 describe("uif_r29_focus", () => {
   it("r29_seeded_violation_feature_outline_and_global_keydown_fail", () => {
     const sample: SourceMap = new Map([
-      ["features/demo/demo.css", ".mp-demo:focus-visible { outline: 2px solid var(--color-accent-ring); }"],
-      ["features/demo/Demo.tsx", 'window.addEventListener("keydown", onKey);'],
+      ["features/demo/demo.css", [
+        ".mp-demo:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+        ".mp-demo-search:focus-within { box-shadow: 0 0 0 4px var(--color-accent-focus-halo); }",
+        ".mp-demo-search input { outline-style: none; }",
+        ".mp-demo-card { outline-width: 2px; }",
+        ".mp-demo-row:focus-within { background: var(--surface-hover); }",
+      ].join("\n")],
+      ["features/demo/Demo.tsx", [
+        'window.addEventListener("keydown", onKey);',
+        '<FieldShell className="mp-demo-search" />;',
+      ].join("\n")],
       ["features/demo/drag.ts", 'document.addEventListener("keydown", handle, true);'],
       ["components/shortcuts/registry.ts", 'window.addEventListener("keydown", handle);'],
       ["components/styles/components/shared-controls.css", ".mp-ok:focus-visible { outline: 2px solid var(--color-accent-ring); }"],
     ]);
     const violations = findR29Violations(sample);
-    expect(violations.filter((v) => v.file.endsWith(".css")).map((v) => v.file)).toEqual([
-      "features/demo/demo.css",
-    ]);
+    const css = violations.filter((v) => v.file.endsWith(".css")).map((v) => v.snippet);
+    expect(css).toEqual(expect.arrayContaining([
+      ".mp-demo:focus-visible { outline: 2px solid var(--color-accent-ring); }",
+      ".mp-demo-search:focus-within { :focus-within }",
+      ".mp-demo-search input { outline-style: none; }",
+    ]));
+    expect(css.some((snippet) => snippet.includes(".mp-demo-card"))).toBe(false);
+    expect(css.some((snippet) => snippet.includes(".mp-demo-row"))).toBe(false);
     expect(violations.filter((v) => v.file.endsWith(".ts") || v.file.endsWith(".tsx")).map((v) => v.file)).toEqual([
       "features/demo/Demo.tsx",
       "features/demo/drag.ts",
     ]);
     expect(violations.some((v) => v.file.startsWith("components/shortcuts/"))).toBe(false);
-    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(3);
+    expect(evaluateSiteAllowlist(violations, [])).toHaveLength(5);
   });
 
   it("r29_allowlist_rejects_stale_entries", () => {

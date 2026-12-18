@@ -2,6 +2,7 @@ import { FeedbackProvider, FeedbackRegion } from "../components";
 import { LoginWorkspace } from "./LoginWorkspace";
 import { useSessionLifecycle } from "./hooks/useSessionLifecycle";
 import type { AppProps } from "./types";
+import { zhCN } from "../locales/zh-CN";
 
 function noop() {
   return undefined;
@@ -28,7 +29,7 @@ export function LoginApp({
     onBeforeLogout: noop,
   });
   return (
-    <FeedbackProvider defaultRegion="login">
+    <FeedbackProvider defaultRegion="login" dismissLabel={zhCN.common.close}>
       <FeedbackRegion id="login" />
       <LoginWorkspace
         sessionPort={sessionPort}

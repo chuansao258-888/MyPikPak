@@ -17,3 +17,26 @@
 /* TOP-PR-6: tone="danger" must stay red on secondary buttons — .mp-btn--secondary (shell.css)
    re-declares the ink color, so the tone needs both classes to win the cascade. */
 .mp-btn.mp-btn--danger-tone, .mp-btn.mp-btn--danger-tone:hover:not(:disabled) { color: var(--color-danger); }
+
+/* GATE-D3 / FB-02: composite input shell owns the focus halo and suppresses the inner input outline. */
+.mp-field-shell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.mp-field-shell:focus-within,
+.mp-field-shell[data-active="true"] {
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 0 4px var(--color-accent-focus-halo);
+}
+.mp-field-shell input:focus,
+.mp-field-shell input:focus-visible {
+  outline: none;
+  outline-width: 0;
+}
+@media (forced-colors: active) {
+  .mp-field-shell:focus-within,
+  .mp-field-shell[data-active="true"] {
+    box-shadow: var(--shadow-focus-forced);
+  }
+}

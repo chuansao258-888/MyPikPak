@@ -1,12 +1,21 @@
 .mp-duplicates-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-14);
   width: 100%;
   min-width: 0;
   padding-bottom: var(--space-92);
   box-sizing: border-box;
   color: var(--color-ink-primary);
+}
+
+/* FB-18 (2026-12-19): the summary keeps the Files filter-row → content gap
+   (12 px; 9 px compact) below the header's filter row. */
+.mp-duplicates-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  min-width: 0;
+  margin-top: var(--space-12);
 }
 
 .mp-duplicates-header-actions {
@@ -15,13 +24,28 @@
   gap: var(--space-8);
 }
 
-.mp-duplicates-controls {
+.mp-duplicates-filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: var(--space-10) var(--space-14);
+  min-width: 0;
   width: 100%;
+}
+
+/* FB-18: chips and the toolbar controls share one row top (spacing comes from the canvas). */
+.mp-duplicates-filters .mp-filter-chips {
+  margin: 0;
+}
+
+.mp-duplicates-controls {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-10) var(--space-14);
+  min-width: 0;
 }
 
 .mp-duplicates-selects {
@@ -241,6 +265,14 @@
   text-decoration: line-through;
 }
 
+.mp-duplicate-meta {
+  display: contents;
+}
+
+.mp-duplicate-meta-sep {
+  display: none;
+}
+
 .mp-duplicate-path {
   color: var(--color-ink-secondary);
   font-size: var(--font-size-meta);
@@ -250,6 +282,7 @@
   color: var(--color-ink-muted);
   font-size: var(--font-size-meta);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .mp-duplicate-badges {
@@ -262,19 +295,9 @@
   color: var(--color-warning);
 }
 
+/* CONS-R16: layout only; the shared IconButton owns the control geometry. */
 .mp-duplicate-open {
-  border: 0;
-  background: transparent;
-  color: var(--color-accent-link);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--font-size-meta);
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-inner);
-}
-
-.mp-duplicate-open:hover {
-  background: var(--color-accent-tint-row);
+  justify-self: end;
 }
 
 .mp-duplicate-expand {
@@ -286,33 +309,6 @@
   display: flex;
   justify-content: center;
   padding: var(--space-8) 0;
-}
-
-.mp-duplicates-cleanup-bar {
-  position: fixed;
-  z-index: var(--z-selection-bar);
-  left: var(--main-col-center);
-  bottom: 24px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-18);
-  width: max-content;
-  min-width: min(400px, calc(100vw - 200px));
-  max-width: calc(100vw - 180px);
-  padding: var(--space-10) var(--space-16) var(--space-10) var(--space-20);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--surface-panel-shadow);
-}
-
-.mp-duplicates-cleanup-info {
-  display: flex;
-  align-items: center;
-  gap: var(--space-14);
-  flex-wrap: wrap;
-  font-size: var(--font-size-control);
-  color: var(--color-ink-strong);
 }
 
 .mp-duplicates-progress {
@@ -329,26 +325,61 @@
   gap: var(--space-8);
 }
 
+@media (max-width: 1120px) {
+  .mp-duplicates-filters,
+  .mp-duplicates-controls {
+    flex-wrap: nowrap;
+  }
+  .mp-duplicates-canvas {
+    margin-top: var(--space-9);
+  }
+}
+
 @media (max-width: 980px) {
   .mp-duplicates-page {
     padding-bottom: var(--space-120);
   }
   .mp-duplicate-row {
     grid-template-columns: 88px minmax(0, 1fr) auto;
-    row-gap: var(--space-4);
+    row-gap: var(--space-2);
+  }
+  .mp-duplicate-keep {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+    justify-self: start;
+  }
+  .mp-duplicate-name-cell {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .mp-duplicate-meta {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+    overflow: hidden;
+  }
+  .mp-duplicate-meta-sep {
+    display: inline;
+    flex: none;
+    color: var(--color-ink-muted);
+    font-size: var(--font-size-meta);
   }
   .mp-duplicate-path {
-    grid-column: 2 / 4;
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .mp-duplicate-time {
-    grid-column: 2 / 3;
+    flex: none;
   }
-  .mp-duplicate-open {
-    grid-column: 3 / 4;
+  .mp-duplicate-open,
+  .mp-duplicate-open-placeholder {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: center;
     justify-self: end;
-  }
-  .mp-duplicates-cleanup-bar {
-    min-width: min(360px, calc(100vw - 200px));
-    max-width: calc(100vw - 180px);
   }
 }

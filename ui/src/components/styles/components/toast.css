@@ -1,12 +1,11 @@
-/* Toasts and notices: capsule toast, elevated restyle, icon chips, close button (REF-1c). */
+/* Toasts and notices: placement, slot, motion surface (FB-06 / FB-21). Card visuals live in notice-card.css. */
 
-/* M4: toast (DESIGN-PREF-33 ✓ capsule) — elevated glass capsule */
-.mp-toast,
 .mp-drop-pill {
   position: fixed;
   left: var(--main-col-center);
   bottom: 48px;
   translate: -50% 0;
+  z-index: var(--z-toast);
   display: inline-flex;
   align-items: center;
   gap: var(--space-10);
@@ -21,24 +20,51 @@
   white-space: nowrap;
 }
 
+/* FB-06 (user 2026-12-19): resting toast shares the selection-bar bottom-centre slot
+   (44 px card at bottom 46 px) and is width-capped clear of the corner floating ball. */
 .mp-toast {
+  position: fixed;
+  left: var(--main-col-center);
+  bottom: var(--space-46);
+  translate: -50% 0;
   z-index: var(--z-toast);
+  height: 44px;
   padding: 0 var(--space-10) 0 var(--space-14);
-  border: 1px solid var(--color-white-85);
-  color: var(--color-ink-primary);
+  white-space: nowrap;
+  max-width: calc(100vw - var(--sidebar-width) - var(--content-gap) - 180px);
 }
 
-.mp-drop-pill {
+/* FB-06: an action that keeps selection active renders the toast steadily 12 px above the bar. */
+.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast {
+  bottom: 108px;
+}
+
+/* FB-06 / L08: lift to 104 px only when the user dragged the floating ball off its default corner. */
+body:has(.mp-bubble-anchor[data-dragged="true"]) .mp-toast {
+  bottom: 104px;
+}
+
+/* FB-06 / UIF-R33: persistent batch result notice joins the same bottom-centre slot. */
+.mp-notice-slot {
+  position: fixed;
+  left: var(--main-col-center);
+  bottom: var(--space-46);
+  translate: -50% 0;
   z-index: var(--z-toast);
 }
 
-.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-toast {
-  bottom: 118px;
+.mp-batch-result.mp-notice-slot {
+  width: min(420px, calc(100vw - var(--sidebar-width) - var(--content-gap) - 180px));
+  max-width: none;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
-/* L08: the toast sits above the floating ball's resting band (ball 56 px + 20 px
-   inset) so neither covers the other. The ball is body-portaled. */
-body:has(.mp-bubble-anchor) .mp-toast {
+.mp-shell:has(.mp-selection-bar[data-open="true"]) .mp-notice-slot {
+  bottom: 108px;
+}
+
+body:has(.mp-bubble-anchor[data-dragged="true"]) .mp-notice-slot {
   bottom: 104px;
 }
 
@@ -49,49 +75,7 @@ body:has(.mp-scrape-dock) .mp-toast {
   display: none;
 }
 
-/* ---------- notifications (prototype .toast: one line, ✓ icon, elevated glass) ---------- */
-.mp-toast svg {
-  color: var(--color-ok-icon);
-}
-
-.mp-toast--error svg {
-  color: var(--color-danger);
-}
-
-.mp-notice-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-}
-
-.mp-notice-icon--ok {
-  background: var(--color-ok-tint);
-  color: var(--color-ok-icon);
-}
-
-.mp-notice-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-8);
-  background: transparent;
-  color: var(--color-ink-secondary);
-  cursor: pointer;
-}
-
-.mp-notice-close:hover {
-  background: var(--color-slate-06);
-}
-
-/* §9 T2 toast parts: icon chip, text, single action */
-.mp-toast .mp-notice-icon--ok { background: var(--color-ok-tint); color: var(--color-ok-icon); }
-.mp-toast .mp-notice-icon--error { background: var(--color-danger-soft); color: var(--color-danger); }
+/* §9 T2 toast parts: text, single action */
 .mp-toast .mp-toast-text { white-space: nowrap; }
 .mp-toast-action {
   height: 30px;
@@ -108,4 +92,3 @@ body:has(.mp-scrape-dock) .mp-toast {
 }
 .mp-toast-action:hover,
 .mp-toast-action:focus-visible { background: var(--color-accent-tint-row); }
-.mp-notice-icon--error { background: var(--color-danger-soft); color: var(--color-danger); }

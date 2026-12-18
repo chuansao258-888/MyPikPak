@@ -28,10 +28,6 @@
   background: var(--surface-card-bg);
   color: var(--color-ink-secondary);
 }
-.mp-import-search:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-ring);
-}
 .mp-import-search input {
   flex: 1 1 auto;
   min-width: 0;
@@ -41,7 +37,6 @@
   color: var(--color-ink-primary);
   font: inherit;
   font-size: var(--font-size-13);
-  outline: none;
 }
 .mp-import-search input::-webkit-search-cancel-button { display: none; }
 .mp-import-search-clear {

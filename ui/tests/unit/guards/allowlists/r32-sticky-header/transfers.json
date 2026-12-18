@@ -1,0 +1,7 @@
+[
+  {
+    "file": "features/history/history.css",
+    "selector": ".mp-history-group-title",
+    "reason": "stock-freeze 2026-12-19 (GATE-D2; shrink-only until migrated)"
+  }
+]

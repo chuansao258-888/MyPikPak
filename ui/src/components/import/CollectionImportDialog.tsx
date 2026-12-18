@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Button, Dialog, Icon } from "..";
+import { Button, Dialog, FieldShell, Icon } from "..";
 import type { SharedDriveEntry as DriveEntry } from "../SharedDriveEntry";
 import { formatByteSize } from "../../domain/format";
 import { useImportBrowser, type ImportFolder, type ImportLabels, type ImportRow } from "./useImportBrowser";
@@ -95,7 +95,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
       <button type="button" className="mp-dialog-back mp-press" aria-label={labels.backAria} disabled={(browser.path.length <= 1 && !browser.isSearching) || pending} onClick={() => browser.isSearching ? browser.setSearchQuery("") : browser.back()}><Icon name="chevron-left" size={18} /></button>
       <h2 id="collection-import-title" className="mp-text-truncate" title={dialogTitle}>{dialogTitle}</h2>
     </header>
-    <div className="mp-import-search">
+    <FieldShell className="mp-import-search">
       <Icon name="search" size={15} />
       <input
         ref={searchInputRef}
@@ -121,7 +121,7 @@ export function CollectionImportDialog({ open, collectionName, browser, originEl
           <Icon name="x" size={14} />
         </button>
       ) : null}
-    </div>
+    </FieldShell>
     <nav className="mp-import-crumbs" aria-label={labels.crumbsAria}>
       {browser.isSearching ? (
         <>

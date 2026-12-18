@@ -1,6 +1,6 @@
 import { Button } from "../Button";
 import { InlineNotice } from "../InlineNotice";
-import { useFeedbackState } from "./FeedbackProvider";
+import { useFeedbackState, useOptionalFeedback } from "./FeedbackProvider";
 import "./feedback.css";
 
 export interface FeedbackRegionProps {
@@ -15,7 +15,8 @@ export interface FeedbackRegionProps {
  */
 // reuse-ignore: UIF R17 region (UIF-04), not an error state
 export function FeedbackRegion({ id, className = "" }: FeedbackRegionProps) {
-  const { inlineItems } = useFeedbackState();
+  const { inlineItems, dismissLabel } = useFeedbackState();
+  const feedback = useOptionalFeedback();
   const items = inlineItems.filter((item) => item.region === id);
   if (items.length === 0) return null;
   return (
@@ -25,6 +26,8 @@ export function FeedbackRegion({ id, className = "" }: FeedbackRegionProps) {
           <InlineNotice
             tone={item.tone}
             message={item.message}
+            onDismiss={feedback && dismissLabel ? () => feedback.dismiss(item.id) : undefined}
+            dismissLabel={dismissLabel}
             action={item.action ? (
               <Button variant="secondary" size="sm" onClick={item.action.onClick}>
                 {item.action.label}

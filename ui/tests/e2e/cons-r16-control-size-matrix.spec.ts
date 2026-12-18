@@ -80,6 +80,65 @@ async function pageSettled(page: Page): Promise<void> {
   await expect(page.locator("[data-page-shell]")).toHaveCount(0);
 }
 
+function viewportHeight(width: number): number {
+  return width === 980 ? 720 : width === 1680 ? 960 : 900;
+}
+
+// GATE-D4 / FB-18 (2026-12-19): every labelled control in a page header row shares the
+// 36 px tier, and no header control is clipped past the row/header right edge.
+async function assertHeaderRow(page: Page, label: string): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const visible = (el: Element) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    };
+    const rows = [...document.querySelectorAll<HTMLElement>(".mp-content-title-row")].filter(visible);
+    const row = rows.at(-1);
+    if (!row) return { missing: true };
+    const rowRect = row.getBoundingClientRect();
+    const controls = [...row.querySelectorAll<HTMLElement>("button, [role='combobox']")].filter(visible);
+    const labelled = controls.filter((el) =>
+      (el.textContent ?? "").trim().length > 0 && !el.classList.contains("mp-filter-chip"));
+    const headers = [...document.querySelectorAll<HTMLElement>(".mp-content-header")].filter(visible);
+    const header = headers.at(-1);
+    const headerRect = header?.getBoundingClientRect();
+    const headerControls = header
+      ? [...header.querySelectorAll<HTMLElement>("button, [role='combobox']")].filter(visible)
+      : [];
+    return {
+      missing: false,
+      rowRight: rowRect.right,
+      rowLeft: rowRect.left,
+      labelled: labelled.map((el) => ({
+        text: (el.textContent ?? "").trim().slice(0, 24),
+        height: el.getBoundingClientRect().height,
+      })),
+      maxControlRight: controls.length ? Math.max(...controls.map((el) => el.getBoundingClientRect().right)) : rowRect.right,
+      minControlLeft: controls.length ? Math.min(...controls.map((el) => el.getBoundingClientRect().left)) : rowRect.left,
+      headerRight: headerRect?.right ?? null,
+      headerLeft: headerRect?.left ?? null,
+      maxHeaderControlRight: headerControls.length
+        ? Math.max(...headerControls.map((el) => el.getBoundingClientRect().right))
+        : null,
+      minHeaderControlLeft: headerControls.length
+        ? Math.min(...headerControls.map((el) => el.getBoundingClientRect().left))
+        : null,
+    };
+  });
+  expect(metrics.missing, `${label} has a page header row`).toBe(false);
+  if (metrics.missing) return;
+  for (const item of metrics.labelled ?? []) {
+    expect(Math.abs(item.height - 36), `${label} labelled header control "${item.text}" height ${item.height}`).toBeLessThanOrEqual(TOLERANCE);
+  }
+  expect(metrics.maxControlRight, `${label} title-row control right edge`).toBeLessThanOrEqual((metrics.rowRight ?? 0) + 1);
+  expect(metrics.minControlLeft, `${label} title-row control left edge`).toBeGreaterThanOrEqual((metrics.rowLeft ?? 0) - 1);
+  if (metrics.headerRight !== null && metrics.headerRight !== undefined) {
+    expect(metrics.maxHeaderControlRight ?? 0, `${label} header control right edge`).toBeLessThanOrEqual(metrics.headerRight + 1);
+    expect(metrics.minHeaderControlLeft ?? Number.POSITIVE_INFINITY, `${label} header control left edge`)
+      .toBeGreaterThanOrEqual((metrics.headerLeft ?? 0) - 1);
+  }
+}
+
 async function measureFiles(
   page: Page,
   width: number,
@@ -89,8 +148,9 @@ async function measureFiles(
   actions: Sample[],
   toolbarMore: Sample[],
 ): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "m7a");
+  await open(page, width, viewportHeight(width), "m7a");
   await signIn(page);
+  await assertHeaderRow(page, `files@${width}`);
   await pushSamples(chips, "files", ".mp-filter-chip", page.locator(".mp-files-root .mp-filter-chip"));
   if (width > 1120) {
     await pushSamples(triggers, "files", ".mp-sort-trigger", page.locator(".mp-sort-trigger"));
@@ -105,6 +165,7 @@ async function measureFiles(
   await field.fill("海边");
   await field.press("Enter");
   await expect(page.getByRole("heading", { name: "“海边” 的搜索结果" })).toBeVisible({ timeout: 10_000 });
+  await assertHeaderRow(page, `search@${width}`);
   await pushSamples(chips, "search", ".mp-filter-chip", page.locator(".mp-search-results .mp-filter-chip"));
   if (width > 1120) {
     await pushSamples(triggers, "search", ".mp-sort-trigger", page.locator(".mp-sort-trigger"));
@@ -112,47 +173,145 @@ async function measureFiles(
 }
 
 async function measureTransfers(page: Page, width: number, chips: Sample[], segments: Sample[]): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "m5a-uploads");
+  await open(page, width, viewportHeight(width), "m5a-uploads");
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "传输", exact: true })).toBeVisible({ timeout: 10_000 });
   await pageSettled(page);
+  await assertHeaderRow(page, `transfers@${width}`);
   await pushSamples(chips, "transfers", ".mp-filter-chip", page.locator(".mp-transfers-page .mp-filter-chip"));
   await pushSamples(segments, "transfers", ".mp-segmented-item", page.locator(".mp-transfers-page .mp-transfer-scope .mp-segmented-item"));
 }
 
 async function measureTrash(page: Page, width: number, icons: Sample[]): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "m4-writes");
+  await open(page, width, viewportHeight(width), "m4-writes");
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "回收站", exact: true }).click();
   await expect(page.getByRole("heading", { name: "回收站", exact: true })).toBeVisible({ timeout: 10_000 });
   await pageSettled(page);
+  await assertHeaderRow(page, `trash@${width}`);
   await pushSamples(icons, "trash", 'button[aria-label="刷新"]', page.getByRole("button", { name: "刷新", exact: true }));
 }
 
 async function measureShares(page: Page, width: number, chips: Sample[], icons: Sample[]): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "share-lifecycle");
+  await open(page, width, viewportHeight(width), "share-lifecycle");
   await signIn(page);
   await page.getByRole("navigation").getByRole("button", { name: "我的分享", exact: true }).click();
   await expect(page.getByRole("heading", { name: "我的分享", exact: true })).toBeVisible({ timeout: 10_000 });
+  await pageSettled(page);
+  await assertHeaderRow(page, `shares@${width}`);
   await pushSamples(chips, "shares", ".mp-filter-chip", page.locator(".mp-shares-page .mp-filter-chip"));
   await pushSamples(icons, "shares", 'button[aria-label="刷新"]', page.getByRole("button", { name: "刷新", exact: true }));
 }
 
 async function measureDuplicates(page: Page, width: number, chips: Sample[], triggers: Sample[], segments: Sample[], icons: Sample[]): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "duplicates");
+  await open(page, width, viewportHeight(width), "duplicates");
   await signIn(page);
   await page.getByRole("option", { name: /旅行照片/ }).first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "在此文件夹中查重" }).click();
   await expect(page.getByRole("heading", { name: "重复文件" })).toBeVisible({ timeout: 10_000 });
+  await pageSettled(page);
+  await assertHeaderRow(page, `duplicates@${width}`);
   await pushSamples(chips, "duplicates", ".mp-filter-chip", page.locator(".mp-duplicates-page .mp-filter-chip"));
-  await pushSamples(triggers, "duplicates", ".mp-select-trigger", page.locator(".mp-duplicates-select-field .mp-select-trigger"));
   await pushSamples(segments, "duplicates", ".mp-segmented-item", page.locator(".mp-duplicates-controls .mp-segmented-item"));
   await pushSamples(icons, "duplicates", 'button[aria-label="重新扫描"]', page.locator('.mp-duplicates-header-actions button[aria-label="重新扫描"]'));
+
+  // FB-18 / W1D-R4: wide keeps the selects in the filter row; compact moves them into the
+  // title-row icon menu and keeps chips + scope on one line.
+  const filterRow = await page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>(".mp-duplicates-filters");
+    if (!row) return null;
+    const visible = (el: Element) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    return {
+      childrenTops: [...row.children].filter(visible).map((el) => el.getBoundingClientRect().top),
+      selectTriggers: row.querySelectorAll(".mp-select-trigger").length,
+    };
+  });
+  if (!filterRow) throw new Error(`duplicates@${width} filter row missing`);
+  expect(filterRow.childrenTops.length, `duplicates@${width} filter row has children`).toBeGreaterThan(0);
+  for (const top of filterRow.childrenTops) {
+    expect(Math.abs(top - filterRow.childrenTops[0]!), `duplicates@${width} filter row children share one top`).toBeLessThanOrEqual(TOLERANCE);
+  }
+  if (width > 1120) {
+    expect(filterRow.selectTriggers, `duplicates@${width} selects stay in the filter row`).toBe(2);
+    await pushSamples(triggers, "duplicates", ".mp-select-trigger", page.locator(".mp-duplicates-select-field .mp-select-trigger"));
+    await expect(page.locator(".mp-duplicates-filter-trigger")).toHaveCount(0);
+  } else {
+    expect(filterRow.selectTriggers, `duplicates@${width} compact hides selects in the filter row`).toBe(0);
+    await expect(page.locator(".mp-duplicates-header-actions .mp-duplicates-filter-trigger")).toBeVisible();
+    const rowMetrics = await page.evaluate(() => {
+      const row = [...document.querySelectorAll<HTMLElement>(".mp-duplicate-row")]
+        .find((el) => el.getBoundingClientRect().height > 0);
+      if (!row) return null;
+      const rect = row.getBoundingClientRect();
+      const open = row.querySelector<HTMLElement>(".mp-duplicate-open");
+      const name = row.querySelector<HTMLElement>(".mp-duplicate-name");
+      const path = row.querySelector<HTMLElement>(".mp-duplicate-path");
+      const time = row.querySelector<HTMLElement>(".mp-duplicate-time");
+      if (!open || !name || !path || !time) return { incomplete: true as const };
+      const openRect = open.getBoundingClientRect();
+      const tops = [name, path, time].map((el) => el.getBoundingClientRect().top);
+      const clusters: number[] = [];
+      for (const top of tops) if (!clusters.some((value) => Math.abs(value - top) <= 2)) clusters.push(top);
+      return {
+        incomplete: false as const,
+        rowCenter: rect.top + rect.height / 2,
+        openCenter: openRect.top + openRect.height / 2,
+        clusters: clusters.length,
+        pathTop: path.getBoundingClientRect().top,
+        timeTop: time.getBoundingClientRect().top,
+        openLabel: open.getAttribute("aria-label"),
+        openClass: open.className,
+      };
+    });
+    if (!rowMetrics || rowMetrics.incomplete) throw new Error(`duplicates@${width} row geometry missing`);
+    expect(rowMetrics.clusters, `duplicates@${width} row has two text lines`).toBe(2);
+    expect(Math.abs(rowMetrics.pathTop - rowMetrics.timeTop), `duplicates@${width} folder/date share one meta line`).toBeLessThanOrEqual(1);
+    expect(Math.abs(rowMetrics.rowCenter - rowMetrics.openCenter), `duplicates@${width} open action vertically centred`).toBeLessThanOrEqual(2);
+    expect(rowMetrics.openLabel).toBe("打开所在文件夹");
+    expect(rowMetrics.openClass).toContain("mp-icon-button--sm");
+  }
+}
+
+async function trayMetrics(page: Page, selector: string): Promise<{ height: number; bottomOffset: number }> {
+  const locator = page.locator(selector);
+  await expect(locator).toBeVisible();
+  return locator.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return { height: rect.height, bottomOffset: window.innerHeight - rect.bottom };
+  });
+}
+
+for (const width of [1440, 980]) {
+  test(`cons-r16 duplicates tray matches the Files selection tray at ${width}px`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, width, viewportHeight(width), "m7a");
+    await signIn(page);
+    await page.getByRole("option").first().click();
+    const filesTray = await trayMetrics(page, '.mp-files-root .mp-selection-bar[data-open="true"]');
+
+    await open(page, width, viewportHeight(width), "duplicates");
+    await signIn(page);
+    await page.getByRole("option", { name: /旅行照片/ }).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "在此文件夹中查重" }).click();
+    await expect(page.getByRole("heading", { name: "重复文件" })).toBeVisible({ timeout: 10_000 });
+    await pageSettled(page);
+    const duplicatesTray = await trayMetrics(page, '.mp-duplicates-page .mp-action-tray[data-open="true"]');
+    await expect(page.locator(".mp-duplicates-page .mp-action-tray")).toContainText("已标记");
+
+    expect(Math.abs(duplicatesTray.height - filesTray.height),
+      `duplicates tray height ${duplicatesTray.height} vs files ${filesTray.height}`).toBeLessThanOrEqual(TOLERANCE);
+    expect(Math.abs(duplicatesTray.bottomOffset - filesTray.bottomOffset),
+      `duplicates tray bottom ${duplicatesTray.bottomOffset} vs files ${filesTray.bottomOffset}`).toBeLessThanOrEqual(TOLERANCE);
+  });
 }
 
 async function setupLibrary(page: Page, width: number): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "library");
+  await open(page, width, viewportHeight(width), "library");
   await signIn(page);
   await page.getByRole("button", { name: "影库", exact: true }).click();
   await expect(page.getByRole("heading", { name: "影库", exact: true })).toBeVisible({ timeout: 15_000 });
@@ -175,6 +334,7 @@ async function measureLibrary(
   icons: Sample[],
 ): Promise<void> {
   await setupLibrary(page, width);
+  await assertHeaderRow(page, `library works@${width}`);
 
   await pushSamples(segments, "library", ".mp-segmented-item", page.locator(".mp-library-sticky .mp-segmented-item"));
   await pushSamples(chips, "library", ".mp-filter-chip", page.locator(".mp-library-state-chips .mp-filter-chip"));
@@ -184,6 +344,8 @@ async function measureLibrary(
   await pushSamples(triggers, "library pickers", ".mp-menu-trigger", page.locator(".mp-library-entity-pickers .mp-menu-trigger"));
 
   await page.locator(".mp-library-sticky .mp-segmented").getByRole("button", { name: "演员", exact: true }).click();
+  await pageSettled(page);
+  await assertHeaderRow(page, `library actors@${width}`);
   await pushSamples(segments, "library actors", ".mp-segmented-item", page.locator(".mp-library-sticky .mp-segmented-item"));
   if (width > 1120) {
     await pushSamples(triggers, "library actors", ".mp-sort-trigger", page.locator(".mp-library-entity-tools .mp-sort-trigger"));
@@ -199,13 +361,15 @@ async function measureLibrary(
 }
 
 async function measureCloud(page: Page, width: number, chips: Sample[], icons: Sample[]): Promise<void> {
-  await open(page, width, width === 980 ? 720 : 900, "m5b");
+  await open(page, width, viewportHeight(width), "m5b");
   await signIn(page);
   await page.getByRole("button", { name: /^云下载，\d+ 个活动任务$/ }).hover();
   const panel = page.getByRole("region", { name: "传输摘要" });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "完整传输", exact: true }).click();
   await expect(page.getByRole("heading", { name: "云任务", exact: true })).toBeVisible({ timeout: 10_000 });
+  await pageSettled(page);
+  await assertHeaderRow(page, `cloud@${width}`);
   await pushSamples(chips, "cloud", ".mp-filter-chip", page.locator(".mp-cloud-page .mp-filter-chip"));
   await pushSamples(icons, "cloud", 'button[aria-label="刷新"]', page.getByRole("button", { name: "刷新", exact: true }));
 }
@@ -239,7 +403,7 @@ async function assertMatrix(page: Page, width: number): Promise<{
   return { chips, triggers, segments, icons, actions, toolbarMore };
 }
 
-for (const width of [1440, 980]) {
+for (const width of [1440, 980, 1680]) {
   test(`cons-r16 control size matrix at ${width}px`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -277,4 +441,57 @@ test("cons_r16_matrix_checks_all_matches_and_icon_widths", async ({ page }) => {
   expectIcons(collectionIcons, 28);
   const allSmallIcons = await sampleAll("library", ".mp-icon-button--sm", page.locator(".mp-icon-button--sm"));
   expectIcons(allSmallIcons, 28);
+});
+
+for (const width of [1440, 980]) {
+  test(`cons-r16 search field shows one focus ring at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, width, viewportHeight(width), "m7a");
+    await signIn(page);
+    const input = page.getByRole("textbox", { name: "搜索云盘文件、文件夹" });
+    await input.focus();
+    await expect(input).toBeFocused();
+    const readStyles = () => page.evaluate(() => {
+      const field = document.querySelector<HTMLInputElement>(".mp-search-field-input")!;
+      const shell = field.closest<HTMLElement>(".mp-field-shell")!;
+      const fieldStyle = getComputedStyle(field);
+      const shellStyle = getComputedStyle(shell);
+      return {
+        outlineWidth: Number.parseFloat(fieldStyle.outlineWidth),
+        outlineStyle: fieldStyle.outlineStyle,
+        shellShadow: shellStyle.boxShadow,
+      };
+    });
+    await expect.poll(async () => (await readStyles()).shellShadow, { timeout: 2_000 })
+      .toContain("4px");
+    const metrics = await readStyles();
+    expect(metrics.outlineWidth, "inner input outline width").toBe(0);
+    expect(metrics.outlineStyle).toBe("none");
+    expect(metrics.shellShadow).not.toBe("none");
+    expect(metrics.shellShadow).toContain("4px");
+  });
+}
+
+test("cons_r16 checkbox box and label are vertically centred (<= 1px)", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setupLibrary(page, 1440);
+  await page.getByRole("button", { name: "刮削全部未刮削" }).click();
+  const panel = page.getByRole("complementary", { name: "刮削预览" });
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  const result = await page.evaluate(() => {
+    const visible = (el: Element) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    const rows = [...document.querySelectorAll<HTMLElement>(".mp-scrape-panel .mp-checkbox")].filter(visible);
+    const deltas = rows.map((checkbox) => {
+      const box = checkbox.querySelector<HTMLElement>(".mp-checkbox-box")!.getBoundingClientRect();
+      const label = checkbox.querySelector<HTMLElement>(".mp-checkbox-label")!.getBoundingClientRect();
+      return Math.abs((box.top + box.height / 2) - (label.top + label.height / 2));
+    });
+    return { count: rows.length, maxDelta: deltas.length ? Math.max(...deltas) : null };
+  });
+  expect(result.count, "checkbox rows visible").toBeGreaterThan(0);
+  expect(result.maxDelta ?? Number.POSITIVE_INFINITY, "max box/label centre delta").toBeLessThanOrEqual(1);
 });

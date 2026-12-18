@@ -301,6 +301,11 @@
   gap: var(--space-6);
 }
 
+/* GATE-D4 / FB-18 (2026-12-19): labelled header-row buttons share the 36 px header tier. */
+.mp-content-title-row .mp-btn--sm {
+  height: var(--pinned-title-row-height, 36px);
+}
+
 .mp-header-action svg {
   width: 14px;
   height: 14px;
@@ -452,36 +457,7 @@
   color: var(--color-accent-link);
 }
 
-/* Inline Notice (DESIGN-PREF-04) */
-.mp-inline-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding: var(--space-10) var(--space-14);
-  border-radius: var(--radius-14);
-  margin-bottom: var(--space-12);
-  background: var(--surface-notice-base-bg);
-  border: 1px solid var(--color-info-border);
-}
-
-.mp-inline-notice--error {
-  background: linear-gradient(var(--color-danger-tint), var(--color-danger-tint)), var(--surface-notice-base-bg);
-  border-color: var(--color-danger-border);
-}
-
-.mp-inline-notice--warning {
-  background: linear-gradient(var(--color-warning-tint), var(--color-warning-tint)), var(--surface-notice-base-bg);
-  border-color: var(--color-warning-border);
-}
-
-.mp-inline-notice-body {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  min-width: 0;
-  color: var(--color-ink-strong);
-}
+/* Inline Notice visuals live in NoticeCard (notice-card.css, FB-21). */
 
 /* Empty & Load More */
 .mp-empty-state {

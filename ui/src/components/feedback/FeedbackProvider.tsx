@@ -54,12 +54,15 @@ export interface FeedbackActions {
 export interface FeedbackState {
   inlineItems: readonly FeedbackInlineItem[];
   transient: FeedbackTransientState | null;
+  /** FB-21: accessible label of the T3 close button, supplied by the app shell (components never import locales). */
+  dismissLabel?: string;
 }
 
 export interface FeedbackProviderProps {
   children: ReactNode;
   defaultRegion?: string;
   onBeforePublish?: () => void;
+  dismissLabel?: string;
 }
 
 const DEFAULT_REGION = "app";
@@ -81,7 +84,7 @@ function defaultTone(kind: FeedbackKind): FeedbackTone {
 }
 
 // reuse-ignore: UIF R17 entry point (UIF-04); InlineNotice stays as its rendering primitive
-export function FeedbackProvider({ children, defaultRegion = DEFAULT_REGION, onBeforePublish }: FeedbackProviderProps) {
+export function FeedbackProvider({ children, defaultRegion = DEFAULT_REGION, onBeforePublish, dismissLabel }: FeedbackProviderProps) {
   const [inlineItems, setInlineItems] = useState<FeedbackInlineItem[]>([]);
   const [transient, setTransient] = useState<FeedbackTransientState | null>(null);
   const [announcement, setAnnouncement] = useState<{ key: number; text: string } | null>(null);
@@ -221,7 +224,7 @@ export function FeedbackProvider({ children, defaultRegion = DEFAULT_REGION, onB
     clearRegion,
   }), [publish, announce, dismissTransient, clearTransient, dismiss, clearRegion]);
 
-  const state = useMemo<FeedbackState>(() => ({ inlineItems, transient }), [inlineItems, transient]);
+  const state = useMemo<FeedbackState>(() => ({ inlineItems, transient, dismissLabel }), [inlineItems, transient, dismissLabel]);
 
   return (
     <FeedbackActionsContext.Provider value={actions}>

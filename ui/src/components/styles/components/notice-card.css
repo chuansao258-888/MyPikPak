@@ -1,0 +1,147 @@
+/* FB-21 option A (user 2026-12-19): one notice surface for T2 Toast and T3 InlineNotice.
+   Radius, elevated translucent surface, semantic border and the 22 px icon chip live here only;
+   guard r17-feedback rejects overrides in features/, content.css and feedback/feedback.css. */
+
+.mp-notice-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-14);
+  border: var(--surface-border-width) solid var(--color-info-border);
+  border-radius: var(--radius-14);
+  background: var(--surface-elevated-bg);
+  -webkit-backdrop-filter: var(--surface-elevated-filter);
+  backdrop-filter: var(--surface-elevated-filter);
+  box-shadow: var(--surface-elevated-shadow);
+  color: var(--color-ink-strong);
+  font-size: var(--font-size-14);
+  line-height: 20px;
+}
+
+.mp-notice-card--success { border-color: var(--color-success-border); }
+.mp-notice-card--info { border-color: var(--color-info-border); }
+.mp-notice-card--warning { border-color: var(--color-warning-border); }
+.mp-notice-card--error { border-color: var(--color-danger-border); }
+.mp-notice-card--full { width: 100%; }
+
+.mp-notice-card-text {
+  min-width: 0;
+}
+
+.mp-notice-card-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: var(--space-2);
+}
+
+.mp-notice-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.mp-notice-icon--success { background: var(--color-ok-tint); color: var(--color-ok-icon); }
+.mp-notice-icon--info { background: var(--color-info-tint); color: var(--color-accent-link); }
+.mp-notice-icon--warning { background: var(--color-warning-tint); color: var(--color-warning); }
+.mp-notice-icon--error { background: var(--color-danger-soft); color: var(--color-danger); }
+
+.mp-notice-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-8);
+  background: transparent;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+
+.mp-notice-close:hover {
+  background: var(--color-slate-06);
+}
+
+.mp-notice-card.mp-inline-notice {
+  align-self: flex-start;
+  margin-bottom: var(--space-12);
+  margin-top: 0;
+}
+
+/* FB-21 / UIF-R17: per-item batch result notice (Figma 167) uses the NoticeCard surface.
+   Multi-group content wraps the action row below the message; positioning lives in toast.css. */
+.mp-batch-result.mp-notice-card {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  padding: var(--space-14) var(--space-16);
+}
+
+.mp-batch-result .mp-notice-card-text {
+  flex: 1 1 0;
+}
+
+.mp-batch-result .mp-notice-card-action {
+  flex: 1 1 100%;
+  margin-left: 0;
+}
+
+.mp-batch-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.mp-batch-group h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--font-size-13);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--color-ink-strong);
+}
+
+.mp-batch-group ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-22);
+  font-size: var(--font-size-13);
+  line-height: 20px;
+  color: var(--color-ink-secondary);
+}
+
+.mp-batch-group li {
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mp-batch-group--ok svg {
+  color: var(--color-ok-icon);
+}
+
+.mp-batch-group--error h3,
+.mp-batch-group--error svg {
+  color: var(--color-danger);
+}
+
+.mp-batch-group--unknown h3,
+.mp-batch-group--unknown svg {
+  color: var(--color-warning);
+}
+
+.mp-batch-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  width: 100%;
+}

@@ -1,3 +1,4 @@
+import postcss, { type Root } from "postcss";
 import { describe, expect, it } from "vitest";
 import { SRC_ROOT, allowlistDir, allowlistFolderFor, findLiteralColors, loadJsonArrayDir, readSources, walkFiles, writeJsonArrayDir, type SourceMap } from "./guard-helpers";
 
@@ -139,6 +140,145 @@ describe("ui_r67_no_literal_colors", () => {
     expect(errors).toEqual([]);
     // Non-vacuity (matching uif_tokens R2): literals shrank to zero as lanes migrated,
     // so the scan itself must prove it ran over the repository CSS.
+    expect(sources.size).toBeGreaterThan(20);
+  });
+});
+
+
+// GATE-D6 (FB-11 root, 2026-12-19): CSS value integrity. A declaration value may not glue an
+// identifier/hex run to var(...) (e.g. `var(--color-primary-fg)fff`) and its parentheses/var()
+// must balance. Stock corrupt values live in allowlists/gate-d6-value-integrity/<folder>.json
+// and may only shrink (lane E fixes the 4 player.css sites in wave 2).
+
+const VALUE_ALLOWLIST_DIR = allowlistDir("gate-d6-value-integrity");
+
+interface ValueAllowlistEntry {
+  file: string;
+  selector: string;
+  value: string;
+  reason: string;
+}
+
+export interface ValueIntegrityViolation {
+  file: string;
+  selector: string;
+  value: string;
+  issue: "glued-var" | "unbalanced-parens";
+}
+
+function blankCssStrings(value: string): string {
+  return value.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, (match) => " ".repeat(match.length));
+}
+
+export function valueIntegrityIssues(rawValue: string): ("glued-var" | "unbalanced-parens")[] {
+  const value = blankCssStrings(rawValue);
+  const issues: ("glued-var" | "unbalanced-parens")[] = [];
+  let depth = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === "(") depth++;
+    else if (value[i] === ")") {
+      depth--;
+      if (depth < 0) { issues.push("unbalanced-parens"); depth = 0; }
+    }
+  }
+  if (depth !== 0) issues.push("unbalanced-parens");
+  const varPattern = /var\s*\(/gi;
+  let match: RegExpExecArray | null;
+  while ((match = varPattern.exec(value))) {
+    const open = match.index + match[0].length - 1;
+    let inner = 0;
+    let close = -1;
+    for (let i = open; i < value.length; i++) {
+      if (value[i] === "(") inner++;
+      else if (value[i] === ")") {
+        inner--;
+        if (inner === 0) { close = i; break; }
+      }
+    }
+    if (close < 0) {
+      if (!issues.includes("unbalanced-parens")) issues.push("unbalanced-parens");
+      continue;
+    }
+    const before = value[match.index - 1];
+    const after = value[close + 1];
+    if ((before && /[A-Za-z0-9_-]/.test(before)) || (after && /[A-Za-z0-9_-]/.test(after))) {
+      if (!issues.includes("glued-var")) issues.push("glued-var");
+    }
+  }
+  return issues;
+}
+
+export function scanValueIntegrity(sources: SourceMap): ValueIntegrityViolation[] {
+  const violations: ValueIntegrityViolation[] = [];
+  for (const [file, css] of sources) {
+    let root: Root;
+    try {
+      root = postcss.parse(css, { from: file });
+    } catch (error) {
+      violations.push({
+        file,
+        selector: "<parse-error>",
+        value: error instanceof Error ? error.message : String(error),
+        issue: "unbalanced-parens",
+      });
+      continue;
+    }
+    root.walkRules((rule) => {
+      const selector = rule.selectors.join(", ").replace(/\s+/g, " ").trim();
+      rule.walkDecls((decl) => {
+        const issues = valueIntegrityIssues(decl.value);
+        for (const issue of issues) {
+          violations.push({ file, selector, value: decl.value.trim(), issue });
+        }
+      });
+    });
+  }
+  return violations.sort((a, b) => `${a.file}|${a.selector}|${a.value}|${a.issue}`.localeCompare(`${b.file}|${b.selector}|${b.value}|${b.issue}`));
+}
+
+function evaluateValueIntegrity(
+  violations: readonly ValueIntegrityViolation[],
+  allowlist: readonly ValueAllowlistEntry[],
+): string[] {
+  const keyOf = (site: { file: string; selector: string; value: string }) => `${site.file}|${site.selector}|${site.value}`;
+  const actual = new Map<string, ValueIntegrityViolation>();
+  for (const violation of violations) actual.set(keyOf(violation), violation);
+  const allowed = new Map(allowlist.map((entry) => [keyOf(entry), entry]));
+  const errors: string[] = [];
+  for (const entry of allowlist) {
+    if (!entry.reason || !entry.reason.trim()) errors.push(`allowlist entry ${keyOf(entry)} lacks reason`);
+  }
+  for (const [key, violation] of actual) {
+    if (!allowed.has(key)) errors.push(`invalid CSS value ${violation.issue} in ${key}`);
+  }
+  for (const [key, entry] of allowed) {
+    if (!actual.has(key)) errors.push(`stale allowlist entry ${entry.file}: ${entry.selector} ${entry.value}`);
+  }
+  return errors.sort();
+}
+
+describe("gate_d6_css_value_integrity", () => {
+  it("flags glued var() fragments and unbalanced parentheses", () => {
+    expect(valueIntegrityIssues("var(--color-primary-fg)fff")).toEqual(["glued-var"]);
+    expect(valueIntegrityIssues("calc(var(--space-1) + 2px")).toEqual(["unbalanced-parens"]);
+    expect(valueIntegrityIssues("var(--x")).toEqual(["unbalanced-parens"]);
+    expect(valueIntegrityIssues("fffvar(--color-primary-fg)")).toEqual(["glued-var"]);
+    expect(valueIntegrityIssues("color-mix(in srgb, var(--color-primary-fg) 28%, transparent)")).toEqual([]);
+    expect(valueIntegrityIssues("var(--color-primary-fg) 0%")).toEqual([]);
+    const sample: SourceMap = new Map([
+      ["features/demo/glued.css", ".mp-bad { color: var(--color-primary-fg)fff; }"],
+      ["features/demo/unbalanced.css", ".mp-open { width: calc(var(--space-1) + 2px; }"],
+    ]);
+    const violations = scanValueIntegrity(sample);
+    expect(violations.map((v) => v.issue)).toEqual(["glued-var", "unbalanced-parens"]);
+    expect(evaluateValueIntegrity(violations, [])).toHaveLength(2);
+  });
+
+  it("repository CSS matches the shrink-only value-integrity allowlist", () => {
+    const sources = readSources(SRC_ROOT, walkFiles(SRC_ROOT, [".css"]));
+    const violations = scanValueIntegrity(sources);
+    const allowlist = loadJsonArrayDir<ValueAllowlistEntry>(VALUE_ALLOWLIST_DIR);
+    expect(evaluateValueIntegrity(violations, allowlist)).toEqual([]);
     expect(sources.size).toBeGreaterThan(20);
   });
 });

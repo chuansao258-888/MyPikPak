@@ -1,0 +1,45 @@
+/* UIF-R31 / GATE-D1 (2026-12-19): single overlay scrim surface. */
+
+.mp-overlay-scrim {
+  border: 0;
+  padding: 0;
+}
+
+.mp-overlay-scrim--modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  background: var(--color-mask-cool);
+  -webkit-backdrop-filter: var(--blur-8);
+  backdrop-filter: var(--blur-8);
+}
+
+.mp-overlay-scrim--column {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-scrim-bg);
+  -webkit-backdrop-filter: var(--surface-scrim-filter);
+  backdrop-filter: var(--surface-scrim-filter);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mp-overlay-scrim--modal,
+  .mp-overlay-scrim--column {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+:root[data-reduced-transparency="true"] .mp-overlay-scrim--modal,
+:root[data-reduced-transparency="true"] .mp-overlay-scrim--column {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (forced-colors: active) {
+  .mp-overlay-scrim--modal,
+  .mp-overlay-scrim--column {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

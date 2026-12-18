@@ -6,9 +6,3 @@
 .mp-feedback-region-item {
   display: contents;
 }
-
-/* DESIGN-PREF-04: inline notice success tone uses the shared semantic tokens. */
-.mp-inline-notice--success {
-  background: linear-gradient(var(--color-success-tint), var(--color-success-tint)), var(--surface-notice-base-bg);
-  border-color: var(--color-success-tint);
-}
