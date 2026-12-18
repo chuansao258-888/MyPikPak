@@ -10,6 +10,7 @@ import {
   validateReadme,
   validateReleaseWorkflow,
   validateSetupAction,
+  validateUiBrowserAction,
   validateWorkflow,
 } from './ci-config.mjs';
 import { verifyRunIdentity, verifyRunJobs } from './release.mjs';
@@ -231,29 +232,39 @@ test('CD3 ported verifyRun identity checks accept only matching successful runs 
   ]) {
     assert.throws(() => verifyRunIdentity({ ...run, ...bad }, scope));
   }
-  const jobs = ['Fast gates', 'UI full', 'Rust full', 'ci-required'].map((name) => ({
+  const jobs = ['Fast gates', 'UI full', 'UI unit', 'Rust full', 'ci-required'].map((name) => ({
     name,
     run_attempt: 2,
     status: 'completed',
     conclusion: 'success',
   }));
+  for (let shard = 1; shard <= 4; shard += 1) {
+    jobs.push({
+      name: `E2E shard ${shard}`,
+      run_attempt: 2,
+      status: 'completed',
+      conclusion: 'success',
+    });
+  }
   jobs.push({ name: 'Windows app build', run_attempt: 2, status: 'completed', conclusion: 'skipped' });
-  assert.equal(verifyRunJobs(jobs, { attempt: 2, packageFlag: false }), 2);
-  assert.throws(() => verifyRunJobs(jobs, { attempt: 3, packageFlag: false }));
-  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: true }));
-  assert.throws(() => verifyRunJobs(jobs.slice(1), { attempt: 2, packageFlag: false }));
-  assert.throws(() => verifyRunJobs([...jobs, jobs[0]], { attempt: 2, packageFlag: false }));
+  assert.equal(verifyRunJobs(jobs, { attempt: 2, packageFlag: false, e2eShards: 4 }), 2);
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 3, packageFlag: false, e2eShards: 4 }));
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: true, e2eShards: 4 }));
+  assert.throws(() => verifyRunJobs(jobs.slice(1), { attempt: 2, packageFlag: false, e2eShards: 4 }));
+  assert.throws(() => verifyRunJobs([...jobs, jobs[0]], { attempt: 2, packageFlag: false, e2eShards: 4 }));
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: false, e2eShards: 5 }));
+  assert.throws(() => verifyRunJobs(jobs, { attempt: 2, packageFlag: false }));
   assert.throws(() =>
     verifyRunJobs(
       jobs.map((job) => (job.name === 'Fast gates' ? { ...job, run_attempt: 1 } : job)),
-      { attempt: 2, packageFlag: false }
+      { attempt: 2, packageFlag: false, e2eShards: 4 }
     )
   );
   for (const bad of ['skipped', 'cancelled', 'failure']) {
     assert.throws(() =>
       verifyRunJobs(
         jobs.map((job) => (job.name === 'Fast gates' ? { ...job, conclusion: bad } : job)),
-        { attempt: 2, packageFlag: false }
+        { attempt: 2, packageFlag: false, e2eShards: 4 }
       )
     );
   }
@@ -345,10 +356,11 @@ test('workflow is rejected when required triggers, permissions, jobs, setup or a
     ],
     [
       'ui artifact paths widened',
-      valid.replace(
-        '          path: |\n            ui/dist/playwright\n            .shots\n',
-        '          path: |\n            .\n'
-      ),
+      valid.replace('          path: .shots\n', '          path: .\n'),
+    ],
+    [
+      'e2e artifact paths widened',
+      valid.replace('          path: ui/dist/playwright\n', '          path: .\n'),
     ],
     [
       'missing MPV env in workflow',
@@ -500,4 +512,154 @@ test('unsupported events and malformed SHA inputs are rejected', () => {
 
 test('setup defaults to the verified LGPL archive when no mirror is configured', () => {
   assert.ok(read('.github/actions/setup/action.yml').includes("$env:MPV_ARCHIVE_URL = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-24-35efcf53d5/mpv-dev-lgpl-x86_64-20261124-git-35efcf53d5.7z'"));
+});
+
+test('CI-B3 ui-browser composite enforced', () => {
+  const valid = read('.github/actions/ui-browser/action.yml');
+  assert.deepEqual(validateUiBrowserAction(valid), []);
+  const mutations = [
+    ['not composite', valid.replace(/using:\s*composite/, 'using: node24')],
+    ['adds inputs', valid.replace(/runs:/, 'inputs:\n  foo:\n    required: false\nruns:')],
+    ['reads inputs', valid.replace('npm --prefix ui ci --no-audit --no-fund', 'npm --prefix ui ci ${{ inputs.mode }}')],
+    ['vars context', valid.replace(/runs:/, 'env:\n  FOO: ${{ vars.FOO }}\nruns:')],
+    ['secret reference', valid.replace(/runs:/, 'env:\n  TOKEN: ${{ secrets.TOKEN }}\nruns:')],
+    ['missing npm ci', valid.replace(/npm --prefix ui ci[^\n]*/, 'npm --prefix ui install')],
+    ['wrong font URL', valid.replace('165c01b46ea533872e002e0785ff17e44f6d97d8', '0'.repeat(40))],
+    ['wrong font hash', valid.replace('D68BAFCB48A2707749396AA12BBBD833CB70401F3A9A689FD2902C7E0D295964', '0'.repeat(64))],
+    ['missing font registration', valid.replaceAll('AddFontResourceW', 'AddFontResourceX')],
+    ['missing chromium install', valid.replace('playwright install chromium', 'playwright install firefox')],
+    ['missing fail-fast preference', valid.replaceAll("$ErrorActionPreference = 'Stop'\n", '')],
+    ['missing exit checks', valid.replaceAll('$LASTEXITCODE -ne 0', '$LASTEXITCODE -ne 42')],
+    ['shell not pwsh', valid.replaceAll('shell: pwsh', 'shell: bash')],
+    ['wrong node version', valid.replace(/node-version:\s*'24'/, "node-version: '20'")],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateUiBrowserAction(mutated).length > 0, `malformed ui-browser action rejected: ${label}`);
+  }
+
+  const workflow = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(workflow), []);
+  const workflowMutations = [
+    [
+      'direct font install in ui-unit',
+      workflow.replace(
+        '      - name: UI typecheck\n',
+        "      - name: Font\n        run: Invoke-WebRequest 'https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf' -OutFile $env:RUNNER_TEMP\\NotoSansSC-VF.ttf\n\n      - name: UI typecheck\n"
+      ),
+    ],
+    [
+      'direct Playwright install in rust',
+      workflow.replace(
+        '      - name: Rust format check\n',
+        '      - name: Chromium\n        run: npx --prefix ui playwright install chromium\n\n      - name: Rust format check\n'
+      ),
+    ],
+    [
+      'ui-unit without ui-browser',
+      workflow.replace(
+        '      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: UI typecheck',
+        '      - name: UI typecheck'
+      ),
+    ],
+    [
+      'e2e without ui-browser',
+      workflow.replace(
+        '      - name: Shared UI browser setup\n        uses: ./.github/actions/ui-browser\n\n      - name: Playwright scoped checks',
+        '      - name: Playwright scoped checks'
+      ),
+    ],
+  ];
+  for (const [label, mutated] of workflowMutations) {
+    assert.notEqual(mutated, workflow, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
+});
+
+test('CI-B3 e2e matrix is sharded, isolated and fail-slow', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const mutations = [
+    ['drop fail-fast false', valid.replace('      fail-fast: false\n', '')],
+    ['fail-fast true', valid.replace('      fail-fast: false\n', '      fail-fast: true\n')],
+    [
+      'matrix not from fromJSON',
+      valid.replace(
+        '        shard: ${{ fromJSON(needs.fast.outputs.e2e_shards_list) }}\n',
+        '        shard: [1, 2, 3, 4]\n'
+      ),
+    ],
+    ['drop --shard=', valid.replaceAll(' --shard=${{ matrix.shard }}/$env:E2E_SHARDS', '')],
+    ['set --workers=2', valid.replaceAll('--workers=1', '--workers=2')],
+    ['drop E2E_SHARDS env', valid.replace('      E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}\n', '')],
+    [
+      'drop scoped spec filter',
+      valid.replace(
+        '          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter',
+        '          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS'
+      ),
+    ],
+    [
+      'drop e2e artifact name',
+      valid.replace(
+        '          name: ui-e2e-${{ github.run_attempt }}-shard-${{ matrix.shard }}',
+        '          name: ui-e2e-${{ github.run_attempt }}'
+      ),
+    ],
+    [
+      'drop competing workers comment',
+      valid.replace('        # Avoid competing Chromium workers during first-paint measurements.\n', ''),
+    ],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
+});
+
+test('CI-B3 UI full aggregates unit and every shard', () => {
+  const valid = read('.github/workflows/ci.yml');
+  assert.deepEqual(validateWorkflow(valid), []);
+  const mutations = [
+    [
+      'drop aggregator always()',
+      valid.replace(
+        "    if: always() && needs.fast.outputs.tier != 'docs'",
+        "    if: needs.fast.outputs.tier != 'docs'"
+      ),
+    ],
+    [
+      'drop aggregator tier condition',
+      valid.replace(
+        "    if: always() && needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'",
+        '    if: always()'
+      ),
+    ],
+    [
+      'drop e2e from aggregator needs',
+      valid.replace('    needs: [fast, ui-unit, e2e]\n', '    needs: [fast, ui-unit]\n'),
+    ],
+    [
+      'aggregator ignores e2e',
+      valid.replace(
+        "          if ($env:UI_UNIT_RESULT -ne 'success' -or $env:E2E_RESULT -ne 'success') {",
+        "          if ($env:UI_UNIT_RESULT -ne 'success') {"
+      ),
+    ],
+    [
+      'aggregator interpolates results',
+      valid.replace(
+        'Write-Host "UI FAILED: ui-unit=$($env:UI_UNIT_RESULT), e2e=$($env:E2E_RESULT)"',
+        'Write-Host "UI FAILED: ui-unit=${{ needs.ui-unit.result }}, e2e=${{ needs.e2e.result }}"'
+      ),
+    ],
+    [
+      'aggregator wrong runner',
+      valid.replace('    runs-on: ubuntu-latest\n', '    runs-on: windows-2025\n'),
+    ],
+  ];
+  for (const [label, mutated] of mutations) {
+    assert.notEqual(mutated, valid, `mutation applied: ${label}`);
+    assert.ok(validateWorkflow(mutated).length > 0, `malformed workflow rejected: ${label}`);
+  }
 });

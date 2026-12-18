@@ -45,6 +45,8 @@ jobs:
       base_sha: ${{ steps.base.outputs.base_sha }}
       tier: ${{ steps.base.outputs.tier }}
       package: ${{ steps.base.outputs.package }}
+      e2e_shards: ${{ steps.base.outputs.e2e_shards }}
+      e2e_shards_list: ${{ steps.base.outputs.e2e_shards_list }}
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
@@ -94,8 +96,8 @@ jobs:
       - name: CI contract tests
         run: node --test tools/ci/*.test.mjs
 
-  ui:
-    name: UI full
+  ui-unit:
+    name: UI unit
     if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
     needs: fast
     runs-on: windows-2025
@@ -110,15 +112,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
-
-      - name: Install UI dependencies
-        run: npm --prefix ui ci --no-audit --no-fund
+      - name: Shared UI browser setup
+        uses: ./.github/actions/ui-browser
 
       - name: UI typecheck
         run: npm --prefix ui run typecheck
@@ -129,43 +124,82 @@ jobs:
       - name: UI preview build
         run: npm --prefix ui run build:preview
 
-      - name: Load DESIGN-UI-03 reference font for this Windows session
-        run: |
-          $font = Join-Path $env:RUNNER_TEMP 'NotoSansSC-VF.ttf'
-          Invoke-WebRequest 'https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/Variable/TTF/Subset/NotoSansSC-VF.ttf' -OutFile $font
-          if ((Get-FileHash $font -Algorithm SHA256).Hash -ne 'D68BAFCB48A2707749396AA12BBBD833CB70401F3A9A689FD2902C7E0D295964') { throw 'Noto Sans SC checksum mismatch' }
-          Add-Type -Name Fonts -Namespace CI -MemberDefinition '[System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet=CharSet.Unicode)] public static extern int AddFontResourceW(string path);'
-          if ([CI.Fonts]::AddFontResourceW($font) -lt 1) { throw 'Noto Sans SC registration failed' }
+      - name: Visual compare against base SHA
+        run: node tools/visual/compare.mjs $env:BASE_SHA
 
-      - name: Install Playwright Chromium
-        run: npx --prefix ui playwright install chromium
+      - name: Upload UI unit visual shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-unit-${{ github.run_attempt }}
+          path: .shots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e:
+    name: E2E shard ${{ matrix.shard }}
+    if: needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
+    needs: fast
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.fast.outputs.e2e_shards_list) }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      E2E_SHARDS: ${{ needs.fast.outputs.e2e_shards }}
+      MYPIKPAK_PREVIEW_PORT: '5173'
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Shared UI browser setup
+        uses: ./.github/actions/ui-browser
 
       - name: Playwright scoped checks
         if: needs.fast.outputs.tier != 'full'
         run: |
           $filter = node tools/ci/ci-tier.mjs specs
           if ($LASTEXITCODE -ne 0 -or -not $filter) { throw 'Missing scoped test filter' }
-          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 $filter
+          npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS $filter
 
       - name: Playwright full e2e (includes smoke and control-size matrix)
         if: needs.fast.outputs.tier == 'full'
         # Avoid competing Chromium workers during first-paint measurements.
-        run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1
+        run: npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS
 
-      - name: Visual compare against base SHA
-        run: node tools/visual/compare.mjs $env:BASE_SHA
-
-      - name: Upload UI failure artifacts and visual shots
+      - name: Upload E2E failure artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-e2e-${{ github.run_attempt }}
-          path: |
-            ui/dist/playwright
-            .shots
+          name: ui-e2e-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ui/dist/playwright
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
+
+  ui:
+    name: UI full
+    needs: [fast, ui-unit, e2e]
+    if: always() && needs.fast.outputs.tier != 'docs' && needs.fast.outputs.tier != 'duplicate' && needs.fast.outputs.tier != 'ci-tools'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless UI unit and every E2E shard succeeded
+        shell: pwsh
+        env:
+          UI_UNIT_RESULT: ${{ needs.ui-unit.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          if ($env:UI_UNIT_RESULT -ne 'success' -or $env:E2E_RESULT -ne 'success') {
+            Write-Host "UI FAILED: ui-unit=$($env:UI_UNIT_RESULT), e2e=$($env:E2E_RESULT)"
+            exit 1
+          }
+          Write-Host 'UI full: UI unit and every E2E shard succeeded'
 
   rust:
     name: Rust full

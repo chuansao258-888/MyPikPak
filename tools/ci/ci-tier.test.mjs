@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classify, resolvePlan, scopedSpecs } from './ci-tier.mjs';
+import {
+  classify,
+  e2eShardsFor,
+  e2eShardsList,
+  E2E_SHARDS_FULL,
+  resolvePlan,
+  scopedSpecs,
+} from './ci-tier.mjs';
 import { resolveBaseSha } from './ci-base.mjs';
 import { validateWorkflow } from './ci-config.mjs';
 import { isReleaseMetaFile } from './release-policy.mjs';
@@ -102,7 +109,12 @@ test('CD1 only allowlisted files use a scoped tier', () => {
 
 test('CD1 duplicate detection is exclusive to matching integration pushes', () => {
   const git = (...args) => args[0] === 'diff' ? 'README.md\0' : sha;
-  assert.deepEqual(resolvePlan(int, base, git), { tier: 'duplicate', base, package: false });
+  assert.deepEqual(resolvePlan(int, base, git), {
+    tier: 'duplicate',
+    base,
+    package: false,
+    e2eShards: 1,
+  });
   assert.equal(resolvePlan(pr, base, git).tier, 'docs');
   assert.equal(resolvePlan(master, base, git).tier, 'docs');
   assert.equal(resolvePlan(int, base, (...args) => args[0] === 'diff' ? 'README.md\0' : base).tier, 'docs');
@@ -286,6 +298,52 @@ test('CI-B2b schedule/workflow_call stay full', () => {
     assert.equal(plan.tier, 'full', event);
     assert.equal(plan.package, false, event);
   }
+});
+
+test('CI-B3 full tier uses 4 shards, scoped tiers 1', () => {
+  assert.equal(E2E_SHARDS_FULL, 4);
+  assert.equal(e2eShardsFor('full'), 4);
+  assert.deepEqual(e2eShardsList(e2eShardsFor('full')), [1, 2, 3, 4]);
+  for (const tier of ['ui', 'master-ui', 'docs', 'duplicate', 'ci-tools']) {
+    assert.equal(e2eShardsFor(tier), 1, tier);
+    assert.deepEqual(e2eShardsList(e2eShardsFor(tier)), [1], tier);
+  }
+
+  const full = resolvePlan(pr, base, gitRun({
+    'crates/core/src/lib.rs': { base: 'pub fn value() -> u32 { 1 }\n', head: 'pub fn value() -> u32 { 2 }\n' },
+  }));
+  assert.equal(full.tier, 'full');
+  assert.equal(full.e2eShards, 4);
+
+  const scoped = resolvePlan(pr, base, gitRun({
+    'ui/src/features/duplicates/DuplicatesView.tsx': { base: 'a\n', head: 'b\n' },
+  }));
+  assert.equal(scoped.tier, 'ui');
+  assert.equal(scoped.e2eShards, 1);
+
+  const masterUi = resolvePlan(master, base, gitRun({
+    'ui/src/features/duplicates/DuplicatesView.tsx': { base: 'a\n', head: 'b\n' },
+  }));
+  assert.equal(masterUi.tier, 'master-ui');
+  assert.equal(masterUi.e2eShards, 1);
+
+  const docs = resolvePlan(master, base, gitRun({
+    'README.md': { base: 'a\n', head: 'b\n' },
+  }));
+  assert.equal(docs.tier, 'docs');
+  assert.equal(docs.e2eShards, 1);
+
+  const ciTools = resolvePlan(pr, base, gitRun({
+    'tools/ci/release.mjs': { base: 'a\n', head: 'b\n' },
+  }));
+  assert.equal(ciTools.tier, 'ci-tools');
+  assert.equal(ciTools.e2eShards, 1);
+
+  const duplicate = resolvePlan(int, base, gitRun({
+    'README.md': { base: 'a\n', head: 'b\n' },
+  }, { originMaster: sha }));
+  assert.equal(duplicate.tier, 'duplicate');
+  assert.equal(duplicate.e2eShards, 1);
 });
 
 test('CD1/CD2 workflow rejects broken tier, result and package routing', () => {

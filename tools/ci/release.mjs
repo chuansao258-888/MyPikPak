@@ -190,6 +190,7 @@ export function isValidCiPlan(plan) {
     typeof plan.sha === 'string' && /^[0-9a-f]{40}$/.test(plan.sha) &&
     typeof plan.base === 'string' && /^[0-9a-f]{40}$/.test(plan.base) &&
     typeof plan.tier === 'string' && typeof plan.package === 'boolean' &&
+    Number.isInteger(plan.e2eShards) && plan.e2eShards >= 1 &&
     typeof plan.event === 'string';
 }
 
@@ -208,13 +209,19 @@ export function verifyRunIdentity(run, { repo, sha, id, workflowPath, workflowId
   return run.run_attempt;
 }
 
-export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '' }) {
+export function verifyRunJobs(jobs, { attempt, packageFlag, prefix = '', e2eShards }) {
   if (!Array.isArray(jobs)) fail('CI run jobs do not match the expected job set');
+  if (!Number.isInteger(e2eShards) || e2eShards < 1) {
+    fail('CI plan has an invalid e2e shard count');
+  }
   const scoped = prefix
     ? jobs.filter((job) => typeof job.name === 'string' && job.name.startsWith(prefix))
     : jobs;
+  const shards = Array.from({ length: e2eShards }, (_, index) => `E2E shard ${index + 1}`);
   const expected = [
     ...REQUIRED_CI_JOBS.map((name) => ({ name: prefix + name, conclusion: 'success' })),
+    { name: prefix + 'UI unit', conclusion: 'success' },
+    ...shards.map((name) => ({ name: prefix + name, conclusion: 'success' })),
     { name: prefix + 'Windows app build', conclusion: packageFlag ? 'success' : 'skipped' },
   ];
   if (scoped.length !== expected.length) {
@@ -280,6 +287,7 @@ export function selectCiEvidence({
           attempt,
           packageFlag: plan.package,
           prefix: kind === 'release' ? RELEASE_CI_JOB_PREFIX : '',
+          e2eShards: plan.e2eShards,
         });
         return {
           tests: 'reuse',

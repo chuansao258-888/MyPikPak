@@ -660,16 +660,24 @@ const repo = 'example/repo';
 const workflowIds = { ci: 777, release: 888 };
 
 function ciPlan(sha, planBase, packageFlag = false, overrides = {}) {
-  return { sha, base: planBase, tier: 'full', package: packageFlag, event: 'push', ...overrides };
+  return { sha, base: planBase, tier: 'full', package: packageFlag, e2eShards: 4, event: 'push', ...overrides };
 }
 
 function ciJobs(attempt, packageFlag, overrides = {}, prefix = '') {
-  const jobs = ['Fast gates', 'UI full', 'Rust full', 'ci-required'].map((name) => ({
+  const jobs = ['Fast gates', 'UI full', 'UI unit', 'Rust full', 'ci-required'].map((name) => ({
     name: prefix + name,
     run_attempt: attempt,
     status: 'completed',
     conclusion: 'success',
   }));
+  for (let shard = 1; shard <= 4; shard += 1) {
+    jobs.push({
+      name: prefix + `E2E shard ${shard}`,
+      run_attempt: attempt,
+      status: 'completed',
+      conclusion: 'success',
+    });
+  }
   jobs.push({
     name: prefix + 'Windows app build',
     run_attempt: attempt,
@@ -783,7 +791,7 @@ test('CIR-02 select-ci runs tests when a scoped-only commit follows', () => {
       [fullSha, [makeRun(140, fullSha)]],
     ]),
     plansByRun: new Map([
-      [150, ciPlan(head, priorBase, false, { tier: 'master-ui' })],
+      [150, ciPlan(head, priorBase, false, { tier: 'master-ui', e2eShards: 1 })],
       [140, ciPlan(fullSha, priorBase, false)],
     ]),
   });
@@ -806,6 +814,7 @@ test('PR-1 stable reuses a beta whose tests ran inside the beta release run', ()
     base: betaBase,
     tier: 'full',
     package: false,
+    e2eShards: 4,
     event: 'workflow_dispatch',
   };
   const result = selectFrom({
@@ -890,6 +899,78 @@ test('CI-B2b select-ci reuses a full run followed by ci-tools-only commits', () 
   }
 });
 
+test('CI-B3 select-ci requires UI unit and every E2E shard', () => {
+  const head = '8'.repeat(40);
+  const priorBase = '9'.repeat(40);
+  const baseOptions = {
+    head,
+    planBase: priorBase,
+    history: [head],
+    rangeMeta: () => true,
+    runsBySha: new Map([[head, [makeRun(900, head)]]]),
+    plansByRun: new Map([[900, ciPlan(head, priorBase, false)]]),
+  };
+  const jobs = ciJobs(1, false, {}, '');
+  const select = (candidateJobs) =>
+    selectFrom({ ...baseOptions, jobsByRun: new Map([[900, candidateJobs]]) });
+  assert.equal(select(jobs).tests, 'reuse');
+
+  const missingUnit = jobs.filter((job) => job.name !== 'UI unit');
+  assert.equal(select(missingUnit).tests, 'run');
+
+  for (let shard = 1; shard <= 4; shard += 1) {
+    const missingShard = jobs.filter((job) => job.name !== `E2E shard ${shard}`);
+    assert.equal(select(missingShard).tests, 'run', `missing E2E shard ${shard}`);
+  }
+
+  for (const name of ['UI unit', 'E2E shard 1', 'E2E shard 4']) {
+    const failed = jobs.map((job) => (job.name === name ? { ...job, conclusion: 'failure' } : job));
+    assert.equal(select(failed).tests, 'run', `failed ${name}`);
+  }
+
+  const extraShard = [
+    ...jobs,
+    { name: 'E2E shard 5', run_attempt: 1, status: 'completed', conclusion: 'success' },
+  ];
+  assert.equal(select(extraShard).tests, 'run');
+
+  const unknownJob = [
+    ...jobs,
+    { name: 'Mystery job', run_attempt: 1, status: 'completed', conclusion: 'success' },
+  ];
+  assert.equal(select(unknownJob).tests, 'run');
+
+  const stableHead = '5'.repeat(40);
+  const betaSha = '4'.repeat(40);
+  const betaRun = makeRun(901, betaSha, {
+    workflow_id: workflowIds.release,
+    path: '.github/workflows/release.yml',
+    event: 'workflow_dispatch',
+  });
+  const releasePlan = {
+    sha: betaSha,
+    base: '7'.repeat(40),
+    tier: 'full',
+    package: false,
+    e2eShards: 4,
+    event: 'workflow_dispatch',
+  };
+  const prefixed = selectFrom({
+    head: stableHead,
+    planBase: '6'.repeat(40),
+    channel: 'stable',
+    betaSha,
+    history: [stableHead, betaSha],
+    rangeMeta: (sha) => sha === betaSha,
+    betaAncestors: (sha) => sha === betaSha,
+    runsBySha: new Map([[betaSha, [betaRun]]]),
+    plansByRun: new Map([[901, releasePlan]]),
+    jobsByRun: new Map([[901, releaseJobs(1, false)]]),
+  });
+  assert.equal(prefixed.tests, 'reuse');
+  assert.equal(prefixed.runId, '901');
+});
+
 test('CIB2-R2 release-run evidence rejects unprefixed or missing CI jobs', () => {
   const stableHead = '5'.repeat(40);
   const betaSha = '4'.repeat(40);
@@ -905,6 +986,7 @@ test('CIB2-R2 release-run evidence rejects unprefixed or missing CI jobs', () =>
     base: betaBase,
     tier: 'full',
     package: false,
+    e2eShards: 4,
     event: 'workflow_dispatch',
   };
   const baseOptions = {

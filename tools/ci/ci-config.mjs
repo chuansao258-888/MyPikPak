@@ -162,6 +162,13 @@ function pipelineList(text, key) {
   return items;
 }
 
+function artifactPaths(text) {
+  const list = pipelineList(text, 'path');
+  if (list) return list;
+  const scalar = /^ *path:\s*(\S.*?)\s*$/m.exec(text);
+  return scalar ? [scalar[1]] : null;
+}
+
 function usesStep(text, action) {
   return new RegExp('^ *uses:\\s*' + escapeRegExp(action) + '(?:@\\S*)?\\s*$', 'm').test(text);
 }
@@ -243,12 +250,13 @@ function checkWorkflowTop(content, lines, errors) {
 }
 
 function checkJobShapes(lines, map, errors) {
-  for (const jobName of ['fast', 'ui', 'rust', 'app', 'ci-required']) {
+  for (const jobName of ['fast', 'ui-unit', 'e2e', 'ui', 'rust', 'app', 'ci-required']) {
     if (!map.has(jobName)) errors.push(`workflow must define job ${jobName}`);
   }
   for (const [jobName, job] of map.entries()) {
-    if (!/^ *runs-on:\s*windows-2025\s*$/m.test(job.text)) {
-      errors.push(`job ${jobName} must run on windows-2025`);
+    const runner = jobName === 'ui' ? 'ubuntu-latest' : 'windows-2025';
+    if (!new RegExp('^ *runs-on:\\s*' + escapeRegExp(runner) + '\\s*$', 'm').test(job.text)) {
+      errors.push(`job ${jobName} must run on ${runner}`);
     }
     const timeoutMatch = /^ *timeout-minutes:\s*(\d+)\s*$/m.exec(job.text);
     if (!timeoutMatch) {
@@ -259,7 +267,7 @@ function checkJobShapes(lines, map, errors) {
         errors.push(`job ${jobName} timeout-minutes must be between 1 and 120`);
       }
     }
-    if (jobName !== 'ci-required') {
+    if (jobName !== 'ci-required' && jobName !== 'ui') {
       if (!usesStep(job.text, 'actions/checkout')) {
         errors.push(`job ${jobName} must checkout the repository`);
       }
@@ -271,7 +279,7 @@ function checkJobShapes(lines, map, errors) {
       }
     }
   }
-  for (const fullJob of ['ui', 'rust', 'app']) {
+  for (const fullJob of ['ui-unit', 'e2e', 'rust', 'app']) {
     const job = map.get(fullJob);
     if (!job) continue;
     if (!/^ *timeout-minutes:\s*120\s*$/m.test(job.text)) {
@@ -282,13 +290,14 @@ function checkJobShapes(lines, map, errors) {
       errors.push(`full job ${fullJob} must wait for fast via needs: fast`);
     }
   }
-  const uiJob = map.get('ui');
-  if (uiJob) {
+  for (const uiJobName of ['ui-unit', 'e2e']) {
+    const uiJob = map.get(uiJobName);
+    if (!uiJob) continue;
     if (usesStep(uiJob.text, './.github/actions/setup')) {
-      errors.push('ui job must be UI-only and must not use ./.github/actions/setup');
+      errors.push(`${uiJobName} job must be UI-only and must not use ./.github/actions/setup`);
     }
     if (/\brustup\b|\bcargo\b|vendor-libmpv|MPV_ARCHIVE_URL/.test(uiJob.text)) {
-      errors.push('ui job must not install Rust, Tauri CLI or libmpv');
+      errors.push(`${uiJobName} job must not install Rust, Tauri CLI or libmpv`);
     }
   }
   for (const setupJob of ['rust', 'app']) {
@@ -334,6 +343,11 @@ function checkFastJob(job, lines, errors) {
   if (!/^ *package:\s*\$\{\{\s*steps\.base\.outputs\.package\s*\}\}\s*$/m.test(text)) {
     errors.push('fast job must expose the package decision as an output');
   }
+  for (const output of ['e2e_shards', 'e2e_shards_list']) {
+    if (!new RegExp('^ *' + output + ':\\s*\\$\\{\\{\\s*steps\\.base\\.outputs\\.' + output + '\\s*\\}\\}\\s*$', 'm').test(text)) {
+      errors.push(`fast job must expose ${output} as an output`);
+    }
+  }
   const fastSteps = stepBlocks(lines, job.start, job.end);
   const planUpload = fastSteps.find((step) => /name:\s*ci-plan-\$\{\{\s*github\.run_attempt\s*\}\}/.test(step.text));
   if (!planUpload) {
@@ -358,47 +372,174 @@ function checkFastJob(job, lines, errors) {
   if (!/npm --prefix ui ci/.test(text)) errors.push('fast job must run npm ci');
 }
 
-function checkUiJob(job, lines, errors) {
+function checkUiUnitJob(job, lines, errors) {
   if (!job) return;
   const text = job.text;
   for (const [label, pattern] of [
     ['UI typecheck', /npm --prefix ui run typecheck/],
     ['UI unit tests', /npm --prefix ui run test\b/],
     ['UI preview build', /npm --prefix ui run build:preview/],
-    ['full Playwright suite', /playwright test --config ui\/playwright\.config\.ts/],
-    ['Playwright Chromium install', /playwright install chromium/],
     ['visual compare', /node tools\/visual\/compare\.mjs/],
   ]) {
-    if (!pattern.test(text)) errors.push(`ui job must run ${label}`);
+    if (!pattern.test(text)) errors.push(`ui-unit job must run ${label}`);
   }
-  if (!usesStep(text, 'actions/setup-node')) errors.push('ui job must setup Node 24 directly');
-  if (!/^ *node-version:\s*['"]?24['"]?\s*$/m.test(text)) errors.push('ui job must use Node 24');
-  if (!/npm --prefix ui ci/.test(text)) errors.push('ui job must run npm ci');
-  if (!/BASE_SHA/.test(text)) errors.push('ui job must pass BASE_SHA to the visual compare');
-  if (/auth2b-login|m2-browse|j5-search|m8b-player|col1-collections/.test(text)) {
-    errors.push('ui job must run the full Playwright suite (smoke specs are included, not filtered)');
+  if (!/^ *if:\s*needs\.fast\.outputs\.tier != 'docs' && needs\.fast\.outputs\.tier != 'duplicate' && needs\.fast\.outputs\.tier != 'ci-tools'\s*$/m.test(text)) {
+    errors.push('ui-unit job must run with the tier condition');
+  }
+  if (!usesStep(text, './.github/actions/ui-browser')) {
+    errors.push('ui-unit job must use ./.github/actions/ui-browser');
+  }
+  if (/actions\/setup-node|npm --prefix ui ci|playwright install|NotoSansSC|AddFontResourceW/.test(text)) {
+    errors.push('ui-unit Node, npm ci, font and Chromium setup belong in ./.github/actions/ui-browser');
+  }
+  if (/playwright test|npx --prefix ui playwright/.test(text)) {
+    errors.push('ui-unit job must not run Playwright e2e tests');
+  }
+  if (!/BASE_SHA:\s*\$\{\{\s*needs\.fast\.outputs\.base_sha\s*\}\}/.test(text)) {
+    errors.push('ui-unit job must pass BASE_SHA from fast to the visual compare');
+  }
+  if (!/^ *MYPIKPAK_PREVIEW_PORT:\s*'5173'\s*$/m.test(text)) {
+    errors.push("ui-unit job must set MYPIKPAK_PREVIEW_PORT: '5173'");
   }
   const steps = stepBlocks(lines, job.start, job.end);
   const upload = steps.find((step) => /uses:\s*actions\/upload-artifact@/.test(step.text));
   if (!upload) {
-    errors.push('ui job must upload failure artifacts');
+    errors.push('ui-unit job must upload visual shots');
     return;
   }
+  if (!/^ *name:\s*ui-unit-\$\{\{\s*github\.run_attempt\s*\}\}\s*$/m.test(upload.text)) {
+    errors.push('ui-unit artifact must be named ui-unit-${{ github.run_attempt }}');
+  }
   if (!/^ *if:\s*always\(\)\s*$/m.test(upload.text)) {
-    errors.push('ui job artifacts must upload with if: always()');
+    errors.push('ui-unit artifacts must upload with if: always()');
   }
   if (!/^ *include-hidden-files:\s*true\s*$/m.test(upload.text)) {
-    errors.push('ui job artifacts must set include-hidden-files: true');
+    errors.push('ui-unit artifacts must set include-hidden-files: true');
   }
-  const paths = pipelineList(upload.text, 'path');
+  if (!/^ *if-no-files-found:\s*ignore\s*$/m.test(upload.text)) {
+    errors.push('ui-unit artifacts must ignore missing files');
+  }
+  if (!/^ *retention-days:\s*14\s*$/m.test(upload.text)) {
+    errors.push('ui-unit artifacts must retain 14 days');
+  }
+  const paths = artifactPaths(upload.text);
   if (!paths) {
-    errors.push('ui job artifacts must declare paths');
+    errors.push('ui-unit artifacts must declare paths');
+  } else if (paths.length !== 1 || paths[0] !== '.shots') {
+    errors.push('ui-unit artifact paths must be restricted to .shots');
+  }
+}
+
+function checkE2eJob(job, lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/^ *if:\s*needs\.fast\.outputs\.tier != 'docs' && needs\.fast\.outputs\.tier != 'duplicate' && needs\.fast\.outputs\.tier != 'ci-tools'\s*$/m.test(text)) {
+    errors.push('e2e job must run with the tier condition');
+  }
+  if (!/^ *strategy:\s*$/m.test(text)) errors.push('e2e job must declare a strategy');
+  if (!/^ *fail-fast:\s*false\s*$/m.test(text)) errors.push('e2e job must set fail-fast: false');
+  if (!/^ *shard:\s*\$\{\{\s*fromJSON\(needs\.fast\.outputs\.e2e_shards_list\)\s*\}\}\s*$/m.test(text)) {
+    errors.push('e2e job matrix shard must use fromJSON(needs.fast.outputs.e2e_shards_list)');
+  }
+  if (!/^ *E2E_SHARDS:\s*\$\{\{\s*needs\.fast\.outputs\.e2e_shards\s*\}\}\s*$/m.test(text)) {
+    errors.push('e2e job must pass E2E_SHARDS from fast');
+  }
+  if (!usesStep(text, './.github/actions/ui-browser')) {
+    errors.push('e2e job must use ./.github/actions/ui-browser');
+  }
+  if (/actions\/setup-node|npm --prefix ui ci|playwright install|NotoSansSC|AddFontResourceW/.test(text)) {
+    errors.push('e2e Node, npm ci, font and Chromium setup belong in ./.github/actions/ui-browser');
+  }
+  const command = 'npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}/$env:E2E_SHARDS';
+  const fullPattern = new RegExp(
+    "if: needs\\.fast\\.outputs\\.tier == 'full'\\s+run: " + escapeRegExp(command) + '\\s*$',
+    'm'
+  );
+  if (!fullPattern.test(text)) {
+    errors.push('full tier must run unfiltered sharded isolated Playwright');
+  }
+  if (!/if: needs\.fast\.outputs\.tier != 'full'\s+run: \|\s*\n\s*\$filter = node tools\/ci\/ci-tier\.mjs specs\s*\n/.test(text)) {
+    errors.push('scoped tiers must filter specs with node tools/ci/ci-tier.mjs specs');
+  }
+  if (!new RegExp(escapeRegExp(command) + ' \\$filter\\s*$', 'm').test(text)) {
+    errors.push('scoped tiers must pass the spec filter to the sharded Playwright command');
+  }
+  if (/--workers=(?!1\b)/.test(text)) {
+    errors.push('e2e job must run Playwright with --workers=1');
+  }
+  const steps = stepBlocks(lines, job.start, job.end);
+  const upload = steps.find((step) => /uses:\s*actions\/upload-artifact@/.test(step.text));
+  if (!upload) {
+    errors.push('e2e job must upload failure artifacts');
+    return;
+  }
+  if (!/^ *name:\s*ui-e2e-\$\{\{\s*github\.run_attempt\s*\}\}-shard-\$\{\{\s*matrix\.shard\s*\}\}\s*$/m.test(upload.text)) {
+    errors.push('e2e artifact must be named ui-e2e-${{ github.run_attempt }}-shard-${{ matrix.shard }}');
+  }
+  if (!/^ *if:\s*always\(\)\s*$/m.test(upload.text)) {
+    errors.push('e2e artifacts must upload with if: always()');
+  }
+  if (!/^ *include-hidden-files:\s*true\s*$/m.test(upload.text)) {
+    errors.push('e2e artifacts must set include-hidden-files: true');
+  }
+  if (!/^ *if-no-files-found:\s*ignore\s*$/m.test(upload.text)) {
+    errors.push('e2e artifacts must ignore missing files');
+  }
+  if (!/^ *retention-days:\s*14\s*$/m.test(upload.text)) {
+    errors.push('e2e artifacts must retain 14 days');
+  }
+  const paths = artifactPaths(upload.text);
+  if (!paths) {
+    errors.push('e2e artifacts must declare paths');
+  } else if (paths.length !== 1 || paths[0] !== 'ui/dist/playwright') {
+    errors.push('e2e artifact paths must be restricted to ui/dist/playwright');
+  }
+}
+
+function checkUiAggregatorJob(job, lines, errors) {
+  if (!job) return;
+  const text = job.text;
+  if (!/^ *name:\s*UI full\s*$/m.test(text)) errors.push('ui job must be named UI full');
+  const needsMatch = /^ *needs:\s*(.+)$/m.exec(text);
+  if (!needsMatch) {
+    errors.push('ui aggregator must depend on fast, ui-unit and e2e');
   } else {
-    const actual = [...paths].sort().join('\n');
-    const expected = ['ui/dist/playwright', '.shots'].sort().join('\n');
-    if (actual !== expected) {
-      errors.push('ui job artifact paths must be restricted to ui/dist/playwright and .shots');
+    for (const dep of ['fast', 'ui-unit', 'e2e']) {
+      if (!new RegExp('\\b' + dep + '\\b').test(needsMatch[1])) {
+        errors.push(`ui aggregator needs ${dep}`);
+      }
     }
+  }
+  if (!/^ *if:\s*always\(\)\s*&&\s*needs\.fast\.outputs\.tier != 'docs' && needs\.fast\.outputs\.tier != 'duplicate' && needs\.fast\.outputs\.tier != 'ci-tools'\s*$/m.test(text)) {
+    errors.push('ui aggregator must run with if: always() and the tier condition');
+  }
+  const steps = stepBlocks(lines, job.start, job.end);
+  if (steps.length !== 1) {
+    errors.push('ui aggregator must have a single step');
+    return;
+  }
+  const step = steps[0];
+  if (!/^ *shell:\s*pwsh\s*$/m.test(step.text)) errors.push('ui aggregator step must use shell: pwsh');
+  if (!/^ *UI_UNIT_RESULT:\s*\$\{\{\s*needs\.ui-unit\.result\s*\}\}\s*$/m.test(step.text)) {
+    errors.push('ui aggregator must pass needs.ui-unit.result via env');
+  }
+  if (!/^ *E2E_RESULT:\s*\$\{\{\s*needs\.e2e\.result\s*\}\}\s*$/m.test(step.text)) {
+    errors.push('ui aggregator must pass needs.e2e.result via env');
+  }
+  if (!/\$env:UI_UNIT_RESULT\s*-ne\s*'success'/.test(step.text)) {
+    errors.push('ui aggregator must require UI unit success');
+  }
+  if (!/\$env:E2E_RESULT\s*-ne\s*'success'/.test(step.text)) {
+    errors.push('ui aggregator must require every E2E shard success');
+  }
+  const runMatch = /run:\s*\|\s*\n([\s\S]*)$/.exec(step.text);
+  if (!runMatch) {
+    errors.push('ui aggregator must run a script');
+  } else {
+    if (/\$\{\{/.test(runMatch[1])) {
+      errors.push('ui aggregator must pass results via env, not interpolated into the script body');
+    }
+    if (!/exit 1/.test(runMatch[1])) errors.push('ui aggregator must exit non-zero on failure');
   }
 }
 
@@ -520,13 +661,17 @@ export function validateWorkflow(text) {
   if (!map.get('rust')?.text.includes("if: needs.fast.outputs.tier == 'full' || needs.fast.outputs.tier == 'master-ui'")) {
     errors.push('rust must run for full and master-ui');
   }
-  const ui = map.get('ui')?.text ?? '';
-  if (!/if: needs.fast.outputs.tier == 'full'\s+run: npx --prefix ui playwright test --config ui\/playwright\.config\.ts --workers=1\s*$/m.test(ui)) {
-    errors.push('full tier must run unfiltered isolated Playwright');
+  if (/playwright install|NotoSansSC-VF|D68BAFCB48A2707749396AA12BBBD833CB70401F3A9A689FD2902C7E0D295964/.test(content)) {
+    errors.push('workflow must install Playwright and the reference font only through ./.github/actions/ui-browser');
+  }
+  if (!raw.includes('Avoid competing Chromium workers during first-paint measurements.')) {
+    errors.push('e2e job must keep the competing Chromium workers comment');
   }
   checkJobShapes(lines, map, errors);
   checkFastJob(map.get('fast'), lines, errors);
-  checkUiJob(map.get('ui'), lines, errors);
+  checkUiUnitJob(map.get('ui-unit'), lines, errors);
+  checkE2eJob(map.get('e2e'), lines, errors);
+  checkUiAggregatorJob(map.get('ui'), lines, errors);
   checkRustJob(map.get('rust'), lines, errors);
   checkAppJob(map.get('app'), lines, errors);
   return errors;
@@ -748,6 +893,66 @@ export function validateReleaseWorkflow(text) {
   return errors;
 }
 
+export function validateUiBrowserAction(text) {
+  const errors = [];
+  const raw = stripComments(String(text ?? ''));
+  if (!raw.trim()) return ['ui-browser action is empty'];
+  if (/\t/.test(raw)) errors.push('ui-browser action must use spaces, not tabs');
+  if (/\$\{\{\s*secrets\./.test(raw)) errors.push('ui-browser action must not reference secrets');
+  if (/\bvars\./.test(raw)) errors.push('ui-browser action must not read vars.* directly');
+  if (/\$\{\{\s*inputs\./.test(raw) || /\binputs\./.test(raw)) {
+    errors.push('ui-browser action must not read inputs');
+  }
+  const lines = normalizeLines(raw);
+  if (rootKey(lines, 'inputs')) errors.push('ui-browser action must not declare inputs');
+  const runs = rootKey(lines, 'runs');
+  if (!runs) {
+    errors.push('ui-browser action must define runs');
+  } else if (!/^ *using:\s*composite\s*$/m.test(runs.text)) {
+    errors.push('ui-browser action must be a composite action');
+  }
+  if (!usesStep(raw, 'actions/setup-node')) errors.push('ui-browser action must use actions/setup-node');
+  if (!/^ *node-version:\s*['"]?24['"]?\s*$/m.test(raw)) {
+    errors.push('ui-browser action must install Node 24');
+  }
+  if (!/^ *cache:\s*npm\s*$/m.test(raw)) errors.push('ui-browser action must cache npm');
+  if (!/^ *cache-dependency-path:\s*ui\/package-lock\.json\s*$/m.test(raw)) {
+    errors.push('ui-browser action npm cache must key on ui/package-lock.json');
+  }
+  if (!/npm --prefix ui ci/.test(raw)) {
+    errors.push('ui-browser action must run npm --prefix ui ci');
+  }
+  if (!/notofonts\/noto-cjk\/165c01b46ea533872e002e0785ff17e44f6d97d8\/Sans\/Variable\/TTF\/Subset\/NotoSansSC-VF\.ttf/.test(raw)) {
+    errors.push('ui-browser action must download the pinned DESIGN-UI-03 reference font');
+  }
+  if (!/D68BAFCB48A2707749396AA12BBBD833CB70401F3A9A689FD2902C7E0D295964/.test(raw)) {
+    errors.push('ui-browser action must verify the Noto Sans SC SHA-256');
+  }
+  if (!/AddFontResourceW/.test(raw)) {
+    errors.push('ui-browser action must register the reference font');
+  }
+  if (!/npx --prefix ui playwright install chromium/.test(raw)) {
+    errors.push('ui-browser action must install Playwright Chromium');
+  }
+  const blocks = runBlocks(lines, 0, lines.length);
+  if (blocks.length < 3) {
+    errors.push('ui-browser action must define npm, font and Chromium steps');
+  }
+  for (const block of blocks) {
+    if (!/\$ErrorActionPreference\s*=\s*'Stop'/.test(block.text)) {
+      errors.push('ui-browser action run steps must set $ErrorActionPreference = Stop');
+    }
+    if (!/\$LASTEXITCODE\s*-ne\s*0/.test(block.text)) {
+      errors.push('ui-browser action run steps must fail fast on native command errors');
+    }
+  }
+  const pwshShells = raw.match(/^ *shell:\s*pwsh\s*$/gm)?.length ?? 0;
+  if (pwshShells < blocks.length) {
+    errors.push('every ui-browser composite run step must declare shell: pwsh');
+  }
+  return errors;
+}
+
 export function validateSetupAction(text) {
   const errors = [];
   const raw = stripComments(String(text ?? ''));
@@ -905,6 +1110,11 @@ export function validateReadme(text) {
     ['package composite', /\.github\/actions\/package/],
     ['ci-plan artifact', /ci-plan/],
     ['package condition', /needs\.fast\.outputs\.package|package output/i],
+    ['ui-browser composite', /\.github\/actions\/ui-browser/],
+    ['E2E sharding', /E2E shard/],
+    ['UI full aggregator', /UI full/],
+    ['e2e_shards output', /e2e_shards/],
+    ['UI timing budget', /10.?11\s*min/],
   ];
   for (const [label, pattern] of requirements) {
     if (!pattern.test(raw)) errors.push(`CI README must document ${label}`);
@@ -918,6 +1128,7 @@ export function validateRepositoryCi(rootDir) {
     workflow: validateWorkflow(read('.github/workflows/ci.yml')),
     release: validateReleaseWorkflow(read('.github/workflows/release.yml')),
     setup: validateSetupAction(read('.github/actions/setup/action.yml')),
+    uiBrowser: validateUiBrowserAction(read('.github/actions/ui-browser/action.yml')),
     package: validatePackageAction(read('.github/actions/package/action.yml')),
     readme: validateReadme(read('tools/ci/README.md')),
   };
@@ -934,6 +1145,7 @@ if (invokedDirectly) {
     ...result.workflow.map((error) => `workflow: ${error}`),
     ...result.release.map((error) => `release: ${error}`),
     ...result.setup.map((error) => `setup: ${error}`),
+    ...result.uiBrowser.map((error) => `ui-browser: ${error}`),
     ...result.package.map((error) => `package: ${error}`),
     ...result.readme.map((error) => `readme: ${error}`),
   ];

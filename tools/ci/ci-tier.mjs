@@ -11,6 +11,15 @@ import {
 const hash = /^[a-f0-9]{40}$/;
 const localFeature = /^ui\/src\/features\/(duplicates|trash)\/[\w/-]+\.(?:ts|tsx|css)$/;
 const spec = /^ui\/tests\/e2e\/[\w/-]+\.spec\.ts$/;
+export const E2E_SHARDS_FULL = 4;
+
+export function e2eShardsFor(tier) {
+  return tier === 'full' ? E2E_SHARDS_FULL : 1;
+}
+
+export function e2eShardsList(shards) {
+  return Array.from({ length: shards }, (_, index) => index + 1);
+}
 
 function gitRun(...args) {
   // `git show <base>:<new file>` fails by design for added files; keep that expected
@@ -49,7 +58,9 @@ function readAt(run, revision, file) {
 export function resolvePlan(context, base, run = gitRun) {
   const { event, ref, sha } = context;
   if (event === 'push' && ref.startsWith('refs/heads/int/') &&
-      sha === run('rev-parse', 'origin/master')) return { tier: 'duplicate', base, package: false };
+      sha === run('rev-parse', 'origin/master')) {
+    return { tier: 'duplicate', base, package: false, e2eShards: e2eShardsFor('duplicate') };
+  }
   const files = changes(base, run);
   const contents = new Map();
   const text = (revision, file) => {
@@ -65,7 +76,7 @@ export function resolvePlan(context, base, run = gitRun) {
       if (!isPackagingSensitive(file)) return false;
       return !isMeta(file);
     });
-  return { tier, base, package: packaging };
+  return { tier, base, package: packaging, e2eShards: e2eShardsFor(tier) };
 }
 
 export function scopedSpecs(files) {
@@ -87,9 +98,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   switch (process.argv[2]) {
     case 'plan': {
       const plan = resolvePlan({ event, ref, sha }, process.argv[3]);
+      const shards = e2eShardsList(plan.e2eShards);
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        'tier=' + plan.tier + '\nbase_sha=' + plan.base + '\npackage=' + plan.package + '\n'
+        'tier=' + plan.tier +
+          '\nbase_sha=' + plan.base +
+          '\npackage=' + plan.package +
+          '\ne2e_shards=' + plan.e2eShards +
+          '\ne2e_shards_list=' + JSON.stringify(shards) +
+          '\n'
       );
       writeFileSync(
         'ci-plan.json',
@@ -98,6 +115,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           base: plan.base,
           tier: plan.tier,
           package: plan.package,
+          e2eShards: plan.e2eShards,
           event,
         }) + '\n'
       );

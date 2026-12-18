@@ -1,7 +1,8 @@
 # CI (GitHub Actions)
 
 The Windows CI workflow is `.github/workflows/ci.yml`; the shared setup composite is
-`.github/actions/setup/action.yml` and the single packaging entry point is
+`.github/actions/setup/action.yml`, the shared UI browser composite is
+`.github/actions/ui-browser/action.yml` and the single packaging entry point is
 `.github/actions/package/action.yml`. Contract tests live in
 `tools/ci/ci-contract.test.mjs` and run with `node --test tools/ci/*.test.mjs` (no new
 npm dependencies; Node 24 built-ins only).
@@ -59,17 +60,22 @@ the `app` job runs only when `needs.fast.outputs.package == 'true'`.
 | Everything else, including shared UI, test helpers, workflows and backend code | Full UI and Rust; packaging only when a packaging-sensitive path changed beyond version fields |
 
 Scoped UI keeps the normal UI checks with the smoke set, control-size matrix,
-affected view specs and changed E2E specs. The full suite stays in a single
-Playwright invocation with one worker to prevent first-paint contention and
-retain all failure traces. The aggregate check rejects any unexpected job
-outcome, including a skipped required job or unknown tier, and expects `app` to be
-`skipped` when the package output is false and `success` when true.
+affected view specs and changed E2E specs. Playwright runs one worker per shard
+(`--workers=1`) to prevent first-paint contention and retain all failure traces:
+the `full` tier uses 4 shards (`E2E shard 1..4`), scoped tiers use 1 shard
+(`E2E shard 1`) and pass the existing spec filter. The `e2e_shards` output is `4`
+for `full` and `1` otherwise; `e2e_shards_list` feeds the `fromJSON` matrix. The
+aggregate `UI full` job requires `UI unit` and every E2E shard to succeed. The
+aggregate check rejects any unexpected job outcome, including a skipped required
+job or unknown tier, and expects `app` to be `skipped` when the package output is
+false and `success` when true.
 
 ## Jobs, timeouts and artifacts
 
 - `fast` (target **3 min**, timeout 15 min): Node 24 + `npm ci`, resolves the base
   SHA, runs `node tools/ci/ci-base.mjs` and `node tools/ci/ci-tier.mjs plan`, writes
-  `ci-plan.json` (`{sha, base, tier, package, event}`), uploads the `ci-plan-<attempt>`
+  `ci-plan.json` (`{sha, base, tier, package, e2eShards, event}`), exposes
+  `e2e_shards` and `e2e_shards_list`, uploads the `ci-plan-<attempt>`
   artifact on every event including `workflow_call` (retention 30 days, fail when
   missing), then runs `node tools/guards/run-all.mjs --check --base SHA`,
   `node --test tools/guards/*.test.mjs`, and `node --test tools/ci/*.test.mjs`.
@@ -77,15 +83,30 @@ outcome, including a skipped required job or unknown tier, and expects `app` to 
   change-scoped feedback fast; full lanes have a 120 min timeout per job.
 - Full lanes run in parallel after `fast`, each with `timeout-minutes: 120`
   (120 min per job):
-  - `ui`: UI-only lane. It sets up Node 24 directly and does not use the shared
-    setup action, so it installs no Rust, Tauri CLI or libmpv. It runs typecheck,
-    unit tests, preview build, full Playwright suite (all specs, including the smoke
-    set and the `cons-r16` control-size matrix), then
-    `node tools/visual/compare.mjs $BASE_SHA` (the visual lane writes `.shots`).
-    Uploads failure artifacts (`ui/dist/playwright` traces and `.shots`) with
-    `if: always()`, `include-hidden-files: true` and paths restricted to those two
-    locations so the hidden `.shots` directory is uploaded without pulling in other
-    hidden files.
+  - `ui-unit` (`UI unit`): Windows UI-only lane. It runs through the shared
+    `.github/actions/ui-browser` composite (Node 24, npm ci, the DESIGN-UI-03
+    reference font, Playwright Chromium) and does not use the shared setup action,
+    so it installs no Rust, Tauri CLI or libmpv. It runs typecheck, unit tests,
+    preview build, then `node tools/visual/compare.mjs $BASE_SHA` (writes
+    `.shots`), and uploads the `ui-unit-<attempt>` artifact (`.shots`) with
+    `if: always()`, `include-hidden-files: true`, `if-no-files-found: ignore` and
+    14-day retention.
+  - `e2e` (`E2E shard <n>`): matrix `strategy` with `fail-fast: false` and
+    `shard: fromJSON(needs.fast.outputs.e2e_shards_list)`; each shard gets the same
+    `.github/actions/ui-browser` composite and runs
+    `npx --prefix ui playwright test --config ui/playwright.config.ts --workers=1
+    --shard=<n>/<N>` (full tier, all specs including the smoke set and the
+    `cons-r16` control-size matrix; scoped tiers add the
+    `node tools/ci/ci-tier.mjs specs` filter). Each shard uploads its failure
+    artifacts (`ui/dist/playwright` traces) as
+    `ui-e2e-<attempt>-shard-<n>` with `if: always()`,
+    `include-hidden-files: true`, `if-no-files-found: ignore` and 14-day
+    retention.
+  - `ui` (name `UI full`): aggregator on `ubuntu-latest` that needs `fast`,
+    `ui-unit` and `e2e`, runs with `if: always()` and the tier condition, and has
+    one `pwsh` step failing unless both `needs.ui-unit.result` and
+    `needs.e2e.result` are `success` (passed via env, never interpolated).
+    `ci-required` keeps its needs list unchanged (`fast, ui, rust, app`).
   - `rust`: shared setup (Rust 1.100.0, Tauri CLI 2.12.6, libmpv), then builds the UI app bundle
     (`npm --prefix ui run build`) so the Tauri desktop crate has `ui/dist/app` for
     its tests, then `cargo fmt --all --check`,
@@ -102,8 +123,13 @@ outcome, including a skipped required job or unknown tier, and expects `app` to 
   Any failure (including a skipped lane after `fast` fails) blocks the required check.
 
 Uploaded artifacts are retained for 30 days for `ci-plan-<attempt>` and 14 days for
-UI failure artifacts. UI failure artifacts cover Playwright traces and `.shots`.
+UI failure artifacts. UI failure artifacts cover the `ui-unit-<attempt>` visual
+shots (`.shots`) and the `ui-e2e-<attempt>-shard-<n>` Playwright traces.
 Only a successful full-tier run with `ci-plan` is eligible for release reuse.
+
+Timing budget: the UI critical path is setup (~1 min) + 2123 s / 4 shards ≈
+**10–11 min** (rebalance shards if one exceeds 14 min). The whole CI is roughly
+Fast 3 min + Rust 20 min ≈ 23 min; sharding removes UI from the critical path.
 
 ## Shared setup composite
 
@@ -130,6 +156,18 @@ secrets**, shared by the Rust and app lanes and release callers (after checkout)
 Every composite run step sets `$ErrorActionPreference = 'Stop'` and checks
 `$LASTEXITCODE` after native commands so any failure stops the job immediately
 (fail fast). If `MPV_ARCHIVE_URL` is unset, the action fetches the pinned LGPL build from zhongfly/mpv-winbuild. Mirrors must serve identical bytes.
+
+## UI browser composite
+
+`./.github/actions/ui-browser` is the single entry point for UI browser setup
+used by the `ui-unit` and every `e2e` shard job (no inputs, no
+`vars.`/`secrets.`): Node 24 with npm cache on `ui/package-lock.json`,
+`npm --prefix ui ci --no-audit --no-fund`, the DESIGN-UI-03 reference font
+(`NotoSansSC-VF.ttf`, pinned URL and SHA-256 `D68BAFCB…964`, registered with
+`AddFontResourceW`), and `npx --prefix ui playwright install chromium`. Every
+step declares `shell: pwsh` and fails fast on `$LASTEXITCODE` (the font step
+sets `$ErrorActionPreference = 'Stop'` and throws on checksum or registration
+failure). No other job may install Playwright or the font directly.
 
 ## Package composite
 
