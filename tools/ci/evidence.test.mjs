@@ -42,11 +42,11 @@ test('CD3 rejects stale, renamed, extra and tampered installer evidence', () => 
 });
 
 test('CD3/CD4 release workflow fails closed on missing evidence or installer verification', () => {
-  const yaml = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const yaml = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8').replace(/\r/g, '');
   const validate = source => {
     assert.match(source, /inputs\.ci_run_id == '' && needs\.ci\.result == 'success'/);
     assert.match(source, /inputs\.ci_run_id != '' && needs\.ci\.result == 'skipped'/);
-    assert.match(source, /actions: read/);
+    assert.match(source.split('  build:\n')[1].split('  publish:\n')[0], /actions: read/);
     assert.match(source, /needs: \[preflight, build\]/);
     assert.match(source, /needs\.build\.result == 'success'/);
     assert.equal(source.split('evidence.mjs verify').length, 3);
@@ -65,7 +65,7 @@ test('CD3/CD4 release workflow fails closed on missing evidence or installer ver
   };
   validate(yaml);
   for (const gate of ['evidence.mjs source', 'evidence.mjs verify', 'installer-smoke.ps1', 'actions: read']) {
-    assert.throws(() => validate(yaml.replace(gate, 'removed')));
+    assert.throws(() => validate(yaml.replaceAll(gate, 'removed')));
   }
   const smoke = readFileSync(new URL('./installer-smoke.ps1', import.meta.url), 'utf8');
   for (const rule of ['RUNNER_ENVIRONMENT', 'github-hosted', 'WaitForExit', 'libmpv-2.dll',

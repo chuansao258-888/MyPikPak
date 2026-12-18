@@ -26,12 +26,17 @@ changelogs). The workflow never bumps or commits versions and never reuses a tag
 
 Create two GitHub environments in repository settings:
 
-- `beta` — required reviewers (repository owner), deployment branches limited to `master`.
-- `stable` — required reviewers (repository owner), deployment branches limited to `master`.
+- `beta` allows only the `master` branch. Explicit dispatch authorizes publication after the
+  automated gates pass. No additional reviewer is required.
+- `stable` allows only the exact `master` branch and no tags. Set the repository owner as
+  the sole required reviewer and disable administrator bypass. Allow the owner to review
+  their own deployment when they dispatch it.
 
-The `publish` job uses `environment.name = inputs.channel`, so the matching environment's explicit
-owner approval is required before any tag is pushed or release is published. The owner checks the
-policy evidence while approving:
+The publish job uses the selected environment. For stable, the workflow reads the environment
+and deployment branch policies from GitHub at preflight and again before tagging. Missing
+settings, inaccessible APIs or a mismatched policy block the release. GitHub requires the
+owner's manual approval before the stable publish job starts. Verify these attestations
+before dispatch and again during stable review.
 
 - `no_p1` and `visual_evidence` are true for both channels.
 - Beta notes contain a bilingual live-check list (`### Live checks` and `### 待实测清单`).

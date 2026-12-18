@@ -51,6 +51,9 @@ concurrency:
 jobs:
   preflight:
     name: Release preflight
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-latest
     timeout-minutes: 10
     outputs:
@@ -79,6 +82,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Check stable owner approval and deployment branch policy
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/release-environment.mjs
       - name: Verify release policy
         id: preflight
         shell: pwsh
@@ -192,6 +200,7 @@ jobs:
       url: https://github.com/${{ github.repository }}/releases/tag/${{ needs.preflight.outputs.tag }}
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Checkout master with full history and tags
         uses: actions/checkout@v4
@@ -207,6 +216,11 @@ jobs:
         with:
           name: release-artifacts-${{ needs.preflight.outputs.tag }}
           path: .local/releases
+      - name: Check stable owner approval and deployment branch policy
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/release-environment.mjs
       - name: Tag exact commit and publish GitHub release
         shell: pwsh
         env:
