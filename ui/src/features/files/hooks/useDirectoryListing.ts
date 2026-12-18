@@ -111,7 +111,7 @@ export function useDirectoryListing({
   // BRW-B18-R1: a restore signal that landed while a request was in flight; its deferred
   // revalidation must run with the restore's own options once the slot frees.
   const pendingRestoreRevalidationRef = useRef<{ localOnly: boolean; silent: boolean; keepTailPages: boolean } | null>(null);
-  const queryRevalidateRef = useRef(false);
+  const queryRevalidateScopeRef = useRef<string | null>(null);
   // FE-PERF-04: raw scroll only captures the position; the snapshot clone runs
   // at most once per frame (or on unmount).
   const pendingFacetScrollRef = useRef<{ state: FilesState; top: number } | null>(null);
@@ -538,18 +538,32 @@ export function useDirectoryListing({
           foldersFirst: query.foldersFirst ?? current.query.foldersFirst,
         });
       }
-      queryRevalidateRef.current = true;
-      updateFiles((prev) => changeDriveQuery(prev, query));
+      updateFiles((prev) => {
+        const next = changeDriveQuery(prev, query);
+        if (next !== prev && prev.loadStatus !== "loading") {
+          queryRevalidateScopeRef.current = `${next.sessionId}|${next.facet ?? ""}|${next.parentId ?? ""}`;
+        }
+        return next;
+      });
     },
     [displayModes, updateFiles],
   );
 
-  // The silent network half of a query change: runs once the local paint settles.
+  // The silent network half of a query change: runs once the local paint (including any lf1: pages) settles.
   useEffect(() => {
-    if (state.inFlight !== null || !queryRevalidateRef.current) return;
-    queryRevalidateRef.current = false;
-    updateFiles((prev) => beginLocalRefresh(prev, { localOnly: false, silent: true, keepTailPages: true }));
-  }, [state.inFlight, updateFiles]);
+    const pendingScope = queryRevalidateScopeRef.current;
+    if (!pendingScope) return;
+    if (pendingScope !== currentScopeKey()) {
+      queryRevalidateScopeRef.current = null;
+      return;
+    }
+    if (state.inFlight !== null || state.localRefreshItems !== undefined) return;
+    updateFiles((prev) => {
+      if (prev.inFlight !== null || prev.localRefreshItems !== undefined) return prev;
+      queryRevalidateScopeRef.current = null;
+      return beginLocalRefresh(prev, { localOnly: false, silent: true, keepTailPages: true });
+    });
+  }, [state.inFlight, state.localRefreshItems, state.sessionId, state.parentId, state.facet, updateFiles]);
 
   const handleRetryInitial = useCallback(() => {
     updateFiles((prev) => beginRetryInitial(prev));
@@ -565,10 +579,10 @@ export function useDirectoryListing({
 
   // DRV-R1: once page one paints, request each continuation immediately.
   useEffect(() => {
-    if (state.paginationStatus === "has_more") {
+    if (state.inFlight === null && state.paginationStatus === "has_more") {
       handleLoadMore();
     }
-  }, [state.paginationStatus, state.nextCursor, handleLoadMore]);
+  }, [state.inFlight, state.paginationStatus, state.nextCursor, handleLoadMore]);
 
   useEffect(() => {
     if (state.paginationStatus !== "has_more") return;

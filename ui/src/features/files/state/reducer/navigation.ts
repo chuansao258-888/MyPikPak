@@ -25,11 +25,24 @@ export function changeDriveQuery(state: FilesState, patch: Partial<DriveQueryOpt
   if (Object.entries(patch).every(([key, value]) => state.query[key as keyof DriveQueryOptions] === value)) {
     return state;
   }
-  // STU-B01 / BRW-B21: a sort or filter change paints the local index under the
-  // new query at once; the hook schedules one silent network revalidation after
-  // it settles, so a stalled reconcile can never blank the page into an error.
-  const next = { ...state, query: { ...state.query, ...patch }, selectedIds: [], selectionAnchorId: null };
-  if (state.inFlight !== null) return next;
+  // STU-B01 / BRW-B21 / BRW-B23: a sort or filter change supersedes any stale-query
+  // in-flight request (bumping requestEpoch fences the old response) and paints the
+  // local index under the new query at once; the hook schedules one silent network
+  // revalidation after it settles, so a stalled reconcile can never blank the page.
+  const next: FilesState = {
+    ...state,
+    query: { ...state.query, ...patch },
+    selectedIds: [],
+    selectionAnchorId: null,
+    inFlight: null,
+    localRefreshItems: undefined,
+    seenCursors: [],
+    nextCursor: null,
+    paginationStatus: "idle",
+  };
+  if (state.loadStatus === "loading") {
+    return beginRetryInitial(next);
+  }
   return beginLocalRefresh(next, { localOnly: true, silent: true });
 }
 

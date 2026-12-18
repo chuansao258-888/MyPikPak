@@ -582,6 +582,7 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
       .mockResolvedValueOnce({ items: sampleRootPage1, nextCursor: null })
       .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce({ items: [sampleRootPage1[0]!], nextCursor: null })
+      .mockResolvedValueOnce({ items: [sampleRootPage1[0]!], nextCursor: null })
       .mockResolvedValueOnce({ items: [], nextCursor: null });
     render(<FilesPage sessionId="session" drivePort={{ listDirectory }} rootResetSignal={0} onSessionChanged={vi.fn()} />);
     await user.click(await screen.findByRole("option", { name: /目录A/ }));
@@ -591,9 +592,10 @@ describe("files state, pagination fence, and selection ownership (FE-AC-03 / FE-
     await user.click(screen.getByRole("menuitemradio", { name: "名称（升序）" }));
     await act(async () => old.resolve({ items: [sampleRootPage1[2]!], nextCursor: null }));
     expect(screen.queryByText("未知属性.bin")).not.toBeInTheDocument();
-    expect(listDirectory.mock.calls[2]?.[0]).toMatchObject({ filterCategory: "folder", sortField: "name", sortDirection: "asc" });
+    expect(listDirectory.mock.calls[2]?.[0]).toMatchObject({ filterCategory: "folder", sortField: "name", sortDirection: "asc", localOnly: true });
+    await waitFor(() => expect(listDirectory.mock.calls[3]?.[0]).toMatchObject({ filterCategory: "folder", sortField: "name", sortDirection: "asc", localOnly: false }));
     await user.dblClick(screen.getByRole("option", { name: /目录A/ }));
-    await waitFor(() => expect(listDirectory.mock.calls[3]?.[0]).toMatchObject({ parentId: "dir-a", filterCategory: "all", sortField: "name" }));
+    await waitFor(() => expect(listDirectory.mock.calls[4]?.[0]).toMatchObject({ parentId: "dir-a", filterCategory: "all", sortField: "name" }));
     const count = listDirectory.mock.calls.length;
     await user.click(screen.getByRole("button", { name: /^全部$/ }));
     expect(listDirectory).toHaveBeenCalledTimes(count);

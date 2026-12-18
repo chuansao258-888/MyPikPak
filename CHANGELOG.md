@@ -14,6 +14,7 @@ All notable changes to MyPikPak (the Rust client) are documented here. The forma
 
 ### Fixed
 
+- Switching a category filter or sort order while a list is still loading pages now refreshes the list and loads later pages reliably.
 - Opening a collection item menu with the keyboard just after switching collections keeps focus in the menu.
 - Developer tools now recognize Windows short paths in the Agent hook. Browser and Rust tests wait for asynchronous work to finish more reliably.
 
